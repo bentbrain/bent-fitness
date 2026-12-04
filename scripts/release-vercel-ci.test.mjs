@@ -770,7 +770,15 @@ test("waits for pending Vercel alias assignment (rollbackInfo=true, jobStatus=su
   };
   const result = await releaseVercelInCi(
     { app: wwwApp, sha, projectConfig },
-    { ...h, vercel: settlingVercel },
+    {
+      ...h,
+      vercel: settlingVercel,
+      confirmUnchanged: (input) =>
+        confirmReleaseUnchanged(input, {
+          vercel: settlingVercel,
+          github: h.github,
+        }),
+    },
   );
   assert.equal(result.status, "promoted");
   assert.equal(projectReads >= 2, true);
@@ -3031,6 +3039,58 @@ test("the last check before each request stops a superseded commit or a moved do
   );
   assert.equal(requests, 2);
   assert.equal(moved.wasPromoted(), false);
+
+  // A domain that moves while main is read is caught by the Vercel reads that
+  // follow it.
+  const during = mockReleaseHarness();
+  let mainReads = 0;
+  let movedDuringMain = false;
+  await assert.rejects(
+    releaseVercelInCi(options, {
+      ...during,
+      confirmUnchanged: (input) =>
+        confirmReleaseUnchanged(input, {
+          github: async (path, label) => {
+            if (path.endsWith("/git/ref/heads/main") && ++mainReads === 2)
+              movedDuringMain = true;
+            return during.github(path, label);
+          },
+          vercel: async (path, method, body) =>
+            movedDuringMain && path.startsWith("/v4/aliases/fitness.bent.build")
+              ? { deploymentId: "dpl_older" }
+              : during.vercel(path, method, body),
+        }),
+    }),
+    { message: /domains of fitness changed during the release/ },
+  );
+  assert.equal(during.wasPromoted(), false);
+
+  // A rollback that starts after admission's last project read stops the
+  // promotion.
+  const rollback = mockReleaseHarness();
+  let confirmations = 0;
+  await assert.rejects(
+    releaseVercelInCi(options, {
+      ...rollback,
+      confirmUnchanged: (input) => {
+        confirmations++;
+        return confirmReleaseUnchanged(input, {
+          github: rollback.github,
+          vercel: async (path, method, body) => {
+            const reply = await rollback.vercel(path, method, body);
+            return confirmations > 1 && path.startsWith("/v9/projects/")
+              ? {
+                  ...reply,
+                  lastAliasRequest: { jobStatus: "pending", type: "rollback" },
+                }
+              : reply;
+          },
+        });
+      },
+    }),
+    { message: /rollback or promotion of fitness started/ },
+  );
+  assert.equal(rollback.wasPromoted(), false);
 });
 
 test("the range also starts from each commit a production domain still serves", async () => {

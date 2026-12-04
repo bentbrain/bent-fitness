@@ -82,7 +82,7 @@ function productionId(project) {
   if (!id(target.id, "dpl")) fail("Malformed current production target.");
   return target.id;
 }
-const canonical = (value) =>
+export const canonical = (value) =>
   JSON.stringify(value, (_, item) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(
@@ -642,7 +642,14 @@ export async function releaseVercel(
     });
   }
   await checkout(sha);
-  await confirmBeforeRequest({ action, sha });
+  await confirmBeforeRequest({
+    action,
+    sha,
+    aliasRequest:
+      expectedAliasRequest !== undefined
+        ? expectedAliasRequest
+        : (project.lastAliasRequest ?? null),
+  });
   // Promoting out of an Instant Rollback can turn automatic production domain
   // assignment back on. Git builds of main are off, and every release refuses
   // to stage or promote while assignment is on, so this restores the setting
@@ -818,10 +825,16 @@ export function manualAdmission(
       const quality = await requireChecks(sha);
       return { ...quality, range };
     },
-    confirmBeforeRequest: async ({ sha }) => {
+    confirmBeforeRequest: async ({ sha, aliasRequest }) => {
       if (action === "inspect") return;
       if (!range) fail("Release admission is incomplete.");
-      await confirmUnchanged({ app, sha, projectId, bindings: range.bindings });
+      await confirmUnchanged({
+        app,
+        sha,
+        projectId,
+        bindings: range.bindings,
+        aliasRequest,
+      });
     },
   };
 }

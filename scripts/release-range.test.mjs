@@ -536,6 +536,11 @@ test("a complete history without a release says so, and an incomplete one settle
       total_count: 1,
       jobs: [{ name: "Deploy", conclusion: "success", steps: [] }],
     },
+    {
+      total_count: 1,
+      jobs: [{ name: "Deploy", conclusion: "cancelled", steps: [] }],
+    },
+    { total_count: 0, jobs: [] },
   ]) {
     assert.deepEqual(
       await previousReleaseSha("deploy-fitness-database.yml", {
@@ -545,6 +550,30 @@ test("a complete history without a release says so, and an incomplete one settle
       }),
       { sha: null },
       JSON.stringify(jobs),
+    );
+  }
+  // A skipped job or a run that started nothing has nothing to report.
+  for (const [run, jobs] of [
+    [
+      quietRun,
+      {
+        total_count: 1,
+        jobs: [{ name: "Deploy", conclusion: "skipped", steps: [] }],
+      },
+    ],
+    [
+      workflowRun(6, { conclusion: "startup_failure" }),
+      { total_count: 0, jobs: [] },
+    ],
+  ]) {
+    const listing = releaseHistory([run], {}).api;
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api: async (path) =>
+          path.includes("/attempts/") ? jobs : listing(path),
+      }),
+      { sha: null, noRelease: true },
     );
   }
   // With both reported, a quiet run settles that no release exists.

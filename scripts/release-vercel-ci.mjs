@@ -18,6 +18,7 @@ import {
   isAppAffected,
 } from "./release-scope.mjs";
 import {
+  canonical,
   fitnessRecordsContract,
   isProductionGitDeployment,
   PENDING_ALIAS_STATUSES,
@@ -1849,26 +1850,41 @@ async function servedReleaseStarts({
 }
 
 /**
- * The last check before a stage or promotion request, after every slower
- * read: production's domains still serve the deployments the release range
- * was checked from, and the release commit is still current main.
+ * The last check before a stage or promotion request. The release commit must
+ * still be current main. Then, read together as the last provider state before
+ * the request, production's alias request must be the one admission accepted,
+ * with no rollback or promotion started since, and its domains must still
+ * serve the deployments the release range was checked from. Vercel accepts a
+ * promotion without a condition on project state, so a change after these
+ * reads can still reach the request.
  */
 export async function confirmReleaseUnchanged(
-  { app, sha, projectId, bindings },
+  { app, sha, projectId, bindings, aliasRequest },
   { vercel = vercelApi, github = githubApi } = {},
 ) {
-  const current = await readServedBindings(app, projectId, vercel);
-  if (JSON.stringify(current) !== JSON.stringify(bindings))
-    fail(
-      "REVIEW_CHECK_FAILED",
-      `The production domains of ${app.name} changed during the release. Run the release again.`,
-    );
   const main = await github(
     `/repos/${REPOSITORY}/git/ref/heads/main`,
     "the main branch",
   );
   if (main?.object?.sha !== sha)
     fail("REVIEW_CHECK_FAILED", "Release source is no longer current main.");
+  const [project, current] = await Promise.all([
+    vercel(`/v9/projects/${projectId}?rollbackInfo=true`),
+    readServedBindings(app, projectId, vercel),
+  ]);
+  if (
+    canonical(project?.lastAliasRequest ?? null) !==
+    canonical(aliasRequest ?? null)
+  )
+    fail(
+      "REVIEW_CHECK_FAILED",
+      `A rollback or promotion of ${app.name} started during the release. Run the release again.`,
+    );
+  if (JSON.stringify(current) !== JSON.stringify(bindings))
+    fail(
+      "REVIEW_CHECK_FAILED",
+      `The production domains of ${app.name} changed during the release. Run the release again.`,
+    );
 }
 
 /**
@@ -2274,12 +2290,13 @@ async function runStagePhase(
         vercel,
         qualify,
         checkout,
-        confirmBeforeRequest: ({ sha: commit }) =>
+        confirmBeforeRequest: ({ sha: commit, aliasRequest }) =>
           confirmUnchanged({
             app,
             sha: commit,
             projectId: projectConfig.projectId,
             bindings: state.servedBindings,
+            aliasRequest,
           }),
       },
     );
@@ -2545,12 +2562,13 @@ async function runPromotePhase(
         vercel,
         qualify: qualifyRelease,
         checkout,
-        confirmBeforeRequest: ({ sha: commit }) =>
+        confirmBeforeRequest: ({ sha: commit, aliasRequest }) =>
           confirmUnchanged({
             app,
             sha: commit,
             projectId: projectConfig.projectId,
             bindings: state.servedBindings,
+            aliasRequest,
           }),
         sleep,
         now,

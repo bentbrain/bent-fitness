@@ -643,14 +643,19 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
-    // A finished job reports its steps; without them it may have deployed.
+    // Only a job that was skipped can report no steps; any other job may have
+    // deployed before it stopped. An attempt with no jobs at all ran nothing
+    // only when it was skipped, cancelled or failed to start.
+    const ranNothing =
+      attempt === run.run_attempt &&
+      ["skipped", "cancelled", "startup_failure"].includes(run.conclusion);
     if (
       !Number.isSafeInteger(jobsResult.total_count) ||
+      (jobsResult.jobs.length === 0 && !ranNothing) ||
       jobsResult.jobs.some(
         (job) =>
           !Array.isArray(job?.steps) ||
-          (job.steps.length === 0 &&
-            !["skipped", "cancelled"].includes(job.conclusion)),
+          (job.steps.length === 0 && job.conclusion !== "skipped"),
       )
     )
       incompleteHistory = true;
