@@ -96,7 +96,7 @@ test("the imported commit starts a range only when the checkout has it", () =>
     );
   }));
 
-test("only the project's bent-mono deployment of the recorded website release is the imported production", () => {
+test("only the project's bent-mono production deployments are imported production", () => {
   const imported = loadImportFixture();
   const project = {
     id: "prj_fitness",
@@ -125,6 +125,17 @@ test("only the project's bent-mono deployment of the recorded website release is
   const accepts = (item, id = "dpl_live") =>
     isImportedProductionDeployment(item, id, project, imported);
   assert.equal(accepts(deployment()), true);
+  // An older bent-mono release, such as the target of an Instant Rollback.
+  const older = "9".repeat(40);
+  assert.equal(
+    accepts(
+      deployment({
+        gitSource: { ...deployment().gitSource, sha: older },
+        meta: { ...deployment().meta, githubCommitSha: older },
+      }),
+    ),
+    true,
+  );
   assert.equal(
     isImportedProductionDeployment(deployment(), "dpl_live", project, null),
     false,
@@ -137,7 +148,7 @@ test("only the project's bent-mono deployment of the recorded website release is
     { team: { id: "team_other" } },
     { gitSource: { ...deployment().gitSource, ref: "feature" } },
     { gitSource: { ...deployment().gitSource, repoId: 789 } },
-    { gitSource: { ...deployment().gitSource, sha: "9".repeat(40) } },
+    { gitSource: { ...deployment().gitSource, sha: "main" } },
     { meta: { ...deployment().meta, githubCommitRepo: "bent-fitness" } },
     { meta: { ...deployment().meta, githubCommitSha: "9".repeat(40) } },
   ])
@@ -206,4 +217,24 @@ test("with no release in this repository's history, the previous release is the 
   ]);
   assert.equal(other.status, 1);
   assert.match(other.stderr, /named previous release has no successful deploy/);
+});
+
+test("the database and iPhone release workflows can name the previous release", async () => {
+  for (const [file, inputs] of [
+    ["deploy-fitness-database.yml", 1],
+    ["deploy-fitness-ios.yml", 2],
+  ]) {
+    const source = await readFile(
+      join(root, ".github/workflows", file),
+      "utf8",
+    );
+    assert.match(source, /\n {6}previous_release:\n/, file);
+    assert.equal(
+      source.match(/NAMED_RELEASE: \$\{\{ inputs\.previous_release \}\}/g)
+        ?.length,
+      inputs,
+      file,
+    );
+    assert.match(source, /--named-release "\$NAMED_RELEASE"/, file);
+  }
 });

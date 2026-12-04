@@ -89,9 +89,12 @@ export function importedReleaseStart(root = DEFAULT_ROOT) {
 }
 
 /**
- * Whether `deployment` is the project's bent-mono production deployment of the
- * last website release recorded for the import: a production Git deployment of
- * this Vercel project, built from bent-mono's main at that commit.
+ * Whether `deployment` is one of the project's bent-mono production
+ * deployments: a production Git deployment of this Vercel project, built from
+ * bent-mono's main before the import. Each of them shipped through bent-mono's
+ * release checks, and the pull requests merged there up to the import carry
+ * their review evidence, so a release over any of them, such as after an
+ * Instant Rollback to an older one, starts at the imported commit.
  */
 export function isImportedProductionDeployment(
   deployment,
@@ -109,7 +112,7 @@ export function isImportedProductionDeployment(
     deployment.target === "production" &&
     source?.type === "github" &&
     source.ref === "main" &&
-    source.sha === imported.releases.website &&
+    SHA.test(source.sha ?? "") &&
     source.repoId === imported.repositoryId &&
     deployment.meta?.githubCommitOrg === "bentbrain" &&
     deployment.meta.githubCommitRepo === "bent-mono" &&

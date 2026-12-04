@@ -64,9 +64,13 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
     sha: sha("b"),
     url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
-  expect(calls[0]).toBe(
+  // The imported commit's contract is read first, then the runs.
+  expect(calls.slice(0, 2)).toEqual([
+    expect.stringMatching(
+      /^repos\/bentbrain\/bent-fitness\/contents\/packages\/fitness-contracts\/src\/app\.ts\?ref=[0-9a-f]{40}$/,
+    ),
     "repos/bentbrain/bent-fitness/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
-  );
+  ]);
   expect(calls).toContain("repos/bentbrain/bent-fitness/actions/runs/2/jobs");
   expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/20/logs");
 
@@ -155,12 +159,11 @@ test("the TestFlight release recorded at the import counts as evidence", async (
     sha: sha("8"),
     url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
   });
-  // Its contract is read from the imported commit here; nothing is read from
-  // bent-mono.
-  expect(calls).toContain(
+  // Its contract is read from the imported commit here, and no run is read:
+  // a failing lookup of a newer run doesn't stand in the way.
+  expect(calls).toEqual([
     `repos/bentbrain/bent-fitness/contents/packages/fitness-contracts/src/app.ts?ref=${sha("9")}`,
-  );
-  expect(calls.some((call) => call.includes("bent-mono"))).toBe(false);
+  ]);
   // Another build number, or a contract its source doesn't declare, doesn't
   // count.
   await expect(checkTestFlight(9, 40, gh, imported)).rejects.toThrow(

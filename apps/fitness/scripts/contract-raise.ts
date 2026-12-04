@@ -216,6 +216,11 @@ export async function checkTestFlight(
         true,
       ).catch(() => ""),
     ) ?? 0) >= target;
+  // The release recorded at the import, whose source is the imported commit,
+  // proves the build it submitted without reading any run.
+  const importDeclares = await declares(imported.importedAs);
+  if (importDeclares && imported.buildNumber === buildNumber)
+    return { sha: imported.sha, url: imported.url };
   const listed = runs.parse(
     JSON.parse(
       await gh(
@@ -223,7 +228,9 @@ export async function checkTestFlight(
       ),
     ),
   );
-  const submitted: string[] = [];
+  const submitted: string[] = importDeclares
+    ? [String(imported.buildNumber)]
+    : [];
   for (const run of listed.workflow_runs) {
     if (
       run.head_branch !== "main" ||
@@ -269,12 +276,6 @@ export async function checkTestFlight(
       sha: run.head_sha,
       url: `https://github.com/${repository}/actions/runs/${run.id}`,
     };
-  }
-  // The release recorded at the import: its source is the imported commit.
-  if (await declares(imported.importedAs)) {
-    if (imported.buildNumber === buildNumber)
-      return { sha: imported.sha, url: imported.url };
-    submitted.push(String(imported.buildNumber));
   }
   throw new RaiseRefused(
     submitted.length

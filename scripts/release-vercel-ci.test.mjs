@@ -3768,7 +3768,7 @@ test("a promotion that turns automatic domain assignment back on turns it off ag
   assert.equal(lostStuck.patches.length, 1);
 });
 
-test("until this repository releases, the range starts from the imported commit for bent-mono's last website release", async () => {
+test("until this repository releases, the range starts from the imported commit for bent-mono's production deployments", async () => {
   const directory = await mkdtemp(join(tmpdir(), "imported-history-"));
   const originSha = "6".repeat(40);
   const importedSha = "7".repeat(40);
@@ -3813,10 +3813,21 @@ test("until this repository releases, the range starts from the imported commit 
       Array(3).fill({ app: "fitness", previous: importedSha, sha }),
     );
 
-    // A bent-mono deployment of any other commit, from another repository, or
-    // without a recorded import leaves the live commit unknown.
+    // An older bent-mono production deployment, such as the target of an
+    // Instant Rollback, starts there too.
+    const older = mockReleaseHarness({
+      liveProductionSha: prevSha,
+      liveRepository: origin,
+    });
+    assert.equal((await releaseVercelInCi(options, older)).status, "promoted");
+    assert.deepEqual(
+      older.rangeChecks,
+      Array(3).fill({ app: "fitness", previous: importedSha, sha }),
+    );
+
+    // A deployment from another repository, or without a recorded import,
+    // leaves the live commit unknown.
     for (const [harness, imports] of [
-      [{ liveProductionSha: prevSha, liveRepository: origin }, [record]],
       [
         {
           liveProductionSha: originSha,
