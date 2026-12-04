@@ -532,6 +532,10 @@ test("a complete history without a release says so, and an incomplete one settle
   for (const jobs of [
     { jobs: [] },
     { total_count: 1, jobs: [{ name: "Deploy", conclusion: "success" }] },
+    {
+      total_count: 1,
+      jobs: [{ name: "Deploy", conclusion: "success", steps: [] }],
+    },
   ]) {
     assert.deepEqual(
       await previousReleaseSha("deploy-fitness-database.yml", {

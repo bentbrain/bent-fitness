@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   automationBypassSecret,
   checkReleaseRangeFromProduction,
+  confirmReleaseUnchanged,
   CURRENT_MAIN_STEP_NAME,
   checkPriorMutationIntent,
   formatPublicResult,
@@ -120,8 +121,11 @@ function mockReleaseHarness({
   promoteFails = false,
   staleAliasAfterPromote = false,
   contractReply = { highest: 6, minimum: 6, deployment: "dpl_staged" },
+  mainAtRequest,
 } = {}) {
   const testBypassFixture = "test-bypass-fixture-value";
+  // What main points at when a release makes its last check.
+  const currentMain = mainAtRequest ?? sha;
   const project = {
     id: projectConfig.projectId,
     accountId: projectConfig.teamId,
@@ -411,17 +415,24 @@ function mockReleaseHarness({
     });
   };
 
+  const github = async (path) => {
+    if (path.includes("/workflows/deploy-vercel.yml/runs")) {
+      return { workflow_runs: [] };
+    }
+    if (path === "/repos/bentbrain/bent-fitness/git/ref/heads/main")
+      return { object: { sha: currentMain } };
+    throw new Error(`Unexpected GitHub path: ${path}`);
+  };
   return {
     posts,
     patches,
     fetches,
     vercel,
-    github: async (path) => {
-      if (path.includes("/workflows/deploy-vercel.yml/runs")) {
-        return { workflow_runs: [] };
-      }
-      throw new Error(`Unexpected GitHub path: ${path}`);
-    },
+    github,
+    // The last check before each request reads main and the domains through
+    // this harness, whichever GitHub history a test supplies.
+    confirmUnchanged: (input) =>
+      confirmReleaseUnchanged(input, { vercel, github }),
     fetchImpl,
     guidePictureChecks,
     checkGuidePictures: async (input) => {
@@ -2987,6 +2998,39 @@ test("a manual release checks the same range from production and its domains", a
     code: "PRODUCTION_ROLLED_BACK",
   });
   assert.deepEqual(rolledBack.rangeChecks, []);
+});
+
+test("the last check before each request stops a superseded commit or a moved domain", async () => {
+  const options = { app: fitnessApp, sha, projectConfig, recordsContract: 6 };
+  // main moved on: nothing is staged.
+  const superseded = mockReleaseHarness({ mainAtRequest: "9".repeat(40) });
+  await assert.rejects(releaseVercelInCi(options, superseded), {
+    code: "REVIEW_CHECK_FAILED",
+    message: /no longer current main/,
+  });
+  assert.deepEqual(superseded.posts, []);
+
+  // A domain moved after the final range check: nothing is promoted.
+  const moved = mockReleaseHarness();
+  let requests = 0;
+  await assert.rejects(
+    releaseVercelInCi(options, {
+      ...moved,
+      confirmUnchanged: (input) => {
+        requests++;
+        return confirmReleaseUnchanged(input, {
+          github: moved.github,
+          vercel: async (path, method, body) =>
+            requests > 1 && path.startsWith("/v4/aliases/fitness.bent.build")
+              ? { deploymentId: "dpl_older" }
+              : moved.vercel(path, method, body),
+        });
+      },
+    }),
+    { message: /domains of fitness changed during the release/ },
+  );
+  assert.equal(requests, 2);
+  assert.equal(moved.wasPromoted(), false);
 });
 
 test("the range also starts from each commit a production domain still serves", async () => {

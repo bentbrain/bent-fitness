@@ -643,9 +643,15 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
+    // A finished job reports its steps; without them it may have deployed.
     if (
       !Number.isSafeInteger(jobsResult.total_count) ||
-      jobsResult.jobs.some((job) => !Array.isArray(job?.steps))
+      jobsResult.jobs.some(
+        (job) =>
+          !Array.isArray(job?.steps) ||
+          (job.steps.length === 0 &&
+            !["skipped", "cancelled"].includes(job.conclusion)),
+      )
     )
       incompleteHistory = true;
     const deployed = (job) =>

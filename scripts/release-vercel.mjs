@@ -456,6 +456,9 @@ export async function releaseVercel(
     vercel,
     qualify,
     checkout,
+    // Runs last before the journal and the request, so main, production's
+    // domains and similar state are confirmed after every slower read.
+    confirmBeforeRequest = async () => {},
     readAppConfig = readVercelConfig,
     sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
     now = Date.now,
@@ -604,10 +607,14 @@ export async function releaseVercel(
     finalProject.autoAssignCustomDomains !== false ||
     (finalProject.lastAliasRequest &&
       finalProject.lastAliasRequest.jobStatus !== "succeeded") ||
-    // A rollback or promotion since the release was checked.
-    (expectedAliasRequest !== undefined &&
-      canonical(finalProject.lastAliasRequest ?? null) !==
-        canonical(expectedAliasRequest))
+    // A rollback or promotion since the release was checked, or since
+    // admission began.
+    canonical(finalProject.lastAliasRequest ?? null) !==
+      canonical(
+        expectedAliasRequest !== undefined
+          ? expectedAliasRequest
+          : (project.lastAliasRequest ?? null),
+      )
   )
     fail("Release settings or production changed during admission.");
   if (action === "promote") {
@@ -635,6 +642,7 @@ export async function releaseVercel(
     });
   }
   await checkout(sha);
+  await confirmBeforeRequest({ action, sha });
   // Promoting out of an Instant Rollback can turn automatic production domain
   // assignment back on. Git builds of main are off, and every release refuses
   // to stage or promote while assignment is on, so this restores the setting
@@ -779,13 +787,14 @@ export async function vercelApi(
 }
 
 /**
- * The qualification a manual release runs at the start of admission and
- * again before its request. Inspection checks the release commit. Staging and
- * promotion first check the pull requests the release adds, as Deploy Vercel
- * checks them, from every commit production and its domains serve; main and
- * Quality stay the last GitHub reads before a mutation.
+ * Admission for a manual release. `qualify` runs at the start of admission and
+ * again before the request: inspection checks the release commit, and staging
+ * and promotion first check the pull requests the release adds, as Deploy
+ * Vercel checks them, from every commit production and its domains serve, so
+ * main and Quality stay the last GitHub reads. `confirmBeforeRequest` then
+ * confirms main and the domains once more, after the final Vercel reads.
  */
-export function manualQualifier(
+export function manualAdmission(
   { action, app, projectId },
   {
     requireChecks = (sha) => requireReleaseChecks(sha, githubApi),
@@ -794,13 +803,26 @@ export function manualQualifier(
         await import("./release-vercel-ci.mjs");
       return checkReleaseRangeFromProduction(input);
     },
+    confirmUnchanged = async (input) => {
+      const { confirmReleaseUnchanged } =
+        await import("./release-vercel-ci.mjs");
+      return confirmReleaseUnchanged(input);
+    },
   } = {},
 ) {
-  return async (sha) => {
-    if (action === "inspect") return requireChecks(sha);
-    const range = await checkRange({ app, sha, projectId });
-    const quality = await requireChecks(sha);
-    return { ...quality, range };
+  let range;
+  return {
+    qualify: async (sha) => {
+      if (action === "inspect") return requireChecks(sha);
+      range = await checkRange({ app, sha, projectId });
+      const quality = await requireChecks(sha);
+      return { ...quality, range };
+    },
+    confirmBeforeRequest: async ({ sha }) => {
+      if (action === "inspect") return;
+      if (!range) fail("Release admission is incomplete.");
+      await confirmUnchanged({ app, sha, projectId, bindings: range.bindings });
+    },
   };
 }
 
@@ -877,11 +899,7 @@ async function main() {
         },
         {
           vercel: vercelApi,
-          qualify: manualQualifier({
-            action,
-            app,
-            projectId: config.projectId,
-          }),
+          ...manualAdmission({ action, app, projectId: config.projectId }),
           checkout,
         },
       ),

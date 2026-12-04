@@ -1849,6 +1849,29 @@ async function servedReleaseStarts({
 }
 
 /**
+ * The last check before a stage or promotion request, after every slower
+ * read: production's domains still serve the deployments the release range
+ * was checked from, and the release commit is still current main.
+ */
+export async function confirmReleaseUnchanged(
+  { app, sha, projectId, bindings },
+  { vercel = vercelApi, github = githubApi } = {},
+) {
+  const current = await readServedBindings(app, projectId, vercel);
+  if (JSON.stringify(current) !== JSON.stringify(bindings))
+    fail(
+      "REVIEW_CHECK_FAILED",
+      `The production domains of ${app.name} changed during the release. Run the release again.`,
+    );
+  const main = await github(
+    `/repos/${REPOSITORY}/git/ref/heads/main`,
+    "the main branch",
+  );
+  if (main?.object?.sha !== sha)
+    fail("REVIEW_CHECK_FAILED", "Release source is no longer current main.");
+}
+
+/**
  * The release range check for a manual `release-vercel.mjs` stage or
  * promotion: every pull request merged since each commit the project's live
  * production deployment and production domains serve, checked as Deploy Vercel
@@ -2186,6 +2209,8 @@ async function runStagePhase(
     github = githubApi,
     qualify = (commit) => requireReleaseChecks(commit, github),
     checkout,
+    confirmUnchanged = (input) =>
+      confirmReleaseUnchanged(input, { vercel, github }),
     maxJobLookups = 100,
     now = Date.now,
   } = {},
@@ -2245,7 +2270,18 @@ async function runStagePhase(
         recordsContract,
         useWorkflowBuildSelection: true,
       },
-      { vercel, qualify, checkout },
+      {
+        vercel,
+        qualify,
+        checkout,
+        confirmBeforeRequest: ({ sha: commit }) =>
+          confirmUnchanged({
+            app,
+            sha: commit,
+            projectId: projectConfig.projectId,
+            bindings: state.servedBindings,
+          }),
+      },
     );
 
     stagedDeploymentId = stageReport.stagedDeploymentId ?? null;
@@ -2407,6 +2443,8 @@ async function runPromotePhase(
     qualify = (commit) => requireReleaseChecks(commit, github),
     checkRange = checkReleaseRangeWith(github, repoRoot),
     checkout,
+    confirmUnchanged = (input) =>
+      confirmReleaseUnchanged(input, { vercel, github }),
     fetchImpl = fetch,
     livePollIntervalMs = 3_000,
     liveTimeoutMs = 60_000,
@@ -2503,7 +2541,20 @@ async function runPromotePhase(
         recordsContract,
         expectedAliasRequest: state.aliasRequest,
       },
-      { vercel, qualify: qualifyRelease, checkout, sleep, now },
+      {
+        vercel,
+        qualify: qualifyRelease,
+        checkout,
+        confirmBeforeRequest: ({ sha: commit }) =>
+          confirmUnchanged({
+            app,
+            sha: commit,
+            projectId: projectConfig.projectId,
+            bindings: state.servedBindings,
+          }),
+        sleep,
+        now,
+      },
     );
     phase = "promote-accepted";
     await recordSummary("in-progress", true);

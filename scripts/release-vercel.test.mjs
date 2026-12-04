@@ -16,7 +16,7 @@ import {
   configurationHash,
   fitnessRecordsContract,
   gitProductionBuildsDisabled,
-  manualQualifier,
+  manualAdmission,
   protectedJson,
   releaseVercel,
   validateRuntime,
@@ -545,6 +545,15 @@ test("refreshes provider admission after final qualification before stage or pro
     },
     (s) => {
       s.project.lastAliasRequest = { jobStatus: "pending" };
+    },
+    // A rollback that completes during admission, back to the deployment the
+    // release expects as production.
+    (s) => {
+      s.project.lastAliasRequest = {
+        jobStatus: "succeeded",
+        type: "rollback",
+        toDeploymentId: s.project.targets.production.id,
+      };
     },
   ];
   for (const action of ["stage", "promote"]) {
@@ -1266,40 +1275,57 @@ test("the restore after promotion turns assignment off within a minute of slow r
     );
 });
 
-test("a manual stage or promotion checks the release range before main and Quality", async () => {
+test("a manual stage or promotion checks the release range before main and Quality, then confirms both before the request", async () => {
   const sha = "a".repeat(40);
+  const bindings = [{ domain: "fitness.bent.build", deploymentId: "dpl_live" }];
   const calls = [];
   const deps = {
     checkRange: async (input) => {
       calls.push(["range", input.sha, input.projectId, input.app.name]);
-      return { starts: ["b".repeat(40)] };
+      return { starts: ["b".repeat(40)], bindings };
     },
     requireChecks: async (commit) => {
       calls.push(["checks", commit]);
       return { sha: commit, qualityRunId: 1 };
     },
+    confirmUnchanged: async (input) => {
+      calls.push(["confirm", input.sha, input.bindings]);
+    },
   };
+  const app = { name: "fitness" };
   for (const action of ["stage", "promote"]) {
     calls.length = 0;
-    const qualify = manualQualifier(
-      { action, app: { name: "fitness" }, projectId: "prj_fitness" },
+    const admission = manualAdmission(
+      { action, app, projectId: "prj_fitness" },
       deps,
     );
-    assert.deepEqual(await qualify(sha), {
+    assert.deepEqual(await admission.qualify(sha), {
       sha,
       qualityRunId: 1,
-      range: { starts: ["b".repeat(40)] },
+      range: { starts: ["b".repeat(40)], bindings },
     });
+    await admission.confirmBeforeRequest({ sha });
     assert.deepEqual(calls, [
       ["range", sha, "prj_fitness", "fitness"],
       ["checks", sha],
+      ["confirm", sha, bindings],
     ]);
   }
+  // The final confirmation needs a completed qualification.
+  await assert.rejects(
+    manualAdmission(
+      { action: "promote", app, projectId: "prj_fitness" },
+      deps,
+    ).confirmBeforeRequest({ sha }),
+    /admission is incomplete/,
+  );
   // Inspection reads nothing from production.
   calls.length = 0;
-  await manualQualifier(
-    { action: "inspect", app: { name: "fitness" }, projectId: "prj_fitness" },
+  const inspect = manualAdmission(
+    { action: "inspect", app, projectId: "prj_fitness" },
     deps,
-  )(sha);
+  );
+  await inspect.qualify(sha);
+  await inspect.confirmBeforeRequest({ sha });
   assert.deepEqual(calls, [["checks", sha]]);
 });
