@@ -411,6 +411,7 @@ function releaseHistory(runs, jobs, { total = runs.length } = {}) {
 }
 const deployJob = (...steps) => ({
   name: "Deploy",
+  status: "completed",
   conclusion: "success",
   steps: steps.map((name) => ({
     name,
@@ -547,6 +548,7 @@ test("a complete history without a release says so, and an incomplete one settle
       jobs: [
         {
           name: "Deploy",
+          status: "completed",
           conclusion: "success",
           steps: [
             { name: "Set up job", status: "completed", conclusion: "success" },
@@ -564,17 +566,22 @@ test("a complete history without a release says so, and an incomplete one settle
         },
       ],
     },
-    // An unnamed step, or a completed step without its conclusion.
+    // An unnamed step, a step without a known status, a completed step
+    // without its conclusion, or an unfinished step in a completed job.
     ...[
       {},
       { name: "", status: "completed", conclusion: "success" },
+      { name: deployStep, status: "", conclusion: "success" },
+      { name: deployStep, conclusion: "success" },
       { name: deployStep, status: "completed" },
       { name: deployStep, status: "completed", conclusion: null },
+      { name: deployStep, status: "in_progress", conclusion: null },
     ].map((step) => ({
       total_count: 1,
       jobs: [
         {
           name: "Deploy",
+          status: "completed",
           conclusion: "success",
           steps: [
             { name: "Set up job", status: "completed", conclusion: "success" },
@@ -588,6 +595,8 @@ test("a complete history without a release says so, and an incomplete one settle
         },
       ],
     })),
+    // A job without its status.
+    { total_count: 1, jobs: [{ ...deployJob(check), status: undefined }] },
     { total_count: 0, jobs: [] },
   ]) {
     assert.deepEqual(
@@ -606,7 +615,14 @@ test("a complete history without a release says so, and an incomplete one settle
       quietRun,
       {
         total_count: 1,
-        jobs: [{ name: "Deploy", conclusion: "skipped", steps: [] }],
+        jobs: [
+          {
+            name: "Deploy",
+            status: "completed",
+            conclusion: "skipped",
+            steps: [],
+          },
+        ],
       },
     ],
     [
@@ -622,6 +638,24 @@ test("a complete history without a release says so, and an incomplete one settle
           path.includes("/attempts/") ? jobs : listing(path),
       }),
       { sha: null, noRelease: true },
+    );
+  }
+  // A counted run without its branch, workflow or repositories can't show
+  // that it released nothing.
+  for (const missing of [
+    "head_branch",
+    "path",
+    "repository",
+    "head_repository",
+  ]) {
+    const unplaced = workflowRun(7, { [missing]: undefined });
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api: releaseHistory([unplaced, quietRun], { 6: deployJob(check) }).api,
+      }),
+      { sha: null },
+      missing,
     );
   }
   // A newer attempt with unreadable jobs leaves the older release as the

@@ -573,12 +573,21 @@ export function loggedReleaseSha(log) {
 // Steps the runner adds to every job, which show nothing about what it ran.
 const RUNNER_STEP = /^(?:Set up job|Complete job|Post .+)$/;
 
-// A step reported with its name and status, and its conclusion once it
-// completed.
-const reportedStep = (step) =>
+const STEP_STATUSES = new Set([
+  "queued",
+  "waiting",
+  "pending",
+  "in_progress",
+  "completed",
+]);
+
+// A step reported with its name and a known status, with a conclusion once it
+// completed. Every step of a completed job has completed.
+const reportedStep = (step, job) =>
   typeof step?.name === "string" &&
   step.name.trim() !== "" &&
-  typeof step.status === "string" &&
+  STEP_STATUSES.has(step.status) &&
+  (job.status !== "completed" || step.status === "completed") &&
   (step.status !== "completed" ||
     (typeof step.conclusion === "string" && step.conclusion !== ""));
 
@@ -669,7 +678,8 @@ export async function previousReleaseSha(
       jobsResult.jobs.some(
         (job) =>
           !Array.isArray(job?.steps) ||
-          job.steps.some((step) => !reportedStep(step)) ||
+          !STEP_STATUSES.has(job.status) ||
+          job.steps.some((step) => !reportedStep(step, job)) ||
           (job.conclusion !== "skipped" &&
             !job.steps.some((step) => !RUNNER_STEP.test(step.name))),
       )
@@ -734,6 +744,17 @@ export async function previousReleaseSha(
       if (!Number.isSafeInteger(run?.id) || run.id <= 0 || seen.has(run.id))
         return { sha: null };
       seen.add(run.id);
+      // A run without its branch, workflow or repositories can't be placed,
+      // so it can't be shown to have released nothing.
+      if (
+        typeof run.head_branch !== "string" ||
+        typeof run.path !== "string" ||
+        typeof run.repository?.full_name !== "string" ||
+        typeof run.head_repository?.full_name !== "string"
+      ) {
+        incompleteHistory = true;
+        continue;
+      }
       if (
         run.head_branch !== "main" ||
         run.path !== expectedPath ||

@@ -36,14 +36,19 @@ type Commit = {
 export function github(
   runs: ReturnType<typeof run>[],
   commits: Record<string, Commit>,
+  importedRuns: (ReturnType<typeof run> & { path?: string })[] = [],
 ) {
   const calls: string[] = [];
-  const byId = new Map(runs.map((item) => [item.id, item]));
+  const byId = new Map(
+    [...runs, ...importedRuns].map((item) => [item.id, item]),
+  );
   const commitOf = (id: number) => commits[byId.get(id)?.head_sha ?? ""];
   const gh = (path: string, raw = false) => {
     calls.push(path);
     if (path.includes("/actions/workflows/deploy-fitness-ios.yml/runs?"))
       return Promise.resolve(JSON.stringify({ workflow_runs: runs }));
+    if (path.startsWith("repos/bentbrain/bent-mono/actions/runs?head_sha="))
+      return Promise.resolve(JSON.stringify({ workflow_runs: importedRuns }));
     const source =
       /contents\/packages\/fitness-contracts\/src\/app\.ts\?ref=([0-9a-f]{40})$/.exec(
         path,

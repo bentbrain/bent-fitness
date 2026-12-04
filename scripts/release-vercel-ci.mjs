@@ -1859,10 +1859,10 @@ async function servedReleaseStarts({
  * it.
  */
 export async function confirmReleaseUnchanged(
-  { app, sha, projectId, bindings, projectUnchanged },
+  { app, sha, projectId, bindings, recheckProvider },
   { vercel = vercelApi, github = githubApi } = {},
 ) {
-  if (typeof projectUnchanged !== "function")
+  if (typeof recheckProvider !== "function")
     fail("INTERNAL_ERROR", "Release admission is incomplete.");
   const main = await github(
     `/repos/${REPOSITORY}/git/ref/heads/main`,
@@ -1876,16 +1876,17 @@ export async function confirmReleaseUnchanged(
       "REVIEW_CHECK_FAILED",
       `The production domains of ${app.name} changed during the release. Run the release again.`,
     );
-  // The project and its check definitions come last, read together.
-  const [project, definitions] = await Promise.all([
-    vercel(`/v9/projects/${projectId}?rollbackInfo=true`),
-    vercel(`/v2/projects/${projectId}/checks`),
-  ]);
-  if (!projectUnchanged(project, definitions?.checks))
+  // The project, its checks, the production deployments and the candidate's
+  // check runs come last, read together.
+  try {
+    await recheckProvider();
+  } catch (error) {
+    if (error instanceof ReleaseCiError) throw error;
     fail(
       "REVIEW_CHECK_FAILED",
-      `The ${app.name} project's settings, checks, production or alias requests changed during the release. Run the release again.`,
+      `The ${app.name} project's settings, checks, deployments or alias requests changed during the release, or could not be read. Run the release again.`,
     );
+  }
 }
 
 /**
@@ -2291,13 +2292,13 @@ async function runStagePhase(
         vercel,
         qualify,
         checkout,
-        confirmBeforeRequest: ({ sha: commit, projectUnchanged }) =>
+        confirmBeforeRequest: ({ sha: commit, recheckProvider }) =>
           confirmUnchanged({
             app,
             sha: commit,
             projectId: projectConfig.projectId,
             bindings: state.servedBindings,
-            projectUnchanged,
+            recheckProvider,
           }),
       },
     );
@@ -2563,13 +2564,13 @@ async function runPromotePhase(
         vercel,
         qualify: qualifyRelease,
         checkout,
-        confirmBeforeRequest: ({ sha: commit, projectUnchanged }) =>
+        confirmBeforeRequest: ({ sha: commit, recheckProvider }) =>
           confirmUnchanged({
             app,
             sha: commit,
             projectId: projectConfig.projectId,
             bindings: state.servedBindings,
-            projectUnchanged,
+            recheckProvider,
           }),
         sleep,
         now,

@@ -3,6 +3,7 @@ import {
   RaiseRefused,
   checkTestFlight,
   githubApi,
+  importedTestFlightRelease,
   loggedBuild,
   raiseArguments,
 } from "../scripts/contract-raise";
@@ -137,6 +138,60 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
       }).gh,
     ),
   ).rejects.toThrow(RaiseRefused);
+});
+
+test("the TestFlight release recorded at the import counts as evidence", async () => {
+  const imported = { repository: "bentbrain/bent-mono", sha: sha("9") };
+  const importedRun = {
+    ...run(sha("9"), 7),
+    path: ".github/workflows/deploy-fitness-ios.yml",
+  };
+  const { gh, calls } = github(
+    [run(sha("a"), 1)],
+    {
+      [sha("a")]: { contract: 4, build: "14" },
+      [sha("9")]: { contract: 9, build: "41", job: "submit" },
+    },
+    [importedRun],
+  );
+  expect(await checkTestFlight(9, 41, gh, imported)).toEqual({
+    sha: sha("9"),
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  });
+  expect(calls).toContain(
+    `repos/bentbrain/bent-mono/actions/runs?head_sha=${sha("9")}&event=workflow_dispatch&status=success&per_page=100`,
+  );
+  expect(calls).toContain("repos/bentbrain/bent-mono/actions/jobs/70/logs");
+  // The recorded commit needs no comparison with bent-mono's main.
+  expect(calls.some((call) => call.includes("bent-mono/compare/"))).toBe(false);
+  // The provenance names the bent-mono release.
+  expect(importedTestFlightRelease()).toEqual({
+    repository: "bentbrain/bent-mono",
+    sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+  });
+  // Another build number, another workflow, another commit or an older
+  // contract doesn't count.
+  for (const [build, runChanges, contract] of [
+    [40, {}, 9],
+    [41, { path: ".github/workflows/deploy-vercel.yml" }, 9],
+    [41, { head_sha: sha("8") }, 9],
+    [41, {}, 8],
+  ] as const)
+    await expect(
+      checkTestFlight(
+        9,
+        build,
+        github(
+          [],
+          {
+            [sha("9")]: { contract, build: "41", job: "submit" },
+            [sha("8")]: { contract: 9, build: "41", job: "submit" },
+          },
+          [{ ...importedRun, ...runChanges }],
+        ).gh,
+        imported,
+      ),
+    ).rejects.toThrow(RaiseRefused);
 });
 
 test("a DATABASE_URL the command can't use never shows in its output", async () => {

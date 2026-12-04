@@ -3065,72 +3065,106 @@ test("the last check before each request stops a superseded commit or a moved do
   );
   assert.equal(during.wasPromoted(), false);
 
-  // A rollback, or a change to the required check, that starts while the last
-  // confirmation reads the domains is caught by the project and check reads
-  // that follow them.
+  // Changes that start while the last confirmation reads the domains are
+  // caught by the project, check, inventory and check-run reads that follow
+  // them.
   const startedDuringAliasRead = (mutate) => {
     const harness = mockReleaseHarness();
     let confirmations = 0;
     let changed = false;
+    const vercel = async (path, method, body) => {
+      if (
+        confirmations > 1 &&
+        path.startsWith("/v4/aliases/fitness.bent.build")
+      )
+        changed = true;
+      const reply = await harness.vercel(path, method, body);
+      return changed && method !== "POST" ? mutate(path, reply) : reply;
+    };
     return {
       harness,
       deps: {
         ...harness,
+        vercel,
         confirmUnchanged: (input) => {
           confirmations++;
           return confirmReleaseUnchanged(input, {
             github: harness.github,
-            vercel: async (path, method, body) => {
-              if (
-                confirmations > 1 &&
-                path.startsWith("/v4/aliases/fitness.bent.build")
-              )
-                changed = true;
-              const reply = await harness.vercel(path, method, body);
-              return changed ? mutate(path, reply) : reply;
-            },
+            vercel,
           });
         },
       },
     };
   };
-  const rollback = startedDuringAliasRead((path, reply) =>
-    path.startsWith("/v9/projects/")
-      ? {
-          ...reply,
-          lastAliasRequest: { jobStatus: "pending", type: "rollback" },
-        }
-      : reply,
-  );
-  await assert.rejects(releaseVercelInCi(options, rollback.deps), {
-    message: /settings, checks, production or alias requests changed/,
-  });
-  assert.equal(rollback.harness.wasPromoted(), false);
-  const removedCheck = startedDuringAliasRead((path, reply) =>
-    path.endsWith("/checks") ? { checks: [] } : reply,
-  );
-  await assert.rejects(releaseVercelInCi(options, removedCheck.deps), {
-    message: /settings, checks, production or alias requests changed/,
-  });
-  assert.equal(removedCheck.harness.wasPromoted(), false);
+  for (const mutate of [
+    // A rollback started.
+    (path, reply) =>
+      path.startsWith("/v9/projects/")
+        ? {
+            ...reply,
+            lastAliasRequest: { jobStatus: "pending", type: "rollback" },
+          }
+        : reply,
+    // The required check was removed.
+    (path, reply) => (path.endsWith("/checks") ? { checks: [] } : reply),
+    // A newer production deployment was queued.
+    (path, reply) =>
+      path.startsWith("/v6/deployments")
+        ? {
+            ...reply,
+            deployments: [
+              { uid: "dpl_newer", created: 30, state: "QUEUED" },
+              ...reply.deployments,
+            ],
+          }
+        : reply,
+    // The candidate's required check restarted.
+    (path, reply) =>
+      path.includes("check-runs")
+        ? {
+            runs: [
+              {
+                checkId: projectConfig.requiredCheckId,
+                deploymentId: "dpl_staged",
+                projectId: projectConfig.projectId,
+                ownerId: projectConfig.teamId,
+                status: "running",
+                conclusion: null,
+              },
+            ],
+          }
+        : reply,
+  ]) {
+    const changed = startedDuringAliasRead(mutate);
+    await assert.rejects(releaseVercelInCi(options, changed.deps), {
+      code: "REVIEW_CHECK_FAILED",
+      message: /settings, checks, deployments or alias requests changed/,
+    });
+    assert.equal(changed.harness.wasPromoted(), false);
+  }
 
   // Automatic domain assignment turned on after admission: nothing is staged.
   const autoAssign = mockReleaseHarness();
+  let autoAssignConfirmed = false;
+  const autoAssignVercel = async (path, method, body) => {
+    const reply = await autoAssign.vercel(path, method, body);
+    return autoAssignConfirmed && path.startsWith("/v9/projects/")
+      ? { ...reply, autoAssignCustomDomains: true }
+      : reply;
+  };
   await assert.rejects(
     releaseVercelInCi(options, {
       ...autoAssign,
-      confirmUnchanged: (input) =>
-        confirmReleaseUnchanged(input, {
+      vercel: autoAssignVercel,
+      confirmUnchanged: (input) => {
+        autoAssignConfirmed = true;
+        return confirmReleaseUnchanged(input, {
           github: autoAssign.github,
-          vercel: async (path, method, body) => {
-            const reply = await autoAssign.vercel(path, method, body);
-            return path.startsWith("/v9/projects/")
-              ? { ...reply, autoAssignCustomDomains: true }
-              : reply;
-          },
-        }),
+          vercel: autoAssignVercel,
+        });
+      },
     }),
-    { message: /settings, checks, production or alias requests changed/ },
+    { message: /settings, checks, deployments or alias requests changed/ },
   );
   assert.deepEqual(autoAssign.posts, []);
 });

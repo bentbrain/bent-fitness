@@ -569,95 +569,94 @@ export async function releaseVercel(
   // GitHub admission performs several asynchronous reads. Refresh provider
   // admission afterwards, so changes during qualification cannot use an old
   // settings, check-policy or deployment snapshot to authorize mutation.
-  const [
-    finalProject,
-    finalDefinitions,
-    finalDeployment,
-    finalRuns,
-    finalInventoryHead,
-  ] = await Promise.all([
-    vercel(`/v9/projects/${config.projectId}?rollbackInfo=true`),
-    vercel(`/v2/projects/${config.projectId}/checks`),
-    action === "promote"
-      ? vercel(`/v13/deployments/${deploymentId}?withGitRepoInfo=true`)
-      : null,
-    action === "promote"
-      ? vercel(`/v2/deployments/${deploymentId}/check-runs`)
-      : null,
-    vercel(
-      `/v6/deployments?projectId=${config.projectId}&target=production&limit=100`,
-    ),
-  ]);
-  requiredPolicy(config, finalDefinitions.checks);
-  if (inventoryHead(finalInventoryHead) !== inventory.head)
-    fail("Production deployment inventory changed during admission.");
-  if (
-    inventory.deployments.some(
-      (item) =>
-        ["INITIALIZING", "QUEUED", "BUILDING"].includes(item.state) ||
-        (action === "promote" && item.created > deployment.createdAt),
-    )
-  )
-    fail(
-      "Production has concurrent or newer deployment work, or an incomplete inventory.",
-    );
-  if (
-    configurationHash(finalProject, finalDefinitions.checks) !== fingerprint ||
-    productionId(finalProject) !== config.expectedProductionId ||
-    finalProject.autoAssignCustomDomains !== false ||
-    (finalProject.lastAliasRequest &&
-      finalProject.lastAliasRequest.jobStatus !== "succeeded") ||
-    // A rollback or promotion since the release was checked, or since
-    // admission began.
-    canonical(finalProject.lastAliasRequest ?? null) !==
-      canonical(
-        expectedAliasRequest !== undefined
-          ? expectedAliasRequest
-          : (project.lastAliasRequest ?? null),
-      )
-  )
-    fail("Release settings or production changed during admission.");
-  if (action === "promote") {
-    deployment = finalDeployment;
-    validateTarget({
-      app,
-      config,
-      project: finalProject,
-      deployment,
-      deploymentId,
-      sha,
-    });
-    validateNativeChecks(
-      config,
-      finalDefinitions.checks,
-      finalRuns.runs,
-      deployment,
-    );
-    validateRuntime(receipt, {
-      app,
-      deployment,
-      sha,
-      fingerprint,
-      recordsContract,
-    });
-  }
-  await checkout(sha);
+  // `confirmBeforeRequest` repeats these reads, together, as the last ones
+  // before the request.
   const acceptedAliasRequest = canonical(
     expectedAliasRequest !== undefined
       ? expectedAliasRequest
       : (project.lastAliasRequest ?? null),
   );
+  const admitProvider = async () => {
+    const [
+      finalProject,
+      finalDefinitions,
+      finalDeployment,
+      finalRuns,
+      finalInventoryHead,
+    ] = await Promise.all([
+      vercel(`/v9/projects/${config.projectId}?rollbackInfo=true`),
+      vercel(`/v2/projects/${config.projectId}/checks`),
+      action === "promote"
+        ? vercel(`/v13/deployments/${deploymentId}?withGitRepoInfo=true`)
+        : null,
+      action === "promote"
+        ? vercel(`/v2/deployments/${deploymentId}/check-runs`)
+        : null,
+      vercel(
+        `/v6/deployments?projectId=${config.projectId}&target=production&limit=100`,
+      ),
+    ]);
+    requiredPolicy(config, finalDefinitions.checks);
+    if (inventoryHead(finalInventoryHead) !== inventory.head)
+      fail("Production deployment inventory changed during admission.");
+    if (
+      inventory.deployments.some(
+        (item) =>
+          ["INITIALIZING", "QUEUED", "BUILDING"].includes(item.state) ||
+          (action === "promote" && item.created > deployment.createdAt),
+      )
+    )
+      fail(
+        "Production has concurrent or newer deployment work, or an incomplete inventory.",
+      );
+    if (
+      configurationHash(finalProject, finalDefinitions.checks) !==
+        fingerprint ||
+      productionId(finalProject) !== config.expectedProductionId ||
+      finalProject.autoAssignCustomDomains !== false ||
+      (finalProject.lastAliasRequest &&
+        finalProject.lastAliasRequest.jobStatus !== "succeeded") ||
+      // A rollback or promotion since the release was checked, or since
+      // admission began.
+      canonical(finalProject.lastAliasRequest ?? null) !== acceptedAliasRequest
+    )
+      fail("Release settings or production changed during admission.");
+    if (action === "promote") {
+      validateTarget({
+        app,
+        config,
+        project: finalProject,
+        deployment: finalDeployment,
+        deploymentId,
+        sha,
+      });
+      validateNativeChecks(
+        config,
+        finalDefinitions.checks,
+        finalRuns.runs,
+        finalDeployment,
+      );
+      validateRuntime(receipt, {
+        app,
+        deployment: finalDeployment,
+        sha,
+        fingerprint,
+        recordsContract,
+      });
+    }
+    return { finalProject, finalDeployment };
+  };
+  const { finalProject, finalDeployment } = await admitProvider();
+  if (action === "promote") deployment = finalDeployment;
+  await checkout(sha);
   await confirmBeforeRequest({
     action,
     sha,
-    // The same project admission the final provider check applied, for the
-    // project and check definitions read last before the request.
-    projectUnchanged: (current, checks) =>
-      Array.isArray(checks) &&
-      configurationHash(current, checks) === fingerprint &&
-      productionId(current) === config.expectedProductionId &&
-      current.autoAssignCustomDomains === false &&
-      canonical(current.lastAliasRequest ?? null) === acceptedAliasRequest,
+    // The same provider admission, for the reads that come last before the
+    // request.
+    recheckProvider: async () => {
+      await admitProvider();
+    },
   });
   // Promoting out of an Instant Rollback can turn automatic production domain
   // assignment back on. Git builds of main are off, and every release refuses
@@ -834,7 +833,7 @@ export function manualAdmission(
       const quality = await requireChecks(sha);
       return { ...quality, range };
     },
-    confirmBeforeRequest: async ({ sha, projectUnchanged }) => {
+    confirmBeforeRequest: async ({ sha, recheckProvider }) => {
       if (action === "inspect") return;
       if (!range) fail("Release admission is incomplete.");
       await confirmUnchanged({
@@ -842,7 +841,7 @@ export function manualAdmission(
         sha,
         projectId,
         bindings: range.bindings,
-        projectUnchanged,
+        recheckProvider,
       });
     },
   };
