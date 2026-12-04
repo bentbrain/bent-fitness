@@ -803,7 +803,12 @@ export async function confirmedReleaseSha(
         `/repos/${REPOSITORY}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
         "the named release's workflow jobs",
       );
-      if (!Array.isArray(jobsResult?.jobs)) return null;
+      // Evidence counts only when GitHub's count matches the jobs it lists.
+      if (
+        !Array.isArray(jobsResult?.jobs) ||
+        jobsResult.total_count !== jobsResult.jobs.length
+      )
+        return null;
       const released = jobsResult.jobs.some(
         (job) =>
           Array.isArray(job?.steps) &&

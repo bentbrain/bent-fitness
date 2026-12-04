@@ -742,7 +742,7 @@ test("a named previous release counts only when one of its runs completed the de
       head_sha: named,
       ...overrides,
     });
-  const confirm = async (runs, jobs, options = {}) => {
+  const confirm = async (runs, jobs, options = {}, jobCount) => {
     const paths = [];
     const api = async (path) => {
       paths.push(path);
@@ -753,7 +753,10 @@ test("a named previous release counts only when one of its runs completed the de
       const [, id, attempt] =
         /\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(path) ?? [];
       const job = jobs[`${id}-${attempt}`];
-      return { total_count: job ? 1 : 0, jobs: job ? [job] : [] };
+      return {
+        total_count: jobCount ?? (job ? 1 : 0),
+        jobs: job ? [job] : [],
+      };
     };
     const sha = await confirmedReleaseSha("deploy-fitness-ios.yml", {
       sha: named,
@@ -777,6 +780,14 @@ test("a named previous release counts only when one of its runs completed the de
     },
   );
   assert.equal(rerun.sha, named);
+  // A jobs reply whose count disagrees with its jobs confirms nothing.
+  for (const jobCount of [0, 2, "1"])
+    assert.equal(
+      (await confirm([iosRun(5)], { "5-1": deployJob(submit) }, {}, jobCount))
+        .sha,
+      null,
+      String(jobCount),
+    );
 
   // Runs that never submitted, came from another branch, workflow or
   // repository, or are the running one confirm nothing.
