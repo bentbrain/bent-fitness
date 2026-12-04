@@ -3,6 +3,7 @@ import { runDeletionHandoff } from "../src/account/deletion-handoff";
 import type { DeletionHandoff } from "../src/account/deletion-handoff";
 import { RefreshRejected, Session, SessionExpired, memorySignOutRecord } from "../src/account/session";
 import { forgetDeviceAccount } from "../src/account/sign-out";
+import { onSignInEnd } from "../src/account/sign-in-end";
 import { WidgetPublisher } from "../src/logic/widget";
 import type { OAuthClient, SecretStore, SignOutRecord, Tokens } from "../src/account/session";
 
@@ -137,6 +138,31 @@ describe("account session", () => {
     await settledRevocations();
     expect(secrets.values.size).toBe(0);
     await expect(session.token()).rejects.toBeInstanceOf(SessionExpired);
+  });
+
+  test("a sign-in that Fitness ends, or the person ends, clears the account's export files", async () => {
+    const { oauth, behaviour } = fakeOAuth();
+    const secrets = memorySecrets({ [keys.refresh]: "saved", [keys.owner]: "user_a" });
+    const session = new Session(oauth, secrets.store, () => 1_000_000);
+    let cleared = 0;
+    onSignInEnd(session, () => {
+      cleared++;
+    });
+    await session.restore();
+    expect(session.getState().status).toBe("signedIn");
+    expect(cleared).toBe(0);
+    // Clerk refuses the refresh, so Fitness ends the sign-in by itself.
+    behaviour.refresh = "rejected";
+    await expect(session.token()).rejects.toBeInstanceOf(SessionExpired);
+    expect(session.getState()).toMatchObject({ status: "signedOut" });
+    expect(cleared).toBe(1);
+
+    behaviour.refresh = "ok";
+    await session.signIn();
+    expect(session.getState().status).toBe("signedIn");
+    expect(cleared).toBe(1);
+    await session.signOut();
+    expect(cleared).toBe(2);
   });
 
   test("signing out revokes the refresh token and forgets the account", async () => {

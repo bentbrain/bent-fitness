@@ -12,11 +12,12 @@ let cleared = 0;
 
 /**
  * Writes JSON text to a temporary file and opens the share sheet, so it can
- * be saved to Files or sent. The file is deleted once the sheet closes. When
- * iOS ends the app while the sheet is open, `clearExports` deletes it at the
- * next launch or sign-out. An export still starting when `clearExports`
- * runs, as at sign-out, or once `signedIn` says the sign-in it started under
- * has ended, writes nothing and opens no sheet.
+ * be saved to Files or sent. The file is deleted once the sheet closes, or
+ * by `clearExports` when the sign-in ends while the sheet is open, so the
+ * sheet has nothing left to share. When iOS ends the app while the sheet is
+ * open, `clearExports` deletes it at the next launch. An export still
+ * starting when `clearExports` runs, or once `signedIn` says the sign-in it
+ * started under has ended, writes nothing and opens no sheet.
  */
 export async function shareJson(name: string, text: string, dialogTitle: string, signedIn: () => boolean) {
   const started = cleared;
@@ -43,7 +44,8 @@ export async function shareJson(name: string, text: string, dialogTitle: string,
 /**
  * Deletes every export file left on this iPhone, including full account
  * exports with photos. The app calls this at launch, before any share sheet
- * can open, and when signing out. Throws when a file is still there.
+ * can open, and whenever a sign-in ends, including when Fitness ends it.
+ * Throws when a file is still there.
  */
 export function clearExports() {
   cleared++;

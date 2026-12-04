@@ -454,6 +454,46 @@ final class ScreenTourTests: XCTestCase {
     capture("header-add-food")
   }
 
+  /// An export's file is deleted once Fitness ends the sign-in, even while
+  /// its share sheet is open. `FITNESS_EXPORTS_DIR` names the app's export
+  /// folder on this Mac; without it the check is skipped.
+  func testExportFileGoesWhenSignInEnds() throws {
+    let environment = ProcessInfo.processInfo.environment
+    guard let exports = environment["FITNESS_EXPORTS_DIR"], let origin = environment["FITNESS_SIM_ORIGIN"],
+      let end = URL(string: "\(origin)/__end-sign-ins")
+    else {
+      throw XCTSkip("Set FITNESS_EXPORTS_DIR and FITNESS_SIM_ORIGIN to check export cleanup.")
+    }
+    let files = {
+      ((try? FileManager.default.subpathsOfDirectory(atPath: exports)) ?? []).filter { $0.hasSuffix(".json") }
+    }
+    app.launch()
+    if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
+    XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
+    openTab("Settings")
+    let export = try XCTUnwrap(scrollTo(suffix: "export-account"), "Settings has no export row.")
+    export.tap()
+    let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !files().isEmpty }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [written], timeout: 60), .completed, "The export file was never written.")
+    capture("export-01-sheet")
+
+    // Fitness ends the sign-in. The app finds out when it next syncs, as it
+    // does on coming back to the foreground, with the sheet still open.
+    var request = URLRequest(url: end)
+    request.httpMethod = "POST"
+    let ended = expectation(description: "The harness ended the sign-in.")
+    URLSession.shared.dataTask(with: request) { _, _, _ in ended.fulfill() }.resume()
+    wait(for: [ended], timeout: 10)
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+    app.activate()
+    let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in files().isEmpty }, object: nil)
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [cleared], timeout: 60), .completed,
+      "The export file stayed after the sign-in ended: \(files())")
+    capture("export-02-cleared")
+  }
+
   func testScreenTour() throws {
     app.launch()
     if element("sign-in").waitForExistence(timeout: 30) {

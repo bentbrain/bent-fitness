@@ -13,8 +13,10 @@ import { clearWatch, connectWatch, setWatchVoiceScope } from "../data/watch-conn
 import { widget } from "../data/widget";
 import { pruneRestOverrides, unsavedDrafts } from "../screens/week/workout/inputs";
 import type { SyncState } from "../data/sync-engine";
+import { clearExports } from "../screens/settings/share";
 import { Session } from "./session";
 import type { OAuthClient } from "./session";
+import { onSignInEnd } from "./sign-in-end";
 
 export const fitnessOrigin = String(Constants.expoConfig?.extra?.fitnessOrigin ?? "https://fitness.bent.build").replace(
   /\/$/,
@@ -36,6 +38,9 @@ export const session = new Session(
   signOutRecord,
 );
 export const api = createApi(fitnessOrigin, session);
+// Export files are deleted as soon as a sign-in ends, including when
+// Fitness ends it, so a share sheet left open has nothing of the account.
+onSignInEnd(session, clearExports);
 
 /** Whether the sign-in current when this is called is still the current one. */
 export function sameSignIn() {
