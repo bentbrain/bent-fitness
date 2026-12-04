@@ -12,7 +12,7 @@ Run affected application checks and the public-source audit before publishing. P
 
 Use pull requests and conventional commits. Changes to application, server, shared package or release code need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only and documentation-only changes merge once their checks pass. Never bypass protections or fabricate review statuses.
 
-SOURCE_PROVENANCE.json records the import from bentbrain/bent-mono, and release ranges start from it until each release workflow has a release in this repository. Keep it accurate, and keep pull request references in imported history pointing to bent-mono.
+SOURCE_PROVENANCE.json records the import from bentbrain/bent-mono, and release-baseline.json records the last releases made there; release ranges start from its imported commit until each release workflow has a release in this repository. Keep both accurate, and keep pull request references in imported history pointing to bent-mono.
 
 Require zero raw CodeQL findings across the repository. Keep every query and the original SARIF report. Swift analysis of the iPhone app runs in the Fitness iOS Verification workflow after merge and nightly, and TestFlight builds don't wait for it.
 

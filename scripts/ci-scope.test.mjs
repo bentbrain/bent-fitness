@@ -537,6 +537,7 @@ const unrelatedRootFiles = [
   "docs/guide.md",
   "docs/ci/runners.md",
   "SOURCE_PROVENANCE.json",
+  "release-baseline.json",
   "deployments.json",
   "assets/icon.svg",
   ".github/workflows/deploy-vercel.yml",

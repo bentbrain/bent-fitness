@@ -1322,8 +1322,8 @@ test("only pull requests that change application, package or release code need r
     "scripts/vercel-bun.mjs",
     "scripts/vercel-ignore-build.mjs",
     "deployments.json",
-    "SOURCE_PROVENANCE.json",
-    "scripts/imported-history.mjs",
+    "release-baseline.json",
+    "scripts/release-baseline.mjs",
   ]) {
     assert.equal(
       needsReview([{ filename: "README.md" }, { filename }]),

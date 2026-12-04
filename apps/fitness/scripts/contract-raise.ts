@@ -151,63 +151,62 @@ export function loggedBuild(log: string) {
 }
 
 /**
- * The last TestFlight release made in bent-mono before the import, from
- * `SOURCE_PROVENANCE.json`: the build it submitted, the run that submitted it
- * and the bent-mono commit it was built from, which is `importedAs` here.
+ * The last TestFlight release made in bent-mono before Fitness moved here,
+ * from `release-baseline.json`: the build it submitted, the records contract
+ * that build declares, its bent-mono commit and the run that submitted it.
  */
-export type ImportedRelease = {
+export type BaselineTestFlight = {
   sha: string;
-  importedAs: string;
   buildNumber: number;
+  recordsContract: number;
   url: string;
 };
 
-const provenance = z.object({
-  imports: z
-    .array(
-      z.object({
-        repository: z.literal("https://github.com/bentbrain/bent-mono"),
-        importedAs: z.string().regex(/^[0-9a-f]{40}$/),
-        releases: z.object({ ios: z.string().regex(/^[0-9a-f]{40}$/) }),
-        testFlight: z.object({
-          buildNumber: z.number().int().positive(),
-          run: z.number().int().positive(),
-        }),
-      }),
-    )
-    .length(1),
+const baselineFile = z.object({
+  ios: z.object({
+    testFlightBuild: z.number().int().positive(),
+    recordsContract: z.number().int().positive(),
+    commit: z.string().regex(/^[0-9a-f]{40}$/),
+    run: z
+      .string()
+      .regex(
+        /^https:\/\/github\.com\/bentbrain\/bent-mono\/actions\/runs\/\d+$/,
+      ),
+  }),
 });
 
-export function importedTestFlightRelease(): ImportedRelease {
-  const record = provenance.parse(
+export function baselineTestFlight(): BaselineTestFlight {
+  const { ios } = baselineFile.parse(
     JSON.parse(
       readFileSync(
-        new URL("../../../SOURCE_PROVENANCE.json", import.meta.url),
+        new URL("../../../release-baseline.json", import.meta.url),
         "utf8",
       ),
     ),
-  ).imports[0];
+  );
   return {
-    sha: record.releases.ios,
-    importedAs: record.importedAs,
-    buildNumber: record.testFlight.buildNumber,
-    url: `https://github.com/bentbrain/bent-mono/actions/runs/${record.testFlight.run}`,
+    sha: ios.commit,
+    buildNumber: ios.testFlightBuild,
+    recordsContract: ios.recordsContract,
+    url: ios.run,
   };
 }
 
 /**
  * The successful Deploy Fitness iOS run of a main commit whose app
  * declares `target` or newer and that submitted TestFlight build
- * `buildNumber`, or the TestFlight release recorded at the import when it
- * submitted that build and its source declares `target` or newer. Refuses
- * when there is none.
+ * `buildNumber`, or the baseline's TestFlight release when it submitted that
+ * build and declares `target` or newer. Refuses when there is none.
  */
 export async function checkTestFlight(
   target: number,
   buildNumber: number,
   gh: Gh = githubApi,
-  imported: ImportedRelease = importedTestFlightRelease(),
+  baseline: BaselineTestFlight = baselineTestFlight(),
 ) {
+  const baselineCounts = baseline.recordsContract >= target;
+  if (baselineCounts && baseline.buildNumber === buildNumber)
+    return { sha: baseline.sha, url: baseline.url };
   const declares = async (ref: string) =>
     // Commits from before the file existed declare nothing.
     (declaredContract(
@@ -216,11 +215,6 @@ export async function checkTestFlight(
         true,
       ).catch(() => ""),
     ) ?? 0) >= target;
-  // The release recorded at the import, whose source is the imported commit,
-  // proves the build it submitted without reading any run.
-  const importDeclares = await declares(imported.importedAs);
-  if (importDeclares && imported.buildNumber === buildNumber)
-    return { sha: imported.sha, url: imported.url };
   const listed = runs.parse(
     JSON.parse(
       await gh(
@@ -228,9 +222,7 @@ export async function checkTestFlight(
       ),
     ),
   );
-  const submitted: string[] = importDeclares
-    ? [String(imported.buildNumber)]
-    : [];
+  const submitted: string[] = [];
   for (const run of listed.workflow_runs) {
     if (
       run.head_branch !== "main" ||
@@ -277,6 +269,7 @@ export async function checkTestFlight(
       url: `https://github.com/${repository}/actions/runs/${run.id}`,
     };
   }
+  if (baselineCounts) submitted.push(String(baseline.buildNumber));
   throw new RaiseRefused(
     submitted.length
       ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.`

@@ -2032,7 +2032,8 @@ test.skipIf(!configured)(
     expect(unreleased.lines.slice(0, 3)).toEqual([
       "Fitness stores records contract 4.",
       reports(4),
-      "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 5.",
+      // Only the baseline's TestFlight build declares contract 5 or newer.
+      "TestFlight build 15 isn't one a successful Deploy Fitness iOS run submitted for records contract 5. Those runs submitted 41.",
     ]);
     expect(await minimumAppContract()).toBe(4);
   },

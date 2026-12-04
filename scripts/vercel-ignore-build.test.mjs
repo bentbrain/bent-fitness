@@ -57,6 +57,7 @@ test("application and shared build inputs rebuild while unrelated release change
       "README.md",
       "AGENTS.md",
       "SOURCE_PROVENANCE.json",
+      "release-baseline.json",
       ".gitignore",
       ".github/codeql/reviewed-flows.json",
       "scripts/release-scope.mjs",
@@ -65,7 +66,7 @@ test("application and shared build inputs rebuild while unrelated release change
       "scripts/require-release-checks.mjs",
       "scripts/vercel-ignore-build.mjs",
       "scripts/vercel-ignore-build.test.mjs",
-      "scripts/imported-history.mjs",
+      "scripts/release-baseline.mjs",
       "apps/fitness-ios/src/App.tsx",
     ];
     assert.equal(shouldBuild(app, environment, git(release)), false);

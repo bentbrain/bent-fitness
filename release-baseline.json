@@ -1,0 +1,22 @@
+{
+  "importedAs": "3188e9d77cc17a83dec13b945cb3cea99a8c5b8a",
+  "source": {
+    "repository": "https://github.com/bentbrain/bent-mono",
+    "revision": "421a74393c9b9feb76e7cf859f8c3b3525554f0a"
+  },
+  "website": {
+    "deployment": "dpl_3m2pQbPKyLXG3MRmuzn8CGZpykE1",
+    "commit": "1a84877e7ee49fb82a1e81371d3d95404beaa61a"
+  },
+  "ios": {
+    "testFlightBuild": 41,
+    "recordsContract": 9,
+    "commit": "421a74393c9b9feb76e7cf859f8c3b3525554f0a",
+    "run": "https://github.com/bentbrain/bent-mono/actions/runs/47317646086"
+  },
+  "database": {
+    "recordsContract": 9,
+    "migrate": "7cd4d6046c159fe5cdf4436afabe3cccd2b8f72e",
+    "raise": "421a74393c9b9feb76e7cf859f8c3b3525554f0a"
+  }
+}

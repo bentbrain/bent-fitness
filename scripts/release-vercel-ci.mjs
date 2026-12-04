@@ -26,10 +26,10 @@ import {
   vercelApi,
 } from "./release-vercel.mjs";
 import {
-  importedReleaseStart,
-  isImportedProductionDeployment,
-  loadImport,
-} from "./imported-history.mjs";
+  baselineReleaseStart,
+  isBaselineDeployment,
+  loadBaseline,
+} from "./release-baseline.mjs";
 import {
   githubApi,
   QualificationError,
@@ -1640,10 +1640,10 @@ export function isProductionRolledBack(project) {
   return Boolean(request) && request.type !== "promote";
 }
 
-// The bent-mono import's record, or null when SOURCE_PROVENANCE.json has none.
-function readImport(repoRoot) {
+// The release baseline, or null when release-baseline.json is invalid.
+function readBaseline(repoRoot) {
   try {
-    return loadImport(repoRoot);
+    return loadBaseline(repoRoot);
   } catch {
     return null;
   }
@@ -1651,19 +1651,13 @@ function readImport(repoRoot) {
 
 // The commit in this repository that a production deployment's source
 // corresponds to: its own commit for a Git deployment of this repository, or
-// the imported commit for the bent-mono deployment of the last website
-// release made there. Otherwise null.
+// the imported commit for the baseline's website deployment. Otherwise null.
 function productionSourceCommit(deployment, deploymentId, project, repoRoot) {
   if (isProductionGitDeployment(deployment, deploymentId, project))
     return deployment.gitSource.sha;
-  const imported = readImport(repoRoot);
-  return isImportedProductionDeployment(
-    deployment,
-    deploymentId,
-    project,
-    imported,
-  )
-    ? imported.importedAs
+  const baseline = readBaseline(repoRoot);
+  return isBaselineDeployment(deployment, deploymentId, project, baseline)
+    ? baseline.importedAs
     : null;
 }
 
@@ -1839,7 +1833,7 @@ async function servedReleaseStarts({
   }
   if (starts.size > 0) return [...starts];
   try {
-    return [importedReleaseStart(repoRoot)];
+    return [baselineReleaseStart(repoRoot)];
   } catch {
     fail(
       "REVIEW_CHECK_FAILED",

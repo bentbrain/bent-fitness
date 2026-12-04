@@ -203,7 +203,6 @@ const REVIEWED = [
   /^packages\//,
   /^products\//,
   /^scripts\/[^/]*release[^/]*$/,
-  /^scripts\/imported-history\.mjs$/,
   /^scripts\/vercel-[^/]+$/,
   /^\.github\/workflows\/deploy-[^/]+$/,
   /^\.github\/actions\//,
@@ -212,8 +211,8 @@ const REVIEWED = [
   /^bunfig\.toml$/,
   /^deployments\.json$/,
   /^AGENTS\.md$/,
-  // The import record sets where release ranges start.
-  /^SOURCE_PROVENANCE\.json$/,
+  // The release baseline sets where release ranges start.
+  /^release-baseline\.json$/,
 ];
 // GitHub lists at most 3000 files for a pull request; a longer list is treated as reviewed code.
 const FILE_LIMIT = 3000;

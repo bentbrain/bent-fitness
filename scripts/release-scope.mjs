@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { importedReleaseStart } from "./imported-history.mjs";
+import { baselineReleaseStart } from "./release-baseline.mjs";
 import { githubApi } from "./require-release-checks.mjs";
 
 const REPOSITORY = "bentbrain/bent-fitness";
@@ -21,6 +21,7 @@ const IGNORED_ROOT_FILES = new Set([
   "AGENTS.md",
   "LICENSE",
   "SOURCE_PROVENANCE.json",
+  "release-baseline.json",
   "deployments.json",
   ".gitignore",
   ".prettierignore",
@@ -35,7 +36,7 @@ const IGNORED_SCRIPTS = new Set([
   "scripts/ci-check.mjs",
   "scripts/ci-scope.mjs",
   "scripts/format.mjs",
-  "scripts/imported-history.mjs",
+  "scripts/release-baseline.mjs",
   "scripts/install-browsers.mjs",
   "scripts/install-playwright.mjs",
   "scripts/release-scope.mjs",
@@ -570,35 +571,6 @@ export function loggedReleaseSha(log) {
   return checkouts.every((prefix) => sha.startsWith(prefix)) ? sha : null;
 }
 
-// Steps the runner adds to every job, which show nothing about what it ran.
-const RUNNER_STEP = /^(?:Set up job|Complete job|Post .+)$/;
-
-const STEP_STATUSES = new Set([
-  "queued",
-  "waiting",
-  "pending",
-  "in_progress",
-  "completed",
-]);
-
-// A step reported with its name and a known status, with a conclusion once it
-// completed. Every step of a completed job has completed.
-const reportedStep = (step, job) =>
-  typeof step?.name === "string" &&
-  step.name.trim() !== "" &&
-  STEP_STATUSES.has(step.status) &&
-  (job.status !== "completed" || step.status === "completed") &&
-  (step.status !== "completed" ||
-    (typeof step.conclusion === "string" && step.conclusion !== ""));
-
-// A job that reports no steps because it never ran: it was skipped, or it
-// finished without a runner, as when it is cancelled while queued.
-const neverStarted = (job) =>
-  job.steps.length === 0 &&
-  job.status === "completed" &&
-  (job.conclusion === "skipped" ||
-    (job.runner_id === 0 && ["cancelled", "failure"].includes(job.conclusion)));
-
 const UNSTARTED_STATUSES = new Set([
   "queued",
   "waiting",
@@ -614,11 +586,10 @@ const UNSTARTED_STATUSES = new Set([
  * carries that commit forward; earlier attempts of a rerun count too, including
  * the running workflow's own. Runs are read newest first, so a missed later
  * release only makes the commit older and the check wider. Returns
- * `{ sha: null, noRelease: true }` only when every run GitHub counts was read
- * with all of its jobs and steps, none released, and every deploy that
- * succeeded named its commit. Returns
- * `{ sha: null }` when the history cannot be trusted or the lookup limits
- * stop the search; callers refuse then.
+ * `{ sha: null, end: true }` when the history read holds no release, or the
+ * lookup limits end the search before one; callers then start from the
+ * release baseline's imported commit, the oldest start this repository has.
+ * Returns `{ sha: null }` when a reply cannot be trusted; callers refuse then.
  */
 export async function previousReleaseSha(
   workflowFile,
@@ -653,14 +624,11 @@ export async function previousReleaseSha(
   const seen = new Set();
   let expectedTotal;
   let jobLookups = 0;
-  // Set when an attempt's jobs or their steps were not all reported, or an
-  // attempt deployed but its release commit could not be read, so the
-  // history cannot show that no release exists.
-  let incompleteHistory = false;
-  // The release an attempt made, null when it made none, or undefined when
-  // the lookup budget is spent or the reply cannot be trusted.
+  // The release an attempt made, null when it made none, LIMIT when the
+  // lookup budget is spent, or undefined when the reply cannot be trusted.
+  const LIMIT = Symbol("limit");
   const attemptRelease = async (run, attempt, sha) => {
-    if (jobLookups >= maxJobLookups) return undefined;
+    if (jobLookups >= maxJobLookups) return LIMIT;
     jobLookups++;
     const jobsResult = await api(
       `/repos/${REPOSITORY}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
@@ -672,27 +640,6 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
-    // Only a job that never started can report no steps of its own; any
-    // other job may have deployed before it stopped, so a list holding only
-    // the runner's setup and cleanup steps is incomplete. An attempt with no jobs
-    // at all ran nothing only when it was skipped, cancelled or failed to
-    // start.
-    const ranNothing =
-      attempt === run.run_attempt &&
-      ["skipped", "cancelled", "startup_failure"].includes(run.conclusion);
-    if (
-      !Number.isSafeInteger(jobsResult.total_count) ||
-      (jobsResult.jobs.length === 0 && !ranNothing) ||
-      jobsResult.jobs.some(
-        (job) =>
-          !Array.isArray(job?.steps) ||
-          !STEP_STATUSES.has(job.status) ||
-          job.steps.some((step) => !reportedStep(step, job)) ||
-          (!neverStarted(job) &&
-            !job.steps.some((step) => !RUNNER_STEP.test(step.name))),
-      )
-    )
-      incompleteHistory = true;
     const deployed = (job) =>
       Array.isArray(job?.steps) &&
       job.steps.some(
@@ -707,15 +654,11 @@ export async function previousReleaseSha(
       // A run titled without its commit names it only in its deploy job's
       // log. An unreadable log moves the search to an older release, which
       // only widens the check.
-      if (deployJobs.length !== 1 || !Number.isSafeInteger(deployJobs[0].id)) {
-        incompleteHistory = true;
+      if (deployJobs.length !== 1 || !Number.isSafeInteger(deployJobs[0].id))
         return null;
-      }
-      if (jobLookups >= maxJobLookups) return undefined;
+      if (jobLookups >= maxJobLookups) return LIMIT;
       jobLookups++;
-      const logged = loggedReleaseSha(await jobLog(deployJobs[0].id));
-      if (!logged) incompleteHistory = true;
-      return logged;
+      return loggedReleaseSha(await jobLog(deployJobs[0].id));
     }
     const succeeded = jobsResult.jobs
       .filter((job) => Array.isArray(job?.steps))
@@ -752,17 +695,6 @@ export async function previousReleaseSha(
       if (!Number.isSafeInteger(run?.id) || run.id <= 0 || seen.has(run.id))
         return { sha: null };
       seen.add(run.id);
-      // A run without its branch, workflow or repositories can't be placed,
-      // so it can't be shown to have released nothing.
-      if (
-        typeof run.head_branch !== "string" ||
-        typeof run.path !== "string" ||
-        typeof run.repository?.full_name !== "string" ||
-        typeof run.head_repository?.full_name !== "string"
-      ) {
-        incompleteHistory = true;
-        continue;
-      }
       if (
         run.head_branch !== "main" ||
         run.path !== expectedPath ||
@@ -788,26 +720,16 @@ export async function previousReleaseSha(
         // Only earlier attempts of an unstarted or skipped rerun can have run.
         latest = run.run_attempt - 1;
       }
-      // A newer attempt with unreadable jobs may have released a later
-      // commit. Main is linear, so returning an older release still starts
-      // the range before it, and only adds pull requests to the check.
       for (let attempt = latest; attempt >= 1; attempt--) {
         const found = await attemptRelease(run, attempt, sha);
+        if (found === LIMIT) return { sha: null, end: true };
         if (found === undefined) return { sha: null };
         if (found) return { sha: found };
       }
     }
-    if (batch.length < RUN_PAGE_SIZE) {
-      // No release exists only when every run GitHub counts was read and no
-      // attempt deployed without a readable release commit.
-      const complete =
-        Number.isSafeInteger(expectedTotal) &&
-        seen.size === expectedTotal &&
-        !incompleteHistory;
-      return complete ? { sha: null, noRelease: true } : { sha: null };
-    }
+    if (batch.length < RUN_PAGE_SIZE) return { sha: null, end: true };
   }
-  return { sha: null };
+  return { sha: null, end: true };
 }
 
 /**
@@ -991,34 +913,27 @@ async function previousReleaseMain(argv) {
     steps.length === 0
   )
     throw new Error(PREVIOUS_USAGE);
-  // The imported commit is the oldest start this repository has, so naming
-  // it checks every pull request merged here and needs no confirmation.
-  const namedImport =
-    Boolean(options.named) &&
-    options.named === importedReleaseStart(DEFAULT_ROOT);
-  const found = namedImport
-    ? { sha: options.named }
-    : options.named
-      ? {
-          sha: await confirmedReleaseSha(options["--previous-release-from"], {
-            sha: options.named,
-            deploySteps: steps,
-            currentRunId: process.env.GITHUB_RUN_ID,
-          }),
-        }
-      : await previousReleaseSha(options["--previous-release-from"], {
+  const found = options.named
+    ? {
+        sha: await confirmedReleaseSha(options["--previous-release-from"], {
+          sha: options.named,
           deploySteps: steps,
-          ...(options["--anchor"] ? { anchor: options["--anchor"] } : {}),
           currentRunId: process.env.GITHUB_RUN_ID,
-          currentRunAttempt: process.env.GITHUB_RUN_ATTEMPT ?? 1,
-        });
+        }),
+      }
+    : await previousReleaseSha(options["--previous-release-from"], {
+        deploySteps: steps,
+        ...(options["--anchor"] ? { anchor: options["--anchor"] } : {}),
+        currentRunId: process.env.GITHUB_RUN_ID,
+        currentRunAttempt: process.env.GITHUB_RUN_ATTEMPT ?? 1,
+      });
   let sha = found.sha;
-  // Until this repository has a release of its own, the range starts from the
-  // commit imported from bent-mono, where the previous releases were made.
-  if (!options.named && found.noRelease === true) {
-    sha = importedReleaseStart(DEFAULT_ROOT);
+  // When the history read holds no release, the range starts from the
+  // release baseline's imported commit, the oldest start this repository has.
+  if (!options.named && found.end === true) {
+    sha = baselineReleaseStart(DEFAULT_ROOT);
     console.log(
-      `No release in this repository's workflow history; starting from the imported commit ${sha}.`,
+      `No release found in this repository's workflow history; starting from the imported commit ${sha}.`,
     );
   }
   if (!options.named && options.built)

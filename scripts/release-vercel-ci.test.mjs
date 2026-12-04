@@ -23,7 +23,7 @@ import {
   STAGE_STEP_NAME,
   verifyLiveProduction,
 } from "./release-vercel-ci.mjs";
-import { loadImport } from "./imported-history.mjs";
+import { loadBaseline } from "./release-baseline.mjs";
 import { QualificationError } from "./require-release-checks.mjs";
 
 // Step shapes of the Deploy <app> job in deploy-vercel.yml.
@@ -2975,7 +2975,7 @@ test("a manual release checks the same range from production and its domains", a
   });
   assert.deepEqual(
     (await checkReleaseRangeFromProduction(input, first)).starts,
-    [loadImport().importedAs],
+    [loadBaseline().importedAs],
   );
 
   // A domain that moves during the check could bring commits the range
@@ -3580,7 +3580,7 @@ test("a first release checks every pull request since the imported commit, at th
   const h = mockReleaseHarness(firstRelease);
   assert.equal((await releaseVercelInCi(options, h)).status, "promoted");
   assert.ok(h.rangeChecks.length >= 2);
-  const { importedAs } = loadImport();
+  const { importedAs } = loadBaseline();
   assert.ok(
     h.rangeChecks.every(
       (check) => check.previous === importedAs && check.sha === sha,
@@ -3591,8 +3591,8 @@ test("a first release checks every pull request since the imported commit, at th
   const directory = await mkdtemp(join(tmpdir(), "first-release-"));
   try {
     await writeFile(
-      join(directory, "SOURCE_PROVENANCE.json"),
-      await readFile(new URL("../SOURCE_PROVENANCE.json", import.meta.url)),
+      join(directory, "release-baseline.json"),
+      await readFile(new URL("../release-baseline.json", import.meta.url)),
     );
     const missing = mockReleaseHarness(firstRelease);
     await assert.rejects(
@@ -3768,28 +3768,31 @@ test("a promotion that turns automatic domain assignment back on turns it off ag
   assert.equal(lostStuck.patches.length, 1);
 });
 
-test("until this repository releases, the range starts from the imported commit for bent-mono's production deployments", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "imported-history-"));
+test("until this repository releases, the range starts from the imported commit for the baseline's website deployment", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "release-baseline-"));
   const originSha = "6".repeat(40);
   const importedSha = "7".repeat(40);
-  const record = {
-    repository: "https://github.com/bentbrain/bent-mono",
-    revision: "8".repeat(40),
+  const baseline = {
     importedAs: importedSha,
-    repositoryId: 456,
-    releases: {
-      website: originSha,
-      ios: "9".repeat(40),
-      databaseMigrate: "9".repeat(40),
-      databaseRaise: "9".repeat(40),
+    source: {
+      repository: "https://github.com/bentbrain/bent-mono",
+      revision: "8".repeat(40),
     },
-    paths: ["apps/fitness"],
+    website: { deployment: "dpl_previous", commit: originSha },
+    ios: {
+      testFlightBuild: 41,
+      recordsContract: 9,
+      commit: "9".repeat(40),
+      run: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+    },
+    database: {
+      recordsContract: 9,
+      migrate: "9".repeat(40),
+      raise: "9".repeat(40),
+    },
   };
-  const writeImport = (imports) =>
-    writeFile(
-      join(directory, "SOURCE_PROVENANCE.json"),
-      JSON.stringify({ imports }),
-    );
+  const writeBaseline = (value) =>
+    writeFile(join(directory, "release-baseline.json"), JSON.stringify(value));
   const options = {
     app: fitnessApp,
     sha,
@@ -3799,7 +3802,7 @@ test("until this repository releases, the range starts from the imported commit 
   };
   const origin = { repoId: 456, repo: "bent-mono" };
   try {
-    await writeImport([record]);
+    await writeBaseline(baseline);
     const released = mockReleaseHarness({
       liveProductionSha: originSha,
       liveRepository: origin,
@@ -3813,42 +3816,29 @@ test("until this repository releases, the range starts from the imported commit 
       Array(3).fill({ app: "fitness", previous: importedSha, sha }),
     );
 
-    // An older bent-mono production deployment, such as the target of an
-    // Instant Rollback, starts there too.
-    const older = mockReleaseHarness({
-      liveProductionSha: prevSha,
-      liveRepository: origin,
-    });
-    assert.equal((await releaseVercelInCi(options, older)).status, "promoted");
-    assert.deepEqual(
-      older.rangeChecks,
-      Array(3).fill({ app: "fitness", previous: importedSha, sha }),
-    );
-
-    // A deployment from another repository, or without a recorded import,
-    // leaves the live commit unknown.
-    for (const [harness, imports] of [
+    // Any other bent-mono deployment, such as an older one an Instant
+    // Rollback restored, a deployment from another repository, or a missing
+    // baseline leaves the live commit unknown.
+    for (const [harness, value] of [
+      [{ liveProductionSha: prevSha, liveRepository: origin }, baseline],
       [
         {
+          liveProductionId: "dpl_older",
           liveProductionSha: originSha,
-          liveRepository: { repoId: 789, repo: "bent-mono" },
+          liveRepository: origin,
         },
-        [record],
+        baseline,
       ],
       [
         {
           liveProductionSha: originSha,
           liveRepository: { repoId: 456, repo: "bent-other" },
         },
-        [record],
+        baseline,
       ],
-      [{ liveProductionSha: originSha, liveRepository: origin }, []],
-      [
-        { liveProductionSha: originSha, liveRepository: origin },
-        [{ ...record, releases: { website: originSha } }],
-      ],
+      [{ liveProductionSha: originSha, liveRepository: origin }, {}],
     ]) {
-      await writeImport(imports);
+      await writeBaseline(value);
       const refused = mockReleaseHarness(harness);
       await assert.rejects(releaseVercelInCi(options, refused), {
         code: "REVIEW_CHECK_FAILED",

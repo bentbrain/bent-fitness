@@ -504,7 +504,7 @@ test("earlier attempts of a rerun count, including the running workflow's own", 
   assert.equal(runSha(4), ios(4).head_sha);
 });
 
-test("a complete history without a release says so, and an incomplete one settles nothing", async () => {
+test("without a release in the history, the search ends at the baseline", async () => {
   const deploySteps = [deployStep];
   const running = workflowRun(2, { status: "in_progress", conclusion: null });
   assert.deepEqual(
@@ -513,220 +513,9 @@ test("a complete history without a release says so, and an incomplete one settle
       currentRunId: 2,
       api: releaseHistory([running], {}).api,
     }),
-    { sha: null, noRelease: true },
+    { sha: null, end: true },
   );
-  // A short last page settles nothing unless every counted run was read.
-  const counted = releaseHistory([running], {}, { total: 2 }).api;
-  const uncounted = async () => ({ workflow_runs: [running] });
-  for (const api of [counted, uncounted]) {
-    assert.deepEqual(
-      await previousReleaseSha("deploy-fitness-database.yml", {
-        deploySteps,
-        currentRunId: 2,
-        api,
-      }),
-      { sha: null },
-    );
-  }
-  // Every job and its steps must be reported before no release is concluded.
-  const quietRun = workflowRun(6);
-  const runsOnly = releaseHistory([quietRun], {}).api;
-  for (const jobs of [
-    { jobs: [] },
-    { total_count: 1, jobs: [{ name: "Deploy", conclusion: "success" }] },
-    {
-      total_count: 1,
-      jobs: [{ name: "Deploy", conclusion: "success", steps: [] }],
-    },
-    {
-      total_count: 1,
-      jobs: [{ name: "Deploy", conclusion: "cancelled", steps: [] }],
-    },
-    // Cancelled without steps, but with a runner, or without a runner
-    // reported.
-    ...[{ runner_id: 7 }, {}].map((runner) => ({
-      total_count: 1,
-      jobs: [
-        {
-          name: "Deploy",
-          status: "completed",
-          conclusion: "cancelled",
-          ...runner,
-          steps: [],
-        },
-      ],
-    })),
-    // Only the runner's own steps were reported.
-    {
-      total_count: 1,
-      jobs: [
-        {
-          name: "Deploy",
-          status: "completed",
-          conclusion: "success",
-          steps: [
-            { name: "Set up job", status: "completed", conclusion: "success" },
-            {
-              name: "Post Run actions/checkout",
-              status: "completed",
-              conclusion: "success",
-            },
-            {
-              name: "Complete job",
-              status: "completed",
-              conclusion: "success",
-            },
-          ],
-        },
-      ],
-    },
-    // An unnamed step, a step without a known status, a completed step
-    // without its conclusion, or an unfinished step in a completed job.
-    ...[
-      {},
-      { name: "", status: "completed", conclusion: "success" },
-      { name: deployStep, status: "", conclusion: "success" },
-      { name: deployStep, conclusion: "success" },
-      { name: deployStep, status: "completed" },
-      { name: deployStep, status: "completed", conclusion: null },
-      { name: deployStep, status: "in_progress", conclusion: null },
-    ].map((step) => ({
-      total_count: 1,
-      jobs: [
-        {
-          name: "Deploy",
-          status: "completed",
-          conclusion: "success",
-          steps: [
-            { name: "Set up job", status: "completed", conclusion: "success" },
-            step,
-            {
-              name: "Complete job",
-              status: "completed",
-              conclusion: "success",
-            },
-          ],
-        },
-      ],
-    })),
-    // A job without its status.
-    { total_count: 1, jobs: [{ ...deployJob(check), status: undefined }] },
-    { total_count: 0, jobs: [] },
-  ]) {
-    assert.deepEqual(
-      await previousReleaseSha("deploy-fitness-database.yml", {
-        deploySteps,
-        api: async (path) =>
-          path.includes("/attempts/") ? jobs : runsOnly(path),
-      }),
-      { sha: null },
-      JSON.stringify(jobs),
-    );
-  }
-  // A skipped job or a run that started nothing has nothing to report.
-  for (const [run, jobs] of [
-    [
-      quietRun,
-      {
-        total_count: 1,
-        jobs: [
-          {
-            name: "Deploy",
-            status: "completed",
-            conclusion: "skipped",
-            steps: [],
-          },
-        ],
-      },
-    ],
-    [
-      workflowRun(6, { conclusion: "startup_failure" }),
-      { total_count: 0, jobs: [] },
-    ],
-    // Cancelled while queued, before a runner picked it up.
-    [
-      workflowRun(6, { conclusion: "cancelled" }),
-      {
-        total_count: 1,
-        jobs: [
-          {
-            name: "release",
-            status: "completed",
-            conclusion: "cancelled",
-            runner_id: 0,
-            steps: [],
-          },
-        ],
-      },
-    ],
-  ]) {
-    const listing = releaseHistory([run], {}).api;
-    assert.deepEqual(
-      await previousReleaseSha("deploy-fitness-database.yml", {
-        deploySteps,
-        api: async (path) =>
-          path.includes("/attempts/") ? jobs : listing(path),
-      }),
-      { sha: null, noRelease: true },
-    );
-  }
-  // A counted run without its branch, workflow or repositories can't show
-  // that it released nothing.
-  for (const missing of [
-    "head_branch",
-    "path",
-    "repository",
-    "head_repository",
-  ]) {
-    const unplaced = workflowRun(7, { [missing]: undefined });
-    assert.deepEqual(
-      await previousReleaseSha("deploy-fitness-database.yml", {
-        deploySteps,
-        api: releaseHistory([unplaced, quietRun], { 6: deployJob(check) }).api,
-      }),
-      { sha: null },
-      missing,
-    );
-  }
-  // A newer attempt with unreadable jobs leaves the older release as the
-  // start, which only adds pull requests to the check.
-  const older = workflowRun(3);
-  const olderHistory = releaseHistory([quietRun, older], {
-    3: deployJob(deployStep),
-  }).api;
-  assert.deepEqual(
-    await previousReleaseSha("deploy-fitness-database.yml", {
-      deploySteps,
-      api: async (path) =>
-        path.includes("/runs/6/attempts/") ? { jobs: [] } : olderHistory(path),
-    }),
-    { sha: runSha(3) },
-  );
-  // With both reported, a quiet run settles that no release exists.
-  assert.deepEqual(
-    await previousReleaseSha("deploy-fitness-database.yml", {
-      deploySteps,
-      api: releaseHistory([quietRun], { 6: deployJob(check) }).api,
-    }),
-    { sha: null, noRelease: true },
-  );
-  // A deploy whose commit cannot be read is a release of unknown commit, not
-  // the absence of one.
-  const untitled = workflowRun(5, { display_title: "Deploy JP" });
-  for (const job of [
-    { ...deployJob(deployStep), id: 50 },
-    deployJob(deployStep),
-  ]) {
-    assert.deepEqual(
-      await previousReleaseSha("deploy-fitness-database.yml", {
-        deploySteps,
-        api: releaseHistory([untitled], { 5: job }).api,
-        jobLog: async () => undefined,
-      }),
-      { sha: null },
-    );
-  }
-  // Past the page or job lookup budget nothing is settled.
+  // Past the page or job lookup budget the search ends too.
   const many = Array.from({ length: 250 }, (_, index) =>
     workflowRun(1000 - index, { conclusion: "skipped" }),
   );
@@ -736,7 +525,7 @@ test("a complete history without a release says so, and an incomplete one settle
       maxPages: 2,
       api: releaseHistory(many, {}).api,
     }),
-    { sha: null },
+    { sha: null, end: true },
   );
   const quiet = Array.from({ length: 3 }, (_, index) =>
     workflowRun(10 - index),
@@ -751,7 +540,7 @@ test("a complete history without a release says so, and an incomplete one settle
       maxJobLookups: 2,
       api: releaseHistory(quiet, jobs).api,
     }),
-    { sha: null },
+    { sha: null, end: true },
   );
   // With budget to reach it, the release is found.
   assert.deepEqual(
@@ -762,6 +551,54 @@ test("a complete history without a release says so, and an incomplete one settle
     }),
     { sha: runSha(8) },
   );
+  // A missing, cancelled or failed run is no release: the search moves on to
+  // an older one.
+  const older = workflowRun(3);
+  const history = releaseHistory([workflowRun(6), older], {
+    3: deployJob(deployStep),
+  }).api;
+  for (const newer of [
+    [],
+    [
+      {
+        name: "Deploy",
+        status: "completed",
+        conclusion: "cancelled",
+        steps: [],
+      },
+    ],
+    [
+      {
+        name: "Deploy",
+        status: "completed",
+        conclusion: "failure",
+        steps: [
+          { name: deployStep, status: "completed", conclusion: "failure" },
+        ],
+      },
+    ],
+  ])
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api: async (path) =>
+          path.includes("/runs/6/attempts/")
+            ? { total_count: newer.length, jobs: newer }
+            : history(path),
+      }),
+      { sha: runSha(3) },
+      JSON.stringify(newer),
+    );
+  // A reply that can't be trusted refuses.
+  for (const options of [{ total: 2 }, { total: -1 }])
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        currentRunId: 2,
+        api: releaseHistory([running], {}, options).api,
+      }),
+      options.total === 2 ? { sha: null, end: true } : { sha: null },
+    );
 });
 
 test("qualification after the range check must match the first", () => {

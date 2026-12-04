@@ -48,6 +48,7 @@ export function shouldBuild(
           "README.md",
           "AGENTS.md",
           "SOURCE_PROVENANCE.json",
+          "release-baseline.json",
           ".gitignore",
         ].includes(file)
       )
@@ -55,7 +56,7 @@ export function shouldBuild(
       if (/^scripts\/[^/]+\.test\.mjs$/.test(file)) return false;
       if (
         [
-          "scripts/imported-history.mjs",
+          "scripts/release-baseline.mjs",
           "scripts/release-scope.mjs",
           "scripts/release-vercel.mjs",
           "scripts/release-vercel-ci.mjs",

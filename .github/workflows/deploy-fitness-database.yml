@@ -24,11 +24,6 @@ on:
         description: Testers can install the specified TestFlight build
         type: boolean
         default: false
-      previous_release:
-        description: >-
-          Full commit of this operation's newest release, when the run can't find it
-          (the imported commit before this repository's first release of the operation)
-        type: string
 permissions:
   contents: read
   actions: read
@@ -94,7 +89,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPERATION: ${{ inputs.operation }}
-          NAMED_RELEASE: ${{ inputs.previous_release }}
         run: |
           set -euo pipefail
           case "$OPERATION" in
@@ -104,7 +98,7 @@ jobs:
           esac
           node scripts/release-scope.mjs --previous-release-from deploy-fitness-database.yml \
             --deploy-step "$step" --anchor "Previous $OPERATION release" \
-            --github-output "$GITHUB_OUTPUT" --named-release "$NAMED_RELEASE"
+            --github-output "$GITHUB_OUTPUT"
       - name: Previous ${{ inputs.operation }} release (${{ steps.previous.outputs.sha }})
         if: steps.previous.outputs.sha != ''
         run: echo "This release checks every pull request merged since the previous release of this operation."

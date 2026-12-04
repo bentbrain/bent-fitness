@@ -90,6 +90,7 @@ test("isolates website, iPhone and package changes accurately", () => {
       "README.md",
       "AGENTS.md",
       "SOURCE_PROVENANCE.json",
+      "release-baseline.json",
       "deployments.json",
     ]),
     false,

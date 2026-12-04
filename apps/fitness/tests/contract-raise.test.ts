@@ -3,11 +3,19 @@ import {
   RaiseRefused,
   checkTestFlight,
   githubApi,
-  importedTestFlightRelease,
+  baselineTestFlight,
   loggedBuild,
   raiseArguments,
 } from "../scripts/contract-raise";
 import { github, releaseLog, run, sha } from "./raise-fakes";
+
+// A baseline release that declares no contract a test raises to.
+const noBaseline = {
+  sha: sha("0"),
+  buildNumber: 1,
+  recordsContract: 1,
+  url: "https://github.com/bentbrain/bent-mono/actions/runs/1",
+};
 
 test("a raise names its contract and the TestFlight build testers can install", () => {
   const parsed = { target: 5, testflightBuild: 15 };
@@ -60,22 +68,18 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
     [sha("b")]: { contract: 5, build: "15" },
     [sha("a")]: { contract: 4, build: "14" },
   });
-  expect(await checkTestFlight(5, 15, gh)).toEqual({
+  expect(await checkTestFlight(5, 15, gh, noBaseline)).toEqual({
     sha: sha("b"),
     url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
-  // The imported commit's contract is read first, then the runs.
-  expect(calls.slice(0, 2)).toEqual([
-    expect.stringMatching(
-      /^repos\/bentbrain\/bent-fitness\/contents\/packages\/fitness-contracts\/src\/app\.ts\?ref=[0-9a-f]{40}$/,
-    ),
+  expect(calls[0]).toBe(
     "repos/bentbrain/bent-fitness/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
-  ]);
+  );
   expect(calls).toContain("repos/bentbrain/bent-fitness/actions/runs/2/jobs");
   expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/20/logs");
 
   // A build number that run didn't submit is refused, with the ones it did.
-  await expect(checkTestFlight(5, 14, gh)).rejects.toThrow(
+  await expect(checkTestFlight(5, 14, gh, noBaseline)).rejects.toThrow(
     "TestFlight build 14 isn't one a successful Deploy Fitness iOS run submitted for records contract 5. Those runs submitted 15.",
   );
   // Builds that declare an older contract don't count.
@@ -85,6 +89,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
       14,
       github([run(sha("a"), 1)], { [sha("a")]: { contract: 4, build: "14" } })
         .gh,
+      noBaseline,
     ),
   ).rejects.toThrow(
     "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 5.",
@@ -105,6 +110,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
         github([{ ...run(sha("c"), 3), ...changes }], {
           [sha("c")]: { contract: 5, build: "15", ...options },
         }).gh,
+        noBaseline,
       ),
     ).rejects.toThrow(RaiseRefused);
   expect(
@@ -115,6 +121,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
         github([run(sha("e"), 4)], {
           [sha("e")]: { contract: 6, build: "16", compare: "identical" },
         }).gh,
+        noBaseline,
       )
     ).sha,
   ).toBe(sha("e"));
@@ -122,7 +129,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
   const split = github([run(sha("f"), 5)], {
     [sha("f")]: { contract: 5, build: "17", job: "submit" },
   });
-  expect(await checkTestFlight(5, 17, split.gh)).toEqual({
+  expect(await checkTestFlight(5, 17, split.gh, noBaseline)).toEqual({
     sha: sha("f"),
     url: "https://github.com/bentbrain/bent-fitness/actions/runs/5",
   });
@@ -140,43 +147,45 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
       github([run(sha("f"), 5)], {
         [sha("f")]: { contract: 5, build: "17", job: "deploy" },
       }).gh,
+      noBaseline,
     ),
   ).rejects.toThrow(RaiseRefused);
 });
 
-test("the TestFlight release recorded at the import counts as evidence", async () => {
-  const imported = {
+test("the baseline's TestFlight release counts as evidence", async () => {
+  const baseline = {
     sha: sha("8"),
-    importedAs: sha("9"),
     buildNumber: 41,
+    recordsContract: 9,
     url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
   };
   const { gh, calls } = github([run(sha("a"), 1)], {
     [sha("a")]: { contract: 4, build: "14" },
-    [sha("9")]: { contract: 9, build: "41" },
   });
-  expect(await checkTestFlight(9, 41, gh, imported)).toEqual({
+  expect(await checkTestFlight(9, 41, gh, baseline)).toEqual({
     sha: sha("8"),
     url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
   });
-  // Its contract is read from the imported commit here, and no run is read:
-  // a failing lookup of a newer run doesn't stand in the way.
-  expect(calls).toEqual([
-    `repos/bentbrain/bent-fitness/contents/packages/fitness-contracts/src/app.ts?ref=${sha("9")}`,
-  ]);
-  // Another build number, or a contract its source doesn't declare, doesn't
+  expect(await checkTestFlight(8, 41, gh, baseline)).toEqual({
+    sha: sha("8"),
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  });
+  // The baseline needs no GitHub read, so a failing lookup of a newer run
+  // doesn't stand in the way.
+  expect(calls).toEqual([]);
+  // Another build number, or a contract the build doesn't declare, doesn't
   // count.
-  await expect(checkTestFlight(9, 40, gh, imported)).rejects.toThrow(
+  await expect(checkTestFlight(9, 40, gh, baseline)).rejects.toThrow(
     "TestFlight build 40 isn't one a successful Deploy Fitness iOS run submitted for records contract 9. Those runs submitted 41.",
   );
-  await expect(checkTestFlight(10, 41, gh, imported)).rejects.toThrow(
+  await expect(checkTestFlight(10, 41, gh, baseline)).rejects.toThrow(
     "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 10.",
   );
   // The repository records the release.
-  expect(importedTestFlightRelease()).toEqual({
+  expect(baselineTestFlight()).toEqual({
     sha: expect.stringMatching(/^[0-9a-f]{40}$/),
-    importedAs: expect.stringMatching(/^[0-9a-f]{40}$/),
-    buildNumber: expect.any(Number),
+    buildNumber: 41,
+    recordsContract: 9,
     url: expect.stringMatching(
       /^https:\/\/github\.com\/bentbrain\/bent-mono\/actions\/runs\/\d+$/,
     ),
@@ -364,7 +373,7 @@ test("GitHub's replies reach the output only as a checked build number and a lin
   const { gh } = github([{ ...run(sha("b"), 2), html_url: signed }], {
     [sha("b")]: { contract: 5, build: "15" },
   });
-  const found = await checkTestFlight(5, 15, gh);
+  const found = await checkTestFlight(5, 15, gh, noBaseline);
   expect(found).toEqual({
     sha: sha("b"),
     url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
@@ -377,6 +386,7 @@ test("GitHub's replies reach the output only as a checked build number and a lin
     github([run(sha("c"), 3)], {
       [sha("c")]: { contract: 5, build: `16 ${signed}` },
     }).gh,
+    noBaseline,
   ).catch((error: unknown) => (error instanceof Error ? error.message : ""));
   expect(refused).toBe(
     "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 5.",
