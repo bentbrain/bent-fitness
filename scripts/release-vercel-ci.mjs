@@ -1852,8 +1852,9 @@ async function servedReleaseStarts({
  * The release range check for a manual `release-vercel.mjs` stage or
  * promotion: every pull request merged since each commit the project's live
  * production deployment and production domains serve, checked as Deploy Vercel
- * checks them. Returns those commits, so a caller can confirm they did not
- * change before it mutates production.
+ * checks them. Refuses while production is rolled back, and when production or
+ * its domains change during the check. Returns what it read, so a caller can
+ * confirm nothing changed before it mutates production.
  */
 export async function checkReleaseRangeFromProduction(
   { app, sha, projectId, repoRoot = root },
@@ -1866,14 +1867,27 @@ export async function checkReleaseRangeFromProduction(
   } = {},
 ) {
   validateReleaseBasics(app, sha);
-  const project = await waitForProjectAliasSettled(projectId, {
-    vercel,
-    sleep,
-    now,
-  });
-  const liveProductionId = project?.targets?.production?.id ?? null;
-  if (liveProductionId !== null && !isMatch(DEPLOYMENT_ID, liveProductionId))
-    fail("INVALID_CONFIG", "Malformed live Vercel production deployment ID.");
+  const readProduction = async () => {
+    const project = await waitForProjectAliasSettled(projectId, {
+      vercel,
+      sleep,
+      now,
+    });
+    const liveProductionId = project?.targets?.production?.id ?? null;
+    if (liveProductionId !== null && !isMatch(DEPLOYMENT_ID, liveProductionId))
+      fail("INVALID_CONFIG", "Malformed live Vercel production deployment ID.");
+    if (isProductionRolledBack(project))
+      fail(
+        "PRODUCTION_ROLLED_BACK",
+        `Production for ${app.name} was rolled back in Vercel. Release over it by dispatching Deploy Vercel for ${app.name} with supersede_rollback.`,
+      );
+    return {
+      project,
+      liveProductionId,
+      bindings: await readServedBindings(app, projectId, vercel),
+    };
+  };
+  const { project, liveProductionId, bindings } = await readProduction();
   const liveProductionSha =
     liveProductionId === null
       ? null
@@ -1884,7 +1898,7 @@ export async function checkReleaseRangeFromProduction(
           repoRoot,
         });
   const starts = await servedReleaseStarts({
-    bindings: await readServedBindings(app, projectId, vercel),
+    bindings,
     project,
     liveProductionId,
     liveProductionSha,
@@ -1892,7 +1906,18 @@ export async function checkReleaseRangeFromProduction(
     repoRoot,
   });
   await checkPullRequestsInRange({ app, starts, sha, checkRange });
-  return starts;
+  // Production or a domain that moved during the check would bring commits
+  // the range missed.
+  const after = await readProduction();
+  if (
+    after.liveProductionId !== liveProductionId ||
+    JSON.stringify(after.bindings) !== JSON.stringify(bindings)
+  )
+    fail(
+      "REVIEW_CHECK_FAILED",
+      `The production deployment or domains of ${app.name} changed during the release. Run the release again.`,
+    );
+  return { liveProductionId, bindings, starts };
 }
 
 // Checks the pull requests between each commit the release replaces and the

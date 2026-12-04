@@ -526,6 +526,31 @@ test("a complete history without a release says so, and an incomplete one settle
       { sha: null },
     );
   }
+  // Every job and its steps must be reported before no release is concluded.
+  const quietRun = workflowRun(6);
+  const runsOnly = releaseHistory([quietRun], {}).api;
+  for (const jobs of [
+    { jobs: [] },
+    { total_count: 1, jobs: [{ name: "Deploy", conclusion: "success" }] },
+  ]) {
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api: async (path) =>
+          path.includes("/attempts/") ? jobs : runsOnly(path),
+      }),
+      { sha: null },
+      JSON.stringify(jobs),
+    );
+  }
+  // With both reported, a quiet run settles that no release exists.
+  assert.deepEqual(
+    await previousReleaseSha("deploy-fitness-database.yml", {
+      deploySteps,
+      api: releaseHistory([quietRun], { 6: deployJob(check) }).api,
+    }),
+    { sha: null, noRelease: true },
+  );
   // A deploy whose commit cannot be read is a release of unknown commit, not
   // the absence of one.
   const untitled = workflowRun(5, { display_title: "Deploy JP" });

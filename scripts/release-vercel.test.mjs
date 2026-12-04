@@ -16,6 +16,7 @@ import {
   configurationHash,
   fitnessRecordsContract,
   gitProductionBuildsDisabled,
+  manualQualifier,
   protectedJson,
   releaseVercel,
   validateRuntime,
@@ -1263,4 +1264,42 @@ test("the restore after promotion turns assignment off within a minute of slow r
         );
       },
     );
+});
+
+test("a manual stage or promotion checks the release range before main and Quality", async () => {
+  const sha = "a".repeat(40);
+  const calls = [];
+  const deps = {
+    checkRange: async (input) => {
+      calls.push(["range", input.sha, input.projectId, input.app.name]);
+      return { starts: ["b".repeat(40)] };
+    },
+    requireChecks: async (commit) => {
+      calls.push(["checks", commit]);
+      return { sha: commit, qualityRunId: 1 };
+    },
+  };
+  for (const action of ["stage", "promote"]) {
+    calls.length = 0;
+    const qualify = manualQualifier(
+      { action, app: { name: "fitness" }, projectId: "prj_fitness" },
+      deps,
+    );
+    assert.deepEqual(await qualify(sha), {
+      sha,
+      qualityRunId: 1,
+      range: { starts: ["b".repeat(40)] },
+    });
+    assert.deepEqual(calls, [
+      ["range", sha, "prj_fitness", "fitness"],
+      ["checks", sha],
+    ]);
+  }
+  // Inspection reads nothing from production.
+  calls.length = 0;
+  await manualQualifier(
+    { action: "inspect", app: { name: "fitness" }, projectId: "prj_fitness" },
+    deps,
+  )(sha);
+  assert.deepEqual(calls, [["checks", sha]]);
 });

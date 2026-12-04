@@ -2916,10 +2916,10 @@ test("a manual release checks the same range from production and its domains", a
     liveProductionSha: newer,
     aliasDeploymentId: "dpl_older",
   });
-  assert.deepEqual(await checkReleaseRangeFromProduction(input, served), [
-    newer,
-    prevSha,
-  ]);
+  assert.deepEqual(
+    (await checkReleaseRangeFromProduction(input, served)).starts,
+    [newer, prevSha],
+  );
   assert.deepEqual(served.rangeChecks, [
     { app: "fitness", previous: newer, sha },
     { app: "fitness", previous: prevSha, sha },
@@ -2954,9 +2954,39 @@ test("a manual release checks the same range from production and its domains", a
     liveProductionSha: null,
     aliasDeploymentId: null,
   });
-  assert.deepEqual(await checkReleaseRangeFromProduction(input, first), [
-    loadImport().importedAs,
-  ]);
+  assert.deepEqual(
+    (await checkReleaseRangeFromProduction(input, first)).starts,
+    [loadImport().importedAs],
+  );
+
+  // A domain that moves during the check could bring commits the range
+  // missed.
+  const moving = mockReleaseHarness();
+  let checked = false;
+  await assert.rejects(
+    checkReleaseRangeFromProduction(input, {
+      ...moving,
+      checkRange: async (range) => {
+        checked = true;
+        return moving.checkRange(range);
+      },
+      vercel: async (path, method, body) => {
+        if (checked && path.startsWith("/v4/aliases/fitness.bent.build"))
+          return { deploymentId: "dpl_older" };
+        return moving.vercel(path, method, body);
+      },
+    }),
+    { code: "REVIEW_CHECK_FAILED", message: /changed during the release/ },
+  );
+
+  // A rolled-back production needs Deploy Vercel's supersede_rollback.
+  const rolledBack = mockReleaseHarness({
+    lastAliasRequest: { jobStatus: "succeeded", type: "rollback" },
+  });
+  await assert.rejects(checkReleaseRangeFromProduction(input, rolledBack), {
+    code: "PRODUCTION_ROLLED_BACK",
+  });
+  assert.deepEqual(rolledBack.rangeChecks, []);
 });
 
 test("the range also starts from each commit a production domain still serves", async () => {

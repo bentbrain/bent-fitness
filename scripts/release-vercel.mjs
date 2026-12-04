@@ -778,6 +778,32 @@ export async function vercelApi(
   }
 }
 
+/**
+ * The qualification a manual release runs at the start of admission and
+ * again before its request. Inspection checks the release commit. Staging and
+ * promotion first check the pull requests the release adds, as Deploy Vercel
+ * checks them, from every commit production and its domains serve; main and
+ * Quality stay the last GitHub reads before a mutation.
+ */
+export function manualQualifier(
+  { action, app, projectId },
+  {
+    requireChecks = (sha) => requireReleaseChecks(sha, githubApi),
+    checkRange = async (input) => {
+      const { checkReleaseRangeFromProduction } =
+        await import("./release-vercel-ci.mjs");
+      return checkReleaseRangeFromProduction(input);
+    },
+  } = {},
+) {
+  return async (sha) => {
+    if (action === "inspect") return requireChecks(sha);
+    const range = await checkRange({ app, sha, projectId });
+    const quality = await requireChecks(sha);
+    return { ...quality, range };
+  };
+}
+
 async function main() {
   const [action, ...args] = process.argv.slice(2);
   const options = {};
@@ -851,20 +877,11 @@ async function main() {
         },
         {
           vercel: vercelApi,
-          qualify: async (sha) => {
-            const quality = await requireReleaseChecks(sha, githubApi);
-            if (action === "inspect") return quality;
-            // The pull requests the release adds, as Deploy Vercel checks
-            // them: from every commit production and its domains serve.
-            const { checkReleaseRangeFromProduction } =
-              await import("./release-vercel-ci.mjs");
-            const rangeStarts = await checkReleaseRangeFromProduction({
-              app,
-              sha,
-              projectId: config.projectId,
-            });
-            return { ...quality, rangeStarts };
-          },
+          qualify: manualQualifier({
+            action,
+            app,
+            projectId: config.projectId,
+          }),
           checkout,
         },
       ),

@@ -585,8 +585,9 @@ const UNSTARTED_STATUSES = new Set([
  * carries that commit forward; earlier attempts of a rerun count too, including
  * the running workflow's own. Runs are read newest first, so a missed later
  * release only makes the commit older and the check wider. Returns
- * `{ sha: null, noRelease: true }` only when every run GitHub counts was read,
- * none released, and every deploy that succeeded named its commit. Returns
+ * `{ sha: null, noRelease: true }` only when every run GitHub counts was read
+ * with all of its jobs and steps, none released, and every deploy that
+ * succeeded named its commit. Returns
  * `{ sha: null }` when the history cannot be trusted or the lookup limits
  * stop the search; callers refuse then.
  */
@@ -623,9 +624,10 @@ export async function previousReleaseSha(
   const seen = new Set();
   let expectedTotal;
   let jobLookups = 0;
-  // Set when an attempt deployed but its release commit could not be read,
-  // so the history cannot show that no release exists.
-  let unresolvedRelease = false;
+  // Set when an attempt's jobs or their steps were not all reported, or an
+  // attempt deployed but its release commit could not be read, so the
+  // history cannot show that no release exists.
+  let incompleteHistory = false;
   // The release an attempt made, null when it made none, or undefined when
   // the lookup budget is spent or the reply cannot be trusted.
   const attemptRelease = async (run, attempt, sha) => {
@@ -641,6 +643,11 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
+    if (
+      !Number.isSafeInteger(jobsResult.total_count) ||
+      jobsResult.jobs.some((job) => !Array.isArray(job?.steps))
+    )
+      incompleteHistory = true;
     const deployed = (job) =>
       Array.isArray(job?.steps) &&
       job.steps.some(
@@ -656,13 +663,13 @@ export async function previousReleaseSha(
       // log. An unreadable log moves the search to an older release, which
       // only widens the check.
       if (deployJobs.length !== 1 || !Number.isSafeInteger(deployJobs[0].id)) {
-        unresolvedRelease = true;
+        incompleteHistory = true;
         return null;
       }
       if (jobLookups >= maxJobLookups) return undefined;
       jobLookups++;
       const logged = loggedReleaseSha(await jobLog(deployJobs[0].id));
-      if (!logged) unresolvedRelease = true;
+      if (!logged) incompleteHistory = true;
       return logged;
     }
     const succeeded = jobsResult.jobs
@@ -737,7 +744,7 @@ export async function previousReleaseSha(
       const complete =
         Number.isSafeInteger(expectedTotal) &&
         seen.size === expectedTotal &&
-        !unresolvedRelease;
+        !incompleteHistory;
       return complete ? { sha: null, noRelease: true } : { sha: null };
     }
   }
