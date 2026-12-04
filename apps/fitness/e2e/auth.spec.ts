@@ -610,6 +610,8 @@ test("a photo chosen in one account is never saved to another that signs in duri
   };
   const isUpload = (request: Request) =>
     (serverFn(request.url()) ?? "").startsWith("uploadPhoto_");
+  const isRemoval = (request: Request) =>
+    (serverFn(request.url()) ?? "").startsWith("deletePhoto_");
   // A's own upload and removal go through.
   const sent = page.waitForRequest(isUpload);
   await choose(
@@ -619,10 +621,12 @@ test("a photo chosen in one account is never saved to another that signs in duri
   const first = await sent;
   const firstPhoto = page.getByRole("img", { name: "synthetic-first.png" });
   await expect(firstPhoto).toBeVisible();
+  const removal = page.waitForRequest(isRemoval);
   await page
     .getByRole("button", { name: "Remove photo synthetic-first.png" })
     .click();
   await answer(page, "Remove");
+  const removed = await removal;
   await expect(firstPhoto).toBeHidden();
 
   // The next photo's reading waits until the test lets it.
@@ -637,7 +641,10 @@ test("a photo chosen in one account is never saved to another that signs in duri
     ) => {
       Reflect.set(window, "__digestHeld", true);
       await released;
-      return digest(algorithm, data);
+      const result = await digest(algorithm, data);
+      // Set once the upload has run on from the digest to its request.
+      setTimeout(() => Reflect.set(window, "__digestDone", true));
+      return result;
     };
   });
   const uploads: string[] = [];
@@ -662,29 +669,96 @@ test("a photo chosen in one account is never saved to another that signs in duri
     const release: unknown = Reflect.get(window, "__releaseDigest");
     if (typeof release === "function") release();
   });
-  await page.waitForTimeout(2000);
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "__digestDone")))
+    .toBe(true);
   expect(uploads).toEqual([]);
 
-  // An upload made in A's account is refused while B is signed in.
-  const headers = Object.fromEntries(
-    Object.entries(first.headers()).filter(
-      ([name]) => name !== "cookie" && name !== "content-length",
-    ),
-  );
-  const replay = await page.evaluate(
-    async ({ url, headers, body }) => {
-      const response = await fetch(url, { method: "POST", headers, body });
-      return { text: await response.text() };
-    },
-    { url: first.url(), headers, body: first.postData() ?? "" },
-  );
-  // Server functions send their errors in the body.
-  expect(replay.text).toContain('"$TSR/Error"');
-  expect(replay.text).toContain("made in another account");
+  // An upload or removal made in A's account is refused while B is signed in.
+  const replay = (request: Request) =>
+    page.evaluate(
+      async ({ url, headers, body }) => {
+        const response = await fetch(url, { method: "POST", headers, body });
+        return await response.text();
+      },
+      {
+        url: request.url(),
+        headers: Object.fromEntries(
+          Object.entries(request.headers()).filter(
+            ([name]) => name !== "cookie" && name !== "content-length",
+          ),
+        ),
+        body: request.postData() ?? "",
+      },
+    );
+  for (const request of [first, removed]) {
+    const text = await replay(request);
+    // Server functions send their errors in the body.
+    expect(text).toContain('"$TSR/Error"');
+    expect(text).toContain("made in another account");
+  }
   const exported = z
     .object({ photos: z.array(z.unknown()) })
     .parse(await (await page.request.get("/api/export")).json());
   expect(exported.photos).toEqual([]);
+});
+
+test("an export started in one account never downloads after another signs in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // A's export reply waits until the test lets it.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held: Request | undefined;
+  let settled = false;
+  await page.route("**/api/export", async (route) => {
+    if (held) return route.continue();
+    held = route.request();
+    const response = await route.fetch();
+    const body = await response.text();
+    await released;
+    await route.fulfill({ response, body }).catch(() => undefined);
+    settled = true;
+  });
+  const downloads: string[] = [];
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename()),
+  );
+  await page
+    .getByRole("button", { name: "Export account data and photos" })
+    .click();
+  await expect.poll(() => held).toBeDefined();
+  const madeIn = held?.headers()["x-fitness-made-in"] ?? "";
+  expect(madeIn).toMatch(/^user_/);
+
+  // A signs out and B signs in on the same page before the export arrives.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
+  await expect(
+    page.getByRole("button", { name: "Set up my plan" }),
+  ).toBeVisible();
+  release();
+  await expect.poll(() => settled).toBe(true);
+
+  // An export naming A is refused while B is signed in.
+  const replay = await page.evaluate(
+    async ({ madeIn }) => {
+      const response = await fetch("/api/export", {
+        headers: { "X-Fitness-Made-In": madeIn },
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    { madeIn },
+  );
+  expect(replay).toEqual({
+    status: 409,
+    text: "This export was started in another account, so nothing was downloaded. Sign in to that account and try again.",
+  });
+  // A's held reply, settled before that request, saved no file either.
+  expect(downloads).toEqual([]);
 });
 
 test("a save Fitness kept while the account switched, and one queued behind it, both settle once it returns", async ({

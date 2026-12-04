@@ -1,7 +1,9 @@
 import {
   appContractHeader,
   fitnessScopes,
+  madeInHeader,
   PhotoUpload,
+  photoOtherAccountMessage,
   requestContract,
 } from "@bent/fitness-contracts";
 import type { ApiErrorCode } from "@bent/fitness-contracts";
@@ -303,10 +305,24 @@ export async function handlePhotoList(request: Request) {
   return guarded(async () => json({ photos: await photoList(auth.owner) }));
 }
 
+/**
+ * The refusal for a photo change the app made in another account than the
+ * one signing this request. Builds that send no account are checked against
+ * the signed-in account only.
+ */
+function photoMadeElsewhere(request: Request, owner: string) {
+  const madeIn = request.headers.get(madeInHeader);
+  return madeIn !== null && madeIn !== owner
+    ? failure(photoOtherAccountMessage, "other_account", 409)
+    : undefined;
+}
+
 /** `POST /api/app/photos`: saves one photo; a repeated ID saves once. */
 export async function handlePhotoUpload(request: Request) {
   const auth = await authenticateApp(request, ["write"]);
   if (!auth.ok) return auth.response;
+  const elsewhere = photoMadeElsewhere(request, auth.owner);
+  if (elsewhere) return elsewhere;
   const body = await readJson(request, limits.photo, PhotoUpload);
   if (!body.ok) return body.response;
   return guarded(async () => json(await photoSave(auth.owner, body.value)));
@@ -328,6 +344,8 @@ export async function handlePhotoRead(request: Request, id: string) {
 export async function handlePhotoDelete(request: Request, id: string) {
   const auth = await authenticateApp(request, ["write"]);
   if (!auth.ok) return auth.response;
+  const elsewhere = photoMadeElsewhere(request, auth.owner);
+  if (elsewhere) return elsewhere;
   const parsed = photoId.safeParse(id);
   if (!parsed.success)
     return failure("Photo not found.", "invalid_request", 404);

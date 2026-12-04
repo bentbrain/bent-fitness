@@ -192,6 +192,19 @@ function dataContract(data: Entity): number {
 
 export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 
+/**
+ * The account a photo upload, photo removal or export was started in.
+ * Fitness refuses the request when another account is signed in. Requests
+ * without it are checked against the signed-in account only.
+ */
+export const madeInHeader = "X-Fitness-Made-In";
+/** The reply to a photo change sent from another account. */
+export const photoOtherAccountMessage =
+  "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.";
+/** The reply to an export started in another account. */
+export const exportOtherAccountMessage =
+  "This export was started in another account, so nothing was downloaded. Sign in to that account and try again.";
+
 /** `POST /api/app/photos`: a JPEG, PNG or WebP photo of up to 2 MB. */
 export const PhotoUpload = z
   .object({

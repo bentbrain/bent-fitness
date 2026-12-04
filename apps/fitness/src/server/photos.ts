@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { PhotoUpload } from "@bent/fitness-contracts";
+import { PhotoUpload, photoOtherAccountMessage } from "@bent/fitness-contracts";
 import { requireOwner } from "./auth";
 import { photoList, photoRemove, photoSave } from "./photo-store";
 
@@ -17,9 +17,7 @@ export const listPhotos = createServerFn({ method: "GET" }).handler(async () =>
 /** Thrown for a photo change made in another account than the one signed in. */
 class PhotoOtherAccount extends Error {
   constructor() {
-    super(
-      "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.",
-    );
+    super(photoOtherAccountMessage);
   }
 }
 /** The signed-in account, when it's the one the page made the change in. */

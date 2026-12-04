@@ -5,7 +5,7 @@ import { launchImageLibraryAsync, UIImagePickerPreferredAssetRepresentationMode 
 import { useCallback, useEffect, useState } from "react";
 import { Alert, View } from "react-native";
 import type { PhotoSummary } from "@bent/fitness-contracts";
-import { useAccount } from "../../account/AccountProvider";
+import { session, useAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
 import { haptic } from "../../ui/haptics";
 import { Notice, SectionTitle } from "../../ui/Layout";
@@ -18,16 +18,20 @@ import { checkPhoto, photoId, photoLimits, photoName, tooManyPhotos } from "./ru
 const message = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
-/** Private equipment photos: choose from the library, view and remove. */
+/**
+ * Private equipment photos: choose from the library, view and remove. Each
+ * change belongs to the account and sign-in it started under, so a photo
+ * chosen before signing out is never sent once another sign-in begins.
+ */
 export function PhotoLibrary() {
-  const { api } = useAccount();
+  const { api, owner } = useAccount();
   const [photos, setPhotos] = useState<PhotoSummary[] | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setPhotos(await api.listPhotos());
+      setPhotos(await api.listPhotos(session.generation()));
       return true;
     } catch {
       setError("Equipment photos could not load. Retry when connected.");
@@ -45,6 +49,7 @@ export function PhotoLibrary() {
       setError(tooManyPhotos);
       return;
     }
+    const generation = session.generation();
     clearPickerCopies();
     const picked = await launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -82,8 +87,12 @@ export function PhotoLibrary() {
     setUploading(true);
     try {
       const id = photoId(await digestStringAsync(CryptoDigestAlgorithm.SHA256, base64));
-      await api.uploadPhoto({ id, name: photoName(asset.fileName, checked.type), type: checked.type, base64 });
-      setPhotos(await api.listPhotos());
+      await api.uploadPhoto(
+        { id, name: photoName(asset.fileName, checked.type), type: checked.type, base64 },
+        owner,
+        generation,
+      );
+      setPhotos(await api.listPhotos(generation));
       haptic("success");
     } catch (e) {
       haptic("error");
@@ -94,6 +103,7 @@ export function PhotoLibrary() {
   }
 
   function remove(photo: PhotoSummary) {
+    const generation = session.generation();
     Alert.alert("Remove photo?", `Remove photo ${photo.name}?`, [
       { text: "Cancel", style: "cancel" },
       {
@@ -102,8 +112,8 @@ export function PhotoLibrary() {
         onPress: async () => {
           setError("");
           try {
-            await api.deletePhoto(photo.id);
-            setPhotos(await api.listPhotos());
+            await api.deletePhoto(photo.id, owner, generation);
+            setPhotos(await api.listPhotos(generation));
           } catch {
             haptic("error");
             setError("Photo could not be removed. Retry when connected.");

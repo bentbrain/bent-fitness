@@ -615,6 +615,68 @@ describe.skipIf(!configured)("app API", () => {
     expect(gone.status).toBe(404);
   });
 
+  test("a photo change made in another account is refused, and builds that name no account still save", async () => {
+    const id = crypto.randomUUID();
+    const upload = (madeIn?: string) =>
+      api.handlePhotoUpload(
+        bearer(
+          token(),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              ...(madeIn === undefined ? {} : { "X-Fitness-Made-In": madeIn }),
+            },
+            body: JSON.stringify({
+              id,
+              name: "Rack",
+              type: "image/png",
+              base64: png,
+            }),
+          },
+          "/api/app/photos",
+        ),
+      );
+    const remove = (madeIn: string) =>
+      api.handlePhotoDelete(
+        bearer(
+          token(),
+          { method: "DELETE", headers: { "X-Fitness-Made-In": madeIn } },
+          `/api/app/photos/${id}`,
+        ),
+        id,
+      );
+    const stored = async () =>
+      PhotoList.parse(
+        await (
+          await api.handlePhotoList(bearer(token(), {}, "/api/app/photos"))
+        ).json(),
+      ).photos.map((photo) => photo.id);
+    const refusal = {
+      error:
+        "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.",
+      code: "other_account",
+    };
+
+    const elsewhere = await upload("user_another_account");
+    expect(elsewhere.status).toBe(409);
+    expect(await body(elsewhere)).toEqual(refusal);
+    expect(await stored()).toEqual([]);
+
+    // Builds released before the app named the account send none.
+    expect(await body(await upload())).toEqual({ saved: true });
+    expect(await stored()).toEqual([id]);
+
+    const removedElsewhere = await remove("user_another_account");
+    expect(removedElsewhere.status).toBe(409);
+    expect(await body(removedElsewhere)).toEqual(refusal);
+    expect(await stored()).toEqual([id]);
+
+    expect(await body(await upload(owner))).toEqual({ saved: true });
+    expect(await body(await remove(owner))).toEqual({ deleted: true });
+    expect(await stored()).toEqual([]);
+  });
+
   test("exports records and photos as one download", async () => {
     await api.handlePhotoUpload(
       bearer(

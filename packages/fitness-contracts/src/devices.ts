@@ -41,6 +41,7 @@ export const apiErrorCodes = [
   "issuance_pending",
   "issuance_failed",
   "server_error",
+  "other_account",
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

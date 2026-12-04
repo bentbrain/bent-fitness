@@ -4,6 +4,7 @@ import {
   PhotoList,
   appContract,
   appContractHeader,
+  madeInHeader,
 } from "@bent/fitness-contracts";
 import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
 import { resultSchema } from "@bent/fitness-contracts/domain";
@@ -110,9 +111,9 @@ export function createApi(
     if (generation !== session.generation()) throw new SignedOutError();
     return value;
   }
-  const json = (body: unknown): RequestInit => ({
+  const json = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 
@@ -130,14 +131,28 @@ export function createApi(
         generation,
       );
     },
-    async listPhotos(): Promise<PhotoSummary[]> {
-      return read("/api/app/photos", {}, async (response) => PhotoList.parse(await response.json()).photos);
+    /** The account's photos. With `generation`, only under that sign-in. */
+    async listPhotos(generation?: number): Promise<PhotoSummary[]> {
+      return read("/api/app/photos", {}, async (response) => PhotoList.parse(await response.json()).photos, generation);
     },
-    async uploadPhoto(photo: PhotoUpload) {
-      await read("/api/app/photos", json(photo), async () => undefined);
+    /**
+     * Saves a photo for `owner`, the account it was chosen in, and only
+     * under the sign-in `generation` it was chosen under.
+     */
+    async uploadPhoto(photo: PhotoUpload, owner: string, generation: number) {
+      await read("/api/app/photos", json(photo, { [madeInHeader]: owner }), async () => undefined, generation);
     },
-    async deletePhoto(id: string) {
-      await read(`/api/app/photos/${encodeURIComponent(id)}`, { method: "DELETE" }, async () => undefined);
+    /**
+     * Removes a photo for `owner`, the account it was removed in, and only
+     * under the sign-in `generation` it was removed under.
+     */
+    async deletePhoto(id: string, owner: string, generation: number) {
+      await read(
+        `/api/app/photos/${encodeURIComponent(id)}`,
+        { method: "DELETE", headers: { [madeInHeader]: owner } },
+        async () => undefined,
+        generation,
+      );
     },
     /** The photo's URL and the headers that authorize loading it. */
     async photoSource(id: string) {

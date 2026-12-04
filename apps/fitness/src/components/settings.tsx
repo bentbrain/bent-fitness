@@ -25,7 +25,7 @@ import {
 } from "@bent/fitness-contracts/running";
 import { RunTimelineBar } from "./run-plan";
 import { planningProfile } from "@bent/fitness-contracts/proposal";
-import { storedExercises } from "@bent/fitness-contracts";
+import { madeInHeader, storedExercises } from "@bent/fitness-contracts";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
 import type { Nutrient, Settings } from "@bent/fitness-contracts/domain";
 import { z } from "zod";
@@ -186,15 +186,19 @@ export function SettingsEditor({
     [],
   );
   const [uploading, setUploading] = useState(false);
-  // Photo changes belong to the account this editor opened in. Work still
-  // running when the editor closes, as it does when another account signs
-  // in, stops there.
+  // Photo changes and exports belong to the account this editor opened in.
+  // Work still running when the editor closes, as it does when another
+  // account signs in, stops there.
   const { owner } = useAccount();
   const open = useRef(true);
+  const closed = useRef(new AbortController());
   useEffect(() => {
     open.current = true;
+    const closing = new AbortController();
+    closed.current = closing;
     return () => {
       open.current = false;
+      closing.abort();
     };
   }, []);
 
@@ -229,7 +233,9 @@ export function SettingsEditor({
         },
       });
       if (!open.current) return;
-      setPhotos(await listPhotos());
+      const next = await listPhotos();
+      if (!open.current) return;
+      setPhotos(next);
       setError("");
     } catch (err) {
       if (!open.current) return;
@@ -1113,8 +1119,11 @@ export function SettingsEditor({
                     onConfirm={async (source) => {
                       try {
                         await deletePhoto({ data: { owner, id: p.id } });
-                        if (open.current) setPhotos(await listPhotos());
+                        if (!open.current) return;
+                        const next = await listPhotos();
+                        if (open.current) setPhotos(next);
                       } catch {
+                        if (!open.current) return;
                         const message =
                           "Photo could not be removed. Retry when connected.";
                         setError(message);
@@ -1142,11 +1151,16 @@ export function SettingsEditor({
                 setExporting(true);
                 setError("");
                 try {
-                  const response = await fetch("/api/export");
-                  // A newer Fitness release stores the records, or none
-                  // can be read: the reply says what to do.
+                  const response = await fetch("/api/export", {
+                    headers: { [madeInHeader]: owner },
+                    signal: closed.current.signal,
+                  });
+                  // A newer Fitness release stores the records, another
+                  // account is signed in, or none can be read: the reply
+                  // says what to do.
                   if (response.status === 409 || response.status === 503) {
-                    showError(await response.text());
+                    const message = await response.text();
+                    if (open.current) showError(message);
                     return;
                   }
                   if (!response.ok)
@@ -1155,13 +1169,15 @@ export function SettingsEditor({
                     );
                   const text = await response.text();
                   JSON.parse(text);
+                  if (!open.current) return;
                   download("fitness-export.json", text);
                 } catch {
+                  if (!open.current) return;
                   showError(
                     "Export did not finish. No file was saved. Check your connection and try again.",
                   );
                 } finally {
-                  setExporting(false);
+                  if (open.current) setExporting(false);
                 }
               }}
             >
