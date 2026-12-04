@@ -597,7 +597,7 @@ test("without a release in the history, the search ends at the baseline", async 
         currentRunId: 2,
         api: releaseHistory([running], {}, options).api,
       }),
-      options.total === 2 ? { sha: null, end: true } : { sha: null },
+      { sha: null },
     );
 });
 

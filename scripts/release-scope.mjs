@@ -727,7 +727,12 @@ export async function previousReleaseSha(
         if (found) return { sha: found };
       }
     }
-    if (batch.length < RUN_PAGE_SIZE) return { sha: null, end: true };
+    if (batch.length < RUN_PAGE_SIZE) {
+      // The history ends here only when every run GitHub counts was read.
+      if (expectedTotal !== undefined && seen.size !== expectedTotal)
+        return { sha: null };
+      return { sha: null, end: true };
+    }
   }
   return { sha: null, end: true };
 }

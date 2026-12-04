@@ -179,10 +179,14 @@ test("with no release in this repository's history, the previous release is the 
   assert.equal(empty.file, `${importedAs}\n`);
   assert.match(empty.stdout, /starting from the imported commit/);
 
-  // An unreadable reply refuses.
+  // An unreadable reply refuses, and so does a history shorter than GitHub's
+  // count of it.
   const unreadable = await previousRelease({ workflow_runs: "unreadable" });
   assert.equal(unreadable.status, 1);
   assert.match(unreadable.stderr, /Malformed workflow runs response/);
+  const short = await previousRelease({ total_count: 2, workflow_runs: [] });
+  assert.equal(short.status, 1);
+  assert.match(short.stderr, /previous release could not be found/);
 
   // A named release must be confirmed by this repository's history.
   const named = await previousRelease({ total_count: 0, workflow_runs: [] }, [
