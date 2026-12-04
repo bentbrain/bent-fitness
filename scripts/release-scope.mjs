@@ -691,6 +691,15 @@ export async function previousReleaseSha(
       return { sha: null };
     if (page === 1) expectedTotal = total;
     else if (total !== expectedTotal) return { sha: null };
+    // Before any of the page's runs is read, its runs must fit GitHub's count,
+    // and a short page, which ends the history, must complete it.
+    if (
+      expectedTotal !== undefined &&
+      (seen.size + batch.length > expectedTotal ||
+        (batch.length < RUN_PAGE_SIZE &&
+          seen.size + batch.length !== expectedTotal))
+    )
+      return { sha: null };
     for (const run of batch) {
       if (!Number.isSafeInteger(run?.id) || run.id <= 0 || seen.has(run.id))
         return { sha: null };
@@ -727,12 +736,7 @@ export async function previousReleaseSha(
         if (found) return { sha: found };
       }
     }
-    if (batch.length < RUN_PAGE_SIZE) {
-      // The history ends here only when every run GitHub counts was read.
-      if (expectedTotal !== undefined && seen.size !== expectedTotal)
-        return { sha: null };
-      return { sha: null, end: true };
-    }
+    if (batch.length < RUN_PAGE_SIZE) return { sha: null, end: true };
   }
   return { sha: null, end: true };
 }

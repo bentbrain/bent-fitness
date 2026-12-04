@@ -589,7 +589,26 @@ test("without a release in the history, the search ends at the baseline", async 
       { sha: runSha(3) },
       JSON.stringify(newer),
     );
-  // A reply that can't be trusted refuses.
+  // A reply that can't be trusted refuses, before any job lookup: a count the
+  // runs don't match, even when the lookup limit would end the search first.
+  const counted = Array.from({ length: 61 }, (_, index) =>
+    workflowRun(100 - index),
+  );
+  const countedJobs = Object.fromEntries(
+    counted.map((run) => [run.id, deployJob("Nothing to release")]),
+  );
+  for (const total of [62, 60]) {
+    const { api, paths } = releaseHistory(counted, countedJobs, { total });
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api,
+      }),
+      { sha: null },
+      String(total),
+    );
+    assert.equal(paths.length, 1, String(total));
+  }
   for (const options of [{ total: 2 }, { total: -1 }])
     assert.deepEqual(
       await previousReleaseSha("deploy-fitness-database.yml", {
