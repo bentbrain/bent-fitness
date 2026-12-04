@@ -52,7 +52,7 @@ The history of these workspaces was imported from [bentbrain/bent-mono](https://
 
 ## Releases
 
-Every release requires verified source, protected configuration and its own qualification. Production builds come only from the release workflows below.
+Every release requires verified source, protected configuration and its own qualification. Production builds come from the release workflows below, and website builds also from the guarded manual release described under [Website](#website).
 
 - **Website**: `Deploy Vercel` (`.github/workflows/deploy-vercel.yml`)
 - **Database migrations and records contract raises**: `Deploy Fitness Database` (`.github/workflows/deploy-fitness-database.yml`)

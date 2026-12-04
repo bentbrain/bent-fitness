@@ -642,13 +642,21 @@ export async function releaseVercel(
     });
   }
   await checkout(sha);
+  const acceptedAliasRequest = canonical(
+    expectedAliasRequest !== undefined
+      ? expectedAliasRequest
+      : (project.lastAliasRequest ?? null),
+  );
   await confirmBeforeRequest({
     action,
     sha,
-    aliasRequest:
-      expectedAliasRequest !== undefined
-        ? expectedAliasRequest
-        : (project.lastAliasRequest ?? null),
+    // The same project admission the final provider check applied, for the
+    // project read that comes last before the request.
+    projectUnchanged: (current) =>
+      configurationHash(current, finalDefinitions.checks) === fingerprint &&
+      productionId(current) === config.expectedProductionId &&
+      current.autoAssignCustomDomains === false &&
+      canonical(current.lastAliasRequest ?? null) === acceptedAliasRequest,
   });
   // Promoting out of an Instant Rollback can turn automatic production domain
   // assignment back on. Git builds of main are off, and every release refuses
@@ -825,7 +833,7 @@ export function manualAdmission(
       const quality = await requireChecks(sha);
       return { ...quality, range };
     },
-    confirmBeforeRequest: async ({ sha, aliasRequest }) => {
+    confirmBeforeRequest: async ({ sha, projectUnchanged }) => {
       if (action === "inspect") return;
       if (!range) fail("Release admission is incomplete.");
       await confirmUnchanged({
@@ -833,7 +841,7 @@ export function manualAdmission(
         sha,
         projectId,
         bindings: range.bindings,
-        aliasRequest,
+        projectUnchanged,
       });
     },
   };

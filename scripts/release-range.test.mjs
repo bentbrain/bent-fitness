@@ -540,6 +540,29 @@ test("a complete history without a release says so, and an incomplete one settle
       total_count: 1,
       jobs: [{ name: "Deploy", conclusion: "cancelled", steps: [] }],
     },
+    // Only the runner's own steps were reported.
+    {
+      total_count: 1,
+      jobs: [
+        {
+          name: "Deploy",
+          conclusion: "success",
+          steps: [
+            { name: "Set up job", status: "completed", conclusion: "success" },
+            {
+              name: "Post Run actions/checkout",
+              status: "completed",
+              conclusion: "success",
+            },
+            {
+              name: "Complete job",
+              status: "completed",
+              conclusion: "success",
+            },
+          ],
+        },
+      ],
+    },
     { total_count: 0, jobs: [] },
   ]) {
     assert.deepEqual(
@@ -576,6 +599,20 @@ test("a complete history without a release says so, and an incomplete one settle
       { sha: null, noRelease: true },
     );
   }
+  // A newer attempt with unreadable jobs leaves the older release as the
+  // start, which only adds pull requests to the check.
+  const older = workflowRun(3);
+  const olderHistory = releaseHistory([quietRun, older], {
+    3: deployJob(deployStep),
+  }).api;
+  assert.deepEqual(
+    await previousReleaseSha("deploy-fitness-database.yml", {
+      deploySteps,
+      api: async (path) =>
+        path.includes("/runs/6/attempts/") ? { jobs: [] } : olderHistory(path),
+    }),
+    { sha: runSha(3) },
+  );
   // With both reported, a quiet run settles that no release exists.
   assert.deepEqual(
     await previousReleaseSha("deploy-fitness-database.yml", {

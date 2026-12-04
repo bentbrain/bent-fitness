@@ -570,6 +570,9 @@ export function loggedReleaseSha(log) {
   return checkouts.every((prefix) => sha.startsWith(prefix)) ? sha : null;
 }
 
+// Steps the runner adds to every job, which show nothing about what it ran.
+const RUNNER_STEP = /^(?:Set up job|Complete job|Post .+)$/;
+
 const UNSTARTED_STATUSES = new Set([
   "queued",
   "waiting",
@@ -643,9 +646,11 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
-    // Only a job that was skipped can report no steps; any other job may have
-    // deployed before it stopped. An attempt with no jobs at all ran nothing
-    // only when it was skipped, cancelled or failed to start.
+    // Only a job that was skipped can report no steps of its own; any other
+    // job may have deployed before it stopped, so a list holding only the
+    // runner's setup and cleanup steps is incomplete. An attempt with no jobs
+    // at all ran nothing only when it was skipped, cancelled or failed to
+    // start.
     const ranNothing =
       attempt === run.run_attempt &&
       ["skipped", "cancelled", "startup_failure"].includes(run.conclusion);
@@ -655,7 +660,8 @@ export async function previousReleaseSha(
       jobsResult.jobs.some(
         (job) =>
           !Array.isArray(job?.steps) ||
-          (job.steps.length === 0 && job.conclusion !== "skipped"),
+          (job.conclusion !== "skipped" &&
+            !job.steps.some((step) => !RUNNER_STEP.test(step?.name ?? ""))),
       )
     )
       incompleteHistory = true;
@@ -743,6 +749,9 @@ export async function previousReleaseSha(
         // Only earlier attempts of an unstarted or skipped rerun can have run.
         latest = run.run_attempt - 1;
       }
+      // A newer attempt with unreadable jobs may have released a later
+      // commit. Main is linear, so returning an older release still starts
+      // the range before it, and only adds pull requests to the check.
       for (let attempt = latest; attempt >= 1; attempt--) {
         const found = await attemptRelease(run, attempt, sha);
         if (found === undefined) return { sha: null };

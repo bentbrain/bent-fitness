@@ -3088,9 +3088,29 @@ test("the last check before each request stops a superseded commit or a moved do
         });
       },
     }),
-    { message: /rollback or promotion of fitness started/ },
+    { message: /settings, production or alias requests changed/ },
   );
   assert.equal(rollback.wasPromoted(), false);
+
+  // Automatic domain assignment turned on after admission: nothing is staged.
+  const autoAssign = mockReleaseHarness();
+  await assert.rejects(
+    releaseVercelInCi(options, {
+      ...autoAssign,
+      confirmUnchanged: (input) =>
+        confirmReleaseUnchanged(input, {
+          github: autoAssign.github,
+          vercel: async (path, method, body) => {
+            const reply = await autoAssign.vercel(path, method, body);
+            return path.startsWith("/v9/projects/")
+              ? { ...reply, autoAssignCustomDomains: true }
+              : reply;
+          },
+        }),
+    }),
+    { message: /settings, production or alias requests changed/ },
+  );
+  assert.deepEqual(autoAssign.posts, []);
 });
 
 test("the range also starts from each commit a production domain still serves", async () => {
