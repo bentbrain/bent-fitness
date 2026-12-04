@@ -11,6 +11,10 @@
         "databaseMigrate": "7cd4d6046c159fe5cdf4436afabe3cccd2b8f72e",
         "databaseRaise": "421a74393c9b9feb76e7cf859f8c3b3525554f0a"
       },
+      "testFlight": {
+        "buildNumber": 41,
+        "run": 47317646086
+      },
       "paths": [
         "apps/fitness",
         "apps/fitness-ios",

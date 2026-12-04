@@ -192,11 +192,18 @@ test("with no release in this repository's history, the previous release is the 
   assert.equal(unreadable.status, 1);
   assert.match(unreadable.stderr, /Malformed workflow runs response/);
 
-  // A named release must be confirmed by this repository's history.
-  const named = await previousRelease({ total_count: 0, workflow_runs: [] }, [
+  // The imported commit can be named: it starts the widest range.
+  const named = await previousRelease({ workflow_runs: "unreadable" }, [
     "--named-release",
     importedAs,
   ]);
-  assert.equal(named.status, 1);
-  assert.match(named.stderr, /named previous release has no successful deploy/);
+  assert.equal(named.status, 0);
+  assert.equal(named.file, `${importedAs}\n`);
+  // Any other named release must be confirmed by this repository's history.
+  const other = await previousRelease({ total_count: 0, workflow_runs: [] }, [
+    "--named-release",
+    "f".repeat(40),
+  ]);
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /named previous release has no successful deploy/);
 });

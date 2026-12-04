@@ -591,6 +591,14 @@ const reportedStep = (step, job) =>
   (step.status !== "completed" ||
     (typeof step.conclusion === "string" && step.conclusion !== ""));
 
+// A job that reports no steps because it never ran: it was skipped, or it
+// finished without a runner, as when it is cancelled while queued.
+const neverStarted = (job) =>
+  job.steps.length === 0 &&
+  job.status === "completed" &&
+  (job.conclusion === "skipped" ||
+    (job.runner_id === 0 && ["cancelled", "failure"].includes(job.conclusion)));
+
 const UNSTARTED_STATUSES = new Set([
   "queued",
   "waiting",
@@ -664,9 +672,9 @@ export async function previousReleaseSha(
         jobsResult.total_count !== jobsResult.jobs.length)
     )
       return undefined;
-    // Only a job that was skipped can report no steps of its own; any other
-    // job may have deployed before it stopped, so a list holding only the
-    // runner's setup and cleanup steps is incomplete. An attempt with no jobs
+    // Only a job that never started can report no steps of its own; any
+    // other job may have deployed before it stopped, so a list holding only
+    // the runner's setup and cleanup steps is incomplete. An attempt with no jobs
     // at all ran nothing only when it was skipped, cancelled or failed to
     // start.
     const ranNothing =
@@ -680,7 +688,7 @@ export async function previousReleaseSha(
           !Array.isArray(job?.steps) ||
           !STEP_STATUSES.has(job.status) ||
           job.steps.some((step) => !reportedStep(step, job)) ||
-          (job.conclusion !== "skipped" &&
+          (!neverStarted(job) &&
             !job.steps.some((step) => !RUNNER_STEP.test(step.name))),
       )
     )
@@ -983,20 +991,27 @@ async function previousReleaseMain(argv) {
     steps.length === 0
   )
     throw new Error(PREVIOUS_USAGE);
-  const found = options.named
-    ? {
-        sha: await confirmedReleaseSha(options["--previous-release-from"], {
-          sha: options.named,
+  // The imported commit is the oldest start this repository has, so naming
+  // it checks every pull request merged here and needs no confirmation.
+  const namedImport =
+    Boolean(options.named) &&
+    options.named === importedReleaseStart(DEFAULT_ROOT);
+  const found = namedImport
+    ? { sha: options.named }
+    : options.named
+      ? {
+          sha: await confirmedReleaseSha(options["--previous-release-from"], {
+            sha: options.named,
+            deploySteps: steps,
+            currentRunId: process.env.GITHUB_RUN_ID,
+          }),
+        }
+      : await previousReleaseSha(options["--previous-release-from"], {
           deploySteps: steps,
+          ...(options["--anchor"] ? { anchor: options["--anchor"] } : {}),
           currentRunId: process.env.GITHUB_RUN_ID,
-        }),
-      }
-    : await previousReleaseSha(options["--previous-release-from"], {
-        deploySteps: steps,
-        ...(options["--anchor"] ? { anchor: options["--anchor"] } : {}),
-        currentRunId: process.env.GITHUB_RUN_ID,
-        currentRunAttempt: process.env.GITHUB_RUN_ATTEMPT ?? 1,
-      });
+          currentRunAttempt: process.env.GITHUB_RUN_ATTEMPT ?? 1,
+        });
   let sha = found.sha;
   // Until this repository has a release of its own, the range starts from the
   // commit imported from bent-mono, where the previous releases were made.

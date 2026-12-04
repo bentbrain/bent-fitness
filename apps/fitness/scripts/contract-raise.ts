@@ -99,7 +99,6 @@ const runs = z.object({
       id: z.number().int().positive(),
       head_sha: z.string().regex(/^[0-9a-f]{40}$/),
       head_branch: z.string().nullable(),
-      path: z.string().optional(),
       event: z.string(),
       status: z.string(),
       conclusion: z.string().nullable(),
@@ -151,26 +150,34 @@ export function loggedBuild(log: string) {
   return found.size === 1 ? [...found][0] : undefined;
 }
 
-/** The last TestFlight release made before the import, from `SOURCE_PROVENANCE.json`. */
-export type ImportedRelease = { repository: string; sha: string };
+/**
+ * The last TestFlight release made in bent-mono before the import, from
+ * `SOURCE_PROVENANCE.json`: the build it submitted, the run that submitted it
+ * and the bent-mono commit it was built from, which is `importedAs` here.
+ */
+export type ImportedRelease = {
+  sha: string;
+  importedAs: string;
+  buildNumber: number;
+  url: string;
+};
 
 const provenance = z.object({
   imports: z
     .array(
       z.object({
-        repository: z
-          .string()
-          .regex(/^https:\/\/github\.com\/bentbrain\/bent-mono$/),
+        repository: z.literal("https://github.com/bentbrain/bent-mono"),
+        importedAs: z.string().regex(/^[0-9a-f]{40}$/),
         releases: z.object({ ios: z.string().regex(/^[0-9a-f]{40}$/) }),
+        testFlight: z.object({
+          buildNumber: z.number().int().positive(),
+          run: z.number().int().positive(),
+        }),
       }),
     )
     .length(1),
 });
 
-/**
- * The bent-mono commit of the last TestFlight release made there, whose
- * Deploy Fitness iOS runs count as evidence for a raise.
- */
 export function importedTestFlightRelease(): ImportedRelease {
   const record = provenance.parse(
     JSON.parse(
@@ -181,18 +188,19 @@ export function importedTestFlightRelease(): ImportedRelease {
     ),
   ).imports[0];
   return {
-    repository: record.repository.replace("https://github.com/", ""),
     sha: record.releases.ios,
+    importedAs: record.importedAs,
+    buildNumber: record.testFlight.buildNumber,
+    url: `https://github.com/bentbrain/bent-mono/actions/runs/${record.testFlight.run}`,
   };
 }
-
-type Run = z.infer<typeof runs>["workflow_runs"][number];
 
 /**
  * The successful Deploy Fitness iOS run of a main commit whose app
  * declares `target` or newer and that submitted TestFlight build
- * `buildNumber`: in this repository, or the imported release's run in
- * bent-mono. Refuses when there is none.
+ * `buildNumber`, or the TestFlight release recorded at the import when it
+ * submitted that build and its source declares `target` or newer. Refuses
+ * when there is none.
  */
 export async function checkTestFlight(
   target: number,
@@ -200,37 +208,43 @@ export async function checkTestFlight(
   gh: Gh = githubApi,
   imported: ImportedRelease = importedTestFlightRelease(),
 ) {
+  const declares = async (ref: string) =>
+    // Commits from before the file existed declare nothing.
+    (declaredContract(
+      await gh(
+        `repos/${repository}/contents/${contractSource}?ref=${ref}`,
+        true,
+      ).catch(() => ""),
+    ) ?? 0) >= target;
+  const listed = runs.parse(
+    JSON.parse(
+      await gh(
+        `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&status=success&per_page=100`,
+      ),
+    ),
+  );
   const submitted: string[] = [];
-  // The build number `run` submitted from a commit declaring `target`, or
-  // undefined when it doesn't count.
-  const submittedBuild = async (
-    from: string,
-    run: Run,
-    onMain: boolean,
-  ): Promise<string | undefined> => {
+  for (const run of listed.workflow_runs) {
     if (
       run.head_branch !== "main" ||
       run.event !== "workflow_dispatch" ||
       run.status !== "completed" ||
       run.conclusion !== "success"
     )
-      return undefined;
-    // Commits from before the file existed declare nothing.
-    const source = await gh(
-      `repos/${from}/contents/${contractSource}?ref=${run.head_sha}`,
-      true,
-    ).catch(() => "");
-    if ((declaredContract(source) ?? 0) < target) return undefined;
+      continue;
+    if (!(await declares(run.head_sha))) continue;
     // The commit is main's or one before it.
-    if (onMain) {
-      const compared = comparison.parse(
-        JSON.parse(await gh(`repos/${from}/compare/${run.head_sha}...main`)),
-      );
-      if (compared.status !== "identical" && compared.status !== "ahead")
-        return undefined;
-    }
+    const compared = comparison.parse(
+      JSON.parse(
+        await gh(`repos/${repository}/compare/${run.head_sha}...main`),
+      ),
+    );
+    if (compared.status !== "identical" && compared.status !== "ahead")
+      continue;
     const job = jobs
-      .parse(JSON.parse(await gh(`repos/${from}/actions/runs/${run.id}/jobs`)))
+      .parse(
+        JSON.parse(await gh(`repos/${repository}/actions/runs/${run.id}/jobs`)),
+      )
       .jobs.find(
         (item) =>
           submitJobs.has(item.name) &&
@@ -241,54 +255,26 @@ export async function checkTestFlight(
               step.conclusion === "success",
           ),
       );
-    if (!job) return undefined;
-    return loggedBuild(
-      await gh(`repos/${from}/actions/jobs/${job.id}/logs`, true),
+    if (!job) continue;
+    const logged = loggedBuild(
+      await gh(`repos/${repository}/actions/jobs/${job.id}/logs`, true),
     );
-  };
-  const listed = runs.parse(
-    JSON.parse(
-      await gh(
-        `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&status=success&per_page=100`,
-      ),
-    ),
-  );
-  const found = async (from: string, run: Run) => {
-    // The imported release's commit is recorded, so it needs no comparison
-    // with main.
-    const logged = await submittedBuild(from, run, from === repository);
-    if (logged === undefined) return false;
+    if (logged === undefined) continue;
     if (logged !== String(buildNumber)) {
       submitted.push(logged);
-      return false;
-    }
-    return true;
-  };
-  for (const run of listed.workflow_runs)
-    if (await found(repository, run))
-      // The link is built from the run's number, never taken from a reply.
-      return {
-        sha: run.head_sha,
-        url: `https://github.com/${repository}/actions/runs/${run.id}`,
-      };
-  const importedRuns = runs.parse(
-    JSON.parse(
-      await gh(
-        `repos/${imported.repository}/actions/runs?head_sha=${imported.sha}&event=workflow_dispatch&status=success&per_page=100`,
-      ),
-    ),
-  );
-  for (const run of importedRuns.workflow_runs) {
-    if (
-      run.head_sha !== imported.sha ||
-      run.path !== `.github/workflows/${workflow}`
-    )
       continue;
-    if (await found(imported.repository, run))
-      return {
-        sha: run.head_sha,
-        url: `https://github.com/${imported.repository}/actions/runs/${run.id}`,
-      };
+    }
+    // The link is built from the run's number, never taken from a reply.
+    return {
+      sha: run.head_sha,
+      url: `https://github.com/${repository}/actions/runs/${run.id}`,
+    };
+  }
+  // The release recorded at the import: its source is the imported commit.
+  if (await declares(imported.importedAs)) {
+    if (imported.buildNumber === buildNumber)
+      return { sha: imported.sha, url: imported.url };
+    submitted.push(String(imported.buildNumber));
   }
   throw new RaiseRefused(
     submitted.length
@@ -305,7 +291,7 @@ const debugVariable =
   /^(GH_DEBUG|DEBUG|GIT_TRACE.*|GIT_CURL_VERBOSE|GH_HOST|GH_REPO|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GITHUB_API_URL|GITHUB_SERVER_URL)$/;
 
 const testFlightLogPath =
-  /^repos\/bentbrain\/(?:bent-fitness|bent-mono)\/actions\/jobs\/\d+\/logs$/;
+  /^repos\/bentbrain\/bent-fitness\/actions\/jobs\/\d+\/logs$/;
 const githubLogStorage =
   /^(productionresultssa\d+\.blob\.core\.windows\.net|results-receiver\.actions\.githubusercontent\.com)$/;
 

@@ -141,57 +141,43 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
 });
 
 test("the TestFlight release recorded at the import counts as evidence", async () => {
-  const imported = { repository: "bentbrain/bent-mono", sha: sha("9") };
-  const importedRun = {
-    ...run(sha("9"), 7),
-    path: ".github/workflows/deploy-fitness-ios.yml",
+  const imported = {
+    sha: sha("8"),
+    importedAs: sha("9"),
+    buildNumber: 41,
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
   };
-  const { gh, calls } = github(
-    [run(sha("a"), 1)],
-    {
-      [sha("a")]: { contract: 4, build: "14" },
-      [sha("9")]: { contract: 9, build: "41", job: "submit" },
-    },
-    [importedRun],
-  );
+  const { gh, calls } = github([run(sha("a"), 1)], {
+    [sha("a")]: { contract: 4, build: "14" },
+    [sha("9")]: { contract: 9, build: "41" },
+  });
   expect(await checkTestFlight(9, 41, gh, imported)).toEqual({
-    sha: sha("9"),
+    sha: sha("8"),
     url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
   });
+  // Its contract is read from the imported commit here; nothing is read from
+  // bent-mono.
   expect(calls).toContain(
-    `repos/bentbrain/bent-mono/actions/runs?head_sha=${sha("9")}&event=workflow_dispatch&status=success&per_page=100`,
+    `repos/bentbrain/bent-fitness/contents/packages/fitness-contracts/src/app.ts?ref=${sha("9")}`,
   );
-  expect(calls).toContain("repos/bentbrain/bent-mono/actions/jobs/70/logs");
-  // The recorded commit needs no comparison with bent-mono's main.
-  expect(calls.some((call) => call.includes("bent-mono/compare/"))).toBe(false);
-  // The provenance names the bent-mono release.
+  expect(calls.some((call) => call.includes("bent-mono"))).toBe(false);
+  // Another build number, or a contract its source doesn't declare, doesn't
+  // count.
+  await expect(checkTestFlight(9, 40, gh, imported)).rejects.toThrow(
+    "TestFlight build 40 isn't one a successful Deploy Fitness iOS run submitted for records contract 9. Those runs submitted 41.",
+  );
+  await expect(checkTestFlight(10, 41, gh, imported)).rejects.toThrow(
+    "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 10.",
+  );
+  // The repository records the release.
   expect(importedTestFlightRelease()).toEqual({
-    repository: "bentbrain/bent-mono",
     sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+    importedAs: expect.stringMatching(/^[0-9a-f]{40}$/),
+    buildNumber: expect.any(Number),
+    url: expect.stringMatching(
+      /^https:\/\/github\.com\/bentbrain\/bent-mono\/actions\/runs\/\d+$/,
+    ),
   });
-  // Another build number, another workflow, another commit or an older
-  // contract doesn't count.
-  for (const [build, runChanges, contract] of [
-    [40, {}, 9],
-    [41, { path: ".github/workflows/deploy-vercel.yml" }, 9],
-    [41, { head_sha: sha("8") }, 9],
-    [41, {}, 8],
-  ] as const)
-    await expect(
-      checkTestFlight(
-        9,
-        build,
-        github(
-          [],
-          {
-            [sha("9")]: { contract, build: "41", job: "submit" },
-            [sha("8")]: { contract: 9, build: "41", job: "submit" },
-          },
-          [{ ...importedRun, ...runChanges }],
-        ).gh,
-        imported,
-      ),
-    ).rejects.toThrow(RaiseRefused);
 });
 
 test("a DATABASE_URL the command can't use never shows in its output", async () => {

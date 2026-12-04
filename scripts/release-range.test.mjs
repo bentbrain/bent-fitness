@@ -542,6 +542,20 @@ test("a complete history without a release says so, and an incomplete one settle
       total_count: 1,
       jobs: [{ name: "Deploy", conclusion: "cancelled", steps: [] }],
     },
+    // Cancelled without steps, but with a runner, or without a runner
+    // reported.
+    ...[{ runner_id: 7 }, {}].map((runner) => ({
+      total_count: 1,
+      jobs: [
+        {
+          name: "Deploy",
+          status: "completed",
+          conclusion: "cancelled",
+          ...runner,
+          steps: [],
+        },
+      ],
+    })),
     // Only the runner's own steps were reported.
     {
       total_count: 1,
@@ -628,6 +642,22 @@ test("a complete history without a release says so, and an incomplete one settle
     [
       workflowRun(6, { conclusion: "startup_failure" }),
       { total_count: 0, jobs: [] },
+    ],
+    // Cancelled while queued, before a runner picked it up.
+    [
+      workflowRun(6, { conclusion: "cancelled" }),
+      {
+        total_count: 1,
+        jobs: [
+          {
+            name: "release",
+            status: "completed",
+            conclusion: "cancelled",
+            runner_id: 0,
+            steps: [],
+          },
+        ],
+      },
     ],
   ]) {
     const listing = releaseHistory([run], {}).api;
