@@ -3065,32 +3065,54 @@ test("the last check before each request stops a superseded commit or a moved do
   );
   assert.equal(during.wasPromoted(), false);
 
-  // A rollback that starts after admission's last project read stops the
-  // promotion.
-  const rollback = mockReleaseHarness();
-  let confirmations = 0;
-  await assert.rejects(
-    releaseVercelInCi(options, {
-      ...rollback,
-      confirmUnchanged: (input) => {
-        confirmations++;
-        return confirmReleaseUnchanged(input, {
-          github: rollback.github,
-          vercel: async (path, method, body) => {
-            const reply = await rollback.vercel(path, method, body);
-            return confirmations > 1 && path.startsWith("/v9/projects/")
-              ? {
-                  ...reply,
-                  lastAliasRequest: { jobStatus: "pending", type: "rollback" },
-                }
-              : reply;
-          },
-        });
+  // A rollback, or a change to the required check, that starts while the last
+  // confirmation reads the domains is caught by the project and check reads
+  // that follow them.
+  const startedDuringAliasRead = (mutate) => {
+    const harness = mockReleaseHarness();
+    let confirmations = 0;
+    let changed = false;
+    return {
+      harness,
+      deps: {
+        ...harness,
+        confirmUnchanged: (input) => {
+          confirmations++;
+          return confirmReleaseUnchanged(input, {
+            github: harness.github,
+            vercel: async (path, method, body) => {
+              if (
+                confirmations > 1 &&
+                path.startsWith("/v4/aliases/fitness.bent.build")
+              )
+                changed = true;
+              const reply = await harness.vercel(path, method, body);
+              return changed ? mutate(path, reply) : reply;
+            },
+          });
+        },
       },
-    }),
-    { message: /settings, production or alias requests changed/ },
+    };
+  };
+  const rollback = startedDuringAliasRead((path, reply) =>
+    path.startsWith("/v9/projects/")
+      ? {
+          ...reply,
+          lastAliasRequest: { jobStatus: "pending", type: "rollback" },
+        }
+      : reply,
   );
-  assert.equal(rollback.wasPromoted(), false);
+  await assert.rejects(releaseVercelInCi(options, rollback.deps), {
+    message: /settings, checks, production or alias requests changed/,
+  });
+  assert.equal(rollback.harness.wasPromoted(), false);
+  const removedCheck = startedDuringAliasRead((path, reply) =>
+    path.endsWith("/checks") ? { checks: [] } : reply,
+  );
+  await assert.rejects(releaseVercelInCi(options, removedCheck.deps), {
+    message: /settings, checks, production or alias requests changed/,
+  });
+  assert.equal(removedCheck.harness.wasPromoted(), false);
 
   // Automatic domain assignment turned on after admission: nothing is staged.
   const autoAssign = mockReleaseHarness();
@@ -3108,7 +3130,7 @@ test("the last check before each request stops a superseded commit or a moved do
           },
         }),
     }),
-    { message: /settings, production or alias requests changed/ },
+    { message: /settings, checks, production or alias requests changed/ },
   );
   assert.deepEqual(autoAssign.posts, []);
 });

@@ -10,6 +10,7 @@ import {
   loadApplications,
   loggedReleaseSha,
   previousReleaseSha,
+  reconcileBuiltRelease,
 } from "./release-scope.mjs";
 import {
   rangeCommitNeedsReview,
@@ -563,6 +564,30 @@ test("a complete history without a release says so, and an incomplete one settle
         },
       ],
     },
+    // An unnamed step, or a completed step without its conclusion.
+    ...[
+      {},
+      { name: "", status: "completed", conclusion: "success" },
+      { name: deployStep, status: "completed" },
+      { name: deployStep, status: "completed", conclusion: null },
+    ].map((step) => ({
+      total_count: 1,
+      jobs: [
+        {
+          name: "Deploy",
+          conclusion: "success",
+          steps: [
+            { name: "Set up job", status: "completed", conclusion: "success" },
+            step,
+            {
+              name: "Complete job",
+              status: "completed",
+              conclusion: "success",
+            },
+          ],
+        },
+      ],
+    })),
     { total_count: 0, jobs: [] },
   ]) {
     assert.deepEqual(
@@ -1007,4 +1032,45 @@ test("each database operation starts from its own previous release", async () =>
     workflow,
     /--deploy-step "Apply[^\n]*\n[^\n]*--deploy-step "Raise/,
   );
+});
+
+test("a repeated lookup uses the earlier job's release again only when history confirms it", async () => {
+  const older = "a".repeat(40);
+  const built = "b".repeat(40);
+  const newer = "c".repeat(40);
+  const order = [older, built, newer];
+  const isAncestor = (a, b) => order.indexOf(a) < order.indexOf(b);
+  const confirmed = async (commit) => commit;
+  const unconfirmed = async () => null;
+  // This lookup found an older release than the build's: the build's counts
+  // once its run is confirmed.
+  assert.equal(
+    await reconcileBuiltRelease(older, built, {
+      isAncestor,
+      confirm: confirmed,
+    }),
+    built,
+  );
+  assert.equal(
+    await reconcileBuiltRelease(older, built, {
+      isAncestor,
+      confirm: unconfirmed,
+    }),
+    older,
+  );
+  // A newer release, a refused lookup, no build record or an equal one keep
+  // this lookup's result.
+  for (const [found, against] of [
+    [newer, built],
+    [null, built],
+    [older, ""],
+    [built, built],
+  ])
+    assert.equal(
+      await reconcileBuiltRelease(found, against, {
+        isAncestor,
+        confirm: async () => assert.fail("no confirmation expected"),
+      }),
+      found,
+    );
 });

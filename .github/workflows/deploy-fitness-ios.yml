@@ -336,15 +336,20 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=normal)"
       # The submit job finds the previous release itself, from the release runs and this
       # run's input, and opens the archive only if the build qualified against the same one.
+      # When this lookup finds an older release than the build's, it uses the build's again
+      # once the workflow history confirms that release.
       - name: Find the previous release again
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           NAMED_RELEASE: ${{ inputs.previous_release }}
-        run: >-
-          node scripts/release-scope.mjs --previous-release-from deploy-fitness-ios.yml
-          --deploy-step "Submit the build to TestFlight" --out "$RUNNER_TEMP/previous-release.txt"
-          --named-release "$NAMED_RELEASE"
+          BUILT_RELEASE: ${{ needs.build.outputs.release }}
+        run: |
+          set -euo pipefail
+          built="$(node -e 'const r = JSON.parse(process.env.BUILT_RELEASE); if (typeof r.previousRelease !== "string") process.exit(1); process.stdout.write(r.previousRelease)')"
+          node scripts/release-scope.mjs --previous-release-from deploy-fitness-ios.yml \
+            --deploy-step "Submit the build to TestFlight" --out "$RUNNER_TEMP/previous-release.txt" \
+            --named-release "$NAMED_RELEASE" --built-against "$built"
       - name: Check the release config and install the locked EAS CLI and local build plugin
         timeout-minutes: 10
         run: |

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -573,6 +573,15 @@ export function loggedReleaseSha(log) {
 // Steps the runner adds to every job, which show nothing about what it ran.
 const RUNNER_STEP = /^(?:Set up job|Complete job|Post .+)$/;
 
+// A step reported with its name and status, and its conclusion once it
+// completed.
+const reportedStep = (step) =>
+  typeof step?.name === "string" &&
+  step.name.trim() !== "" &&
+  typeof step.status === "string" &&
+  (step.status !== "completed" ||
+    (typeof step.conclusion === "string" && step.conclusion !== ""));
+
 const UNSTARTED_STATUSES = new Set([
   "queued",
   "waiting",
@@ -660,8 +669,9 @@ export async function previousReleaseSha(
       jobsResult.jobs.some(
         (job) =>
           !Array.isArray(job?.steps) ||
+          job.steps.some((step) => !reportedStep(step)) ||
           (job.conclusion !== "skipped" &&
-            !job.steps.some((step) => !RUNNER_STEP.test(step?.name ?? ""))),
+            !job.steps.some((step) => !RUNNER_STEP.test(step.name))),
       )
     )
       incompleteHistory = true;
@@ -884,8 +894,31 @@ function parseArgs(argv) {
   return options;
 }
 
+/**
+ * The previous release for a job that repeats the lookup of an earlier job in
+ * the same run, such as the TestFlight submit job after the build. When this
+ * job's lookup finds an older release than the one the earlier job was built
+ * against, a read of the newer one failed or lagged here. That release is
+ * used again once the workflow history confirms it. Any other difference
+ * keeps this job's result, which the caller compares and refuses.
+ */
+export async function reconcileBuiltRelease(
+  found,
+  builtAgainst,
+  { isAncestor, confirm },
+) {
+  if (
+    !SHA.test(found ?? "") ||
+    !SHA.test(builtAgainst ?? "") ||
+    found === builtAgainst ||
+    !isAncestor(found, builtAgainst)
+  )
+    return found;
+  return (await confirm(builtAgainst)) === builtAgainst ? builtAgainst : found;
+}
+
 const PREVIOUS_USAGE =
-  "Usage: node scripts/release-scope.mjs --previous-release-from <workflow.yml> --deploy-step <name> [--deploy-step <name>...] (--github-output <file> | --out <file>) [--anchor <step label>] [--named-release <full-sha or empty>]";
+  "Usage: node scripts/release-scope.mjs --previous-release-from <workflow.yml> --deploy-step <name> [--deploy-step <name>...] (--github-output <file> | --out <file>) [--anchor <step label>] [--named-release <full-sha or empty>] [--built-against <full-sha or empty>]";
 
 // Writes `sha=<previous release>` to the step outputs, or the bare commit to
 // a private file, or fails when the history cannot name one.
@@ -899,10 +932,17 @@ async function previousReleaseMain(argv) {
       options.named = "";
       continue;
     }
+    if (name === "--built-against" && value === "" && !("built" in options)) {
+      options.built = "";
+      continue;
+    }
     if (typeof value !== "string" || !value) throw new Error(PREVIOUS_USAGE);
     if (name === "--named-release" && !("named" in options)) {
       if (!SHA.test(value)) throw new Error(PREVIOUS_USAGE);
       options.named = value;
+    } else if (name === "--built-against" && !("built" in options)) {
+      if (!SHA.test(value)) throw new Error(PREVIOUS_USAGE);
+      options.built = value;
     } else if (name === "--deploy-step") steps.push(value);
     else if (
       [
@@ -945,6 +985,21 @@ async function previousReleaseMain(argv) {
       `No release in this repository's workflow history; starting from the imported commit ${sha}.`,
     );
   }
+  if (!options.named && options.built)
+    sha = await reconcileBuiltRelease(sha, options.built, {
+      isAncestor: (older, newer) =>
+        spawnSync(
+          "git",
+          ["merge-base", "--is-ancestor", `${older}^{commit}`, newer],
+          { cwd: DEFAULT_ROOT, stdio: "ignore" },
+        ).status === 0,
+      confirm: (commit) =>
+        confirmedReleaseSha(options["--previous-release-from"], {
+          sha: commit,
+          deploySteps: steps,
+          currentRunId: process.env.GITHUB_RUN_ID,
+        }),
+    });
   if (!SHA.test(sha ?? ""))
     throw new Error(
       options.named

@@ -1876,11 +1876,15 @@ export async function confirmReleaseUnchanged(
       "REVIEW_CHECK_FAILED",
       `The production domains of ${app.name} changed during the release. Run the release again.`,
     );
-  const project = await vercel(`/v9/projects/${projectId}?rollbackInfo=true`);
-  if (!projectUnchanged(project))
+  // The project and its check definitions come last, read together.
+  const [project, definitions] = await Promise.all([
+    vercel(`/v9/projects/${projectId}?rollbackInfo=true`),
+    vercel(`/v2/projects/${projectId}/checks`),
+  ]);
+  if (!projectUnchanged(project, definitions?.checks))
     fail(
       "REVIEW_CHECK_FAILED",
-      `The ${app.name} project's settings, production or alias requests changed during the release. Run the release again.`,
+      `The ${app.name} project's settings, checks, production or alias requests changed during the release. Run the release again.`,
     );
 }
 

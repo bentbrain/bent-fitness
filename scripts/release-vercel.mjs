@@ -651,9 +651,10 @@ export async function releaseVercel(
     action,
     sha,
     // The same project admission the final provider check applied, for the
-    // project read that comes last before the request.
-    projectUnchanged: (current) =>
-      configurationHash(current, finalDefinitions.checks) === fingerprint &&
+    // project and check definitions read last before the request.
+    projectUnchanged: (current, checks) =>
+      Array.isArray(checks) &&
+      configurationHash(current, checks) === fingerprint &&
       productionId(current) === config.expectedProductionId &&
       current.autoAssignCustomDomains === false &&
       canonical(current.lastAliasRequest ?? null) === acceptedAliasRequest,

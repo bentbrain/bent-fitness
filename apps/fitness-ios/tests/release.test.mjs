@@ -1444,7 +1444,8 @@ describe("the Deploy Fitness iOS workflow", () => {
       steps[index(/seal-archive/, "build")],
     ]);
     expect(steps[index(/seal-archive/, "build")].id).toBe("seal");
-    expect(source.match(/needs\.build\.outputs/g)).toHaveLength(1);
+    // The submit job's lookup and open step read it, both from env.
+    expect(source.match(/needs\.build\.outputs/g)).toHaveLength(2);
     expect(steps[index(/open-archive/, "submit")].env).toEqual({
       EXPO_TOKEN: "${{ secrets.EXPO_TOKEN }}",
       BUILT_RELEASE: "${{ needs.build.outputs.release }}",
@@ -1452,18 +1453,29 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(source).not.toContain("GITHUB_ENV");
     expect(source).not.toContain("GITHUB_PATH");
     // A named previous release is confirmed against the workflow's history. Each job finds the
-    // previous release itself, with the same command, so the submit job never takes the build's word for it.
+    // previous release itself. The submit job uses the build's release again only when its own
+    // lookup finds an older one and the workflow history confirms the build's.
     const previous = steps.filter((step) => /release-scope\.mjs --previous-release-from/.test(step.run ?? ""));
     expect(previous.map((step) => [jobOf(step), step.name])).toEqual([
       ["build", "Find the previous release"],
       ["submit", "Find the previous release again"],
     ]);
+    const [buildLookup, submitLookup] = previous;
+    expect(buildLookup.env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+      NAMED_RELEASE: "${{ inputs.previous_release }}",
+    });
+    expect(submitLookup.env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+      NAMED_RELEASE: "${{ inputs.previous_release }}",
+      BUILT_RELEASE: "${{ needs.build.outputs.release }}",
+    });
+    expect(buildLookup.run).not.toContain("--built-against");
+    expect(submitLookup.run).toContain("set -euo pipefail");
+    expect(submitLookup.run).toContain('--built-against "$built"');
     for (const step of previous) {
-      expect(step.env).toEqual({
-        GH_TOKEN: "${{ github.token }}",
-        NAMED_RELEASE: "${{ inputs.previous_release }}",
-      });
-      expect(step.run).toBe(previous[0].run);
+      expect(step.run).toContain("--previous-release-from deploy-fitness-ios.yml");
+      expect(step.run).toContain('--deploy-step "Submit the build to TestFlight"');
       expect(step.run).toContain('--named-release "$NAMED_RELEASE"');
       expect(step.run).toContain('--out "$RUNNER_TEMP/previous-release.txt"');
     }
