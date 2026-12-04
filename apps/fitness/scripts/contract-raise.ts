@@ -35,6 +35,7 @@
  * again with the stored contract as the target changes nothing and takes
  * those reads and that sample.
  */
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { TransactionSql } from "postgres";
 import { relation, relationName, type Pool } from "../src/server/db";
@@ -47,7 +48,7 @@ import {
 import type { ContractRange } from "./records-contract";
 
 const production = fitnessProduction;
-const repository = "bentbrain/bent-mono";
+const repository = "bentbrain/bent-fitness";
 const workflow = "deploy-fitness-ios.yml";
 /**
  * The Deploy Fitness iOS job that verifies the archive and submits it:
@@ -150,15 +151,70 @@ export function loggedBuild(log: string) {
 }
 
 /**
+ * The last TestFlight release made in bent-mono before Fitness moved here,
+ * from `release-baseline.json`: the build it submitted, the records contract
+ * that build declares, its bent-mono commit and the run that submitted it.
+ */
+export type BaselineTestFlight = {
+  sha: string;
+  buildNumber: number;
+  recordsContract: number;
+  url: string;
+};
+
+const baselineFile = z.object({
+  ios: z.object({
+    testFlightBuild: z.number().int().positive(),
+    recordsContract: z.number().int().positive(),
+    commit: z.string().regex(/^[0-9a-f]{40}$/),
+    run: z
+      .string()
+      .regex(
+        /^https:\/\/github\.com\/bentbrain\/bent-mono\/actions\/runs\/\d+$/,
+      ),
+  }),
+});
+
+export function baselineTestFlight(): BaselineTestFlight {
+  const { ios } = baselineFile.parse(
+    JSON.parse(
+      readFileSync(
+        new URL("../../../release-baseline.json", import.meta.url),
+        "utf8",
+      ),
+    ),
+  );
+  return {
+    sha: ios.commit,
+    buildNumber: ios.testFlightBuild,
+    recordsContract: ios.recordsContract,
+    url: ios.run,
+  };
+}
+
+/**
  * The successful Deploy Fitness iOS run of a main commit whose app
  * declares `target` or newer and that submitted TestFlight build
- * `buildNumber`. Refuses when there is none.
+ * `buildNumber`, or the baseline's TestFlight release when it submitted that
+ * build and declares `target` or newer. Refuses when there is none.
  */
 export async function checkTestFlight(
   target: number,
   buildNumber: number,
   gh: Gh = githubApi,
+  baseline: BaselineTestFlight = baselineTestFlight(),
 ) {
+  const baselineCounts = baseline.recordsContract >= target;
+  if (baselineCounts && baseline.buildNumber === buildNumber)
+    return { sha: baseline.sha, url: baseline.url };
+  const declares = async (ref: string) =>
+    // Commits from before the file existed declare nothing.
+    (declaredContract(
+      await gh(
+        `repos/${repository}/contents/${contractSource}?ref=${ref}`,
+        true,
+      ).catch(() => ""),
+    ) ?? 0) >= target;
   const listed = runs.parse(
     JSON.parse(
       await gh(
@@ -175,12 +231,7 @@ export async function checkTestFlight(
       run.conclusion !== "success"
     )
       continue;
-    // Commits from before the file existed declare nothing.
-    const source = await gh(
-      `repos/${repository}/contents/${contractSource}?ref=${run.head_sha}`,
-      true,
-    ).catch(() => "");
-    if ((declaredContract(source) ?? 0) < target) continue;
+    if (!(await declares(run.head_sha))) continue;
     // The commit is main's or one before it.
     const compared = comparison.parse(
       JSON.parse(
@@ -218,6 +269,7 @@ export async function checkTestFlight(
       url: `https://github.com/${repository}/actions/runs/${run.id}`,
     };
   }
+  if (baselineCounts) submitted.push(String(baseline.buildNumber));
   throw new RaiseRefused(
     submitted.length
       ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.`
@@ -233,7 +285,7 @@ const debugVariable =
   /^(GH_DEBUG|DEBUG|GIT_TRACE.*|GIT_CURL_VERBOSE|GH_HOST|GH_REPO|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GITHUB_API_URL|GITHUB_SERVER_URL)$/;
 
 const testFlightLogPath =
-  /^repos\/bentbrain\/bent-mono\/actions\/jobs\/\d+\/logs$/;
+  /^repos\/bentbrain\/bent-fitness\/actions\/jobs\/\d+\/logs$/;
 const githubLogStorage =
   /^(productionresultssa\d+\.blob\.core\.windows\.net|results-receiver\.actions\.githubusercontent\.com)$/;
 

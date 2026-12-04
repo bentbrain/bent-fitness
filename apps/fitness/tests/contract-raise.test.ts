@@ -3,10 +3,19 @@ import {
   RaiseRefused,
   checkTestFlight,
   githubApi,
+  baselineTestFlight,
   loggedBuild,
   raiseArguments,
 } from "../scripts/contract-raise";
 import { github, releaseLog, run, sha } from "./raise-fakes";
+
+// A baseline release that declares no contract a test raises to.
+const noBaseline = {
+  sha: sha("0"),
+  buildNumber: 1,
+  recordsContract: 1,
+  url: "https://github.com/bentbrain/bent-mono/actions/runs/1",
+};
 
 test("a raise names its contract and the TestFlight build testers can install", () => {
   const parsed = { target: 5, testflightBuild: 15 };
@@ -59,18 +68,18 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
     [sha("b")]: { contract: 5, build: "15" },
     [sha("a")]: { contract: 4, build: "14" },
   });
-  expect(await checkTestFlight(5, 15, gh)).toEqual({
+  expect(await checkTestFlight(5, 15, gh, noBaseline)).toEqual({
     sha: sha("b"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/2",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
   expect(calls[0]).toBe(
-    "repos/bentbrain/bent-mono/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
+    "repos/bentbrain/bent-fitness/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
   );
-  expect(calls).toContain("repos/bentbrain/bent-mono/actions/runs/2/jobs");
-  expect(calls).toContain("repos/bentbrain/bent-mono/actions/jobs/20/logs");
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/runs/2/jobs");
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/20/logs");
 
   // A build number that run didn't submit is refused, with the ones it did.
-  await expect(checkTestFlight(5, 14, gh)).rejects.toThrow(
+  await expect(checkTestFlight(5, 14, gh, noBaseline)).rejects.toThrow(
     "TestFlight build 14 isn't one a successful Deploy Fitness iOS run submitted for records contract 5. Those runs submitted 15.",
   );
   // Builds that declare an older contract don't count.
@@ -80,6 +89,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
       14,
       github([run(sha("a"), 1)], { [sha("a")]: { contract: 4, build: "14" } })
         .gh,
+      noBaseline,
     ),
   ).rejects.toThrow(
     "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 5.",
@@ -100,6 +110,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
         github([{ ...run(sha("c"), 3), ...changes }], {
           [sha("c")]: { contract: 5, build: "15", ...options },
         }).gh,
+        noBaseline,
       ),
     ).rejects.toThrow(RaiseRefused);
   expect(
@@ -110,6 +121,7 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
         github([run(sha("e"), 4)], {
           [sha("e")]: { contract: 6, build: "16", compare: "identical" },
         }).gh,
+        noBaseline,
       )
     ).sha,
   ).toBe(sha("e"));
@@ -117,15 +129,15 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
   const split = github([run(sha("f"), 5)], {
     [sha("f")]: { contract: 5, build: "17", job: "submit" },
   });
-  expect(await checkTestFlight(5, 17, split.gh)).toEqual({
+  expect(await checkTestFlight(5, 17, split.gh, noBaseline)).toEqual({
     sha: sha("f"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/5",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/5",
   });
   expect(split.calls).toContain(
-    "repos/bentbrain/bent-mono/actions/jobs/50/logs",
+    "repos/bentbrain/bent-fitness/actions/jobs/50/logs",
   );
   expect(split.calls).not.toContain(
-    "repos/bentbrain/bent-mono/actions/jobs/51/logs",
+    "repos/bentbrain/bent-fitness/actions/jobs/51/logs",
   );
   // A job by any other name doesn't count, even with a submit step.
   await expect(
@@ -135,8 +147,49 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
       github([run(sha("f"), 5)], {
         [sha("f")]: { contract: 5, build: "17", job: "deploy" },
       }).gh,
+      noBaseline,
     ),
   ).rejects.toThrow(RaiseRefused);
+});
+
+test("the baseline's TestFlight release counts as evidence", async () => {
+  const baseline = {
+    sha: sha("8"),
+    buildNumber: 41,
+    recordsContract: 9,
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  };
+  const { gh, calls } = github([run(sha("a"), 1)], {
+    [sha("a")]: { contract: 4, build: "14" },
+  });
+  expect(await checkTestFlight(9, 41, gh, baseline)).toEqual({
+    sha: sha("8"),
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  });
+  expect(await checkTestFlight(8, 41, gh, baseline)).toEqual({
+    sha: sha("8"),
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  });
+  // The baseline needs no GitHub read, so a failing lookup of a newer run
+  // doesn't stand in the way.
+  expect(calls).toEqual([]);
+  // Another build number, or a contract the build doesn't declare, doesn't
+  // count.
+  await expect(checkTestFlight(9, 40, gh, baseline)).rejects.toThrow(
+    "TestFlight build 40 isn't one a successful Deploy Fitness iOS run submitted for records contract 9. Those runs submitted 41.",
+  );
+  await expect(checkTestFlight(10, 41, gh, baseline)).rejects.toThrow(
+    "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 10.",
+  );
+  // The repository records the release.
+  expect(baselineTestFlight()).toEqual({
+    sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+    buildNumber: 41,
+    recordsContract: 9,
+    url: expect.stringMatching(
+      /^https:\/\/github\.com\/bentbrain\/bent-mono\/actions\/runs\/\d+$/,
+    ),
+  });
 });
 
 test("a DATABASE_URL the command can't use never shows in its output", async () => {
@@ -196,7 +249,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
     );
     await chmod(fake, 0o755);
     const failed = await githubApi(
-      "repos/bentbrain/bent-mono/actions/runs",
+      "repos/bentbrain/bent-fitness/actions/runs",
     ).catch((error: unknown) => error);
     expect(failed).toBeInstanceOf(RaiseRefused);
     expect(failed instanceof Error ? failed.message : "").toBe(
@@ -205,7 +258,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
     expect(String(failed)).not.toContain("synthetic-token-9z");
     // GH_DEBUG doesn't reach gh.
     await writeFile(fake, `#!/bin/sh\necho "\${GH_DEBUG:-unset}"\n`);
-    expect(await githubApi("repos/bentbrain/bent-mono")).toBe("unset\n");
+    expect(await githubApi("repos/bentbrain/bent-fitness")).toBe("unset\n");
   } finally {
     process.env.PATH = path;
     if (debug === undefined) delete process.env.GH_DEBUG;
@@ -215,7 +268,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
 });
 
 test("the workflow token stays on GitHub when the TestFlight log redirects to storage", async () => {
-  const path = "repos/bentbrain/bent-mono/actions/jobs/20/logs";
+  const path = "repos/bentbrain/bent-fitness/actions/jobs/20/logs";
   const download =
     "https://productionresultssa13.blob.core.windows.net/actions/log?sig=synthetic";
   const requests: { url: string; init: RequestInit }[] = [];
@@ -282,7 +335,7 @@ test("Bun fetch tracing omits the workflow token and signed TestFlight log URL",
         process.execPath,
         "-e",
         `import { githubApi, loggedBuild } from ${JSON.stringify(script)};
-         const log = await githubApi("repos/bentbrain/bent-mono/actions/jobs/20/logs", true, undefined, (url, init) => {
+         const log = await githubApi("repos/bentbrain/bent-fitness/actions/jobs/20/logs", true, undefined, (url, init) => {
            const { pathname, search } = new URL(url);
            return fetch(new URL(pathname + search, process.env.FIXTURE_ORIGIN), init);
          });
@@ -320,10 +373,10 @@ test("GitHub's replies reach the output only as a checked build number and a lin
   const { gh } = github([{ ...run(sha("b"), 2), html_url: signed }], {
     [sha("b")]: { contract: 5, build: "15" },
   });
-  const found = await checkTestFlight(5, 15, gh);
+  const found = await checkTestFlight(5, 15, gh, noBaseline);
   expect(found).toEqual({
     sha: sha("b"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/2",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
   // A log whose build number is a signed URL reads as no build.
   expect(loggedBuild(releaseLog(`15?sig=${signed}`))).toBeUndefined();
@@ -333,6 +386,7 @@ test("GitHub's replies reach the output only as a checked build number and a lin
     github([run(sha("c"), 3)], {
       [sha("c")]: { contract: 5, build: `16 ${signed}` },
     }).gh,
+    noBaseline,
   ).catch((error: unknown) => (error instanceof Error ? error.message : ""));
   expect(refused).toBe(
     "GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract 5.",

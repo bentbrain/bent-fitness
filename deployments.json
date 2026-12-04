@@ -1,0 +1,11 @@
+{
+  "applications": [
+    {
+      "name": "fitness",
+      "domains": ["fitness.bent.build"],
+      "directory": "apps/fitness",
+      "platform": "vercel",
+      "project": "fitness"
+    }
+  ]
+}

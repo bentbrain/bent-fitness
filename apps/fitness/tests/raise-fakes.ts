@@ -20,7 +20,7 @@ export const run = (head: string, id: number) => ({
   event: "workflow_dispatch",
   status: "completed",
   conclusion: "success",
-  html_url: `https://github.com/bentbrain/bent-mono/actions/runs/${id}`,
+  html_url: `https://github.com/bentbrain/bent-fitness/actions/runs/${id}`,
 });
 
 type Commit = {
