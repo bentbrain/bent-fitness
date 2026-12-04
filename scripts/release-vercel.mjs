@@ -810,7 +810,7 @@ export async function vercelApi(
  * confirms main and the domains once more, after the final Vercel reads.
  */
 export function manualAdmission(
-  { action, app, projectId },
+  { action, app, projectId, expectedProductionId },
   {
     requireChecks = (sha) => requireReleaseChecks(sha, githubApi),
     checkRange = async (input) => {
@@ -830,6 +830,12 @@ export function manualAdmission(
     qualify: async (sha) => {
       if (action === "inspect") return requireChecks(sha);
       range = await checkRange({ app, sha, projectId });
+      // The range must start from the production deployment the protected
+      // configuration admits, or it could miss pull requests between them.
+      if (range.liveProductionId !== expectedProductionId)
+        fail(
+          "Production isn't the deployment the release configuration expects. Update expectedProductionId and run the release again.",
+        );
       const quality = await requireChecks(sha);
       return { ...quality, range };
     },
@@ -920,7 +926,12 @@ async function main() {
         },
         {
           vercel: vercelApi,
-          ...manualAdmission({ action, app, projectId: config.projectId }),
+          ...manualAdmission({
+            action,
+            app,
+            projectId: config.projectId,
+            expectedProductionId: config.expectedProductionId,
+          }),
           checkout,
         },
       ),

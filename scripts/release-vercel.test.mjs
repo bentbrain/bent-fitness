@@ -1282,7 +1282,11 @@ test("a manual stage or promotion checks the release range before main and Quali
   const deps = {
     checkRange: async (input) => {
       calls.push(["range", input.sha, input.projectId, input.app.name]);
-      return { starts: ["b".repeat(40)], bindings };
+      return {
+        liveProductionId: "dpl_live",
+        starts: ["b".repeat(40)],
+        bindings,
+      };
     },
     requireChecks: async (commit) => {
       calls.push(["checks", commit]);
@@ -1296,13 +1300,22 @@ test("a manual stage or promotion checks the release range before main and Quali
   for (const action of ["stage", "promote"]) {
     calls.length = 0;
     const admission = manualAdmission(
-      { action, app, projectId: "prj_fitness" },
+      {
+        action,
+        app,
+        projectId: "prj_fitness",
+        expectedProductionId: "dpl_live",
+      },
       deps,
     );
     assert.deepEqual(await admission.qualify(sha), {
       sha,
       qualityRunId: 1,
-      range: { starts: ["b".repeat(40)], bindings },
+      range: {
+        liveProductionId: "dpl_live",
+        starts: ["b".repeat(40)],
+        bindings,
+      },
     });
     await admission.confirmBeforeRequest({ sha });
     assert.deepEqual(calls, [
@@ -1311,6 +1324,22 @@ test("a manual stage or promotion checks the release range before main and Quali
       ["confirm", sha, bindings],
     ]);
   }
+  // A range checked from another production deployment than the configured
+  // one stops before Quality is read.
+  calls.length = 0;
+  await assert.rejects(
+    manualAdmission(
+      {
+        action: "stage",
+        app,
+        projectId: "prj_fitness",
+        expectedProductionId: "dpl_older",
+      },
+      deps,
+    ).qualify(sha),
+    /isn't the deployment the release configuration expects/,
+  );
+  assert.deepEqual(calls, [["range", sha, "prj_fitness", "fitness"]]);
   // The final confirmation needs a completed qualification.
   await assert.rejects(
     manualAdmission(

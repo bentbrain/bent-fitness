@@ -624,6 +624,12 @@ export async function previousReleaseSha(
   const seen = new Set();
   let expectedTotal;
   let jobLookups = 0;
+  // A main run of this workflow in this repository.
+  const isReleaseRun = (run) =>
+    run.head_branch === "main" &&
+    run.path === expectedPath &&
+    run.repository?.full_name === REPOSITORY &&
+    run.head_repository?.full_name === REPOSITORY;
   // The release an attempt made, null when it made none, LIMIT when the
   // lookup budget is spent, or undefined when the reply cannot be trusted.
   const LIMIT = Symbol("limit");
@@ -697,6 +703,11 @@ export async function previousReleaseSha(
       if (!Number.isSafeInteger(run?.id) || run.id <= 0 || seen.has(run.id))
         return { sha: null };
       seen.add(run.id);
+      if (
+        isReleaseRun(run) &&
+        (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
+      )
+        return { sha: null };
     }
     if (
       seen.size > expectedTotal ||
@@ -704,18 +715,10 @@ export async function previousReleaseSha(
     )
       return { sha: null };
     for (const run of batch) {
-      if (
-        run.head_branch !== "main" ||
-        run.path !== expectedPath ||
-        run.repository?.full_name !== REPOSITORY ||
-        run.head_repository?.full_name !== REPOSITORY
-      )
-        continue;
+      if (!isReleaseRun(run)) continue;
       // Runs from before release titles named their commit carry only the
       // workflow's name; their deploy job's log names the commit.
       const sha = runReleaseSha(run);
-      if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
-        return { sha: null };
       // The running attempt is the one being qualified; its earlier attempts count.
       let latest = run.run_attempt;
       if (run.id === current) {

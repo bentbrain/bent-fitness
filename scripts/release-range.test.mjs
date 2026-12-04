@@ -599,11 +599,14 @@ test("without a release in the history, the search ends at the baseline", async 
   );
   // A duplicated run, even one the lookup limit wouldn't reach, refuses too.
   const duplicated = [...counted, workflowRun(100)];
+  // So does a malformed attempt number on a release run.
+  const unattempted = [...counted, workflowRun(39, { run_attempt: 0 })];
   for (const [runs, total] of [
     [counted, 62],
     [counted, 60],
     [counted, null],
     [duplicated, 62],
+    [unattempted, 62],
   ]) {
     const { api, paths } = releaseHistory(runs, countedJobs, { total });
     assert.deepEqual(
