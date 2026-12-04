@@ -1191,7 +1191,7 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(submitJob.needs).toBe("build");
     for (const job of [buildJob, submitJob]) {
       for (const guard of [
-        "github.repository == 'bentbrain/bent-mono'",
+        "github.repository == 'bentbrain/bent-fitness'",
         "github.ref == 'refs/heads/main'",
         "github.event_name == 'workflow_dispatch'",
       ])
@@ -3120,8 +3120,8 @@ process.stdout.write(JSON.stringify(result));`,
       if (!reply) throw new Error(`unexpected ${label}`);
       return reply;
     };
-    const runsPath = `/repos/bentbrain/bent-mono/actions/workflows/deploy-fitness-ios.yml/runs?head_sha=${sha}&per_page=100`;
-    const jobsPath = (id) => `/repos/bentbrain/bent-mono/actions/runs/${id}/jobs?filter=all&per_page=100`;
+    const runsPath = `/repos/bentbrain/bent-fitness/actions/workflows/deploy-fitness-ios.yml/runs?head_sha=${sha}&per_page=100`;
+    const jobsPath = (id) => `/repos/bentbrain/bent-fitness/actions/runs/${id}/jobs?filter=all&per_page=100`;
     const replies = {
       [runsPath]: {
         total_count: 2,

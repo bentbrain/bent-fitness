@@ -61,13 +61,13 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
   });
   expect(await checkTestFlight(5, 15, gh)).toEqual({
     sha: sha("b"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/2",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
   expect(calls[0]).toBe(
-    "repos/bentbrain/bent-mono/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
+    "repos/bentbrain/bent-fitness/actions/workflows/deploy-fitness-ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100",
   );
-  expect(calls).toContain("repos/bentbrain/bent-mono/actions/runs/2/jobs");
-  expect(calls).toContain("repos/bentbrain/bent-mono/actions/jobs/20/logs");
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/runs/2/jobs");
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/20/logs");
 
   // A build number that run didn't submit is refused, with the ones it did.
   await expect(checkTestFlight(5, 14, gh)).rejects.toThrow(
@@ -119,13 +119,13 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
   });
   expect(await checkTestFlight(5, 17, split.gh)).toEqual({
     sha: sha("f"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/5",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/5",
   });
   expect(split.calls).toContain(
-    "repos/bentbrain/bent-mono/actions/jobs/50/logs",
+    "repos/bentbrain/bent-fitness/actions/jobs/50/logs",
   );
   expect(split.calls).not.toContain(
-    "repos/bentbrain/bent-mono/actions/jobs/51/logs",
+    "repos/bentbrain/bent-fitness/actions/jobs/51/logs",
   );
   // A job by any other name doesn't count, even with a submit step.
   await expect(
@@ -196,7 +196,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
     );
     await chmod(fake, 0o755);
     const failed = await githubApi(
-      "repos/bentbrain/bent-mono/actions/runs",
+      "repos/bentbrain/bent-fitness/actions/runs",
     ).catch((error: unknown) => error);
     expect(failed).toBeInstanceOf(RaiseRefused);
     expect(failed instanceof Error ? failed.message : "").toBe(
@@ -205,7 +205,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
     expect(String(failed)).not.toContain("synthetic-token-9z");
     // GH_DEBUG doesn't reach gh.
     await writeFile(fake, `#!/bin/sh\necho "\${GH_DEBUG:-unset}"\n`);
-    expect(await githubApi("repos/bentbrain/bent-mono")).toBe("unset\n");
+    expect(await githubApi("repos/bentbrain/bent-fitness")).toBe("unset\n");
   } finally {
     process.env.PATH = path;
     if (debug === undefined) delete process.env.GH_DEBUG;
@@ -215,7 +215,7 @@ test("gh runs without debug settings, and a failure never shows what it printed"
 });
 
 test("the workflow token stays on GitHub when the TestFlight log redirects to storage", async () => {
-  const path = "repos/bentbrain/bent-mono/actions/jobs/20/logs";
+  const path = "repos/bentbrain/bent-fitness/actions/jobs/20/logs";
   const download =
     "https://productionresultssa13.blob.core.windows.net/actions/log?sig=synthetic";
   const requests: { url: string; init: RequestInit }[] = [];
@@ -282,7 +282,7 @@ test("Bun fetch tracing omits the workflow token and signed TestFlight log URL",
         process.execPath,
         "-e",
         `import { githubApi, loggedBuild } from ${JSON.stringify(script)};
-         const log = await githubApi("repos/bentbrain/bent-mono/actions/jobs/20/logs", true, undefined, (url, init) => {
+         const log = await githubApi("repos/bentbrain/bent-fitness/actions/jobs/20/logs", true, undefined, (url, init) => {
            const { pathname, search } = new URL(url);
            return fetch(new URL(pathname + search, process.env.FIXTURE_ORIGIN), init);
          });
@@ -323,7 +323,7 @@ test("GitHub's replies reach the output only as a checked build number and a lin
   const found = await checkTestFlight(5, 15, gh);
   expect(found).toEqual({
     sha: sha("b"),
-    url: "https://github.com/bentbrain/bent-mono/actions/runs/2",
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
   });
   // A log whose build number is a signed URL reads as no build.
   expect(loggedBuild(releaseLog(`15?sig=${signed}`))).toBeUndefined();

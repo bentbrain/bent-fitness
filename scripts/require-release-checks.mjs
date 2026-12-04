@@ -1,0 +1,621 @@
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPOSITORY = "bentbrain/bent-fitness";
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WORKFLOW = ".github/workflows/quality.yml";
+const SHA = /^[a-f0-9]{40}$/;
+const JOBS = [
+  "lint",
+  "typecheck",
+  "test",
+  "knip",
+  "build",
+  "test:integration",
+  "browser",
+  "public-source",
+  "secret-scan",
+  "dependencies",
+  "CodeQL",
+  "fitness-ios",
+  "fitness-ios-native",
+  "Release qualification",
+];
+export class QualificationError extends Error {}
+const fail = (message) => {
+  throw new QualificationError(message);
+};
+// Each request has a fixed label; messages name only the label, never a path built from GitHub's data.
+const parseReply = (text, label) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fail(`GitHub returned an unreadable response for ${label}.`);
+  }
+};
+const isId = (value) => Number.isSafeInteger(value) && value > 0;
+
+export function validateReleaseEvent(env, event, sha) {
+  if (!SHA.test(sha)) fail("Release source must be a full commit SHA.");
+  if (env.GITHUB_REPOSITORY && env.GITHUB_REPOSITORY !== REPOSITORY)
+    fail("Unexpected release repository.");
+  if (env.GITHUB_ACTIONS !== "true") return;
+  if (
+    env.GITHUB_REPOSITORY !== REPOSITORY ||
+    env.GITHUB_REF !== "refs/heads/main"
+  )
+    fail("Releases require the canonical main branch.");
+  if (env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    if (env.GITHUB_SHA !== sha || !["main", env.GITHUB_REF].includes(event.ref))
+      fail("Dispatch must release its exact main commit.");
+  } else if (env.GITHUB_EVENT_NAME === "workflow_run") {
+    const run = event.workflow_run;
+    if (
+      run?.head_sha !== sha ||
+      run.head_branch !== "main" ||
+      run.event !== "push" ||
+      run.path !== WORKFLOW ||
+      run.conclusion !== "success" ||
+      run.head_repository?.full_name !== REPOSITORY
+    ) {
+      fail("Release trigger is not a successful canonical main Quality run.");
+    }
+  } else {
+    fail("Unsupported production release event.");
+  }
+}
+
+async function pages(api, path, field, label) {
+  const items = [];
+  for (let page = 1; page <= 100; page++) {
+    const result = await api(
+      `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+      label,
+    );
+    const batch = field ? result[field] : result;
+    if (!Array.isArray(batch))
+      fail("Malformed release qualification API response.");
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+  fail("Release qualification pagination limit exceeded.");
+}
+
+// The newest run of the workflow for the exact commit, branch and allowed events in the canonical repository.
+async function latestRun(api, workflow, { sha, branch, events, path, label }) {
+  const query = `branch=${encodeURIComponent(branch)}${events.length === 1 ? `&event=${events[0]}` : ""}&head_sha=${sha}`;
+  const runs = await pages(
+    api,
+    `/repos/${REPOSITORY}/actions/workflows/${workflow.id}/runs?${query}`,
+    "workflow_runs",
+    `the ${label} runs`,
+  );
+  const candidates = runs.filter(
+    (run) =>
+      run.head_sha === sha &&
+      run.head_branch === branch &&
+      events.includes(run.event) &&
+      run.path === path &&
+      run.workflow_id === workflow.id &&
+      run.repository?.full_name === REPOSITORY &&
+      run.head_repository?.full_name === REPOSITORY,
+  );
+  if (candidates.some((run) => !isId(run.id)))
+    fail(`GitHub returned a malformed ${label} run ID.`);
+  candidates.sort((a, b) => b.id - a.id);
+  return candidates[0];
+}
+
+const passed = (run) =>
+  run?.status === "completed" && run.conclusion === "success";
+
+// The selected run is still the newest eligible run, on the same attempt, and still passed.
+async function requireStillLatest(api, workflow, selector, selected) {
+  const direct = await api(
+    `/repos/${REPOSITORY}/actions/runs/${selected.id}`,
+    `the ${selector.label} run`,
+  );
+  const latest = await latestRun(api, workflow, selector);
+  if (
+    direct.run_attempt !== selected.run_attempt ||
+    !passed(direct) ||
+    latest?.id !== selected.id ||
+    latest.run_attempt !== selected.run_attempt ||
+    !passed(latest)
+  )
+    fail("Release qualification changed during inspection.");
+}
+
+async function qualityWorkflow(api) {
+  const workflow = await api(
+    `/repos/${REPOSITORY}/actions/workflows/quality.yml`,
+    "the Quality workflow",
+  );
+  if (workflow.path !== WORKFLOW || workflow.state !== "active")
+    fail("Canonical Quality workflow is unavailable.");
+  if (!isId(workflow.id))
+    fail("GitHub returned a malformed Quality workflow ID.");
+  return workflow;
+}
+
+const qualitySelector = ({ sha, branch, event }) => ({
+  sha,
+  branch,
+  events: [event],
+  path: WORKFLOW,
+  label: "Quality",
+});
+
+export async function requireQualityChecks(
+  { sha, branch, event },
+  api,
+  workflow,
+) {
+  if (
+    !SHA.test(sha) ||
+    typeof branch !== "string" ||
+    !branch ||
+    !["push", "pull_request"].includes(event)
+  ) {
+    fail(
+      "Quality admission requires an exact source, branch and supported event.",
+    );
+  }
+  const prefix = `/repos/${REPOSITORY}`;
+  workflow ??= await qualityWorkflow(api);
+  const run = await latestRun(
+    api,
+    workflow,
+    qualitySelector({ sha, branch, event }),
+  );
+  if (!passed(run) || !isId(run.run_attempt))
+    fail("The latest canonical Quality run has not passed.");
+  const jobs = await pages(
+    api,
+    `${prefix}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs`,
+    "jobs",
+    "the Quality run's jobs",
+  );
+  for (const name of JOBS) {
+    const matches = jobs.filter((job) => job.name === name);
+    if (
+      matches.length !== 1 ||
+      matches[0].head_sha !== sha ||
+      matches[0].status !== "completed" ||
+      matches[0].conclusion !== "success"
+    ) {
+      fail(
+        `Required Quality job is missing, ambiguous or unsuccessful: ${name}`,
+      );
+    }
+  }
+  return run;
+}
+
+// Pull requests that change application, server, shared package or release
+// code need an independent review. CI-only and documentation-only pull
+// requests merge on their checks alone.
+// Root files that production installs, builds or runs count as release code.
+const REVIEWED = [
+  /^apps\//,
+  /^packages\//,
+  /^products\//,
+  /^scripts\/[^/]*release[^/]*$/,
+  /^scripts\/imported-history\.mjs$/,
+  /^scripts\/vercel-[^/]+$/,
+  /^\.github\/workflows\/deploy-[^/]+$/,
+  /^\.github\/actions\//,
+  /^package\.json$/,
+  /^bun\.lock$/,
+  /^bunfig\.toml$/,
+  /^deployments\.json$/,
+  /^AGENTS\.md$/,
+  // The import record sets where release ranges start.
+  /^SOURCE_PROVENANCE\.json$/,
+];
+// GitHub lists at most 3000 files for a pull request; a longer list is treated as reviewed code.
+const FILE_LIMIT = 3000;
+
+export function needsReview(files) {
+  // An empty or truncated list says nothing about what changed, so it counts as reviewed code.
+  if (!Array.isArray(files) || files.length === 0 || files.length >= FILE_LIMIT)
+    return true;
+  return files.some((file) => {
+    if (typeof file?.filename !== "string" || !file.filename)
+      fail("GitHub returned a malformed pull request file.");
+    if (
+      file.status === "renamed" &&
+      (typeof file.previous_filename !== "string" || !file.previous_filename)
+    )
+      return true;
+    const names = [
+      file.filename,
+      ...(typeof file.previous_filename === "string"
+        ? [file.previous_filename]
+        : []),
+    ];
+    return names.some((name) => REVIEWED.some((pattern) => pattern.test(name)));
+  });
+}
+
+// With reviewRequired, the caller has already found reviewed code in the pull
+// request's merge commit, so its file list cannot exempt it.
+export async function requireReviewedHead(
+  { sha, pullRequest, reviewRequired = false },
+  api,
+) {
+  if (!isId(pullRequest))
+    fail("GitHub returned a malformed pull request number.");
+  const prefix = `/repos/${REPOSITORY}`;
+  const files = reviewRequired
+    ? null
+    : await pages(
+        api,
+        `${prefix}/pulls/${pullRequest}/files`,
+        undefined,
+        "the pull request files",
+      );
+  const checks = await pages(
+    api,
+    `${prefix}/commits/${sha}/check-runs?filter=latest`,
+    "check_runs",
+    "the check runs",
+  );
+  const security = checks.filter(
+    (check) =>
+      check.name === "CodeQL" && check.app?.slug === "github-advanced-security",
+  );
+  if (
+    security.length !== 1 ||
+    security[0].head_sha !== sha ||
+    security[0].status !== "completed" ||
+    security[0].conclusion !== "success"
+  ) {
+    fail(
+      "Native CodeQL security analysis has not passed for the reviewed PR head.",
+    );
+  }
+  if (!reviewRequired && !needsReview(files)) return;
+  const statuses = await pages(
+    api,
+    `${prefix}/commits/${sha}/statuses`,
+    undefined,
+    "the commit statuses",
+  );
+  const review = statuses.find(
+    (status) => status.context === "Independent review",
+  );
+  if (
+    !review ||
+    review.state !== "success" ||
+    !review.target_url?.startsWith(
+      `https://github.com/${REPOSITORY}/pull/${pullRequest}#`,
+    )
+  ) {
+    fail("The pull request lacks its exact-head independent review evidence.");
+  }
+}
+
+// The one pull request whose merge into canonical main produced the commit.
+async function mergedPullRequest(sha, api) {
+  const pulls = await pages(
+    api,
+    `/repos/${REPOSITORY}/commits/${sha}/pulls`,
+    undefined,
+    "the pull requests",
+  );
+  const merged = pulls.filter(
+    (pr) =>
+      pr.merged_at &&
+      pr.merge_commit_sha === sha &&
+      pr.base?.ref === "main" &&
+      pr.base.repo?.full_name === REPOSITORY &&
+      pr.head?.repo?.full_name === REPOSITORY &&
+      SHA.test(pr.head.sha),
+  );
+  if (merged.length !== 1) return null;
+  if (!isId(merged[0].number))
+    fail("GitHub returned a malformed pull request number.");
+  return merged[0];
+}
+
+const APPLICATION_TREE = /^(?:apps|packages|products)\//;
+
+// Whether a commit in a release needs the review evidence of its pull request.
+// Any input of the released application counts, root build inputs included,
+// and so does release code outside the application trees. With affectsApp,
+// application-tree files count only when the released application builds
+// them. An empty list says nothing, so it counts.
+export function rangeCommitNeedsReview(files, affectsApp) {
+  if (!Array.isArray(files) || files.length === 0) return true;
+  return files.some(
+    (name) =>
+      Boolean(affectsApp?.(name)) ||
+      (REVIEWED.some((pattern) => pattern.test(name)) &&
+        (!affectsApp || !APPLICATION_TREE.test(name))),
+  );
+}
+
+const gitIn = (root) => (args) =>
+  execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 60_000,
+    killSignal: "SIGKILL",
+  });
+
+/**
+ * Production receives every commit between its previous release and the
+ * release commit, not only the release commit's pull request. Every merged
+ * pull request in that range whose changes need review must carry the same
+ * exact-head CodeQL and independent review evidence as the release commit's.
+ * The release commit is included: requireReleaseChecks qualifies it, and its
+ * own changes to the application's inputs need the same review evidence.
+ */
+export async function requireReleaseRange(
+  { previous, sha, affectsApp, root = ROOT, git = gitIn(root) },
+  api,
+) {
+  // A first release has no previous release; its own commit is checked.
+  if ((previous !== null && !SHA.test(previous ?? "")) || !SHA.test(sha ?? ""))
+    fail("The release range requires full commit SHAs.");
+  if (previous === sha) return [];
+  let commits;
+  try {
+    if (previous === null) {
+      commits = [git(["rev-parse", "--verify", `${sha}^{commit}`]).trim()];
+    } else {
+      git(["merge-base", "--is-ancestor", previous, sha]);
+      commits = git([
+        "rev-list",
+        "--first-parent",
+        "--reverse",
+        `${previous}..${sha}`,
+      ])
+        .split("\n")
+        .filter(Boolean);
+    }
+  } catch {
+    fail(
+      "The previous release is not an ancestor of the release commit in this checkout.",
+    );
+  }
+  if (commits.at(-1) !== sha || commits.some((commit) => !SHA.test(commit)))
+    fail("The release range could not be read from this checkout.");
+  const reviewed = [];
+  for (const commit of commits) {
+    let files;
+    try {
+      files = git([
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-renames",
+        `${commit}^1`,
+        commit,
+      ])
+        .split("\0")
+        .filter(Boolean);
+    } catch {
+      fail(`The changes of release commit ${commit} could not be read.`);
+    }
+    if (!rangeCommitNeedsReview(files, affectsApp)) continue;
+    const pr = await mergedPullRequest(commit, api);
+    if (!pr)
+      fail(
+        `Release commit ${commit} reached main without a merged pull request.`,
+      );
+    try {
+      await requireReviewedHead(
+        { sha: pr.head.sha, pullRequest: pr.number, reviewRequired: true },
+        api,
+      );
+    } catch (error) {
+      if (error instanceof QualificationError)
+        fail(`Pull request #${pr.number} in this release: ${error.message}`);
+      throw error;
+    }
+    reviewed.push(pr.number);
+  }
+  return reviewed;
+}
+
+export async function requireReleaseChecks(sha, api) {
+  if (!SHA.test(sha)) fail("Release source must be a full commit SHA.");
+  const prefix = `/repos/${REPOSITORY}`;
+  const main = await api(`${prefix}/git/ref/heads/main`, "the main branch");
+  if (main.object?.sha !== sha)
+    fail("Release source is no longer current main.");
+  const workflow = await qualityWorkflow(api);
+  const run = await requireQualityChecks(
+    { sha, branch: "main", event: "push" },
+    api,
+    workflow,
+  );
+  const pullRequest = await mergedPullRequest(sha, api);
+  if (!pullRequest)
+    fail(
+      "Release source must be a reviewed pull request merged into canonical main.",
+    );
+  const merged = [pullRequest];
+  // GitHub publishes its native code-scanning check on PR heads, not on the
+  // squash-main commit. Main must pass the complete raw-SARIF Quality gate;
+  // the merged PR must also have passed the native security check.
+  await requireReviewedHead(
+    { sha: merged[0].head.sha, pullRequest: merged[0].number },
+    api,
+  );
+  // A rerun, a newer run for the commit or a new merge during qualification must not release stale evidence.
+  await requireStillLatest(
+    api,
+    workflow,
+    qualitySelector({ sha, branch: "main", event: "push" }),
+    run,
+  );
+  const finalMain = await api(
+    `${prefix}/git/ref/heads/main`,
+    "the main branch",
+  );
+  if (finalMain.object?.sha !== sha)
+    fail("Release qualification changed during inspection.");
+  return {
+    sha,
+    qualityRunId: run.id,
+    qualityAttempt: run.run_attempt,
+    pullRequest: merged[0].number,
+  };
+}
+
+export async function githubApi(path, label = "a GitHub endpoint") {
+  if (!process.env.GH_TOKEN) {
+    if (process.env.GITHUB_ACTIONS === "true")
+      fail("GH_TOKEN is required for CI release qualification.");
+    let text;
+    try {
+      // The CLI's own diagnostics are captured and discarded, since they can quote GitHub's reply.
+      text = execFileSync("gh", ["api", path], {
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 60_000,
+        killSignal: "SIGKILL",
+      });
+    } catch (error) {
+      fail(
+        `GitHub CLI request for ${label} failed${Number.isSafeInteger(error?.status) ? ` (exit ${error.status})` : ""}.`,
+      );
+    }
+    return parseReply(text, label);
+  }
+  const response = await fetch(`https://api.github.com${path}`, {
+    headers: {
+      Authorization: `Bearer ${process.env.GH_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok)
+    fail(
+      `Release qualification API failed with HTTP ${response.status} for ${label}.`,
+    );
+  return parseReply(await response.text(), label);
+}
+
+const USAGE =
+  "Usage: node scripts/require-release-checks.mjs --sha <full-sha> [--previous <full-sha> [--app <name>]]";
+const OPTION_KEYS = {
+  "--sha": "sha",
+  "--app": "app",
+  "--previous": "previous",
+};
+
+/**
+ * The release commit from `--sha`, and optionally the previous release
+ * from `--previous`, which adds a check of every pull request merged since.
+ * `--app` limits that check to changes the application builds.
+ */
+export function releaseArguments(args) {
+  const options = {};
+  for (let index = 0; index < args.length; index += 2) {
+    const [name, value] = [args[index], args[index + 1]];
+    const key = OPTION_KEYS[name];
+    if (
+      typeof value !== "string" ||
+      !value ||
+      !key ||
+      options[key] !== undefined
+    )
+      fail(USAGE);
+    options[key] = value;
+  }
+  if (
+    options.sha === undefined ||
+    (options.app !== undefined && options.previous === undefined)
+  )
+    fail(USAGE);
+  if (options.previous !== undefined && !SHA.test(options.previous))
+    fail("The previous release must be a full commit SHA.");
+  if (options.app !== undefined && !/^[a-z][a-z0-9-]*$/.test(options.app))
+    fail(USAGE);
+  return options;
+}
+
+export function requireSameQualification(first, final) {
+  if (
+    final.sha !== first.sha ||
+    final.qualityRunId !== first.qualityRunId ||
+    final.qualityAttempt !== first.qualityAttempt ||
+    final.pullRequest !== first.pullRequest
+  )
+    fail("Release qualification changed during inspection.");
+}
+
+async function applicationFilter(name) {
+  const { appInputDirectories, fileAffectsApp, loadApplications } =
+    await import("./release-scope.mjs");
+  const app = loadApplications(ROOT).find((item) => item.name === name);
+  if (!app) fail("Unknown release application.");
+  const inputDirs = appInputDirectories(app, ROOT);
+  return (file) => fileAffectsApp(file, { app, inputDirs });
+}
+
+async function main() {
+  const options = releaseArguments(process.argv.slice(2));
+  const { sha } = options;
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  if (
+    head !== sha ||
+    execFileSync("git", ["status", "--porcelain", "--untracked-files=normal"], {
+      encoding: "utf8",
+    }).trim()
+  ) {
+    fail("Release checkout must be clean and match the exact source commit.");
+  }
+  const event =
+    process.env.GITHUB_ACTIONS === "true"
+      ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, "utf8"))
+      : {};
+  validateReleaseEvent(process.env, event, sha);
+  // An unknown application fails before any GitHub request.
+  const affectsApp = options.app ? await applicationFilter(options.app) : null;
+  const result = await requireReleaseChecks(sha, githubApi);
+  const previous = options.previous ?? null;
+  if (previous) {
+    result.previousRelease = previous;
+    result.rangePullRequests = await requireReleaseRange(
+      { previous, sha, affectsApp },
+      githubApi,
+    );
+    // The range check takes many requests; main or Quality may have moved.
+    requireSameQualification(
+      result,
+      await requireReleaseChecks(sha, githubApi),
+    );
+  }
+  console.log(JSON.stringify(result));
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  // Only this script's own messages are shown, never a stack or another error's text.
+  // release-scope.mjs imports this module, so the entry must finish evaluating
+  // before main() loads it; a top-level await here would never settle.
+  void main().catch((error) => {
+    console.error(
+      error instanceof QualificationError
+        ? error.message
+        : "Release qualification failed unexpectedly.",
+    );
+    process.exitCode = 1;
+  });
+}

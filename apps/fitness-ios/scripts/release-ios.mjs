@@ -59,7 +59,7 @@ import {
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repoRoot = resolve(app, "../..");
 const FITNESS_ORIGIN = "https://fitness.bent.build";
-const REPOSITORY = "bentbrain/bent-mono";
+const REPOSITORY = "bentbrain/bent-fitness";
 const WORKFLOW = "deploy-fitness-ios.yml";
 const XCODE = "26.6";
 const IMAGE = "macos-tahoe-26.5-xcode-26.6";

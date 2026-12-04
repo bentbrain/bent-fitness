@@ -1,0 +1,26 @@
+{
+  "imports": [
+    {
+      "repository": "https://github.com/bentbrain/bent-mono",
+      "revision": "421a74393c9b9feb76e7cf859f8c3b3525554f0a",
+      "importedAs": "3188e9d77cc17a83dec13b945cb3cea99a8c5b8a",
+      "repositoryId": 1446488716,
+      "releases": {
+        "website": "1a84877e7ee49fb82a1e81371d3d95404beaa61a",
+        "ios": "421a74393c9b9feb76e7cf859f8c3b3525554f0a",
+        "databaseMigrate": "7cd4d6046c159fe5cdf4436afabe3cccd2b8f72e",
+        "databaseRaise": "421a74393c9b9feb76e7cf859f8c3b3525554f0a"
+      },
+      "paths": [
+        "apps/fitness",
+        "apps/fitness-ios",
+        "packages/fitness-contracts",
+        "packages/ui",
+        "packages/design-tokens",
+        "assets/fitness",
+        ".agents/skills/fitness-platform-parity"
+      ],
+      "method": "filtered Git history of the listed paths; pull request references point to bentbrain/bent-mono"
+    }
+  ]
+}

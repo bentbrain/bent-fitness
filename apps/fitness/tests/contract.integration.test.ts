@@ -1062,7 +1062,7 @@ const ghFor5 = () =>
 const contractUrl = "https://fitness.bent.build/api/contract";
 const reports = (minimum: number, highest = appContract) =>
   `${contractUrl} reports minimum ${minimum} and highest ${highest}.`;
-const testflightLine = `TestFlight build 15 comes from ${sha("a")} (https://github.com/bentbrain/bent-mono/actions/runs/1).`;
+const testflightLine = `TestFlight build 15 comes from ${sha("a")} (https://github.com/bentbrain/bent-fitness/actions/runs/1).`;
 /** Runs the raise with production answering `answer(call)`, recording its lines. */
 async function raiseWith(
   args: string[],
@@ -1216,7 +1216,7 @@ test.skipIf(!configured)(
     const result = await raiseWith(raiseArgs(), real, {
       beforeCommit: () =>
         requireCurrentReleaseMain(sha("a"), async (path) => {
-          expect(path).toBe("repos/bentbrain/bent-mono/git/ref/heads/main");
+          expect(path).toBe("repos/bentbrain/bent-fitness/git/ref/heads/main");
           checked = true;
           return JSON.stringify({ object: { sha: sha("b") } });
         }),

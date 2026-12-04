@@ -47,7 +47,7 @@ import {
 import type { ContractRange } from "./records-contract";
 
 const production = fitnessProduction;
-const repository = "bentbrain/bent-mono";
+const repository = "bentbrain/bent-fitness";
 const workflow = "deploy-fitness-ios.yml";
 /**
  * The Deploy Fitness iOS job that verifies the archive and submits it:
@@ -233,7 +233,7 @@ const debugVariable =
   /^(GH_DEBUG|DEBUG|GIT_TRACE.*|GIT_CURL_VERBOSE|GH_HOST|GH_REPO|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GITHUB_API_URL|GITHUB_SERVER_URL)$/;
 
 const testFlightLogPath =
-  /^repos\/bentbrain\/bent-mono\/actions\/jobs\/\d+\/logs$/;
+  /^repos\/bentbrain\/bent-fitness\/actions\/jobs\/\d+\/logs$/;
 const githubLogStorage =
   /^(productionresultssa\d+\.blob\.core\.windows\.net|results-receiver\.actions\.githubusercontent\.com)$/;
 
