@@ -457,7 +457,7 @@ final class ScreenTourTests: XCTestCase {
   /// An export's file is deleted once Fitness ends the sign-in, even while
   /// its share sheet is open. `FITNESS_EXPORTS_DIR` names the app's export
   /// folder on this Mac; without it the check is skipped.
-  func testExportFileGoesWhenSignInEnds() throws {
+  func testExportFileGoesWhenSignInEnds() async throws {
     let environment = ProcessInfo.processInfo.environment
     guard let exports = environment["FITNESS_EXPORTS_DIR"], let origin = environment["FITNESS_SIM_ORIGIN"],
       let end = URL(string: "\(origin)/__end-sign-ins")
@@ -474,23 +474,30 @@ final class ScreenTourTests: XCTestCase {
     let export = try XCTUnwrap(scrollTo(suffix: "export-account"), "Settings has no export row.")
     export.tap()
     let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !files().isEmpty }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [written], timeout: 60), .completed, "The export file was never written.")
+    let wrote = await XCTWaiter.fulfillment(of: [written], timeout: 60)
+    XCTAssertEqual(wrote, .completed, "The export file was never written.")
+    // The share sheet is open on the export before the sign-in ends.
+    let sheet = app.otherElements["ActivityListView"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 30), "The share sheet never opened: \(app.debugDescription)")
     capture("export-01-sheet")
 
     // Fitness ends the sign-in. The app finds out when it next syncs, as it
     // does on coming back to the foreground, with the sheet still open.
     var request = URLRequest(url: end)
     request.httpMethod = "POST"
-    let ended = expectation(description: "The harness ended the sign-in.")
-    URLSession.shared.dataTask(with: request) { _, _, _ in ended.fulfill() }.resume()
-    wait(for: [ended], timeout: 10)
+    request.timeoutInterval = 10
+    let (_, response) = try await URLSession.shared.data(for: request)
+    XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "The harness didn't end the sign-in.")
     XCUIDevice.shared.press(.home)
     sleep(2)
     app.activate()
+
+    // The app signs out, and the export file goes.
+    XCTAssertTrue(
+      element("sign-in").waitForExistence(timeout: 60), "The app stayed signed in: \(app.debugDescription)")
     let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in files().isEmpty }, object: nil)
-    XCTAssertEqual(
-      XCTWaiter().wait(for: [cleared], timeout: 60), .completed,
-      "The export file stayed after the sign-in ended: \(files())")
+    let gone = await XCTWaiter.fulfillment(of: [cleared], timeout: 60)
+    XCTAssertEqual(gone, .completed, "The export file stayed after the sign-in ended: \(files())")
     capture("export-02-cleared")
   }
 

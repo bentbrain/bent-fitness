@@ -818,6 +818,77 @@ test("a page left open in one account shows none of the photos of another that s
   expect(await shown(later)).toBe(200);
 });
 
+test("Settings says when a photo or a photo change is refused because another account signed in", async ({
+  page,
+}) => {
+  // This page hears about the other tab's sign-in only when Clerk next
+  // checks, so it still shows A's Settings while B is signed in.
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload equipment photo" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "synthetic-refused.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const photo = page.getByRole("img", { name: "synthetic-refused.png" });
+  await expect(photo).toBeVisible();
+  // Clerk in this page writes A's session back to the cookie when the page
+  // regains focus. The page stops writing cookies, so it keeps showing A
+  // while B is signed in.
+  await page.evaluate(() => {
+    const cookie = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "cookie",
+    );
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => String(cookie?.get?.call(document) ?? ""),
+      set: () => undefined,
+    });
+  });
+
+  const other = await page.context().newPage();
+  await setupClerkTestingToken({ page: other });
+  await other.goto("/beta");
+  await clerk.signOut({ page: other });
+  await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
+  await other.close();
+
+  // Removing A's photo is refused with the account's reason.
+  await page
+    .getByRole("button", { name: "Remove photo synthetic-refused.png" })
+    .click();
+  await answer(page, "Remove");
+  await expect(
+    page.getByText(
+      "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.",
+    ),
+  ).toBeVisible();
+  // A's photo, loaded again, is refused and Settings says how to see it.
+  await photo.scrollIntoViewIfNeeded();
+  await photo.evaluate((image) => {
+    if (!(image instanceof HTMLImageElement)) return;
+    image.loading = "eager";
+    image.src = `${image.src}&again=1`;
+  });
+  await expect(
+    page.getByText(
+      "Another account is signed in, so these photos can't show here. Reload the page to see that account's photos.",
+    ),
+  ).toBeVisible();
+});
+
 test("an export started in one account never downloads after another signs in", async ({
   page,
 }) => {

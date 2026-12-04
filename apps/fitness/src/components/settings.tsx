@@ -28,6 +28,7 @@ import { planningProfile } from "@bent/fitness-contracts/proposal";
 import {
   madeInHeader,
   photoOwnerParam,
+  photoOtherAccountMessage,
   photosOtherAccountMessage,
   storedExercises,
 } from "@bent/fitness-contracts";
@@ -1110,13 +1111,25 @@ export function SettingsEditor({
                 same.length > 1
                   ? `${p.name} (${same.indexOf(p) + 1} of ${same.length})`
                   : p.name;
+              const src = `/api/photos/${p.id}?${new URLSearchParams({ [photoOwnerParam]: owner })}`;
               return (
                 <figure className="m-0" key={p.id}>
                   <img
                     className="inline aspect-square w-full rounded-md border border-border object-cover align-baseline"
-                    src={`/api/photos/${p.id}?${new URLSearchParams({ [photoOwnerParam]: owner })}`}
+                    src={src}
                     alt={name}
                     loading="lazy"
+                    onError={() =>
+                      // A photo refused because another account signed in
+                      // says so, with what to do.
+                      void fetch(src, { cache: "no-store" }).then(
+                        (reply) => {
+                          if (reply.status === 409 && open.current)
+                            setError(photosOtherAccountMessage);
+                        },
+                        () => undefined,
+                      )
+                    }
                   />
                   <figcaption className="text-xs/normal wrap-anywhere">
                     {name}
@@ -1134,10 +1147,13 @@ export function SettingsEditor({
                     onConfirm={async (source) => {
                       try {
                         await deletePhoto({ data: { owner, id: p.id } });
-                      } catch {
+                      } catch (err) {
                         if (!open.current) return;
                         const message =
-                          "Photo could not be removed. Retry when connected.";
+                          err instanceof Error &&
+                          err.message === photoOtherAccountMessage
+                            ? photoOtherAccountMessage
+                            : "Photo could not be removed. Retry when connected.";
                         setError(message);
                         if (source === "agent") throw new Error(message);
                         return;

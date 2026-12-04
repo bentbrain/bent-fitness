@@ -16,7 +16,7 @@ import type { SyncState } from "../data/sync-engine";
 import { clearExports } from "../screens/settings/share";
 import { Session } from "./session";
 import type { OAuthClient } from "./session";
-import { onSignInEnd } from "./sign-in-end";
+import { onSignInEnd, sameSignInOf } from "./sign-in-end";
 
 export const fitnessOrigin = String(Constants.expoConfig?.extra?.fitnessOrigin ?? "https://fitness.bent.build").replace(
   /\/$/,
@@ -42,10 +42,9 @@ export const api = createApi(fitnessOrigin, session);
 // Fitness ends it, so a share sheet left open has nothing of the account.
 onSignInEnd(session, clearExports);
 
-/** Whether the sign-in current when this is called is still the current one. */
-export function sameSignIn() {
-  const generation = session.generation();
-  return () => session.generation() === generation;
+/** Whether `owner` is still signed in under the sign-in current when this is called. */
+export function sameSignIn(owner: string) {
+  return sameSignInOf(session, owner);
 }
 
 // The moment the session closes, by signing out, at launch while signed out

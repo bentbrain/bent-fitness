@@ -64,7 +64,9 @@ void mock.module("expo-sharing", () => ({
     return new Promise(() => undefined);
   },
 }));
-const { clearExports, shareJson } = await import("../src/screens/settings/share");
+const { clearExports, shareJson, sharePending } = await import("../src/screens/settings/share");
+const { RefreshRejected, Session, SessionExpired } = await import("../src/account/session");
+const { onSignInEnd, sameSignInOf } = await import("../src/account/sign-in-end");
 const { clearPickerCopies, deletePickerCopies } = await import("../src/screens/settings/pickerFiles");
 /** A sign-in that stays current. */
 const signedIn = () => true;
@@ -131,6 +133,58 @@ describe("export files", () => {
     writeGate = Promise.resolve();
     expect(opened).toBe(false);
     expect([...files.keys()].filter((key) => key.endsWith(".json"))).toEqual([]);
+  });
+
+  test("pending changes exported from a sign-out alert left open after Fitness ends the sign-in are never read or shared", async () => {
+    let refused = false;
+    const values = new Map([
+      ["fitness.account.refresh.v1", "saved"],
+      ["fitness.account.owner.v1", "user_a"],
+    ]);
+    const session = new Session(
+      {
+        authorize: async () => ({ accessToken: "access", refreshToken: "refresh", expiresAt: null }),
+        refresh: async () => {
+          if (refused) throw new RefreshRejected("invalid_grant");
+          return { accessToken: "access", refreshToken: "refresh", expiresAt: null };
+        },
+        revoke: async () => undefined,
+      },
+      {
+        get: async (key) => values.get(key) ?? null,
+        set: async (key, value) => void values.set(key, value),
+        remove: async (key) => void values.delete(key),
+      },
+      () => 1_000_000,
+    );
+    const stop = onSignInEnd(session, clearExports);
+    await session.restore();
+    let opened = false;
+    sheetOpened = () => void (opened = true);
+    // The sign-out alert opens under user_a's sign-in.
+    const alertSignIn = sameSignInOf(session, "user_a");
+    // Clerk refuses the refresh, so Fitness ends the sign-in while the alert
+    // stays open.
+    refused = true;
+    await expect(session.token()).rejects.toBeInstanceOf(SessionExpired);
+    expect(session.getState().status).toBe("signedOut");
+    let reads = 0;
+    const read = () => {
+      reads++;
+      return '{"pending":"synthetic"}';
+    };
+    // Its Export button reads nothing and shares nothing.
+    await expect(sharePending(read, alertSignIn)).rejects.toThrow(
+      "The export stopped because your Fitness sign-in changed.",
+    );
+    // A check made only once the button is tapped fails the same way.
+    await expect(sharePending(read, sameSignInOf(session, "user_a"))).rejects.toThrow(
+      "The export stopped because your Fitness sign-in changed.",
+    );
+    expect(reads).toBe(0);
+    expect(opened).toBe(false);
+    expect([...files.keys()].filter((key) => key.endsWith(".json"))).toEqual([]);
+    stop();
   });
 
   test("a stopped export deletes only its own file, not a newer export's", async () => {

@@ -20,7 +20,7 @@ import { ListRow, ListSection } from "../../ui/List";
 import { Segmented } from "../../ui/Form";
 import { AppText } from "../../ui/Text";
 import { signOutMessage } from "./rules";
-import { shareJson } from "./share";
+import { shareJson, sharePending } from "./share";
 
 /** The Settings tab: profile, plan, equipment, reminders, appearance, Apple Health, data and the account. */
 export function SettingsScreen() {
@@ -39,7 +39,7 @@ export function SettingsScreen() {
     setExporting(true);
     setError("");
     // The export belongs to the sign-in it started under.
-    const signedIn = sameSignIn();
+    const signedIn = sameSignIn(owner);
     try {
       const text = await api.exportAccount();
       JSON.parse(text);
@@ -53,10 +53,10 @@ export function SettingsScreen() {
     }
   }
 
-  async function exportPending() {
+  async function exportPending(signedIn: () => boolean) {
     setError("");
     try {
-      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes", sameSignIn());
+      await sharePending(() => sync.draftExport(), signedIn);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pending changes could not be exported. Try again.");
     }
@@ -66,9 +66,12 @@ export function SettingsScreen() {
     haptic("warning");
     // Queued changes and typed workout values both stay only on this iPhone.
     const unsaved = sync.unsaved();
+    // The alert stays open on its own if Fitness ends the sign-in, so its
+    // export belongs to the sign-in it opened under.
+    const signedIn = sameSignIn(owner);
     Alert.alert("Sign out of bent Fitness?", signOutMessage(unsaved), [
       { text: "Cancel", style: "cancel" },
-      ...(unsaved > 0 ? [{ text: "Export pending changes", onPress: () => void exportPending() }] : []),
+      ...(unsaved > 0 ? [{ text: "Export pending changes", onPress: () => void exportPending(signedIn) }] : []),
       {
         text: "Sign out",
         style: "destructive" as const,
@@ -193,7 +196,7 @@ export function SettingsScreen() {
             description="The changes on this iPhone that Fitness has not saved"
             icon="tray.and.arrow.up"
             tone="primary"
-            onPress={() => void exportPending()}
+            onPress={() => void exportPending(sameSignIn(owner))}
             testID="export-pending"
           />
         ) : null}

@@ -111,7 +111,7 @@ export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }
                         2,
                       ),
                       "Export typed values",
-                      sameSignIn(),
+                      sameSignIn(owner),
                     ).catch((e: unknown) => {
                       if (shownDrafts.current !== drafts) return;
                       setDraftError({
