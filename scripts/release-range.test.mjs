@@ -597,17 +597,25 @@ test("without a release in the history, the search ends at the baseline", async 
   const countedJobs = Object.fromEntries(
     counted.map((run) => [run.id, deployJob("Nothing to release")]),
   );
-  for (const total of [62, 60]) {
-    const { api, paths } = releaseHistory(counted, countedJobs, { total });
+  // A duplicated run, even one the lookup limit wouldn't reach, refuses too.
+  const duplicated = [...counted, workflowRun(100)];
+  for (const [runs, total] of [
+    [counted, 62],
+    [counted, 60],
+    [counted, null],
+    [duplicated, 62],
+  ]) {
+    const { api, paths } = releaseHistory(runs, countedJobs, { total });
     assert.deepEqual(
       await previousReleaseSha("deploy-fitness-database.yml", {
         deploySteps,
+        maxJobLookups: 2,
         api,
       }),
       { sha: null },
-      String(total),
+      `${runs.length} runs, total ${total}`,
     );
-    assert.equal(paths.length, 1, String(total));
+    assert.equal(paths.length, 1, `${runs.length} runs, total ${total}`);
   }
   for (const options of [{ total: 2 }, { total: -1 }])
     assert.deepEqual(

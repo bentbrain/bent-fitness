@@ -184,9 +184,14 @@ test("with no release in this repository's history, the previous release is the 
   const unreadable = await previousRelease({ workflow_runs: "unreadable" });
   assert.equal(unreadable.status, 1);
   assert.match(unreadable.stderr, /Malformed workflow runs response/);
-  const short = await previousRelease({ total_count: 2, workflow_runs: [] });
-  assert.equal(short.status, 1);
-  assert.match(short.stderr, /previous release could not be found/);
+  for (const reply of [
+    { total_count: 2, workflow_runs: [] },
+    { workflow_runs: [] },
+  ]) {
+    const refused = await previousRelease(reply);
+    assert.equal(refused.status, 1, JSON.stringify(reply));
+    assert.match(refused.stderr, /previous release could not be found/);
+  }
 
   // A named release must be confirmed by this repository's history.
   const named = await previousRelease({ total_count: 0, workflow_runs: [] }, [
