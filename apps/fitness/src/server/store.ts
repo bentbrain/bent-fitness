@@ -104,17 +104,20 @@ export async function loadServed(owner: string, reader: number) {
   });
 }
 /**
- * Whether a change frees space or is one people need to keep using
- * Fitness: removing a record, removing a completed workout, or saving
- * settings for the first time.
+ * How much of the account's storage a change may use: `budget` for most
+ * changes; `reserve` for one that frees space or that someone at the limit
+ * needs to free it, such as removing a record or hiding or deleting a
+ * completed workout; `exempt` for saving settings the first time, which
+ * happens once per account and holds one record.
  */
-function recovers(request: Mutation) {
-  return (
-    request.data === null ||
+type Allowance = "budget" | "reserve" | "exempt";
+function allowanceFor(request: Mutation): Allowance {
+  if (request.id === settingsId && request.revision === 0) return "exempt";
+  return request.data === null ||
     (request.data.kind === "workoutCorrection" &&
-      request.data.replacement === null) ||
-    (request.id === settingsId && request.revision === 0)
-  );
+      request.data.replacement === null)
+    ? "reserve"
+    : "budget";
 }
 /**
  * Saves one change. With `reader`, the contract the client was built with,
@@ -137,7 +140,7 @@ export async function saveRecord(
       // The contract the reply's records belong to, from this transaction.
       return { ...result, contract: (await storedContract(sql)).minimum };
     },
-    recovers(request),
+    allowanceFor(request),
   );
 }
 /** A record rule rejected the change. The message is safe to show. */
@@ -147,18 +150,20 @@ export class AccountLimitReached extends StoreRuleError {}
 /**
  * Each account's storage budget, in bytes. It counts the stored size of
  * the records the account keeps, its save receipts, plan proposals and
- * Apple Health sample links, with `rowBytes` for each row. Removed records
- * don't count. Photos, illustration reports and device connection attempts
- * have limits of their own.
+ * Apple Health sample links, with `rowBytes` for each row: about what a
+ * row and its primary key entry take on disk beside the counted value.
+ * Removed records don't count, and a save's receipt is deleted after
+ * `receiptRetentionDays`. Photos, illustration reports and device
+ * connection attempts have limits of their own.
  *
- * Changes that free space or that people need to recover, such as
- * removing a record or a completed workout and first saving settings, may
- * go up to `reserveBytes` past the budget.
+ * Changes with the `reserve` allowance may go up to `reserveBytes` past
+ * the budget, and a change that doesn't grow the account is always
+ * allowed.
  */
 export const accountBudget = {
   bytes: 256 * 1024 * 1024,
   reserveBytes: 5 * 1024 * 1024,
-  rowBytes: 64,
+  rowBytes: 256,
 };
 /** Sets the budget, for tests. Returns a function that restores it. */
 export function setAccountBudgetForTests(
@@ -187,28 +192,31 @@ async function footprint(sql: TransactionSql, owner: string) {
       AS bytes`;
   return z.coerce.number().parse(usage?.bytes);
 }
+/** What a change refused at the storage limit says. */
+export const accountLimitMessage =
+  "This account has used its storage. Remove records you no longer need, or delete removed workouts in History, then try again.";
 /**
  * Runs `work` in a transaction under the account lock. When the work grew
- * the account past its budget, or past the reserve for a change that
- * `recovers`, it refuses and the transaction rolls back. A change that
- * doesn't grow the account is always allowed.
+ * the account past what its `allowance` permits, it refuses and the
+ * transaction rolls back. A change that doesn't grow the account is always
+ * allowed.
  */
 function budgeted<T>(
   owner: string,
   work: (sql: TransactionSql) => Promise<T>,
-  recovers = false,
+  allowance: Allowance = "budget",
 ): Promise<T> {
   return transaction(async (sql) => {
     await lockAccount(sql, owner);
+    if (allowance === "exempt") return work(sql);
     const before = await footprint(sql, owner);
     const value = await work(sql);
     const after = await footprint(sql, owner);
     const limit =
-      accountBudget.bytes + (recovers ? accountBudget.reserveBytes : 0);
+      accountBudget.bytes +
+      (allowance === "reserve" ? accountBudget.reserveBytes : 0);
     if (after > limit && after > before)
-      throw new AccountLimitReached(
-        "This account has used its storage. Remove records you no longer need, then try again.",
-      );
+      throw new AccountLimitReached(accountLimitMessage);
     return value;
   });
 }
@@ -678,8 +686,8 @@ export async function changeOnce(
   },
   work: (change: AccountChange) => Promise<object>,
   agent?: AgentWriter,
-  /** Whether the change frees space, such as removing entries; see `budgeted`. */
-  recovers = false,
+  /** `reserve` for a change that frees space, such as removing entries; see `budgeted`. */
+  allowance: Allowance = "budget",
 ): Promise<z.infer<typeof storedResult>> {
   return budgeted(
     owner,
@@ -723,7 +731,7 @@ export async function changeOnce(
       await compactReceipts(sql, owner);
       return result;
     },
-    recovers,
+    allowance,
   );
 }
 const storedResult = z.record(z.string(), z.json());
@@ -755,7 +763,8 @@ const savedEarlier =
  * later. After it, the receipt becomes a marker: its ID and fingerprint,
  * and the addition batch undo reads. A retry then fails and changes
  * nothing. Record saves keep no result, since a replay answers with the
- * record as Fitness has it now. A result marked `keep`, such as a plan
+ * record as Fitness has it now, and their receipts are deleted after the
+ * window (`saveReceiptExpiry`). A result marked `keep`, such as a plan
  * proposal's, stays.
  */
 export const receiptRetentionDays = 30;
@@ -841,7 +850,44 @@ async function compactReceipts(
 ): Promise<number> {
   await tablesIn(sql);
   const rows = await sql`${compactionUpdate(sql, owner, limit, markers)}`;
-  return rows.length;
+  const expired = await sql`${saveReceiptExpiry(sql, owner, limit)}`;
+  return rows.length + expired.length;
+}
+/**
+ * Deletes up to `limit` of the account's record save receipts older than
+ * `receiptRetentionDays`, oldest first, through
+ * `fitness_operations_saves`. A receipt holds only the status, revision
+ * and whether the save removed the record. A repeat of the save after
+ * that gets a conflict with the record as Fitness has it now, since the
+ * record's revision has moved past the one the save expected, so it never
+ * applies twice. Removing records then frees their space for good.
+ */
+export function saveReceiptExpiry(
+  sql: TransactionSql,
+  owner: string,
+  limit: number,
+) {
+  const operations = relation(sql, "fitness_operations");
+  return sql`
+    DELETE FROM ${operations} receipt
+    WHERE receipt.owner_id=${owner} AND receipt.id = ANY(ARRAY(
+      SELECT saved.id FROM ${operations} saved
+      WHERE saved.owner_id=${owner} AND ${saveReceipt(sql, "saved")}
+        AND saved.created_at < now() - make_interval(days => ${receiptRetentionDays})
+      ORDER BY saved.created_at, saved.id
+      LIMIT ${limit}))
+    RETURNING receipt.id`;
+}
+/**
+ * A record save's receipt, for a query that names it `name`. The first
+ * test matches `fitness_operations_saves`; the second leaves out any
+ * receipt holding more than a record save's fields.
+ */
+function saveReceipt(sql: TransactionSql, name: string) {
+  const receipt = sql(name);
+  return sql`${receipt}.result ? 'revision'
+    AND (${receipt}.result - ARRAY['status','record','revision','deleted']) = '{}'::jsonb
+    AND jsonb_typeof(${receipt}.result->'record') = 'null'`;
 }
 /**
  * The statement `compactReceipts` runs. It names the candidates as an
@@ -1791,8 +1837,22 @@ async function saveWithin(
         reason: weekActivityConflict.reason,
       };
   }
-  if (current?.data.kind === "workout" && current.data.finishedAt)
-    throw new StoreRuleError("Completed workouts keep their original results.");
+  // A completed workout keeps its results. Once a correction removes it,
+  // it can be deleted for good, which deletes that correction too.
+  let removal: string | null = null;
+  if (current?.data.kind === "workout" && current.data.finishedAt) {
+    if (request.data !== null)
+      throw new StoreRuleError(
+        "Completed workouts keep their original results.",
+      );
+    const [hidden] =
+      await sql`SELECT id FROM ${t.records} WHERE owner_id=${owner} AND deleted=false AND data->>'kind'='workoutCorrection' AND lower(data->>'workoutId')=lower(${request.id}) AND jsonb_typeof(data->'replacement')='null'`;
+    if (!hidden)
+      throw new StoreRuleError(
+        "Remove this workout from History before deleting it for good.",
+      );
+    removal = z.string().parse(hidden.id);
+  }
   let data = request.data;
   // Once Fitness keeps a workout or run as unplanned, changes a device
   // queued while it still named the session stay unplanned, even if the
@@ -1914,6 +1974,8 @@ async function saveWithin(
   const nextRevision = revision + 1;
   const [saved] =
     await sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted) VALUES(${owner},${request.id},${nextRevision},${sql.json(data)},${data === null}) ON CONFLICT(owner_id,id) DO UPDATE SET revision=EXCLUDED.revision,data=EXCLUDED.data,deleted=EXCLUDED.deleted,mcp_connection=NULL,updated_at=now() RETURNING id,revision,data,updated_at`;
+  if (removal)
+    await sql`UPDATE ${t.records} SET revision=revision+1, data=NULL, deleted=true, mcp_connection=NULL, updated_at=now() WHERE owner_id=${owner} AND id=${removal}`;
   await sql`INSERT INTO ${t.operations}(owner_id,id,fingerprint,result) VALUES(${owner},${request.operationId},${fingerprint},${sql.json(savedReceipt(nextRevision, data === null))})`;
   return { status: "saved", record: data ? entry(saved) : null, first: true };
 }

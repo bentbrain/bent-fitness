@@ -5,6 +5,7 @@ import { TextField } from "./fields";
 import {
   correctionReplacement,
   formatDate,
+  removedWorkoutCopy,
   setResult,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
@@ -403,11 +404,8 @@ export function History() {
       {removed.length > 0 && (
         <>
           <h2 className={sectionLabelClass}>Removed workouts</h2>
-          <p className={mutedClass}>
-            These workouts are hidden from History, your schedule and weight
-            suggestions. Your account export keeps the original results.
-          </p>
-          {removed.map(({ correction }, index) => {
+          <p className={mutedClass}>{removedWorkoutCopy.footer}</p>
+          {removed.map(({ correction, original }, index) => {
             const label = removedLabels[index] ?? "";
             const approval = removedApprovals[index] ?? label;
             return (
@@ -427,6 +425,25 @@ export function History() {
                   onConfirm={(source) => restore(correction, label, source)}
                 >
                   Restore
+                </ConfirmButton>
+                <ConfirmButton
+                  appearance="ghost"
+                  className="min-h-9 px-3 py-1.5 text-[0.875rem] leading-tight"
+                  aria-label={removedWorkoutCopy.deleteLabel(label)}
+                  question={{
+                    title: removedWorkoutCopy.deleteTitle,
+                    description: removedWorkoutCopy.deleteBody(label),
+                    confirm: removedWorkoutCopy.delete,
+                  }}
+                  agentConfirm={`Deletes ${approval} and its original results for good`}
+                  target={`${seenTarget(original)}:${seenTarget(correction)}`}
+                  onConfirm={(source) => {
+                    if (removeSeen(sync, original))
+                      setNotice(removedWorkoutCopy.deleted(label));
+                    else failed(source);
+                  }}
+                >
+                  {removedWorkoutCopy.delete}
                 </ConfirmButton>
               </div>
             );

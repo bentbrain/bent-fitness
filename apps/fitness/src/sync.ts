@@ -9,7 +9,9 @@ import {
 } from "./storage-keys";
 import {
   acknowledgedRecords,
+  discardedWithRefused,
   mutationSchema,
+  nextQueuedChange,
   recordSchema,
   settingsId,
 } from "@bent/fitness-contracts/domain";
@@ -17,6 +19,7 @@ import type {
   Entity,
   Mutation,
   RecordEntry,
+  RefusedChange,
   SaveResult,
 } from "@bent/fitness-contracts/domain";
 import { weekActivityConflict } from "@bent/fitness-contracts/week";
@@ -56,6 +59,12 @@ export type Transport = {
     signal: AbortSignal,
   ) => Promise<SaveResult>;
 };
+/**
+ * Thrown by a transport when Fitness refused a change for good, such as a
+ * save past the account's storage. Sending it again unchanged is refused
+ * again. The message is safe to show.
+ */
+export class ChangeRefused extends Error {}
 /** How long a load or save may take before it fails as a connection error. */
 const deadlineMs = 30_000;
 /** Thrown for work an account's lane no longer runs. */
@@ -102,6 +111,13 @@ export function useSync(owner: string, transport: Transport) {
     (SaveResult & { status: "conflict" }) | null
   >(null);
   const [editorReset, setEditorReset] = useState(0);
+  // Changes Fitness refused, set aside while the rest of the queue sends.
+  const [refused, setRefusedState] = useState<RefusedChange[]>([]);
+  const refusedChanges = useRef<RefusedChange[]>([]);
+  const setRefused = useCallback((changes: RefusedChange[]) => {
+    refusedChanges.current = changes;
+    setRefusedState(changes);
+  }, []);
   const [saving, setSaving] = useState(false);
   const [online, setOnline] = useState(true);
   // The newest records contract Fitness stores, from its last load.
@@ -181,12 +197,19 @@ export function useSync(owner: string, transport: Transport) {
       queue.current = readPending();
       queueUnreadable.current = false;
       setPending(queue.current);
+      // A refused change another tab discarded or saved is no longer set aside.
+      const kept = refusedChanges.current.filter((change) =>
+        queue.current.some(
+          (p) => p.request.operationId === change.operationId,
+        ),
+      );
+      if (kept.length !== refusedChanges.current.length) setRefused(kept);
       return "";
     } catch {
       queueUnreadable.current = true;
       return draftReadWarning;
     }
-  }, [readPending]);
+  }, [readPending, setRefused]);
   // Loads and saves run one at a time, in the order requested, and each
   // applies its reply before the next starts, as the iPhone app's do. A
   // save's reply then can't land after a load that started later. The
@@ -463,8 +486,9 @@ export function useSync(owner: string, transport: Transport) {
       for (;;) {
         for (;;) {
           if (queueUnreadable.current) return;
-          // Changes Fitness answered already wait for a load, not a resend.
-          if (!queue.current.some((p) => p.acknowledgedAt === undefined)) break;
+          // Changes Fitness answered already wait for a load, not a resend,
+          // and changes to a record with a refused change wait behind it.
+          if (!nextQueuedChange(queue.current, refusedChanges.current)) break;
           const sent = await serial(async (signal) => {
             // Read in the lane so queued saves never use a draft another
             // tab removed, or send while another draft is unreadable.
@@ -476,11 +500,28 @@ export function useSync(owner: string, transport: Transport) {
             }
             if (queue.current.some((p) => p.acknowledgedAt !== undefined))
               needsRefresh.current = true;
-            const item = queue.current.find(
-              (p) => p.acknowledgedAt === undefined,
+            const item = nextQueuedChange(
+              queue.current,
+              refusedChanges.current,
             );
             if (!item) return "empty";
-            const result = await transport.save(item.request, owner, signal);
+            let result: SaveResult;
+            try {
+              result = await transport.save(item.request, owner, signal);
+            } catch (error) {
+              if (!(error instanceof ChangeRefused)) throw error;
+              stopIfAborted(signal);
+              // Fitness refused it: set it aside and send the rest.
+              setRefused([
+                ...refusedChanges.current,
+                {
+                  operationId: item.request.operationId,
+                  id: item.request.id,
+                  message: error.message,
+                },
+              ]);
+              return "refused";
+            }
             stopIfAborted(signal);
             if (!result) throw new LaneClosed();
             if (result.status === "conflict") {
@@ -579,6 +620,7 @@ export function useSync(owner: string, transport: Transport) {
     saveFailure,
     serial,
     setError,
+    setRefused,
     transport,
   ]);
   useEffect(() => {
@@ -763,6 +805,36 @@ export function useSync(owner: string, transport: Transport) {
       setConflict(null);
     }
   }
+  /** Sends the refused changes again, in their place in the queue. */
+  function retryRefused() {
+    setRefused([]);
+    setSendAgain((count) => count + 1);
+  }
+  /**
+   * Discards the refused changes and the later changes to their records,
+   * which build on them, then sends the rest.
+   */
+  function discardRefused() {
+    const discarded = discardedWithRefused(
+      queue.current,
+      refusedChanges.current,
+    );
+    try {
+      for (const operationId of discarded) forget(operationId);
+    } catch {
+      setError(
+        "The browser could not discard the draft. Try again when device storage is available.",
+      );
+      return false;
+    }
+    queue.current = queue.current.filter(
+      (p) => !discarded.includes(p.request.operationId),
+    );
+    setPending(queue.current);
+    setRefused([]);
+    setEditorReset((value) => value + 1);
+    return true;
+  }
   function draftExport() {
     const browserDrafts: {
       key: string;
@@ -800,7 +872,8 @@ export function useSync(owner: string, transport: Transport) {
     if (conflictId.current !== null)
       return { status: "conflict" as const, pending };
     if (!navigator.onLine) return { status: "offline" as const, pending };
-    if (syncError.current) return { status: "failed" as const, pending };
+    if (syncError.current || refusedChanges.current.length)
+      return { status: "failed" as const, pending };
     if (!loaded.current) return { status: "loading" as const, pending };
     return { status: pending ? "queued" : "up_to_date", pending } as const;
   }, []);
@@ -819,6 +892,9 @@ export function useSync(owner: string, transport: Transport) {
     latest,
     retry,
     useCloud,
+    refused,
+    retryRefused,
+    discardRefused,
     draftExport,
     readSaveStatus,
     settings: visible.find((r) => r.id === settingsId)?.data,

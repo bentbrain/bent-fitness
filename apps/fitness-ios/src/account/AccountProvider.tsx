@@ -64,8 +64,10 @@ export type Sync = SyncState & {
   retry: () => Promise<boolean>;
   refresh: () => Promise<boolean>;
   useCloud: () => Promise<void>;
-  /** Removes the change Fitness refused, so the rest of the queue can save. */
-  discardRejected: () => Promise<void>;
+  /** Sends the changes Fitness refused again, in their place in the queue. */
+  retryRefused: () => Promise<void>;
+  /** Removes the changes Fitness refused and later changes to their records. */
+  discardRefused: () => Promise<void>;
   /** The queued changes and typed values on this iPhone, as JSON. */
   draftExport: () => string;
   /** Unsaved changes on this iPhone: queued changes plus typed values. */
@@ -121,8 +123,9 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       storage: sqliteStorage,
       transport: {
         load: () => api.loadRecords(generation),
-        // A change Fitness refuses as invalid would be refused again, so it
-        // is held for the person to discard rather than sent forever.
+        // A change Fitness refuses, as invalid or past the account's storage,
+        // would be refused again unchanged, so it is set aside for the
+        // person to send again or discard rather than sent forever.
         save: (request) =>
           api.saveRecord(request, generation).catch((error: unknown) => {
             if (error instanceof ApiError && [400, 413, 422].includes(error.status))
@@ -161,7 +164,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     // Queued changes are sent again every 30 seconds until Fitness takes them.
     const timer = setInterval(() => {
       const current = engine.getState();
-      if (current.pending && !current.saving && !current.conflict && !current.rejected) void engine.flush();
+      if (current.pending && !current.saving && !current.conflict) void engine.flush();
     }, 30_000);
     return () => {
       appState.remove();
@@ -189,7 +192,8 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       retry: () => engine.retry(),
       refresh: () => engine.refresh(),
       useCloud: () => engine.useCloud(),
-      discardRejected: () => engine.discardRejected(),
+      retryRefused: () => engine.retryRefused(),
+      discardRefused: () => engine.discardRefused(),
       draftExport: () => engine.draftExport(unsavedDrafts(drafts.all(owner))),
       unsaved: () => engine.getState().pending + Object.keys(unsavedDrafts(drafts.all(owner))).length,
       stop: () => engine.stop(),

@@ -55,6 +55,7 @@ test("pages that send no records contract read contract 4", () => {
     request,
     contract: undefined,
     owner: undefined,
+    refusals: undefined,
   });
   expect(pageContract(undefined)).toBe(4);
   expect(() => requireReader(pageContract(undefined), 4)).not.toThrow();
@@ -77,6 +78,13 @@ test("pages built for the minimum contract or newer load and save", () => {
     owner: "user_a",
   });
   expect(() => pageSave.parse({ request, contract: 5, owner: "" })).toThrow();
+  // Pages that set refused changes aside ask for them as replies.
+  expect(
+    pageSave.parse({ request, contract: 5, owner: "user_a", refusals: true }),
+  ).toEqual({ request, contract: 5, owner: "user_a", refusals: true });
+  expect(() =>
+    pageSave.parse({ request, contract: 5, refusals: false }),
+  ).toThrow();
   expect(() => requireReader(5, 5)).not.toThrow();
   expect(() => requireReader(6, 5)).not.toThrow();
   // Work without a reader, such as an assistant's, has no page to refuse.

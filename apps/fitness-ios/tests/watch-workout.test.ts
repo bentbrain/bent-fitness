@@ -44,7 +44,7 @@ function setup() {
     saving: false,
     online: false,
     editorReset: 0,
-    rejected: null,
+    refused: [],
   };
   const writes: Entity[] = [];
   return {

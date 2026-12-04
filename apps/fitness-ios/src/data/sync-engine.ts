@@ -1,12 +1,21 @@
 import { z } from "zod";
 import {
   acknowledgedRecords,
+  discardedWithRefused,
   mutationSchema,
+  nextQueuedChange,
   recordSchema,
   sameRecordId,
   settingsId,
 } from "@bent/fitness-contracts/domain";
-import type { Entity, Mutation, RecordEntry, SaveResult, Settings } from "@bent/fitness-contracts/domain";
+import type {
+  Entity,
+  Mutation,
+  RecordEntry,
+  RefusedChange,
+  SaveResult,
+  Settings,
+} from "@bent/fitness-contracts/domain";
 import { weekActivityConflict } from "@bent/fitness-contracts/week";
 
 /**
@@ -16,6 +25,9 @@ import { weekActivityConflict } from "@bent/fitness-contracts/week";
  * record's expected revision and a new operation ID, queued on the device
  * and sent in order. A queued change shows at once. A save Fitness reports
  * as a conflict stops the queue until the user chooses the cloud version.
+ * A change Fitness refuses is set aside with its message, and later changes
+ * to its record wait behind it, while changes to other records keep
+ * sending, until the user sends it again or discards it.
  * The iPhone also keeps the last records it loaded, so the app opens with
  * them offline and edits wait in the queue until Fitness answers.
  */
@@ -72,7 +84,8 @@ class StoppedError extends Error {}
 
 /**
  * Thrown by a transport when Fitness refused a change for good, such as an
- * edit to a finished workout. Sending it again would be refused again.
+ * edit to a finished workout or a save past the account's storage. Sending
+ * it again unchanged is refused again.
  */
 export class RejectedChange extends Error {}
 
@@ -96,8 +109,11 @@ export type SyncState = {
   /** Changes when editors should drop their local state and reload. */
   editorReset: number;
   settings: Settings | undefined;
-  /** The queued change Fitness refused, which holds the queue until it is discarded. */
-  rejected: { operationId: string; message: string } | null;
+  /**
+   * Queued changes Fitness refused, set aside until they're sent again or
+   * discarded. Later changes to their records wait behind them.
+   */
+  refused: RefusedChange[];
 };
 
 type Options = { owner: string; transport: Transport; storage: SyncStorage; now?: () => number; uuid?: () => string };
@@ -130,7 +146,7 @@ export class SyncEngine {
     saving: false,
     online: true,
     editorReset: 0,
-    rejected: null,
+    refused: [],
   };
 
   constructor({ owner, transport, storage, now = Date.now, uuid = () => crypto.randomUUID() }: Options) {
@@ -186,6 +202,11 @@ export class SyncEngine {
     this.queue = this.storage
       .readPending(this.owner)
       .sort((a, b) => a.at - b.at || a.request.operationId.localeCompare(b.request.operationId));
+    // A refused change that left the queue is no longer set aside.
+    const refused = this.base.refused.filter((change) =>
+      this.queue.some((p) => p.request.operationId === change.operationId),
+    );
+    if (refused.length !== this.base.refused.length) this.base = { ...this.base, refused };
   }
 
   /**
@@ -263,38 +284,32 @@ export class SyncEngine {
     });
   }
 
-  /** Online again, keeping a conflict's or a refusal's message and clearing any other error. */
+  /** Online again, keeping a conflict's message and clearing any other error. */
   private reached() {
-    const held = this.base.conflict || this.base.rejected;
-    return { online: true, error: held ? this.base.error : "" };
+    return { online: true, error: this.base.conflict ? this.base.error : "" };
   }
 
   private fail(error: unknown, fallback: string) {
     if (this.stopped || error instanceof StoppedError) return;
-    // Going offline keeps a conflict's or a refusal's message; it still applies.
-    if (error instanceof OfflineError)
-      this.emit({ online: false, error: this.base.conflict || this.base.rejected ? this.base.error : "" });
-    else if (error instanceof RejectedChange && this.unsent()[0])
-      this.emit({
-        rejected: { operationId: this.unsent()[0]?.request.operationId ?? "", message: error.message },
-        error: `Fitness refused a change: ${error.message} Export it if you want a copy, then discard it to keep saving.`,
-      });
+    // Going offline keeps a conflict's message; it still applies.
+    if (error instanceof OfflineError) this.emit({ online: false, error: this.base.conflict ? this.base.error : "" });
     else this.emit({ error: error instanceof Error ? error.message : fallback });
   }
 
   /**
-   * Sends queued changes in order until one conflicts or fails. While a
-   * send is running, this returns it, so callers can wait for the queue.
+   * Sends queued changes in order until one conflicts or fails, setting
+   * aside any Fitness refuses. While a send is running, this returns it, so
+   * callers can wait for the queue.
    */
   flush(): Promise<void> {
     if (this.flushing) return this.flushing;
-    if (this.stopped || !this.base.ready || this.base.conflict || this.base.rejected) return Promise.resolve();
+    if (this.stopped || !this.base.ready || this.base.conflict) return Promise.resolve();
     this.flushing = this.send().finally(() => {
       this.flushing = null;
       // A change queued while the send finished goes out now, unless the
-      // send stopped on an error, a conflict or a refused change.
-      const { online, error, conflict, rejected } = this.base;
-      if (!this.stopped && this.unsent().length && online && !error && !conflict && !rejected) void this.flush();
+      // send stopped on an error or a conflict.
+      const { online, error, conflict } = this.base;
+      if (!this.stopped && this.unsent().length && online && !error && !conflict) void this.flush();
     });
     return this.flushing;
   }
@@ -308,7 +323,17 @@ export class SyncEngine {
     try {
       for (let item = this.unsent()[0]; item; item = this.unsent()[0]) {
         const sending = item;
-        const result = await this.serial(() => this.transport.save(sending.request));
+        let result: SaveResult;
+        try {
+          result = await this.serial(() => this.transport.save(sending.request));
+        } catch (error) {
+          if (!(error instanceof RejectedChange)) throw error;
+          if (this.stopped) return;
+          // Fitness refused it: set it aside and send the rest.
+          const change = { operationId: item.request.operationId, id: item.request.id, message: error.message };
+          this.emit({ refused: [...this.base.refused, change] });
+          continue;
+        }
         if (this.stopped) return;
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
@@ -350,23 +375,26 @@ export class SyncEngine {
     // Reconcile after any acknowledged save, even when a later change was
     // refused, and while changes wait for a load, so a flush settles them
     // without one being asked for. A failed reconcile load never replaces a
-    // refusal, a conflict or an error already shown; the next flush or load
-    // reconciles instead.
+    // conflict or an error already shown; the next flush or load reconciles
+    // instead.
     const waiting = this.queue.some((p) => p.acknowledgedAt !== undefined);
     if ((saved || waiting) && !offline && !this.stopped) {
       try {
         await this.reload();
         if (!this.stopped) this.emit(this.reached());
       } catch (error) {
-        if (!this.base.error && !this.base.conflict && !this.base.rejected)
+        if (!this.base.error && !this.base.conflict)
           this.fail(error, "Could not load your account. Pull to retry when connected.");
       }
     }
   }
 
-  /** Queued changes still to send, in order. */
+  /**
+   * Queued changes still to send, in order, leaving out changes to a record
+   * whose refused change is set aside.
+   */
   private unsent() {
-    return this.queue.filter((p) => p.acknowledgedAt === undefined);
+    return this.queue.filter((p) => nextQueuedChange([p], this.base.refused));
   }
 
   /** The newest version of a record on this iPhone, queued changes included. */
@@ -417,19 +445,28 @@ export class SyncEngine {
     return true;
   }
 
-  /** Loads again after an error, and sends a refused change once more. */
+  /** Loads again after an error, and sends refused changes once more. */
   retry() {
-    this.emit({ error: this.base.conflict ? this.base.error : "", rejected: null });
+    this.emit({ error: this.base.conflict ? this.base.error : "", refused: [] });
     return this.refresh();
   }
 
-  /** Removes the change Fitness refused from the queue, then sends the rest. */
-  async discardRejected() {
-    const rejected = this.base.rejected;
-    if (!rejected) return;
-    this.storage.removePending(this.owner, rejected.operationId);
+  /** Sends the refused changes again, in their place in the queue. */
+  retryRefused() {
+    this.emit({ refused: [] });
+    return this.flush();
+  }
+
+  /**
+   * Removes the changes Fitness refused and the later changes to their
+   * records, which build on them, then sends the rest.
+   */
+  async discardRefused() {
+    const discarded = discardedWithRefused(this.queue, this.base.refused);
+    if (!discarded.length) return;
+    for (const operationId of discarded) this.storage.removePending(this.owner, operationId);
     this.readQueue();
-    this.emit({ rejected: null, error: "", editorReset: this.base.editorReset + 1 });
+    this.emit({ refused: [], editorReset: this.base.editorReset + 1 });
     await this.flush();
   }
 

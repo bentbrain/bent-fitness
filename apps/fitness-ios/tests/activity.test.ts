@@ -43,7 +43,7 @@ function account() {
     saving: false,
     online: false,
     editorReset: 0,
-    rejected: null,
+    refused: [],
   };
   let requests = 0;
   const watch = (command: object) =>

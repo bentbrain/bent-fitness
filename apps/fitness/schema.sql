@@ -101,9 +101,10 @@ BEFORE UPDATE ON {{schema}}.fitness_records_contract
 FOR EACH ROW EXECUTE FUNCTION {{schema}}.fitness_contract_forward();
 -- fitness_records holds each synced record. fitness_operations holds a
 -- receipt for each save by its operation ID, so repeating a save never
--- applies it twice. A record save's receipt keeps its status and revision;
--- an assistant request's keeps its result for 30 days, then its ID and
--- fingerprint, with its connection's newest undo batch. A plan proposal
+-- applies it twice. A record save's receipt keeps its status and revision
+-- for 30 days, then is deleted; a repeat after that conflicts, since the
+-- record's revision has moved on. An assistant request's receipt keeps its
+-- result for 30 days, then its ID and fingerprint, with its connection's newest undo batch. A plan proposal
 -- keeps its result. fitness_operations_records and
 -- fitness_operations_results find the receipts that still hold a copy,
 -- fitness_operations_undo_markers the compacted receipts that still hold an
@@ -138,6 +139,10 @@ CREATE INDEX IF NOT EXISTS fitness_operations_records ON {{schema}}.fitness_oper
 CREATE INDEX IF NOT EXISTS fitness_operations_results ON {{schema}}.fitness_operations(owner_id, created_at, id)
   WHERE result ? 'full' AND NOT (result ? 'keep')
     AND NOT (result->'full' ? 'reviewUrl') AND NOT (result->'receipt' ? 'reviewUrl');
+-- fitness_operations_saves finds record save receipts, which saves delete
+-- once they're older than the retry window.
+CREATE INDEX IF NOT EXISTS fitness_operations_saves ON {{schema}}.fitness_operations(owner_id, created_at, id)
+  WHERE result ? 'revision';
 CREATE INDEX IF NOT EXISTS fitness_operations_undo ON {{schema}}.fitness_operations(owner_id, (result->'undo'->>'connectionId'), created_at, id)
   WHERE result ? 'undo';
 CREATE INDEX IF NOT EXISTS fitness_operations_undo_markers ON {{schema}}.fitness_operations(owner_id, (result->'undo'->>'connectionId'), created_at, id)

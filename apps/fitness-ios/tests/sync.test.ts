@@ -364,31 +364,77 @@ describe("sync engine", () => {
     expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)?.revision).toBe(2);
   });
 
-  test("a refused change holds the queue until it is discarded", async () => {
-    const fitness = fakeFitness([settingsRecord]);
+  test("a refused change is set aside while other changes keep saving, removals included", async () => {
+    const kept = { id: "57575757-5757-4757-8757-575757575757", revision: 1, data: meal("Kept"), updatedAt: "" };
+    const fitness = fakeFitness([settingsRecord, kept]);
     const device = memoryStorage();
     const save = fitness.transport.save;
+    const full = "This account has used its storage.";
+    let room = false;
     fitness.transport.save = async (request) => {
-      if (request.data?.kind === "meal" && request.data.name === "Refused")
-        throw new RejectedChange("Completed workouts keep their original results.");
+      if (request.data?.kind === "meal" && request.data.name.startsWith("Refused") && !room)
+        throw new RejectedChange(full);
       return save(request);
     };
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
     await engine.start();
-    engine.put(meal("Refused"));
+    const refused = "58585858-5858-4858-8858-585858585858";
+    engine.put(meal("Refused"), refused);
+    // A later change to the refused record waits behind it.
+    engine.put(meal("Refused again"), refused);
     engine.put(meal("Next"));
+    engine.put(null, kept.id);
     await engine.flush();
-    expect(engine.getState().rejected?.message).toBe("Completed workouts keep their original results.");
+    expect(engine.getState().refused).toEqual([
+      { operationId: expect.any(String), id: refused, message: full },
+    ]);
+    expect(engine.getState().error).toBe("");
     expect(engine.getState().pending).toBe(2);
-    // Sending again is held until the person decides.
-    await engine.flush();
-    expect(fitness.state.saves.filter((m) => m.data?.kind === "meal")).toHaveLength(0);
-    await engine.discardRejected();
-    expect(engine.getState()).toMatchObject({ rejected: null, pending: 0, error: "" });
+    expect(fitness.records.has(kept.id)).toBe(false);
     expect(
-      [...fitness.records.values()]
-        .filter((r) => r.data.kind === "meal")
-        .map((r) => r.data.kind === "meal" && r.data.name),
+      [...fitness.records.values()].flatMap((r) => (r.data.kind === "meal" ? [r.data.name] : [])),
+    ).toEqual(["Next"]);
+    // Flushing again leaves it aside, and new changes still save.
+    engine.put(meal("Later"));
+    await engine.flush();
+    expect(engine.getState().pending).toBe(2);
+    expect(fitness.state.saves.filter((m) => m.id === refused)).toHaveLength(0);
+    // Once there is room, trying again sends it and the change behind it.
+    room = true;
+    await engine.retryRefused();
+    expect(engine.getState()).toMatchObject({ refused: [], pending: 0, error: "" });
+    expect(fitness.records.get(refused)).toMatchObject({ revision: 2, data: { name: "Refused again" } });
+  });
+
+  test("discarding a refused change discards later changes to its record and keeps the rest", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const device = memoryStorage();
+    const save = fitness.transport.save;
+    fitness.transport.save = async (request) => {
+      if (request.data?.kind === "meal" && request.data.name.startsWith("Refused"))
+        throw new RejectedChange("Refused.");
+      return save(request);
+    };
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    const offline = fitness.transport.load;
+    fitness.state.offline = true;
+    const refused = "59595959-5959-4959-8959-595959595959";
+    const other = "60606060-6060-4060-8060-606060606060";
+    engine.put(meal("Refused"), refused);
+    engine.put(meal("Refused too"), other);
+    engine.put(meal("Behind"), refused);
+    engine.put(meal("Next"));
+    fitness.state.offline = false;
+    fitness.transport.load = offline;
+    await engine.flush();
+    expect(engine.getState().refused.map((change) => change.id)).toEqual([refused, other]);
+    const editorReset = engine.getState().editorReset;
+    await engine.discardRefused();
+    expect(engine.getState()).toMatchObject({ refused: [], pending: 0, editorReset: editorReset + 1 });
+    expect(device.pending.get(owner)).toEqual([]);
+    expect(
+      [...fitness.records.values()].flatMap((r) => (r.data.kind === "meal" ? [r.data.name] : [])),
     ).toEqual(["Next"]);
   });
 
@@ -768,7 +814,7 @@ describe("sync engine", () => {
     // Only waiting changes are queued: the retry the app runs every 30
     // seconds, which flushes while anything is pending, loads and settles it.
     const state = engine.getState();
-    expect(state.pending > 0 && !state.saving && !state.conflict && !state.rejected).toBe(true);
+    expect(state.pending > 0 && !state.saving && !state.conflict).toBe(true);
     fitness.transport.load = loadOf(fitness);
     await engine.flush();
     expect(engine.getState().pending).toBe(0);
@@ -827,7 +873,7 @@ describe("sync engine", () => {
     engine.put(meal("Oats"), id);
     engine.put(meal("Refused"));
     await engine.flush();
-    expect(engine.getState().rejected?.message).toBe("Refused.");
+    expect(engine.getState().refused[0]?.message).toBe("Refused.");
     expect(engine.getState().records.some((r) => r.id === id)).toBe(false);
     expect(device.snapshots.get(owner)?.some((r) => r.id === id)).toBe(false);
   });
@@ -864,7 +910,7 @@ describe("sync engine", () => {
     expect(device.snapshots.get(owner)?.some((r) => r.id === id)).toBe(false);
   });
 
-  test("a failed reconcile load keeps a refused change and its message", async () => {
+  test("a failed reconcile load keeps a refused change set aside", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
     await engine.start();
@@ -880,8 +926,8 @@ describe("sync engine", () => {
     engine.put(meal("Oats"));
     engine.put(meal("Refused"));
     await engine.flush();
-    expect(engine.getState().rejected?.message).toBe("Refused.");
-    expect(engine.getState().error).toContain("Fitness refused a change: Refused.");
+    expect(engine.getState().refused[0]?.message).toBe("Refused.");
+    expect(engine.getState().error).toBe("Fitness had a problem. Try again shortly.");
     fitness.transport.load = load;
   });
 
@@ -934,10 +980,10 @@ describe("sync engine", () => {
     engine.put(meal("Refused"));
     const flushing = engine.flush();
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(engine.getState()).toMatchObject({ saving: false, rejected: { message: "Refused." } });
+    expect(engine.getState()).toMatchObject({ saving: false, refused: [{ message: "Refused." }] });
     release();
     await flushing;
-    expect(engine.getState().rejected?.message).toBe("Refused.");
+    expect(engine.getState().refused[0]?.message).toBe("Refused.");
   });
 
   test("a save still waiting when the engine stops is never sent", async () => {
@@ -992,7 +1038,7 @@ describe("sync engine", () => {
     expect(engine.getState()).toMatchObject({ online: true, error: "", pending: 0 });
   });
 
-  test("a refusal keeps its message through an offline refresh and the reconcile after it", async () => {
+  test("a refusal stays set aside through an offline refresh and the reconcile after it", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
     await engine.start();
@@ -1009,12 +1055,11 @@ describe("sync engine", () => {
       throw new OfflineError();
     };
     await engine.refresh();
-    expect(engine.getState()).toMatchObject({ online: false, rejected: { message: "Refused." } });
-    expect(engine.getState().error).toContain("Refused.");
+    expect(engine.getState()).toMatchObject({ online: false, refused: [{ message: "Refused." }] });
     fitness.transport.load = load;
     await engine.refresh();
-    expect(engine.getState()).toMatchObject({ online: true, pending: 1, rejected: { message: "Refused." } });
-    expect(engine.getState().error).toContain("Refused.");
+    expect(engine.getState()).toMatchObject({ online: true, pending: 1, refused: [{ message: "Refused." }] });
+    expect(engine.getState().error).toBe("");
   });
 });
 

@@ -9,7 +9,7 @@ import {
   pageSave,
   requireQueuedFor,
 } from "./contract";
-import { loadServed, saveRecord } from "./store";
+import { StoreRuleError, loadServed, saveRecord } from "./store";
 import {
   accountServicesConfigured,
   assistantSetupEndpoint,
@@ -57,7 +57,14 @@ export const save = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const owner = await requireRecordOwner();
     requireQueuedFor(owner, data.owner);
-    return forPage(() =>
-      saveRecord(owner, data.request, pageContract(data.contract)),
-    );
+    try {
+      return await forPage(() =>
+        saveRecord(owner, data.request, pageContract(data.contract)),
+      );
+    } catch (error) {
+      // The page sets a refused change aside and keeps saving the rest.
+      if (data.refusals && error instanceof StoreRuleError)
+        return { status: "refused" as const, message: error.message };
+      throw error;
+    }
   });

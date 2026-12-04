@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
+import { refusedChangeCopy } from "@bent/fitness-contracts/domain";
 import { useAccount } from "../../account/AccountProvider";
 import { syncStatus } from "../../navigation/SyncStatusButton";
 import { Button } from "../../ui/Button";
@@ -73,15 +74,11 @@ export function SyncDetails() {
     );
   }
 
-  function discardRejected() {
-    Alert.alert(
-      "Discard the refused change?",
-      "Fitness refused this change, so it can't be saved. Export the pending changes first to keep a copy.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Discard change", style: "destructive", onPress: () => void sync.discardRejected() },
-      ],
-    );
+  function discardRefused() {
+    Alert.alert(refusedChangeCopy.confirmTitle(sync.refused.length), refusedChangeCopy.confirmBody, [
+      { text: "Cancel", style: "cancel" },
+      { text: refusedChangeCopy.confirm, style: "destructive", onPress: () => void sync.discardRefused() },
+    ]);
   }
 
   return (
@@ -99,18 +96,31 @@ export function SyncDetails() {
           {sync.error}
         </Notice>
       ) : null}
-      {message ? <Notice tone="danger">{message}</Notice> : null}
-      <View className="gap-3">
-        {sync.rejected ? (
+      {sync.refused.length ? (
+        <View className="gap-3" testID="sync-refused">
+          <Notice tone="danger" testID="sync-refused-notice">
+            {refusedChangeCopy.notice(sync.refused.length, sync.refused[0]?.message ?? "")}
+          </Notice>
           <Button
-            label="Discard the refused change"
+            label={refusedChangeCopy.retry}
+            icon="arrow.clockwise"
+            tone="secondary"
+            onPress={() => void sync.retryRefused()}
+            fullWidth
+            testID="sync-retry-refused"
+          />
+          <Button
+            label={refusedChangeCopy.discard(sync.refused.length)}
             icon="trash"
             tone="danger"
-            onPress={discardRejected}
+            onPress={discardRefused}
             fullWidth
-            testID="sync-discard-rejected"
+            testID="sync-discard-refused"
           />
-        ) : null}
+        </View>
+      ) : null}
+      {message ? <Notice tone="danger">{message}</Notice> : null}
+      <View className="gap-3">
         {sync.conflict ? null : (
           <Button
             label="Retry connection"

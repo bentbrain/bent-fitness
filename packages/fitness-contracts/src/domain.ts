@@ -595,6 +595,88 @@ export function acknowledgedRecords(
     settled: true,
   };
 }
+/** A queued change Fitness refused, set aside with Fitness's message. */
+export type RefusedChange = {
+  operationId: string;
+  /** The record the change was for. */
+  id: string;
+  message: string;
+};
+/**
+ * The next queued change to send: the first Fitness hasn't answered whose
+ * record has no refused change set aside. Each change to a record builds on
+ * the one before it, so later changes to that record wait behind the
+ * refused one. Changes to other records keep sending.
+ */
+export function nextQueuedChange<
+  T extends { request: Mutation; acknowledgedAt?: number },
+>(queue: readonly T[], refused: readonly RefusedChange[]): T | undefined {
+  return queue.find(
+    (item) =>
+      item.acknowledgedAt === undefined &&
+      !refused.some((change) => sameRecordId(change.id, item.request.id)),
+  );
+}
+/**
+ * The operation IDs that discarding the refused changes removes: each
+ * refused change and the later queued changes to its record, which build
+ * on it.
+ */
+export function discardedWithRefused(
+  queue: readonly { request: Mutation; acknowledgedAt?: number }[],
+  refused: readonly RefusedChange[],
+): string[] {
+  const discarded = new Set<string>();
+  for (const change of refused) {
+    const start = queue.findIndex(
+      (item) => item.request.operationId === change.operationId,
+    );
+    if (start === -1) continue;
+    for (const item of queue.slice(start))
+      if (
+        item.acknowledgedAt === undefined &&
+        sameRecordId(item.request.id, change.id)
+      )
+        discarded.add(item.request.operationId);
+  }
+  return [...discarded];
+}
+/** The words both apps show for changes Fitness refused. */
+export const refusedChangeCopy = {
+  notice(count: number, message: string) {
+    const lead =
+      count === 1
+        ? "Fitness refused a change"
+        : `Fitness refused ${count} changes`;
+    return `${lead}: ${message} Other changes keep saving.`;
+  },
+  retry: "Try again",
+  discard(count: number) {
+    return count === 1
+      ? "Discard the refused change"
+      : "Discard the refused changes";
+  },
+  confirmTitle(count: number) {
+    return `${refusedChangeCopy.discard(count)}?`;
+  },
+  confirmBody:
+    "Fitness can't save it as it is. Later changes to the same record are discarded with it. Export the pending changes first to keep a copy.",
+  confirm: "Discard",
+} as const;
+/**
+ * The words both apps show for removed workouts, which stay restorable
+ * until they're deleted for good.
+ */
+export const removedWorkoutCopy = {
+  footer:
+    "These workouts are hidden from History, your schedule and weight suggestions. Your account export keeps their original results until you delete them, which frees their space.",
+  delete: "Delete",
+  deleteLabel: (name: string) => `Delete ${name} for good`,
+  deleteTitle: "Delete workout for good?",
+  deleteBody: (name: string) =>
+    `Delete ${name} and its original results? You can't restore it afterwards.`,
+  deleted: (name: string) => `Deleted ${name}.`,
+} as const;
 export const settingsId = "00000000-0000-4000-8000-000000000001";
 /** Catalogue prescriptions. Their load type comes from the catalogue entry. */
 export const exercises: Exercise[] = catalogue.map(

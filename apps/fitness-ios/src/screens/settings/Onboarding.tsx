@@ -147,7 +147,7 @@ export function AssistantHandoff({ onDone }: { onDone: () => void }) {
           void openAssistantSetup(owner).catch(() => setError("Fitness could not open the website. Try again."));
         }}
       />
-      {sync.profilePending && !sync.saving && !sync.conflict && !sync.rejected ? (
+      {sync.profilePending && !sync.saving && !sync.conflict && !sync.refused.length ? (
         <Button label="Retry sync" tone="secondary" onPress={() => void sync.retry()} />
       ) : null}
       <Button label="Back to week" tone="plain" onPress={onDone} />

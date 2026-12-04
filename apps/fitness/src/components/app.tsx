@@ -21,11 +21,15 @@ import {
 } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { AgentBridge } from "./agent";
-import { ConfirmDialog } from "./confirm";
+import { ConfirmButton, ConfirmDialog } from "./confirm";
 import { appContract } from "@bent/fitness-contracts";
-import { localDate, settingsId } from "@bent/fitness-contracts/domain";
+import {
+  localDate,
+  refusedChangeCopy,
+  settingsId,
+} from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
-import { useSync } from "../sync";
+import { ChangeRefused, useSync } from "../sync";
 import type { Transport } from "../sync";
 import { ChoiceField, download } from "./fields";
 import { useChangeThemePreference, useThemePreference } from "../theme";
@@ -189,8 +193,14 @@ function Account({ owner }: { owner: string }) {
   const transport = useMemo<Transport>(
     () => ({
       load: (signal) => loadCloud({ data: { contract: appContract }, signal }),
-      save: (request, owner, signal) =>
-        saveCloud({ data: { request, contract: appContract, owner }, signal }),
+      save: async (request, owner, signal) => {
+        const result = await saveCloud({
+          data: { request, contract: appContract, owner, refusals: true },
+          signal,
+        });
+        if (result.status === "refused") throw new ChangeRefused(result.message);
+        return result;
+      },
     }),
     [loadCloud, saveCloud],
   );
@@ -231,7 +241,7 @@ function Account({ owner }: { owner: string }) {
     ? "offline"
     : sync.saving
       ? "busy"
-      : sync.error
+      : sync.error || sync.refused.length
         ? "error"
         : inputPending || sync.pending || !sync.ready
           ? "busy"
@@ -284,7 +294,7 @@ function Account({ owner }: { owner: string }) {
               ? "Offline · pending on device"
               : sync.saving
                 ? "Saving…"
-                : sync.error
+                : sync.error || sync.refused.length
                   ? "Needs attention"
                   : inputPending
                     ? "Unsaved input on device"
@@ -367,6 +377,53 @@ function Account({ owner }: { owner: string }) {
                 >
                   Export pending changes
                 </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+        {sync.refused.length > 0 && (
+          <Alert
+            variant="missed"
+            role="alert"
+            className="mb-4"
+            data-slot="refused-changes"
+          >
+            <AlertDescription>
+              <p>
+                {refusedChangeCopy.notice(
+                  sync.refused.length,
+                  sync.refused[0]?.message ?? "",
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button appearance="outline" onClick={sync.retryRefused}>
+                  {refusedChangeCopy.retry}
+                </Button>
+                <ConfirmButton
+                  appearance="outline"
+                  question={{
+                    title: refusedChangeCopy.confirmTitle(sync.refused.length),
+                    description: refusedChangeCopy.confirmBody,
+                    confirm: refusedChangeCopy.confirm,
+                  }}
+                  agentConfirm="Discards the changes Fitness refused and later changes to the same records"
+                  target={sync.refused
+                    .map((change) => change.operationId)
+                    .join(",")}
+                  onConfirm={() => sync.discardRefused()}
+                >
+                  {refusedChangeCopy.discard(sync.refused.length)}
+                </ConfirmButton>
+                {!sync.error && (
+                  <Button
+                    appearance="outline"
+                    onClick={() =>
+                      download("fitness-pending.json", sync.draftExport())
+                    }
+                  >
+                    Export pending changes
+                  </Button>
+                )}
               </div>
             </AlertDescription>
           </Alert>

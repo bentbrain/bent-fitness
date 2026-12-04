@@ -3,7 +3,7 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, View } from "react-native";
-import { formatDate, setResult } from "@bent/fitness-contracts/domain";
+import { formatDate, removedWorkoutCopy, setResult } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
@@ -246,6 +246,14 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
       false,
     );
   }
+  function deleteRemoved(workout: WorkoutEntry, name: string) {
+    confirm(removedWorkoutCopy.deleteTitle, removedWorkoutCopy.deleteBody(name), removedWorkoutCopy.delete, () => {
+      if (sync.put(null, workout.id, workout.revision)) {
+        haptic("success");
+        historyNotice.set(removedWorkoutCopy.deleted(name));
+      }
+    });
+  }
   async function refresh() {
     setRefreshing(true);
     try {
@@ -330,7 +338,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
       {removed.length > 0 ? (
         <ListSection
           title="Removed workouts"
-          footer="These workouts are hidden from History, your schedule and weight suggestions. Your account export keeps the original results."
+          footer={removedWorkoutCopy.footer}
           testID="history-removed"
         >
           {removed.map(({ correction, original }) => {
@@ -341,13 +349,23 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
                 label={original.data.name}
                 description={formatDate(original.data.date)}
                 trailing={
-                  <Button
-                    label="Restore"
-                    tone="tinted"
-                    size="compact"
-                    accessibilityLabel={`Restore ${name}`}
-                    onPress={() => restore(correction, name)}
-                  />
+                  <View className="flex-row gap-2">
+                    <Button
+                      label="Restore"
+                      tone="tinted"
+                      size="compact"
+                      accessibilityLabel={`Restore ${name}`}
+                      onPress={() => restore(correction, name)}
+                    />
+                    <Button
+                      label={removedWorkoutCopy.delete}
+                      tone="danger"
+                      size="compact"
+                      accessibilityLabel={removedWorkoutCopy.deleteLabel(name)}
+                      onPress={() => deleteRemoved(original, name)}
+                      testID={`history-delete-${original.id}`}
+                    />
+                  </View>
                 }
               />
             );

@@ -252,6 +252,7 @@ test.skipIf(!configured)(
       "fitness_operations_results",
       "fitness_operations_undo",
       "fitness_operations_undo_markers",
+      "fitness_operations_saves",
     ]) {
       await database().unsafe(`DROP INDEX ${index}`);
       try {

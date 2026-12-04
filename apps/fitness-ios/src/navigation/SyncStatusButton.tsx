@@ -13,7 +13,7 @@ type Status = { label: string; icon: SFSymbol | null; tone: "done" | "busy" | "w
 
 /** The save state in the web header's words. */
 export function syncStatus(
-  sync: Pick<Sync, "online" | "saving" | "error" | "pending" | "ready" | "conflict">,
+  sync: Pick<Sync, "online" | "saving" | "error" | "pending" | "ready" | "conflict" | "refused">,
   inputPending = false,
 ): Status {
   if (sync.conflict) return { label: "Review conflict", icon: "exclamationmark.triangle.fill", tone: "danger" };
@@ -24,7 +24,7 @@ export function syncStatus(
       tone: "warning",
     };
   if (sync.saving) return { label: "Saving…", icon: null, tone: "busy" };
-  if (sync.error) return { label: "Needs attention", icon: "exclamationmark.circle.fill", tone: "danger" };
+  if (sync.error || sync.refused.length) return { label: "Needs attention", icon: "exclamationmark.circle.fill", tone: "danger" };
   if (inputPending) return { label: "Unsaved input on device", icon: "pencil.circle", tone: "busy" };
   if (sync.pending) return { label: `${sync.pending} pending`, icon: null, tone: "busy" };
   if (!sync.ready) return { label: "Loading…", icon: null, tone: "busy" };

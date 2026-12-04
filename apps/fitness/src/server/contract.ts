@@ -140,19 +140,23 @@ export const proposalPageLoad = pageLoad
 /**
  * A page's save: the change, the contract the page reads and the account
  * the change was queued for. Pages from earlier releases sent the change
- * by itself, or without the account.
+ * by itself, or without the account. A page that sends `refusals` reads a
+ * change Fitness refuses as a `refused` reply, which pages from earlier
+ * releases get as an error.
  */
 export const pageSave = z.union([
   mutationSchema.transform((request) => ({
     request,
     contract: undefined,
     owner: undefined,
+    refusals: undefined,
   })),
   z
     .object({
       request: mutationSchema,
       contract,
       owner: z.string().min(1).max(200).optional(),
+      refusals: z.literal(true).optional(),
     })
     .strict(),
 ]);
@@ -298,8 +302,8 @@ async function schemaReady(sql: TransactionSql) {
 }
 
 /**
- * The partial indexes that keep receipt compaction and undo lookups to the
- * receipts they need, built and valid on the receipts table.
+ * The partial indexes that keep receipt compaction, expiry and undo lookups
+ * to the receipts they need, built and valid on the receipts table.
  */
 function receiptIndexes(sql: TransactionSql) {
   const operations = relationName(sql, "fitness_operations");
@@ -308,6 +312,7 @@ function receiptIndexes(sql: TransactionSql) {
     "fitness_operations_results",
     "fitness_operations_undo",
     "fitness_operations_undo_markers",
+    "fitness_operations_saves",
   ].map((name) => relationName(sql, name));
   return sql`(
       SELECT count(*) FROM pg_catalog.pg_index
