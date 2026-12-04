@@ -154,10 +154,16 @@ export function createApi(
         generation,
       );
     },
-    /** The photo's URL and the headers that authorize loading it. */
-    async photoSource(id: string) {
+    /**
+     * The photo's URL, the headers that authorize loading it, and the key
+     * the image cache keeps it under. Photo IDs are unique only within an
+     * account, so the key names `owner` too and an image cached for one
+     * account never shows in another.
+     */
+    async photoSource(id: string, owner: string) {
       return {
         uri: `${origin}/api/app/photos/${encodeURIComponent(id)}`,
+        cacheKey: `fitness-photo:${owner}:${id}`,
         headers: {
           [appContractHeader]: String(appContract),
           Authorization: `Bearer ${await session.token({ generation: session.generation() })}`,

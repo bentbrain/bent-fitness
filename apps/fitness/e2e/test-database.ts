@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import postgres, { type TransactionSql } from "postgres";
 import { Pool, relation } from "../src/server/db";
+import { madeInHeader } from "@bent/fitness-contracts";
 import { removeOwnerPhotoObjects } from "../src/server/photo-store";
 
 /**
@@ -13,18 +14,29 @@ import { removeOwnerPhotoObjects } from "../src/server/photo-store";
  */
 const marker = "fitness:test-database";
 
-/** The signed-in synthetic user's ID, for scoping database fixtures. */
+/**
+ * The signed-in synthetic user's ID, for scoping database fixtures, once
+ * Clerk has loaded in the page.
+ */
 export async function ownerId(page: Page) {
-  const owner = await page.evaluate(() => {
-    const value: unknown = Reflect.get(window, "Clerk");
-    const user: unknown =
-      value && typeof value === "object" ? Reflect.get(value, "user") : null;
-    const id: unknown =
-      user && typeof user === "object" ? Reflect.get(user, "id") : null;
-    return typeof id === "string" ? id : "";
+  const read = () =>
+    page.evaluate(() => {
+      const value: unknown = Reflect.get(window, "Clerk");
+      const user: unknown =
+        value && typeof value === "object" ? Reflect.get(value, "user") : null;
+      const id: unknown =
+        user && typeof user === "object" ? Reflect.get(user, "id") : null;
+      return typeof id === "string" ? id : "";
+    });
+  await expect.poll(read).not.toBe("");
+  return await read();
+}
+
+/** The signed-in account's export, as Settings requests it. */
+export async function accountExport(page: Page) {
+  return page.request.get("/api/export", {
+    headers: { [madeInHeader]: await ownerId(page) },
   });
-  expect(owner).not.toBe("");
-  return owner;
 }
 
 /**

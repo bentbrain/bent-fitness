@@ -20,12 +20,15 @@ export const Route = createFileRoute("/api/export")({
         }
         // Settings names the account it opened in, so an export started
         // before another account signed in never downloads that account.
+        // Pages from earlier releases name none and reload first.
         const madeIn = request.headers.get(madeInHeader);
-        if (madeIn !== null && madeIn !== owner)
-          return new Response(exportOtherAccountMessage, {
-            status: 409,
-            headers: { "Cache-Control": "no-store" },
-          });
+        if (madeIn !== owner)
+          return new Response(
+            madeIn === null
+              ? "Reload this page, then export your data again."
+              : exportOtherAccountMessage,
+            { status: 409, headers: { "Cache-Control": "no-store" } },
+          );
         return await browserExport(owner);
       },
     },

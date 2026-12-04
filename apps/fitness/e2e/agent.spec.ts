@@ -6,6 +6,7 @@ import {
   setupClerkTestingToken,
 } from "@clerk/testing/playwright";
 import {
+  accountExport,
   ownerId,
   removeAccounts,
   testDatabase,
@@ -1067,7 +1068,7 @@ test("an agent tells saved meals with the same name apart", async ({
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const meals = z
     .object({ records: z.array(z.object({ data: z.looseObject({}) })) })
-    .parse(await (await page.request.get("/api/export")).json())
+    .parse(await (await accountExport(page)).json())
     .records.map((record) => record.data)
     .filter((data) => data.kind === "meal" && data.name === "Oats");
   expect(meals.filter((data) => data.protein === 12.4)).toHaveLength(2);

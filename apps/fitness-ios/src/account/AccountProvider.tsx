@@ -37,6 +37,12 @@ export const session = new Session(
 );
 export const api = createApi(fitnessOrigin, session);
 
+/** Whether the sign-in current when this is called is still the current one. */
+export function sameSignIn() {
+  const generation = session.generation();
+  return () => session.generation() === generation;
+}
+
 // The moment the session closes, by signing out, at launch while signed out
 // or because Fitness ended the sign-in, the widget drops the account's
 // snapshots still waiting and shows the signed-out snapshot.

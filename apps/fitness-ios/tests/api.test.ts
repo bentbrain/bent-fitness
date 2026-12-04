@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { madeInHeader, photoOtherAccountMessage } from "@bent/fitness-contracts";
+import type { PhotoUpload } from "@bent/fitness-contracts";
 import { reportCopy, reportQueue } from "@bent/fitness-contracts/reports";
 import { ApiError, SignedOutError, createApi } from "../src/data/api";
 import { OfflineError } from "../src/data/sync-engine";
@@ -47,7 +48,7 @@ describe("app API client", () => {
     // question opens; another account signs in while either is open.
     const chosenUnder = source.generation();
     state.generation = 2;
-    const photo = { id: crypto.randomUUID(), name: "Rack", type: "image/png" as const, base64: "" };
+    const photo: PhotoUpload = { id: crypto.randomUUID(), name: "Rack", type: "image/png", base64: "" };
     await expect(api.uploadPhoto(photo, "user_a", chosenUnder)).rejects.toBeInstanceOf(SignedOutError);
     await expect(api.deletePhoto(photo.id, "user_a", chosenUnder)).rejects.toBeInstanceOf(SignedOutError);
     await expect(api.listPhotos(chosenUnder)).rejects.toBeInstanceOf(SignedOutError);
@@ -73,6 +74,17 @@ describe("app API client", () => {
       { url: "https://fitness.example/api/app/photos", madeIn: "user_a" },
       { url: `https://fitness.example/api/app/photos/${id}`, madeIn: "user_a" },
     ]);
+  });
+
+  test("a photo is cached under its account, so another account's photo with the same ID never shows", async () => {
+    const { source } = session();
+    const api = createApi("https://fitness.example", source, async () => Response.json({}));
+    const id = crypto.randomUUID();
+    const a = await api.photoSource(id, "user_a");
+    const b = await api.photoSource(id, "user_b");
+    expect(a.uri).toBe(b.uri);
+    expect(a.cacheKey).not.toBe(b.cacheKey);
+    expect(a.cacheKey).toBe(`fitness-photo:user_a:${id}`);
   });
 
   test("a reply that arrives after the sign-in changed is not used or retried", async () => {

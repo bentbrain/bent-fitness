@@ -185,19 +185,19 @@ export function PhotoLibrary() {
 }
 
 function PhotoTile({ photo, onRemove }: { photo: PhotoSummary; onRemove: () => void }) {
-  const { api } = useAccount();
-  const [source, setSource] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
+  const { api, owner } = useAccount();
+  const [source, setSource] = useState<Awaited<ReturnType<typeof api.photoSource>> | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    api.photoSource(photo.id).then(
+    api.photoSource(photo.id, owner).then(
       (next) => active && setSource(next),
       () => active && setFailed(true),
     );
     return () => {
       active = false;
     };
-  }, [api, photo.id]);
+  }, [api, photo.id, owner]);
   return (
     <View className="w-1/2 p-1" testID={`photo-${photo.id}`}>
       <View className="gap-1.5 rounded-card bg-card p-1.5 border-continuous">

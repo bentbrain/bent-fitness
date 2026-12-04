@@ -6,7 +6,7 @@ import {
   setupClerkTestingToken,
 } from "@clerk/testing/playwright";
 import { mkdir } from "node:fs/promises";
-import { removeAccounts, testDatabase } from "./test-database";
+import { accountExport, removeAccounts, testDatabase } from "./test-database";
 import { settleWrites, trackWrites } from "./quiescence";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
@@ -257,7 +257,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   const ownPhoto = await page.request.get(photoUrl);
   expect(ownPhoto.status()).toBe(200);
   expect(ownPhoto.headers()["cache-control"]).toContain("no-store");
-  const ownExport = await page.request.get("/api/export");
+  const ownExport = await accountExport(page);
   expect(ownExport.status()).toBe(200);
   const exported = z
     .object({
@@ -476,7 +476,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   expect((await pageB.request.get(photoUrl)).status()).toBe(404);
   const otherExport = z
     .object({ records: z.array(z.unknown()), photos: z.array(z.unknown()) })
-    .parse(await (await pageB.request.get("/api/export")).json());
+    .parse(await (await accountExport(pageB)).json());
   expect(otherExport.records).toHaveLength(0);
   expect(otherExport.photos).toHaveLength(0);
   await clerk.signOut({ page: pageB });
@@ -521,7 +521,7 @@ async function signInAs(page: Page, email: string) {
 const weighIns = async (page: Page) =>
   z
     .object({ records: z.array(z.object({ data: z.unknown() })) })
-    .parse(await (await page.request.get("/api/export")).json())
+    .parse(await (await accountExport(page)).json())
     .records.filter(
       (record) =>
         typeof record.data === "object" &&
@@ -646,6 +646,18 @@ test("a photo chosen in one account is never saved to another that signs in duri
       setTimeout(() => Reflect.set(window, "__digestDone", true));
       return result;
     };
+    // The page records each request it starts, as it starts it.
+    const sent: string[] = [];
+    Reflect.set(window, "__sent", sent);
+    const send = window.fetch.bind(window);
+    Reflect.set(
+      window,
+      "fetch",
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(input instanceof Request ? input.url : String(input));
+        return send(input, init);
+      },
+    );
   });
   const uploads: string[] = [];
   page.on("request", (request) => {
@@ -672,6 +684,16 @@ test("a photo chosen in one account is never saved to another that signs in duri
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "__digestDone")))
     .toBe(true);
+  const started = z
+    .array(z.string())
+    .parse(await page.evaluate(() => Reflect.get(window, "__sent")));
+  expect(
+    started.filter((url) =>
+      (serverFn(new URL(url, page.url()).href) ?? "").startsWith(
+        "uploadPhoto_",
+      ),
+    ),
+  ).toEqual([]);
   expect(uploads).toEqual([]);
 
   // An upload or removal made in A's account is refused while B is signed in.
@@ -699,7 +721,7 @@ test("a photo chosen in one account is never saved to another that signs in duri
   }
   const exported = z
     .object({ photos: z.array(z.unknown()) })
-    .parse(await (await page.request.get("/api/export")).json());
+    .parse(await (await accountExport(page)).json());
   expect(exported.photos).toEqual([]);
 });
 
@@ -713,12 +735,18 @@ test("an export started in one account never downloads after another signs in", 
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let held: Request | undefined;
+  let heldReply: { status: number; photos: unknown } | undefined;
   let settled = false;
   await page.route("**/api/export", async (route) => {
     if (held) return route.continue();
     held = route.request();
     const response = await route.fetch();
     const body = await response.text();
+    heldReply = {
+      status: response.status(),
+      photos: z.object({ photos: z.array(z.unknown()) }).parse(JSON.parse(body))
+        .photos,
+    };
     await released;
     await route.fulfill({ response, body }).catch(() => undefined);
     settled = true;
@@ -733,6 +761,8 @@ test("an export started in one account never downloads after another signs in", 
   await expect.poll(() => held).toBeDefined();
   const madeIn = held?.headers()["x-fitness-made-in"] ?? "";
   expect(madeIn).toMatch(/^user_/);
+  // The held reply is A's complete export.
+  await expect.poll(() => heldReply).toEqual({ status: 200, photos: [] });
 
   // A signs out and B signs in on the same page before the export arrives.
   await clerk.signOut({ page });
@@ -743,19 +773,20 @@ test("an export started in one account never downloads after another signs in", 
   release();
   await expect.poll(() => settled).toBe(true);
 
-  // An export naming A is refused while B is signed in.
-  const replay = await page.evaluate(
-    async ({ madeIn }) => {
-      const response = await fetch("/api/export", {
-        headers: { "X-Fitness-Made-In": madeIn },
-      });
+  // An export naming A is refused while B is signed in, and a page from an
+  // earlier release, which names no account, is asked to reload.
+  const replay = (headers: Record<string, string>) =>
+    page.evaluate(async (headers) => {
+      const response = await fetch("/api/export", { headers });
       return { status: response.status, text: await response.text() };
-    },
-    { madeIn },
-  );
-  expect(replay).toEqual({
+    }, headers);
+  expect(await replay({ "X-Fitness-Made-In": madeIn })).toEqual({
     status: 409,
     text: "This export was started in another account, so nothing was downloaded. Sign in to that account and try again.",
+  });
+  expect(await replay({})).toEqual({
+    status: 409,
+    text: "Reload this page, then export your data again.",
   });
   // A's held reply, settled before that request, saved no file either.
   expect(downloads).toEqual([]);

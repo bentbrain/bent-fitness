@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import {
@@ -188,11 +188,12 @@ export function SettingsEditor({
   const [uploading, setUploading] = useState(false);
   // Photo changes and exports belong to the account this editor opened in.
   // Work still running when the editor closes, as it does when another
-  // account signs in, stops there.
+  // account signs in, stops there. The editor closes as React removes it,
+  // before any later reply is read.
   const { owner } = useAccount();
   const open = useRef(true);
   const closed = useRef(new AbortController());
-  useEffect(() => {
+  useLayoutEffect(() => {
     open.current = true;
     const closing = new AbortController();
     closed.current = closing;
@@ -1150,10 +1151,12 @@ export function SettingsEditor({
               onClick={async () => {
                 setExporting(true);
                 setError("");
+                // This export ends when the editor it started in closes.
+                const signal = closed.current.signal;
                 try {
                   const response = await fetch("/api/export", {
                     headers: { [madeInHeader]: owner },
-                    signal: closed.current.signal,
+                    signal,
                   });
                   // A newer Fitness release stores the records, another
                   // account is signed in, or none can be read: the reply
@@ -1169,7 +1172,7 @@ export function SettingsEditor({
                     );
                   const text = await response.text();
                   JSON.parse(text);
-                  if (!open.current) return;
+                  if (signal.aborted || !open.current) return;
                   download("fitness-export.json", text);
                 } catch {
                   if (!open.current) return;

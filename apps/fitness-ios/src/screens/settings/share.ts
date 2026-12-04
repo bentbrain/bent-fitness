@@ -15,13 +15,16 @@ let cleared = 0;
  * be saved to Files or sent. The file is deleted once the sheet closes. When
  * iOS ends the app while the sheet is open, `clearExports` deletes it at the
  * next launch or sign-out. An export still starting when `clearExports`
- * runs, as at sign-out, writes nothing and opens no sheet.
+ * runs, as at sign-out, or once `signedIn` says the sign-in it started under
+ * has ended, writes nothing and opens no sheet.
  */
-export async function shareJson(name: string, text: string, dialogTitle: string) {
+export async function shareJson(name: string, text: string, dialogTitle: string, signedIn: () => boolean) {
   const started = cleared;
   const current = () => {
     if (cleared !== started) throw new Error("The export stopped because this iPhone's account data was removed.");
+    if (!signedIn()) throw new Error("The export stopped because your Fitness sign-in changed.");
   };
+  current();
   if (!(await isAvailableAsync())) throw new Error("Sharing is not available on this iPhone.");
   current();
   // Each export has its own folder, so it keeps its file name and deletes only its own file.

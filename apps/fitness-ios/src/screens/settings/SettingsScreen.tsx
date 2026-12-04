@@ -2,7 +2,7 @@ import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
 import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
-import { fitnessOrigin, useConfiguredAccount } from "../../account/AccountProvider";
+import { fitnessOrigin, sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
 import { openAccountDeletion, openAssistantSetup, signOutAndClearAccount } from "../../account/website";
 import { useSetupAvailability } from "../../account/setup";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
@@ -38,10 +38,12 @@ export function SettingsScreen() {
   async function exportAccount() {
     setExporting(true);
     setError("");
+    // The export belongs to the sign-in it started under.
+    const signedIn = sameSignIn();
     try {
       const text = await api.exportAccount();
       JSON.parse(text);
-      await shareJson("fitness-export.json", text, "Export account data and photos");
+      await shareJson("fitness-export.json", text, "Export account data and photos", signedIn);
       haptic("success");
     } catch {
       haptic("error");
@@ -54,7 +56,7 @@ export function SettingsScreen() {
   async function exportPending() {
     setError("");
     try {
-      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes");
+      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes", sameSignIn());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pending changes could not be exported. Try again.");
     }

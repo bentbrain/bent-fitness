@@ -10,7 +10,8 @@ import { cn } from "./utils";
 export const Image = withUniwind(ExpoImage);
 
 type LoadingImageProps = Omit<ComponentProps<typeof Image>, "source" | "style"> & {
-  source: { uri: string; headers?: Record<string, string> };
+  /** `cacheKey` names the image in the cache when the URL alone doesn't. */
+  source: { uri: string; headers?: Record<string, string>; cacheKey?: string };
 };
 
 /**

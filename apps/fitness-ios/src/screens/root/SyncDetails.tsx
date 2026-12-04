@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
-import { useAccount } from "../../account/AccountProvider";
+import { sameSignIn, useAccount } from "../../account/AccountProvider";
 import { syncStatus } from "../../navigation/SyncStatusButton";
 import { Button } from "../../ui/Button";
 import { Card, Notice, Screen } from "../../ui/Layout";
@@ -36,7 +36,7 @@ export function SyncDetails() {
   async function exportPending() {
     setMessage(null);
     try {
-      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes");
+      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes", sameSignIn());
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "The pending changes could not be exported.");
     }
