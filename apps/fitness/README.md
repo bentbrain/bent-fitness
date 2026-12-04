@@ -39,6 +39,12 @@ Open [the iPhone beta page](https://fitness.bent.build/beta) when enrollment is 
 
 For a self-service beta, set the Clerk application to [Open access](https://clerk.com/docs/guides/secure/restricting-access) and require email verification. In the Fitness environment, set `FITNESS_PUBLIC_SIGNUP=enabled` and set `FITNESS_TESTFLIGHT_URL` to the [public link for an external TestFlight group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/) with an approved build. Qualify a fresh signup, email verification, Apple enrollment and same-account iPhone sign-in before sharing the beta page.
 
+## Account limits
+
+Each account has a storage budget of 256 MiB. Fitness measures the stored size of the records the account keeps, the receipt it keeps for each saved change, plan proposals and Apple Health sample links, and adds a fixed 64 bytes for each of these rows. Removed records don't count. Other limits per account: 20 photos, 500 illustration reports, and enrollment attempts from 200 iPhone installations.
+
+A change that would take an account past its budget is refused with a message saying so. Removing a record frees its space, less the receipt the removal keeps. Removing records, including through an assistant, hiding a completed workout, and saving settings for the first time can use up to 5 MiB more. Hiding a workout keeps the original and adds a small record, so it doesn't free space.
+
 ## Delete your account
 
 In Settings, choose **Delete account**, then confirm on the Fitness website. Fitness deletes your sign-in and the account's stored data. When Fitness has been updated since the page loaded, it asks you to reload the page and deletes nothing until you confirm again. Export anything you want to keep first, and sign out of the iPhone app and clear Fitness site data in other browsers to remove their offline copies.

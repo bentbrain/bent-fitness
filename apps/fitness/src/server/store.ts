@@ -104,6 +104,19 @@ export async function loadServed(owner: string, reader: number) {
   });
 }
 /**
+ * Whether a change frees space or is one people need to keep using
+ * Fitness: removing a record, removing a completed workout, or saving
+ * settings for the first time.
+ */
+function recovers(request: Mutation) {
+  return (
+    request.data === null ||
+    (request.data.kind === "workoutCorrection" &&
+      request.data.replacement === null) ||
+    (request.id === settingsId && request.revision === 0)
+  );
+}
+/**
  * Saves one change. With `reader`, the contract the client was built with,
  * a client older than the minimum gets `ReaderOutdated` and nothing saves.
  * The reply carries the stored contract this transaction read.
@@ -114,18 +127,91 @@ export async function saveRecord(
   reader?: number,
 ): Promise<SaveResult> {
   const request = mutationSchema.parse(input);
-  return transaction(async (sql) => {
-    await lockAccount(sql, owner);
-    const result = await saveWithin(sql, owner, request, reader, {
-      queued: true,
-    });
-    await compactReceipts(sql, owner);
-    // The contract the reply's records belong to, from this transaction.
-    return { ...result, contract: (await storedContract(sql)).minimum };
-  });
+  return budgeted(
+    owner,
+    async (sql) => {
+      const result = await saveWithin(sql, owner, request, reader, {
+        queued: true,
+      });
+      await compactReceipts(sql, owner);
+      // The contract the reply's records belong to, from this transaction.
+      return { ...result, contract: (await storedContract(sql)).minimum };
+    },
+    recovers(request),
+  );
 }
 /** A record rule rejected the change. The message is safe to show. */
 export class StoreRuleError extends Error {}
+/** The account has used its storage budget. */
+export class AccountLimitReached extends StoreRuleError {}
+/**
+ * Each account's storage budget, in bytes. It counts the stored size of
+ * the records the account keeps, its save receipts, plan proposals and
+ * Apple Health sample links, with `rowBytes` for each row. Removed records
+ * don't count. Photos, illustration reports and device connection attempts
+ * have limits of their own.
+ *
+ * Changes that free space or that people need to recover, such as
+ * removing a record or a completed workout and first saving settings, may
+ * go up to `reserveBytes` past the budget.
+ */
+export const accountBudget = {
+  bytes: 256 * 1024 * 1024,
+  reserveBytes: 5 * 1024 * 1024,
+  rowBytes: 64,
+};
+/** Sets the budget, for tests. Returns a function that restores it. */
+export function setAccountBudgetForTests(
+  budget: Partial<typeof accountBudget>,
+) {
+  const earlier = { ...accountBudget };
+  Object.assign(accountBudget, budget);
+  return () => Object.assign(accountBudget, earlier);
+}
+/** The bytes the account uses toward its storage budget. */
+export function accountUsage(owner: string) {
+  return transaction((sql) => footprint(sql, owner));
+}
+/**
+ * The bytes the account uses toward its budget. `pg_column_size` reads a
+ * stored value's size without loading it.
+ */
+async function footprint(sql: TransactionSql, owner: string) {
+  const row = accountBudget.rowBytes;
+  const [usage] = await sql`
+    SELECT
+      (SELECT coalesce(sum(${row} + pg_column_size(data)), 0) FROM ${relation(sql, "fitness_records")} WHERE owner_id=${owner} AND deleted=false)
+      + (SELECT coalesce(sum(${row} + pg_column_size(result)), 0) FROM ${relation(sql, "fitness_operations")} WHERE owner_id=${owner})
+      + (SELECT coalesce(sum(${row} + pg_column_size(plan) + coalesce(pg_column_size(plan_details), 0) + pg_column_size(custom_exercise_movements)), 0) FROM ${relation(sql, "fitness_plan_proposals")} WHERE owner_id=${owner})
+      + (SELECT count(*) * ${row} FROM ${relation(sql, "fitness_health_samples")} WHERE owner_id=${owner})
+      AS bytes`;
+  return z.coerce.number().parse(usage?.bytes);
+}
+/**
+ * Runs `work` in a transaction under the account lock. When the work grew
+ * the account past its budget, or past the reserve for a change that
+ * `recovers`, it refuses and the transaction rolls back. A change that
+ * doesn't grow the account is always allowed.
+ */
+function budgeted<T>(
+  owner: string,
+  work: (sql: TransactionSql) => Promise<T>,
+  recovers = false,
+): Promise<T> {
+  return transaction(async (sql) => {
+    await lockAccount(sql, owner);
+    const before = await footprint(sql, owner);
+    const value = await work(sql);
+    const after = await footprint(sql, owner);
+    const limit =
+      accountBudget.bytes + (recovers ? accountBudget.reserveBytes : 0);
+    if (after > limit && after > before)
+      throw new AccountLimitReached(
+        "This account has used its storage. Remove records you no longer need, then try again.",
+      );
+    return value;
+  });
+}
 export class ConnectionEntryDenied extends StoreRuleError {}
 export class BatchConflict extends Error {
   constructor(readonly current: RecordEntry | null) {
@@ -277,8 +363,7 @@ export async function decideProposal(
   reader?: number,
   version = 1,
 ): Promise<PlanProposalRecord> {
-  return transaction(async (sql) => {
-    await lockAccount(sql, owner);
+  return budgeted(owner, async (sql) => {
     requireReader(reader, (await storedContract(sql)).minimum);
     const t = await tablesIn(sql);
     const [pending] =
@@ -565,10 +650,9 @@ export async function changeHealth<T>(
   owner: string,
   work: (change: HealthChange) => Promise<T>,
 ): Promise<T> {
-  const result = await transaction(async (sql) => {
-    await lockAccount(sql, owner);
-    return { value: await work(healthChange(sql, owner)) };
-  });
+  const result = await budgeted(owner, async (sql) => ({
+    value: await work(healthChange(sql, owner)),
+  }));
   return result.value;
 }
 /**
@@ -594,48 +678,53 @@ export async function changeOnce(
   },
   work: (change: AccountChange) => Promise<object>,
   agent?: AgentWriter,
+  /** Whether the change frees space, such as removing entries; see `budgeted`. */
+  recovers = false,
 ): Promise<z.infer<typeof storedResult>> {
-  return transaction(async (sql) => {
-    await lockAccount(sql, owner);
-    const t = await tablesIn(sql);
-    const [previous] =
-      await sql`SELECT fingerprint, result, created_at < now() - make_interval(days => ${receiptRetentionDays}) AS expired FROM ${t.operations} WHERE owner_id=${owner} AND id=${receipt.id}`;
-    if (previous) {
-      const earlier = previous.fingerprint === receipt.earlier?.fingerprint;
-      if (previous.fingerprint !== receipt.fingerprint && !earlier)
-        throw new StoreRuleError(
-          "This request ID was already used for a different change. Use a new request ID.",
-        );
-      if (earlier && !receipt.earlier?.replay)
-        throw new StoreRuleError(savedEarlier);
-      const kept = storedResult.parse(previous.result);
-      // Past the window a result is gone, or about to be compacted.
-      if (
-        kept.compacted === true ||
-        (previous.expired === true && !receipt.keep)
-      )
-        throw new StoreRuleError(resultExpired);
-      return kept;
-    }
-    if (receipt.legacy) {
-      // Older receipts have no connection. An exact retry must not repeat
-      // the change or return the earlier connection's data.
-      const [accepted] = await sql`
-        SELECT 1 FROM ${t.operations}
-        WHERE owner_id=${owner} AND id=${receipt.legacy.id}
-          AND fingerprint = ANY(${receipt.legacy.fingerprints}::text[])`;
-      if (accepted) throw new StoreRuleError(savedEarlier);
-    }
-    const result = storedResult.parse(
-      JSON.parse(JSON.stringify(await work(accountChange(sql, owner, agent)))),
-    );
-    await sql`INSERT INTO ${t.operations}(owner_id,id,fingerprint,result,created_at) VALUES(${owner},${receipt.id},${receipt.fingerprint},${sql.json(result)},clock_timestamp())`;
-    const batch = undoConnection.safeParse(result.undo);
-    if (batch.success)
-      await sql`${compactEarlierMarkers(sql, owner, batch.data.connectionId, receipt.id)}`;
-    await compactReceipts(sql, owner);
-    return result;
-  });
+  return budgeted(
+    owner,
+    async (sql) => {
+      const t = await tablesIn(sql);
+      const [previous] =
+        await sql`SELECT fingerprint, result, created_at < now() - make_interval(days => ${receiptRetentionDays}) AS expired FROM ${t.operations} WHERE owner_id=${owner} AND id=${receipt.id}`;
+      if (previous) {
+        const earlier = previous.fingerprint === receipt.earlier?.fingerprint;
+        if (previous.fingerprint !== receipt.fingerprint && !earlier)
+          throw new StoreRuleError(
+            "This request ID was already used for a different change. Use a new request ID.",
+          );
+        if (earlier && !receipt.earlier?.replay)
+          throw new StoreRuleError(savedEarlier);
+        const kept = storedResult.parse(previous.result);
+        // Past the window a result is gone, or about to be compacted.
+        if (
+          kept.compacted === true ||
+          (previous.expired === true && !receipt.keep)
+        )
+          throw new StoreRuleError(resultExpired);
+        return kept;
+      }
+      if (receipt.legacy) {
+        // Older receipts have no connection. An exact retry must not repeat
+        // the change or return the earlier connection's data.
+        const [accepted] = await sql`
+          SELECT 1 FROM ${t.operations}
+          WHERE owner_id=${owner} AND id=${receipt.legacy.id}
+            AND fingerprint = ANY(${receipt.legacy.fingerprints}::text[])`;
+        if (accepted) throw new StoreRuleError(savedEarlier);
+      }
+      const result = storedResult.parse(
+        JSON.parse(JSON.stringify(await work(accountChange(sql, owner, agent)))),
+      );
+      await sql`INSERT INTO ${t.operations}(owner_id,id,fingerprint,result,created_at) VALUES(${owner},${receipt.id},${receipt.fingerprint},${sql.json(result)},clock_timestamp())`;
+      const batch = undoConnection.safeParse(result.undo);
+      if (batch.success)
+        await sql`${compactEarlierMarkers(sql, owner, batch.data.connectionId, receipt.id)}`;
+      await compactReceipts(sql, owner);
+      return result;
+    },
+    recovers,
+  );
 }
 const storedResult = z.record(z.string(), z.json());
 const undoConnection = z.object({ connectionId: z.string() });
@@ -951,7 +1040,9 @@ export async function countEnrollmentAttempt(cap: number, pool?: Pool) {
  * whatever became of the later one. Returns false, changing nothing, when
  * a sequence this high was already seen: on the mark, or on an attempt
  * recorded before the mark existed. A lock or statement wait that runs out
- * throws, and nothing changes.
+ * throws, and nothing changes. An account keeps marks for up to
+ * `installationMarkLimit` installations; a new installation past that
+ * throws `InstallationLimitReached`, and nothing changes.
  */
 export async function claimSequence(
   owner: string,
@@ -962,11 +1053,22 @@ export async function claimSequence(
     const [seen] =
       await tx`SELECT coalesce(max(enrollment_sequence), 0) AS recorded FROM ${relation(tx, "fitness_device_enrollments")} WHERE owner_id=${owner} AND installation_id=${installationId}`;
     if (Number(seen?.recorded ?? 0) >= sequence) return false;
+    const [marks] =
+      await tx`SELECT count(*) AS total, count(*) FILTER (WHERE installation_id=${installationId}) AS own FROM ${relation(tx, "fitness_device_sequences")} WHERE owner_id=${owner}`;
+    const { total, own } = z
+      .object({ total: z.coerce.number(), own: z.coerce.number() })
+      .parse(marks);
+    if (own === 0 && total >= installationMarkLimit)
+      throw new InstallationLimitReached();
     const rows =
       await tx`INSERT INTO ${relation(tx, "fitness_device_sequences")}(owner_id, installation_id, max_seen) VALUES(${owner}, ${installationId}, ${sequence}) ON CONFLICT (owner_id, installation_id) DO UPDATE SET max_seen=EXCLUDED.max_seen, updated_at=now() WHERE ${relation(tx, "fitness_device_sequences")}.max_seen < EXCLUDED.max_seen RETURNING 1`;
     return rows.length === 1;
   });
 }
+/** How many installations an account keeps enrollment sequence marks for. */
+export const installationMarkLimit = 200;
+/** The account has connected from as many installations as it can. */
+export class InstallationLimitReached extends Error {}
 /** Whether a wait for a lock or statement ran out, so nothing changed. */
 export function enrollmentBusy(error: unknown) {
   return lockWaitEnded(error);
