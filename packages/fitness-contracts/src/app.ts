@@ -204,6 +204,15 @@ export const photoOtherAccountMessage =
 /** The reply to an export started in another account. */
 export const exportOtherAccountMessage =
   "This export was started in another account, so nothing was downloaded. Sign in to that account and try again.";
+/** The reply to a photo list or photo read for another account. */
+export const photosOtherAccountMessage =
+  "Another account is signed in, so these photos can't show here. Reload the page to see that account's photos.";
+/**
+ * The query parameter naming the account a photo is shown for. Fitness
+ * refuses the read when another account is signed in, and each account's
+ * photo has its own URL.
+ */
+export const photoOwnerParam = "owner";
 
 /** `POST /api/app/photos`: a JPEG, PNG or WebP photo of up to 2 MB. */
 export const PhotoUpload = z

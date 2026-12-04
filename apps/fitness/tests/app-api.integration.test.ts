@@ -667,6 +667,24 @@ describe.skipIf(!configured)("app API", () => {
     expect(await body(await upload())).toEqual({ saved: true });
     expect(await stored()).toEqual([id]);
 
+    // A read names the account the photo is shown for, so each account's
+    // photo has its own URL. Builds that name no account still read.
+    const read = (query: string) =>
+      api.handlePhotoRead(
+        bearer(token(), {}, `/api/app/photos/${id}${query}`),
+        id,
+      );
+    const readElsewhere = await read("?owner=user_another_account");
+    expect(readElsewhere.status).toBe(409);
+    expect(readElsewhere.headers.get("content-type")).not.toBe("image/png");
+    expect(await body(readElsewhere)).toEqual({
+      error:
+        "Another account is signed in, so these photos can't show here. Reload the page to see that account's photos.",
+      code: "other_account",
+    });
+    expect((await read(`?owner=${owner}`)).status).toBe(200);
+    expect((await read("")).status).toBe(200);
+
     const removedElsewhere = await remove("user_another_account");
     expect(removedElsewhere.status).toBe(409);
     expect(await body(removedElsewhere)).toEqual(refusal);

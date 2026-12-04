@@ -5,6 +5,7 @@ import {
   appContract,
   appContractHeader,
   madeInHeader,
+  photoOwnerParam,
 } from "@bent/fitness-contracts";
 import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
 import { resultSchema } from "@bent/fitness-contracts/domain";
@@ -157,12 +158,13 @@ export function createApi(
     /**
      * The photo's URL, the headers that authorize loading it, and the key
      * the image cache keeps it under. Photo IDs are unique only within an
-     * account, so the key names `owner` too and an image cached for one
-     * account never shows in another.
+     * account, so the URL and the key name `owner` too. Fitness refuses the
+     * read when another account signs the request, and a download or cached
+     * image for one account never shows in another.
      */
     async photoSource(id: string, owner: string) {
       return {
-        uri: `${origin}/api/app/photos/${encodeURIComponent(id)}`,
+        uri: `${origin}/api/app/photos/${encodeURIComponent(id)}?${new URLSearchParams({ [photoOwnerParam]: owner })}`,
         cacheKey: `fitness-photo:${owner}:${id}`,
         headers: {
           [appContractHeader]: String(appContract),

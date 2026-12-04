@@ -25,7 +25,12 @@ import {
 } from "@bent/fitness-contracts/running";
 import { RunTimelineBar } from "./run-plan";
 import { planningProfile } from "@bent/fitness-contracts/proposal";
-import { madeInHeader, storedExercises } from "@bent/fitness-contracts";
+import {
+  madeInHeader,
+  photoOwnerParam,
+  photosOtherAccountMessage,
+  storedExercises,
+} from "@bent/fitness-contracts";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
 import type { Nutrient, Settings } from "@bent/fitness-contracts/domain";
 import { z } from "zod";
@@ -234,10 +239,8 @@ export function SettingsEditor({
         },
       });
       if (!open.current) return;
-      const next = await listPhotos();
-      if (!open.current) return;
-      setPhotos(next);
       setError("");
+      await showPhotos();
     } catch (err) {
       if (!open.current) return;
       setError(
@@ -318,13 +321,24 @@ export function SettingsEditor({
     showError(problem);
     return problem;
   }
-  useEffect(() => {
-    void listPhotos()
-      .then(setPhotos)
-      .catch(() =>
-        setError("Equipment photos could not load. Retry when connected."),
+  /** Shows this account's photos, or why they couldn't load. */
+  async function showPhotos() {
+    try {
+      const next = await listPhotos({ data: { owner } });
+      if (open.current) setPhotos(next);
+    } catch (err) {
+      if (!open.current) return;
+      setError(
+        err instanceof Error && err.message === photosOtherAccountMessage
+          ? photosOtherAccountMessage
+          : "Equipment photos could not load. Retry when connected.",
       );
-  }, []);
+    }
+  }
+  useEffect(() => {
+    void showPhotos();
+    // showPhotos reads the account this editor opened in.
+  }, [owner]);
   function update(patch: Partial<Settings>) {
     setDraft((current) => ({ ...current, ...patch }));
     setNotice("Unsaved settings");
@@ -1100,7 +1114,7 @@ export function SettingsEditor({
                 <figure className="m-0" key={p.id}>
                   <img
                     className="inline aspect-square w-full rounded-md border border-border object-cover align-baseline"
-                    src={`/api/photos/${p.id}`}
+                    src={`/api/photos/${p.id}?${new URLSearchParams({ [photoOwnerParam]: owner })}`}
                     alt={name}
                     loading="lazy"
                   />
@@ -1120,16 +1134,15 @@ export function SettingsEditor({
                     onConfirm={async (source) => {
                       try {
                         await deletePhoto({ data: { owner, id: p.id } });
-                        if (!open.current) return;
-                        const next = await listPhotos();
-                        if (open.current) setPhotos(next);
                       } catch {
                         if (!open.current) return;
                         const message =
                           "Photo could not be removed. Retry when connected.";
                         setError(message);
                         if (source === "agent") throw new Error(message);
+                        return;
                       }
+                      if (open.current) await showPhotos();
                     }}
                   >
                     Remove photo

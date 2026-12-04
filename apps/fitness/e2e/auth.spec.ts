@@ -6,7 +6,12 @@ import {
   setupClerkTestingToken,
 } from "@clerk/testing/playwright";
 import { mkdir } from "node:fs/promises";
-import { accountExport, removeAccounts, testDatabase } from "./test-database";
+import {
+  accountExport,
+  ownerId,
+  removeAccounts,
+  testDatabase,
+} from "./test-database";
 import { settleWrites, trackWrites } from "./quiescence";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
@@ -473,7 +478,12 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(
     pageB.getByRole("button", { name: "Set up my plan" }),
   ).toBeVisible();
-  expect((await pageB.request.get(photoUrl)).status()).toBe(404);
+  // The photo's URL names the account it was shown for, so B's request is
+  // refused. Under B's own account no such photo exists.
+  expect((await pageB.request.get(photoUrl)).status()).toBe(409);
+  const photoForB = new URL(photoUrl, "http://localhost:3025");
+  photoForB.searchParams.set("owner", await ownerId(pageB));
+  expect((await pageB.request.get(photoForB.href)).status()).toBe(404);
   const otherExport = z
     .object({ records: z.array(z.unknown()), photos: z.array(z.unknown()) })
     .parse(await (await accountExport(pageB)).json());
@@ -723,6 +733,89 @@ test("a photo chosen in one account is never saved to another that signs in duri
     .object({ photos: z.array(z.unknown()) })
     .parse(await (await accountExport(page)).json());
   expect(exported.photos).toEqual([]);
+});
+
+test("a page left open in one account shows none of the photos of another that signs in", async ({
+  page,
+}) => {
+  // The first account opens Settings, reads its photos and uploads one.
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const first = await ownerId(page);
+  const listed = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("listPhotos_"),
+  );
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const list = await listed;
+  const uploaded = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("uploadPhoto_"),
+  );
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload equipment photo" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "synthetic-first-account.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const upload = await uploaded;
+  const photo = page.getByRole("img", { name: "synthetic-first-account.png" });
+  await expect(photo).toBeVisible();
+  const id = new URL(
+    (await photo.getAttribute("src")) ?? "",
+    page.url(),
+  ).pathname
+    .split("/")
+    .at(-1);
+
+  // Another account signs in and saves its own photo under the same ID.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
+  await expect(
+    page.getByRole("button", { name: "Set up my plan" }),
+  ).toBeVisible();
+  const later = await ownerId(page);
+  const replay = (request: Request, body?: string) =>
+    page.evaluate(
+      async ({ url, method, headers, body }) =>
+        await (await fetch(url, { method, headers, body })).text(),
+      {
+        url: request.url(),
+        method: request.method(),
+        headers: Object.fromEntries(
+          Object.entries(request.headers()).filter(
+            ([name]) => name !== "cookie" && name !== "content-length",
+          ),
+        ),
+        body,
+      },
+    );
+  const saved = await replay(
+    upload,
+    (upload.postData() ?? "")
+      .replaceAll(first, later)
+      .replaceAll("synthetic-first-account.png", "synthetic-other-account.png"),
+  );
+  expect(saved).not.toContain('"$TSR/Error"');
+
+  // The first account's page asks again for its photos and its photo.
+  const again = await replay(list);
+  // Server functions send their errors in the body.
+  expect(again).toContain('"$TSR/Error"');
+  expect(again).toContain("Another account is signed in");
+  expect(again).not.toContain("synthetic-other-account.png");
+  const shown = (owner?: string) =>
+    page.evaluate(
+      async (url) => (await fetch(url)).status,
+      `/api/photos/${id}${owner === undefined ? "" : `?owner=${owner}`}`,
+    );
+  expect(await shown(first)).toBe(409);
+  expect(await shown()).toBe(409);
+  expect(await shown(later)).toBe(200);
 });
 
 test("an export started in one account never downloads after another signs in", async ({

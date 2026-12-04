@@ -4,6 +4,8 @@ import {
   madeInHeader,
   PhotoUpload,
   photoOtherAccountMessage,
+  photoOwnerParam,
+  photosOtherAccountMessage,
   requestContract,
 } from "@bent/fitness-contracts";
 import type { ApiErrorCode } from "@bent/fitness-contracts";
@@ -330,10 +332,17 @@ export async function handlePhotoUpload(request: Request) {
 
 const photoId = z.uuid();
 
-/** `GET /api/app/photos/:id`: the photo's bytes. */
+/**
+ * `GET /api/app/photos/:id`: the photo's bytes. Fitness refuses the read
+ * when `owner` names another account. Builds that send no `owner` are
+ * checked against the signed-in account only.
+ */
 export async function handlePhotoRead(request: Request, id: string) {
   const auth = await authenticateApp(request, ["read"]);
   if (!auth.ok) return auth.response;
+  const shownFor = new URL(request.url).searchParams.get(photoOwnerParam);
+  if (shownFor !== null && shownFor !== auth.owner)
+    return failure(photosOtherAccountMessage, "other_account", 409);
   const parsed = photoId.safeParse(id);
   if (!parsed.success)
     return failure("Photo not found.", "invalid_request", 404);

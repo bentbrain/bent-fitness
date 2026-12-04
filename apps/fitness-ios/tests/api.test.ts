@@ -76,13 +76,16 @@ describe("app API client", () => {
     ]);
   });
 
-  test("a photo is cached under its account, so another account's photo with the same ID never shows", async () => {
+  test("a photo is loaded and cached under its account, so another account's photo with the same ID never shows", async () => {
     const { source } = session();
     const api = createApi("https://fitness.example", source, async () => Response.json({}));
     const id = crypto.randomUUID();
     const a = await api.photoSource(id, "user_a");
     const b = await api.photoSource(id, "user_b");
-    expect(a.uri).toBe(b.uri);
+    // The image loader shares a download in progress by URL, so each
+    // account's photo needs its own URL as well as its own cache key.
+    expect(a.uri).toBe(`https://fitness.example/api/app/photos/${id}?owner=user_a`);
+    expect(b.uri).toBe(`https://fitness.example/api/app/photos/${id}?owner=user_b`);
     expect(a.cacheKey).not.toBe(b.cacheKey);
     expect(a.cacheKey).toBe(`fitness-photo:user_a:${id}`);
   });
