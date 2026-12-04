@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import {
   clerk,
   clerkSetup,
@@ -588,6 +588,103 @@ test("changes one account queued aren't sent once another signs in, and send whe
   expect(JSON.stringify(await weighIns(page))).toContain(
     '"date":"2026-01-05","kg":70',
   );
+});
+
+test("a photo chosen in one account is never saved to another that signs in during the upload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const upload = page.getByRole("button", { name: "Upload equipment photo" });
+  const choose = async (name: string, base64: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await upload.click();
+    await (
+      await chooser
+    ).setFiles({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from(base64, "base64"),
+    });
+  };
+  const isUpload = (request: Request) =>
+    (serverFn(request.url()) ?? "").startsWith("uploadPhoto_");
+  // A's own upload and removal go through.
+  const sent = page.waitForRequest(isUpload);
+  await choose(
+    "synthetic-first.png",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+  );
+  const first = await sent;
+  const firstPhoto = page.getByRole("img", { name: "synthetic-first.png" });
+  await expect(firstPhoto).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove photo synthetic-first.png" })
+    .click();
+  await answer(page, "Remove");
+  await expect(firstPhoto).toBeHidden();
+
+  // The next photo's reading waits until the test lets it.
+  await page.evaluate(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    Reflect.set(window, "__releaseDigest", release);
+    crypto.subtle.digest = async (
+      algorithm: AlgorithmIdentifier,
+      data: BufferSource,
+    ) => {
+      Reflect.set(window, "__digestHeld", true);
+      await released;
+      return digest(algorithm, data);
+    };
+  });
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (isUpload(request)) uploads.push(request.url());
+  });
+  await choose(
+    "synthetic-second.png",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2NgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==",
+  );
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "__digestHeld")))
+    .toBe(true);
+
+  // A signs out and B signs in on the same page before the upload sends.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
+  await expect(
+    page.getByRole("button", { name: "Set up my plan" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const release: unknown = Reflect.get(window, "__releaseDigest");
+    if (typeof release === "function") release();
+  });
+  await page.waitForTimeout(2000);
+  expect(uploads).toEqual([]);
+
+  // An upload made in A's account is refused while B is signed in.
+  const headers = Object.fromEntries(
+    Object.entries(first.headers()).filter(
+      ([name]) => name !== "cookie" && name !== "content-length",
+    ),
+  );
+  const replay = await page.evaluate(
+    async ({ url, headers, body }) => {
+      const response = await fetch(url, { method: "POST", headers, body });
+      return { text: await response.text() };
+    },
+    { url: first.url(), headers, body: first.postData() ?? "" },
+  );
+  // Server functions send their errors in the body.
+  expect(replay.text).toContain('"$TSR/Error"');
+  expect(replay.text).toContain("made in another account");
+  const exported = z
+    .object({ photos: z.array(z.unknown()) })
+    .parse(await (await page.request.get("/api/export")).json());
+  expect(exported.photos).toEqual([]);
 });
 
 test("a save Fitness kept while the account switched, and one queued behind it, both settle once it returns", async ({

@@ -186,6 +186,17 @@ export function SettingsEditor({
     [],
   );
   const [uploading, setUploading] = useState(false);
+  // Photo changes belong to the account this editor opened in. Work still
+  // running when the editor closes, as it does when another account signs
+  // in, stops there.
+  const { owner } = useAccount();
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   /** Uploads one chosen photo to the account's private photos. */
   async function upload(file: File) {
@@ -210,24 +221,25 @@ export function SettingsEditor({
         type !== "image/webp"
       )
         throw new Error("Choose a JPEG, PNG or WebP photo.");
+      if (!open.current) return;
       await uploadPhoto({
         data: {
-          id,
-          name: file.name,
-          type,
-          base64: btoa(binary),
+          owner,
+          photo: { id, name: file.name, type, base64: btoa(binary) },
         },
       });
+      if (!open.current) return;
       setPhotos(await listPhotos());
       setError("");
     } catch (err) {
+      if (!open.current) return;
       setError(
         err instanceof Error
           ? err.message
           : "Upload failed. Choose the photo again to retry.",
       );
     } finally {
-      setUploading(false);
+      if (open.current) setUploading(false);
     }
   }
   const [originRevision, setOriginRevision] = useState(revision);
@@ -1100,8 +1112,8 @@ export function SettingsEditor({
                     target={p.id}
                     onConfirm={async (source) => {
                       try {
-                        await deletePhoto({ data: p.id });
-                        setPhotos(await listPhotos());
+                        await deletePhoto({ data: { owner, id: p.id } });
+                        if (open.current) setPhotos(await listPhotos());
                       } catch {
                         const message =
                           "Photo could not be removed. Retry when connected.";
