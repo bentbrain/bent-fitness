@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   automationBypassSecret,
+  checkReleaseRangeFromProduction,
   CURRENT_MAIN_STEP_NAME,
   checkPriorMutationIntent,
   formatPublicResult,
@@ -21,6 +22,7 @@ import {
   STAGE_STEP_NAME,
   verifyLiveProduction,
 } from "./release-vercel-ci.mjs";
+import { loadImport } from "./imported-history.mjs";
 import { QualificationError } from "./require-release-checks.mjs";
 
 // Step shapes of the Deploy <app> job in deploy-vercel.yml.
@@ -2907,6 +2909,56 @@ test("the range starts only from a live deployment whose Git source matches its 
   assert.deepEqual(unreadable.posts, []);
 });
 
+test("a manual release checks the same range from production and its domains", async () => {
+  const input = { app: fitnessApp, sha, projectId: projectConfig.projectId };
+  const newer = "5".repeat(40);
+  const served = mockReleaseHarness({
+    liveProductionSha: newer,
+    aliasDeploymentId: "dpl_older",
+  });
+  assert.deepEqual(await checkReleaseRangeFromProduction(input, served), [
+    newer,
+    prevSha,
+  ]);
+  assert.deepEqual(served.rangeChecks, [
+    { app: "fitness", previous: newer, sha },
+    { app: "fitness", previous: prevSha, sha },
+  ]);
+
+  // An earlier pull request without its review evidence stops the release.
+  const refused = mockReleaseHarness();
+  await assert.rejects(
+    checkReleaseRangeFromProduction(input, {
+      ...refused,
+      checkRange: async () => {
+        throw new QualificationError(
+          "Pull request #10 in this release: The pull request lacks its exact-head independent review evidence.",
+        );
+      },
+    }),
+    { code: "REVIEW_CHECK_FAILED", message: /^Pull request #10/ },
+  );
+
+  // A live deployment from an unknown source leaves the range unknown.
+  const foreign = mockReleaseHarness({
+    liveRepository: { repoId: 789, repo: "bent-other" },
+  });
+  await assert.rejects(checkReleaseRangeFromProduction(input, foreign), {
+    code: "REVIEW_CHECK_FAILED",
+  });
+  assert.deepEqual(foreign.rangeChecks, []);
+
+  // With no production yet, the range starts at the imported commit.
+  const first = mockReleaseHarness({
+    liveProductionId: null,
+    liveProductionSha: null,
+    aliasDeploymentId: null,
+  });
+  assert.deepEqual(await checkReleaseRangeFromProduction(input, first), [
+    loadImport().importedAs,
+  ]);
+});
+
 test("the range also starts from each commit a production domain still serves", async () => {
   const options = { app: fitnessApp, sha, projectConfig, recordsContract: 6 };
   // The project's production target moved to a newer commit, while a domain
@@ -3305,7 +3357,7 @@ test("a review withdrawn while the candidate builds stops promotion", async () =
   assert.equal(h.wasPromoted(), false);
 });
 
-test("a first release checks its own commit's changes at the check and at promotion", async () => {
+test("a first release checks every pull request since the imported commit, at the check and at promotion", async () => {
   const firstRelease = {
     app: fitnessApp,
     liveProductionId: null,
@@ -3318,11 +3370,33 @@ test("a first release checks its own commit's changes at the check and at promot
   const h = mockReleaseHarness(firstRelease);
   assert.equal((await releaseVercelInCi(options, h)).status, "promoted");
   assert.ok(h.rangeChecks.length >= 2);
+  const { importedAs } = loadImport();
   assert.ok(
     h.rangeChecks.every(
-      (check) => check.previous === null && check.sha === sha,
+      (check) => check.previous === importedAs && check.sha === sha,
     ),
   );
+
+  // Without the imported commit in the checkout, nothing is staged.
+  const directory = await mkdtemp(join(tmpdir(), "first-release-"));
+  try {
+    await writeFile(
+      join(directory, "SOURCE_PROVENANCE.json"),
+      await readFile(new URL("../SOURCE_PROVENANCE.json", import.meta.url)),
+    );
+    const missing = mockReleaseHarness(firstRelease);
+    await assert.rejects(
+      releaseVercelInCi({ ...options, repoRoot: directory }, missing),
+      {
+        code: "REVIEW_CHECK_FAILED",
+        message: /imported commit is not in this checkout/,
+      },
+    );
+    assert.deepEqual(missing.posts, []);
+    assert.deepEqual(missing.rangeChecks, []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 
   const refused = mockReleaseHarness(firstRelease);
   await assert.rejects(

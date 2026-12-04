@@ -585,8 +585,10 @@ const UNSTARTED_STATUSES = new Set([
  * carries that commit forward; earlier attempts of a rerun count too, including
  * the running workflow's own. Runs are read newest first, so a missed later
  * release only makes the commit older and the check wider. Returns
- * `{ sha: null }` when the history read holds no release or cannot be
- * trusted; callers refuse then.
+ * `{ sha: null, noRelease: true }` only when every run GitHub counts was read,
+ * none released, and every deploy that succeeded named its commit. Returns
+ * `{ sha: null }` when the history cannot be trusted or the lookup limits
+ * stop the search; callers refuse then.
  */
 export async function previousReleaseSha(
   workflowFile,
@@ -621,6 +623,9 @@ export async function previousReleaseSha(
   const seen = new Set();
   let expectedTotal;
   let jobLookups = 0;
+  // Set when an attempt deployed but its release commit could not be read,
+  // so the history cannot show that no release exists.
+  let unresolvedRelease = false;
   // The release an attempt made, null when it made none, or undefined when
   // the lookup budget is spent or the reply cannot be trusted.
   const attemptRelease = async (run, attempt, sha) => {
@@ -650,11 +655,15 @@ export async function previousReleaseSha(
       // A run titled without its commit names it only in its deploy job's
       // log. An unreadable log moves the search to an older release, which
       // only widens the check.
-      if (deployJobs.length !== 1 || !Number.isSafeInteger(deployJobs[0].id))
+      if (deployJobs.length !== 1 || !Number.isSafeInteger(deployJobs[0].id)) {
+        unresolvedRelease = true;
         return null;
+      }
       if (jobLookups >= maxJobLookups) return undefined;
       jobLookups++;
-      return loggedReleaseSha(await jobLog(deployJobs[0].id));
+      const logged = loggedReleaseSha(await jobLog(deployJobs[0].id));
+      if (!logged) unresolvedRelease = true;
+      return logged;
     }
     const succeeded = jobsResult.jobs
       .filter((job) => Array.isArray(job?.steps))
@@ -722,8 +731,15 @@ export async function previousReleaseSha(
         if (found) return { sha: found };
       }
     }
-    // The whole history was read and no attempt released.
-    if (batch.length < RUN_PAGE_SIZE) return { sha: null, noRelease: true };
+    if (batch.length < RUN_PAGE_SIZE) {
+      // No release exists only when every run GitHub counts was read and no
+      // attempt deployed without a readable release commit.
+      const complete =
+        Number.isSafeInteger(expectedTotal) &&
+        seen.size === expectedTotal &&
+        !unresolvedRelease;
+      return complete ? { sha: null, noRelease: true } : { sha: null };
+    }
   }
   return { sha: null };
 }

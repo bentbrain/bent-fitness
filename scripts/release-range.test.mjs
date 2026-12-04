@@ -513,6 +513,35 @@ test("a complete history without a release says so, and an incomplete one settle
     }),
     { sha: null, noRelease: true },
   );
+  // A short last page settles nothing unless every counted run was read.
+  const counted = releaseHistory([running], {}, { total: 2 }).api;
+  const uncounted = async () => ({ workflow_runs: [running] });
+  for (const api of [counted, uncounted]) {
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        currentRunId: 2,
+        api,
+      }),
+      { sha: null },
+    );
+  }
+  // A deploy whose commit cannot be read is a release of unknown commit, not
+  // the absence of one.
+  const untitled = workflowRun(5, { display_title: "Deploy JP" });
+  for (const job of [
+    { ...deployJob(deployStep), id: 50 },
+    deployJob(deployStep),
+  ]) {
+    assert.deepEqual(
+      await previousReleaseSha("deploy-fitness-database.yml", {
+        deploySteps,
+        api: releaseHistory([untitled], { 5: job }).api,
+        jobLog: async () => undefined,
+      }),
+      { sha: null },
+    );
+  }
   // Past the page or job lookup budget nothing is settled.
   const many = Array.from({ length: 250 }, (_, index) =>
     workflowRun(1000 - index, { conclusion: "skipped" }),

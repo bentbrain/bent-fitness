@@ -26,6 +26,7 @@ import {
   vercelApi,
 } from "./release-vercel.mjs";
 import {
+  importedReleaseStart,
   isImportedProductionDeployment,
   loadImport,
 } from "./imported-history.mjs";
@@ -1802,7 +1803,8 @@ async function readServedBindings(app, projectId, vercel) {
 // production domain still serves from another deployment, since promotion
 // moves every domain to the release. Each must be a verified production Git
 // deployment of the project. With no live production and no served domain,
-// the release is a first release and starts from null.
+// the release is the project's first from this repository and starts from the
+// imported commit, so every pull request merged here is checked.
 async function servedReleaseStarts({
   bindings,
   project,
@@ -1835,12 +1837,66 @@ async function servedReleaseStarts({
       );
     starts.add(commit);
   }
-  return starts.size === 0 ? [null] : [...starts];
+  if (starts.size > 0) return [...starts];
+  try {
+    return [importedReleaseStart(repoRoot)];
+  } catch {
+    fail(
+      "REVIEW_CHECK_FAILED",
+      "The project has no production deployment and the imported commit is not in this checkout, so the pull requests this release adds cannot be checked.",
+    );
+  }
+}
+
+/**
+ * The release range check for a manual `release-vercel.mjs` stage or
+ * promotion: every pull request merged since each commit the project's live
+ * production deployment and production domains serve, checked as Deploy Vercel
+ * checks them. Returns those commits, so a caller can confirm they did not
+ * change before it mutates production.
+ */
+export async function checkReleaseRangeFromProduction(
+  { app, sha, projectId, repoRoot = root },
+  {
+    vercel = vercelApi,
+    github = githubApi,
+    checkRange = checkReleaseRangeWith(github, repoRoot),
+    sleep = delay,
+    now = Date.now,
+  } = {},
+) {
+  validateReleaseBasics(app, sha);
+  const project = await waitForProjectAliasSettled(projectId, {
+    vercel,
+    sleep,
+    now,
+  });
+  const liveProductionId = project?.targets?.production?.id ?? null;
+  if (liveProductionId !== null && !isMatch(DEPLOYMENT_ID, liveProductionId))
+    fail("INVALID_CONFIG", "Malformed live Vercel production deployment ID.");
+  const liveProductionSha =
+    liveProductionId === null
+      ? null
+      : await verifiedProductionSha({
+          project,
+          deploymentId: liveProductionId,
+          vercel,
+          repoRoot,
+        });
+  const starts = await servedReleaseStarts({
+    bindings: await readServedBindings(app, projectId, vercel),
+    project,
+    liveProductionId,
+    liveProductionSha,
+    vercel,
+    repoRoot,
+  });
+  await checkPullRequestsInRange({ app, starts, sha, checkRange });
+  return starts;
 }
 
 // Checks the pull requests between each commit the release replaces and the
-// release commit. A first release (start null) checks the release commit's
-// own changes.
+// release commit.
 async function checkPullRequestsInRange({ app, starts, sha, checkRange }) {
   try {
     for (const previous of starts) await checkRange({ app, previous, sha });
@@ -1999,8 +2055,8 @@ async function runCheckPhase(
       }
     }
 
-    // Every pull request merged since the commits production serves, or the
-    // release commit's own for a first release.
+    // Every pull request merged since the commits production serves, or since
+    // the imported commit for a first release.
     const servedBindings = await readServedBindings(
       app,
       projectConfig.projectId,

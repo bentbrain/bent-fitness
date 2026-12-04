@@ -778,10 +778,7 @@ export async function vercelApi(
   }
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+async function main() {
   const [action, ...args] = process.argv.slice(2);
   const options = {};
   for (let index = 0; index < args.length; index += 2) {
@@ -854,10 +851,38 @@ if (
         },
         {
           vercel: vercelApi,
-          qualify: (sha) => requireReleaseChecks(sha, githubApi),
+          qualify: async (sha) => {
+            const quality = await requireReleaseChecks(sha, githubApi);
+            if (action === "inspect") return quality;
+            // The pull requests the release adds, as Deploy Vercel checks
+            // them: from every commit production and its domains serve.
+            const { checkReleaseRangeFromProduction } =
+              await import("./release-vercel-ci.mjs");
+            const rangeStarts = await checkReleaseRangeFromProduction({
+              app,
+              sha,
+              projectId: config.projectId,
+            });
+            return { ...quality, rangeStarts };
+          },
           checkout,
         },
       ),
     ),
   );
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  // release-vercel-ci.mjs imports this module, so the entry must finish
+  // evaluating before main() loads it; a top-level await would never settle.
+  void main().catch((error) => {
+    const code = typeof error?.code === "string" ? `[${error.code}] ` : "";
+    console.error(
+      error instanceof Error ? `${code}${error.message}` : "Release failed.",
+    );
+    process.exitCode = 1;
+  });
 }
