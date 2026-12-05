@@ -44,7 +44,14 @@ import {
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
+  isActiveSession,
+  sessionFacts,
+  sessionFactsText,
+  sessionKindOf,
+  planStateOf,
   weekDays,
+  strayActiveWorkout,
+  weekRings,
   weekSlots,
   workoutPlanResultId,
   workoutSessionLink,
@@ -1509,5 +1516,206 @@ describe("workout plan page", () => {
     ];
     expect(link(routineA.id, undefined, done)).toBe(unplannedWorkoutSessionId);
     expect(link(routineB.id, added.id, done)).toBe(added.id);
+  });
+});
+
+describe("the Logbook week", () => {
+  const today = days[4]!;
+  const records = [
+    record(finishedWorkout(days[0]!)),
+    record(run(days[1]!, 31.5, 5.2)),
+    record({ ...run(days[3]!, 20, 3), unplanned: true }),
+  ];
+  const activity = completedActivity(records);
+
+  test("each session takes its routine's colour, runs take Run", () => {
+    expect(
+      sessionKindOf(settings, { type: "strength", routine: routineA }),
+    ).toBe("a");
+    expect(
+      sessionKindOf(settings, { type: "strength", routine: routineB }),
+    ).toBe("b");
+    expect(
+      sessionKindOf(settings, {
+        type: "strength",
+        routine: { ...routineB, id: "00000000-0000-4000-8000-00000000ffff" },
+      }),
+    ).toBe("b");
+    expect(
+      sessionKindOf(settings, {
+        type: "strength",
+        routine: {
+          ...routineA,
+          id: "00000000-0000-4000-8000-00000000fffe",
+          name: "Mobility",
+        },
+      }),
+    ).toBe("other");
+    expect(sessionKindOf(settings, { type: "run" })).toBe("run");
+    expect(sessionKindOf(settings, { type: "rest" })).toBe("other");
+  });
+
+  test("day states become status circle states", () => {
+    expect(planStateOf("done")).toBe("done");
+    expect(planStateOf("missed")).toBe("notRecorded");
+    expect(planStateOf("rest")).toBe("rest");
+    expect(planStateOf("planned")).toBe("planned");
+    expect(planStateOf("planned", true)).toBe("inProgress");
+    // Left open overnight, the workout is still in progress, not missed.
+    expect(planStateOf("missed", true)).toBe("inProgress");
+  });
+
+  test("rows show sets or distance once done, the plan while planned and nothing once missed", () => {
+    const facts = days.map((day) =>
+      dayInfo(settings, activity, day, today).sessions.map((session) =>
+        sessionFacts(session, records),
+      ),
+    );
+    const sets = facts[0]![0]!;
+    expect(sets.kind).toBe("sets");
+    if (sets.kind === "sets") expect(sets.done).toBe(sets.total);
+    expect(facts[1]).toEqual([{ kind: "run", km: 5.2, seconds: 1890 }]);
+    expect(facts[2]).toEqual([{ kind: "none" }]);
+    expect(facts[3]).toEqual([]);
+    const planned = facts[4]![0]!;
+    expect(planned).toMatchObject({
+      kind: "plan",
+      exercises: routineA.exercises.length,
+    });
+    expect(sessionFactsText(facts[1]![0]!)).toBe("5.2 km in 31 min 30 s");
+    expect(
+      sessionFactsText({ kind: "plan", minutes: 35, exercises: 6, maxSets: 2 }),
+    ).toBe("35 min, 6 exercises, up to 2 sets");
+    expect(
+      sessionFactsText({ kind: "plan", minutes: 30, approximate: true }),
+    ).toBe("about 30 min");
+    expect(sessionFactsText({ kind: "sets", done: 10, total: 12 })).toBe(
+      "10 of 12 sets",
+    );
+  });
+
+  test("the rings count each session in its colour, with results no session matched as added", () => {
+    const { strength, runs } = weekRings(settings, activity, monday, today);
+    expect(strength).toEqual([
+      { kind: "a", state: "done" },
+      { kind: "b", state: "notRecorded" },
+      { kind: "a", state: "planned" },
+    ]);
+    expect(runs).toEqual([
+      { kind: "run", state: "done" },
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "planned" },
+    ]);
+  });
+
+  test("skipped sets leave the set bar short", () => {
+    const workout = finishedWorkout(days[0]!);
+    const skipped = {
+      ...workout,
+      exercises: workout.exercises.map((exercise, index) =>
+        index === 0
+          ? {
+              ...exercise,
+              sets: exercise.sets.map((set, si) =>
+                si === 0 ? { ...set, done: false, skipped: true } : set,
+              ),
+            }
+          : exercise,
+      ),
+    };
+    const entries = [record(skipped)];
+    const [session] = dayInfo(
+      settings,
+      completedActivity(entries),
+      days[0]!,
+      today,
+    ).sessions;
+    const facts = sessionFacts(session!, entries);
+    expect(facts.kind).toBe("sets");
+    if (facts.kind === "sets") expect(facts.done).toBe(facts.total - 1);
+  });
+
+  test("the rings count the repeating week from its start date and keep earlier results as added", () => {
+    const started = { ...settings, startDate: days[2]! };
+    const { strength, runs } = weekRings(started, activity, monday, today);
+    expect(strength).toEqual([
+      { kind: "other", state: "done", added: true },
+      // The rotation starts again at the start date.
+      { kind: "a", state: "notRecorded" },
+      { kind: "b", state: "planned" },
+    ]);
+    expect(runs).toEqual([
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "planned" },
+    ]);
+  });
+
+  test("a workout in progress marks only the session it was started for", () => {
+    const workout = {
+      ...createWorkout(settings, routineA, days[4]!, true, []),
+      planSessionId: regularSessionId,
+    };
+    const added = "00000000-0000-4000-8000-0000000000a1";
+    expect(isActiveSession(workout, days[4]!, { type: "strength" })).toBe(true);
+    expect(
+      isActiveSession(workout, days[4]!, { type: "strength", id: added }),
+    ).toBe(false);
+    expect(isActiveSession(workout, days[3]!, { type: "strength" })).toBe(
+      false,
+    );
+    expect(isActiveSession(workout, days[4]!, { type: "run" })).toBe(false);
+    expect(
+      isActiveSession(
+        { ...workout, finishedAt: `${days[4]}T09:00:00.000Z` },
+        days[4]!,
+        { type: "strength" },
+      ),
+    ).toBe(false);
+  });
+
+  test("a workout left open past its day still counts as planned in the rings", () => {
+    const day = weekDays(monday).find((date) =>
+      dayInfo(settings, activity, date, today).sessions.some(
+        ({ plan, state }) => plan.type === "strength" && state === "missed",
+      ),
+    )!;
+    const workout = {
+      ...createWorkout(settings, routineB, day, true, []),
+      planSessionId: regularSessionId,
+    };
+    const { strength } = weekRings(settings, activity, monday, today, workout);
+    expect(strength).toEqual([
+      { kind: "a", state: "done" },
+      { kind: "b", state: "planned" },
+      { kind: "a", state: "planned" },
+    ]);
+  });
+
+  test("a workout started from another day's plan stands apart on its own date", () => {
+    const workout = {
+      ...createWorkout(settings, routineA, days[4]!, true, []),
+      planSessionId: unplannedWorkoutSessionId,
+    };
+    const plans = dayInfo(settings, activity, days[4]!, today).sessions.map(
+      ({ plan }) => plan,
+    );
+    expect(strayActiveWorkout(workout, days[4]!, plans)).toBe(workout);
+    expect(strayActiveWorkout(workout, days[4]!, [])).toBe(workout);
+    expect(strayActiveWorkout(workout, days[3]!, [])).toBeUndefined();
+    expect(
+      strayActiveWorkout(
+        { ...workout, planSessionId: regularSessionId },
+        days[4]!,
+        [{ type: "strength" }],
+      ),
+    ).toBeUndefined();
+    expect(
+      strayActiveWorkout(
+        { ...workout, finishedAt: `${days[4]}T09:00:00.000Z` },
+        days[4]!,
+        [],
+      ),
+    ).toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@ import { WorkoutScreen } from "./workout/WorkoutScreen";
 
 /** The Week tab: the planner, a day's plan, workouts, runs and the repeating week. */
 export const weekScreens = {
-  Week: { screen: WeekScreen, options: rootRoute("Your week") },
+  Week: { screen: WeekScreen, options: rootRoute("Week") },
   Plan: { screen: PlanScreen, options: pageRoute("Workout plan") },
   Workout: {
     screen: WorkoutScreen,

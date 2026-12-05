@@ -421,7 +421,7 @@ final class ScreenTourTests: XCTestCase {
     XCTAssertTrue(element("day-panel").waitForExistence(timeout: 20), "The Today card is missing.")
     assertHeaderHasNoKet(control: "sync-status")
     let weekTitle = element("page-title")
-    assertTitleHasKet("Your week", in: weekTitle)
+    assertTitleHasKet("Week", in: weekTitle)
     let initialTitleTop = weekTitle.frame.minY
     let cardKet = element("day-panel").descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "ket-")).firstMatch
@@ -431,14 +431,14 @@ final class ScreenTourTests: XCTestCase {
     let weekBar = app.navigationBars.containing(.any, identifier: "sync-status").firstMatch
     let compactWeek = weekBar.descendants(matching: .any)["compact-page-title"].firstMatch
     week.swipeUp()
-    let compactWeekButton = assertCompactTitleHasKet("Your week", in: weekBar)
+    let compactWeekButton = assertCompactTitleHasKet("Week", in: weekBar)
     capture("header-week-scrolled")
     compactWeekButton.tap()
     XCTAssertTrue(compactWeek.waitForNonExistence(timeout: 5), "Tapping the compact Week title should scroll to top.")
     let atTop = NSPredicate { _, _ in abs(weekTitle.frame.minY - initialTitleTop) <= 4 }
     let settled = XCTNSPredicateExpectation(predicate: atTop, object: weekTitle)
     XCTAssertEqual(XCTWaiter().wait(for: [settled], timeout: 5), .completed, "Week title should return to top.")
-    assertTitleHasKet("Your week", in: weekTitle)
+    assertTitleHasKet("Week", in: weekTitle)
 
     openTab("Food")
     let addFood = assertHeaderHasNoKet(control: "food-add")
@@ -669,11 +669,10 @@ private extension ScreenTourTests {
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Tapping the reminder did not open the app.")
     sleep(5)
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), "The app shows no tab bar.")
-    let panel = element("day-panel")
-    XCTAssertTrue(panel.waitForExistence(timeout: 20), "The Week tab is not showing a day.")
+    XCTAssertTrue(element("day-panel").waitForExistence(timeout: 20), "The Week tab is not showing a day.")
     XCTAssertTrue(app.tabBars.buttons["Week"].isSelected, "The reminder did not open the Week tab.")
-    // The day panel and the date bar both say "Today" for today's date.
-    XCTAssertTrue(app.staticTexts["Today"].exists, "The Week tab is not showing the reminder's day.")
+    let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withFullDate)
+    XCTAssertTrue(element("week-day-\(today)").isSelected, "The Week tab is not showing the reminder's day.")
     capture(name)
   }
 

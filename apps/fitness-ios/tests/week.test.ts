@@ -4,7 +4,6 @@ import { createWorkout, defaultSettings, regularSessionId } from "@bent/fitness-
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import {
   activeWorkout,
-  boardLabel,
   editStatus,
   isDay,
   parseRun,
@@ -55,13 +54,6 @@ describe("days", () => {
     expect(isDay("2026-02-30")).toBe(false);
     expect(isDay("")).toBe(false);
     expect(isDay(undefined)).toBe(false);
-  });
-
-  test("boardLabel splits strength routine names", () => {
-    expect(boardLabel("strength", "Strength A")).toEqual(["Strength", "A"]);
-    expect(boardLabel("strength", "Legs")).toEqual(["Legs", ""]);
-    expect(boardLabel("run", "Easy run")).toEqual(["Run", ""]);
-    expect(boardLabel("rest", "Rest")).toEqual(["Rest", ""]);
   });
 });
 
