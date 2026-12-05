@@ -11,7 +11,14 @@ export const sessionKinds = ["a", "b", "c", "run", "other"] as const;
 export type SessionKind = (typeof sessionKinds)[number];
 
 /** The states of the status circle. */
-export const planStates = ["planned", "inProgress", "done", "notRecorded", "skipped", "rest"] as const;
+export const planStates = [
+  "planned",
+  "inProgress",
+  "done",
+  "notRecorded",
+  "skipped",
+  "rest",
+] as const;
 export type PlanState = (typeof planStates)[number];
 
 /** The words each state replaces, for screen readers and hover titles. */
@@ -35,7 +42,10 @@ export function planStateLabel(state: PlanState, added = false): string {
  * muted, in progress is emphasis, done is done and not recorded is missed.
  * On a volt surface every state draws in `volt-foreground`.
  */
-export const planStateTones: Record<PlanState, "muted" | "emphasis" | "done" | "missed"> = {
+export const planStateTones: Record<
+  PlanState,
+  "muted" | "emphasis" | "done" | "missed"
+> = {
   planned: "muted",
   inProgress: "emphasis",
   done: "done",
@@ -45,7 +55,11 @@ export const planStateTones: Record<PlanState, "muted" | "emphasis" | "done" | "
 };
 
 /** One session in a totals ring: done, still planned or not recorded. */
-export type RingSegment = { kind: SessionKind; state: "done" | "planned" | "notRecorded"; added?: boolean };
+export type RingSegment = {
+  kind: SessionKind;
+  state: "done" | "planned" | "notRecorded";
+  added?: boolean;
+};
 
 /** The count in the centre of a totals ring, such as `2/3`. */
 export function ringCount(segments: readonly RingSegment[]): string {
@@ -57,11 +71,16 @@ export function ringCount(segments: readonly RingSegment[]): string {
  * A totals ring's label, for example "Strength: 2 of 3 planned done,
  * 1 added, 1 not recorded".
  */
-export function ringLabel(title: string, segments: readonly RingSegment[]): string {
+export function ringLabel(
+  title: string,
+  segments: readonly RingSegment[],
+): string {
   const planned = segments.filter((segment) => !segment.added);
   const done = segments.filter((segment) => segment.state === "done").length;
   const added = segments.length - planned.length;
-  const missed = segments.filter((segment) => segment.state === "notRecorded").length;
+  const missed = segments.filter(
+    (segment) => segment.state === "notRecorded",
+  ).length;
   const parts = [`${done} of ${planned.length} planned done`];
   if (added) parts.push(`${added} added`);
   if (missed) parts.push(`${missed} not recorded`);

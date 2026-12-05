@@ -104,7 +104,7 @@ export function runPace(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function runStepTarget(step: RunStep) {
+export function runStepTarget(step: Pick<RunStep, "metric" | "target">) {
   return step.metric === "distance"
     ? step.target < 1000
       ? `${step.target} m`

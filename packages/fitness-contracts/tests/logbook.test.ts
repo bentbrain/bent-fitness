@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { planStateLabel, planStateTones, planStates, ringCount, ringLabel, sessionKinds } from "../src/logbook";
+import {
+  planStateLabel,
+  planStateTones,
+  planStates,
+  ringCount,
+  ringLabel,
+  sessionKinds,
+} from "../src/logbook";
 import type { RingSegment } from "../src/logbook";
 
 describe("logbook", () => {
@@ -25,7 +32,9 @@ describe("logbook", () => {
       { kind: "b", state: "planned" },
     ];
     expect(ringCount(strength)).toBe("2/3");
-    expect(ringLabel("Strength", strength)).toBe("Strength: 2 of 3 planned done, 1 added, 1 not recorded");
+    expect(ringLabel("Strength", strength)).toBe(
+      "Strength: 2 of 3 planned done, 1 added, 1 not recorded",
+    );
     const runs: RingSegment[] = [
       { kind: "run", state: "done" },
       { kind: "run", state: "planned" },
