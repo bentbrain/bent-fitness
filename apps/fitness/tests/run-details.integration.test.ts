@@ -298,6 +298,7 @@ test.skipIf(!servesDetails)(
     const reply = await sync([{ ref: sample, details }]);
     expect(reply.outcomes[0]?.code).toBe("already_imported");
     const run = await onlyRun();
+    expect(run.revision).toBe(first.revision + 1);
     expect(run.data).toMatchObject({
       notes: "Speed session",
       details: summary(1),
@@ -305,10 +306,10 @@ test.skipIf(!servesDetails)(
     // Sending the same details again changes nothing.
     await sync([{ ref: sample, details }]);
     expect((await onlyRun()).revision).toBe(run.revision);
-    // Changed details get the next revision.
+    // Changed details get the next revision. The run keeps its own.
     await sync([{ ref: sample, details: faster }]);
     const changed = await onlyRun();
-    expect(changed.revision).toBe(run.revision + 1);
+    expect(changed.revision).toBe(run.revision);
     expect(changed.data.details).toEqual(runDetailsSummary(faster, 2));
     expect(await loadRunDetails(owner, run.id, appContract)).toMatchObject({
       revision: 2,
@@ -453,5 +454,128 @@ test.skipIf(!servesDetails)(
     expect(exported.runDetails).toEqual([
       { runId: run.id, revision: 1, details },
     ]);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "details keep the run's revision and the assistant's mark on it",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample }]);
+    const before = await onlyRun();
+    // An assistant logged this run, then Health matched it.
+    await storeContractForTests(4);
+    await database()`UPDATE fitness_records SET mcp_connection=${"connection:" + before.revision} WHERE owner_id=${owner} AND id=${before.id}`;
+    await storeContractForTests(runDetailsContract);
+    await sync([{ ref: sample, details }]);
+    const after = await onlyRun();
+    expect(after.revision).toBe(before.revision);
+    expect(after.data.details).toEqual(summary(1));
+    const [row] =
+      await database()`SELECT mcp_connection FROM fitness_records WHERE owner_id=${owner} AND id=${before.id}`;
+    expect(row?.mcp_connection).toBe("connection:" + before.revision);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "details sent again without measurements keep the stored ones",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample, details }]);
+    const workoutOnly: RunDetails = {
+      movingSeconds: details.movingSeconds,
+      elapsedSeconds: details.elapsedSeconds,
+      splits: details.splits.map(({ seconds, metres }) => ({
+        seconds,
+        metres,
+      })),
+      series: details.series.map(({ t, m }) => ({ t, m })),
+    };
+    await sync([{ ref: sample, details: workoutOnly }]);
+    const run = await onlyRun();
+    expect(run.data.details).toEqual(summary(1));
+    expect(await loadRunDetails(owner, run.id, appContract)).toMatchObject({
+      revision: 1,
+      details,
+    });
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "when a closer Health run takes a matched entry, each run keeps its own sample's details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const entered = crypto.randomUUID();
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: entered,
+      revision: 0,
+      data: {
+        kind: "run",
+        date: "2026-11-18",
+        minutes: 26,
+        distanceKm: 5.4,
+        notes: "Track",
+      },
+    });
+    const first = ref();
+    await sync([{ ref: first, km: 5.5, details }]);
+    expect((await runs()).map((run) => run.id)).toEqual([entered]);
+    // An exact match arrives later the same day.
+    const reply = await sync([
+      {
+        ref: ref(),
+        start: "2026-11-18T17:00:00.000+10:00",
+        km: 5.4,
+        details: faster,
+      },
+    ]);
+    expect(reply.outcomes[0]?.code).toBe("matched_existing");
+    const all = await runs();
+    expect(all).toHaveLength(2);
+    const own = all.find((run) => run.id !== entered);
+    const kept = all.find((run) => run.id === entered);
+    if (own?.data.kind !== "run" || kept?.data.kind !== "run")
+      throw new Error("Expected both runs.");
+    expect(own.data.distanceKm).toBe(5.5);
+    expect(await loadRunDetails(owner, own.id, appContract)).toMatchObject({
+      details,
+    });
+    expect(own.data.details?.averageHeartRate).toBe(152);
+    expect(await loadRunDetails(owner, entered, appContract)).toMatchObject({
+      details: faster,
+    });
+    expect(kept.data.details?.averageHeartRate).toBe(158);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a matched entry left without its sample loses that sample's details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const entered = crypto.randomUUID();
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: entered,
+      revision: 0,
+      data: {
+        kind: "run",
+        date: "2026-11-18",
+        minutes: 26,
+        distanceKm: 5.4,
+        notes: "Track",
+      },
+    });
+    await sync([{ ref: ref(), km: 5.5, details }]);
+    await sync([
+      { ref: ref(), start: "2026-11-18T17:00:00.000+10:00", km: 5.4 },
+    ]);
+    const kept = (await runs()).find((run) => run.id === entered);
+    expect(kept?.data.kind === "run" && kept.data.details).toBeUndefined();
+    expect(await loadRunDetails(owner, entered, appContract)).toBeNull();
+    const own = (await runs()).find((run) => run.id !== entered);
+    expect(own?.data.kind === "run" && own.data.details).toEqual(summary(2));
   },
 );

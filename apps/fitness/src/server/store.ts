@@ -36,10 +36,12 @@ import type {
 } from "@bent/fitness-contracts/proposal";
 import { customMovementSchema } from "@bent/fitness-contracts/custom";
 import {
+  mergeRunDetails,
   runDetailsContract,
   runDetailsSchema,
   runDetailsSummary,
   type RunDetails,
+  type RunDetailsSummary,
   type StoredRunDetails,
 } from "@bent/fitness-contracts/run-details";
 import type { CustomMovement } from "@bent/fitness-contracts/custom";
@@ -420,10 +422,28 @@ export type HealthChange = AccountChange & {
    */
   holdDeviceKey(key: DeviceKeyClaims): Promise<boolean>;
   /**
-   * Stores a run's details and returns their revision, which changes only
-   * when the details do. Fitness stores details from records contract 11.
+   * Stores a run's details, kept with any measurements the stored ones
+   * have and these lack, and returns the run's summary. The revision moves
+   * past `after` and the stored one whenever the details change. Fitness
+   * stores details from records contract 11.
    */
-  storeRunDetails(runId: string, details: RunDetails): Promise<number>;
+  storeRunDetails(
+    runId: string,
+    details: RunDetails,
+    after: number,
+  ): Promise<RunDetailsSummary>;
+  /** Removes these runs' details and returns them, by run. */
+  takeRunDetails(
+    runIds: string[],
+  ): Promise<Map<string, { revision: number; details: RunDetails }>>;
+  /**
+   * Sets a live run's details summary, or removes it, keeping the run's
+   * revision, so owner and assistant revisions of the run stay current.
+   */
+  setRunDetailsSummary(
+    runId: string,
+    summary: RunDetailsSummary | null,
+  ): Promise<RecordEntry>;
 };
 type AgentWriter = { connectionId: string; read: boolean };
 export const connectionEntryUnavailable =
@@ -573,19 +593,51 @@ export function healthChange(sql: TransactionSql, owner: string): HealthChange {
         await sql`SELECT 1 FROM ${relation(sql, "fitness_device_enrollments")} WHERE ${activeKeyRow(sql, key)} FOR SHARE`;
       return rows.length === 1;
     },
-    async storeRunDetails(runId, details) {
+    async storeRunDetails(runId, details, after) {
       const table = relation(sql, "fitness_run_details");
-      const [row] = await sql`
+      const [row] =
+        await sql`SELECT revision, details FROM ${table} WHERE owner_id=${owner} AND record_id=${runId}`;
+      const stored = row ? storedRunDetailsRow.parse(row) : null;
+      const merged = stored
+        ? mergeRunDetails(stored.details, details)
+        : details;
+      const [saved] = await sql`
         INSERT INTO ${table} AS stored (owner_id, record_id, revision, details)
-        VALUES (${owner}, ${runId}, 1, ${sql.json(details)})
+        VALUES (${owner}, ${runId}, ${after + 1}, ${sql.json(merged)})
         ON CONFLICT (owner_id, record_id) DO UPDATE
-          SET details = EXCLUDED.details, revision = stored.revision + 1, updated_at = now()
+          SET details = EXCLUDED.details,
+            revision = greatest(stored.revision, ${after}) + 1,
+            updated_at = now()
           WHERE stored.details IS DISTINCT FROM EXCLUDED.details
         RETURNING revision`;
-      if (row) return z.number().int().parse(row.revision);
-      const [kept] =
-        await sql`SELECT revision FROM ${table} WHERE owner_id=${owner} AND record_id=${runId}`;
-      return z.number().int().parse(kept?.revision);
+      const revision = saved
+        ? z.number().int().parse(saved.revision)
+        : (stored?.revision ?? after + 1);
+      return runDetailsSummary(merged, revision);
+    },
+    async takeRunDetails(runIds) {
+      if (!runIds.length) return new Map();
+      const rows = await sql`
+        DELETE FROM ${relation(sql, "fitness_run_details")}
+        WHERE owner_id=${owner} AND record_id IN ${sql(runIds)}
+        RETURNING record_id, revision, details`;
+      return new Map(
+        rows.map((row) => [
+          z.string().parse(row.record_id),
+          storedRunDetailsRow.parse(row),
+        ]),
+      );
+    },
+    async setRunDetailsSummary(runId, summary) {
+      const [row] = await sql`
+        UPDATE ${relation(sql, "fitness_records")}
+        SET data = CASE WHEN ${summary === null}
+          THEN data - 'details'
+          ELSE jsonb_set(data, '{details}', ${sql.json(summary ?? {})}) END
+        WHERE owner_id=${owner} AND id=${runId} AND deleted=false AND data->>'kind'='run'
+        RETURNING id,revision,data,updated_at`;
+      if (!row) throw new Error("Expected the live run.");
+      return entry(row);
     },
     async relink(links) {
       for (const l of links)

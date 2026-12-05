@@ -171,6 +171,33 @@ export function runDetailsSummary(
   };
 }
 
+/**
+ * Details for a run Fitness already has details for, sent again. A sender
+ * that couldn't read a measurement leaves it out, so measurements the
+ * stored details have and the new ones lack are kept. Splits and series
+ * points keep theirs while the new details have as many of them.
+ */
+export function mergeRunDetails(
+  stored: RunDetails,
+  incoming: RunDetails,
+): RunDetails {
+  const splits =
+    incoming.splits.length === stored.splits.length
+      ? incoming.splits.map((split, index) => ({
+          ...stored.splits[index],
+          ...split,
+        }))
+      : incoming.splits;
+  const series =
+    incoming.series.length === stored.series.length
+      ? incoming.series.map((point, index) => ({
+          ...stored.series[index],
+          ...point,
+        }))
+      : incoming.series;
+  return { ...stored, ...incoming, splits, series };
+}
+
 /** One run's details, as Fitness serves them. */
 export const storedRunDetailsSchema = z
   .object({
