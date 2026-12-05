@@ -32,14 +32,22 @@ import type { DraftBackend } from "../src/screens/week/workout/inputs";
 import {
   applySetChange,
   currentExercise,
+  exerciseState,
   finishChange,
+  moveRest,
+  nextSetText,
   progressText,
   restAnnouncement,
+  restBeats,
   restChoices,
   restDoneShowing,
+  restLength,
   restNoticeSeconds,
+  selectedSet,
   sessionProgress,
+  setTrack,
   suggestedRest,
+  trackLabel,
 } from "../src/screens/week/workout/session";
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -537,6 +545,77 @@ describe("skipped sets", () => {
     expect(all.next).toBeUndefined();
     expect(all.fraction).toBe(1);
     expect(currentExercise(handleEverySet(workout))).toBe(-1);
+  });
+});
+
+describe("Logbook workout", () => {
+  test("the bar acts on the next set to handle unless another set is chosen", () => {
+    const workout = fresh();
+    expect(selectedSet(workout, null)).toEqual({ exerciseIndex: 0, setIndex: 0 });
+    const first = applySetChange(workout, 0, 0, { done: true }, { startRest: false, now: 0 });
+    expect(selectedSet(first, null)).toEqual({ exerciseIndex: 0, setIndex: 1 });
+    // A done set can be chosen again, to clear its mark.
+    expect(selectedSet(first, { exerciseIndex: 0, setIndex: 0 })).toEqual({ exerciseIndex: 0, setIndex: 0 });
+    // A choice that no longer exists falls back to the next set.
+    expect(selectedSet(first, { exerciseIndex: 99, setIndex: 0 })).toEqual({ exerciseIndex: 0, setIndex: 1 });
+    const firstExercise = workout.exercises[0]?.sets.length ?? 0;
+    let rest = first;
+    for (let si = 1; si < firstExercise; si++)
+      rest = applySetChange(rest, 0, si, { skipped: true }, { startRest: false, now: 0 });
+    expect(selectedSet(rest, null)).toEqual({ exerciseIndex: 1, setIndex: 0 });
+    expect(selectedSet(handleEverySet(workout), null)).toBeUndefined();
+  });
+
+  test("the set track has one circle per set and says how many are handled", () => {
+    const workout = fresh();
+    const done = applySetChange(workout, 0, 0, { done: true }, { startRest: false, now: 0 });
+    const skipped = applySetChange(done, 0, 1, { skipped: true }, { startRest: false, now: 0 });
+    const track = setTrack(skipped, selectedSet(skipped, null));
+    expect(track).toHaveLength(sessionProgress(workout).total);
+    expect(track.slice(0, 4)).toEqual(["done", "skipped", "inProgress", "planned"]);
+    expect(trackLabel(sessionProgress(skipped))).toBe(`2 of ${track.length} sets handled`);
+  });
+
+  test("an exercise is done or skipped once every set is handled, and in progress while current", () => {
+    const exercise = fresh().exercises[0];
+    if (!exercise) throw new Error("Missing exercise");
+    expect(exerciseState(exercise, false)).toBe("planned");
+    expect(exerciseState(exercise, true)).toBe("inProgress");
+    const skipped = { ...exercise, sets: exercise.sets.map((set) => ({ ...set, skipped: true })) };
+    expect(exerciseState(skipped, true)).toBe("skipped");
+    const done = {
+      ...skipped,
+      sets: skipped.sets.map((set, index) => ({ ...set, done: index === 0, skipped: index > 0 })),
+    };
+    expect(exerciseState(done, false)).toBe("done");
+  });
+
+  test("− 15 s and + 15 s move the rest, and a rest moved past now ends", () => {
+    expect(moveRest(60_000, 15, 0)).toBe(75_000);
+    expect(moveRest(60_000, -15, 0)).toBe(45_000);
+    expect(moveRest(10_000, -15, 0)).toBeNull();
+    expect(moveRest(15_500, -15, 0)).toBeNull();
+  });
+
+  test("the rest's length is the rest of the exercise whose set started it", () => {
+    const workout = fresh();
+    const second = workout.exercises[1]?.prescription.rest ?? 0;
+    const first = workout.exercises[0]?.prescription.rest ?? 0;
+    const done = applySetChange(workout, 1, 0, { done: true }, { startRest: false, now: 0 });
+    expect(restLength(done, 10, null)).toBe(second);
+    expect(restLength(workout, 10, null)).toBe(first);
+    expect(restLength(done, 10, 45)).toBe(45);
+    // + 15 s past the full length counts what is left.
+    expect(restLength(done, second + 15, null)).toBe(second + 15);
+  });
+
+  test("the digits beat over the last 3 seconds only", () => {
+    expect([4, 3, 2, 1, 0].map(restBeats)).toEqual([false, true, true, true, false]);
+  });
+
+  test("Rest done names the next set", () => {
+    expect(nextSetText({ name: "Hammer curl", index: 1 })).toBe("Next: Hammer curl, set 2");
+    expect(nextSetText(undefined)).toBe("Every set is handled.");
   });
 });
 

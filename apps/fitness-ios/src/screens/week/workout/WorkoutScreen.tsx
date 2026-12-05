@@ -12,12 +12,14 @@ import { shareJson } from "../../settings/share";
 import { WorkoutInputStore, forgetWorkoutInputs } from "./inputs";
 import { draftBackend } from "./useWorkoutInputs";
 import { WorkoutEditor } from "./WorkoutEditor";
+import { useWorkoutTakeover } from "./WorkoutHeader";
 
 /** A workout: the logger while it is in progress, a link to History once finished. */
 export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }>) {
   const { workoutId } = route.params;
   const { sync, settings, owner, today, setDate } = useConfiguredAccount();
   const navigation = useTabNavigation<"WeekTab">();
+  useWorkoutTakeover();
   // A workout an older build queued under an upper-case ID shows in lower
   // case once it syncs, so the open route still finds it.
   const entry = sync.records.find((record) => sameRecordId(record.id, workoutId));

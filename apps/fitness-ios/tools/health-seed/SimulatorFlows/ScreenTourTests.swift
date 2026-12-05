@@ -138,6 +138,20 @@ final class ScreenTourTests: XCTestCase {
     return target.exists ? target : nil
   }
 
+  /// The Start hold button of today's timed exercise, the last one. A
+  /// workout shows only the current exercise's sets, so this opens the last
+  /// exercise when its button isn't showing.
+  func startHoldButton() -> XCUIElement? {
+    if let hold = scrollTo(suffix: "-start-hold") { return hold }
+    let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES %@", "exercise-[0-9]+"))
+    guard rows.count > 0 else { return nil }
+    let last = rows.element(boundBy: rows.count - 1)
+    if !last.isHittable { _ = scrollTo(suffix: last.identifier) }
+    last.tap()
+    sleep(1)
+    return scrollTo(suffix: "-start-hold")
+  }
+
   /// Allows notifications when iOS asks, as it does for the first rest or hold.
   private func allowNotifications() {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -159,7 +173,7 @@ final class ScreenTourTests: XCTestCase {
     }
     sleep(2)
     // The harness seed makes today Strength A, which ends with a plank.
-    guard let hold = scrollTo(suffix: "-start-hold") else {
+    guard let hold = startHoldButton() else {
       XCTFail("Today's workout has no hold to start.")
       return
     }
@@ -328,7 +342,7 @@ final class ScreenTourTests: XCTestCase {
       capture("week-13-guide")
       dismissSheet()
     }
-    if let hold = scrollTo(suffix: "-start-hold") {
+    if let hold = startHoldButton() {
       hold.tap()
       allowNotifications()
       sleep(6)

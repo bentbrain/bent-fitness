@@ -2,22 +2,27 @@ import { useIsFocused } from "@react-navigation/native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
-import { formatDate, loadNote } from "@bent/fitness-contracts/domain";
+import { loadNote } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { useAccount } from "../../../account/AccountProvider";
 import type { Sync } from "../../../account/AccountProvider";
 import { drafts } from "../../../data/storage";
 import { Button } from "../../../ui/Button";
-import { Card, Notice, Screen } from "../../../ui/Layout";
-import { AppText, Eyebrow } from "../../../ui/Text";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
+import { Notice, Screen } from "../../../ui/Layout";
+import { AppText } from "../../../ui/Text";
 import { haptic } from "../../../ui/haptics";
 import { bannerGivesCue, noteRestReplaced } from "./activity";
-import { ExerciseList } from "./ExerciseList";
+import { ExerciseList, useSetAction } from "./ExerciseList";
 import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
 import { RestControls, SessionTimer } from "./SessionTimer";
-import { applySetChange, finishChange, sessionProgress } from "./session";
+import { applySetChange, finishChange, selectedSet, sessionProgress } from "./session";
+import type { SetEntry, SetPlace } from "./session";
+import { SetBar } from "./SetBar";
+import { SetTrack } from "./SetTrack";
+import { useWorkoutHeader } from "./WorkoutHeader";
 import { alertShownAsBanner, endWorkoutActivity, useLoggerShowing, useTimerBanners } from "./useWorkoutActivity";
 import { draftBackend, useWorkoutInputs } from "./useWorkoutInputs";
 
@@ -180,26 +185,51 @@ export function WorkoutEditor({
     ]);
   }
 
+  const kind = sessionKindOf(settings, {
+    type: "strength",
+    routine: settings.routines.find(({ id }) => id === workout.routineId),
+  });
+  const canFinish = progress.next === undefined;
+  useWorkoutHeader({ name: workout.name, kind, canFinish, onFinish: finish });
+  // The set the Done and Skip bar acts on: one chosen by a tap, else the next to handle.
+  const [chosen, setChosen] = useState<SetPlace | null>(null);
+  const selected = selectedSet(workout, chosen);
+  const setAction = useSetAction({ inputs, restOverride, hold });
+  function act(place: SetPlace, change: Partial<SetEntry>) {
+    const saved = setAction(place, change);
+    // Once the chosen set is marked, the bar moves on to the next set to handle.
+    if (saved && (change.done !== undefined || change.skipped !== undefined)) setChosen(null);
+    return saved;
+  }
+
   return (
-    <Screen testID="screen-workout" stickyHeaderIndices={[1]}>
-      <View className="-mb-5 gap-1.5">
-        <Eyebrow tone="primary">In progress · {formatDate(workout.date)}</Eyebrow>
-        <AppText textRole="largeTitle" weight="heavy" accessibilityRole="header">
-          {workout.name}
-        </AppText>
-      </View>
+    <View className="flex-1 bg-screen">
+      <Screen testID="screen-workout" stickyHeaderIndices={[0]} className="gap-6 pt-1">
+        <View className="gap-2 bg-screen pb-2">
+          <SetTrack workout={workout} selected={selected} />
+          <SessionTimer
+            workout={workout}
+            error={inputs.message?.place === "timer" ? inputs.message.text : undefined}
+            onRest={setRest}
+            restOverride={restOverride}
+            bannerCovers={bannerCovers}
+          />
+        </View>
 
-      <View className="bg-screen pt-3 pb-2">
-        <SessionTimer
+        <InputNotices inputs={inputs} />
+
+        <ExerciseList
           workout={workout}
-          error={inputs.message?.place === "timer" ? inputs.message.text : undefined}
-          onRest={setRest}
-          bannerCovers={bannerCovers}
+          settings={settings}
+          kind={kind}
+          inputs={inputs}
+          history={history}
+          hold={hold}
+          selected={selected}
+          onSelect={setChosen}
+          act={act}
         />
-      </View>
 
-      <View className="gap-8">
-        <RestControls workout={workout} restOverride={restOverride} onRest={setRest} onRestLength={setRestLength} />
         <Notice tone="info">
           Warm up for 5 minutes, then do light practice sets. Keep 2–3 reps in reserve.{" "}
           {loadNote(
@@ -209,54 +239,28 @@ export function WorkoutEditor({
           Each side has its own reps.
         </Notice>
 
-        <InputNotices inputs={inputs} />
-
-        <ExerciseList
-          workout={workout}
-          settings={settings}
-          inputs={inputs}
-          history={history}
-          startRest
-          restOverride={restOverride}
-          hold={hold}
-        />
+        <RestControls workout={workout} restOverride={restOverride} onRest={setRest} onRestLength={setRestLength} />
 
         <NotesField inputs={inputs} />
 
         <View className="gap-3">
           {inputs.message?.place === "finish" ? <Notice tone="danger">{inputs.message.text}</Notice> : null}
-          <Button
-            label="Finish workout"
-            icon="flag.checkered"
-            fullWidth
-            testID="finish-workout"
-            disabled={progress.next !== undefined}
-            accessibilityHint={progress.next ? "Mark each set Done or Skipped to finish." : undefined}
-            onPress={finish}
-          />
           <AppText textRole="footnote" tone="muted" className="px-1">
             Mark each set Done or Skipped to finish. Skipped sets do not count towards a weight increase. Results sync
             when the save status says Saved.
-          </AppText>
-        </View>
-
-        <Card>
-          <AppText textRole="headline" weight="bold" accessibilityRole="header">
-            Discard this workout
-          </AppText>
-          <AppText textRole="footnote" tone="muted">
-            This removes the draft. Completed history stays available.
           </AppText>
           <Button
             label="Discard draft"
             tone="danger"
             icon="trash"
             fullWidth
+            accessibilityHint="Removes the draft. Completed history stays available."
             testID="discard-workout"
             onPress={discard}
           />
-        </Card>
-      </View>
-    </Screen>
+        </View>
+      </Screen>
+      <SetBar workout={workout} selected={selected} act={act} canFinish={canFinish} onFinish={finish} />
+    </View>
   );
 }
