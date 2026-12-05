@@ -540,7 +540,7 @@ final class ScreenTourTests: XCTestCase {
   }
 }
 
-private extension ScreenTourTests {
+extension ScreenTourTests {
   func scrollView(for id: String) -> XCUIElement {
     let direct = app.scrollViews[id]
     if direct.exists { return direct }
