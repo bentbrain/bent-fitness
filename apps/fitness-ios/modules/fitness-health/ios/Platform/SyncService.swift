@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import HealthKit
 import os
@@ -229,6 +230,12 @@ final class SyncService: @unchecked Sendable {
   }
 
   // MARK: Status
+
+  /// A run's route from Health, for the results screen's map on this
+  /// iPhone. Nil when no single workout matches or Health gives no route.
+  func runRoute(start: Date, seconds: Double?, metres: Double?) async -> [CLLocationCoordinate2D]? {
+    try? await source.runRoute(start: start, seconds: seconds, metres: metres)
+  }
 
   func status() async -> [String: Any] {
     var status: [String: Any] = [

@@ -1,4 +1,6 @@
-import { requireNativeModule } from "expo";
+import { requireNativeModule, requireNativeView } from "expo";
+import type { ComponentType } from "react";
+import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import type { EventSubscription } from "expo";
 
 type KeyState = "signedOut" | "consentPending" | "active" | "invalid" | "locked";
@@ -95,3 +97,23 @@ type FitnessHealthNative = {
 };
 
 export const FitnessHealth = requireNativeModule<FitnessHealthNative>("FitnessHealth");
+
+export type RunRouteMapProps = ViewProps & {
+  /** When the Apple Health workout started, in milliseconds since 1970. */
+  start: number;
+  /** The run's moving seconds and metres, to tell apart workouts that started together. */
+  seconds?: number;
+  metres?: number;
+  dark: boolean;
+  /** `#rrggbb` colours for the route and start marker, and the finish marker. */
+  lineColor?: string;
+  markerColor?: string;
+  /** Whether a route is drawn: false when no single workout matches or Health gives no route. */
+  onRoute?: (event: NativeSyntheticEvent<{ shown: boolean }>) => void;
+};
+
+/**
+ * A run's route, read from Apple Health and drawn on this iPhone. The view
+ * reads the route itself, so its coordinates never reach JavaScript.
+ */
+export const RunRouteMap: ComponentType<RunRouteMapProps> = requireNativeView("FitnessHealthRunRoute");
