@@ -17,6 +17,7 @@
     "./proposal": "./src/proposal.ts",
     "./onboarding": "./src/onboarding.ts",
     "./week": "./src/week.ts",
+    "./repeating-week": "./src/repeating-week.ts",
     "./running": "./src/running.ts",
     "./logbook": "./src/logbook.ts",
     "./ket": "./src/ket.ts",
