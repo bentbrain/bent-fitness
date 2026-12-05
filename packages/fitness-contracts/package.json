@@ -18,6 +18,7 @@
     "./onboarding": "./src/onboarding.ts",
     "./week": "./src/week.ts",
     "./running": "./src/running.ts",
+    "./logbook": "./src/logbook.ts",
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
     "./ket-assets/*": "./assets/ket/*",
