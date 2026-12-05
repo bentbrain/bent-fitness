@@ -6,7 +6,7 @@ import { useAgentCheck } from "./agent-hooks";
 /**
  * A field in a settings row: the label on the left and the value on the
  * right in monospace. Give a text value `rowTextClass`, so it sits under
- * its label on phones.
+ * its label on phones, or a sentence `rowSentenceClass`.
  */
 export const rowFieldClass =
   "flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2 [&>label]:min-w-0 [&>label]:flex-1 [&>label]:text-[0.9375rem] [&>label]:font-normal [&>label]:text-foreground";
@@ -16,6 +16,9 @@ const rowControlClass =
 /** A text value in a settings row: under its label on phones, beside it from 480px. */
 export const rowTextClass =
   "w-full px-0 text-start hover:px-3 focus-visible:px-3 min-[480px]:w-52 min-[480px]:px-3 min-[480px]:text-end";
+/** A sentence in a settings row, such as the goal: always under its label, full width. */
+export const rowSentenceClass =
+  "w-full px-0 text-start hover:px-3 focus-visible:px-3";
 
 /** Words that tell repeated controls apart for screen readers and agents, after the visible label. */
 export function Hidden({ children }: { children: ReactNode }) {

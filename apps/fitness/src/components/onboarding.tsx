@@ -14,7 +14,12 @@ import {
 } from "@bent/fitness-contracts/onboarding";
 import type { Sync } from "../sync";
 import { cn } from "@bent/ui/utils";
-import { ChoiceField, rowFieldClass, rowTextClass, TextField } from "./fields";
+import {
+  ChoiceField,
+  rowFieldClass,
+  rowSentenceClass,
+  TextField,
+} from "./fields";
 import { repeatingWeek } from "@bent/fitness-contracts/repeating-week";
 import { RepeatingWeek } from "./repeating-week";
 import { Page, PageHeader, PageTitle } from "./ui/page";
@@ -68,7 +73,7 @@ export function Onboarding({
             <SettingsRow>
               <TextField
                 layout="row"
-                className={rowTextClass}
+                className={rowSentenceClass}
                 label={setupCopy.goal}
                 value={goal}
                 onValueChange={(value) => {

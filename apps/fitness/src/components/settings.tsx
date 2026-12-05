@@ -47,6 +47,7 @@ import {
   download,
   Hidden,
   rowFieldClass,
+  rowSentenceClass,
   rowTextClass,
   TextField,
 } from "./fields";
@@ -623,6 +624,7 @@ export function SettingsEditor({
                   id="start-date"
                   keepFilled
                   type="date"
+                  className="w-auto"
                   value={draft.startDate}
                   onValueChange={(value) => update({ startDate: value })}
                 />
@@ -1203,7 +1205,7 @@ export function SettingsEditor({
                     <TextField
                       layout="row"
                       label="Goal"
-                      className={rowTextClass}
+                      className={rowSentenceClass}
                       id="goal"
                       value={draft.goal}
                       onValueChange={(value) => update({ goal: value })}
@@ -1759,7 +1761,8 @@ function RotationPreview({ draft }: { draft: Settings }) {
                   </span>
                   <b
                     className={cn(
-                      "text-[0.625rem] font-semibold text-foreground sm:text-[0.75rem]",
+                      // Phones show the colour; the name stays for screen readers.
+                      "text-[0.75rem] font-semibold text-foreground max-sm:sr-only",
                       plan.type === "rest" && "text-muted-foreground",
                     )}
                   >

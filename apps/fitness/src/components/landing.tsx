@@ -164,7 +164,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
             className="flex gap-3 border-border px-4 py-3.5 lg:border-b lg:odd:border-r"
           >
             <Icon name={job.icon} size={20} className="mt-0.5" />
-            <span className="grid gap-0.5">
+            <span className="grid content-start gap-0.5">
               <strong className="text-[0.9375rem]">{job.name}</strong>
               <span className="text-meta text-muted-foreground">
                 {job.text}
@@ -175,7 +175,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
         {assistantEndpoint && (
           <li className="flex gap-3 px-4 py-3.5 lg:col-span-full">
             <Icon name="info" size={20} className="mt-0.5" />
-            <span className="grid gap-0.5">
+            <span className="grid content-start gap-0.5">
               <strong className="text-[0.9375rem]">Your AI assistant</strong>
               <span className="text-meta text-muted-foreground">
                 Set up a training plan with Claude, ChatGPT or another assistant
