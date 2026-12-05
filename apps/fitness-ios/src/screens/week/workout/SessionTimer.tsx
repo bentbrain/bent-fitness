@@ -322,7 +322,7 @@ export function SessionTimer({
             accessibilityLabel="Rest timer: Rest done"
             testID="rest-remaining"
           >
-            <DoneMark play={endedOnScreen === workout.restUntil ? (endedOnScreen ?? 0) : 0} size={24} />
+            <DoneMark play={endedOnScreen === workout.restUntil ? (endedOnScreen ?? 0) : 0} motion={motion} size={24} />
             <AppText
               weight="heavy"
               tone="done"

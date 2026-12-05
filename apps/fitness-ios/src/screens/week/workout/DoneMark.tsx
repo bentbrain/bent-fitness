@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 import { useColor } from "../../../ui/charts";
-import { useMotionAllowed } from "../../../ui/motion";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -16,15 +15,17 @@ const pop = Easing.bezier(0.34, 1.56, 0.64, 1);
  * from 12 o'clock over 240 ms, then the dot pops from nothing to 1.3 times
  * its size and settles, starting at 180 ms. With Reduce Motion the dot
  * fades in over 120 ms and the ring is already closed. It plays once each
- * time `play` changes to a new number; 0 shows the circle at rest. The
- * row's own label says the state, so the circle is hidden from VoiceOver.
+ * time `play` changes to a new number; 0 shows the circle at rest.
+ * `motion` comes from the screen, which has read Reduce Motion by the time
+ * a set is marked. The row's own label says the state, so the circle is
+ * hidden from VoiceOver.
  */
-export function DoneMark({ play, size = 20 }: { play: number; size?: 16 | 20 | 24 }) {
-  const motion = useMotionAllowed();
+export function DoneMark({ play, motion, size = 20 }: { play: number; motion: boolean; size?: 16 | 20 | 24 }) {
   const color = useColor("--color-done");
-  const drawn = useRef(new Animated.Value(1)).current;
-  const dot = useRef(new Animated.Value(1)).current;
-  const fade = useRef(new Animated.Value(1)).current;
+  // A mark that mounts to play starts empty, so it never shows complete first.
+  const drawn = useRef(new Animated.Value(play && motion ? 0 : 1)).current;
+  const dot = useRef(new Animated.Value(play && motion ? 0 : 1)).current;
+  const fade = useRef(new Animated.Value(play && !motion ? 0 : 1)).current;
   useEffect(() => {
     if (play === 0) return;
     if (!motion) {

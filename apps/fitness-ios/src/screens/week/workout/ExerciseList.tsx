@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, View } from "react-native";
+import { Animated, Easing, LayoutAnimation, Pressable, View } from "react-native";
 import { lastExercise, progression, setResult } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
@@ -149,9 +149,27 @@ export function ExerciseList({
   act: (place: SetPlace, change: Partial<SetEntry>) => boolean;
 }) {
   const focus = useSetFocus();
+  const motion = useMotionAllowed();
   const current = currentExercise(workout);
   const [opened, setOpened] = useState<readonly number[]>([]);
-  const isOpen = (ei: number) => ei === current || ei === selected?.exerciseIndex || opened.includes(ei);
+  // An exercise just finished stays open for its last set's Done circle,
+  // then closes to its row.
+  const [shownCurrent, setShownCurrent] = useState(current);
+  const [finishing, setFinishing] = useState<number | null>(null);
+  if (shownCurrent !== current) {
+    setShownCurrent(current);
+    setFinishing(shownCurrent >= 0 ? shownCurrent : null);
+  }
+  useEffect(() => {
+    if (finishing === null) return;
+    const timer = setTimeout(() => {
+      if (motion) LayoutAnimation.configureNext(LayoutAnimation.create(240, "easeInEaseOut", "opacity"));
+      setFinishing(null);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [finishing, motion]);
+  const isOpen = (ei: number) =>
+    ei === current || ei === finishing || ei === selected?.exerciseIndex || opened.includes(ei);
   return (
     <View className="overflow-hidden rounded-card border border-border bg-card border-continuous">
       {workout.exercises.map((exercise, ei) => (
@@ -170,7 +188,7 @@ export function ExerciseList({
               onSelect={onSelect}
               act={act}
               onClose={
-                ei === current || !opened.includes(ei)
+                ei === current || ei === finishing || !opened.includes(ei)
                   ? undefined
                   : () => setOpened((list) => list.filter((index) => index !== ei))
               }
@@ -370,27 +388,33 @@ function ExerciseCard({
   );
 }
 
-/** The row's done-soft flash as a set is marked done: it clears over 600 ms, and stays off with Reduce Motion. */
+/**
+ * The row's done-soft flash as a set is marked done: it clears over 600 ms,
+ * and stays off with Reduce Motion. `play` counts the times the set became
+ * done while showing, for its Done circle.
+ */
 function useDoneFlash(done: boolean) {
   const motion = useMotionAllowed();
   const flash = useRef(new Animated.Value(0)).current;
-  const was = useRef(done);
+  const [was, setWas] = useState(done);
   const [play, setPlay] = useState(0);
+  if (was !== done) {
+    setWas(done);
+    if (done) setPlay(play + 1);
+  }
   useEffect(() => {
-    const became = done && !was.current;
-    was.current = done;
-    if (!became) return;
-    setPlay((count) => count + 1);
-    if (!motion) return;
+    if (play === 0 || !motion) return;
     flash.setValue(1);
-    Animated.timing(flash, {
+    const clear = Animated.timing(flash, {
       toValue: 0,
       duration: 600,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
-    }).start();
-  }, [done, motion, flash]);
-  return { flash, play };
+    });
+    clear.start();
+    return () => clear.stop();
+  }, [play, motion, flash]);
+  return { flash, play, motion };
 }
 
 function SetRow({
@@ -442,7 +466,7 @@ function SetRow({
     right: side ? targetSeconds(inputs.text(fieldKey(ei, si, "right")), set.right ?? set.value) : null,
   };
   const state = setState(set, selected);
-  const { flash, play } = useDoneFlash(set.done);
+  const { flash, play, motion } = useDoneFlash(set.done);
   return (
     <View testID={testBase} className={cn("border-t border-separator", selected && "bg-card-alt")}>
       <Animated.View
@@ -469,7 +493,11 @@ function SetRow({
             testID={`${testBase}-select`}
             className={cn("min-h-11 flex-row items-center gap-2", large ? "pr-2" : "w-12")}
           >
-            {set.done ? <DoneMark play={play} size={20} /> : <StatusCircle state={state} size={20} hidden />}
+            {set.done ? (
+              <DoneMark play={play} motion={motion} size={20} />
+            ) : (
+              <StatusCircle state={state} size={20} hidden />
+            )}
             <AppText textRole="footnote" weight="medium" tone="muted" numeric>
               {si + 1}
             </AppText>
