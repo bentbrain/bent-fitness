@@ -521,6 +521,24 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
 });
 
 /** The name of the server function `url` calls, or null. */
+/** The value a server function call sent under `key`, as serialized. */
+function sentValue(node: unknown, key: string): unknown {
+  if (!node || typeof node !== "object") return undefined;
+  const props: unknown = Reflect.get(node, "p");
+  if (props && typeof props === "object") {
+    const keys: unknown = Reflect.get(props, "k");
+    const values: unknown = Reflect.get(props, "v");
+    if (Array.isArray(keys) && Array.isArray(values)) {
+      const index = keys.indexOf(key);
+      if (index >= 0) return values[index];
+    }
+  }
+  for (const child of Object.values(node)) {
+    const found = sentValue(child, key);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 function serverFn(url: string) {
   const id = new URL(url).pathname.split("/_serverFn/")[1] ?? "";
   try {
@@ -1518,8 +1536,13 @@ test("a deletion check from a page showing no account yet learns nothing of anot
   );
   await page.goto("/setup-assistant?owner=user_synthetic_other");
   const check = await checked;
-  expect(decodeURIComponent(check.url())).toContain(first);
-  expect(decodeURIComponent(check.url())).not.toContain("pageAccount");
+  const payload: unknown = JSON.parse(
+    new URL(check.url()).searchParams.get("payload") ?? "null",
+  );
+  expect(Reflect.get(Object(sentValue(payload, "owner")), "s")).toBe(first);
+  expect(
+    Reflect.get(Object(sentValue(payload, "pageAccount")), "s"),
+  ).not.toEqual(expect.stringContaining("user_"));
 
   // B signs in, and B's deletion is under way.
   await clerk.signOut({ page });
@@ -1529,12 +1552,23 @@ test("a deletion check from a page showing no account yet learns nothing of anot
     (sql, t) =>
       sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${later})`,
   );
-  // The check, sent again with B's session, answers about A only.
+  // The check, sent again with B's session, answers about A only: it
+  // succeeds and names no account.
   const answer = await page.evaluate(
-    async (url) => await (await fetch(url)).text(),
-    check.url(),
+    async ({ url, headers }) => {
+      const reply = await fetch(url, { headers });
+      return { ok: reply.ok, text: await reply.text() };
+    },
+    {
+      url: check.url(),
+      headers: Object.fromEntries(
+        Object.entries(check.headers()).filter(([name]) => name !== "cookie"),
+      ),
+    },
   );
-  expect(answer).not.toContain(later);
+  expect(answer.ok).toBe(true);
+  expect(answer.text).not.toContain(later);
+  expect(answer.text).not.toContain("user_");
   // B's own page still opens B's deletion.
   await page.goto("/");
   await expect(page).toHaveURL(/\/delete-account$/);
