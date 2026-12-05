@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { cva } from "class-variance-authority";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -1159,6 +1166,40 @@ export function ProposalNotice() {
   const { owner } = useAccount();
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
+  const dock = useRef<HTMLDivElement>(null);
+  // While the notice shows, the control with focus scrolls clear of it:
+  // the one focused when it appears, and each one focused after.
+  useLayoutEffect(() => {
+    const node = dock.current;
+    if (!node) return;
+    function clear(control: EventTarget | null) {
+      // The page itself, or anything holding the notice, stays put.
+      if (
+        !node ||
+        !(control instanceof HTMLElement) ||
+        node.contains(control) ||
+        control.contains(node)
+      )
+        return;
+      const box = node.getBoundingClientRect();
+      const rect = control.getBoundingClientRect();
+      if (rect.bottom > box.top && rect.top < box.bottom)
+        window.scrollBy({ top: rect.bottom - box.top + 12 });
+    }
+    clear(document.activeElement);
+    // The browser scrolls a focused control into view after focusin, so
+    // the check waits for the next frame.
+    let frame = 0;
+    function moved(event: FocusEvent) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => clear(event.target));
+    }
+    document.addEventListener("focusin", moved);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", moved);
+    };
+  }, [proposalId, hidden]);
   useEffect(() => {
     let active = true;
     proposalNotice({ data: { contract: appContract } }).then(
@@ -1175,6 +1216,7 @@ export function ProposalNotice() {
   if (!proposalId || hidden) return null;
   return (
     <div
+      ref={dock}
       data-slot="proposal-dock"
       className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4 lg:col-span-full"
     >

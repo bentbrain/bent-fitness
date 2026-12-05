@@ -706,6 +706,10 @@ test("Settings shows the photos as they are now after a change and a trip away",
     name: "synthetic-equipment-2.png",
     exact: true,
   });
+  // Each photo loads as it nears the screen.
+  await page
+    .getByText("synthetic-equipment-2.png", { exact: true })
+    .scrollIntoViewIfNeeded();
   await expect(kept).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => Reflect.get(window, "__removed"))).toEqual({
@@ -742,6 +746,10 @@ test("Settings opened signed out shows the account's photos once it signs in", a
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   // The account signs in on the page that loaded signed out.
   await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  // The photo loads as it nears the screen.
+  await page
+    .getByText("synthetic-equipment-signed-in.png", { exact: true })
+    .scrollIntoViewIfNeeded();
   await expect(photo).toBeVisible();
   await expect(
     page.getByText("Equipment photos could not load.", { exact: true }),
@@ -1301,14 +1309,39 @@ test("a deletion's result shows only to its own account, even when another signs
   await expect(page.getByRole("status")).toHaveText(deleted);
   // Signed out, the link's deletion still shows.
   await clerk.signOut({ page });
+  const isReceiptRead = (url: string) =>
+    (serverFn(url) ?? "").startsWith("deletionReceipt_");
+  const signedOutRead = page.waitForRequest((request) =>
+    isReceiptRead(request.url()),
+  );
   await page.goto(link);
   await expect(page.getByRole("status")).toHaveText(deleted);
+  const receiptRead = await signedOutRead;
+  expect(await (await receiptRead.response())?.text()).toContain("complete");
   // B signs in on that open page and is asked to switch accounts instead.
+  const answersForB: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (isReceiptRead(response.url())) answersForB.push(response.text());
+  });
   await clerk.signIn({ page, emailAddress: emailB });
   await expect(
     page.getByRole("heading", { name: "Switch Fitness accounts" }),
   ).toBeVisible();
   await expect(page.getByText("were deleted")).toHaveCount(0);
+  // Asked with the link while B is signed in, Fitness answers nothing of
+  // A's deletion.
+  const answerForB = await page.evaluate(
+    async ({ url, headers }) => await (await fetch(url, { headers })).text(),
+    {
+      url: receiptRead.url(),
+      headers: Object.fromEntries(
+        Object.entries(receiptRead.headers()).filter(
+          ([name]) => name !== "cookie",
+        ),
+      ),
+    },
+  );
+  expect(answerForB).not.toContain("complete");
 
   // Opened again while Clerk loads, the page shows nothing of A's deletion.
   await page.addInitScript(() => {
@@ -1343,6 +1376,54 @@ test("a deletion's result shows only to its own account, even when another signs
   expect(await page.evaluate(() => Reflect.get(window, "__deletion"))).toEqual({
     shown: false,
   });
+  // Nothing the page read while B was signed in held A's deletion.
+  for (const answer of await Promise.all(answersForB))
+    expect(answer).not.toContain("complete");
+});
+
+test("a deletion page signed out and back in shows no earlier answer while it checks the account again", async ({
+  page,
+}) => {
+  const email = syntheticEmails[0] ?? "";
+  await page.goto("/");
+  await signInAs(page, email);
+  const owner = await ownerId(page);
+  await page.goto("/delete-account");
+  await expect(page.getByLabel("Type DELETE to confirm")).toBeVisible();
+  // A signs out on the open page, and A's deletion begins elsewhere.
+  await clerk.signOut({
+    page,
+    signOutOptions: { redirectUrl: "/delete-account" },
+  });
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${owner})`,
+  );
+  // A signs back in while the deletion check waits.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_serverFn/**", async (route) => {
+    if (
+      (serverFn(route.request().url()) ?? "").startsWith(
+        "pendingDeletionOwner_",
+      )
+    )
+      await released;
+    await route.fallback();
+  });
+  await clerk.signIn({ page, emailAddress: email });
+  try {
+    await expect(page.getByText("Checking your account…")).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.getByLabel("Type DELETE to confirm")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("status")).toHaveText(
+    "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day.",
+  );
+  await expect(page.getByLabel("Type DELETE to confirm")).toHaveCount(0);
 });
 
 test("records requests from a page showing one account learn nothing of another account's deletion", async ({
@@ -1392,18 +1473,16 @@ test("records requests from a page showing one account learn nothing of another 
         body: request.postData() ?? undefined,
       },
     );
-  // A's records load is answered for B by name, which A's page refuses
-  // before reading anything else, and nothing redirects it.
-  const loadAnswer = await replay(load);
-  expect(loadAnswer).not.toContain("delete-account");
-  expect(loadAnswer).toContain(later);
-  expect(loadAnswer).toContain("deleting");
-  expect(loadAnswer).not.toContain(first);
-  // A save queued for A is refused as A's before B's deletion is checked.
-  const saveAnswer = await replay(save);
-  expect(saveAnswer).not.toContain("delete-account");
-  expect(saveAnswer).toContain("made in another account");
-  expect(saveAnswer).not.toContain("deletion is under way");
+  // A's records load and save name A's page, so Fitness refuses each for
+  // B before it runs. Neither answer mentions B's deletion or redirects.
+  for (const request of [load, save]) {
+    const answer = await replay(request);
+    expect(answer).toContain("signed in as a different account");
+    expect(answer).not.toContain("delete-account");
+    expect(answer).not.toContain("deleting");
+    expect(answer).not.toContain("deletion is under way");
+    expect(answer).not.toContain(first);
+  }
   // B's own page opens B's deletion.
   await page.goto("/");
   await expect(page).toHaveURL(/\/delete-account$/);

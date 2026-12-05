@@ -70,6 +70,13 @@ function useBrowserRead<T>(key: string | null, read: () => Promise<T>) {
     attempt: number;
     answer: { value: T } | null;
   } | null>(null);
+  // Each time the key changes, even back to an earlier one, the read starts
+  // again: an answer from before doesn't show.
+  const [readFor, setReadFor] = useState(key);
+  if (readFor !== key) {
+    setReadFor(key);
+    setFound(null);
+  }
   useEffect(() => {
     if (key === null) return;
     let active = true;
@@ -112,9 +119,17 @@ function useBrowserRead<T>(key: string | null, read: () => Promise<T>) {
  * The deletion the iPhone handed off, by its account and the state only
  * that request knows, so it shows without a sign-in.
  */
-function useReceipt(owner: string | undefined, state: string | undefined) {
+function useReceipt(
+  owner: string | undefined,
+  state: string | undefined,
+  viewer: string | null | undefined,
+) {
+  // It's read once Clerk confirms who is here: nobody, or the account the
+  // link names. Another account signed in reads nothing.
   const read = useBrowserRead(
-    owner && state ? `${owner}:${state}` : null,
+    owner && state && (viewer === null || viewer === owner)
+      ? `${owner}:${state}`
+      : null,
     async (): Promise<Outcome | null> => {
       if (!owner || !state) return null;
       const receipt = await deletionReceipt({ data: { owner, state } });
@@ -142,7 +157,7 @@ function DeleteAccount() {
   const userId = viewer ?? null;
   const { user } = useUser();
   const expected = Route.useSearch();
-  const receipt = useReceipt(expected.owner, expected.state);
+  const receipt = useReceipt(expected.owner, expected.state, viewer);
   const recovered = receipt.outcome;
   const deletion = usePendingDeletion(userId);
   const search = new URLSearchParams();
@@ -259,7 +274,7 @@ function DeleteAccount() {
 
   if (
     !outcome &&
-    receipt.state === "read" &&
+    receipt.state !== "reading" &&
     userId &&
     expected.owner &&
     userId !== expected.owner

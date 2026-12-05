@@ -33,8 +33,19 @@ export const pendingDeletionOwner = createServerFn({ method: "GET" }).handler(
   },
 );
 
+/**
+ * A deletion's result, for the link that requested it. The link alone shows
+ * it while signed out, as after the account is gone. A browser signed in to
+ * another account gets nothing.
+ */
 export const deletionReceipt = createServerFn({ method: "GET" })
   .validator(z.object({ owner: deletionOwner, state: deletionState }))
-  .handler(({ data }) =>
-    process.env.DATABASE_URL ? recoverDeletion(data.owner, data.state) : null,
-  );
+  .handler(async ({ data }) => {
+    if (!process.env.DATABASE_URL) return null;
+    const signedIn =
+      process.env.CLERK_SECRET_KEY && process.env.VITE_CLERK_PUBLISHABLE_KEY
+        ? (await auth()).userId
+        : null;
+    if (signedIn && signedIn !== data.owner) return null;
+    return recoverDeletion(data.owner, data.state);
+  });
