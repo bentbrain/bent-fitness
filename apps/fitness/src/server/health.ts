@@ -23,6 +23,7 @@ import {
   weightSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
+import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
 import {
@@ -647,9 +648,56 @@ async function decide(
     if (replacedLinks.has(sample)) moved.set(sample, savedLink);
     else added.push(savedLink);
   }
+  await attachRunDetails(change, samples.runs, live, links, added, moved);
   await change.relink([...moved.values()]);
   await change.link(added);
   return { weights, runs, savedRuns, decisions };
+}
+
+/**
+ * Stores what Health recorded during each run on the live run its sample is
+ * linked to: one this import saved, one an earlier sync saved, or an entered
+ * run it matched. Runs removed in Fitness stay removed. Saving details keeps
+ * every other field, and a link that tracked the run's revision follows the
+ * new one, so an owner's earlier edits still count as edits and an unedited
+ * run still counts as unedited. Fitness stores details from records contract
+ * 11, so a sync sends them again once it does.
+ */
+async function attachRunDetails(
+  change: HealthChange,
+  runs: ReturnType<typeof readHealthExport>["runs"],
+  live: Map<string, RecordEntry>,
+  links: Map<string, HealthLink>,
+  added: HealthLink[],
+  moved: Map<string, HealthLink>,
+) {
+  const detailed = runs.filter((run) => run.details !== undefined);
+  if (!detailed.length || (await change.contract()) < runDetailsContract)
+    return;
+  const final = new Map(links);
+  for (const link of added) final.set(link.sample, link);
+  for (const [sample, link] of moved) final.set(sample, link);
+  for (const run of detailed) {
+    const sample = runKey(run.start);
+    const link = final.get(sample);
+    const record = link && live.get(link.recordId);
+    if (!link || record?.data.kind !== "run") continue;
+    if (JSON.stringify(record.data.details) === JSON.stringify(run.details))
+      continue;
+    const saved = await change.save({
+      operationId: crypto.randomUUID(),
+      id: record.id,
+      revision: record.revision,
+      data: { ...record.data, details: run.details },
+    });
+    if (!saved) throw new Error("Expected the saved run.");
+    live.set(saved.id, saved);
+    if (link.revision !== record.revision) continue;
+    const next = { ...link, revision: saved.revision };
+    const index = added.indexOf(link);
+    if (index >= 0) added[index] = next;
+    else moved.set(sample, next);
+  }
 }
 
 /**
@@ -740,6 +788,9 @@ async function importDeviceHealth(
       kind: "device",
       accountTimezone: timezone,
       outcomes: deviceOutcomes(samples.entries, decisions),
+      ...((await change.contract()) >= runDetailsContract
+        ? { runDetails: true as const }
+        : {}),
     };
     // Checked before the import commits, so a reply that cannot account for
     // every ref saves nothing.

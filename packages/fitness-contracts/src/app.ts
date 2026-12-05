@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { runningContract, watchSpeechContract } from "./running";
+import { runDetailsContract } from "./run-details";
 import {
   mealDetailsContract,
   multipleSessionsContract,
@@ -178,6 +179,8 @@ function dataContract(data: Entity): number {
       return mealDetailsContract;
     return nutrients.some((nutrient) => data[nutrient] !== undefined) ? 2 : 1;
   }
+  if (data.kind === "run" && data.details !== undefined)
+    return runDetailsContract;
   if (data.kind === "run" && (data.planSessionId || data.unplanned))
     return multipleSessionsContract;
   const workout =

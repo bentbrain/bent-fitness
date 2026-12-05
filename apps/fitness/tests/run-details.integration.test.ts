@@ -1,0 +1,338 @@
+import { applySchema } from "./apply-schema";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  bearer,
+  configure,
+  installClerkFake,
+  iosClient,
+  resource,
+  syntheticOwner,
+} from "./clerk-fake";
+import { isolatedSchema } from "./isolated-schema";
+import type { RunDetails } from "@bent/fitness-contracts/run-details";
+
+const fake = installClerkFake();
+const configured = Boolean(process.env.FITNESS_TEST_DATABASE_URL);
+if (process.env.CI && !configured)
+  throw new Error("FITNESS_TEST_DATABASE_URL is required in CI.");
+// This suite runs in a schema of its own, dropped when it ends.
+const isolated = isolatedSchema("fitness_run_details");
+if (configured) configure(process.env.FITNESS_TEST_DATABASE_URL ?? "");
+const { database } = await import("../src/server/db");
+const devices = await import("../src/server/devices");
+const { handleHealthImport } = await import("../src/server/health");
+const store = await import("../src/server/store");
+const { loadRecords, saveRecord } = store;
+const { appContract } = await import("@bent/fitness-contracts");
+const { defaultSettings, settingsId } = await import(
+  "@bent/fitness-contracts/domain"
+);
+const { runDetailsContract } = await import(
+  "@bent/fitness-contracts/run-details"
+);
+const { storeContractForTests } = await import("./stored-contract");
+
+const owner = syntheticOwner.id;
+const timezone = "Australia/Brisbane";
+const now = new Date("2026-11-20T02:00:00Z");
+const installation = "6f1c2a7e-3d4b-4c5a-8e9f-0a1b2c3d4e7a";
+// Fitness stores details once this deployment serves records contract 11.
+const servesDetails = configured && appContract >= runDetailsContract;
+
+const details: RunDetails = {
+  movingSeconds: 1500,
+  elapsedSeconds: 1560,
+  heartRate: { average: 152, maximum: 181 },
+  cadence: 172,
+  energyKcal: 360,
+  ascentMetres: 42,
+  weather: { celsius: 21, humidityPercent: 60, condition: "Clear" },
+  effort: 7,
+  splits: [
+    { seconds: 300, metres: 1000, heartRate: 140 },
+    { seconds: 290, metres: 1000, heartRate: 150 },
+    { seconds: 280, metres: 1000, heartRate: 158 },
+    { seconds: 270, metres: 1000, heartRate: 165 },
+    { seconds: 260, metres: 1000, heartRate: 170 },
+    { seconds: 100, metres: 400 },
+  ],
+  steps: [
+    {
+      index: 0,
+      name: "Warm up",
+      metric: "time",
+      target: 600,
+      seconds: 600,
+      metres: 1900,
+      ending: "targetReached",
+      heartRate: 140,
+    },
+    {
+      index: 1,
+      name: "Fast",
+      metric: "distance",
+      target: 1000,
+      pace: { fast: 240, slow: 255 },
+      seconds: 250,
+      metres: 1000,
+      ending: "targetReached",
+      heartRate: 175,
+    },
+  ],
+  series: [
+    { t: 0, m: 0, hr: 120, el: 0, cad: 160 },
+    { t: 750, m: 2700, hr: 155, el: 30, cad: 172 },
+    { t: 1500, m: 5400, hr: 176, el: 12, cad: 178 },
+  ],
+};
+
+async function clean() {
+  // Raw statements declare contract 4, which the write guard accepts only
+  // while Fitness stores 4.
+  await storeContractForTests(4);
+  const sql = database();
+  await sql`DELETE FROM fitness_device_enrollments WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_device_sequences WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_health_samples WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_accounts WHERE owner_id=${owner}`;
+}
+beforeAll(async () => {
+  if (!configured) return;
+  await isolated.create();
+  await applySchema(database());
+});
+afterAll(async () => {
+  if (configured) await isolated.drop();
+});
+let secret = "";
+let sequence = 0;
+beforeEach(async () => {
+  if (!configured) return;
+  fake.reset();
+  devices.setEnrollmentBudget(1000, 1000);
+  devices.setSharedEnrollmentLimit(100_000);
+  store.forgetFullAttemptWindow();
+  devices.setEnrollmentTiming();
+  store.setEnrollmentWait();
+  await clean();
+  await saveRecord(owner, {
+    operationId: crypto.randomUUID(),
+    id: settingsId,
+    revision: 0,
+    data: defaultSettings("2026-11-01", timezone),
+  });
+  const token = "oat_" + crypto.randomUUID();
+  fake.oauth.set(token, {
+    userId: owner,
+    clientId: iosClient,
+    scopes: ["openid", "fitness:health:enroll"],
+    aud: resource,
+  });
+  const response = await devices.handleDeviceEnroll(
+    bearer(
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          installationId: installation,
+          deviceName: "Synthetic iPhone",
+          enrollmentSequence: ++sequence,
+        }),
+        headers: { "content-type": "application/json" },
+      },
+      "/api/health/devices",
+    ),
+  );
+  if (response.status !== 201)
+    throw new Error(`Enrollment failed with ${response.status}.`);
+  secret = ((await response.json()) as { secret: string }).secret;
+});
+
+type Run = {
+  ref: string;
+  start?: string;
+  duration?: number;
+  km?: number;
+  details?: unknown;
+};
+async function sync(runs: Run[]) {
+  const body = {
+    data: {
+      workouts: runs.map((run) => ({
+        ref: run.ref,
+        name: "Running",
+        start: run.start ?? "2026-11-18T06:00:00.000+10:00",
+        duration: run.duration ?? 1560,
+        distance: { qty: run.km ?? 5.4, units: "km" },
+        ...(run.details === undefined ? {} : { details: run.details }),
+      })),
+    },
+  };
+  const response = await handleHealthImport(
+    bearer(
+      secret,
+      { method: "POST", body: JSON.stringify(body) },
+      "/api/health/import",
+    ),
+    { now },
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as {
+    outcomes: { ref: string; code: string }[];
+    runDetails?: true;
+  };
+}
+async function runs() {
+  const records = await loadRecords(owner);
+  return records.filter((record) => record.data.kind === "run");
+}
+const ref = () => `r:${crypto.randomUUID()}`;
+
+test.skipIf(!configured)(
+  "before records contract 11, runs sync without details and the reply doesn't ask for them",
+  async () => {
+    await storeContractForTests(runDetailsContract - 2);
+    const reply = await sync([{ ref: ref(), details }]);
+    expect(reply.outcomes[0]?.code).toBe("new");
+    expect(reply.runDetails).toBeUndefined();
+    const [run] = await runs();
+    expect(run?.data.kind === "run" && run.data.details).toBeUndefined();
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a new run keeps its details and the reply asks for details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const reply = await sync([{ ref: ref(), details }]);
+    expect(reply.outcomes[0]?.code).toBe("new");
+    expect(reply.runDetails).toBe(true);
+    const [run] = await runs();
+    expect(run?.data).toMatchObject({
+      kind: "run",
+      distanceKm: 5.4,
+      minutes: 26,
+      details,
+    });
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a run synced earlier gets its details and keeps the owner's edits",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample }]);
+    const [first] = await runs();
+    if (first?.data.kind !== "run") throw new Error("Expected the run.");
+    const edited = await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: first.id,
+      revision: first.revision,
+      data: { ...first.data, notes: "Speed session" },
+    });
+    expect(edited.status).toBe("saved");
+    const reply = await sync([{ ref: sample, details }]);
+    expect(reply.outcomes[0]?.code).toBe("already_imported");
+    const [run] = await runs();
+    expect(run?.data).toMatchObject({ notes: "Speed session", details });
+    // Sending the same details again changes nothing.
+    const revision = run?.revision;
+    await sync([{ ref: sample, details }]);
+    const [again] = await runs();
+    expect(again?.revision).toBe(revision);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "an unedited run stays unedited after its details arrive, so a closer match can still take its entry",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample }]);
+    await sync([{ ref: sample, details }]);
+    const [link] =
+      await database()`SELECT record_revision AS revision FROM fitness_health_samples WHERE owner_id=${owner}`;
+    const [run] = await runs();
+    expect(link?.revision).toBe(run?.revision);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a run entered in Fitness that a Health run matched gets the details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: crypto.randomUUID(),
+      revision: 0,
+      data: {
+        kind: "run",
+        date: "2026-11-18",
+        minutes: 26,
+        distanceKm: 5.4,
+        notes: "Track",
+      },
+    });
+    const reply = await sync([{ ref: ref(), details }]);
+    expect(reply.outcomes[0]?.code).toBe("matched_existing");
+    const all = await runs();
+    expect(all).toHaveLength(1);
+    expect(all[0]?.data).toMatchObject({ notes: "Track", details });
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a run removed in Fitness stays removed when its details arrive",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample }]);
+    const [run] = await runs();
+    if (!run) throw new Error("Expected the run.");
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: run.id,
+      revision: run.revision,
+      data: null,
+    });
+    const reply = await sync([{ ref: sample, details }]);
+    expect(reply.outcomes[0]?.code).toBe("removed_in_fitness");
+    expect(await runs()).toHaveLength(0);
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "details Fitness can't read are left out and the run still syncs",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const reply = await sync([
+      { ref: ref(), details: { ...details, heartRate: { average: 400 } } },
+    ]);
+    expect(reply.outcomes[0]?.code).toBe("new");
+    const [run] = await runs();
+    expect(run?.data.kind === "run" && run.data.details).toBeUndefined();
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "an edit that leaves details out keeps the stored details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    await sync([{ ref: ref(), details }]);
+    const [run] = await runs();
+    if (run?.data.kind !== "run") throw new Error("Expected the run.");
+    const { details: _stored, ...withoutDetails } = run.data;
+    const saved = await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: run.id,
+      revision: run.revision,
+      data: { ...withoutDetails, distanceKm: 5.5 },
+    });
+    expect(saved.status).toBe("saved");
+    const [after] = await runs();
+    expect(after?.data).toMatchObject({ distanceKm: 5.5, details });
+  },
+);

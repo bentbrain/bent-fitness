@@ -1692,6 +1692,16 @@ async function saveWithin(
   if (current?.data.kind === "workout" && current.data.finishedAt)
     throw new StoreRuleError("Completed workouts keep their original results.");
   let data = request.data;
+  // Run details come from Apple Health imports. A change that leaves them
+  // out, such as an edit from a page or build that doesn't show them, keeps
+  // the run's stored details.
+  if (
+    current?.data.kind === "run" &&
+    data?.kind === "run" &&
+    data.details === undefined &&
+    current.data.details !== undefined
+  )
+    data = { ...data, details: current.data.details };
   // Once Fitness keeps a workout or run as unplanned, changes a device
   // queued while it still named the session stay unplanned, even if the
   // session comes back. Neither app links unplanned activity to a session

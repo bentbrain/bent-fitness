@@ -1,4 +1,5 @@
 import { runWeekday, structuredRunSchema, weeklyRunsSchema } from "./running";
+import { runDetailsSchema } from "./run-details";
 import { z } from "zod";
 import {
   catalogue,
@@ -470,6 +471,8 @@ export const runSchema = z
     minutes: finite.positive().max(1440),
     distanceKm: finite.max(500),
     notes: z.string().max(2000),
+    /** Records contract 11: what Apple Health recorded during the run. */
+    details: runDetailsSchema.optional(),
   })
   .strict()
   .refine(
