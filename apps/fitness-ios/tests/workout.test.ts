@@ -594,7 +594,9 @@ describe("Logbook workout", () => {
     expect(moveRest(60_000, 15, 0)).toBe(75_000);
     expect(moveRest(60_000, -15, 0)).toBe(45_000);
     expect(moveRest(10_000, -15, 0)).toBeNull();
-    expect(moveRest(15_500, -15, 0)).toBeNull();
+    // Half a second left after − 15 s keeps the rest; at or past now it ends.
+    expect(moveRest(15_500, -15, 0)).toBe(500);
+    expect(moveRest(15_000, -15, 0)).toBeNull();
   });
 
   test("the rest's length is the rest of the exercise whose set started it", () => {

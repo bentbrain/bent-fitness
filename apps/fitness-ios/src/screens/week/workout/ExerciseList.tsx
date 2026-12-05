@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Easing, LayoutAnimation, Pressable, View } from "react-native";
 import { lastExercise, progression, setResult } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
@@ -168,8 +168,21 @@ export function ExerciseList({
     }, 800);
     return () => clearTimeout(timer);
   }, [finishing, motion]);
-  const isOpen = (ei: number) =>
-    ei === current || ei === finishing || ei === selected?.exerciseIndex || opened.includes(ei);
+  // Exercises with a value to check stay open, so a refused save or Finish
+  // shows its field, as does the exercise whose hold is running.
+  const flagged = new Set(
+    [...Object.keys(inputs.errors).filter((key) => inputs.errors[key]), ...inputs.unconfirmed, ...inputs.held].map(
+      (key) => Number(key.split(":")[0]),
+    ),
+  );
+  // Open for a reason other than a tap on its row, so it has no close.
+  const kept = (ei: number) =>
+    ei === current ||
+    ei === finishing ||
+    ei === selected?.exerciseIndex ||
+    ei === hold?.hold?.exerciseIndex ||
+    flagged.has(ei);
+  const isOpen = (ei: number) => kept(ei) || opened.includes(ei);
   return (
     <View className="overflow-hidden rounded-card border border-border bg-card border-continuous">
       {workout.exercises.map((exercise, ei) => (
@@ -188,7 +201,7 @@ export function ExerciseList({
               onSelect={onSelect}
               act={act}
               onClose={
-                ei === current || ei === finishing || !opened.includes(ei)
+                kept(ei) || !opened.includes(ei)
                   ? undefined
                   : () => setOpened((list) => list.filter((index) => index !== ei))
               }
@@ -285,8 +298,9 @@ function ExerciseCard({
   const advice = progression(p, previous, settings);
   const fields = setInputs(p, settings.units);
   const state = exerciseState(exercise, current);
-  const title = (
-    <View className="flex-row items-start gap-3">
+  const spoken = `${p.name}, ${planStateLabel(state).toLowerCase()}`;
+  const heading = (
+    <View className="min-w-0 flex-row items-start gap-3">
       <View className={cn(current ? "pt-1" : "pt-0.5")}>
         <StatusCircle state={state} size={current ? 24 : 20} hidden />
       </View>
@@ -294,6 +308,7 @@ function ExerciseCard({
         <AppText
           weight={current ? "heavy" : "bold"}
           accessibilityRole="header"
+          accessibilityLabel={spoken}
           maxFontSizeMultiplier={current ? 1.6 : 2}
           className={cn(current ? "text-[24px] leading-[29px] tracking-tight" : "text-[17px] leading-[22px]")}
         >
@@ -303,34 +318,38 @@ function ExerciseCard({
           {prescriptionText(p)}
         </AppText>
       </View>
-      <Button
-        label="How to"
-        tone="secondary"
-        size="compact"
-        accessibilityLabel={`How to do ${helpTitle(p.id, settings, p)}`}
-        testID={`exercise-${ei}-guide`}
-        onPress={() => navigation.navigate("ExerciseGuide", { id: p.id, prescription: p })}
-      />
     </View>
   );
   return (
     <View testID={current ? `exercise-${ei}` : `exercise-${ei}-open`} className="gap-3 py-4">
       <View className="gap-2 px-4">
-        {onClose ? (
-          <Pressable
-            accessibilityHint="Hides its sets"
-            accessibilityState={{ expanded: true }}
-            onPress={() => {
-              haptic("selection");
-              onClose();
-            }}
-            className="active:opacity-70"
-          >
-            {title}
-          </Pressable>
-        ) : (
-          title
-        )}
+        <View className="flex-row items-start gap-3">
+          {onClose ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={spoken}
+              accessibilityHint="Hides its sets"
+              accessibilityState={{ expanded: true }}
+              onPress={() => {
+                haptic("selection");
+                onClose();
+              }}
+              className="min-w-0 flex-1 active:opacity-70"
+            >
+              {heading}
+            </Pressable>
+          ) : (
+            <View className="min-w-0 flex-1">{heading}</View>
+          )}
+          <Button
+            label="How to"
+            tone="secondary"
+            size="compact"
+            accessibilityLabel={`How to do ${helpTitle(p.id, settings, p)}`}
+            testID={`exercise-${ei}-guide`}
+            onPress={() => navigation.navigate("ExerciseGuide", { id: p.id, prescription: p })}
+          />
+        </View>
         {advice ? (
           <View className="flex-row items-start gap-1.5">
             <Symbol name="lightbulb" size={13} tintColorClassName="accent-primary" />
@@ -402,8 +421,17 @@ function useDoneFlash(done: boolean) {
     setWas(done);
     if (done) setPlay(play + 1);
   }
+  // Reduce Motion turned on mid-flash clears it at once.
   useEffect(() => {
-    if (play === 0 || !motion) return;
+    if (!motion) flash.setValue(0);
+  }, [motion, flash]);
+  // The flash plays for a new Done only, not again when motion returns.
+  const motionNow = useRef(motion);
+  useLayoutEffect(() => {
+    motionNow.current = motion;
+  });
+  useEffect(() => {
+    if (play === 0 || !motionNow.current) return;
     flash.setValue(1);
     const clear = Animated.timing(flash, {
       toValue: 0,
@@ -413,7 +441,7 @@ function useDoneFlash(done: boolean) {
     });
     clear.start();
     return () => clear.stop();
-  }, [play, motion, flash]);
+  }, [play, flash]);
   return { flash, play, motion };
 }
 

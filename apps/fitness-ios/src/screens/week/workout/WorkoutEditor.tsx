@@ -137,12 +137,21 @@ export function WorkoutEditor({
     }
   }
 
+  // The set the Done and Skip bar acts on: one chosen by a tap, else the next to handle.
+  const [chosen, setChosen] = useState<SetPlace | null>(null);
+  /** Once the chosen set is marked, the bar moves on to the next set to handle. */
+  function releaseChosen(place: SetPlace) {
+    setChosen((current) =>
+      current?.exerciseIndex === place.exerciseIndex && current.setIndex === place.setIndex ? null : current,
+    );
+  }
+
   const hold = useHoldTimer({
     workoutId: entry.id,
     workout,
     bannerCovers,
-    record: (held, change, at) =>
-      inputs.commit({
+    record: (held, change, at) => {
+      const saved = inputs.commit({
         keys: setKeys(held.exerciseIndex, held.setIndex),
         place: `${held.exerciseIndex}:${held.setIndex}`,
         change: (current) =>
@@ -151,7 +160,10 @@ export function WorkoutEditor({
             now: at,
             restSeconds: restOverride,
           }),
-      }),
+      });
+      if (saved && (change.done || change.skipped)) releaseChosen(held);
+      return saved;
+    },
     // Starting a hold ends a rest that is still running.
     onStart: () => {
       if (workout.restUntil !== null && workout.restUntil > Date.now()) setRest(null);
@@ -193,14 +205,11 @@ export function WorkoutEditor({
   const canFinish = progress.next === undefined;
   const large = useLargeText();
   useWorkoutHeader({ name: workout.name, kind, canFinish, onFinish: finish });
-  // The set the Done and Skip bar acts on: one chosen by a tap, else the next to handle.
-  const [chosen, setChosen] = useState<SetPlace | null>(null);
   const selected = selectedSet(workout, chosen);
   const setAction = useSetAction({ inputs, restOverride, hold });
   function act(place: SetPlace, change: Partial<SetEntry>) {
     const saved = setAction(place, change);
-    // Once the chosen set is marked, the bar moves on to the next set to handle.
-    if (saved && (change.done !== undefined || change.skipped !== undefined)) setChosen(null);
+    if (saved && (change.done !== undefined || change.skipped !== undefined)) releaseChosen(place);
     return saved;
   }
 

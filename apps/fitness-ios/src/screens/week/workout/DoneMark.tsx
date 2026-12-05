@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 import { useColor } from "../../../ui/charts";
@@ -26,9 +26,14 @@ export function DoneMark({ play, motion, size = 20 }: { play: number; motion: bo
   const drawn = useRef(new Animated.Value(play && motion ? 0 : 1)).current;
   const dot = useRef(new Animated.Value(play && motion ? 0 : 1)).current;
   const fade = useRef(new Animated.Value(play && !motion ? 0 : 1)).current;
+  // It plays for a new `play` only, not again when Reduce Motion changes.
+  const motionNow = useRef(motion);
+  useLayoutEffect(() => {
+    motionNow.current = motion;
+  });
   useEffect(() => {
     if (play === 0) return;
-    if (!motion) {
+    if (!motionNow.current) {
       drawn.setValue(1);
       dot.setValue(1);
       fade.setValue(0);
@@ -46,7 +51,7 @@ export function DoneMark({ play, motion, size = 20 }: { play: number; motion: bo
         Animated.timing(dot, { toValue: 1, duration: 160, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
       ]),
     ]).start();
-  }, [play, motion, drawn, dot, fade]);
+  }, [play, drawn, dot, fade]);
   return (
     <View
       data-slot="done-mark"

@@ -98,7 +98,7 @@ export const restStep = 15;
  */
 export function moveRest(restUntil: number, seconds: number, now: number) {
   const next = restUntil + seconds * 1000;
-  return next - now >= 1000 ? next : null;
+  return next > now ? next : null;
 }
 
 /**

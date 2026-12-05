@@ -1,4 +1,5 @@
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import { useNavigationState, useRoute } from "@react-navigation/native";
 import { useLayoutEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { useTabNavigation } from "../../../navigation/hooks";
@@ -27,20 +28,27 @@ function WeekButton({ onPress }: { onPress: () => void }) {
 }
 
 /**
- * The workout takes over the screen: no tab bar, and "‹ Week" in place of
- * the back button. The tab bar returns when the workout closes.
+ * The workout takes over the screen: no tab bar while it is the Week tab's
+ * top screen, and "‹ Week" in place of the back button. The tab bar returns
+ * when another screen opens on top of it in the tab, such as Week from a
+ * reminder, and when the workout closes. A sheet over the whole app leaves
+ * it hidden.
  */
 export function useWorkoutTakeover() {
   const navigation = useTabNavigation<"WeekTab">();
+  const route = useRoute();
+  const onTop = useNavigationState((state) => state.routes[state.index]?.key === route.key);
   useLayoutEffect(() => {
-    const tabs = navigation.getParent();
-    tabs?.setOptions({ tabBarStyle: { display: "none" } });
     navigation.setOptions({
       headerBackVisible: false,
       headerLeft: () => <WeekButton onPress={() => navigation.popToTop()} />,
     });
-    return () => tabs?.setOptions({ tabBarStyle: { display: "flex" } });
   }, [navigation]);
+  useLayoutEffect(() => {
+    const tabs = navigation.getParent();
+    tabs?.setOptions({ tabBarStyle: { display: onTop ? "none" : "flex" } });
+    return () => tabs?.setOptions({ tabBarStyle: { display: "flex" } });
+  }, [navigation, onTop]);
 }
 
 /** The session's colour and the workout's name, as the header's title. */
@@ -104,5 +112,8 @@ export function useWorkoutHeader({
       headerTitle: () => <WorkoutTitle name={name} kind={kind} />,
       headerRight: () => <FinishButton enabled={canFinish} onPress={() => finish.current()} />,
     });
+    // A workout finished or removed while open keeps its route for the
+    // finished or unavailable screen, which has no Finish.
+    return () => navigation.setOptions({ title: "Workout", headerTitle: undefined, headerRight: undefined });
   }, [navigation, name, kind, canFinish]);
 }

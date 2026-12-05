@@ -228,7 +228,8 @@ export function SessionTimer({
     if (workout.restUntil === null) return;
     const at = Date.now();
     const deadline = moveRest(workout.restUntil, seconds, at);
-    if (deadline !== null) setLength({ deadline, seconds: Math.max(restStep, shownLength + seconds) });
+    if (deadline !== null)
+      setLength({ deadline, seconds: Math.max(remainingRest(deadline, at), shownLength + seconds) });
     onRest(deadline, at);
   }
 
