@@ -7,14 +7,9 @@ import { Ket } from "../ket";
  * A signed-out page, such as the landing page or account deletion: a top
  * bar with the wordmark in the page's own colours, then one centred
  * column, 720px at most, with its content in the middle of the screen.
- * Buttons that sit directly in it take `justify-self-start`. `brand` sits
- * before the wordmark, such as Ket on a page whose title isn't its own.
+ * Buttons that sit directly in it take `justify-self-start`.
  */
-export function PublicPage({
-  className,
-  brand,
-  ...props
-}: ComponentProps<"main"> & { brand?: ReactNode }) {
+export function PublicPage({ className, ...props }: ComponentProps<"main">) {
   return (
     <div
       data-slot="public-frame"
@@ -22,7 +17,7 @@ export function PublicPage({
     >
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex h-14 max-w-page items-center px-gutter">
-          <Wordmark before={brand} />
+          <Wordmark />
         </div>
       </header>
       <main

@@ -416,11 +416,14 @@ export function SettingsEditor({
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(savedDraft) ||
     dumbbellText !== formatDumbbells(savedDraft.dumbbellsKg, savedDraft.units);
+  // Signing out already asked about unsaved changes, so leaving doesn't ask again.
+  const signingOut = useRef(false);
   useBlocker({
     shouldBlockFn: ({ action }) =>
       dirty &&
+      !signingOut.current &&
       !confirmLeave("Leave Settings and discard your unsaved changes?", action),
-    enableBeforeUnload: dirty,
+    enableBeforeUnload: () => dirty && !signingOut.current,
   });
   function showError(message: string, field?: string) {
     setError(message);
@@ -652,7 +655,7 @@ export function SettingsEditor({
                 {runCopy.stepsHelp}
               </p>
             )}
-            <SettingsCard layout="padded" className="gap-4">
+            <SettingsCard layout="padded" as="div" className="gap-4">
               <RepeatingWeek days={repeatingWeek(draft)} />
               <div className="grid gap-1.5 min-[900px]:grid-cols-7">
                 {weekdays.map((d, i) => (
@@ -682,7 +685,7 @@ export function SettingsEditor({
           </SettingsGroup>
           {sync.storedContract >= watchSpeechContract && (
             <SettingsGroup id="cues" title={runCopy.cues}>
-              <SettingsCard layout="padded" className="gap-1">
+              <SettingsCard layout="padded" as="div" className="gap-1">
                 <Checkbox
                   label={runCopy.watchSpeech}
                   checked={speaksOnWatch(draft)}
@@ -1546,13 +1549,25 @@ export function SettingsEditor({
                     )}
                   </SettingsRow>
                   <SettingsRow>
-                    <Button
+                    <ConfirmButton
                       className={settingsActionClass}
-                      onClick={() => void signOut({ redirectUrl: "/" })}
+                      question={{
+                        title: dirty
+                          ? "Sign out and discard your unsaved changes?"
+                          : "Sign out of Fitness?",
+                        confirm: "Sign out",
+                      }}
+                      agentConfirm="Signs you out of Fitness on this device"
+                      onConfirm={() => {
+                        signingOut.current = true;
+                        return signOut({ redirectUrl: "/" }).catch(() => {
+                          signingOut.current = false;
+                        });
+                      }}
                     >
                       <Icon name="signOut" size={16} />
                       <span className="flex-1">Sign out</span>
-                    </Button>
+                    </ConfirmButton>
                   </SettingsRow>
                   <SettingsRow>
                     <Button
@@ -1687,12 +1702,16 @@ function SettingsMenu() {
     const groups = settingsSections
       .map(({ id }) => document.getElementById(id))
       .filter((group) => group !== null);
+    // Each callback lists only the groups that crossed the band, so keep
+    // every group in it and mark the first in menu order.
+    const inView = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setCurrent(visible[0].target.id);
+        for (const entry of entries)
+          if (entry.isIntersecting) inView.add(entry.target.id);
+          else inView.delete(entry.target.id);
+        const first = settingsSections.find(({ id }) => inView.has(id));
+        if (first) setCurrent(first.id);
       },
       { rootMargin: "-20% 0px -60% 0px" },
     );
@@ -1761,8 +1780,7 @@ function RotationPreview({ draft }: { draft: Settings }) {
                   </span>
                   <b
                     className={cn(
-                      // Phones show the colour; the name stays for screen readers.
-                      "text-[0.75rem] font-semibold text-foreground max-sm:sr-only",
+                      "text-[0.625rem] font-semibold text-foreground sm:text-[0.75rem]",
                       plan.type === "rest" && "text-muted-foreground",
                     )}
                   >

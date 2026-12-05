@@ -194,7 +194,7 @@ function RestDemo() {
         <>
           <span className="text-meta font-semibold">Rest done</span>
           <span className="ml-auto">
-            <DrawnDone />
+            <StatusCircle state="done" size={20} hidden />
           </span>
         </>
       )}
@@ -392,7 +392,8 @@ export function About() {
         </SectionTitle>
         <p className="m-0 max-w-prose text-body">
           Each session has its own colour, shown as a small square beside its
-          name. Your first three routines are Strength A, B and C.
+          name. Your first three routines take the A, B and C colours, and later
+          ones share Other.
         </p>
         <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-[0.9375rem]">
           {sessions.map(([kind, name]) => (
