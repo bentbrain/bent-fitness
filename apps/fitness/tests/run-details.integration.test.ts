@@ -156,6 +156,7 @@ type Run = {
   start?: string;
   duration?: number;
   km?: number;
+  planSessionId?: string;
   details?: unknown;
 };
 async function sync(runs: Run[]) {
@@ -167,6 +168,7 @@ async function sync(runs: Run[]) {
         start: run.start ?? "2026-11-18T06:00:00.000+10:00",
         duration: run.duration ?? 1560,
         distance: { qty: run.km ?? 5.4, units: "km" },
+        ...(run.planSessionId ? { planSessionId: run.planSessionId } : {}),
         ...(run.details === undefined ? {} : { details: run.details }),
       })),
     },
@@ -195,7 +197,12 @@ async function onlyRun() {
   return { ...run, data: run.data };
 }
 const ref = () => `r:${crypto.randomUUID()}`;
-const summary = (revision: number) => runDetailsSummary(details, revision);
+/** The summary of `expected`, checked to be the run's stored details. */
+async function summary(runId: string, expected: RunDetails = details) {
+  const stored = await loadRunDetails(owner, runId, appContract);
+  expect(stored?.details).toEqual(expected);
+  return runDetailsSummary(expected, stored?.version ?? 0);
+}
 const faster: RunDetails = {
   ...details,
   movingSeconds: 1450,
@@ -232,16 +239,13 @@ test.skipIf(!servesDetails)(
       distanceKm: 5.4,
       minutes: 26,
     });
+    const stored = await loadRunDetails(owner, run.id, appContract);
+    expect(stored).toMatchObject({ runId: run.id, details });
     expect(run.data.details).toEqual({
-      revision: 1,
+      version: stored?.version ?? 0,
       movingSeconds: 1500,
       averageHeartRate: 152,
       ascentMetres: 42,
-    });
-    expect(await loadRunDetails(owner, run.id, appContract)).toEqual({
-      runId: run.id,
-      revision: 1,
-      details,
     });
     // Another account's request finds nothing.
     expect(
@@ -274,7 +278,11 @@ test.skipIf(!servesDetails)(
       );
     const found = await read(run.id);
     expect(found.status).toBe(200);
-    expect(await found.json()).toEqual({ runId: run.id, revision: 1, details });
+    expect(await found.json()).toEqual({
+      runId: run.id,
+      version: run.data.details?.version,
+      details,
+    });
     expect((await read(crypto.randomUUID())).status).toBe(404);
     expect((await read("not-a-run")).status).toBe(404);
   },
@@ -301,20 +309,17 @@ test.skipIf(!servesDetails)(
     expect(run.revision).toBe(first.revision + 1);
     expect(run.data).toMatchObject({
       notes: "Speed session",
-      details: summary(1),
+      details: await summary(run.id),
     });
     // Sending the same details again changes nothing.
     await sync([{ ref: sample, details }]);
     expect((await onlyRun()).revision).toBe(run.revision);
-    // Changed details get the next revision. The run keeps its own.
+    // Changed details get another version. The run keeps its revision.
     await sync([{ ref: sample, details: faster }]);
     const changed = await onlyRun();
     expect(changed.revision).toBe(run.revision);
-    expect(changed.data.details).toEqual(runDetailsSummary(faster, 2));
-    expect(await loadRunDetails(owner, run.id, appContract)).toMatchObject({
-      revision: 2,
-      details: faster,
-    });
+    expect(changed.data.details).toEqual(await summary(run.id, faster));
+    expect(changed.data.details?.version).not.toBe(run.data.details?.version);
   },
 );
 
@@ -328,7 +333,7 @@ test.skipIf(!servesDetails)(
     const [link] =
       await database()`SELECT record_revision AS revision FROM fitness_health_samples WHERE owner_id=${owner}`;
     const run = await onlyRun();
-    expect(run.data.details).toEqual(summary(1));
+    expect(run.data.details).toEqual(await summary(run.id));
     expect(link?.revision).toBe(run.revision);
   },
 );
@@ -353,7 +358,10 @@ test.skipIf(!servesDetails)(
     expect(reply.outcomes[0]?.code).toBe("matched_existing");
     const all = await runs();
     expect(all).toHaveLength(1);
-    expect(all[0]?.data).toMatchObject({ notes: "Track", details: summary(1) });
+    expect(all[0]?.data).toMatchObject({
+      notes: "Track",
+      details: await summary(all[0]?.id ?? ""),
+    });
   },
 );
 
@@ -409,18 +417,19 @@ test.skipIf(!servesDetails)(
     });
     expect(left.status).toBe("saved");
     const after = await onlyRun();
-    expect(after.data).toMatchObject({ distanceKm: 5.5, details: summary(1) });
+    const kept = await summary(run.id);
+    expect(after.data).toMatchObject({ distanceKm: 5.5, details: kept });
     const sent = await saveRecord(owner, {
       operationId: crypto.randomUUID(),
       id: run.id,
       revision: after.revision,
       data: {
         ...after.data,
-        details: { revision: 9, movingSeconds: 60, averageHeartRate: 60 },
+        details: { version: 9, movingSeconds: 60, averageHeartRate: 60 },
       },
     });
     expect(sent.status).toBe("saved");
-    expect((await onlyRun()).data.details).toEqual(summary(1));
+    expect((await onlyRun()).data.details).toEqual(kept);
     // A run that has no details stored gets no summary.
     const id = crypto.randomUUID();
     await saveRecord(owner, {
@@ -433,7 +442,7 @@ test.skipIf(!servesDetails)(
         minutes: 30,
         distanceKm: 6,
         notes: "",
-        details: summary(1),
+        details: kept,
       },
     });
     const entered = (await runs()).find((record) => record.id === id);
@@ -452,7 +461,7 @@ test.skipIf(!servesDetails)(
     const response = await exportResponse(owner, appContract);
     const exported = (await response.json()) as { runDetails: unknown[] };
     expect(exported.runDetails).toEqual([
-      { runId: run.id, revision: 1, details },
+      { runId: run.id, version: run.data.details?.version, details },
     ]);
   },
 );
@@ -471,7 +480,7 @@ test.skipIf(!servesDetails)(
     await sync([{ ref: sample, details }]);
     const after = await onlyRun();
     expect(after.revision).toBe(before.revision);
-    expect(after.data.details).toEqual(summary(1));
+    expect(after.data.details).toEqual(await summary(after.id));
     const [row] =
       await database()`SELECT mcp_connection FROM fitness_records WHERE owner_id=${owner} AND id=${before.id}`;
     expect(row?.mcp_connection).toBe("connection:" + before.revision);
@@ -492,14 +501,13 @@ test.skipIf(!servesDetails)(
         metres,
       })),
       series: details.series.map(({ t, m }) => ({ t, m })),
+      steps: details.steps?.map((step) => ({ ...step, heartRate: undefined })),
     };
+    const before = (await onlyRun()).data.details;
     await sync([{ ref: sample, details: workoutOnly }]);
     const run = await onlyRun();
-    expect(run.data.details).toEqual(summary(1));
-    expect(await loadRunDetails(owner, run.id, appContract)).toMatchObject({
-      revision: 1,
-      details,
-    });
+    expect(run.data.details).toEqual(await summary(run.id));
+    expect(run.data.details).toEqual(before);
   },
 );
 
@@ -576,6 +584,56 @@ test.skipIf(!servesDetails)(
     expect(kept?.data.kind === "run" && kept.data.details).toBeUndefined();
     expect(await loadRunDetails(owner, entered, appContract)).toBeNull();
     const own = (await runs()).find((run) => run.id !== entered);
-    expect(own?.data.kind === "run" && own.data.details).toEqual(summary(2));
+    expect(own?.data.kind === "run" && own.data.details).toEqual(
+      await summary(own?.id ?? ""),
+    );
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a plan tag that moves a sample to the planned run it matches moves its details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const session = crypto.randomUUID();
+    const settings = defaultSettings("2026-11-01", timezone);
+    expect(
+      (
+        await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: settingsId,
+          revision: 1,
+          data: {
+            ...settings,
+            extraSessions: { "2026-11-18": [{ type: "run", id: session }] },
+          },
+        })
+      ).status,
+    ).toBe("saved");
+    const sample = ref();
+    await sync([{ ref: sample, details }]);
+    const imported = await onlyRun();
+    expect(imported.data.details).toEqual(await summary(imported.id));
+    const planned = crypto.randomUUID();
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: planned,
+      revision: 0,
+      data: {
+        kind: "run",
+        date: "2026-11-18",
+        minutes: 26,
+        distanceKm: 5.4,
+        notes: "",
+        planSessionId: session,
+      },
+    });
+    // The Watch's plan tag arrives in a later sync, without details.
+    const reply = await sync([{ ref: sample, planSessionId: session }]);
+    expect(reply.outcomes[0]?.code).toBe("matched_existing");
+    const run = await onlyRun();
+    expect(run.id).toBe(planned);
+    expect(run.data.details).toEqual(await summary(planned));
+    expect(await loadRunDetails(owner, imported.id, appContract)).toBeNull();
+    expect(await detailsRows()).toBe(1);
   },
 );

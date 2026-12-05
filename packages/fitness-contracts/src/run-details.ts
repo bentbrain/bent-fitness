@@ -6,8 +6,9 @@ import { z } from "zod";
  * heart rate, cadence and elevation series, and run totals. They never hold
  * the GPS route: elevation is metres above the run's lowest point.
  *
- * Fitness keeps each run's details apart from its record and serves them one
- * run at a time. The run record carries a `RunDetailsSummary`.
+ * Fitness keeps the details of each Apple Health run apart from the record
+ * the run became or matched, and serves them one run at a time. The run
+ * record carries a `RunDetailsSummary`.
  */
 export const runDetailsContract = 11;
 
@@ -140,14 +141,18 @@ export const runDetailsSchema = z
     "Run series points must be in order.",
   );
 
+/** The largest details version: 48 bits of a digest of the details. */
+export const maximumRunDetailsVersion = 2 ** 48;
+const version = z.number().int().positive().max(maximumRunDetailsVersion);
+
 /**
  * What a run record says about the details Fitness stores for it: their
- * revision, which changes whenever the details do, and the figures run
+ * version, which differs whenever the details do, and the figures run
  * lists show. Fitness sets it; saves from apps and assistants keep it.
  */
 export const runDetailsSummarySchema = z
   .object({
-    revision: z.number().int().positive(),
+    version,
     movingSeconds: seconds.positive(),
     averageHeartRate: bpm.optional(),
     ascentMetres: z.number().finite().nonnegative().max(20000).optional(),
@@ -157,10 +162,10 @@ export const runDetailsSummarySchema = z
 /** The summary a run record carries for these details. */
 export function runDetailsSummary(
   details: RunDetails,
-  revision: number,
+  version: number,
 ): RunDetailsSummary {
   return {
-    revision,
+    version,
     movingSeconds: details.movingSeconds,
     ...(details.heartRate
       ? { averageHeartRate: details.heartRate.average }
@@ -174,8 +179,9 @@ export function runDetailsSummary(
 /**
  * Details for a run Fitness already has details for, sent again. A sender
  * that couldn't read a measurement leaves it out, so measurements the
- * stored details have and the new ones lack are kept. Splits and series
- * points keep theirs while the new details have as many of them.
+ * stored details have and the new ones lack are kept. Splits, planned
+ * steps and series points keep theirs while the new details have as many
+ * of them.
  */
 export function mergeRunDetails(
   stored: RunDetails,
@@ -195,14 +201,29 @@ export function mergeRunDetails(
           ...point,
         }))
       : incoming.series;
-  return { ...stored, ...incoming, splits, series };
+  const steps =
+    incoming.steps &&
+    stored.steps &&
+    incoming.steps.length === stored.steps.length
+      ? incoming.steps.map((step, index) => ({
+          ...stored.steps?.[index],
+          ...step,
+        }))
+      : (incoming.steps ?? stored.steps);
+  return {
+    ...stored,
+    ...incoming,
+    splits,
+    series,
+    ...(steps ? { steps } : {}),
+  };
 }
 
 /** One run's details, as Fitness serves them. */
 export const storedRunDetailsSchema = z
   .object({
     runId: z.string().uuid(),
-    revision: z.number().int().positive(),
+    version,
     details: runDetailsSchema,
   })
   .strict();

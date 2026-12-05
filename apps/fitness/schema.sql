@@ -298,16 +298,18 @@ ALTER TABLE {{schema}}.fitness_health_samples ADD COLUMN IF NOT EXISTS plan_sess
 CREATE INDEX IF NOT EXISTS fitness_health_sample_record ON {{schema}}.fitness_health_samples(owner_id, record_id);
 -- Records contract 11: what Apple Health recorded during each run, as
 -- runDetailsSchema in @bent/fitness-contracts/run-details describes it,
--- kept apart from the run's record so loading records stays small. revision
--- counts changes to the details, and the run record's details summary
--- carries it. A run's details go when the run is removed.
+-- by Apple Health sample, so the details follow the sample's link in
+-- fitness_health_samples to the run it became or matched. They are kept
+-- apart from the run's record so loading records stays small. version is
+-- 48 bits of a digest of the sample and its details, and the run record's
+-- details summary carries it. A sample's details go when its run is removed.
 CREATE TABLE IF NOT EXISTS {{schema}}.fitness_run_details (
   owner_id text NOT NULL REFERENCES {{schema}}.fitness_accounts(owner_id),
-  record_id uuid NOT NULL,
-  revision integer NOT NULL CHECK (revision > 0),
+  sample text NOT NULL,
+  version bigint NOT NULL CHECK (version > 0 AND version <= 281474976710656),
   details jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (owner_id, record_id)
+  PRIMARY KEY (owner_id, sample)
 );
 -- Each enrollment attempt for an iPhone sync device, keyed by the ID Clerk
 -- verified for its one-time OAuth token and by the SHA-256 digest of the

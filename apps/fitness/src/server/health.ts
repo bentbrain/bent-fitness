@@ -23,11 +23,7 @@ import {
   weightSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
-import {
-  runDetailsContract,
-  type RunDetails,
-  type RunDetailsSummary,
-} from "@bent/fitness-contracts/run-details";
+import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
 import {
@@ -652,90 +648,39 @@ async function decide(
     if (replacedLinks.has(sample)) moved.set(sample, savedLink);
     else added.push(savedLink);
   }
-  // Links before this import: this request's samples and the samples
-  // linked to entered runs, which a closer match can move.
-  const before = new Map(toEntered.map((link) => [link.sample, link]));
-  for (const [sample, link] of links) before.set(sample, link);
-  await attachRunDetails(change, samples.runs, live, before, added, moved);
   await change.relink([...moved.values()]);
   await change.link(added);
+  await attachRunDetails(change, samples.runs, live);
   return { weights, runs, savedRuns, decisions };
 }
 
 /**
- * Stores what Health recorded during each run for the live run its sample
- * is linked to: one this import saved, one an earlier sync saved, or an
- * entered run it matched. A sample whose link moves to another run takes
- * its stored details along, unless it brings new ones. Runs removed in
- * Fitness stay removed. Each changed run gets its new summary without a
- * new revision, so owner edits, sample links and assistant receipts keep
- * the revision they name. Fitness stores details from records contract 11,
- * so a sync sends them again once it does.
+ * Stores what Health recorded during each run by its sample, once the
+ * import has written its links, while the sample is linked to a live run:
+ * one this import saved, one an earlier sync saved, or an entered run it
+ * matched. Details follow their sample when a closer match or a plan tag
+ * moves it, and go when its run is removed. Each run then gets the summary
+ * of its sample's details without a new revision, so owner edits, sample
+ * links and assistant receipts keep the revision they name. Fitness stores
+ * details from records contract 11, so a sync sends them again once it
+ * does.
  */
 async function attachRunDetails(
   change: HealthChange,
   runs: ReturnType<typeof readHealthExport>["runs"],
   live: Map<string, RecordEntry>,
-  links: Map<string, HealthLink>,
-  added: HealthLink[],
-  moved: Map<string, HealthLink>,
 ) {
-  if ((await change.contract()) < runDetailsContract) return;
-  const incoming = new Map<string, RunDetails>();
-  for (const run of runs)
-    if (run.details) incoming.set(runKey(run.start), run.details);
-  const leaving = [...moved].flatMap(([sample, link]) => {
-    const from = links.get(sample)?.recordId;
-    return from && from !== link.recordId
-      ? [{ sample, from, to: link.recordId }]
-      : [];
-  });
-  if (!incoming.size && !leaving.length) return;
-  const taken = await change.takeRunDetails(leaving.map(({ from }) => from));
-  const next = new Map<string, { details: RunDetails; after: number }>();
-  for (const { sample, from, to } of leaving) {
-    const carried = taken.get(from);
-    const details = incoming.get(sample) ?? carried?.details;
-    if (details) next.set(to, { details, after: carried?.revision ?? 0 });
+  if (!runs.length || (await change.contract()) < runDetailsContract) return;
+  const links = await change.links(runs.map((run) => runKey(run.start)));
+  for (const run of runs) {
+    const link = links.get(runKey(run.start));
+    if (!run.details || !link) continue;
+    if (live.get(link.recordId)?.data.kind !== "run") continue;
+    await change.storeRunDetails(link.sample, run.details);
   }
-  const final = new Map(links);
-  for (const link of added) final.set(link.sample, link);
-  for (const [sample, link] of moved) final.set(sample, link);
-  for (const [sample, details] of incoming) {
-    const id = final.get(sample)?.recordId;
-    if (id && !next.has(id)) next.set(id, { details, after: 0 });
-  }
-  for (const id of new Set([
-    ...leaving.map(({ from }) => from),
-    ...next.keys(),
-  ])) {
-    const record = live.get(id);
-    if (record?.data.kind !== "run") continue;
-    const target = next.get(id);
-    const after = Math.max(
-      target?.after ?? 0,
-      taken.get(id)?.revision ?? 0,
-      record.data.details?.revision ?? 0,
-    );
-    const summary = target
-      ? await change.storeRunDetails(id, target.details, after)
-      : null;
-    if (sameSummary(summary, record.data.details)) continue;
-    live.set(id, await change.setRunDetailsSummary(id, summary));
-  }
-}
-
-function sameSummary(
-  a: RunDetailsSummary | null,
-  b: RunDetailsSummary | undefined,
-) {
-  if (!a || !b) return !a && !b;
-  return (
-    a.revision === b.revision &&
-    a.movingSeconds === b.movingSeconds &&
-    a.averageHeartRate === b.averageHeartRate &&
-    a.ascentMetres === b.ascentMetres
-  );
+  await change.dropUnlinkedRunDetails();
+  for (const record of await change.refreshRunSummaries(live.values()))
+    live.set(record.id, record);
 }
 
 /**
