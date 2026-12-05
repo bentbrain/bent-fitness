@@ -519,8 +519,20 @@
     ::after {
       scroll-behavior: auto !important;
       transition: none !important;
+    }
+    /* Opacity fades stay: they replace movement with reduced motion. */
+    *:not([class*="animate-fade-"]),
+    ::before,
+    ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
+    }
+  }
+  /* On phones the rest timer is pinned to the bottom of a workout, so
+     focus scrolls controls clear of it. */
+  @media (width < 64rem) {
+    html:has([data-slot="workout-timing"]) {
+      scroll-padding-bottom: 10rem;
     }
   }
 }

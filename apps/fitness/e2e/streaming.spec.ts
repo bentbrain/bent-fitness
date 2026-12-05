@@ -52,7 +52,7 @@ async function signIn(page: Page) {
   const setup = page.getByRole("button", { name: "Set up my plan" });
   if (await setup.isVisible()) await setup.click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 }
@@ -156,8 +156,8 @@ test("the skeleton gives way to the page without moving it", async ({
         const parts: Record<string, number[]> = {};
         for (const [part, selector] of [
           ["heading", "[data-slot=page-title]"],
-          ["date bar", "[data-slot=page-header] + div > :first-child"],
-          ["week card", "[data-slot=card]"],
+          ["week totals", "[data-slot=week-totals]"],
+          ["date bar", "[data-slot=date-bar]"],
           ["week main", "[data-slot=week-main]"],
         ]) {
           const box = document
@@ -190,7 +190,7 @@ test("the skeleton gives way to the page without moving it", async ({
       ["Food", "Food"],
       ["Progress", "Progress"],
       ["Exercises", "Exercises"],
-      ["Week", "Your week"],
+      ["Week", "Week"],
     ] as const) {
       await navigation.getByRole("link", { name, exact: true }).click();
       await expect(
@@ -234,7 +234,7 @@ test("the week shows one copy of its heading from the first paint until it opens
       if (seen.done) return;
       // Every copy counts, hidden ones included.
       const headings = [...document.querySelectorAll("h1")].filter(
-        (heading) => heading.textContent?.trim() === "Your week",
+        (heading) => heading.textContent?.trim() === "Week",
       );
       seen.most = Math.max(seen.most, headings.length);
       if (headings.length && document.querySelector("[data-skeleton]"))
@@ -561,7 +561,7 @@ test("someone who signs in on an open page sees the proposal waiting for them", 
   // The page loaded signed out, so its proposal check read nothing.
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
 });
@@ -575,7 +575,7 @@ test("signing in again on the same page reads the proposal again", async ({
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const notice = page.locator("[data-slot=proposal-notice]");
@@ -586,7 +586,7 @@ test("signing in again on the same page reads the proposal again", async ({
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(notice).toBeVisible();
 });
@@ -603,7 +603,7 @@ test("going back after deciding a proposal never shows it again", async ({
     .click();
   await page.getByRole("button", { name: "Accept plan" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toHaveCount(0);
   await page.evaluate(() => {
@@ -623,7 +623,7 @@ test("going back after deciding a proposal never shows it again", async ({
   ).toBe(false);
   await page.goForward();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toHaveCount(0);
 });
@@ -657,14 +657,16 @@ async function expectWeekWhereSkeletonWas(page: Page) {
       shift: z.number(),
     })
     .parse(await page.evaluate(() => Reflect.get(window, "__streaming")));
-  // The heading, date bar and board open where the skeleton showed them,
-  // and the day below the board starts where the skeleton's did.
+  // The heading and totals open where the skeleton showed them. From 1024px
+  // the day sits beside the list, and its date bar and pane open where the
+  // skeleton's did too; on phones the day follows the list, whose rows grow
+  // with each day's sessions.
   const opened = await page.evaluate(() =>
     Object.fromEntries(
       [
         ["heading", "[data-slot=page-title]"],
+        ["week totals", "[data-slot=week-totals]"],
         ["date bar", "[data-slot=date-bar]"],
-        ["week card", "[data-slot=card]:has([data-slot=week-board])"],
         ["week main", "[data-slot=week-main]"],
       ].map(([part, selector]) => {
         const box = document
@@ -676,15 +678,20 @@ async function expectWeekWhereSkeletonWas(page: Page) {
   );
   expect(Object.keys(seen.skeleton)).toEqual([
     "heading",
+    "week totals",
     "date bar",
-    "week card",
     "week main",
   ]);
+  const beside = (page.viewportSize()?.width ?? 0) >= 1024;
   for (const [part, sameHeight] of [
     ["heading", true],
-    ["date bar", true],
-    ["week card", true],
-    ["week main", false],
+    ["week totals", true],
+    ...(beside
+      ? ([
+          ["date bar", true],
+          ["week main", false],
+        ] as const)
+      : []),
   ] as const) {
     const [top = -1, height = -1] = seen.skeleton[part] ?? [];
     const [openedTop = 0, openedHeight = 0] = opened[part] ?? [];
@@ -720,7 +727,7 @@ test("a page opened from outside the app shows its skeleton until the account lo
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }),
   ).toBeVisible();
-  await expect(page.locator("[data-skeleton] h1")).toHaveText("Your week");
+  await expect(page.locator("[data-skeleton] h1")).toHaveText("Week");
   release();
   await expect(
     page.locator("[data-slot=week-board] li a").first(),
@@ -739,7 +746,7 @@ test("every page hydrates without a mismatch", async ({ page }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const errors = hydrationErrors(page);
   for (const [path, title] of [
-    ["/", "Your week"],
+    ["/", "Week"],
     ["/food", "Food"],
     ["/body", "Bodyweight"],
     ["/progress", "Progress"],

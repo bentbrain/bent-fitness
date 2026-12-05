@@ -107,7 +107,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   const setup = page.getByRole("button", { name: "Set up my plan" });
   if (await setup.isVisible()) await setup.click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await expect(page.locator("[data-feedback-host]")).toBeAttached();
@@ -213,6 +213,8 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
       name: /^Goblet squat set 2 weight(,|$)/,
     }),
   ).toHaveValue("9");
+  // The workout takes over the top bar; the tabs return on Week.
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
   await page.getByRole("link", { name: "Food", exact: true }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Food" }),
@@ -650,7 +652,7 @@ test("each account sees its own proposal after the accounts switch twice on one 
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Week", exact: true })
     .click();
-  const week = page.getByRole("heading", { level: 1, name: "Your week" });
+  const week = page.getByRole("heading", { level: 1, name: "Week" });
   await expect(week).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.waitForTimeout(1000);
@@ -717,7 +719,7 @@ test("Settings shows the photos as they are now after a change and a trip away",
     .getByRole("link", { name: "Week", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await settings.click();
   const kept = page.getByRole("img", {
@@ -825,7 +827,7 @@ test("a page loaded signed in reads the proposal again when the account signs ba
   await page.goto("/");
   await signInAs(page, syntheticEmails[0] ?? "");
   const owner = await ownerId(page);
-  const week = page.getByRole("heading", { level: 1, name: "Your week" });
+  const week = page.getByRole("heading", { level: 1, name: "Week" });
   const notice = page.locator("[data-slot=proposal-notice]");
   await expect(week).toBeVisible();
   await page.waitForTimeout(1000);
@@ -1695,7 +1697,7 @@ test("a page one account loaded shows none of its photos once another signs in o
     .getByRole("link", { name: "Week", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   // The router keeps Settings as A loaded it. B signs in on the same page
   // and opens it.

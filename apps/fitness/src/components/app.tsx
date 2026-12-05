@@ -47,7 +47,9 @@ import { Welcome } from "./landing";
 import { History } from "./history";
 import { Icon } from "./icons";
 import { PageRegion } from "./page-region";
+import { CommandBar } from "./command-bar";
 import { RouteSkeleton } from "./skeletons";
+import { TakeoverContext } from "./takeover";
 import type { IconName } from "./icons";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
@@ -138,7 +140,7 @@ const navigationItems = [
     to: "/",
     name: "Week",
     icon: "week",
-    paths: ["/", "/plan", "/workout", "/run", "/schedule"],
+    paths: ["/", "/plan", "/workout", "/run"],
   },
   { to: "/guides", name: "Exercises", icon: "exercises", paths: ["/guides"] },
   { to: "/food", name: "Food", icon: "food", paths: ["/food"] },
@@ -161,6 +163,8 @@ function browserTimezone() {
 type Frame = {
   status: { state: string; text: string };
   navigation: boolean;
+  /** Header tools that need the account, such as the command bar. */
+  tools?: ReactNode;
 };
 const opening = { state: "busy", text: "Loading…" };
 /** What the header says about saving. */
@@ -173,116 +177,166 @@ function saveState(sync: Sync, inputPending: boolean) {
   if (sync.pending) return { state: "busy", text: `${sync.pending} pending` };
   return sync.ready ? { state: "saved", text: "Saved" } : opening;
 }
+/** Week fills the window with its two panes. */
+function isFullBleed(pathname: string, navigation: boolean) {
+  return navigation && (pathname.replace(/\/$/, "") || "/") === "/";
+}
 /**
  * The header, navigation and page frame, which render before the account
  * loads. Navigation shows while the account loads, and once it has, if the
- * account has set up its plan.
+ * account has set up its plan. A workout in progress takes over the header
+ * with its own bar.
  */
 function AccountFrame({
   navigation,
   status,
+  tools,
   children,
 }: Frame & { children: ReactNode }) {
   const location = useLocation();
+  const [takeoverTarget, setTakeoverTarget] = useState<HTMLElement | null>(
+    null,
+  );
+  const [takeoverActive, setTakeoverActive] = useState(false);
+  const takeoverContext = useMemo(
+    () => ({ target: takeoverTarget, setActive: setTakeoverActive }),
+    [takeoverTarget],
+  );
+  const takeover = navigation && takeoverActive;
+  const fullBleed = isFullBleed(location.pathname, navigation);
   return (
-    <div
-      data-slot="app-shell"
-      className={cn(
-        "min-h-dvh",
-        navigation &&
-          "lg:grid lg:grid-cols-[var(--width-sidebar)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]",
-      )}
-    >
-      <PageRegion
-        kind="banner"
-        render={<header />}
-        className="sticky top-0 z-30 col-span-full flex h-[calc(var(--header)+env(safe-area-inset-top))] items-center justify-between gap-3 border-b border-ink-border bg-ink pt-[env(safe-area-inset-top)] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))] text-ink-foreground"
-        aria-label="App header"
+    <TakeoverContext.Provider value={takeoverContext}>
+      <div
+        data-slot="app-shell"
+        data-takeover={takeover || undefined}
+        className="min-h-dvh"
       >
-        <Button
-          className="-mx-2 inline-flex min-h-11 flex-none items-center gap-2 rounded-md px-2 font-mono text-base font-semibold tracking-[-0.04em] text-ink-foreground no-underline lg:text-lg"
-          render={
-            <Link
-              to="/"
-              search={{}}
-              activeOptions={{ exact: true, includeSearch: false }}
-            />
-          }
-        >
-          {/* Text only: each screen shows Ket once, in its page title. */}
-          <span data-slot="app-brand">
-            bent<span className="px-0.5 text-volt">/</span>fitness
-          </span>
-        </Button>
-        <div
-          data-slot="account-tools"
-          className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2"
-          data-feedback-private
-          data-feedback-redact
-        >
-          <span
-            data-slot="sync-state"
-            className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-ink-foreground/10 px-2.5 py-1 text-xs leading-tight font-semibold text-ink-foreground before:size-1.5 before:flex-none before:rounded-full before:bg-done before:content-[''] data-[state=busy]:before:bg-pending data-[state=error]:bg-missed-soft data-[state=error]:text-missed-soft-foreground data-[state=error]:before:bg-missed data-[state=offline]:before:bg-pending"
-            data-state={status.state}
-            role="status"
-          >
-            {status.text}
-          </span>
-          {navigation && (
-            <Button
-              className="grid size-10 flex-none place-items-center rounded-full text-ink-foreground transition-colors hover:bg-ink-foreground/10 aria-[current=page]:bg-volt aria-[current=page]:text-volt-foreground"
-              aria-label="Settings"
-              aria-current={
-                location.pathname === "/settings" ? "page" : undefined
-              }
-              render={<Link to="/settings" search={{}} />}
-            >
-              <Icon name="settings" />
-            </Button>
-          )}
-          <UserButton userProfileMode="navigation" userProfileUrl="/account" />
-        </div>
-      </PageRegion>
-      {navigation && (
         <PageRegion
-          className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--tabbar)+env(safe-area-inset-bottom))] grid-cols-4 border-t border-ink-border bg-ink px-[max(0.5rem,env(safe-area-inset-left))] pt-1.5 pb-[env(safe-area-inset-bottom)] lg:static lg:block lg:h-auto lg:border-t-0 lg:border-r lg:p-0"
-          aria-label="Main navigation"
+          kind="banner"
+          render={<header />}
+          className={cn(
+            "sticky top-0 z-30 flex h-[calc(var(--header)+env(safe-area-inset-top))] items-center gap-2 border-b border-border bg-card pt-[env(safe-area-inset-top)] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))] text-foreground sm:gap-3",
+            // The workout's bar wraps to two lines on phones.
+            takeover &&
+              "h-auto min-h-[calc(var(--header)+env(safe-area-inset-top))] pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 lg:h-[calc(var(--header)+env(safe-area-inset-top))] lg:pt-[env(safe-area-inset-top)] lg:pb-0",
+          )}
+          aria-label="App header"
         >
-          <div className="contents lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top))] lg:flex lg:flex-col lg:gap-1 lg:px-5 lg:py-6">
-            {navigationItems.map((item) => (
+          <div
+            ref={setTakeoverTarget}
+            data-slot="takeover-bar"
+            className={cn(
+              "flex h-full min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3 lg:flex-nowrap",
+              !takeover && "hidden",
+            )}
+          />
+          {!takeover && (
+            <>
               <Button
-                key={item.to}
-                className="group flex flex-col items-center justify-center gap-1 rounded-md text-[0.6875rem] font-semibold text-ink-muted no-underline transition-colors aria-[current=page]:text-ink-foreground lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-[0.9375rem] lg:hover:bg-ink-foreground/10 lg:hover:text-ink-foreground lg:aria-[current=page]:bg-volt lg:aria-[current=page]:text-volt-foreground"
-                aria-current={
-                  item.paths.includes(location.pathname) ? "page" : undefined
-                }
+                className="-mx-2 inline-flex min-h-11 flex-none items-center gap-2 rounded-md px-2 text-base font-bold tracking-[-0.02em] text-foreground no-underline lg:text-[1.0625rem]"
                 render={
                   <Link
-                    to={item.to}
+                    to="/"
                     search={{}}
-                    activeOptions={{ exact: true }}
+                    activeOptions={{ exact: true, includeSearch: false }}
                   />
                 }
               >
-                <span className="grid h-7 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-volt group-aria-[current=page]:text-volt-foreground lg:size-auto lg:bg-transparent lg:group-aria-[current=page]:bg-transparent">
-                  <Icon name={item.icon} />
+                {/* Text only: each screen shows Ket once, in its page title. */}
+                <span data-slot="app-brand">
+                  bent<span className="text-emphasis">/</span>fitness
                 </span>
-                {item.name}
               </Button>
-            ))}
+              {navigation && (
+                <PageRegion
+                  className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--tabbar)+env(safe-area-inset-bottom))] grid-cols-4 border-t border-border bg-card px-[max(0.5rem,env(safe-area-inset-left))] pt-1.5 pb-[env(safe-area-inset-bottom)] lg:static lg:ml-4 lg:flex lg:h-auto lg:items-center lg:gap-1 lg:border-t-0 lg:bg-transparent lg:p-0"
+                  aria-label="Main navigation"
+                >
+                  {navigationItems.map((item) => (
+                    <Button
+                      key={item.to}
+                      className="group flex flex-col items-center justify-center gap-1 rounded-md text-[0.6875rem] font-semibold text-muted-foreground no-underline transition-colors aria-[current=page]:text-foreground lg:min-h-9 lg:flex-row lg:gap-2 lg:px-3 lg:text-[0.9375rem] lg:hover:bg-muted lg:hover:text-foreground lg:aria-[current=page]:bg-volt lg:aria-[current=page]:text-volt-foreground"
+                      aria-current={
+                        item.paths.includes(location.pathname)
+                          ? "page"
+                          : undefined
+                      }
+                      render={
+                        <Link
+                          to={item.to}
+                          search={{}}
+                          activeOptions={{ exact: true }}
+                        />
+                      }
+                    >
+                      <span className="grid h-7 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-volt group-aria-[current=page]:text-volt-foreground lg:size-auto lg:bg-transparent lg:group-aria-[current=page]:bg-transparent">
+                        <Icon name={item.icon} size={18} />
+                      </span>
+                      {item.name}
+                    </Button>
+                  ))}
+                </PageRegion>
+              )}
+              <span className="flex-1" />
+              {tools}
+            </>
+          )}
+          <div
+            data-slot="account-tools"
+            className="flex min-w-0 flex-initial items-center justify-end gap-1 sm:gap-2"
+            data-feedback-private
+            data-feedback-redact
+          >
+            <span
+              data-slot="sync-state"
+              className="min-w-0 truncate rounded-full px-2 py-1 text-xs leading-tight font-medium text-muted-foreground before:mr-1.5 before:inline-block before:size-1.5 before:rounded-full before:bg-done before:align-middle before:content-[''] data-[state=busy]:before:bg-pending data-[state=error]:bg-missed-soft data-[state=error]:text-missed-soft-foreground data-[state=error]:before:bg-missed data-[state=offline]:before:bg-pending"
+              data-state={status.state}
+              role="status"
+            >
+              {status.text}
+            </span>
+            {navigation && !takeover && (
+              <Button
+                className="grid size-10 flex-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-volt aria-[current=page]:text-volt-foreground"
+                aria-label="Settings"
+                aria-current={
+                  // The repeating week opens from Settings.
+                  ["/settings", "/schedule"].includes(location.pathname)
+                    ? "page"
+                    : undefined
+                }
+                render={<Link to="/settings" search={{}} />}
+              >
+                <Icon name="settings" />
+              </Button>
+            )}
+            <span className={cn(takeover && "hidden")}>
+              <UserButton
+                userProfileMode="navigation"
+                userProfileUrl="/account"
+              />
+            </span>
           </div>
         </PageRegion>
-      )}
-      <main
-        data-slot="content"
-        className={cn(
-          "mx-auto w-full min-w-0 pt-6 pr-[max(var(--gutter),env(safe-area-inset-right))] pb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+2.5rem)] pl-[max(var(--gutter),env(safe-area-inset-left))] lg:pt-8 lg:pb-16",
-          navigation ? "max-w-page" : "max-w-3xl",
-        )}
-      >
-        {children}
-      </main>
-    </div>
+        <main
+          data-slot="content"
+          className={cn(
+            "mx-auto w-full min-w-0",
+            takeover
+              ? // Room for the rest timer pinned to the bottom on phones.
+                "pb-[calc(env(safe-area-inset-bottom)+9rem)]"
+              : "pb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+2.5rem)]",
+            fullBleed
+              ? "lg:pb-0"
+              : "pt-6 pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))] lg:pt-8 lg:pb-16",
+            fullBleed ? "max-w-none" : navigation ? "max-w-page" : "max-w-3xl",
+            takeover && "max-w-[80rem]",
+          )}
+        >
+          {children}
+        </main>
+      </div>
+    </TakeoverContext.Provider>
   );
 }
 /** A version of the conflicting record, as JSON. */
@@ -343,7 +397,8 @@ function Account({ owner }: { owner: string }) {
         if (!event.pathChanged || !event.fromLocation) return;
         const heading =
           document.querySelector("[data-slot=content] [data-page-focus]") ??
-          document.querySelector("[data-slot=content] h1");
+          document.querySelector("[data-slot=content] h1") ??
+          document.querySelector("[data-slot=takeover-bar] h1");
         if (heading instanceof HTMLElement) {
           heading.tabIndex = -1;
           heading.focus({ preventScroll: true });
@@ -353,12 +408,33 @@ function Account({ owner }: { owner: string }) {
   );
   const navigation = Boolean(settings) || (!sync.ready && !sync.error);
   const status = saveState(sync, inputPending);
+  const location = useLocation();
+  // The notices sit inside Week's full-width panes.
+  const inset = isFullBleed(location.pathname, navigation) && "mx-gutter mt-4";
+  const account = settings && {
+    sync,
+    settings,
+    date,
+    today,
+    owner,
+    setInputPending,
+  };
   return (
-    <AccountFrame navigation={navigation} status={status}>
+    <AccountFrame
+      navigation={navigation}
+      status={status}
+      tools={
+        account && (
+          <AccountContext.Provider value={account}>
+            <CommandBar />
+          </AccountContext.Provider>
+        )
+      }
+    >
       <AgentBridge readSaveStatus={sync.readSaveStatus} />
       <ConfirmDialog />
       {sync.error && (
-        <Alert variant="missed" role="alert" className="mb-4">
+        <Alert variant="missed" role="alert" className={cn("mb-4", inset)}>
           <AlertDescription>
             <p>{sync.error}</p>
             <div className="flex flex-wrap gap-2">
@@ -385,7 +461,7 @@ function Account({ owner }: { owner: string }) {
         </Alert>
       )}
       {sync.conflict && (
-        <Card className="mb-4" data-feedback-private>
+        <Card className={cn("mb-4", inset)} data-feedback-private>
           <CardHeader>
             <CardTitle level="h2">Review the conflict</CardTitle>
             <CardDescription>
@@ -422,23 +498,14 @@ function Account({ owner }: { owner: string }) {
         sync.error ? null : (
           <RouteSkeleton />
         )
-      ) : !settings ? (
+      ) : !account ? (
         <Onboarding
           sync={sync}
           assistantAvailable={assistantEndpoint !== null}
           betaOpen={betaOpen}
         />
       ) : (
-        <AccountContext.Provider
-          value={{
-            sync,
-            settings,
-            date,
-            today,
-            owner,
-            setInputPending,
-          }}
-        >
+        <AccountContext.Provider value={account}>
           <Outlet />
         </AccountContext.Provider>
       )}
