@@ -46,6 +46,7 @@ import {
   selectedSet,
   sessionProgress,
   setTrack,
+  startedRest,
   suggestedRest,
   trackLabel,
 } from "../src/screens/week/workout/session";
@@ -611,6 +612,17 @@ describe("Logbook workout", () => {
     expect(restLength(done, 10, 45)).toBe(45);
     // + 15 s past the full length counts what is left.
     expect(restLength(done, second + 15, null)).toBe(second + 15);
+  });
+
+  test("a rest started by a save keeps its full length, however late the timer reads it", () => {
+    const workout = fresh();
+    const at = 1_000_000;
+    const done = applySetChange(workout, 0, 0, { done: true }, { startRest: true, now: at, restSeconds: null });
+    const rest = workout.exercises[0]?.prescription.rest ?? 0;
+    expect(startedRest(workout.restUntil, done.restUntil, at)).toEqual({ deadline: at + rest * 1000, seconds: rest });
+    // A save that leaves the deadline as it was starts no rest.
+    expect(startedRest(done.restUntil, done.restUntil, at + 5000)).toBeNull();
+    expect(startedRest(done.restUntil, null, at)).toBeNull();
   });
 
   test("the digits beat over the last 3 seconds only", () => {

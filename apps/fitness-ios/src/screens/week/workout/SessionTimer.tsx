@@ -26,6 +26,7 @@ import {
   sessionProgress,
   suggestedRest,
 } from "./session";
+import type { RestStart } from "./session";
 
 /** The current time, updated every second and as soon as the app returns. */
 function useNow(restUntil: number | null) {
@@ -174,6 +175,7 @@ export function SessionTimer({
   error,
   onRest,
   restOverride = null,
+  restStart = null,
   bannerCovers = () => false,
 }: {
   workout: Workout;
@@ -184,10 +186,15 @@ export function SessionTimer({
   bannerCovers?: (at: number) => boolean;
   /** A message when the last rest change could not be saved. */
   error?: string;
-  /** Saves a new rest deadline, or null to stop the rest, as tapped at `at`. */
-  onRest: (restUntil: number | null, at?: number) => void;
+  /**
+   * Saves a new rest deadline, or null to stop the rest, as tapped at `at`,
+   * with the rest's full length when it differs from the time to the deadline.
+   */
+  onRest: (restUntil: number | null, at?: number, seconds?: number) => void;
   /** The rest length chosen for this workout on this device. */
   restOverride?: number | null;
+  /** The rest as this iPhone started it, for its full length. */
+  restStart?: RestStart | null;
 }) {
   const motion = useMotionAllowed();
   const large = useLargeText();
@@ -221,37 +228,15 @@ export function SessionTimer({
 
   // The rest's full length, fixed when the rest first shows and moved with
   // − 15 s and + 15 s, for "of 2:00" and the bar.
-  // A rest that starts while the logger is open is measured as it starts.
-  // One already running when the logger opens is estimated by `restLength`.
-  const [length, setLength] = useState<{ deadline: number; seconds: number } | null>(null);
+  // The full length of a rest started on this iPhone, else an estimate.
   const shownLength =
-    length && length.deadline === workout.restUntil ? length.seconds : restLength(workout, rest, restOverride);
-  const opened = useRef(false);
-  useLayoutEffect(() => {
-    const deadline = workout.restUntil;
-    const first = !opened.current;
-    opened.current = true;
-    if (deadline === null || deadline <= Date.now()) return;
-    setLength((known) =>
-      known?.deadline === deadline
-        ? known
-        : {
-            deadline,
-            seconds: first
-              ? restLength(workout, remainingRest(deadline, Date.now()), restOverride)
-              : Math.max(1, Math.round((deadline - Date.now()) / 1000)),
-          },
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new deadline fixes a new length.
-  }, [workout.restUntil]);
+    restStart?.deadline === workout.restUntil ? restStart.seconds : restLength(workout, rest, restOverride);
 
   function move(seconds: number) {
     if (workout.restUntil === null) return;
     const at = Date.now();
     const deadline = moveRest(workout.restUntil, seconds, at);
-    if (deadline !== null)
-      setLength({ deadline, seconds: Math.max(remainingRest(deadline, at), shownLength + seconds) });
-    onRest(deadline, at);
+    onRest(deadline, at, deadline === null ? undefined : Math.max(remainingRest(deadline, at), shownLength + seconds));
   }
 
   const beat = useBeat(rest, motion);

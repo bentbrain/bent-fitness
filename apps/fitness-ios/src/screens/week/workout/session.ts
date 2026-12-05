@@ -102,7 +102,8 @@ export function moveRest(restUntil: number, seconds: number, now: number) {
 }
 
 /**
- * The full length of a rest already running when the logger opens, with
+ * The full length of a rest this iPhone didn't see start, such as one
+ * already running when the logger opens, with
  * `remaining` seconds left, for "of 2:00" and the bar: the rest of the last exercise with a set marked Done, which
  * started it, at the length chosen for this workout when there is one. A
  * rest with more than a second beyond that left, moved by + 15 s, counts
@@ -130,4 +131,12 @@ export function exerciseState(exercise: Workout["exercises"][number], current: b
   if (exercise.sets.every((set) => set.done || set.skipped))
     return exercise.sets.some((set) => set.done) ? ("done" as const) : ("skipped" as const);
   return current ? ("inProgress" as const) : ("planned" as const);
+}
+
+/** A rest as it was started on this iPhone: its deadline and full length in seconds. */
+export type RestStart = { deadline: number; seconds: number };
+
+/** The rest a save started at `at`, when it set a new deadline. */
+export function startedRest(before: number | null, after: number | null, at: number): RestStart | null {
+  return after !== null && after !== before ? { deadline: after, seconds: Math.round((after - at) / 1000) } : null;
 }

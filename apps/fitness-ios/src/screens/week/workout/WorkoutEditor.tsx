@@ -19,8 +19,8 @@ import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
 import { RestControls, SessionTimer } from "./SessionTimer";
-import { applySetChange, finishChange, selectedSet, sessionProgress } from "./session";
-import type { SetEntry, SetPlace } from "./session";
+import { applySetChange, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
+import type { RestStart, SetEntry, SetPlace } from "./session";
 import { SetBar } from "./SetBar";
 import { SetTrack } from "./SetTrack";
 import { useWorkoutHeader } from "./WorkoutHeader";
@@ -109,8 +109,15 @@ export function WorkoutEditor({
     }
   }
 
-  /** Sets the rest's deadline, as tapped at `at`. */
-  function setRest(restUntil: number | null, at = Date.now()) {
+  // The rest started on this iPhone, so the timer shows its full length.
+  const [restStart, setRestStart] = useState<RestStart | null>(null);
+
+  /**
+   * Sets the rest's deadline, as tapped at `at`. `seconds` is the rest's
+   * full length when it differs from the time to the deadline, as after
+   * − 15 s or + 15 s.
+   */
+  function setRest(restUntil: number | null, at = Date.now(), seconds?: number) {
     let replaced: number | null = null;
     const saved = inputs.commit({
       keys: [],
@@ -121,7 +128,10 @@ export function WorkoutEditor({
       place: "timer",
     });
     // A new rest ends one still running early, and its alert with it.
-    if (saved && restUntil !== null) noteRestReplaced(replaced, at);
+    if (saved && restUntil !== null) {
+      noteRestReplaced(replaced, at);
+      setRestStart({ deadline: restUntil, seconds: seconds ?? Math.round((restUntil - at) / 1000) });
+    }
   }
 
   function setRestLength(seconds: number | null) {
@@ -151,16 +161,21 @@ export function WorkoutEditor({
     workout,
     bannerCovers,
     record: (held, change, at) => {
+      let started: RestStart | null = null;
       const saved = inputs.commit({
         keys: setKeys(held.exerciseIndex, held.setIndex),
         place: `${held.exerciseIndex}:${held.setIndex}`,
-        change: (current) =>
-          applySetChange(current, held.exerciseIndex, held.setIndex, change, {
+        change: (current) => {
+          const next = applySetChange(current, held.exerciseIndex, held.setIndex, change, {
             startRest: true,
             now: at,
             restSeconds: restOverride,
-          }),
+          });
+          started = startedRest(current.restUntil, next.restUntil, at);
+          return next;
+        },
       });
+      if (saved && started) setRestStart(started);
       if (saved && (change.done || change.skipped)) releaseChosen(held);
       return saved;
     },
@@ -206,7 +221,7 @@ export function WorkoutEditor({
   const large = useLargeText();
   useWorkoutHeader({ name: workout.name, kind, canFinish, onFinish: finish });
   const selected = selectedSet(workout, chosen);
-  const setAction = useSetAction({ inputs, restOverride, hold });
+  const setAction = useSetAction({ inputs, restOverride, hold, onRestStarted: setRestStart });
   function act(place: SetPlace, change: Partial<SetEntry>) {
     const saved = setAction(place, change);
     if (saved && (change.done !== undefined || change.skipped !== undefined)) releaseChosen(place);
@@ -228,6 +243,7 @@ export function WorkoutEditor({
             error={inputs.message?.place === "timer" ? inputs.message.text : undefined}
             onRest={setRest}
             restOverride={restOverride}
+            restStart={restStart}
             bannerCovers={bannerCovers}
           />
           {/* Finish is in the header and the bar, so its error shows here, in view. */}
