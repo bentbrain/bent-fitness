@@ -99,6 +99,7 @@ describe("the widget snapshot", () => {
       state: "planned",
       status: "Planned",
       pebble: "nudge",
+      session: "a",
     });
     expect(easyRun?.plan).toEqual({
       kind: "run",
@@ -107,6 +108,7 @@ describe("the widget snapshot", () => {
       state: "planned",
       status: "Planned",
       pebble: "nudge",
+      session: "run",
     });
     expect(rest?.plan).toEqual({
       kind: "rest",
@@ -130,10 +132,21 @@ describe("the widget snapshot", () => {
       state: "inProgress",
       status: "In progress",
       pebble: "focus",
+      session: "a",
     });
     expect(started.plan.detail).toMatch(/^0\/\d+ sets handled$/);
     const other = first(widgetSnapshot(settings, [record(run(monday))], at("2026-11-23T12:00:00Z"), scheme));
     expect(other.plan).toMatchObject({ title: "Strength A", state: "planned", status: "Planned", pebble: "nudge" });
+  });
+
+  test("gives each session its colour: the routine's slot, Run, or Other for several sessions", () => {
+    const covered = days(widgetSnapshot(settings, [], at("2026-11-23T06:00:00Z"), scheme));
+    expect(covered.map((day) => day.plan.session)).toEqual(["a", "run", "b", undefined, "a", "run", undefined]);
+    const both: Settings = {
+      ...settings,
+      extraSessions: { [monday]: [{ id: "11111111-1111-4111-8111-111111111111", type: "run" as const }] },
+    };
+    expect(first(widgetSnapshot(both, [], at("2026-11-23T06:00:00Z"), scheme)).plan.session).toBe("other");
   });
 
   test("follows dated plans from the Week tab", () => {

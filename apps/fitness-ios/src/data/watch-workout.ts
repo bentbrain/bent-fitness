@@ -17,7 +17,7 @@ import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo } from "@bent/fitness-contracts/week";
 import { z } from "zod";
 import { zonedTime } from "../logic/reminders";
-import { dayFood } from "../logic/widget";
+import { dayFood, daySession, workoutSession } from "../logic/widget";
 import { activeWorkout } from "../screens/week/logic";
 import { holdEndsAt, holdPhase, phaseTitle } from "../screens/week/workout/hold";
 import type { Hold } from "../screens/week/workout/hold";
@@ -177,6 +177,7 @@ export function watchSnapshot(
       ...(running ? { running, ...(runs.length > 1 ? { runningOptions: runs } : {}) } : {}),
       ket: dayKet(plan.info.state),
       status: plan.info.state === "done" ? plan.info.status : undefined,
+      session: daySession(settings, plan.info),
       plan: plan.strength?.routine
         ? {
             day: plan.day,
@@ -194,6 +195,7 @@ export function watchSnapshot(
   return {
     ...readyBase,
     title: workout.name,
+    session: workoutSession(settings, workout),
     workout: {
       workoutId: record.id,
       revision: record.revision,

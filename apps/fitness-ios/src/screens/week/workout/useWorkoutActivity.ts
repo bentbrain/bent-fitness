@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import { WorkoutActivity } from "../../../../modules/workout-activity";
+import { workoutSession } from "../../../logic/widget";
 import { activeWorkout, finishedActivities } from "../logic";
 import { activityContent, activitySync, serialActivities } from "./activity";
 import { holdSetOpen } from "./hold";
@@ -24,12 +25,12 @@ export function useWorkoutActivity({
   records,
   ready,
   loaded,
-  units,
+  settings,
 }: {
   records: RecordEntry[];
   ready: boolean;
   loaded: boolean;
-  units: Settings["units"] | undefined;
+  settings: Settings | undefined;
 }) {
   const active = ready ? activeWorkout(records) : undefined;
   const workoutId = active?.id ?? null;
@@ -47,8 +48,8 @@ export function useWorkoutActivity({
   // goes stale only at the end of a whole hold, which can be later.
   const [now, setNow] = useState(() => Date.now());
   const content =
-    active && active.data.kind === "workout" && units
-      ? activityContent(active.id, active.data, hold, units, now, ended)
+    active && active.data.kind === "workout" && settings
+      ? activityContent(active.id, active.data, hold, settings.units, now, ended, workoutSession(settings, active.data))
       : null;
   const boundary = content?.state.timerEnd ?? null;
   useEffect(() => {
