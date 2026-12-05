@@ -9,8 +9,8 @@ import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
-import { repeatingWeek } from "./rules";
-import type { RepeatingDay } from "./rules";
+import { repeatingWeek } from "@bent/fitness-contracts/repeating-week";
+import type { RepeatingDay } from "@bent/fitness-contracts/repeating-week";
 
 function useSessionColors(): Record<SessionKind, string | undefined> {
   return {

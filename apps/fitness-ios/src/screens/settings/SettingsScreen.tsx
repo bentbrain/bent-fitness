@@ -8,6 +8,7 @@ import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
 import { appearanceCopy, themeChoices } from "@bent/fitness-contracts/appearance";
 import type { ThemePreference } from "@bent/fitness-contracts/appearance";
+import { nextRoutineKind } from "@bent/fitness-contracts/repeating-week";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { fitnessOrigin, sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
 import { openAccountDeletion, openAssistantSetup, signOutAndClearAccount } from "../../account/website";
@@ -27,7 +28,7 @@ import { TabScreen } from "../../ui/TabScreen";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { AppearanceTiles } from "./AppearanceTiles";
 import { RepeatingWeek } from "./RepeatingWeek";
-import { dumbbellRange, nextRoutineKind, routineRest, signOutMessage } from "./rules";
+import { dumbbellRange, routineRest, signOutMessage } from "./rules";
 import { shareJson, sharePending } from "./share";
 
 /** The most routines a plan keeps. */
