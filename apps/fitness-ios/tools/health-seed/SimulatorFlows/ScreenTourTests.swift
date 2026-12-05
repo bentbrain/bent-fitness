@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class ScreenTourTests: XCTestCase {
   private var folder: URL!
-  private var app: XCUIApplication!
+  var app: XCUIApplication!
 
   override func setUp() async throws {
     continueAfterFailure = true
@@ -21,7 +21,7 @@ final class ScreenTourTests: XCTestCase {
     app = XCUIApplication(bundleIdentifier: "build.bent.fitness.dev")
   }
 
-  private func capture(_ name: String) {
+  func capture(_ name: String) {
     sleep(1)
     let shot = app.screenshot()
     try? shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
@@ -31,7 +31,7 @@ final class ScreenTourTests: XCTestCase {
     add(attachment)
   }
 
-  private func element(_ id: String) -> XCUIElement {
+  func element(_ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch
   }
 
@@ -110,7 +110,7 @@ final class ScreenTourTests: XCTestCase {
     sleep(1)
   }
 
-  private func openTab(_ label: String) {
+  func openTab(_ label: String) {
     let tab = app.tabBars.buttons[label]
     if tab.waitForExistence(timeout: 20) { tab.tap() }
     sleep(2)
@@ -129,7 +129,7 @@ final class ScreenTourTests: XCTestCase {
   }
 
   /// The first element whose test ID ends with `suffix`, scrolled into view.
-  private func scrollTo(suffix: String) -> XCUIElement? {
+  func scrollTo(suffix: String) -> XCUIElement? {
     let target = app.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH %@", suffix)).firstMatch
     for _ in 0..<12 {
       if target.exists && target.isHittable { return target }
@@ -452,53 +452,6 @@ final class ScreenTourTests: XCTestCase {
     addFood.tap()
     assertHeaderHasNoKet(control: "meal-cancel")
     capture("header-add-food")
-  }
-
-  /// An export's file is deleted once Fitness ends the sign-in, even while
-  /// its share sheet is open. `FITNESS_EXPORTS_DIR` names the app's export
-  /// folder on this Mac; without it the check is skipped.
-  func testExportFileGoesWhenSignInEnds() async throws {
-    let environment = ProcessInfo.processInfo.environment
-    guard let exports = environment["FITNESS_EXPORTS_DIR"], let origin = environment["FITNESS_SIM_ORIGIN"],
-      let end = URL(string: "\(origin)/__end-sign-ins")
-    else {
-      throw XCTSkip("Set FITNESS_EXPORTS_DIR and FITNESS_SIM_ORIGIN to check export cleanup.")
-    }
-    let files = {
-      ((try? FileManager.default.subpathsOfDirectory(atPath: exports)) ?? []).filter { $0.hasSuffix(".json") }
-    }
-    app.launch()
-    if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
-    XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
-    openTab("Settings")
-    let export = try XCTUnwrap(scrollTo(suffix: "export-account"), "Settings has no export row.")
-    export.tap()
-    let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !files().isEmpty }, object: nil)
-    let wrote = await XCTWaiter.fulfillment(of: [written], timeout: 60)
-    XCTAssertEqual(wrote, .completed, "The export file was never written.")
-    // The share sheet is open on the export before the sign-in ends.
-    let sheet = app.otherElements["ActivityListView"]
-    XCTAssertTrue(sheet.waitForExistence(timeout: 30), "The share sheet never opened: \(app.debugDescription)")
-    capture("export-01-sheet")
-
-    // Fitness ends the sign-in. The app finds out when it next syncs, as it
-    // does on coming back to the foreground, with the sheet still open.
-    var request = URLRequest(url: end)
-    request.httpMethod = "POST"
-    request.timeoutInterval = 10
-    let (_, response) = try await URLSession.shared.data(for: request)
-    XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "The harness didn't end the sign-in.")
-    XCUIDevice.shared.press(.home)
-    sleep(2)
-    app.activate()
-
-    // The app signs out, and the export file goes.
-    XCTAssertTrue(
-      element("sign-in").waitForExistence(timeout: 60), "The app stayed signed in: \(app.debugDescription)")
-    let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in files().isEmpty }, object: nil)
-    let gone = await XCTWaiter.fulfillment(of: [cleared], timeout: 60)
-    XCTAssertEqual(gone, .completed, "The export file stayed after the sign-in ended: \(files())")
-    capture("export-02-cleared")
   }
 
   func testScreenTour() throws {

@@ -681,7 +681,13 @@ test("a photo chosen in one account is never saved to another that signs in duri
       window,
       "fetch",
       (input: RequestInfo | URL, init?: RequestInit) => {
-        sent.push(input instanceof Request ? input.url : String(input));
+        sent.push(
+          typeof input === "string"
+            ? input
+            : "url" in input
+              ? input.url
+              : input.href,
+        );
         return send(input, init);
       },
     );
