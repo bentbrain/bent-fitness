@@ -62,6 +62,9 @@ export const copy = {
     manualRevocations: (count: number) =>
       `${count} earlier ${count === 1 ? "key" : "keys"} could not be revoked from this iPhone. Revoke ${count === 1 ? "it" : "them"} under Manage account → API keys in Fitness.`,
     dismissManualRevocations: "Dismiss",
+    allowRunDetails: "Allow run details",
+    runDetails:
+      "Share heart rate, steps, effort and more from Apple Health, so each run syncs with its details for the run breakdown on the website and in the app.",
   },
   settings: {
     title: "Settings",

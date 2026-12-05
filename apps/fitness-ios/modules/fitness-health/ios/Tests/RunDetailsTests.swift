@@ -284,6 +284,23 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
   }
 
+  func testTheStatusScreenOffersRunDetailAccessOnlyUntilTheAppHasAsked() async {
+    let h = harness()
+    // An iPhone connected before run details hasn't been asked.
+    h.health.detailAccessAsked(false)
+    let offered = await h.health.offersRunDetailAccess()
+    XCTAssertTrue(offered)
+    // Health can't be checked while the iPhone is locked, so nothing is offered.
+    h.health.lock(true)
+    let whileLocked = await h.health.offersRunDetailAccess()
+    XCTAssertFalse(whileLocked)
+    h.health.lock(false)
+    // Once asked, whatever the answer, the offer goes.
+    h.health.detailAccessAsked(true)
+    let afterAsking = await h.health.offersRunDetailAccess()
+    XCTAssertFalse(afterAsking)
+  }
+
   func testRunsSentWithoutADistanceGoAgainWithDetails() async throws {
     let h = harness()
     h.health.distanceStart(.answered(nil))

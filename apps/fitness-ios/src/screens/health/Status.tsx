@@ -16,6 +16,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [waitingChanged, setWaitingChanged] = useState(false);
+  const [accessFailed, setAccessFailed] = useState<string | null>(null);
   // The runs the button names; the choice covers exactly these.
   const waitingRuns = status.distanceWaitingRuns ?? [];
 
@@ -23,6 +24,22 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
     setSyncing(true);
     try {
       await FitnessHealth.syncNow();
+    } finally {
+      setSyncing(false);
+      onChange();
+    }
+  }
+
+  // Health asks for the run detail types, then a sync sends each run
+  // again with its details, using this connection and its history.
+  async function allowRunDetails() {
+    setSyncing(true);
+    setAccessFailed(null);
+    try {
+      await FitnessHealth.requestHealthAccess();
+      await FitnessHealth.syncNow();
+    } catch (error) {
+      setAccessFailed(error instanceof Error ? error.message : "Health access could not be requested.");
     } finally {
       setSyncing(false);
       onChange();
@@ -105,6 +122,28 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
         fullWidth
         testID="sync-now"
       />
+
+      {status.runDetailAccessNeeded ? (
+        <View className="gap-3" testID="status-run-details">
+          <AppText textRole="footnote" tone="muted" className="px-1">
+            {copy.status.runDetails}
+          </AppText>
+          {accessFailed ? (
+            <Notice tone="danger" testID="run-details-failed">
+              {accessFailed}
+            </Notice>
+          ) : null}
+          <Button
+            label={copy.status.allowRunDetails}
+            icon="heart.fill"
+            tone="secondary"
+            onPress={allowRunDetails}
+            disabled={syncing}
+            fullWidth
+            testID="allow-run-details"
+          />
+        </View>
+      ) : null}
 
       {(["weight", "run"] as const).map((type) => (
         <TypeCounts key={type} type={type} lines={countLines(status.counts, type)} />
