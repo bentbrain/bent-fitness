@@ -101,7 +101,7 @@ final class SyncService: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     guard observers.isEmpty, HKHealthStore.isHealthDataAvailable() else { return }
-    for type in [HealthKitSource.bodyMass, HealthKitSource.workouts] as [HKSampleType] {
+    for type in [HealthTypes.bodyMass, HealthTypes.workouts] as [HKSampleType] {
       let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
         guard let self, error == nil else {
           completion()
@@ -116,7 +116,7 @@ final class SyncService: @unchecked Sendable {
   }
 
   func enableBackgroundDelivery() async {
-    for type in [HealthKitSource.bodyMass, HealthKitSource.workouts] as [HKObjectType] {
+    for type in [HealthTypes.bodyMass, HealthTypes.workouts] as [HKObjectType] {
       do {
         try await health.enableBackgroundDelivery(for: type, frequency: .immediate)
       } catch {
@@ -171,7 +171,7 @@ final class SyncService: @unchecked Sendable {
   /// Asks for read access, then registers fresh observers and background
   /// delivery, since ones registered before access was answered can stop.
   func requestHealthAccess() async throws {
-    try await health.requestAuthorization(toShare: [], read: HealthKitSource.readTypes)
+    try await health.requestAuthorization(toShare: [], read: HealthTypes.Check.access.types)
     await stopObservers()
     registerObservers()
     await enableBackgroundDelivery()

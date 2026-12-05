@@ -7,38 +7,20 @@ import HealthKit
 /// route, and they leave the device only as height above the run's lowest
 /// point.
 extension HealthKitSource {
-  static let heartRate = HKQuantityType(.heartRate)
-  static let stepCount = HKQuantityType(.stepCount)
-  static let activeEnergy = HKQuantityType(.activeEnergyBurned)
-  static let runningPower = HKQuantityType(.runningPower)
-  static let strideLength = HKQuantityType(.runningStrideLength)
-  static let groundContact = HKQuantityType(.runningGroundContactTime)
-  static let verticalOscillation = HKQuantityType(.runningVerticalOscillation)
-  static let route = HKSeriesType.workoutRoute()
-
-  /// The types run details read, besides workouts and distance.
-  static var runDetailTypes: Set<HKObjectType> {
-    var types: Set<HKObjectType> = [
-      heartRate, stepCount, activeEnergy, runningPower, strideLength, groundContact, verticalOscillation, route,
-    ]
-    if #available(iOS 18.0, *) { types.insert(HKQuantityType(.workoutEffortScore)) }
-    return types
-  }
-
   private static let stepPrefix = "build.bent.fitness.runStep."
   private static let beatsPerMinute = HKUnit.count().unitDivided(by: .minute())
 
   func runDetails(_ id: UUID) async throws -> RunDetails? {
-    let found = try await query(Self.workouts, HKQuery.predicateForObjects(with: [id]), limit: 1)
+    let found = try await query(HealthTypes.workouts, HKQuery.predicateForObjects(with: [id]), limit: 1)
     guard let workout = found.first as? HKWorkout, workout.workoutActivityType == .running else { return nil }
     let events = workout.workoutEvents ?? []
     var recording = RunRecording(
       start: workout.startDate, end: workout.endDate, duration: workout.duration, pauses: Self.pauses(events, workout),
       segments: Self.segments(events))
-    recording.distance = try await optional { try await amounts(Self.distance, of: workout, unit: .meter()) } ?? []
-    recording.steps = try await optional { try await amounts(Self.stepCount, of: workout, unit: .count()) } ?? []
+    recording.distance = try await optional { try await amounts(HealthTypes.distance, of: workout, unit: .meter()) } ?? []
+    recording.steps = try await optional { try await amounts(HealthTypes.stepCount, of: workout, unit: .count()) } ?? []
     recording.heartRate =
-      try await optional { try await readings(Self.heartRate, of: workout, unit: Self.beatsPerMinute) } ?? []
+      try await optional { try await readings(HealthTypes.heartRate, of: workout, unit: Self.beatsPerMinute) } ?? []
     recording.altitude = try await optional { try await altitudes(of: workout) } ?? []
     recording.totals = Self.totals(workout)
     recording.totals.effort = try await optional { try await effort(of: workout) } ?? nil
@@ -51,7 +33,7 @@ extension HealthKitSource {
   /// type the app requests.
   func runDetailAccessAsked() async throws -> Bool {
     try await withCheckedThrowingContinuation { continuation in
-      store.getRequestStatusForAuthorization(toShare: [], read: Self.readTypes) { status, error in
+      store.getRequestStatusForAuthorization(toShare: [], read: HealthTypes.Check.accessAsked.types) { status, error in
         if let error {
           continuation.resume(throwing: Self.mapped(error))
           return
@@ -140,7 +122,7 @@ extension HealthKitSource {
 
   /// The route's altitudes, without its coordinates.
   private func altitudes(of workout: HKWorkout) async throws -> [RunRecording.Reading] {
-    let routes = try await query(Self.route, HKQuery.predicateForObjects(from: workout)).compactMap {
+    let routes = try await query(HealthTypes.route, HKQuery.predicateForObjects(from: workout)).compactMap {
       $0 as? HKWorkoutRoute
     }
     var readings: [RunRecording.Reading] = []
@@ -222,15 +204,15 @@ extension HealthKitSource {
 
   static func totals(_ workout: HKWorkout) -> RunRecording.Totals {
     var totals = RunRecording.Totals()
-    let heart = workout.statistics(for: heartRate)
+    let heart = workout.statistics(for: HealthTypes.heartRate)
     totals.heartRateAverage = heart?.averageQuantity()?.doubleValue(for: beatsPerMinute)
     totals.heartRateMaximum = heart?.maximumQuantity()?.doubleValue(for: beatsPerMinute)
-    totals.energyKcal = workout.statistics(for: activeEnergy)?.sumQuantity()?.doubleValue(for: .kilocalorie())
-    totals.powerWatts = workout.statistics(for: runningPower)?.averageQuantity()?.doubleValue(for: .watt())
-    totals.strideMetres = workout.statistics(for: strideLength)?.averageQuantity()?.doubleValue(for: .meter())
-    totals.groundContactMs = workout.statistics(for: groundContact)?.averageQuantity()?
+    totals.energyKcal = workout.statistics(for: HealthTypes.activeEnergy)?.sumQuantity()?.doubleValue(for: .kilocalorie())
+    totals.powerWatts = workout.statistics(for: HealthTypes.runningPower)?.averageQuantity()?.doubleValue(for: .watt())
+    totals.strideMetres = workout.statistics(for: HealthTypes.strideLength)?.averageQuantity()?.doubleValue(for: .meter())
+    totals.groundContactMs = workout.statistics(for: HealthTypes.groundContact)?.averageQuantity()?
       .doubleValue(for: .secondUnit(with: .milli))
-    totals.verticalOscillationCm = workout.statistics(for: verticalOscillation)?.averageQuantity()?
+    totals.verticalOscillationCm = workout.statistics(for: HealthTypes.verticalOscillation)?.averageQuantity()?
       .doubleValue(for: .meterUnit(with: .centi))
     let metadata = workout.metadata ?? [:]
     totals.ascentMetres = (metadata[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())

@@ -1,0 +1,52 @@
+import HealthKit
+
+/// The Health types the app reads, and every set of types it asks Health
+/// about. HealthKit raises an exception, which ends the app, when a request
+/// or status check names a workout route without workouts. Each request,
+/// status check and limited-history lookup uses a set from `Check`, and the
+/// package tests check those sets on the real types.
+enum HealthTypes {
+  static let bodyMass = HKQuantityType(.bodyMass)
+  static let distance = HKQuantityType(.distanceWalkingRunning)
+  static let workouts = HKObjectType.workoutType()
+  static let heartRate = HKQuantityType(.heartRate)
+  static let stepCount = HKQuantityType(.stepCount)
+  static let activeEnergy = HKQuantityType(.activeEnergyBurned)
+  static let runningPower = HKQuantityType(.runningPower)
+  static let strideLength = HKQuantityType(.runningStrideLength)
+  static let groundContact = HKQuantityType(.runningGroundContactTime)
+  static let verticalOscillation = HKQuantityType(.runningVerticalOscillation)
+  static let route = HKSeriesType.workoutRoute()
+
+  /// The types run details read, besides workouts and distance.
+  static var runDetailTypes: Set<HKObjectType> {
+    var types: Set<HKObjectType> = [
+      heartRate, stepCount, activeEnergy, runningPower, strideLength, groundContact, verticalOscillation, route,
+    ]
+    if #available(iOS 18.0, macOS 15.0, *) { types.insert(HKQuantityType(.workoutEffortScore)) }
+    return types
+  }
+
+  /// The types the app reads. It never writes to Health.
+  static var readTypes: Set<HKObjectType> { Set([bodyMass, workouts, distance]).union(runDetailTypes) }
+
+  /// The sets of types the app asks Health about.
+  enum Check: CaseIterable {
+    /// Asking for read access.
+    case access
+    /// Whether Health has asked for every type the app reads.
+    case accessAsked
+    /// The limited-history start for weigh-ins and runs.
+    case history
+    /// The limited-history start for distance.
+    case distanceHistory
+
+    var types: Set<HKObjectType> {
+      switch self {
+      case .access, .accessAsked: HealthTypes.readTypes
+      case .history: [HealthTypes.bodyMass, HealthTypes.workouts]
+      case .distanceHistory: [HealthTypes.distance]
+      }
+    }
+  }
+}
