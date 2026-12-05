@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { auth, clerkClient } from "@clerk/tanstack-react-start/server";
 import { reverificationError } from "@clerk/shared/authorization-errors";
 import { clerkNotFound } from "./auth";
+import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { storedContract } from "./contract";
 import { relation, transaction } from "./db";
 import { ContractUnavailable, ReaderOutdated } from "./contract-errors";
@@ -31,7 +32,10 @@ async function eraseFitnessData(owner: string, state?: string) {
     await sql`DELETE FROM ${relation(sql, "fitness_photos")} WHERE owner_id=${owner}`;
     // Read under a shared lock, so a raise waits for erasure to finish, and
     // erasure refuses a stored contract newer than this code understands.
-    await storedContract(sql);
+    const { minimum } = await storedContract(sql);
+    // Run details exist from records contract 11.
+    if (minimum >= runDetailsContract)
+      await sql`DELETE FROM ${relation(sql, "fitness_run_details")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_records")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_operations")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_plan_proposals")} WHERE owner_id=${owner}`;

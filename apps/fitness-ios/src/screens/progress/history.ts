@@ -1,4 +1,4 @@
-import { formatDate, sameData, trainingRecords } from "@bent/fitness-contracts/domain";
+import { formatDate, sameEditedData, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 
 type Run = Extract<Entity, { kind: "run" }>;
@@ -92,7 +92,7 @@ export function editStatus(
 ): "current" | "changed" | "removed" {
   if (!opened) return "current";
   if (!current?.data) return "removed";
-  return current.revision === opened.revision && sameData(current.data, opened.data) ? "current" : "changed";
+  return current.revision === opened.revision && sameEditedData(current.data, opened.data) ? "current" : "changed";
 }
 
 /** A workout correction an editor opened. A new correction has no data. */

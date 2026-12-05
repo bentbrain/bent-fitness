@@ -35,7 +35,12 @@ import {
   photoSave,
 } from "./photo-store";
 import { PhotosUnavailable } from "./photo-objects";
-import { StoreRuleError, loadServed, saveRecord } from "./store";
+import {
+  StoreRuleError,
+  loadRunDetails,
+  loadServed,
+  saveRecord,
+} from "./store";
 
 /**
  * The bent Fitness iPhone app's API under `/api/app`. Each request carries
@@ -347,6 +352,27 @@ export async function handleIllustrationReport(request: Request) {
   return guarded(async () =>
     json(await saveIllustrationReport(auth.owner, body.value)),
   );
+}
+
+const runId = z.string().uuid();
+
+/**
+ * `GET /api/app/run-details/:id`: what Apple Health recorded during one of
+ * the owner's runs, as `storedRunDetailsSchema` describes it.
+ */
+export async function handleRunDetailsRead(request: Request, id: string) {
+  const auth = await authenticateApp(request, ["read"]);
+  if (!auth.ok) return auth.response;
+  const parsed = runId.safeParse(id);
+  if (!parsed.success)
+    return failure("Run details not found.", "invalid_request", 404);
+  return guarded(async () => {
+    if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
+    const found = await loadRunDetails(auth.owner, parsed.data, auth.reader);
+    return found
+      ? json(found)
+      : failure("Run details not found.", "invalid_request", 404);
+  });
 }
 
 /** `GET /api/app/export`: the `bent-fitness-v1` account export. */

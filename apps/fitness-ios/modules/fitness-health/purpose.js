@@ -3,7 +3,7 @@
 
 /** Shown when the app asks to read Health data. */
 const shareDescription =
-  "bent Fitness reads your weigh-ins and running workouts and sends them to your Fitness account.";
+  "bent Fitness reads your weigh-ins and running workouts, including heart rate, steps, running form, effort and route altitude, and sends them to your Fitness account. Route locations stay on your iPhone.";
 
 /**
  * Apple requires this string for any app that calls HealthKit's
@@ -11,6 +11,6 @@ const shareDescription =
  * The app passes no types to write, so iOS never shows it.
  */
 const updateDescription =
-  "bent Fitness doesn't save anything to Apple Health. It only reads your weigh-ins and running workouts.";
+  "bent Fitness doesn't save anything to Apple Health. It only reads your weigh-ins and running workouts with their details.";
 
 module.exports = { shareDescription, updateDescription };

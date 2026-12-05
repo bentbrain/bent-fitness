@@ -35,7 +35,7 @@ export const copy = {
   },
   health: {
     title: "Allow Health access",
-    body: "iOS asks which data bent Fitness can read. Turn on Weight, Workouts and Walking + Running Distance.",
+    body: "iOS asks which data bent Fitness can read. Turn on Weight, Workouts and Walking + Running Distance to sync weigh-ins and runs. The other types, such as heart rate and running power, are optional and add run details once your Fitness account stores them.",
     allow: "Choose Health access",
     readable: "Readable history",
     none: "None readable",
@@ -62,6 +62,9 @@ export const copy = {
     manualRevocations: (count: number) =>
       `${count} earlier ${count === 1 ? "key" : "keys"} could not be revoked from this iPhone. Revoke ${count === 1 ? "it" : "them"} under Manage account → API keys in Fitness.`,
     dismissManualRevocations: "Dismiss",
+    allowRunDetails: "Allow run details",
+    runDetails:
+      "Your Fitness account now stores run details. Share heart rate, steps, effort and more from Apple Health, so each run syncs with its details for the run breakdown on the website and in the app.",
   },
   settings: {
     title: "Settings",

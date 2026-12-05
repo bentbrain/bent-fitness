@@ -138,6 +138,12 @@ export const DeviceRun = z
           ),
       })
       .nullish(),
+    /**
+     * What Health recorded during the run (`runDetailsSchema`). Fitness
+     * stores it from records contract 11. Details it can't read are left
+     * out, and the run still syncs.
+     */
+    details: z.unknown().optional(),
   })
   .refine((run) => run.duration !== undefined || run.end !== undefined, {
     message: "Send the run's duration or end time.",

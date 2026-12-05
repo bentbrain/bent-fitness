@@ -23,6 +23,7 @@ import {
   weightSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
+import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
 import {
@@ -647,9 +648,54 @@ async function decide(
     if (replacedLinks.has(sample)) moved.set(sample, savedLink);
     else added.push(savedLink);
   }
+  // The runs this import's links leave or reach: only their summaries can change.
+  const touched = [
+    ...new Set([
+      ...samples.runs.map((run) => runKey(run.start)),
+      ...moved.keys(),
+    ]),
+  ];
+  const before = await change.links(touched);
   await change.relink([...moved.values()]);
   await change.link(added);
+  await attachRunDetails(change, samples.runs, touched, before, live);
   return { weights, runs, savedRuns, decisions };
+}
+
+/**
+ * Stores what Health recorded during each run by its sample, once the
+ * import has written its links, while the sample is linked to a live run:
+ * one this import saved, one an earlier sync saved, or an entered run it
+ * matched. Details follow their sample when a closer match or a plan tag
+ * moves it, and go when its run is removed. Each run then gets the summary
+ * of its sample's details without a new revision, so owner edits, sample
+ * links and assistant receipts keep the revision they name. Fitness stores
+ * details from records contract 11, so a sync sends them again once it
+ * does.
+ */
+async function attachRunDetails(
+  change: HealthChange,
+  runs: ReturnType<typeof readHealthExport>["runs"],
+  touched: string[],
+  before: Map<string, HealthLink>,
+  live: Map<string, RecordEntry>,
+) {
+  if (!runs.length || (await change.contract()) < runDetailsContract) return;
+  const links = await change.links(touched);
+  for (const run of runs) {
+    const link = links.get(runKey(run.start));
+    if (run.details === undefined || !link) continue;
+    if (live.get(link.recordId)?.data.kind !== "run") continue;
+    await change.storeRunDetails(link.sample, run.details);
+  }
+  await change.dropUnlinkedRunDetails();
+  const affected = new Set(
+    [...before.values(), ...links.values()].map((link) => link.recordId),
+  );
+  const refreshed = await change.refreshRunSummaries(
+    [...affected].flatMap((id) => live.get(id) ?? []),
+  );
+  for (const record of refreshed) live.set(record.id, record);
 }
 
 /**
@@ -740,6 +786,9 @@ async function importDeviceHealth(
       kind: "device",
       accountTimezone: timezone,
       outcomes: deviceOutcomes(samples.entries, decisions),
+      ...((await change.contract()) >= runDetailsContract
+        ? { runDetails: true as const }
+        : {}),
     };
     // Checked before the import commits, so a reply that cannot account for
     // every ref saves nothing.
