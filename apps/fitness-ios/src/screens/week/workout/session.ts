@@ -102,8 +102,8 @@ export function moveRest(restUntil: number, seconds: number, now: number) {
 }
 
 /**
- * The full length of a rest with `remaining` seconds left, for "of 2:00"
- * and the bar: the rest of the last exercise with a set marked Done, which
+ * The full length of a rest already running when the logger opens, with
+ * `remaining` seconds left, for "of 2:00" and the bar: the rest of the last exercise with a set marked Done, which
  * started it, at the length chosen for this workout when there is one. A
  * rest with more than a second beyond that left, moved by + 15 s, counts
  * what is left.

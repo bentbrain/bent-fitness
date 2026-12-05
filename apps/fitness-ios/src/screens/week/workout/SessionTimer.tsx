@@ -72,8 +72,17 @@ function useBeat(remaining: number, motion: boolean) {
  */
 function useInkFade(endedOnScreen: number | null, motion: boolean) {
   const ink = useRef(new Animated.Value(0)).current;
+  // Reduce Motion turned on mid-fade clears the ink at once.
   useEffect(() => {
-    if (endedOnScreen === null || !motion) {
+    if (!motion) ink.setValue(0);
+  }, [motion, ink]);
+  // The fade plays when a rest ends, not again when motion returns.
+  const motionNow = useRef(motion);
+  useLayoutEffect(() => {
+    motionNow.current = motion;
+  });
+  useEffect(() => {
+    if (endedOnScreen === null || !motionNow.current) {
       ink.setValue(0);
       return;
     }
@@ -86,7 +95,7 @@ function useInkFade(endedOnScreen: number | null, motion: boolean) {
     });
     fade.start();
     return () => fade.stop();
-  }, [endedOnScreen, motion, ink]);
+  }, [endedOnScreen, ink]);
   return ink;
 }
 
@@ -212,14 +221,26 @@ export function SessionTimer({
 
   // The rest's full length, fixed when the rest first shows and moved with
   // − 15 s and + 15 s, for "of 2:00" and the bar.
+  // A rest that starts while the logger is open is measured as it starts.
+  // One already running when the logger opens is estimated by `restLength`.
   const [length, setLength] = useState<{ deadline: number; seconds: number } | null>(null);
   const shownLength =
     length && length.deadline === workout.restUntil ? length.seconds : restLength(workout, rest, restOverride);
-  useEffect(() => {
+  const opened = useRef(false);
+  useLayoutEffect(() => {
     const deadline = workout.restUntil;
-    if (deadline === null || rest <= 0) return;
+    const first = !opened.current;
+    opened.current = true;
+    if (deadline === null || deadline <= Date.now()) return;
     setLength((known) =>
-      known?.deadline === deadline ? known : { deadline, seconds: restLength(workout, rest, restOverride) },
+      known?.deadline === deadline
+        ? known
+        : {
+            deadline,
+            seconds: first
+              ? restLength(workout, remainingRest(deadline, Date.now()), restOverride)
+              : Math.max(1, Math.round((deadline - Date.now()) / 1000)),
+          },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new deadline fixes a new length.
   }, [workout.restUntil]);

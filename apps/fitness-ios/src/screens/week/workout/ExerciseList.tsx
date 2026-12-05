@@ -327,7 +327,7 @@ function ExerciseCard({
           {onClose ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={spoken}
+              accessibilityLabel={`${spoken}, ${prescriptionText(p)}`}
               accessibilityHint="Hides its sets"
               accessibilityState={{ expanded: true }}
               onPress={() => {
