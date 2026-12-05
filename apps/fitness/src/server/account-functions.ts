@@ -20,8 +20,14 @@ export const deleteAccount = createServerFn({ method: "POST" })
   )
   .handler(({ data }) => deleteFitnessAccount(data.owner, data.state));
 
-export const pendingDeletionOwner = createServerFn({ method: "GET" }).handler(
-  async () => {
+/**
+ * `owner`, when that account is signed in and its deletion is under way.
+ * Fitness answers only about the account the page asks for, so a page
+ * showing one account learns nothing of another signed in elsewhere.
+ */
+export const pendingDeletionOwner = createServerFn({ method: "GET" })
+  .validator(z.object({ owner: deletionOwner }))
+  .handler(async ({ data }) => {
     if (
       !process.env.DATABASE_URL ||
       !process.env.CLERK_SECRET_KEY ||
@@ -29,9 +35,10 @@ export const pendingDeletionOwner = createServerFn({ method: "GET" }).handler(
     )
       return null;
     const { userId } = await auth();
-    return userId && (await hasPendingDeletion(userId)) ? userId : null;
-  },
-);
+    return userId === data.owner && (await hasPendingDeletion(userId))
+      ? userId
+      : null;
+  });
 
 /**
  * A deletion's result, for the link that requested it. The link alone shows

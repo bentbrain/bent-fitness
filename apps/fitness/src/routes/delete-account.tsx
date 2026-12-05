@@ -142,7 +142,7 @@ function useReceipt(
 /** Whether `owner`'s deletion is under way, once Clerk has confirmed `owner`. */
 function usePendingDeletion(owner: string | null) {
   const read = useBrowserRead(owner, async () =>
-    owner ? (await pendingDeletionOwner()) === owner : false,
+    owner ? (await pendingDeletionOwner({ data: { owner } })) === owner : false,
   );
   return { ...read, pending: read.value === true };
 }

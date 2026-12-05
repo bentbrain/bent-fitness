@@ -89,7 +89,7 @@ function useOpenOwnDeletion(owner: string | null) {
   useEffect(() => {
     if (!owner) return;
     let active = true;
-    pendingDeletionOwner().then(
+    pendingDeletionOwner({ data: { owner } }).then(
       (pending) => {
         if (active && pending === owner)
           void navigate({ to: "/delete-account" });

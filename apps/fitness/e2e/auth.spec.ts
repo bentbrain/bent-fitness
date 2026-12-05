@@ -1504,6 +1504,42 @@ test("records requests from a page showing one account learn nothing of another 
   await expect(page).toHaveURL(/\/delete-account$/);
 });
 
+test("a deletion check from a page showing no account yet learns nothing of another account's deletion", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const first = await ownerId(page);
+  // A opens an assistant handoff for another account. The handoff page shows
+  // no account, and its deletion check asks about A.
+  const checked = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("pendingDeletionOwner_"),
+  );
+  await page.goto("/setup-assistant?owner=user_synthetic_other");
+  const check = await checked;
+  expect(decodeURIComponent(check.url())).toContain(first);
+  expect(decodeURIComponent(check.url())).not.toContain("pageAccount");
+
+  // B signs in, and B's deletion is under way.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: emailB });
+  const later = await ownerId(page);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${later})`,
+  );
+  // The check, sent again with B's session, answers about A only.
+  const answer = await page.evaluate(
+    async (url) => await (await fetch(url)).text(),
+    check.url(),
+  );
+  expect(answer).not.toContain(later);
+  // B's own page still opens B's deletion.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/delete-account$/);
+});
+
 test("a deletion check that fails offers another try, not a sign-in or the deletion form", async ({
   page,
   browser,

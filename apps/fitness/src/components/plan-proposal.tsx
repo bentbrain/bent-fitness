@@ -1183,7 +1183,12 @@ export function ProposalNotice() {
         return;
       const box = node.getBoundingClientRect();
       const rect = control.getBoundingClientRect();
-      if (rect.bottom > box.top && rect.top < box.bottom)
+      if (
+        rect.bottom > box.top &&
+        rect.top < box.bottom &&
+        rect.right > box.left &&
+        rect.left < box.right
+      )
         window.scrollBy({ top: rect.bottom - box.top + 12 });
     }
     clear(document.activeElement);
