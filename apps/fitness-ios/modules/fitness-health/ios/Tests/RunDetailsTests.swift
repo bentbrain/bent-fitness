@@ -63,7 +63,7 @@ final class RunDetailsBuilderTests: XCTestCase {
     XCTAssertEqual(details.series.last?.m ?? 0, 25920, accuracy: 1)
     for (previous, next) in zip(details.series, details.series.dropFirst()) {
       XCTAssertLessThanOrEqual(previous.t, next.t)
-      XCTAssertLessThanOrEqual(previous.m, next.m)
+      XCTAssertLessThanOrEqual(try XCTUnwrap(previous.m), try XCTUnwrap(next.m))
     }
     XCTAssertEqual(details.series[100].cad ?? 0, 170, accuracy: 2)
     XCTAssertEqual(details.cadence ?? 0, 170, accuracy: 1)
@@ -147,8 +147,12 @@ final class RunDetailsBuilderTests: XCTestCase {
     run.distance = []
     let details = try XCTUnwrap(RunDetailsBuilder.build(run))
     XCTAssertEqual(details.splits, [])
-    XCTAssertEqual(details.series.last?.m, 0)
+    XCTAssertTrue(details.series.allSatisfy { $0.m == nil })
     XCTAssertNotNil(details.heartRate)
+    let json = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(details)) as? [String: Any])
+    let point = try XCTUnwrap((json["series"] as? [[String: Any]])?.last)
+    XCTAssertNil(point["m"])
   }
 
   func testEncodingLeavesOutMissingValues() throws {

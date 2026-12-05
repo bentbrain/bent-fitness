@@ -1,5 +1,5 @@
 import { Button } from "@bent/ui/sdk/button";
-import { sameData } from "@bent/fitness-contracts/domain";
+import { sameEditedData } from "@bent/fitness-contracts/domain";
 import type { Entity } from "@bent/fitness-contracts/domain";
 import { Alert } from "./ui/alert";
 
@@ -18,7 +18,7 @@ export function editStatus(
   if (!opened) return "current";
   if (!current?.data) return "removed";
   return current.revision === opened.revision &&
-    sameData(current.data, opened.data)
+    sameEditedData(current.data, opened.data)
     ? "current"
     : "changed";
 }

@@ -124,6 +124,10 @@ beforeEach(async () => {
     revision: 0,
     data: defaultSettings("2026-11-01", timezone),
   });
+  secret = await enroll(installation, "Synthetic iPhone");
+});
+/** Enrols an iPhone installation and returns its device secret. */
+async function enroll(installationId: string, deviceName: string) {
   const token = "oat_" + crypto.randomUUID();
   fake.oauth.set(token, {
     userId: owner,
@@ -137,8 +141,8 @@ beforeEach(async () => {
       {
         method: "POST",
         body: JSON.stringify({
-          installationId: installation,
-          deviceName: "Synthetic iPhone",
+          installationId,
+          deviceName,
           enrollmentSequence: ++sequence,
         }),
         headers: { "content-type": "application/json" },
@@ -148,8 +152,8 @@ beforeEach(async () => {
   );
   if (response.status !== 201)
     throw new Error(`Enrollment failed with ${response.status}.`);
-  secret = ((await response.json()) as { secret: string }).secret;
-});
+  return ((await response.json()) as { secret: string }).secret;
+}
 
 type Run = {
   ref: string;
@@ -159,7 +163,7 @@ type Run = {
   planSessionId?: string;
   details?: unknown;
 };
-async function sync(runs: Run[]) {
+async function sync(runs: Run[], device = secret) {
   const body = {
     data: {
       workouts: runs.map((run) => ({
@@ -175,7 +179,7 @@ async function sync(runs: Run[]) {
   };
   const response = await handleHealthImport(
     bearer(
-      secret,
+      device,
       { method: "POST", body: JSON.stringify(body) },
       "/api/health/import",
     ),
@@ -508,6 +512,45 @@ test.skipIf(!servesDetails)(
     const run = await onlyRun();
     expect(run.data.details).toEqual(await summary(run.id));
     expect(run.data.details).toEqual(before);
+    // Without distance access the iPhone sends no splits or series distances.
+    await sync([
+      {
+        ref: sample,
+        details: {
+          ...workoutOnly,
+          splits: [],
+          series: details.series.map(({ t }) => ({ t })),
+        },
+      },
+    ]);
+    expect((await onlyRun()).data.details).toEqual(await summary(run.id));
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "a second iPhone without distance or heart rate keeps the first one's splits, distances and heart rate",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample, details }]);
+    const run = await onlyRun();
+    // The second iPhone reads the workout but none of its distance or heart
+    // rate samples, and samples its series more finely.
+    const second = await enroll(crypto.randomUUID(), "Second iPhone");
+    const sparse: RunDetails = {
+      movingSeconds: details.movingSeconds,
+      elapsedSeconds: details.elapsedSeconds,
+      splits: [],
+      series: [0, 300, 600, 900, 1200, 1500].map((t) => ({ t })),
+    };
+    await sync([{ ref: sample, details: sparse }], second);
+    const stored = await loadRunDetails(owner, run.id, appContract);
+    expect(stored?.details.splits).toEqual(details.splits);
+    expect(stored?.details.heartRate).toEqual(details.heartRate);
+    expect(stored?.details.series).toEqual(details.series);
+    expect((await onlyRun()).data.details).toEqual(
+      runDetailsSummary(details, stored?.version ?? 0),
+    );
   },
 );
 
