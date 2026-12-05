@@ -9,8 +9,16 @@ import {
   linkedExerciseId,
   unplannedWorkoutSessionId,
 } from "./domain";
-import type { Exercise, RecordEntry, Settings, Workout } from "./domain";
+import type {
+  Entity,
+  Exercise,
+  RecordEntry,
+  Settings,
+  Workout,
+} from "./domain";
 import type { LoadType } from "./catalogue";
+import type { SessionKind } from "./logbook";
+import { dayInfo, sessionKindOf, weekDays } from "./week";
 
 export type WeekSessionCount = {
   done: number;
@@ -81,6 +89,84 @@ export function weeklySummary(
         summary[kind].plannedDone = summary[kind].done - unplanned[kind];
     }
     return summary;
+  });
+}
+
+/**
+ * A recorded session's colour: a run is Run, and a workout takes its
+ * routine's slot, found by ID and then by name, or Other once the routine
+ * is gone.
+ */
+export function resultKindOf(
+  settings: Settings,
+  result: Extract<Entity, { kind: "workout" | "run" }>,
+): SessionKind {
+  if (result.kind === "run") return "run";
+  const routine =
+    settings.routines.find(({ id }) => id === result.routineId) ??
+    settings.routines.find(({ name }) => name === result.name);
+  return routine
+    ? sessionKindOf(settings, { type: "strength", routine })
+    : "other";
+}
+
+/** One block in a week's stack: a session done, or still planned this week. */
+export type WeekSessionBlock = {
+  kind: SessionKind;
+  state: "done" | "planned";
+};
+export type WeekSessions = { monday: string; blocks: WeekSessionBlock[] };
+
+/**
+ * Each week's sessions as blocks in their session colour, oldest week
+ * first. Done sessions come first in the order they were recorded, using
+ * corrected results, so a removed workout does not count. Sessions still
+ * planned from today to the end of the current week follow them.
+ */
+export function weeklySessions(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+  weeks: number,
+): WeekSessions[] {
+  const current = mondayOf(today);
+  const done = new Map<string, { date: string; kind: SessionKind }[]>();
+  for (const record of trainingRecords(records)) {
+    const data = record.data;
+    if (data.kind !== "run" && !(data.kind === "workout" && data.finishedAt))
+      continue;
+    const monday = mondayOf(data.date);
+    const list = done.get(monday) ?? [];
+    list.push({ date: data.date, kind: resultKindOf(settings, data) });
+    done.set(monday, list);
+  }
+  const activity = completedActivity(records);
+  return Array.from({ length: weeks }, (_, index) => {
+    const monday = addDays(current, (index - weeks + 1) * 7);
+    const blocks: WeekSessionBlock[] = (done.get(monday) ?? [])
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(({ kind }) => ({ kind, state: "done" }));
+    if (monday === current)
+      for (const day of weekDays(monday)) {
+        if (day < today) continue;
+        const info = dayInfo(
+          settings,
+          activity,
+          day,
+          today,
+          scheduledSessionsFromStart(settings, day),
+        );
+        for (const session of info.sessions)
+          if (
+            session.state === "planned" &&
+            (session.plan.type === "strength" || session.plan.type === "run")
+          )
+            blocks.push({
+              kind: sessionKindOf(settings, session.plan),
+              state: "planned",
+            });
+      }
+    return { monday, blocks };
   });
 }
 
