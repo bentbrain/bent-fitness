@@ -84,16 +84,53 @@ extension HealthKitSource {
   private func amounts(_ type: HKQuantityType, of workout: HKWorkout, unit: HKUnit) async throws
     -> [RunRecording.Amount]
   {
-    try await linked(type, of: workout).map {
-      RunRecording.Amount(start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit))
-    }
+    RunRecording.amounts(try await sampled(type, of: workout, unit: unit))
   }
 
   private func readings(_ type: HKQuantityType, of workout: HKWorkout, unit: HKUnit) async throws
     -> [RunRecording.Reading]
   {
-    try await linked(type, of: workout).map {
-      RunRecording.Reading(date: $0.startDate, value: $0.quantity.doubleValue(for: unit))
+    RunRecording.readings(try await sampled(type, of: workout, unit: unit))
+  }
+
+  /// The workout's samples of `type`, each condensed sample with its readings.
+  private func sampled(_ type: HKQuantityType, of workout: HKWorkout, unit: HKUnit) async throws
+    -> [RunRecording.Sampled]
+  {
+    var result: [RunRecording.Sampled] = []
+    for sample in try await linked(type, of: workout) {
+      let whole = RunRecording.Amount(
+        start: sample.startDate, end: sample.endDate, value: sample.quantity.doubleValue(for: unit))
+      let series = sample.count > 1 ? try await series(of: sample, unit: unit) : []
+      result.append(RunRecording.Sampled(whole: whole, series: series))
+    }
+    return result
+  }
+
+  /// The readings HealthKit condensed into one sample, with their own intervals.
+  private func series(of sample: HKQuantitySample, unit: HKUnit) async throws -> [RunRecording.Amount] {
+    try await withCheckedThrowingContinuation { continuation in
+      // HealthKit calls the handler on one queue, a reading at a time.
+      let collected = SeriesAmounts()
+      let query = HKQuantitySeriesSampleQuery(
+        quantityType: sample.quantityType, predicate: HKQuery.predicateForObject(with: sample.uuid)
+      ) { _, quantity, interval, _, done, error in
+        guard !collected.finished else { return }
+        if let error {
+          collected.finished = true
+          continuation.resume(throwing: Self.mapped(error))
+          return
+        }
+        if let quantity, let interval {
+          collected.amounts.append(
+            RunRecording.Amount(start: interval.start, end: interval.end, value: quantity.doubleValue(for: unit)))
+        }
+        if done {
+          collected.finished = true
+          continuation.resume(returning: collected.amounts)
+        }
+      }
+      store.execute(query)
     }
   }
 
@@ -220,6 +257,11 @@ extension HealthKitSource {
 }
 
 /// Altitudes a route query has delivered so far.
+private final class SeriesAmounts: @unchecked Sendable {
+  var amounts: [RunRecording.Amount] = []
+  var finished = false
+}
+
 private final class RouteAltitudes: @unchecked Sendable {
   var readings: [RunRecording.Reading] = []
 }
