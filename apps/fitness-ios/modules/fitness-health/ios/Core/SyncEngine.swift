@@ -71,6 +71,9 @@ public struct SyncLimits: Sendable {
   /// Runs per request while runs carry their details, which keeps a
   /// request well under Fitness's size limit.
   public var detailedRuns = 25
+  /// How far back Sync now sends runs again with their details, for what
+  /// Health adds after a run is saved, such as its effort score.
+  public var recentDetails: TimeInterval = 3 * 86_400
 
   public init() {}
 }
@@ -196,7 +199,9 @@ public struct SyncEngine: Sendable {
         // Sync now with nothing new to send still learns whether Fitness
         // stores run details.
         if force && counts.isEmpty { try await probeRunDetails(&state) }
+        let caughtUp = state.runDetails?.resent == true
         try await resendRunDetails(&state)
+        if force && caughtUp { try await resendRecentRunDetails(&state) }
       }
     } catch let stop as RunStop {
       if stop != .fenced, var latest = try? storage.load() {

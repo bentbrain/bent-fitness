@@ -259,6 +259,31 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertEqual(sentDetails(h).count, 1)
   }
 
+  func testSyncNowSendsRecentRunsAgainForWhatHealthAddedLater() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start), Sample.run(2, date("2026-11-12T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    // The runner rates run 1 on the Watch after it synced.
+    var rated = details
+    rated.effort = 7
+    h.health.details(Sample.id(1), rated)
+    let sent = h.fitness.received.count
+    // An automatic sync sends nothing again.
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.received.count, sent)
+    // Sync now sends the last few days' runs again, so run 2 stays as it was.
+    try await h.engine().run(mode: .foreground, force: true)
+    let resent = h.fitness.received.dropFirst(sent).flatMap(\.refs)
+    XCTAssertTrue(resent.contains(Sample.run(1, noon).ref))
+    XCTAssertFalse(resent.contains(Sample.run(2, noon).ref))
+    XCTAssertEqual(sentDetails(h).last?["effort"] as? Double, 7)
+    XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
+  }
+
   func testRunsSentWithoutADistanceGoAgainWithDetails() async throws {
     let h = harness()
     h.health.distanceStart(.answered(nil))

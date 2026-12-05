@@ -96,6 +96,34 @@ extension SyncEngine {
     try await commit(state)
   }
 
+  /// Sends the runs of the last few days again with their details. Health
+  /// can add to a run after it is saved, and the Watch saves the effort
+  /// score only once the runner rates the run, so Sync now picks up what an
+  /// earlier sync couldn't read. Their outcomes don't count in the summary.
+  func resendRecentRunDetails(_ state: inout SyncState) async throws {
+    guard state.runDetails?.resent == true, state.paused[.run] == nil else { return }
+    guard try await read({ try await source.runDetailAccessAsked() }) else { return }
+    let time = now()
+    let from = max(state.cutoff, time.addingTimeInterval(-limits.recentDetails))
+    let runs = Array(
+      try await read { try await source.samples(.run, start: from, end: time) }
+        .sorted { $0.start < $1.start }
+        .filter { sent($0, at: time, in: state) }
+        .suffix(limits.detailedRuns))
+    guard !runs.isEmpty else { return }
+    var ignored: [String: Int] = [:]
+    do {
+      let result = try await upload(runs, expectedTimezone: nil, details: true)
+      let withoutDistance = state.runsWithoutDistance
+      apply(result.outcomes, sent: runs, to: &state, counts: &ignored)
+      state.runsWithoutDistance = withoutDistance
+      if let timezone = result.timezone { state.accountTimezone = timezone }
+    } catch let UploadFailure.needsCorrection(message) {
+      state.paused[.run] = message
+    }
+    try await commit(state)
+  }
+
   /// Whether Fitness already decided this run: it can go now, or it went
   /// without a distance and no longer waits.
   private func sent(_ run: HealthSample, at time: Date, in state: SyncState) -> Bool {

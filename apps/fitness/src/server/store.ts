@@ -412,11 +412,11 @@ export type HealthChange = AccountChange & {
    */
   holdDeviceKey(key: DeviceKeyClaims): Promise<boolean>;
   /**
-   * Stores what Health recorded during the run of this sample, kept with
-   * any measurements the stored details have and these lack. Fitness
+   * Stores what Health recorded during the run of this sample, as sent,
+   * merged into the details stored for it by `mergeRunDetails`. Fitness
    * stores details from records contract 11.
    */
-  storeRunDetails(sample: string, details: RunDetails): Promise<void>;
+  storeRunDetails(sample: string, details: unknown): Promise<void>;
   /** Removes the details of samples no longer linked to a live run. */
   dropUnlinkedRunDetails(): Promise<void>;
   /**
@@ -585,9 +585,13 @@ export function healthChange(sql: TransactionSql, owner: string): HealthChange {
       const table = relation(sql, "fitness_run_details");
       const [row] =
         await sql`SELECT details FROM ${table} WHERE owner_id=${owner} AND sample=${sample}`;
-      const merged = row
-        ? mergeRunDetails(runDetailsSchema.parse(row.details), details)
-        : details;
+      // Details that don't fit the contract, even merged, are left out,
+      // and the run still syncs.
+      const merged = mergeRunDetails(
+        row ? runDetailsSchema.parse(row.details) : undefined,
+        details,
+      );
+      if (!merged) return;
       await sql`
         INSERT INTO ${table} AS stored (owner_id, sample, version, details)
         VALUES (${owner}, ${sample}, ${detailsVersion(sample, merged)}, ${sql.json(merged)})

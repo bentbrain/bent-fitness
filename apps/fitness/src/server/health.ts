@@ -684,7 +684,7 @@ async function attachRunDetails(
   const links = await change.links(touched);
   for (const run of runs) {
     const link = links.get(runKey(run.start));
-    if (!run.details || !link) continue;
+    if (run.details === undefined || !link) continue;
     if (live.get(link.recordId)?.data.kind !== "run") continue;
     await change.storeRunDetails(link.sample, run.details);
   }

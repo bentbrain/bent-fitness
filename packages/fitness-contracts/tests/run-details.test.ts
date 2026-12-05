@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   maximumRunSeriesPoints,
-  mergeRunDetails,
+  mergeRunDetails as mergeSent,
   runDetailsSchema,
   runDetailsSummary,
   type RunDetails,
@@ -77,6 +77,13 @@ const everything: RunDetails = {
     pace: { fast: 240, slow: 260 },
   })),
 };
+
+/** Merges details sent again, which must leave details to store. */
+function mergeRunDetails(stored: RunDetails, sent: unknown) {
+  const merged = mergeSent(stored, sent);
+  if (!merged) throw new Error("Expected merged details.");
+  return merged;
+}
 
 describe("run details", () => {
   test("details sent again without measurements keep the stored ones", () => {
@@ -252,7 +259,7 @@ describe("run details", () => {
     ]);
   });
 
-  test("a resend leaving out any field, list item or whole list keeps every stored value", () => {
+  test("a resend leaving out or nulling any field, list item or whole list keeps every stored value", () => {
     const omissions: unknown[] = [];
     const visit = (value: unknown, path: (string | number)[]) => {
       if (Array.isArray(value)) {
@@ -265,6 +272,7 @@ describe("run details", () => {
       } else if (value && typeof value === "object") {
         for (const [key, item] of Object.entries(value)) {
           omissions.push(edited((at) => Reflect.deleteProperty(at, key), path));
+          omissions.push(edited((at) => Reflect.set(at, key, null), path));
           visit(item, [...path, key]);
         }
       }
@@ -281,15 +289,48 @@ describe("run details", () => {
       return copy;
     }
     visit(everything, []);
-    let checked = 0;
-    for (const omission of omissions) {
-      const incoming = runDetailsSchema.safeParse(omission);
-      // Leaving out a required field makes details the server doesn't accept.
-      if (!incoming.success) continue;
-      checked++;
-      expect(mergeRunDetails(everything, incoming.data)).toEqual(everything);
-    }
-    expect(checked).toBeGreaterThan(30);
+    // Required fields too: a resend only has to fit once merged.
+    for (const omission of omissions)
+      expect(mergeRunDetails(everything, omission)).toEqual(everything);
+    expect(omissions.length).toBeGreaterThan(100);
+  });
+
+  test("a null reading keeps the stored one while the rest of the send applies", () => {
+    const sent = {
+      ...workoutOnly,
+      cadence: 172,
+      heartRate: null,
+      series: [{ t: 0, hr: null, cad: 165 }],
+    };
+    const merged = mergeRunDetails(full, sent);
+    expect(merged.cadence).toBe(172);
+    expect(merged.heartRate).toEqual(full.heartRate);
+    expect(merged.series[0]).toEqual({ ...full.series[0], cad: 165 });
+  });
+
+  test("first details must match the contract on their own", () => {
+    expect(mergeSent(undefined, full)).toEqual(full);
+    expect(
+      mergeSent(undefined, { ...full, movingSeconds: undefined }),
+    ).toBeUndefined();
+    expect(mergeSent(undefined, "details")).toBeUndefined();
+  });
+
+  test("series times and planned step indexes are each used once", () => {
+    const series = [
+      { t: 0, hr: 150 },
+      { t: 0, m: 0 },
+    ];
+    expect(runDetailsSchema.safeParse({ ...workoutOnly, series }).success).toBe(
+      false,
+    );
+    const [step] = full.steps ?? [];
+    expect(
+      runDetailsSchema.safeParse({ ...full, steps: [step, step] }).success,
+    ).toBe(false);
+    // A send repeating a time merges its points into one.
+    const merged = mergeRunDetails(full, { ...workoutOnly, series });
+    expect(merged.series[0]).toEqual({ ...full.series[0], hr: 150 });
   });
 
   test("series distances must not go backwards, with or without gaps", () => {
