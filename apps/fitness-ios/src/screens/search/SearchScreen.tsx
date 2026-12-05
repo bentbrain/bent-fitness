@@ -16,7 +16,6 @@ import { matchRange, searchGroups } from "./results";
 import type { SearchLead, SearchResult, SearchTarget } from "./results";
 
 const leadIcons: Record<Extract<SearchLead, { icon: string }>["icon"], SFSymbol> = {
-  plus: "plus",
   calendar: "calendar",
   chart: "chart.line.uptrend.xyaxis",
   history: "clock.arrow.circlepath",
@@ -35,13 +34,6 @@ function useOpen() {
         navigation.navigate("WeekTab", {
           screen: "Plan",
           params: { date: target.date, routineId: target.routineId, sessionId: target.sessionId },
-          initial: false,
-        });
-        return;
-      case "run":
-        navigation.navigate("WeekTab", {
-          screen: "Run",
-          params: { date: target.date, sessionId: target.sessionId },
           initial: false,
         });
         return;
@@ -106,8 +98,8 @@ function ResultRow({
   onOpen: (target: SearchTarget) => void;
 }) {
   const large = useLargeText();
-  // A query found only in the date wraps the row, so the long name can't hide the match.
-  const dateMatch = Boolean(result.detail && !matchRange(result.title, query) && matchRange(result.detail, query));
+  // With a query the row wraps, so a long name can't hide the match.
+  const wrap = large || Boolean(query.trim());
   return (
     <Pressable
       accessibilityRole="button"
@@ -132,7 +124,7 @@ function ResultRow({
       )}
       <AppText
         tone={highlighted ? "onVolt" : "default"}
-        numberOfLines={large || dateMatch ? undefined : 1}
+        numberOfLines={wrap ? undefined : 1}
         className="flex-1 text-[15px] leading-5"
       >
         <Marked title={result.title} query={query} onVolt={highlighted} />

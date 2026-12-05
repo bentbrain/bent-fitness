@@ -8,7 +8,6 @@ import { keyLifts } from "../progress/lifts";
 /** Where a result goes. */
 export type SearchTarget =
   | { to: "plan"; date: string; routineId: string; sessionId?: string }
-  | { to: "run"; date: string; sessionId?: string }
   | { to: "day"; date: string }
   | { to: "weighIn" }
   | { to: "food" }
@@ -16,7 +15,7 @@ export type SearchTarget =
   | { to: "history" };
 
 /** What leads a result: a session's colour, or an icon in a small tile. */
-export type SearchLead = { kind: SessionKind } | { icon: "plus" | "calendar" | "chart" | "history" | "scale" | "food" };
+export type SearchLead = { kind: SessionKind } | { icon: "calendar" | "chart" | "history" | "scale" | "food" };
 
 export type SearchResult = {
   key: string;
@@ -53,8 +52,8 @@ function matches(result: SearchResult, query: string) {
 /**
  * The Search tab's results for a query, in the command bar's groups:
  * actions first, then this week's sessions and then progress. Actions view
- * the next plan of each session still to come, record a run or a weigh-in,
- * add food and open History. An empty query lists everything.
+ * the next plan of each workout still to come, record a weigh-in, add food
+ * and open History. An empty query lists everything.
  */
 export function searchGroups({
   settings,
@@ -91,17 +90,18 @@ export function searchGroups({
         spoken: `${session.name}, ${date}, ${planStateLabel(state, added).toLowerCase()}`,
         target: { to: "day", date: day },
       });
-      // The next plan of each session still to come.
+      // The next plan of each workout still to come. Runs open from their day in Week.
       if (session.state !== "planned" || planned.has(session.name)) continue;
       const routine = session.plan.type === "strength" ? session.plan.routine : undefined;
-      const target: SearchTarget | undefined = routine
-        ? { to: "plan", date: day, routineId: routine.id, ...(session.plan.id ? { sessionId: session.plan.id } : {}) }
-        : session.plan.type === "run"
-          ? { to: "run", date: day, ...(session.plan.id ? { sessionId: session.plan.id } : {}) }
-          : undefined;
-      if (!target) continue;
+      if (!routine) continue;
+      const target: SearchTarget = {
+        to: "plan",
+        date: day,
+        routineId: routine.id,
+        ...(session.plan.id ? { sessionId: session.plan.id } : {}),
+      };
       planned.add(session.name);
-      const title = session.plan.type === "run" ? "View run plan" : `View ${session.name} plan`;
+      const title = `View ${session.name} plan`;
       plans.push({
         key: `plan-${day}-${session.plan.id ?? "regular"}`,
         title,
@@ -116,13 +116,6 @@ export function searchGroups({
   }
   const actions: SearchResult[] = [
     ...plans,
-    {
-      key: "record-run",
-      title: "Record a run",
-      lead: { icon: "plus" },
-      spoken: "Record a run",
-      target: { to: "run", date: today },
-    },
     {
       key: "weigh-in",
       title: "Record a weigh-in",
