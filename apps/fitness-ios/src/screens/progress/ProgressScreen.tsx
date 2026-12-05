@@ -1,33 +1,253 @@
 import { useTabNavigation } from "../../navigation/hooks";
 import { useState } from "react";
-import { View } from "react-native";
-import { formatDate, formatShortDate, mondayOf } from "@bent/fitness-contracts/domain";
+import type { ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import { formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
-import { dailyWeights, strengthSeries, weeklySummary, weightTrend } from "@bent/fitness-contracts/progress";
+import { dailyWeights, strengthSeries, weeklySessions, weightTrend } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
+import { runPace } from "@bent/fitness-contracts/running";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { Badge, Card, EmptyState, SectionTitle } from "../../ui/Layout";
-import { TabScreen } from "../../ui/TabScreen";
+import { Badge, Card, EmptyState } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
-import { AppText } from "../../ui/Text";
-import { LegendSwatch, TrendChart, WeekBarsChart } from "./charts";
+import { SessionSwatch } from "../../ui/SessionSwatch";
+import { StatusCircle } from "../../ui/StatusCircle";
+import { Symbol } from "../../ui/Symbol";
+import { TabScreen } from "../../ui/TabScreen";
+import { AppText, Eyebrow } from "../../ui/Text";
+import { haptic } from "../../ui/haptics";
+import { useLargeText } from "../../ui/textSize";
+import { cn } from "../../ui/utils";
+import { TrendChart } from "./charts";
+import { historySessions } from "./history";
+import { keyLifts, progressWeeks, runPaceLift, runPaces, sessionColumns } from "./lifts";
+import type { KeyLift } from "./lifts";
+import { SessionsChart } from "./SessionsChart";
+import { Sparkline } from "./Sparkline";
 import {
-  countSpoken,
-  countText,
   pointText,
-  recentSessions,
-  sessionDetail,
-  sessionName,
-  shownWeeks,
   shownWeight,
   strengthLabels,
   strengthSummary,
   trendText,
-  weekBarLabels,
-  weekBars,
-  weekLabel,
+  weightChange,
   weighInLabels,
 } from "./summary";
+
+const tabs = [
+  { value: "overview", label: "Overview" },
+  { value: "strength", label: "Strength" },
+  { value: "runs", label: "Runs" },
+  { value: "bodyweight", label: "Bodyweight" },
+] as const;
+type ProgressTab = (typeof tabs)[number]["value"];
+
+/** Overview, Strength, Runs and Bodyweight; the chosen one is volt. */
+function ProgressTabs({ value, onChange }: { value: ProgressTab; onChange: (value: ProgressTab) => void }) {
+  const large = useLargeText();
+  return (
+    <View
+      accessibilityRole="tablist"
+      className={cn("rounded-[10px] bg-card-alt p-1 border-continuous", large ? "gap-1" : "flex-row")}
+      testID="progress-tabs"
+    >
+      {tabs.map((tab) => {
+        const selected = tab.value === value;
+        return (
+          <Pressable
+            key={tab.value}
+            accessibilityRole="tab"
+            accessibilityLabel={tab.label}
+            accessibilityState={{ selected }}
+            onPress={() => {
+              if (selected) return;
+              haptic("selection");
+              onChange(tab.value);
+            }}
+            className={cn(
+              "min-h-9 items-center justify-center rounded-[7px] px-2 py-1.5 active:opacity-70",
+              !large && "flex-1",
+              selected && "bg-volt",
+            )}
+            testID={`progress-tab-${tab.value}`}
+          >
+            <AppText
+              weight="semibold"
+              tone={selected ? "onVolt" : "muted"}
+              numberOfLines={large ? undefined : 1}
+              adjustsFontSizeToFit={!large}
+              className="text-[13px] leading-4"
+            >
+              {tab.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A short uppercase section name above a card. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View className="gap-2">
+      <Eyebrow accessibilityRole="header">{title}</Eyebrow>
+      {children}
+    </View>
+  );
+}
+
+/** Lifts with their session colour, a sparkline, the latest value and the change. */
+function LiftRows({ lifts, testID }: { lifts: KeyLift[]; testID?: string }) {
+  const large = useLargeText();
+  return (
+    <View className="overflow-hidden rounded-card border border-border bg-card border-continuous" testID={testID}>
+      {lifts.map((lift, index) => (
+        <View
+          key={lift.key}
+          accessible
+          accessibilityLabel={lift.spoken}
+          className={cn(
+            "min-h-14 flex-row items-center gap-3 px-3.5 py-3",
+            index > 0 && "border-t border-border",
+            large && "flex-wrap",
+          )}
+          testID={`progress-lift-${lift.key}`}
+        >
+          <SessionSwatch kind={lift.kind} />
+          <AppText
+            weight="semibold"
+            numberOfLines={large ? undefined : 1}
+            className={cn("text-[15px] leading-5", large ? "w-full" : "flex-1")}
+          >
+            {lift.name}
+          </AppText>
+          {lift.values.length > 1 ? <Sparkline values={lift.values} kind={lift.kind} width={64} height={22} /> : null}
+          <View className={cn("items-end", large ? "ml-auto" : "w-20")}>
+            <AppText weight="semibold" numeric className="font-mono text-[15px] leading-5">
+              {lift.value}
+            </AppText>
+            {lift.change ? (
+              <AppText numeric tone={lift.change.better ? "done" : "muted"} className="font-mono text-[11px] leading-4">
+                {lift.change.text}
+              </AppText>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The bodyweight average with its change and a sparkline; opens Bodyweight. */
+function BodyweightSummary() {
+  const navigation = useTabNavigation<"ProgressTab">();
+  const { sync, settings } = useConfiguredAccount();
+  const daily = dailyWeights(sync.records);
+  const trend = weightTrend(daily);
+  const recent = daily.slice(-30);
+  const units = settings.units;
+  const change = trend.change === null ? undefined : weightChange(trend.change, units);
+  const [width, setWidth] = useState(0);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        trend.average === null
+          ? "Bodyweight, no weigh-ins yet"
+          : `Bodyweight, ${shownWeight(trend.average, units)}, average of the latest ${trend.count} weigh-ins${
+              change && change !== "No change" ? `, ${change}` : ""
+            }`
+      }
+      onPress={() => navigation.navigate("Body")}
+      className="gap-2 rounded-card border border-border bg-card p-3.5 border-continuous active:opacity-70"
+      testID="progress-bodyweight"
+    >
+      {trend.average === null ? (
+        <AppText tone="muted">No weigh-ins yet. Record one to start your trend.</AppText>
+      ) : (
+        <>
+          <View className="flex-row flex-wrap items-baseline gap-x-2">
+            <AppText weight="semibold" numeric className="font-mono text-2xl" testID="progress-weight-average">
+              {(Math.round(trend.average * 10) / 10).toFixed(1)}
+            </AppText>
+            <AppText tone="muted" className="text-xs">
+              {units} · {trend.count}-weigh-in average
+            </AppText>
+            {change && change !== "No change" ? (
+              <AppText numeric tone="muted" className="ml-auto font-mono text-xs">
+                {change.startsWith("−") ? `↓${change.slice(1)}` : `↑${change.slice(1)}`}
+              </AppText>
+            ) : null}
+          </View>
+          <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+            {recent.length > 1 && width ? (
+              <Sparkline values={recent.map((point) => point.kg)} width={width} height={56} />
+            ) : null}
+          </View>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** One row away from History, with how many sessions it holds. */
+function HistoryLink() {
+  const navigation = useTabNavigation<"ProgressTab">();
+  const { sync } = useConfiguredAccount();
+  const count = historySessions(sync.records).length;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`History, ${count} ${count === 1 ? "session" : "sessions"} done`}
+      onPress={() => navigation.navigate("History")}
+      className="min-h-12 flex-row items-center gap-3 rounded-card border border-border bg-card px-3.5 py-3 border-continuous active:opacity-70"
+      testID="progress-open-history"
+    >
+      <Symbol name="clock.arrow.circlepath" size={18} tintColorClassName="accent-foreground-muted" />
+      <AppText weight="semibold" className="flex-1 text-[15px] leading-5">
+        History
+      </AppText>
+      <StatusCircle state="done" size={16} hidden />
+      <AppText numeric tone="muted" className="font-mono text-xs">
+        {count}
+      </AppText>
+      <Symbol name="chevron.right" size={13} weight="semibold" tintColorClassName="accent-chevron" />
+    </Pressable>
+  );
+}
+
+function Overview() {
+  const { sync, settings, today } = useConfiguredAccount();
+  const weeks = sessionColumns(weeklySessions(settings, sync.records, today, progressWeeks), settings.startDate);
+  const lifts = keyLifts(settings, sync.records, today);
+  return (
+    <>
+      <Section title="Sessions per week">
+        <Card className="p-3">
+          {weeks.length ? (
+            <SessionsChart weeks={weeks} />
+          ) : (
+            <AppText tone="muted">Weeks appear here from your plan start date.</AppText>
+          )}
+        </Card>
+      </Section>
+      <Section title="Key lifts">
+        {lifts.length ? (
+          <LiftRows lifts={lifts} testID="progress-key-lifts" />
+        ) : (
+          <Card>
+            <AppText tone="muted">Finish a workout or a run to see your lifts and pace here.</AppText>
+          </Card>
+        )}
+      </Section>
+      <Section title="Bodyweight">
+        <BodyweightSummary />
+      </Section>
+      <HistoryLink />
+    </>
+  );
+}
 
 function StrengthCard({ series, units }: { series: StrengthSeries; units: Settings["units"] }) {
   const summary = strengthSummary(series, units);
@@ -83,21 +303,150 @@ function StrengthCard({ series, units }: { series: StrengthSeries; units: Settin
   );
 }
 
-export function ProgressScreen() {
-  const navigation = useTabNavigation<"ProgressTab">();
-  const { sync, settings, today, setDate } = useConfiguredAccount();
-  const [refreshing, setRefreshing] = useState(false);
-  const units = settings.units;
-  const weeks = shownWeeks(weeklySummary(settings, sync.records, today, 8), settings.startDate);
+function Strength() {
+  const { sync, settings } = useConfiguredAccount();
   const series = strengthSeries(sync.records, settings.exerciseLinks);
+  return series.length ? (
+    <View className="gap-3">
+      {series.map((item) => (
+        <StrengthCard key={item.key} series={item} units={settings.units} />
+      ))}
+    </View>
+  ) : (
+    <Card>
+      <EmptyState
+        icon="dumbbell"
+        title="No completed workouts yet"
+        body="Finish a workout to start tracking each exercise. Each card compares your first and latest completed sets."
+      />
+    </Card>
+  );
+}
+
+function Runs() {
+  const navigation = useTabNavigation<"ProgressTab">();
+  const { sync, today } = useConfiguredAccount();
+  const pace = runPaceLift(sync.records, today);
+  const paces = runPaces(sync.records, today);
+  const runs = historySessions(sync.records)
+    .filter((session) => session.data.kind === "run")
+    .slice(0, 8);
+  if (!runs.length)
+    return (
+      <Card>
+        <EmptyState icon="figure.run" title="No runs yet" body="Record a run to see your pace here." />
+      </Card>
+    );
+  return (
+    <>
+      {pace ? (
+        <Section title={`Easy run pace · ${progressWeeks} weeks`}>
+          <Card testID="progress-run-pace">
+            <View className="flex-row items-baseline gap-2" accessible accessibilityLabel={pace.spoken}>
+              <AppText weight="semibold" numeric className="font-mono text-2xl">
+                {pace.value}
+              </AppText>
+              {pace.change ? (
+                <AppText numeric tone={pace.change.better ? "done" : "muted"} className="ml-auto font-mono text-xs">
+                  {pace.change.text}
+                </AppText>
+              ) : null}
+            </View>
+            {paces.length > 1 ? (
+              <TrendChart
+                height={72}
+                pad={10}
+                label={`Easy run pace across ${paces.length} runs. Higher is faster.`}
+                points={paces.map((item, x) => ({ x, y: -item.seconds }))}
+                labels={paces.map((item) => ({
+                  title: formatShortDate(item.date),
+                  detail: `${runPace(item.seconds)} /km`,
+                }))}
+                testID="progress-run-pace-chart"
+              />
+            ) : null}
+          </Card>
+        </Section>
+      ) : null}
+      <ListSection title="Recent runs" testID="progress-runs">
+        {runs.map((run) =>
+          run.data.kind === "run" ? (
+            <ListRow
+              key={run.id}
+              label={formatShortDate(run.data.date)}
+              description={`${Math.round(run.data.distanceKm * 100) / 100} km · ${Math.round(run.data.minutes)} min`}
+              icon="figure.run"
+              navigates
+              onPress={() => navigation.navigate("HistoryDetail", { recordId: run.id })}
+            />
+          ) : null,
+        )}
+      </ListSection>
+      <HistoryLink />
+    </>
+  );
+}
+
+function Bodyweight() {
+  const navigation = useTabNavigation<"ProgressTab">();
+  const { sync, settings } = useConfiguredAccount();
+  const units = settings.units;
   const daily = dailyWeights(sync.records);
   const trend = weightTrend(daily);
-  const recent = recentSessions(sync.records, 5);
-  const recentWeights = daily.slice(-30);
-  const weightSpread = recentWeights.length
-    ? Math.max(...recentWeights.map((w) => w.kg)) - Math.min(...recentWeights.map((w) => w.kg))
-    : 0;
-  const thisWeek = mondayOf(today);
+  const recent = daily.slice(-30);
+  const spread = recent.length ? Math.max(...recent.map((w) => w.kg)) - Math.min(...recent.map((w) => w.kg)) : 0;
+  return (
+    <>
+      <Card testID="progress-bodyweight-detail">
+        {trend.average !== null ? (
+          <>
+            <View className="gap-0.5">
+              <AppText textRole="display" weight="bold" numeric>
+                {shownWeight(trend.average, units)}
+              </AppText>
+              <AppText textRole="footnote" tone="muted">
+                average of the latest {trend.count} weigh-in{trend.count === 1 ? "" : "s"}
+              </AppText>
+            </View>
+            <AppText tone="secondary">{trendText(trend, units)}</AppText>
+            {daily.length > 1 ? (
+              <TrendChart
+                height={96}
+                pad={spread * 0.2 || 0.5}
+                label={`Bodyweight across ${recent.length} recorded dates, from ${shownWeight(recent[0]?.kg ?? 0, units)} to ${shownWeight(recent.at(-1)?.kg ?? 0, units)}.`}
+                points={recent.map((point, x) => ({ x, y: point.kg }))}
+                labels={weighInLabels(recent, units)}
+                testID="progress-weight-chart"
+              />
+            ) : null}
+          </>
+        ) : (
+          <AppText tone="muted">No weigh-ins yet. Record one to start your trend.</AppText>
+        )}
+      </Card>
+      <ListSection>
+        <ListRow
+          label="Weigh-ins"
+          icon="scalemass"
+          tone="primary"
+          navigates
+          onPress={() => navigation.navigate("Body")}
+          testID="progress-body-details"
+        />
+      </ListSection>
+    </>
+  );
+}
+
+/**
+ * Progress in four tabs. Overview stacks sessions per week in their session
+ * colours, shows key lifts with sparklines and the bodyweight average, and
+ * links to History. Strength, Runs and Bodyweight hold the full charts.
+ */
+export function ProgressScreen() {
+  const { sync } = useConfiguredAccount();
+  const [tab, setTab] = useState<ProgressTab>("overview");
+  const [refreshing, setRefreshing] = useState(false);
 
   async function refresh() {
     setRefreshing(true);
@@ -109,194 +458,18 @@ export function ProgressScreen() {
   }
 
   return (
-    <TabScreen title="Progress" testID="screen-progress" onRefresh={() => void refresh()} refreshing={refreshing}>
-      <ListSection>
-        <ListRow
-          label="Sessions"
-          description="Workout and run history, corrections"
-          icon="list.bullet.rectangle"
-          iconTile="bg-primary"
-          navigates
-          onPress={() => navigation.navigate("History")}
-          testID="progress-open-history"
-        />
-        <ListRow
-          label="Bodyweight"
-          description="Weigh-ins and your 7-day average"
-          icon="scalemass"
-          iconTile="bg-done"
-          navigates
-          onPress={() => navigation.navigate("Body")}
-          testID="progress-open-body"
-        />
-      </ListSection>
-
-      <View className="gap-3">
-        <SectionTitle>Sessions by week</SectionTitle>
-        {weeks.length ? (
-          <>
-            <Card>
-              <WeekBarsChart
-                height={168}
-                bars={weekBars(weeks)}
-                labels={weekBarLabels(weeks)}
-                label={`Sessions in the last ${weeks.length} week${weeks.length === 1 ? "" : "s"}. Each week is listed below.`}
-              />
-              <View
-                className="flex-row flex-wrap gap-x-4 gap-y-1"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                {(
-                  [
-                    ["strength", "Strength done"],
-                    ["runs", "Runs done"],
-                    ["open", "Planned, not recorded"],
-                  ] as const
-                ).map(([part, text]) => (
-                  <View key={part} className="flex-row items-center gap-1.5">
-                    <LegendSwatch part={part} />
-                    <AppText textRole="caption" tone="muted">
-                      {text}
-                    </AppText>
-                  </View>
-                ))}
-              </View>
-            </Card>
-            <ListSection
-              footer="Bars show completed sessions and planned sessions not recorded. Weeks before your plan start show completed sessions only. Removed workouts do not count."
-              testID="progress-weeks"
-            >
-              {[...weeks].reverse().map((week) => (
-                <View
-                  key={week.monday}
-                  className="min-h-12 flex-row items-center gap-3 px-4 py-3"
-                  accessible
-                  accessibilityLabel={`Week of ${formatDate(week.monday)}${week.monday === thisWeek ? ", this week" : ""}: ${countSpoken(week.strength, "strength session")}, ${countSpoken(week.runs, "run")}`}
-                >
-                  <View className="flex-1">
-                    <AppText>Week of {weekLabel(week.monday)}</AppText>
-                    {week.monday === thisWeek ? (
-                      <AppText textRole="footnote" tone="primary">
-                        This week
-                      </AppText>
-                    ) : null}
-                  </View>
-                  <View className="w-20 items-end">
-                    <AppText textRole="caption" tone="muted">
-                      Strength
-                    </AppText>
-                    <AppText weight="semibold" numeric>
-                      {countText(week.strength)}
-                    </AppText>
-                  </View>
-                  <View className="w-20 items-end">
-                    <AppText textRole="caption" tone="muted">
-                      Runs
-                    </AppText>
-                    <AppText weight="semibold" numeric>
-                      {countText(week.runs)}
-                    </AppText>
-                  </View>
-                </View>
-              ))}
-            </ListSection>
-          </>
-        ) : (
-          <Card>
-            <AppText tone="muted">Weeks appear here from your plan start date.</AppText>
-          </Card>
-        )}
-        <AppText textRole="footnote" tone="muted" className="px-1">
-          Weeks run Monday to Sunday.
-        </AppText>
-      </View>
-
-      <View className="gap-3">
-        <SectionTitle>Bodyweight</SectionTitle>
-        <Card testID="progress-bodyweight">
-          {trend.average !== null ? (
-            <>
-              <View className="gap-0.5">
-                <AppText textRole="display" weight="bold" numeric testID="progress-weight-average">
-                  {shownWeight(trend.average, units)}
-                </AppText>
-                <AppText textRole="footnote" tone="muted">
-                  average of the latest {trend.count} weigh-in{trend.count === 1 ? "" : "s"}
-                </AppText>
-              </View>
-              <AppText tone="secondary">{trendText(trend, units)}</AppText>
-              {daily.length > 1 ? (
-                <TrendChart
-                  height={72}
-                  pad={weightSpread * 0.2 || 0.5}
-                  label={`Bodyweight across ${recentWeights.length} recorded dates, from ${shownWeight(recentWeights[0]?.kg ?? 0, units)} to ${shownWeight(recentWeights.at(-1)?.kg ?? 0, units)}.`}
-                  points={recentWeights.map((point, x) => ({ x, y: point.kg }))}
-                  labels={weighInLabels(recentWeights, units)}
-                  testID="progress-weight-chart"
-                />
-              ) : null}
-            </>
-          ) : (
-            <AppText tone="muted">No weigh-ins yet. Record one to start your trend.</AppText>
-          )}
-        </Card>
-        <ListSection>
-          <ListRow
-            label="Bodyweight details and weigh-ins"
-            icon="scalemass"
-            tone="primary"
-            navigates
-            onPress={() => navigation.navigate("Body")}
-            testID="progress-body-details"
-          />
-        </ListSection>
-      </View>
-
-      <View className="gap-3">
-        <SectionTitle>Strength by exercise</SectionTitle>
-        {series.length ? (
-          series.map((item) => <StrengthCard key={item.key} series={item} units={units} />)
-        ) : (
-          <Card>
-            <EmptyState
-              icon="dumbbell"
-              title="No completed workouts yet"
-              body="Finish a workout to start tracking each exercise. Each card compares your first and latest completed sets."
-            />
-          </Card>
-        )}
-      </View>
-
-      <View className="gap-3">
-        <ListSection title="Recent sessions" testID="progress-recent">
-          {recent.length ? (
-            recent.map((session) => (
-              <ListRow
-                key={session.id}
-                label={sessionName(session)}
-                description={`${formatShortDate(session.data.date)} · ${sessionDetail(session)}`}
-                icon={session.data.kind === "run" ? "figure.run" : "dumbbell"}
-                navigates
-                accessibilityHint="Opens this day in History"
-                onPress={() => {
-                  setDate(session.data.date);
-                  navigation.navigate("History");
-                }}
-              />
-            ))
-          ) : (
-            <ListRow label="Your completed workouts and runs will appear here." />
-          )}
-          <ListRow
-            label="All sessions"
-            tone="primary"
-            navigates
-            onPress={() => navigation.navigate("History")}
-            testID="progress-all-sessions"
-          />
-        </ListSection>
-      </View>
+    <TabScreen
+      title="Progress"
+      testID="screen-progress"
+      className="gap-5"
+      onRefresh={() => void refresh()}
+      refreshing={refreshing}
+    >
+      <ProgressTabs value={tab} onChange={setTab} />
+      {tab === "overview" ? <Overview /> : null}
+      {tab === "strength" ? <Strength /> : null}
+      {tab === "runs" ? <Runs /> : null}
+      {tab === "bodyweight" ? <Bodyweight /> : null}
     </TabScreen>
   );
 }
