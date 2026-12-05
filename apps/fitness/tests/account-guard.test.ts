@@ -7,6 +7,7 @@ import {
   accountSwitchedMessage,
   checkAnswer,
   checkBeforeSending,
+  checkConfirmation,
   fetchForAccount,
   refusedForAccount,
   showAccount,
@@ -190,6 +191,8 @@ test("only the server's account refusal counts as one", () => {
   expect(refused(409, {})).toBe(false);
 });
 
+const pauseFor = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 /** A fresh copy of the guard, showing `user_a`. */
 async function freshGuard(tag: string) {
   const guard: typeof Guard = await import(`../src/account-guard?${tag}`);
@@ -282,14 +285,25 @@ test("an answer for another account locks the page at once, whether a refusal or
   }
 });
 
+test("the server confirms an account only for a page that names it", () => {
+  expect(() => checkConfirmation("user_a", "user_a")).not.toThrow();
+  expect(() => checkConfirmation(null, "user_a")).toThrow(AccountSwitched);
+  expect(() => checkConfirmation(undefined, "user_a")).toThrow(AccountSwitched);
+  expect(() => checkConfirmation("user_b", "user_a")).toThrow(AccountSwitched);
+});
+
 // Runs last: it replaces the guard and the account check for the modules
 // that import them.
 test("account data leaves the page only once the server confirms its account, and pending changes also when no request reaches it", async () => {
   const guard = await freshGuard("release");
-  let confirm: () => Promise<null> = async () => null;
+  let confirm: (owner: string) => Promise<null> = async () => null;
+  const asked: string[] = [];
   await mock.module("../src/account-guard", () => guard);
   await mock.module("../src/server/account-check", () => ({
-    confirmAccount: () => confirm(),
+    confirmAccount: ({ data }: { data: { owner: string } }) => {
+      asked.push(data.owner);
+      return confirm(data.owner);
+    },
   }));
   const { releaseForAccount } = await import("../src/account-release");
   const offline = { offline: "release" } as const;
@@ -305,8 +319,9 @@ test("account data leaves the page only once the server confirms its account, an
             : "failed",
     );
 
-  // The server confirms A.
+  // The server confirms A, when asked about A.
   expect(await outcome("confirmed")).toBe("released");
+  expect(asked).toEqual(["user_a"]);
 
   // Offline: a download refuses, and the device's own changes release.
   confirm = async () => {
@@ -352,5 +367,31 @@ test("account data leaves the page only once the server confirms its account, an
   };
   expect(await outcome("another download")).toBe("switched");
   expect(await outcome("another changes", offline)).toBe("switched");
-  expect(released).toEqual(["confirmed", "offline changes"]);
+
+  // The server confirms only the account the page names when the request
+  // goes: here the middleware reads the page's account, as it does when it
+  // names it. A's view leaves before the confirmation goes, and is back
+  // before the answer: nothing releases.
+  confirm = async (owner) => {
+    guard.checkConfirmation(guard.accountShown(), owner);
+    return null;
+  };
+  const leaving = outcome("left before asking");
+  // The tab shows B for a moment, then no account.
+  guard.showAccount("user_b")();
+  await pauseFor(5);
+  guard.showAccount("user_a");
+  expect(await leaving).toBe("switched");
+
+  // Callers asking about different accounts in the same moment each get a
+  // confirmation for their own.
+  asked.length = 0;
+  confirm = async () => null;
+  const both = [
+    outcome("together"),
+    releaseForAccount("user_b", () => undefined).catch(() => undefined),
+  ];
+  await Promise.all(both);
+  expect(asked.sort()).toEqual(["user_a", "user_b"]);
+  expect(released).toEqual(["confirmed", "offline changes", "together"]);
 });

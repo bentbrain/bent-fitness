@@ -7,23 +7,24 @@ import {
 import { confirmAccount } from "./server/account-check";
 
 type Waiting = { resolve: () => void; reject: (error: unknown) => void };
-let asking: Waiting[] | null = null;
+const asking = new Map<string, Waiting[]>();
 /**
- * Asks the server which account is signed in, once for all the callers that
- * ask in the same moment. Each confirmation is sent after every caller it
- * answers asked.
+ * Asks the server to confirm `owner` is signed in, once for all the callers
+ * that ask about `owner` in the same moment. Each confirmation is sent after
+ * every caller it answers asked.
  */
-function confirmTogether() {
+function confirmTogether(owner: string) {
   return new Promise<void>((resolve, reject) => {
-    if (asking) {
-      asking.push({ resolve, reject });
+    const waiting = asking.get(owner);
+    if (waiting) {
+      waiting.push({ resolve, reject });
       return;
     }
     const callers = [{ resolve, reject }];
-    asking = callers;
+    asking.set(owner, callers);
     setTimeout(() => {
-      asking = null;
-      confirmAccount().then(
+      asking.delete(owner);
+      confirmAccount({ data: { owner } }).then(
         () => {
           for (const caller of callers) caller.resolve();
         },
@@ -51,7 +52,7 @@ export async function releaseForAccount(
   { offline }: { offline: "release" | "refuse" } = { offline: "refuse" },
 ) {
   try {
-    await confirmTogether();
+    await confirmTogether(owner);
   } catch (error) {
     if (
       offline === "refuse" ||

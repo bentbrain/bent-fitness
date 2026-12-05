@@ -7,7 +7,9 @@ import {
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
 import {
+  AccountSwitched,
   accountHeader,
+  accountLocked,
   accountShown,
   accountSwitchedMessage,
   checkAnswer,
@@ -82,6 +84,8 @@ function answeredFor(context: unknown) {
  */
 const accountGuard = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
+    // A locked page sends nothing more until it reloads.
+    if (accountLocked()) throw new AccountSwitched();
     const expected = accountShown();
     const sendContext: { pageAccount: string | null } = {
       pageAccount: expected,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Ket } from "../components/ket";
 import {
   createRootRoute,
@@ -10,7 +10,11 @@ import {
 import { ClerkProvider } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { readiness } from "../server/functions";
-import { accountLocked, SignedOut } from "../account-guard";
+import {
+  accountLocked,
+  SignedOut,
+  subscribeAccountLock,
+} from "../account-guard";
 import { AccountLocked } from "../components/account-locked";
 import { FeedbackToolbar } from "../components/feedback-toolbar";
 import { isPublicPage } from "../public-pages";
@@ -136,6 +140,13 @@ function Root() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  // A locked page shows no private screen again, even one browser history
+  // returns to: see account-guard.
+  const locked = useSyncExternalStore(
+    subscribeAccountLock,
+    accountLocked,
+    () => false,
+  );
   return (
     <html lang="en" className={themeClass(theme)}>
       <head>
@@ -180,7 +191,7 @@ function Root() {
                 },
               }}
             >
-              <Outlet />
+              {locked ? <AccountLocked /> : <Outlet />}
             </ClerkProvider>
           ) : (
             <PublicPage>

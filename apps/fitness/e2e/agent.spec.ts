@@ -785,6 +785,65 @@ test("an agent's export waits for the person to allow it", async ({ page }) => {
   expect((await download).suggestedFilename()).toBe("fitness-export.json");
 });
 
+test("an agent's pending-changes export waits for the person to allow it", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  // Saves fail, so the change stays waiting on this device.
+  const saves = (url: string) =>
+    Buffer.from(
+      new URL(url).pathname.split("/_serverFn/")[1] ?? "",
+      "base64url",
+    )
+      .toString()
+      .includes('"save_');
+  await page.route("**/_serverFn/**", (route) =>
+    saves(route.request().url())
+      ? route.fulfill({ status: 503, body: "Service Unavailable" })
+      : route.continue(),
+  );
+  await page.getByLabel("Goal", { exact: true }).fill("Synthetic waiting goal");
+  await page
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  const exportLabel = "Export pending changes";
+  await expect(
+    page.getByRole("button", { name: exportLabel, exact: true }),
+  ).toBeVisible();
+  const confirm = "Downloads the changes waiting on this device to this device";
+  const marked = (await snapshot(page)).find(
+    (entry) => entry.label === exportLabel,
+  );
+  expect(marked?.confirm).toBe(confirm);
+  const downloads: string[] = [];
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename()),
+  );
+  const step = [{ ref: exportLabel, action: "press" }];
+  const ask = page.getByRole("alertdialog", {
+    name: "Allow your assistant to do this?",
+  });
+
+  const refused = act(page, step);
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText(confirm);
+  await ask.getByRole("button", { name: "Not now" }).click();
+  expect((await refused).ok).toBe(false);
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+
+  const download = page.waitForEvent("download");
+  const allowed = act(page, step);
+  await ask.getByRole("button", { name: "Allow" }).click();
+  expect((await allowed).ok).toBe(true);
+  expect((await download).suggestedFilename()).toBe("fitness-pending.json");
+
+  await page.unroute("**/_serverFn/**");
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+});
+
 test("signing out ends the agent's access to the page", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (message) => {

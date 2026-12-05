@@ -1,10 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { checkConfirmation } from "../account-guard";
 
 /**
- * Asks the server which account is signed in. The account guard on every
- * server function does the checking, so a page calls this right before it
- * hands an account's data out, as a download.
+ * Confirms that `owner` is the account signed in, for a page that names
+ * `owner`: see `checkConfirmation`. A page calls this right before it hands
+ * an account's data out, as a download.
  */
-export const confirmAccount = createServerFn({ method: "GET" }).handler(
-  () => null,
-);
+export const confirmAccount = createServerFn({ method: "GET" })
+  .validator(z.object({ owner: z.string().min(1) }))
+  .handler(({ data, context }) => {
+    checkConfirmation(context.pageAccount, data.owner);
+    return null;
+  });

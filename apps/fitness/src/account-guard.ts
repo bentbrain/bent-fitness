@@ -139,6 +139,18 @@ export function checkAnswer(expected: string, answeredFor: string | null) {
   throw new AccountSwitched();
 }
 /**
+ * Checks, on the server, that a confirmation about `owner` came from a page
+ * that names `owner`. The function middleware has already matched the
+ * account a page names with the one signed in, so a page that names none,
+ * or another, can't confirm `owner`.
+ */
+export function checkConfirmation(
+  pageAccount: string | null | undefined,
+  owner: string,
+) {
+  if (pageAccount !== owner) throw new AccountSwitched();
+}
+/**
  * The server's refusal of a server function call made for another account
  * than the one signed in. Only a refusal carries `accountHeader`, naming the
  * signed-in account or, empty, nobody; answers name theirs in the

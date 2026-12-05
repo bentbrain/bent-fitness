@@ -208,11 +208,11 @@ function Account({ owner }: { owner: string }) {
   useEffect(() => {
     const check = () => {
       if (document.visibilityState === "visible")
-        void confirmAccount().catch(() => undefined);
+        void confirmAccount({ data: { owner } }).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", check);
     return () => document.removeEventListener("visibilitychange", check);
-  }, []);
+  }, [owner]);
   const loadCloud = useServerFn(load);
   const saveCloud = useServerFn(save);
   // Requests carry the page's records contract. Saves also carry the owner
@@ -392,6 +392,7 @@ function Account({ owner }: { owner: string }) {
                 )}
                 <Button
                   appearance="outline"
+                  data-agent-confirm="Downloads the changes waiting on this device to this device"
                   onClick={() =>
                     void releaseForAccount(
                       owner,

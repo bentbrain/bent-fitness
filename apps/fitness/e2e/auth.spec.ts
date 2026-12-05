@@ -1612,3 +1612,38 @@ test("the pending-changes export downloads when no request reaches Fitness, and 
   await expect.poll(pending).toEqual([]);
   await expect.poll(() => writesBy(owner)).toBeGreaterThan(writes);
 });
+
+test("a locked page shows no private page again, even one browser history returns to", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const email = syntheticEmails[0] ?? "";
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  await page.goto("/");
+  await signInAs(page, email);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Delete account", exact: true }).click();
+  await expect(page).toHaveURL(/\/delete-account$/);
+  // The deletion page names A's account.
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Fitness" }).click();
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+
+  await signInFromAnotherTab(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(locked).toBeVisible();
+  // Back to the Week, then to the deletion page: the page stays locked.
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/delete-account$/);
+  await page.waitForTimeout(1000);
+  await expect(locked).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+  await page.unroute(/\/v1\/client/);
+  await page.reload();
+  await clerk.signOut({ page });
+});
