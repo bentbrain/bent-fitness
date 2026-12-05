@@ -34,7 +34,7 @@ export function usePaceRamp(): readonly [string, string, string] {
   return useMemo(() => [slow, mid, fast] as const, [slow, mid, fast]);
 }
 
-/** A section's small-caps label and its card. */
+/** A section's card, with a small-caps label above it when the card needs one. */
 export function ResultSection({
   label,
   children,
@@ -42,7 +42,7 @@ export function ResultSection({
   footer,
   testID,
 }: {
-  label: string;
+  label?: string;
   children: ReactNode;
   /** Rows run to the card's edges. */
   flush?: boolean;
@@ -51,16 +51,18 @@ export function ResultSection({
   testID?: string;
 }) {
   return (
-    <View data-slot="result-section" className="px-4 pt-6" testID={testID}>
-      <AppText
-        textRole="micro"
-        weight="bold"
-        tone="muted"
-        accessibilityRole="header"
-        className="mb-2 tracking-[1.8px] uppercase"
-      >
-        {label}
-      </AppText>
+    <View data-slot="result-section" className={cn("px-4", label ? "pt-6" : "pt-4")} testID={testID}>
+      {label ? (
+        <AppText
+          textRole="micro"
+          weight="bold"
+          tone="muted"
+          accessibilityRole="header"
+          className="mb-2 tracking-[1.8px] uppercase"
+        >
+          {label}
+        </AppText>
+      ) : null}
       <View
         className={cn("overflow-hidden rounded-2xl border border-border bg-card border-continuous", !flush && "p-3")}
       >
@@ -361,11 +363,6 @@ export const SplitsSection = memo(function SplitsSection({
               </AppText>
               {row.fastest && !row.partial ? (
                 <Symbol name="bolt.fill" size={11} tintColorClassName="accent-foreground" />
-              ) : null}
-              {row.partial ? (
-                <AppText weight="semibold" tone="muted" className="text-[10px] leading-3 tracking-[1px] uppercase">
-                  {runResultsCopy.partial}
-                </AppText>
               ) : null}
             </View>
             {showElevation ? (

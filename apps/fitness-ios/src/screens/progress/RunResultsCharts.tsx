@@ -244,9 +244,10 @@ function LayoutToggle({ mode, onChange }: { mode: RunChartsMode; onChange: (mode
 }
 
 /**
- * Through the run: the readout, the layout toggle, the layered native
- * charts and their hint. The charts send the scrubbed point back, so the
- * readout and the map follow it.
+ * The readout, the layout toggle, the layered native charts and their hint,
+ * straight under the header. The charts send the scrubbed point back, so the
+ * readout and the map follow it. With nothing selected the readout shows the
+ * run's totals, and no rule crosses the charts.
  */
 export const RunChartsSection = memo(function RunChartsSection({
   details,
@@ -273,7 +274,6 @@ export const RunChartsSection = memo(function RunChartsSection({
   const point = selected === null ? undefined : track.points[selected];
   return (
     <ResultSection
-      label={runResultsCopy.series}
       testID="run-results-series"
       footer={
         <View className="mt-2 flex-row items-start gap-1.5">
@@ -285,13 +285,8 @@ export const RunChartsSection = memo(function RunChartsSection({
       }
     >
       <Readout point={point} details={details} distanceKm={distanceKm} zoneStarts={zoneStarts} />
-      <View className="mt-3 flex-row items-center justify-between gap-2">
+      <View className="mt-3">
         <LayoutToggle mode={mode} onChange={setMode} />
-        {point ? null : (
-          <AppText tone="muted" className="text-xs leading-4">
-            {runResultsCopy.wholeRun}
-          </AppText>
-        )}
       </View>
       {height > 0 ? (
         <RunCharts

@@ -123,7 +123,7 @@ function RouteAccess({ onAllowed }: { onAllowed: () => void }) {
   }
 
   return (
-    <ResultSection label={runResultsCopy.route} testID="run-results-route-access">
+    <ResultSection testID="run-results-route-access">
       <View className="gap-3">
         <AppText textRole="footnote" tone="secondary">
           {copy.status.runDetails}
@@ -473,7 +473,7 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
             </View>
           ) : null}
           {load.state === "none" ? (
-            <ResultSection label={runResultsCopy.series} testID="run-results-none">
+            <ResultSection testID="run-results-none">
               <AppText textRole="footnote" tone="secondary">
                 {runResultsCopy.none}
               </AppText>
