@@ -9,6 +9,7 @@ export const fitnessTables = [
   "fitness_pending_photo_deletions",
   "fitness_photo_bucket",
   "fitness_health_samples",
+  "fitness_run_details",
   "fitness_device_enrollments",
   "fitness_device_issuance_leases",
   "fitness_device_attempt_windows",
@@ -32,12 +33,15 @@ export const fitnessTables = [
  *   exercises from the catalogue the contract covers.
  * - `fitness_health_samples`: which record and revision each Apple Health
  *   sample became, written with those records.
+ * - `fitness_run_details`: what Apple Health recorded during each run, whose
+ *   summary the run record carries.
  */
 export const guardedTables = [
   "fitness_records",
   "fitness_operations",
   "fitness_plan_proposals",
   "fitness_health_samples",
+  "fitness_run_details",
 ] as const;
 
 /** The SQLSTATE the write guard raises for code declaring an older contract. */

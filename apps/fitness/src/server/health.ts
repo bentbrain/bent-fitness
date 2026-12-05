@@ -655,13 +655,15 @@ async function decide(
 }
 
 /**
- * Stores what Health recorded during each run on the live run its sample is
- * linked to: one this import saved, one an earlier sync saved, or an entered
- * run it matched. Runs removed in Fitness stay removed. Saving details keeps
- * every other field, and a link that tracked the run's revision follows the
- * new one, so an owner's earlier edits still count as edits and an unedited
- * run still counts as unedited. Fitness stores details from records contract
- * 11, so a sync sends them again once it does.
+ * Stores what Health recorded during each run for the live run its sample
+ * is linked to: one this import saved, one an earlier sync saved, or an
+ * entered run it matched. Runs removed in Fitness stay removed. When the
+ * details change, the run is saved again so its summary carries their new
+ * revision. That save keeps every other field, and a link that tracked the
+ * run's revision follows the new one, so an owner's earlier edits still
+ * count as edits and an unedited run still counts as unedited. Fitness
+ * stores details from records contract 11, so a sync sends them again once
+ * it does.
  */
 async function attachRunDetails(
   change: HealthChange,
@@ -681,14 +683,14 @@ async function attachRunDetails(
     const sample = runKey(run.start);
     const link = final.get(sample);
     const record = link && live.get(link.recordId);
-    if (!link || record?.data.kind !== "run") continue;
-    if (JSON.stringify(record.data.details) === JSON.stringify(run.details))
-      continue;
+    if (!link || !run.details || record?.data.kind !== "run") continue;
+    const revision = await change.storeRunDetails(record.id, run.details);
+    if (record.data.details?.revision === revision) continue;
     const saved = await change.save({
       operationId: crypto.randomUUID(),
       id: record.id,
       revision: record.revision,
-      data: { ...record.data, details: run.details },
+      data: record.data,
     });
     if (!saved) throw new Error("Expected the saved run.");
     live.set(saved.id, saved);
