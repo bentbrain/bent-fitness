@@ -28,6 +28,7 @@ import { useMotionAllowed } from "../../ui/motion";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { DayDetail, usePrimaryAction } from "./DayPanel";
 import { SessionActions } from "./SessionActions";
@@ -75,6 +76,7 @@ function CardHeading({
   inProgress: boolean;
 }) {
   const { settings, sync } = useConfiguredAccount();
+  const large = useLargeText();
   const rest = card.plan.type !== "strength" && card.plan.type !== "run";
   const kind = sessionKindOf(settings, card.plan);
   const state = rest ? (card.state === "done" ? "done" : "rest") : planStateOf(card.state, inProgress);
@@ -112,7 +114,9 @@ function CardHeading({
         <View className="flex-row items-center gap-2">
           <AppText
             weight={size === "large" ? "heavy" : "bold"}
-            numberOfLines={size === "large" ? 2 : 1}
+            numberOfLines={size === "large" || large ? 2 : 1}
+            // The titles are already big; they grow less with Larger Text so words stay whole.
+            maxFontSizeMultiplier={size === "large" ? 1.5 : 2}
             className={cn(
               "shrink",
               size === "large" ? "text-[30px] leading-[34px] tracking-tight" : "text-[20px] leading-[25px]",
@@ -131,6 +135,7 @@ function CardHeading({
 /** The compact row for the day's workout in progress, beside Resume. */
 function ActiveHeading({ workout }: { workout: Workout }) {
   const { settings } = useConfiguredAccount();
+  const large = useLargeText();
   const routine = settings.routines.find(({ id }) => id === workout.routineId);
   const kind = sessionKindOf(settings, { type: "strength", routine });
   const sets = workout.exercises.flatMap((exercise) => exercise.sets);
@@ -146,7 +151,12 @@ function ActiveHeading({ workout }: { workout: Workout }) {
       <SessionSwatch kind={kind} size="bar" className="h-auto min-h-10 self-stretch" />
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
-          <AppText weight="bold" numberOfLines={1} className="shrink text-[20px] leading-[25px]">
+          <AppText
+            weight="bold"
+            numberOfLines={large ? 2 : 1}
+            maxFontSizeMultiplier={2}
+            className="shrink text-[20px] leading-[25px]"
+          >
             {workout.name}
           </AppText>
           <StatusCircle state="inProgress" size={20} hidden />
@@ -180,6 +190,7 @@ export function DaySheet({
   const motion = useMotionAllowed();
   const [expanded, setExpanded] = useState(false);
   const open = useOpenDay(day, motion);
+  const large = useLargeText();
   const info = dayInfo(settings, completedActivity(sync.records), day, today);
   const cards = dayCards(info, day, workout.active?.data);
   const first = cards[0];
@@ -261,7 +272,10 @@ export function DaySheet({
             ) : null}
           </ScrollView>
         ) : (
-          <View className="flex-row items-center gap-3 px-4 pt-1 pb-4" testID="day-sheet-compact">
+          <View
+            className={cn("flex-row items-center gap-3 px-4 pt-1 pb-4", large && "flex-col items-stretch")}
+            testID="day-sheet-compact"
+          >
             <Pressable onPress={toggle} accessibilityHint={weekCopy.expand} className="flex-1 active:opacity-70">
               {activeHere ? (
                 <ActiveHeading workout={activeHere} />

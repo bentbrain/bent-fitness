@@ -13,6 +13,7 @@ import {
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
 import { AppText } from "../../ui/Text";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { historyResultParams } from "../progress/history";
 import { prescriptionText } from "../shared/exercise";
@@ -145,6 +146,7 @@ export function DayDetail({
   workout: Workout;
 }) {
   const { sync, today } = useConfiguredAccount();
+  const large = useLargeText();
   const navigation = useWeekNavigation();
   const { linkedId, upcoming, following, followingId } = useLinks(day, card.plan.id);
   const openResults = useOpenResults(day);
@@ -185,12 +187,16 @@ export function DayDetail({
               {routine.exercises.map((exercise, index) => (
                 <View
                   key={`${exercise.id}:${index}`}
-                  className={cn("flex-row items-center gap-3 py-2.5", index > 0 && "border-t border-border")}
+                  className={cn(
+                    "flex-row items-center gap-3 py-2.5",
+                    large && "flex-col items-start gap-2",
+                    index > 0 && "border-t border-border",
+                  )}
                 >
-                  <AppText tone="muted" numeric className="w-6 font-mono text-[13px] leading-4">
+                  <AppText tone="muted" numeric className={cn("font-mono text-[13px] leading-4", !large && "w-6")}>
                     {String(index + 1).padStart(2, "0")}
                   </AppText>
-                  <View className="flex-1">
+                  <View className={cn(!large && "flex-1")}>
                     <AppText weight="semibold" className="text-[15px] leading-5">
                       {exercise.name}
                     </AppText>
@@ -203,7 +209,7 @@ export function DayDetail({
               ))}
             </View>
           ) : null}
-          <View className="flex-row gap-2">
+          <View className={cn("flex-row gap-2", large && "flex-col")}>
             {day === today ? (
               <Button
                 label={starting ? "Opening workout…" : "Start workout"}
@@ -211,7 +217,7 @@ export function DayDetail({
                 busy={starting}
                 disabled={Boolean(active)}
                 onPress={() => start(routine, today, linkedId)}
-                className="flex-1"
+                className={large ? undefined : "flex-1"}
                 testID="start-workout"
               />
             ) : null}
@@ -219,7 +225,7 @@ export function DayDetail({
               label="View workout plan"
               tone={day === today ? "secondary" : "primary"}
               onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
-              className={day === today ? undefined : "flex-1"}
+              className={day === today || large ? undefined : "flex-1"}
               testID="view-plan"
             />
           </View>

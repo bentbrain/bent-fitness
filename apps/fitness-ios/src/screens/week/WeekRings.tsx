@@ -75,7 +75,7 @@ export function WeekRings({ monday }: { monday: string }) {
   const food = totals(sync.records, date);
   const foodLabel = `Food ${date === today ? "today" : formatShortDate(date)}: ${Math.round(food.calories)} of ${settings.calories} kcal, ${Math.round(food.protein)} of ${settings.protein} g protein`;
   return (
-    <View className="flex-row justify-around pt-1" testID="week-totals">
+    <View className="flex-row flex-wrap justify-around gap-y-3 pt-1" testID="week-totals">
       <View className="items-center">
         <TotalsRing
           title={weekCopy.strength}

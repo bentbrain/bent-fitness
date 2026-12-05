@@ -17,6 +17,7 @@ import { haptic } from "../../ui/haptics";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { SessionFactsLine } from "./SessionFactsLine";
 import { activeWorkout } from "./logic";
@@ -25,40 +26,48 @@ import { activeWorkout } from "./logic";
 export function WeekNav({ monday }: { monday: string }) {
   const { date, today, setDate } = useConfiguredAccount();
   const away = date !== today;
+  const large = useLargeText();
+  const range = (
+    <AppText textRole="headline" weight="semibold" accessibilityRole="header" numeric className="shrink">
+      {formatShortDate(monday).replace(/^\S+ /, "")} – {formatShortDate(addDays(monday, 6)).replace(/^\S+ /, "")}
+    </AppText>
+  );
   return (
-    <View className="flex-row items-center gap-1" testID="week-nav">
-      <IconButton
-        icon="chevron.left"
-        label={weekCopy.previousWeek}
-        size="sm"
-        tone="bare"
-        onPress={() => setDate(addDays(date, -7))}
-        testID="week-previous"
-      />
-      <AppText textRole="headline" weight="semibold" accessibilityRole="header" numeric>
-        {formatShortDate(monday).replace(/^\S+ /, "")} – {formatShortDate(addDays(monday, 6)).replace(/^\S+ /, "")}
-      </AppText>
-      <IconButton
-        icon="chevron.right"
-        label={weekCopy.nextWeek}
-        size="sm"
-        tone="bare"
-        onPress={() => setDate(addDays(date, 7))}
-        testID="week-next"
-      />
-      {away ? (
-        <Button
-          label={weekCopy.today}
-          tone="secondary"
-          size="compact"
-          className="ml-auto"
-          onPress={() => {
-            haptic("selection");
-            setDate(today);
-          }}
-          testID="date-today"
+    <View className={cn(large && "gap-1")} testID="week-nav">
+      {/* At accessibility text sizes the dates take their own line above the steps. */}
+      {large ? range : null}
+      <View className="flex-row items-center gap-1">
+        <IconButton
+          icon="chevron.left"
+          label={weekCopy.previousWeek}
+          size="sm"
+          tone="bare"
+          onPress={() => setDate(addDays(date, -7))}
+          testID="week-previous"
         />
-      ) : null}
+        {large ? null : range}
+        <IconButton
+          icon="chevron.right"
+          label={weekCopy.nextWeek}
+          size="sm"
+          tone="bare"
+          onPress={() => setDate(addDays(date, 7))}
+          testID="week-next"
+        />
+        {away ? (
+          <Button
+            label={weekCopy.today}
+            tone="secondary"
+            size="compact"
+            className="ml-auto"
+            onPress={() => {
+              haptic("selection");
+              setDate(today);
+            }}
+            testID="date-today"
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -73,6 +82,7 @@ export function WeekList({ monday }: { monday: string }) {
   const { settings, sync, today, date, setDate } = useConfiguredAccount();
   const activity = completedActivity(sync.records);
   const active = activeWorkout(sync.records)?.data;
+  const large = useLargeText();
   return (
     <View accessibilityLabel="Training week" testID="week-list">
       {weekDays(monday).map((day, index) => {
@@ -126,19 +136,21 @@ export function WeekList({ monday }: { monday: string }) {
               "min-h-16 flex-row items-center gap-3 px-4 py-3 active:opacity-70",
               index > 0 && "border-t border-border",
               selected && "bg-volt",
+              large && "flex-col items-stretch",
             )}
           >
-            <View className="w-[58px] flex-row items-center gap-2">
+            <View className={cn("flex-row items-center gap-2", !large && "w-[58px]")}>
               <AppText
                 weight="semibold"
                 tone={selected ? "onVolt" : "muted"}
-                className="w-8 text-[12px] leading-4 tracking-[0.6px] uppercase"
+                className={cn("text-[12px] leading-4 tracking-[0.6px] uppercase", !large && "w-8")}
               >
                 {weekday}
               </AppText>
               <View
                 className={cn(
-                  "size-7 items-center justify-center rounded-full",
+                  "items-center justify-center rounded-full",
+                  large ? "min-h-7 min-w-7 px-1.5" : "size-7",
                   isToday && (selected ? "bg-volt-foreground" : "bg-primary"),
                 )}
               >
@@ -153,7 +165,7 @@ export function WeekList({ monday }: { monday: string }) {
               </View>
             </View>
             {sessions.length ? (
-              <View className="flex-1 gap-2.5">
+              <View className={cn("gap-2.5", !large && "flex-1")}>
                 {sessions.map((session) => (
                   <View key={session.key} className="flex-row items-center gap-3">
                     <SessionSwatch kind={session.kind} />
@@ -161,7 +173,7 @@ export function WeekList({ monday }: { monday: string }) {
                       <AppText
                         weight="semibold"
                         tone={selected ? "onVolt" : "default"}
-                        numberOfLines={1}
+                        numberOfLines={large ? undefined : 1}
                         className="text-[17px] leading-[22px]"
                       >
                         {session.name}
@@ -178,7 +190,7 @@ export function WeekList({ monday }: { monday: string }) {
                 ))}
               </View>
             ) : (
-              <View className="flex-1 flex-row items-center gap-3">
+              <View className={cn("flex-row items-center gap-3", !large && "flex-1")}>
                 <View className="size-2.5" />
                 <AppText
                   weight="semibold"
