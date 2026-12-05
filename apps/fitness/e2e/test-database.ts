@@ -19,6 +19,7 @@ const marker = "fitness:test-database";
  * Clerk has loaded in the page.
  */
 export async function ownerId(page: Page) {
+  // The server renders the page before Clerk loads in the browser.
   const read = () =>
     page.evaluate(() => {
       const value: unknown = Reflect.get(window, "Clerk");
@@ -29,7 +30,7 @@ export async function ownerId(page: Page) {
       return typeof id === "string" ? id : "";
     });
   await expect.poll(read).not.toBe("");
-  return await read();
+  return read();
 }
 
 /** The signed-in account's export, as Settings requests it. */
@@ -92,6 +93,7 @@ function testTables(sql: TransactionSql) {
     photos: relation(sql, "fitness_photos"),
     reports: relation(sql, "fitness_illustration_reports"),
     pendingDeletions: relation(sql, "fitness_pending_clerk_deletions"),
+    deletionReceipts: relation(sql, "fitness_account_deletion_receipts"),
   };
 }
 export type TestTables = ReturnType<typeof testTables>;
@@ -114,8 +116,9 @@ export async function withTestDatabase<T>(
 /**
  * Removes everything the provider checks store for these accounts: plan
  * proposals and illustration reports first, since they reference the
- * account, then photos, receipts, records, pending deletions and the
- * account, and then the photos' objects in the development bucket.
+ * account, then deletion requests and receipts, photos, operation
+ * receipts, records and the account, and then the photos' objects in the
+ * development bucket.
  */
 export async function removeAccounts(owners: readonly string[]) {
   const pool = await testDatabase();
@@ -127,10 +130,11 @@ export async function removeAccounts(owners: readonly string[]) {
       for (const owner of owners) {
         await sql`DELETE FROM ${t.proposals} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.reports} WHERE owner_id=${owner}`;
+        await sql`DELETE FROM ${t.pendingDeletions} WHERE owner_id=${owner}`;
+        await sql`DELETE FROM ${t.deletionReceipts} WHERE owner_digest=sha256(convert_to(${owner}, 'UTF8'))`;
         await sql`DELETE FROM ${t.photos} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.operations} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.records} WHERE owner_id=${owner}`;
-        await sql`DELETE FROM ${t.pendingDeletions} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.accounts} WHERE owner_id=${owner}`;
       }
     });

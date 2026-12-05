@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useLoaderData } from "@tanstack/react-router";
+import { DetailSkeleton } from "../components/skeletons";
 import { Button } from "@bent/ui/sdk/button";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
 import { useState } from "react";
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/_app/setup-assistant")({
   head: () => ({
     meta: [{ title: "Set up with an assistant · bent Fitness" }],
   }),
+  pendingComponent: DetailSkeleton,
   component: AssistantSetup,
 });
 

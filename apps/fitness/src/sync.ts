@@ -21,6 +21,7 @@ import type {
 } from "@bent/fitness-contracts/domain";
 import { weekActivityConflict } from "@bent/fitness-contracts/week";
 import { pageOutdatedMessage } from "./page-outdated";
+import { accountDeletingMessage } from "./account-deleting";
 /**
  * A queued change and when it was queued. `acknowledgedAt` is when Fitness
  * answered it without saying whether the reply was a first save or a
@@ -42,13 +43,18 @@ function readDraft(key: string) {
 export type Transport = {
   /**
    * The owner's records and the records contract Fitness stores, which
-   * deployments from before records contract 5 leave out.
+   * deployments from before records contract 5 leave out. While the
+   * owner's deletion is under way, Fitness answers `deleting` instead.
    */
-  load: (signal: AbortSignal) => Promise<{
-    owner: string;
-    records: RecordEntry[];
-    contract?: number;
-  }>;
+  load: (signal: AbortSignal) => Promise<
+    | {
+        owner: string;
+        records: RecordEntry[];
+        contract?: number;
+        deleting?: undefined;
+      }
+    | { owner: string; deleting: true }
+  >;
   /** Saves `request`, queued for `owner`, which Fitness refuses for anyone else. */
   save: (
     request: Mutation,
@@ -91,7 +97,10 @@ function stopIfAborted(signal: AbortSignal) {
 export function useSync(owner: string, transport: Transport) {
   const [records, setRecords] = useState<RecordEntry[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  // `ready` once the first load has finished, and `opened` once it has
+  // run with this device's drafts read.
   const [ready, setReady] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [error, setErrorState] = useState("");
   const syncError = useRef("");
   const setError = useCallback((message: string) => {
@@ -241,6 +250,7 @@ export function useSync(owner: string, transport: Transport) {
         if (!result) throw new LaneClosed();
         if (result.owner !== owner)
           throw new Error("Your account changed. Reload to continue.");
+        if (result.deleting) throw new Error(accountDeletingMessage);
         // A deployment from before records contract 5 can't save the records
         // this page reads.
         if (typeof result.contract !== "number")
@@ -300,7 +310,7 @@ export function useSync(owner: string, transport: Transport) {
       const request = requestSignal(controller.signal);
       try {
         const answer = await transport.load(request.signal);
-        return typeof answer.contract === "number"
+        return answer.deleting || typeof answer.contract === "number"
           ? message
           : pageOutdatedMessage;
       } catch {
@@ -340,6 +350,11 @@ export function useSync(owner: string, transport: Transport) {
         opening.current = false;
         loaded.current = true;
         setReady(true);
+        // The queue restore() read can render later than this, as when it
+        // was read while the page hydrated. The view opens with it, so a
+        // change made from the opened view builds on the changes waiting.
+        setPending(queue.current);
+        setOpened(true);
         if (problem) setError(problem);
       })
       .catch((e) => {
@@ -546,8 +561,15 @@ export function useSync(owner: string, transport: Transport) {
         if (!(await refresh())) break;
       }
     } catch (e) {
-      // The account's view has gone: nothing more to show or store.
-      if (e instanceof LaneClosed) return;
+      if (e instanceof LaneClosed) {
+        // The view's lane closed and opened again, as when React runs the
+        // view's effects again: the pass runs again on the new lane, since
+        // a pass that started meanwhile saw this one still busy. A view that
+        // has gone has no lane, and nothing more to show or store.
+        const lane = laneOpen.current;
+        if (lane && !lane.signal.aborted) setSendAgain((count) => count + 1);
+        return;
+      }
       // A request that couldn't reach Fitness fails with a TypeError.
       const fromConnection = e instanceof TypeError || !navigator.onLine;
       // Back online while the pass was in flight: it runs again.
@@ -709,6 +731,7 @@ export function useSync(owner: string, transport: Transport) {
       loaded.current = true;
       connectionError.current = false;
       setReady(true);
+      setOpened(true);
       // Reading the queue again picks up drafts a failed read left out.
       setError(problem || restoreQueue());
       return true;
@@ -808,6 +831,7 @@ export function useSync(owner: string, transport: Transport) {
     records: visible,
     editorReset,
     ready,
+    opened,
     error,
     conflict,
     pending: pending.length,

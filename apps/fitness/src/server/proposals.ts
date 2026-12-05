@@ -7,6 +7,7 @@ import {
   forPage,
   pageContract,
   pageDecision,
+  pageLoad,
   proposalPageLoad,
   requirePageFor,
 } from "./contract";
@@ -14,6 +15,7 @@ import {
   ProposalReviewStale,
   StoreRuleError,
   decideProposal,
+  pendingProposalId,
   proposalServed,
 } from "./store";
 
@@ -24,7 +26,8 @@ import {
  * The pending plan proposal with its checks and the other settings it
  * changes, all from one read of the settings, and that read's revision.
  * Accepting sends the revision back, so it applies only to the settings
- * the owner reviewed.
+ * the owner reviewed. `owner` is the account it was read for, so a page
+ * that changed accounts since can read it again.
  */
 export const planProposal = createServerFn({ method: "GET" })
   .validator(proposalPageLoad)
@@ -39,9 +42,10 @@ export const planProposal = createServerFn({ method: "GET" })
         data?.proposalVersion,
       ),
     );
-    if (!proposal) return { proposal: null, review: null };
+    if (!proposal) return { owner, proposal: null, review: null };
     const record = records.find((r) => r.id === settingsId);
-    if (record?.data.kind !== "settings") return { proposal, review: null };
+    if (record?.data.kind !== "settings")
+      return { owner, proposal, review: null };
     const settings = record.data;
     const check = reviewPlan(
       settings,
@@ -51,6 +55,7 @@ export const planProposal = createServerFn({ method: "GET" })
       { stored: true },
     );
     return {
+      owner,
       proposal,
       review: {
         revision: record.revision,
@@ -65,6 +70,21 @@ export const planProposal = createServerFn({ method: "GET" })
         ),
       },
     };
+  });
+
+/**
+ * Whether a plan proposal waits for the account, for the week's notice:
+ * the proposal's id, or null. It reads none of the account's records.
+ * `owner` is the account it was read for.
+ */
+export const proposalNotice = createServerFn({ method: "GET" })
+  .validator(pageLoad)
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const proposalId = await forPage(() =>
+      pendingProposalId(owner, pageContract(data?.contract)),
+    );
+    return { owner, proposalId };
   });
 
 /**

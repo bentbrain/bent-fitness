@@ -27,7 +27,6 @@ import { RunTimelineBar } from "./run-plan";
 import { planningProfile } from "@bent/fitness-contracts/proposal";
 import {
   photoOtherAccountMessage,
-  photosOtherAccountMessage,
   storedExercises,
 } from "@bent/fitness-contracts";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
@@ -55,6 +54,7 @@ import { flushSync } from "react-dom";
 import { cardVariants } from "./ui/card";
 import { ItemGroup } from "./ui/item";
 import { Page } from "./ui/page";
+import { Skeleton } from "./ui/skeleton";
 import { Ket } from "./ket";
 
 /** A settings card. `className` sets its layout. */
@@ -174,6 +174,117 @@ const dayTypes = [
   { value: "rest", label: "Rest" },
 ];
 
+type Photo = Awaited<ReturnType<typeof listPhotos>>[number];
+
+/** How long Settings waits for the photos before offering to read again. */
+const photoDeadlineMs = 3000;
+
+/**
+ * Reads the equipment photos of the account Settings shows; null when they
+ * can't load in time. Fitness refuses the read while another account is
+ * signed in.
+ */
+function readPhotos(owner: string): Promise<Photo[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), photoDeadlineMs);
+  });
+  return Promise.race([
+    listPhotos({ data: { owner } }).catch(() => null),
+    late,
+  ]).finally(() => clearTimeout(timer));
+}
+
+const photoGridClass =
+  "mb-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3";
+
+/** The gallery while its photos load. */
+function PhotoGallerySkeleton() {
+  return (
+    <div className={photoGridClass}>
+      <span className="sr-only" role="status">
+        Loading photos
+      </span>
+      <Skeleton className="aspect-square w-full" />
+    </div>
+  );
+}
+
+/** Says the photos couldn't load, with another try. */
+function PhotoGalleryError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <p className="m-0" role="alert">
+        Equipment photos could not load.
+      </p>
+      <Button appearance="outline" onClick={onRetry}>
+        Load photos again
+      </Button>
+    </div>
+  );
+}
+
+/** The account's equipment photos, each with a way to remove it. */
+function PhotoGallery({
+  owner,
+  photos,
+  onRemove,
+  onError,
+}: {
+  owner: string;
+  photos: Photo[];
+  onRemove: (id: string) => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  return (
+    <div className={photoGridClass}>
+      {photos.map((p) => {
+        // Photos that share a name show their place among them, on the
+        // card and in the question, so each one reads differently.
+        const same = photos.filter((other) => other.name === p.name);
+        const name =
+          same.length > 1
+            ? `${p.name} (${same.indexOf(p) + 1} of ${same.length})`
+            : p.name;
+        return (
+          <figure className="m-0" key={p.id}>
+            <AccountPhoto owner={owner} id={p.id} name={name} />
+            <figcaption className="text-xs/normal wrap-anywhere">
+              {name}
+            </figcaption>
+            <ConfirmButton
+              appearance="ghost"
+              aria-label={`Remove photo ${name}`}
+              question={{
+                title: "Remove photo?",
+                description: `Remove photo ${name}?`,
+                confirm: "Remove",
+              }}
+              agentConfirm={`Removes the photo ${name}`}
+              target={p.id}
+              onConfirm={async (source) => {
+                try {
+                  await onRemove(p.id);
+                } catch (err) {
+                  const message =
+                    err instanceof Error &&
+                    err.message === photoOtherAccountMessage
+                      ? photoOtherAccountMessage
+                      : "Photo could not be removed. Retry when connected.";
+                  onError(message);
+                  if (source === "agent") throw new Error(message);
+                }
+              }}
+            >
+              Remove photo
+            </ConfirmButton>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SettingsEditor({
   section,
   settings,
@@ -186,18 +297,34 @@ export function SettingsEditor({
   revision: number;
   sync: Sync;
 }) {
+  const { owner } = useAccount();
   const [draft, setDraft] = useState(settings),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [photos, setPhotos] = useState<Awaited<ReturnType<typeof listPhotos>>>(
-    [],
+  // The account's equipment photos, read once the page opens in the
+  // browser, again for each account that signs in, and after each change.
+  const [photos, setPhotos] = useState<Photo[] | "loading" | "failed">(
+    "loading",
   );
+  // Counts photo reads, so only the latest one's answer shows.
+  const photoReads = useRef(0);
+  async function readAccountPhotos() {
+    const read = ++photoReads.current;
+    const list = await readPhotos(owner);
+    if (read !== photoReads.current) return;
+    setPhotos(list ?? "failed");
+  }
+  useEffect(() => {
+    if (section !== "profile") return;
+    setPhotos("loading");
+    void readAccountPhotos();
+    // Each account reads its own photos; the read sees the account now.
+  }, [owner, section]);
   const [uploading, setUploading] = useState(false);
   // Photo changes and exports belong to the account this editor opened in.
   // Work still running when the editor closes, as it does when another
   // account signs in, stops there. The editor closes as React removes it,
   // before any later reply is read.
-  const { owner } = useAccount();
   const open = useRef(true);
   const closed = useRef(new AbortController());
   useLayoutEffect(() => {
@@ -242,7 +369,7 @@ export function SettingsEditor({
       });
       if (!open.current) return;
       setError("");
-      await showPhotos();
+      await readAccountPhotos();
     } catch (err) {
       if (!open.current) return;
       setError(
@@ -323,24 +450,6 @@ export function SettingsEditor({
     showError(problem);
     return problem;
   }
-  /** Shows this account's photos, or why they couldn't load. */
-  async function showPhotos() {
-    try {
-      const next = await listPhotos({ data: { owner } });
-      if (open.current) setPhotos(next);
-    } catch (err) {
-      if (!open.current) return;
-      setError(
-        err instanceof Error && err.message === photosOtherAccountMessage
-          ? photosOtherAccountMessage
-          : "Equipment photos could not load. Retry when connected.",
-      );
-    }
-  }
-  useEffect(() => {
-    void showPhotos();
-    // showPhotos reads the account this editor opened in.
-  }, [owner]);
   function update(patch: Partial<Settings>) {
     setDraft((current) => ({ ...current, ...patch }));
     setNotice("Unsaved settings");
@@ -1103,54 +1212,26 @@ export function SettingsEditor({
               Uploading photo…
             </p>
           )}
-          <div className="mb-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-            {photos.map((p) => {
-              // Photos that share a name show their place among them, on the
-              // card and in the question, so each one reads differently.
-              const same = photos.filter((other) => other.name === p.name);
-              const name =
-                same.length > 1
-                  ? `${p.name} (${same.indexOf(p) + 1} of ${same.length})`
-                  : p.name;
-              return (
-                <figure className="m-0" key={p.id}>
-                  <AccountPhoto owner={owner} id={p.id} name={name} />
-                  <figcaption className="text-xs/normal wrap-anywhere">
-                    {name}
-                  </figcaption>
-                  <ConfirmButton
-                    appearance="ghost"
-                    aria-label={`Remove photo ${name}`}
-                    question={{
-                      title: "Remove photo?",
-                      description: `Remove photo ${name}?`,
-                      confirm: "Remove",
-                    }}
-                    agentConfirm={`Removes the photo ${name}`}
-                    target={p.id}
-                    onConfirm={async (source) => {
-                      try {
-                        await deletePhoto({ data: { owner, id: p.id } });
-                      } catch (err) {
-                        if (!open.current) return;
-                        const message =
-                          err instanceof Error &&
-                          err.message === photoOtherAccountMessage
-                            ? photoOtherAccountMessage
-                            : "Photo could not be removed. Retry when connected.";
-                        setError(message);
-                        if (source === "agent") throw new Error(message);
-                        return;
-                      }
-                      if (open.current) await showPhotos();
-                    }}
-                  >
-                    Remove photo
-                  </ConfirmButton>
-                </figure>
-              );
-            })}
-          </div>
+          {photos === "loading" ? (
+            <PhotoGallerySkeleton />
+          ) : photos === "failed" ? (
+            <PhotoGalleryError
+              onRetry={() => {
+                setPhotos("loading");
+                void readAccountPhotos();
+              }}
+            />
+          ) : (
+            <PhotoGallery
+              owner={owner}
+              photos={photos}
+              onRemove={async (id) => {
+                await deletePhoto({ data: { owner, id } });
+                if (open.current) await readAccountPhotos();
+              }}
+              onError={setError}
+            />
+          )}
           <h2 className={sectionLabel}>Data</h2>
           {sync.pending > 0 ? (
             <p className={paragraph} role="status">

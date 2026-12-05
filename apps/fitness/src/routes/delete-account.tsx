@@ -11,6 +11,10 @@ import { z } from "zod";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { showAccount } from "../account-guard";
 import { AccountHandoffMismatch } from "../components/account-handoff";
+import {
+  sessionCheckFailed,
+  useSessionCheck,
+} from "../components/session-check";
 import { TextField } from "../components/fields";
 import {
   pendingDeletionOwner,
@@ -40,27 +44,107 @@ const handoff = z.object({
     .catch(undefined),
 });
 
+// The page reads every account detail in the browser: the server renders
+// it without knowing whose deletion it shows.
 export const Route = createFileRoute("/delete-account")({
   head: () => ({ meta: [{ title: "Delete account · bent Fitness" }] }),
   validateSearch: handoff,
-  loaderDeps: ({ search: { owner, state } }) => ({ owner, state }),
-  loader: async ({ deps: { owner, state } }) => {
-    const receipt =
-      owner && state ? await deletionReceipt({ data: { owner, state } }) : null;
-    return {
-      recovered:
-        receipt && owner ? { owner, complete: receipt.complete } : null,
-      pendingOwner: receipt ? null : await pendingDeletionOwner(),
-    };
-  },
   component: DeleteAccount,
 });
 
+type Outcome = { owner: string; complete: boolean };
+
+/** How long a read waits before the page offers another try. */
+const readWaitMs = 15_000;
+
+/**
+ * A read the page makes in the browser for `key`, or none for `null`.
+ * `state` is `reading` until it answers, `failed` when it fails or takes
+ * longer than `readWaitMs`, and `read` with its `value` once it answers.
+ * `retry` reads again.
+ */
+function useBrowserRead<T>(key: string | null, read: () => Promise<T>) {
+  const [attempt, setAttempt] = useState(0);
+  const [found, setFound] = useState<{
+    key: string;
+    attempt: number;
+    answer: { value: T } | null;
+  } | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    let active = true;
+    const settle = (answer: { value: T } | null) => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      setFound({ key, attempt, answer });
+    };
+    const timer = setTimeout(() => settle(null), readWaitMs);
+    read().then(
+      (value) => settle({ value }),
+      () => settle(null),
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // `key` names everything `read` asks for.
+  }, [key, attempt]);
+  const current =
+    key !== null && found?.key === key && found.attempt === attempt
+      ? found
+      : null;
+  return {
+    state:
+      key === null
+        ? ("none" as const)
+        : !current
+          ? ("reading" as const)
+          : current.answer
+            ? ("read" as const)
+            : ("failed" as const),
+    value: current?.answer?.value,
+    retry: () => setAttempt((count) => count + 1),
+  };
+}
+
+/**
+ * The deletion the iPhone handed off, by its account and the state only
+ * that request knows, so it shows without a sign-in.
+ */
+function useReceipt(owner: string | undefined, state: string | undefined) {
+  const read = useBrowserRead(
+    owner && state ? `${owner}:${state}` : null,
+    async (): Promise<Outcome | null> => {
+      if (!owner || !state) return null;
+      const receipt = await deletionReceipt({ data: { owner, state } });
+      return receipt ? { owner, complete: receipt.complete } : null;
+    },
+  );
+  return { ...read, outcome: read.value ?? null };
+}
+
+/** Whether `owner`'s deletion is under way, once Clerk has confirmed `owner`. */
+function usePendingDeletion(owner: string | null) {
+  const read = useBrowserRead(owner, async () =>
+    owner ? (await pendingDeletionOwner()) === owner : false,
+  );
+  return { ...read, pending: read.value === true };
+}
+
 function DeleteAccount() {
-  const { userId, isLoaded, signOut } = useAuth();
+  const { userId: sessionUser, isLoaded, signOut } = useAuth();
+  const check = useSessionCheck();
+  // Who Clerk has confirmed is signed in in this browser: an account, null
+  // when signed out, or undefined until Clerk confirms. Until then the page
+  // acts for no account.
+  const viewer = check === "confirmed" ? (sessionUser ?? null) : undefined;
+  const userId = viewer ?? null;
   const { user } = useUser();
   const expected = Route.useSearch();
-  const { recovered, pendingOwner } = Route.useLoaderData();
+  const receipt = useReceipt(expected.owner, expected.state);
+  const recovered = receipt.outcome;
+  const deletion = usePendingDeletion(userId);
   const search = new URLSearchParams();
   if (expected.owner) search.set("owner", expected.owner);
   if (expected.scheme) search.set("scheme", expected.scheme);
@@ -80,12 +164,17 @@ function DeleteAccount() {
   const input =
     confirmation && confirmation.owner === userId ? confirmation.text : "";
   const [busy, setBusy] = useState(false);
-  const [submittedOutcome, setOutcome] = useState<{
-    owner: string;
-    complete: boolean;
-  } | null>(null);
-  const outcome = submittedOutcome ?? recovered;
-  const pending = Boolean(pendingOwner && pendingOwner === userId);
+  const [submittedOutcome, setOutcome] = useState<Outcome | null>(null);
+  // A deletion's result shows once Clerk confirms this browser is signed
+  // out or signed in to the deleted account, never to another account.
+  const outcome =
+    [submittedOutcome, recovered].find(
+      (result) =>
+        result &&
+        viewer !== undefined &&
+        (viewer === null || viewer === result.owner),
+    ) ?? null;
+  const pending = deletion.pending;
   const accepted = Boolean(outcome || pending);
   const showNativeReturn =
     nativeReturn &&
@@ -170,7 +259,7 @@ function DeleteAccount() {
 
   if (
     !outcome &&
-    isLoaded &&
+    receipt.state === "read" &&
     userId &&
     expected.owner &&
     userId !== expected.owner
@@ -197,10 +286,24 @@ function DeleteAccount() {
             </Button>
           )}
         </>
-      ) : !isLoaded ? (
+      ) : check === "failed" ? (
+        <PublicText role="alert" className="text-missed-soft-foreground">
+          {sessionCheckFailed}
+        </PublicText>
+      ) : receipt.state === "failed" ? (
+        <ReadFailed
+          message="Fitness couldn't check this deletion. Check your connection and try again."
+          retry={receipt.retry}
+        />
+      ) : !isLoaded || check !== "confirmed" || receipt.state === "reading" ? (
         <PublicText role="status">Loading account…</PublicText>
-      ) : userId && user?.id !== userId ? (
+      ) : userId && (user?.id !== userId || deletion.state === "reading") ? (
         <PublicText role="status">Checking your account…</PublicText>
+      ) : userId && deletion.state === "failed" ? (
+        <ReadFailed
+          message="Fitness couldn't check your account. Check your connection and try again."
+          retry={deletion.retry}
+        />
       ) : userId ? (
         <>
           <PublicText>
@@ -280,5 +383,29 @@ function DeleteAccount() {
         </Button>
       )}
     </PublicPage>
+  );
+}
+
+/** A read that failed, with a button that reads again. */
+function ReadFailed({
+  message,
+  retry,
+}: {
+  message: string;
+  retry: () => void;
+}) {
+  return (
+    <>
+      <PublicText role="alert" className="text-missed-soft-foreground">
+        {message}
+      </PublicText>
+      <Button
+        className="justify-self-start"
+        appearance="outline"
+        onClick={retry}
+      >
+        Try again
+      </Button>
+    </>
   );
 }

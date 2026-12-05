@@ -100,9 +100,6 @@ export function WeekScreen() {
           Your week
         </PageTitle>
       </PageHeader>
-      <div className="empty:hidden lg:col-span-full">
-        <ProposalNotice />
-      </div>
       <div className="grid gap-4 lg:col-span-full">
         <DateBar path="/" />
         <Card className="gap-3 p-3 sm:p-4">
@@ -147,6 +144,8 @@ export function WeekScreen() {
         )}
       </div>
       <WeekTotals monday={monday} records={sync.records} />
+      {/* After the week, so the week stays where it is when it appears. */}
+      <ProposalNotice />
     </Page>
   );
 }

@@ -14,6 +14,7 @@ import {
 } from "./test-database";
 import { z } from "zod";
 import { settleWrites, trackWrites } from "./quiescence";
+import { hydrateOnNavigation } from "./hydration";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -99,6 +100,7 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page, context }) => {
   trackWrites(context);
+  hydrateOnNavigation(context);
   page.setDefaultTimeout(10000);
   // The configuration and marker checks run before any lookup or change.
   await (await testDatabase()).end();
@@ -431,6 +433,7 @@ test("an agent reaches every control by its name, or its region and name", async
   const settled = async (path: string) => {
     await page.goto(path);
     await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+    await expect(page.locator("[data-skeleton]")).toHaveCount(0);
   };
 
   // Each day of this week, so rest days show the next session's link.
@@ -1353,9 +1356,11 @@ async function startPastWorkout(page: Page) {
     .click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto("/?date=2026-01-05");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
     .click();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page
     .getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",

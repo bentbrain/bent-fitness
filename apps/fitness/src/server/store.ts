@@ -212,6 +212,16 @@ export async function proposalServed(
     };
   });
 }
+/**
+ * The id of the account's pending plan proposal, if any, read without the
+ * account's records. Pages older than the minimum contract are refused.
+ */
+export async function pendingProposalId(owner: string, reader: number) {
+  return transaction(async (sql) => {
+    requireReader(reader, (await storedContract(sql)).minimum);
+    return (await pendingProposal(owner, sql))?.id ?? null;
+  });
+}
 /** The account's pending plan proposal, if any. */
 export async function pendingProposal(owner: string, sql?: TransactionSql) {
   return within(sql, async (tx) => {

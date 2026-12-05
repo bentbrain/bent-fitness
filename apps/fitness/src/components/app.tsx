@@ -5,6 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 import {
   appearanceCopy,
   themeChoices,
@@ -14,11 +15,15 @@ import {
   Outlet,
   useLoaderData,
   useLocation,
+  useNavigate,
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AccountContext, useAccount } from "./account-context";
+import { sessionCheckFailed, useSessionCheck } from "./session-check";
+import { pendingDeletionOwner } from "../server/account-functions";
+import { accountDeletingMessage } from "../account-deleting";
 import {
   UserButton,
   SignInButton,
@@ -40,7 +45,7 @@ import {
 import { AccountLocked } from "./account-locked";
 import { releaseForAccount } from "../account-release";
 import { useSync } from "../sync";
-import type { Transport } from "../sync";
+import type { Sync, Transport } from "../sync";
 import { ChoiceField, download } from "./fields";
 import { useChangeThemePreference, useThemePreference } from "../theme";
 import { Nutrition } from "./nutrition";
@@ -53,6 +58,7 @@ import { History } from "./history";
 import { Icon } from "./icons";
 import { Ket } from "./ket";
 import { PageRegion } from "./page-region";
+import { RouteSkeleton } from "./skeletons";
 import type { IconName } from "./icons";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
@@ -73,6 +79,28 @@ import {
   CardHeader,
   CardTitle,
 } from "./ui/card";
+/**
+ * Opens the deletion page when `owner`'s deletion is under way. Fitness
+ * names the account whose deletion it is, and the page opens only for
+ * `owner`, while this view still shows it.
+ */
+function useOpenOwnDeletion(owner: string | null) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!owner) return;
+    let active = true;
+    pendingDeletionOwner().then(
+      (pending) => {
+        if (active && pending === owner)
+          void navigate({ to: "/delete-account" });
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [owner, navigate]);
+}
 export function AuthenticatedApp() {
   const { userId, isLoaded } = useAuth();
   const locked = useSyncExternalStore(
@@ -80,6 +108,7 @@ export function AuthenticatedApp() {
     accountLocked,
     () => false,
   );
+  const check = useSessionCheck();
   const location = useLocation();
   const assistantSetup =
     location.pathname.replace(/\/$/, "") === "/setup-assistant";
@@ -91,13 +120,29 @@ export function AuthenticatedApp() {
     : assistantSetup
       ? "/setup-assistant"
       : "/";
+  // An account whose deletion is under way opens the deletion page, once
+  // Clerk has confirmed in the browser which account is signed in.
+  useOpenOwnDeletion(userId && check === "confirmed" ? userId : null);
   if (locked) return <AccountLocked />;
-  if (!isLoaded)
-    return (
-      <p className="mb-4 inline-flex items-center gap-2.5 px-gutter py-10">
-        <Ket />
-        Loading account…
-      </p>
+  // The server renders the frame and the page's skeleton, and the
+  // account's data loads in the browser once Clerk has confirmed the
+  // session there. The frame shows while Clerk changes accounts too.
+  if (!isLoaded || (userId && check !== "confirmed"))
+    return check === "failed" ? (
+      <AccountFrame
+        navigation
+        status={{ state: "error", text: "Needs attention" }}
+      >
+        <Alert variant="missed" role="alert">
+          <AlertDescription>
+            <p>{sessionCheckFailed}</p>
+          </AlertDescription>
+        </Alert>
+      </AccountFrame>
+    ) : (
+      <AccountFrame navigation status={opening}>
+        <RouteSkeleton />
+      </AccountFrame>
     );
   if (userId && assistantAccount && userId !== assistantAccount)
     return <AccountHandoffMismatch returnPath={returnPath} />;
@@ -111,6 +156,10 @@ function Welcome({ afterSignIn }: { afterSignIn: string }) {
   const { assistantEndpoint, betaOpen, publicSignup } = useLoaderData({
     from: "__root__",
   });
+  // Sign-in opens once Clerk has loaded in the browser. The iPhone beta
+  // needs no sign-in, so its link works throughout.
+  const check = useSessionCheck();
+  const signIn = check !== "confirmed";
   return (
     <PublicPage>
       <Ket motion size={148} />
@@ -118,14 +167,26 @@ function Welcome({ afterSignIn }: { afterSignIn: string }) {
       <PublicTitle>
         Track strength sessions, runs, food and bodyweight.
       </PublicTitle>
+      {check === "failed" && (
+        <Alert variant="missed" role="alert">
+          <AlertDescription>
+            <p>{sessionCheckFailed}</p>
+          </AlertDescription>
+        </Alert>
+      )}
       <ActionRow>
         {publicSignup && (
           <SignUpButton mode="modal" forceRedirectUrl={afterSignIn}>
-            <Button appearance="primary">Create account</Button>
+            <Button appearance="primary" inert={signIn}>
+              Create account
+            </Button>
           </SignUpButton>
         )}
         <SignInButton mode="modal" forceRedirectUrl={afterSignIn}>
-          <Button appearance={publicSignup ? "outline" : "primary"}>
+          <Button
+            appearance={publicSignup ? "outline" : "primary"}
+            inert={signIn}
+          >
             Sign in
           </Button>
         </SignInButton>
@@ -177,7 +238,7 @@ function Welcome({ afterSignIn }: { afterSignIn: string }) {
 const jobClass =
   "grid gap-1 rounded-lg border border-border bg-card p-4 text-[0.875rem] text-secondary-foreground shadow-card";
 const jobTitleClass = "text-base text-foreground";
-const navigation = [
+const navigationItems = [
   {
     to: "/",
     name: "Week",
@@ -201,83 +262,42 @@ const navigation = [
 function browserTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
-function Account({ owner }: { owner: string }) {
-  // Requests from this view name its account, and answers for another lock
-  // the page: see account-guard. A tab coming back into view checks too.
-  useLayoutEffect(() => showAccount(owner), [owner]);
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === "visible")
-        void confirmAccount({ data: { owner } }).catch(() => undefined);
-    };
-    document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
-  }, [owner]);
-  const loadCloud = useServerFn(load);
-  const saveCloud = useServerFn(save);
-  // Requests carry the page's records contract. Saves also carry the owner
-  // they were queued for, in case the sign-in changes before sending.
-  const transport = useMemo<Transport>(
-    () => ({
-      load: (signal) => loadCloud({ data: { contract: appContract }, signal }),
-      save: (request, owner, signal) =>
-        saveCloud({ data: { request, contract: appContract, owner }, signal }),
-    }),
-    [loadCloud, saveCloud],
-  );
-  const sync = useSync(owner, transport);
-  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
+/** What the frame shows: the header's save state and the navigation. */
+type Frame = {
+  status: { state: string; text: string };
+  navigation: boolean;
+};
+const opening = { state: "busy", text: "Loading…" };
+/** What the header says about saving. */
+function saveState(sync: Sync, inputPending: boolean) {
+  if (!sync.online)
+    return { state: "offline", text: "Offline · pending on device" };
+  if (sync.saving) return { state: "busy", text: "Saving…" };
+  if (sync.error) return { state: "error", text: "Needs attention" };
+  if (inputPending) return { state: "busy", text: "Unsaved input on device" };
+  if (sync.pending) return { state: "busy", text: `${sync.pending} pending` };
+  return sync.ready ? { state: "saved", text: "Saved" } : opening;
+}
+/**
+ * The header, navigation and page frame, which render before the account
+ * loads. Navigation shows while the account loads, and once it has, if the
+ * account has set up its plan.
+ */
+function AccountFrame({
+  navigation,
+  status,
+  children,
+}: Frame & { children: ReactNode }) {
   const location = useLocation();
-  const { date: selectedDate } = useSearch({ from: "/_app" });
-  const settings =
-    sync.settings?.kind === "settings" ? sync.settings : undefined;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = localDate(
-    settings?.timezone ?? browserTimezone(),
-    new Date(now),
-  );
-  const date = selectedDate || today;
-  const [inputPending, setInputPending] = useState(false);
-  const router = useRouter();
-  useEffect(
-    () =>
-      // Move focus to the new page heading after in-app navigation.
-      router.subscribe("onRendered", (event) => {
-        if (!event.pathChanged || !event.fromLocation) return;
-        const heading =
-          document.querySelector("[data-slot=content] [data-page-focus]") ??
-          document.querySelector("[data-slot=content] h1");
-        if (heading instanceof HTMLElement) {
-          heading.tabIndex = -1;
-          heading.focus({ preventScroll: true });
-        }
-      }),
-    [router],
-  );
-  const syncState = !sync.online
-    ? "offline"
-    : sync.saving
-      ? "busy"
-      : sync.error
-        ? "error"
-        : inputPending || sync.pending || !sync.ready
-          ? "busy"
-          : "saved";
   return (
     <div
       data-slot="app-shell"
       className={cn(
         "min-h-dvh",
-        settings &&
+        navigation &&
           "lg:grid lg:grid-cols-[var(--width-sidebar)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]",
       )}
     >
-      <AgentBridge readSaveStatus={sync.readSaveStatus} />
-      <ConfirmDialog />
       <PageRegion
         kind="banner"
         render={<header />}
@@ -308,24 +328,12 @@ function Account({ owner }: { owner: string }) {
           <span
             data-slot="sync-state"
             className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-ink-foreground/10 px-2.5 py-1 text-xs leading-tight font-semibold text-ink-foreground before:size-1.5 before:flex-none before:rounded-full before:bg-done before:content-[''] data-[state=busy]:before:bg-pending data-[state=error]:bg-missed-soft data-[state=error]:text-missed-soft-foreground data-[state=error]:before:bg-missed data-[state=offline]:before:bg-pending"
-            data-state={syncState}
+            data-state={status.state}
             role="status"
           >
-            {!sync.online
-              ? "Offline · pending on device"
-              : sync.saving
-                ? "Saving…"
-                : sync.error
-                  ? "Needs attention"
-                  : inputPending
-                    ? "Unsaved input on device"
-                    : sync.pending
-                      ? `${sync.pending} pending`
-                      : sync.ready
-                        ? "Saved"
-                        : "Loading…"}
+            {status.text}
           </span>
-          {settings && (
+          {navigation && (
             <Button
               className="grid size-10 flex-none place-items-center rounded-full text-ink-foreground transition-colors hover:bg-ink-foreground/10 aria-[current=page]:bg-volt aria-[current=page]:text-volt-foreground"
               aria-label="Settings"
@@ -340,13 +348,13 @@ function Account({ owner }: { owner: string }) {
           <UserButton userProfileMode="navigation" userProfileUrl="/account" />
         </div>
       </PageRegion>
-      {settings && (
+      {navigation && (
         <PageRegion
           className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--tabbar)+env(safe-area-inset-bottom))] grid-cols-4 border-t border-ink-border bg-ink px-[max(0.5rem,env(safe-area-inset-left))] pt-1.5 pb-[env(safe-area-inset-bottom)] lg:static lg:block lg:h-auto lg:border-t-0 lg:border-r lg:p-0"
           aria-label="Main navigation"
         >
           <div className="contents lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top))] lg:flex lg:flex-col lg:gap-1 lg:px-5 lg:py-6">
-            {navigation.map((item) => (
+            {navigationItems.map((item) => (
               <Button
                 key={item.to}
                 className="group flex flex-col items-center justify-center gap-1 rounded-md text-[0.6875rem] font-semibold text-ink-muted no-underline transition-colors aria-[current=page]:text-ink-foreground lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-[0.9375rem] lg:hover:bg-ink-foreground/10 lg:hover:text-ink-foreground lg:aria-[current=page]:bg-volt lg:aria-[current=page]:text-volt-foreground"
@@ -374,99 +382,10 @@ function Account({ owner }: { owner: string }) {
         data-slot="content"
         className={cn(
           "mx-auto w-full min-w-0 pt-6 pr-[max(var(--gutter),env(safe-area-inset-right))] pb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+2.5rem)] pl-[max(var(--gutter),env(safe-area-inset-left))] lg:pt-8 lg:pb-16",
-          settings ? "max-w-page" : "max-w-3xl",
+          navigation ? "max-w-page" : "max-w-3xl",
         )}
       >
-        {sync.error && (
-          <Alert variant="missed" role="alert" className="mb-4">
-            <AlertDescription>
-              <p>{sync.error}</p>
-              <div className="flex flex-wrap gap-2">
-                {!sync.conflict && (
-                  <Button
-                    appearance="outline"
-                    onClick={() => void sync.retry()}
-                  >
-                    Retry connection
-                  </Button>
-                )}
-                <Button
-                  appearance="outline"
-                  data-agent-confirm="Downloads the changes waiting on this device to this device"
-                  onClick={() =>
-                    void releaseForAccount(
-                      owner,
-                      () =>
-                        download("fitness-pending.json", sync.draftExport()),
-                      { offline: "release" },
-                    ).catch(() => undefined)
-                  }
-                >
-                  Export pending changes
-                </Button>
-              </div>
-            </AlertDescription>
-          </Alert>
-        )}
-        {sync.conflict && (
-          <Card className="mb-4" data-feedback-private>
-            <CardHeader>
-              <CardTitle level="h2">Review the conflict</CardTitle>
-              <CardDescription>
-                Your device draft is kept until you choose. Export it first if
-                you want to keep both versions.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Disclosure className="mb-3" summary="Cloud version">
-                <pre className={conflictCodeClass}>
-                  {JSON.stringify(sync.conflict.current?.data ?? null, null, 2)}
-                </pre>
-              </Disclosure>
-              <Disclosure className="mb-3" summary="Device changes">
-                <pre className={conflictCodeClass}>{sync.draftExport()}</pre>
-              </Disclosure>
-            </CardContent>
-            <CardFooter>
-              <Button
-                appearance="outline"
-                data-agent-confirm="Replaces this record's changes on this device with the cloud version"
-                onClick={() => void sync.useCloud()}
-              >
-                Use cloud version for this record
-              </Button>
-            </CardFooter>
-            <p className="m-0 text-meta text-muted-foreground">
-              To keep parts of your draft, export it, load the cloud version,
-              then enter your changes again.
-            </p>
-          </Card>
-        )}
-        {!sync.ready ? (
-          <Card>
-            <CardHeader>
-              <CardTitle level="h1" className="text-section-title">
-                Opening your plan
-              </CardTitle>
-              <CardDescription>
-                Your account data loads from the server. Pending changes on this
-                device stay available until they sync.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        ) : !settings ? (
-          <Onboarding
-            sync={sync}
-            assistantAvailable={assistantEndpoint !== null}
-            betaOpen={betaOpen}
-          />
-        ) : (
-          <AccountContext.Provider
-            value={{ sync, settings, date, today, owner, setInputPending }}
-          >
-            <Outlet />
-          </AccountContext.Provider>
-        )}
+        {children}
       </main>
     </div>
   );
@@ -474,6 +393,163 @@ function Account({ owner }: { owner: string }) {
 /** A version of the conflicting record, as JSON. */
 const conflictCodeClass =
   "my-3 max-h-60 overflow-auto rounded-sm bg-muted p-2.5 text-xs/[1.4] font-medium";
+/**
+ * The signed-in app. The frame shows the page's skeleton until the account
+ * has loaded in this browser.
+ */
+function Account({ owner }: { owner: string }) {
+  // Requests from this view name its account, and answers for another lock
+  // the page: see account-guard. A tab coming back into view checks too.
+  useLayoutEffect(() => showAccount(owner), [owner]);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible")
+        void confirmAccount({ data: { owner } }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [owner]);
+  const loadCloud = useServerFn(load);
+  const saveCloud = useServerFn(save);
+  // Requests carry the page's records contract. Saves also carry the owner
+  // they were queued for, in case the sign-in changes before sending.
+  const transport = useMemo<Transport>(
+    () => ({
+      load: (signal) => loadCloud({ data: { contract: appContract }, signal }),
+      save: (request, owner, signal) =>
+        saveCloud({ data: { request, contract: appContract, owner }, signal }),
+    }),
+    [loadCloud, saveCloud],
+  );
+  const sync = useSync(owner, transport);
+  // Fitness stops syncing an account whose deletion is under way. The page
+  // checks that the deletion is this account's before opening its page.
+  useOpenOwnDeletion(sync.error === accountDeletingMessage ? owner : null);
+  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
+  const { date: selectedDate } = useSearch({ from: "/_app" });
+  const settings =
+    sync.settings?.kind === "settings" ? sync.settings : undefined;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = localDate(
+    settings?.timezone ?? browserTimezone(),
+    new Date(now),
+  );
+  const date = selectedDate || today;
+  const [inputPending, setInputPending] = useState(false);
+  const router = useRouter();
+  useEffect(
+    () =>
+      // Move focus to the new page heading after in-app navigation.
+      router.subscribe("onRendered", (event) => {
+        if (!event.pathChanged || !event.fromLocation) return;
+        const heading =
+          document.querySelector("[data-slot=content] [data-page-focus]") ??
+          document.querySelector("[data-slot=content] h1");
+        if (heading instanceof HTMLElement) {
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+        }
+      }),
+    [router],
+  );
+  const navigation = Boolean(settings) || (!sync.ready && !sync.error);
+  const status = saveState(sync, inputPending);
+  return (
+    <AccountFrame navigation={navigation} status={status}>
+      <AgentBridge readSaveStatus={sync.readSaveStatus} />
+      <ConfirmDialog />
+      {sync.error && (
+        <Alert variant="missed" role="alert" className="mb-4">
+          <AlertDescription>
+            <p>{sync.error}</p>
+            <div className="flex flex-wrap gap-2">
+              {!sync.conflict && (
+                <Button appearance="outline" onClick={() => void sync.retry()}>
+                  Retry connection
+                </Button>
+              )}
+              <Button
+                appearance="outline"
+                data-agent-confirm="Downloads the changes waiting on this device to this device"
+                onClick={() =>
+                  void releaseForAccount(
+                    owner,
+                    () => download("fitness-pending.json", sync.draftExport()),
+                    { offline: "release" },
+                  ).catch(() => undefined)
+                }
+              >
+                Export pending changes
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+      {sync.conflict && (
+        <Card className="mb-4" data-feedback-private>
+          <CardHeader>
+            <CardTitle level="h2">Review the conflict</CardTitle>
+            <CardDescription>
+              Your device draft is kept until you choose. Export it first if you
+              want to keep both versions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Disclosure className="mb-3" summary="Cloud version">
+              <pre className={conflictCodeClass}>
+                {JSON.stringify(sync.conflict.current?.data ?? null, null, 2)}
+              </pre>
+            </Disclosure>
+            <Disclosure className="mb-3" summary="Device changes">
+              <pre className={conflictCodeClass}>{sync.draftExport()}</pre>
+            </Disclosure>
+          </CardContent>
+          <CardFooter>
+            <Button
+              appearance="outline"
+              data-agent-confirm="Replaces this record's changes on this device with the cloud version"
+              onClick={() => void sync.useCloud()}
+            >
+              Use cloud version for this record
+            </Button>
+          </CardFooter>
+          <p className="m-0 text-meta text-muted-foreground">
+            To keep parts of your draft, export it, load the cloud version, then
+            enter your changes again.
+          </p>
+        </Card>
+      )}
+      {!sync.ready ? (
+        sync.error ? null : (
+          <RouteSkeleton />
+        )
+      ) : !settings ? (
+        <Onboarding
+          sync={sync}
+          assistantAvailable={assistantEndpoint !== null}
+          betaOpen={betaOpen}
+        />
+      ) : (
+        <AccountContext.Provider
+          value={{
+            sync,
+            settings,
+            date,
+            today,
+            owner,
+            setInputPending,
+          }}
+        >
+          <Outlet />
+        </AccountContext.Provider>
+      )}
+    </AccountFrame>
+  );
+}
 export function HistoryScreen() {
   return <History />;
 }
@@ -559,6 +635,8 @@ export function ScheduleScreen() {
     sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
   return (
     <SettingsEditor
+      // Opens again once this device's drafts are restored over the
+      // streamed account.
       key={sync.editorReset}
       section="plan"
       revision={revision}

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DetailSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { PlanScreen } from "../components/activity-pages";
 export const Route = createFileRoute("/_app/plan")({
@@ -9,6 +10,7 @@ export const Route = createFileRoute("/_app/plan")({
     sessionId: z.uuid().optional().catch(undefined).parse(search.sessionId),
     routineId: z.string().uuid().catch("").parse(search.routineId),
   }),
+  pendingComponent: DetailSkeleton,
   component: Screen,
 });
 function Screen() {
