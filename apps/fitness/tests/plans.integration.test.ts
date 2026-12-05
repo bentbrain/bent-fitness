@@ -36,11 +36,13 @@ import { catalogue } from "@bent/fitness-contracts/catalogue";
 import { customPrescription } from "@bent/fitness-contracts/custom";
 import { storedExercises } from "@bent/fitness-contracts";
 import {
+  planProposalSchema,
   proposalAdditions,
   planProposalRecordSchema,
   proposalPageVersion,
   proposalRunSchedule,
   reviewPlan,
+  storePlan,
 } from "@bent/fitness-contracts/proposal";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
 
@@ -78,7 +80,6 @@ const previewOwner = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 const today = localDate(timezone);
 const yesterday = addDays(today, -1);
-const tomorrow = addDays(today, 1);
 const plan: AgentAccess = {
   read: false,
   write: false,
@@ -86,15 +87,61 @@ const plan: AgentAccess = {
   plan: true,
 };
 
-function settings(): Settings {
+function settings(day = today): Settings {
   return {
-    ...defaultSettings(addDays(today, -28), timezone),
+    ...defaultSettings(addDays(day, -28), timezone),
     dayPlans: {
-      [yesterday]: { type: "rest", routine: null },
-      [tomorrow]: { type: "run", routine: null },
+      [addDays(day, -1)]: { type: "rest", routine: null },
+      [addDays(day, 1)]: { type: "run", routine: null },
     },
   };
 }
+
+/**
+ * The connector's additions for the week after next, so the week starts at
+ * least eight days out and clear of the day plans around `day`, whatever
+ * weekday `day` is.
+ */
+function additivePlan(day: string) {
+  const monday = addDays(mondayOf(day), 14);
+  const tuesday = addDays(monday, 1);
+  const friday = addDays(monday, 4);
+  const run = {
+    type: "run",
+    run: {
+      name: "Easy strides",
+      steps: [{ name: "Jog", metric: "time", target: 600 }],
+    },
+  };
+  const strength = {
+    type: "strength",
+    routine: {
+      name: "Extra lifting",
+      exercises: [{ id: "row", sets: 2, min: 10, max: 12 }],
+    },
+  };
+  return {
+    monday,
+    tuesday,
+    friday,
+    summary: "Add runs and lifting to the existing week.",
+    additionalSessions: {
+      [monday]: [run, run],
+      [tuesday]: [strength],
+      [friday]: [run, strength],
+    },
+  };
+}
+
+/** Each added day's sessions after the additions, in order. */
+const additiveSessions: Record<
+  "monday" | "tuesday" | "friday",
+  ("run" | "strength")[]
+> = {
+  monday: ["strength", "run", "run"],
+  tuesday: ["run", "strength"],
+  friday: ["strength", "run", "strength"],
+};
 beforeAll(async () => {
   if (!configured) return;
   await applySchema(database());
@@ -1038,36 +1085,36 @@ test.skipIf(!configured)(
   },
 );
 
+test("the additive plan adds the same sessions whichever weekday it starts on", () => {
+  const firstMonday = mondayOf(today);
+  for (let offset = 0; offset < 7; offset += 1) {
+    const day = addDays(firstMonday, offset);
+    const { monday, tuesday, friday, summary, additionalSessions } =
+      additivePlan(day);
+    const review = reviewPlan(
+      settings(day),
+      storePlan(planProposalSchema.parse({ summary, additionalSessions })),
+      day,
+    );
+    if (!review.ok) throw new Error(`${day}: ${JSON.stringify(review.errors)}`);
+    const types = (date: string) =>
+      scheduledSessions(review.settings, date).map(({ type }) => type);
+    expect({
+      day,
+      monday: types(monday),
+      tuesday: types(tuesday),
+      friday: types(friday),
+    }).toEqual({ day, ...additiveSessions });
+  }
+});
+
 test.skipIf(!configured)(
   "the connector proposes repeated runs and new lifting exercises alongside the existing plan",
   async () => {
     const { call, failure } = await connect(additive);
-    const monday = mondayOf(addDays(today, 7));
-    const tuesday = addDays(monday, 1);
-    const friday = addDays(monday, 4);
-    const run = {
-      type: "run",
-      run: {
-        name: "Easy strides",
-        steps: [{ name: "Jog", metric: "time", target: 600 }],
-      },
-    };
-    const strength = {
-      type: "strength",
-      routine: {
-        name: "Extra lifting",
-        exercises: [{ id: "row", sets: 2, min: 10, max: 12 }],
-      },
-    };
-    const input = {
-      requestId: key(),
-      summary: "Add runs and lifting to the existing week.",
-      additionalSessions: {
-        [monday]: [run, run],
-        [tuesday]: [strength],
-        [friday]: [run, strength],
-      },
-    };
+    const { monday, tuesday, friday, summary, additionalSessions } =
+      additivePlan(today);
+    const input = { requestId: key(), summary, additionalSessions };
     const capability = z.object({ additionalSessionsSaved: z.boolean() });
     await storeContractForTests(6);
     try {
@@ -1143,13 +1190,13 @@ test.skipIf(!configured)(
       expect(after.data.dayPlans).toEqual(before.data.dayPlans);
       expect(
         scheduledSessions(after.data, monday).map(({ type }) => type),
-      ).toEqual(["strength", "run", "run"]);
+      ).toEqual(additiveSessions.monday);
       expect(
         scheduledSessions(after.data, tuesday).map(({ type }) => type),
-      ).toEqual(["run", "strength"]);
+      ).toEqual(additiveSessions.tuesday);
       expect(
         scheduledSessions(after.data, friday).map(({ type }) => type),
-      ).toEqual(["strength", "run", "strength"]);
+      ).toEqual(additiveSessions.friday);
       expect(after.data.extraSessions?.[tuesday]?.[0]).toMatchObject({
         type: "strength",
         routine: {
