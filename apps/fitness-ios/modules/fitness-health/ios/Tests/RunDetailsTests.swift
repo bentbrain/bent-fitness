@@ -145,14 +145,16 @@ final class RunDetailsBuilderTests: XCTestCase {
   func testCondensedSamplesKeepTheirReadingsSoSplitsAndHeartRateFollowEachInterval() throws {
     // An interval run: two fast kilometres at 4:00, two slow ones at 6:00,
     // which HealthKit condensed into one distance and one heart rate sample.
+    // Health keeps each stretch of equal heart rate as one reading over
+    // an interval.
     var readings: [RunRecording.Amount] = []
     var heart: [RunRecording.Amount] = []
     var t = 0.0
     for (metres, seconds, bpm) in [(2000.0, 480.0, 170.0), (2000.0, 720.0, 140.0)] {
       for step in stride(from: 0.0, to: seconds, by: 10) {
         readings.append(.init(start: at(t + step), end: at(t + step + 10), value: metres * 10 / seconds))
-        heart.append(.init(start: at(t + step), end: at(t + step), value: bpm))
       }
+      heart.append(.init(start: at(t), end: at(t + seconds), value: bpm))
       t += seconds
     }
     let distance = RunRecording.Sampled(
