@@ -1367,9 +1367,7 @@ test("a page from an earlier release loads, reads, decides and saves nothing for
 
 /**
  * Stands in for a browser's WebMCP API on `page`. The returned call runs
- * the assistant tool named `name`, and returns its reply as text. With
- * `from: "kept"`, it runs the handle `keepTools` kept, as an assistant that
- * held on to it would.
+ * the assistant tool named `name`, and returns its reply as text.
  */
 async function assistantTools(page: Page) {
   await page.addInitScript(() => {
@@ -1391,13 +1389,10 @@ async function assistantTools(page: Page) {
       },
     });
   });
-  return (name: string, input: object, from: "current" | "kept" = "current") =>
+  return (name: string, input: object) =>
     page.evaluate(
-      async ([base, value, which]) => {
-        const tools: unknown = Reflect.get(
-          window,
-          which === "kept" ? "keptTools" : "testTools",
-        );
+      async ([base, value]) => {
+        const tools: unknown = Reflect.get(window, "testTools");
         if (!(tools instanceof Map)) return "no tools";
         const tool: unknown = [...tools.entries()].find(([key]) =>
           String(key).startsWith(`${base}_`),
@@ -1409,17 +1404,9 @@ async function assistantTools(page: Page) {
         if (typeof execute !== "function") return "no tool";
         return JSON.stringify(await Reflect.apply(execute, tool, [value]));
       },
-      [name, input, from] as const,
+      [name, input] as const,
     );
 }
-/** Keeps the assistant tools `page` has registered now. */
-const keepTools = (page: Page) =>
-  page.evaluate(() => {
-    const tools: unknown = Reflect.get(window, "testTools");
-    if (tools instanceof Map) Reflect.set(window, "keptTools", new Map(tools));
-  });
-const checkingAccount =
-  "Fitness is checking which account is signed in. Try again in a few seconds.";
 test("an assistant reading a page left on one account gets none of it once another signs in from another tab", async ({
   page,
 }) => {
@@ -1463,313 +1450,75 @@ test("an assistant reading a page left on one account gets none of it once anoth
   }
 });
 
-test("while the page checks which account is signed in, nobody can see, reach or read the account's views", async ({
+test("a page whose account signs out in another tab stays open, hands out nothing, and saves its changes once that account signs back in", async ({
   page,
 }) => {
   await page.addInitScript(() =>
     Reflect.deleteProperty(window, "BroadcastChannel"),
   );
   const call = await assistantTools(page);
-  const goal = "Synthetic goal A saved before the check";
-  const draft = "Synthetic draft A typed before the check";
+  const downloads: string[] = [];
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename()),
+  );
+  const signedOut =
+    "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  const pending = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("fitness:pending:v2:"),
+      ),
+    );
   await page.goto("/");
   await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const field = page.getByLabel("Goal", { exact: true });
-  if ((await field.inputValue()) !== goal) {
-    await field.fill(goal);
-    await page
-      .getByRole("button", { name: "Save settings", exact: true })
-      .click();
-    await expect(page.getByRole("status").first()).toHaveText("Saved");
-  }
-  await field.fill(draft);
-  await expect.poll(() => call("snapshot", {})).toContain(draft);
-  await keepTools(page);
-  /** Whether find in page finds `text`. */
-  const found = (text: string) =>
-    page.evaluate((value) => {
-      const find: unknown = Reflect.get(window, "find");
-      getSelection()?.removeAllRanges();
-      return typeof find === "function"
-        ? Boolean(Reflect.apply(find, window, [value]))
-        : false;
-    }, text);
-  // Find in page finds Settings' own words while the views show.
-  const label = "Track carbs";
-  expect(await found(label)).toBe(true);
+  const before = await field.inputValue();
+  const goal =
+    before === "Synthetic goal saved after signing back in"
+      ? "Synthetic goal saved again after signing back in"
+      : "Synthetic goal saved after signing back in";
+  await expect.poll(() => call("snapshot", {})).toContain(before);
+  const writes = await writesBy(owner);
 
-  // The page's check of which account is signed in waits here.
-  let checkAsked = () => {};
-  const asked = new Promise<void>((resolve) => (checkAsked = resolve));
-  let answerCheck = () => {};
-  const answering = new Promise<void>((resolve) => (answerCheck = resolve));
-  await page.route("**/api/account", async (route) => {
-    checkAsked();
-    await answering;
-    await route.continue();
-  });
-  // Nobody is signed in when the tab comes back into view, so the server
-  // refuses its check, and the page checks again.
   await signOutFromAnotherTab(page);
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
-  );
-  await asked;
-
-  const views = page.locator("[data-slot=account-views]");
+  // The save is refused, stays queued on this device, and the page stays
+  // open with what it showed.
+  await field.fill(goal);
+  await page
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
   await expect(
-    page.getByRole("status").filter({
-      hasText: "Checking which account is signed in…",
-    }),
+    page.getByRole("alert").filter({ hasText: signedOut }),
   ).toBeVisible();
-  await expect(views).toBeHidden();
-  await expect(page.getByLabel("Goal", { exact: true })).toBeHidden();
-  await expect(views).toHaveAttribute("inert", "");
-  await expect(views).toHaveAttribute("aria-hidden", "true");
-  // Screen readers and keyboards reach none of it.
-  await expect(page.getByRole("textbox", { name: "Goal" })).toHaveCount(0);
-  await expect(page.getByRole("navigation")).toHaveCount(0);
-  for (let press = 0; press < 6; press++) {
-    await page.keyboard.press("Tab");
-    expect(
-      await views.evaluate((node) => node.contains(document.activeElement)),
-    ).toBe(false);
-  }
-  // Find in page finds none of it.
-  expect(await found(label)).toBe(false);
-  // The assistant tools close: none is registered, and the handles an
-  // assistant kept answer that the account is being checked.
-  expect(await call("snapshot", {})).toBe("no tool");
-  for (const [name, input] of [
-    ["snapshot", {}],
-    ["query", { text: "Goal" }],
-    ["query", { saveStatus: true }],
-    ["act", { steps: [{ ref: "Goal", action: "expect" }] }],
-  ] as const) {
-    const reply = await call(name, input, "kept");
-    expect(reply).not.toContain(goal);
-    expect(reply).not.toContain(draft);
-    if (name !== "snapshot") expect(reply).toContain(checkingAccount);
-  }
+  await expect(locked).toHaveCount(0);
+  await expect(field).toHaveValue(goal);
+  expect(await pending()).not.toEqual([]);
+  expect(await writesBy(owner)).toBe(writes);
+  // Nothing leaves the page while nobody is signed in: neither the pending
+  // changes nor anything for the assistant. The data export waits for the
+  // changes to sync.
+  await page.getByRole("button", { name: "Export pending changes" }).click();
+  const reply = await call("query", { text: "Goal" });
+  expect(reply).toContain(signedOut);
+  expect(reply).not.toContain(goal);
+  expect(reply).not.toContain(before || "no goal to find");
+  await page.waitForTimeout(1000);
+  expect(downloads).toEqual([]);
+  await expect(locked).toHaveCount(0);
 
-  // B signs in, and the check finds B: the page locks with none of A's data.
-  await signInFromAnotherTab(page);
-  answerCheck();
-  await expect(
-    page.getByText(
-      "You're signed in as a different account in another tab. Reload to continue.",
-    ),
-  ).toBeVisible();
-  expect(await call("snapshot", {})).toBe("no tool");
-  const html = await page.content();
-  expect(html).not.toContain(goal);
-  expect(html).not.toContain(draft);
-  await page.unroute(/\/v1\/client/);
-  await page.unroute("**/api/account");
-  await page.reload();
-  await clerk.signOut({ page });
-});
-
-test("once the page confirms the account it shows, its views come back as they were", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    Reflect.deleteProperty(window, "BroadcastChannel"),
-  );
-  const call = await assistantTools(page);
-  await page.setViewportSize({
-    width: page.viewportSize()?.width ?? 1280,
-    height: 500,
-  });
-  await page.goto("/");
-  await signInAs(page, syntheticEmails[0] ?? "");
-  const ownerA = await ownerId(page);
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  // A draft in a field further down, focused, with the page scrolled to it.
-  const field = page.getByLabel("Dumbbell sizes · kg, comma separated");
-  await field.fill("5, 7.5, 10");
-  await field.scrollIntoViewIfNeeded();
-  await field.focus();
-  const scrolled = await page.evaluate(() => scrollY);
-  await expect.poll(() => call("snapshot", {})).toContain("5, 7.5, 10");
-  await keepTools(page);
-
-  let checkAsked = () => {};
-  const asked = new Promise<void>((resolve) => (checkAsked = resolve));
-  let answerCheck = () => {};
-  const answering = new Promise<void>((resolve) => (answerCheck = resolve));
-  await page.route("**/api/account", async (route) => {
-    checkAsked();
-    await answering;
-    await route.continue();
-  });
-  await signOutFromAnotherTab(page);
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
-  );
-  await asked;
-  await expect(
-    page.getByRole("status").filter({
-      hasText: "Checking which account is signed in…",
-    }),
-  ).toBeVisible();
-  await expect(field).toBeHidden();
-
-  // A signs in again from another tab, and the check finds A.
+  // A signs back in from another tab, and the change saves.
   expect(await signInFromAnotherTab(page, syntheticEmails[0] ?? "")).toBe(
-    ownerA,
+    owner,
   );
-  answerCheck();
-  await expect(field).toBeVisible();
-  await expect(
-    page.getByText("Checking which account is signed in…"),
-  ).toHaveCount(0);
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue("5, 7.5, 10");
-  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
-  await expect(
-    page.getByText(
-      "You're signed in as a different account in another tab. Reload to continue.",
-    ),
-  ).toHaveCount(0);
-  // New assistant tools open; the ones from before the check stay closed.
-  await expect.poll(() => call("snapshot", {})).toContain("5, 7.5, 10");
-  expect(await call("query", { text: "Dumbbell" }, "kept")).toContain(
-    checkingAccount,
-  );
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await expect.poll(pending).toEqual([]);
+  await expect.poll(() => writesBy(owner)).toBeGreaterThan(writes);
+  await expect(locked).toHaveCount(0);
+  await expect.poll(() => call("snapshot", {})).toContain(goal);
   await page.unroute(/\/v1\/client/);
-  await page.unroute("**/api/account");
-  await page.reload();
-  await clerk.signOut({ page });
-});
-
-test("an open confirmation, or anything outside the account's views, can't be seen or answered while the page checks which account is signed in", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    Reflect.deleteProperty(window, "BroadcastChannel"),
-  );
-  const item = "Synthetic bench only A has";
-  const outside = "Synthetic dialog outside the views only A has";
-  await page.goto("/");
-  await signInAs(page, syntheticEmails[0] ?? "");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add equipment" }).click();
-  const name = page
-    .getByRole("textbox", { name: /^Equipment \(equipment \d+\)$/ })
-    .last();
-  await name.fill(item);
-  await page
-    .getByRole("button", { name: /^Remove equipment/ })
-    .last()
-    .click();
-  const question = page.getByText(`Remove ${item} from your equipment?`);
-  await expect(question).toBeVisible();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Remove", exact: true })
-    .focus();
-  // Browsers without popovers get UI SDK's dialogs under the body, outside
-  // the account's views. This stands in for one.
-  await page.evaluate((text) => {
-    const box = document.createElement("div");
-    box.id = "outside";
-    // Above everything in the page, as such a dialog would be.
-    Object.assign(box.style, {
-      position: "fixed",
-      inset: "0 0 auto 0",
-      zIndex: "2147483647",
-      padding: "20px",
-      background: "white",
-    });
-    const button = document.createElement("button");
-    button.textContent = text;
-    button.addEventListener("click", () =>
-      Reflect.set(window, "answered", true),
-    );
-    box.append(button);
-    document.body.append(box);
-  }, outside);
-  /** Whether find in page finds `text`. */
-  const found = (text: string) =>
-    page.evaluate((value) => {
-      const find: unknown = Reflect.get(window, "find");
-      getSelection()?.removeAllRanges();
-      return typeof find === "function"
-        ? Boolean(Reflect.apply(find, window, [value]))
-        : false;
-    }, text);
-  expect(await found(item)).toBe(true);
-
-  let checkAsked = () => {};
-  const asked = new Promise<void>((resolve) => (checkAsked = resolve));
-  let answerCheck = () => {};
-  const answering = new Promise<void>((resolve) => (answerCheck = resolve));
-  await page.route("**/api/account", async (route) => {
-    checkAsked();
-    await answering;
-    await route.continue();
-  });
-  await signOutFromAnotherTab(page);
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
-  );
-  await asked;
-  const status = page.getByRole("status").filter({
-    hasText: "Checking which account is signed in…",
-  });
-  await expect(status).toBeVisible();
-  // The question is out of sight. The stand-in is covered, and both are out
-  // of reach: find in page, a click and the keyboard miss them.
-  await expect(question).toBeHidden();
-  const outsideButton = page.locator("#outside button");
-  expect(
-    await outsideButton.evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        box.left + box.width / 2,
-        box.top + box.height / 2,
-      );
-      return (
-        top !== null &&
-        top.closest(
-          "dialog[aria-label='Checking which account is signed in']",
-        ) !== null
-      );
-    }),
-  ).toBe(true);
-  expect(await found(item)).toBe(false);
-  expect(await found(outside)).toBe(false);
-  const box = await outsideButton.boundingBox();
-  if (box)
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  for (const key of ["Enter", " ", "Escape", "Tab", "Enter"])
-    await page.keyboard.press(key);
-  await expect(status).toBeVisible();
-  expect(await page.evaluate(() => Reflect.get(window, "answered"))).toBe(
-    undefined,
-  );
-
-  // A signs in again, and the check finds A. The question closed without
-  // an answer, so the equipment is still there, and asking again works.
-  await signInFromAnotherTab(page, syntheticEmails[0] ?? "");
-  answerCheck();
-  await expect(status).toHaveCount(0);
-  await expect(question).toBeHidden();
-  await expect(name).toHaveValue(item);
-  await page
-    .getByRole("button", { name: /^Remove equipment/ })
-    .last()
-    .click();
-  await expect(question).toBeVisible();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
-  await expect(name).toHaveValue(item);
-  await page.unroute(/\/v1\/client/);
-  await page.unroute("**/api/account");
-  await page.reload();
-  await clerk.signOut({ page });
 });

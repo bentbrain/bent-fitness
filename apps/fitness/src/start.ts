@@ -6,9 +6,7 @@ import {
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
-import { sessionsConfigured } from "./server/sessions";
 import {
-  acceptAnswer,
   accountHeader,
   accountShown,
   accountSwitchedMessage,
@@ -17,7 +15,6 @@ import {
   discard,
   linkSignals,
   refusedForAccount,
-  sendForAccount,
   untilLocked,
 } from "./account-guard";
 const privateHeaders = createMiddleware().server(async ({ next }) => {
@@ -61,6 +58,11 @@ const sessions = createMiddleware().server((context) => {
     ? context.next()
     : server(context);
 });
+/** Whether browser sessions are configured. */
+const sessionsConfigured = () =>
+  Boolean(
+    process.env.CLERK_SECRET_KEY && process.env.VITE_CLERK_PUBLISHABLE_KEY,
+  );
 /** The account the server answered for, as its middleware sent it back. */
 function answeredFor(context: unknown) {
   return typeof context === "object" &&
@@ -91,28 +93,24 @@ const accountGuard = createMiddleware({ type: "function" })
       try {
         const result = await next({
           sendContext,
-          // TanStack Start sends a server function's arguments as text or
-          // FormData, so a refused call can be sent again. The link to the
-          // caller's own signal lasts as long as the call.
+          // The link to the caller's own signal lasts as long as the call.
           fetch: async (input, init) => {
             const { signal, release } = linkSignals(init?.signal, locking);
             unlink.push(release);
-            const response = await sendForAccount(
-              expected,
-              signal,
-              (stopping) => fetch(input, { ...init, signal: stopping }),
-            );
+            checkBeforeSending(expected);
+            const response = await fetch(input, { ...init, signal });
             if (refusedForAccount(response)) refused = response;
             return response;
           },
         });
-        await acceptAnswer(expected, answeredFor(result.context), locking);
+        checkAnswer(expected, answeredFor(result.context));
         return result;
       } catch (error) {
-        // A refusal is an answer for the account the server found signed in.
+        // A refusal is an answer for the account the server found signed
+        // in, or, empty, for nobody.
         if (refused) {
           discard(refused);
-          checkAnswer(expected, refused.headers.get(accountHeader) || null);
+          checkAnswer(expected, refused.headers.get(accountHeader));
         }
         throw error;
       } finally {

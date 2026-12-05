@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useInsertionEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { agentTools, createAgent } from "@ui-sdk/react/agent";
 import {
@@ -33,10 +27,9 @@ import { buttonVariants } from "@bent/ui/sdk/button";
 import { approvalWords, withoutTargets } from "./confirm";
 import type { Sync } from "../sync";
 import {
-  accountChecking,
   accountShown,
   accountSwitchedMessage,
-  subscribeAccountCheck,
+  SignedOut,
 } from "../account-guard";
 import { releaseForAccount } from "../account-release";
 
@@ -47,8 +40,7 @@ type Bridge = {
   tools: Tools;
   ask: ReturnType<typeof createConfirm<Request>>;
   lifetime: AbortSignal;
-  /** Ends the tools, which then answer `message`. */
-  end: (message?: string) => void;
+  end: () => void;
   /** Answers no to any question the assistant is waiting on, and closes it. */
   dismiss: () => void;
   /** The suffix of the bridge's tool names, once registered. */
@@ -84,9 +76,6 @@ const stayedMessage =
   "The person chose to keep their unsaved changes, so the page didn't change.";
 const closed =
   "This Fitness account is no longer open. Ask the person to open it again.";
-/** What the tools answer while the page checks which account is signed in. */
-const checkingAccountMessage =
-  "Fitness is checking which account is signed in. Try again in a few seconds.";
 const actInput = z.strictObject({
   steps: z.array(
     z.strictObject({
@@ -132,23 +121,32 @@ function failedStep(error: z.ZodError) {
 
 /**
  * What `give` returns, made in the moment the server has confirmed the
- * account this page shows is still signed in and no check of which account
- * is signed in runs: see account-release. Null when it isn't confirmed.
+ * account this page shows is still signed in: see account-release. When it
+ * isn't confirmed, what the assistant is told instead.
  */
-async function whenConfirmed<T>(give: () => T): Promise<{ value: T } | null> {
+async function whenConfirmed<T>(
+  give: () => T,
+): Promise<{ value: T } | { refusal: string }> {
   const owner = accountShown();
-  if (owner === null) return null;
+  if (owner === null) return { refusal: accountSwitchedMessage };
   const given: { value: T }[] = [];
   try {
     await releaseForAccount(owner, () => void given.push({ value: give() }));
-  } catch {
-    return null;
+  } catch (error) {
+    return {
+      refusal:
+        error instanceof SignedOut ? error.message : accountSwitchedMessage,
+    };
   }
-  return given[0] ?? null;
+  return given[0] ?? { refusal: accountSwitchedMessage };
 }
-/** Whether the server confirms the account this page shows. */
-async function accountConfirmed() {
-  return (await whenConfirmed(() => true)) !== null;
+/**
+ * Null when the server confirms the account this page shows, or what the
+ * assistant is told instead.
+ */
+async function unconfirmed() {
+  const given = await whenConfirmed(() => true);
+  return "value" in given ? null : given.refusal;
 }
 
 /** A signal that aborts when either one does, without `AbortSignal.any`. */
@@ -207,8 +205,6 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
   const closeLater = () => queueMicrotask(() => ask.controller.close());
   const lifetime = new AbortController();
   const live = () => !lifetime.signal.aborted;
-  // What calls still running answer once the tools end.
-  let ended = closed;
   // Closing the dialog doesn't answer it, so a dismissal answers no itself.
   const waiting = new Set<() => void>();
   const dismiss = () => {
@@ -265,14 +261,15 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
       if (!control.isConnected || approvalOf(control) !== step.confirm)
         throw new Error(changedMessage(words));
       // Another account may have signed in while the person decided.
-      if (!(await accountConfirmed())) throw new Error(accountSwitchedMessage);
+      const refusal = await unconfirmed();
+      if (refusal) throw new Error(refusal);
       if (!live()) return false;
       if (!control.isConnected || approvalOf(control) !== step.confirm)
         throw new Error(changedMessage(words));
       return true;
     },
   });
-  const refused = (message = ended, step = 0) => ({
+  const refused = (message = closed, step = 0) => ({
     ok: false,
     error: { step, message },
     steps: [],
@@ -289,24 +286,22 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
     // What the assistant reads names approvals by their words alone.
     // Nothing reaches the assistant until the server confirms the account
     // this page shows is still signed in.
-    // A reply made in the confirmed moment goes out only if the tools are
-    // still open when it returns: a check that began since closed them.
     snapshot: async () => {
       if (!live()) return [];
       const given = await whenConfirmed(() =>
         live() ? withoutTargets(agent.snapshot()) : [],
       );
-      return live() ? (given?.value ?? []) : [];
+      return "value" in given ? given.value : [];
     },
     query: (input) => {
       const request = queryInput.safeParse(input ?? {});
       if (!request.success)
         return Promise.resolve({ error: invalid(request.error, queryTakes) });
       return inTurn(async () => {
-        if (!live()) return { error: ended };
-        if (!(await accountConfirmed()))
-          return { error: accountSwitchedMessage };
-        if (!live()) return { error: ended };
+        if (!live()) return { error: closed };
+        const refusal = await unconfirmed();
+        if (refusal) return { error: refusal };
+        if (!live()) return { error: closed };
         const found = request.data.saveStatus
           ? null
           : await agent.query(request.data);
@@ -314,13 +309,12 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         // reply is made once the account is confirmed again.
         const given = await whenConfirmed(() =>
           !live()
-            ? { error: ended }
+            ? { error: closed }
             : found === null
               ? { saveStatus: readSaveStatus() }
               : withoutTargets(found),
         );
-        if (!live()) return { error: ended };
-        return given?.value ?? { error: accountSwitchedMessage };
+        return "value" in given ? given.value : { error: given.refusal };
       });
     },
     act: (input, options) => {
@@ -338,7 +332,8 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         stopWaiting();
         if (!live()) return refused();
         if (cancel?.aborted) return refused("The call was cancelled.");
-        if (!(await accountConfirmed())) return refused(accountSwitchedMessage);
+        const refusal = await unconfirmed();
+        if (refusal) return refused(refusal);
         if (!live()) return refused();
         // Each running call gets a signal of its own, linked to the account
         // until it settles, so the account's signal keeps no listeners from it.
@@ -355,8 +350,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
           const given = await whenConfirmed(() =>
             live() ? make() : refused(),
           );
-          if (!live()) return refused();
-          return given?.value ?? refused(accountSwitchedMessage);
+          return "value" in given ? given.value : refused(given.refusal);
         };
         try {
           const result = await agent.act(request.data, { signal });
@@ -420,8 +414,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
     ask,
     lifetime: lifetime.signal,
     dismiss,
-    end: (message = closed) => {
-      if (live()) ended = message;
+    end: () => {
       lifetime.abort();
       stopClosing();
       dismiss();
@@ -494,27 +487,12 @@ export function AgentBridge({
     bridge?.dismiss();
   }, [bridge, href]);
   useEffect(() => watchAgentClicks(), []);
-  // While the page checks which account is signed in, the tools close:
-  // calls running or made then are refused, and the browser loses the
-  // tools. Once the account is confirmed, new tools open.
-  const checking = useSyncExternalStore(
-    subscribeAccountCheck,
-    accountChecking,
-    () => false,
-  );
   useEffect(() => {
-    if (checking) return;
     const next = createBridge(readSaveStatus);
     current.current = next;
     setBridge(next);
-    const stopWatching = subscribeAccountCheck(() => {
-      if (accountChecking()) next.end(checkingAccountMessage);
-    });
-    return () => {
-      stopWatching();
-      next.end();
-    };
-  }, [readSaveStatus, checking]);
+    return next.end;
+  }, [readSaveStatus]);
   // Ends the tools as React removes the account, before the next account's
   // screen is on the page. Unlike a layout effect, it doesn't run while a
   // Suspense boundary only hides this screen.

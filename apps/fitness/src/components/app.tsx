@@ -1,9 +1,7 @@
-import type { ReactNode } from "react";
 import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -35,10 +33,8 @@ import { localDate, settingsId } from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
 import { confirmAccount } from "../server/account-check";
 import {
-  accountChecking,
   accountLocked,
   showAccount,
-  subscribeAccountCheck,
   subscribeAccountLock,
 } from "../account-guard";
 import { AccountLocked } from "./account-locked";
@@ -84,11 +80,6 @@ export function AuthenticatedApp() {
     accountLocked,
     () => false,
   );
-  const checking = useSyncExternalStore(
-    subscribeAccountCheck,
-    accountChecking,
-    () => false,
-  );
   const location = useLocation();
   const assistantSetup =
     location.pathname.replace(/\/$/, "") === "/setup-assistant";
@@ -111,97 +102,9 @@ export function AuthenticatedApp() {
   if (userId && assistantAccount && userId !== assistantAccount)
     return <AccountHandoffMismatch returnPath={returnPath} />;
   return userId ? (
-    <CheckingAccount checking={checking}>
-      <Account key={userId} owner={userId} />
-    </CheckingAccount>
+    <Account key={userId} owner={userId} />
   ) : (
     <Welcome afterSignIn={returnPath} />
-  );
-}
-/**
- * While the page checks which account is signed in, the account's views
- * stay open and keep their place, so nothing typed is lost, but nobody can
- * see, reach or read them: they're invisible, inert and left out of the
- * accessibility tree, under a modal dialog that also covers any dialog the
- * views opened. Focus comes back to where it was once the account is
- * confirmed. See account-guard.
- */
-function CheckingAccount({
-  checking,
-  children,
-}: {
-  checking: boolean;
-  children: ReactNode;
-}) {
-  // Focus is noted and let go as the check starts, before the views turn
-  // inert, so no key reaches a control the person can no longer see.
-  const focused = useRef<Element | null>(null);
-  useEffect(
-    () =>
-      subscribeAccountCheck(() => {
-        if (!accountChecking()) return;
-        const active = document.activeElement;
-        focused.current ??= active;
-        if (active instanceof HTMLElement) active.blur();
-      }),
-    [],
-  );
-  useLayoutEffect(() => {
-    if (checking) return;
-    const element = focused.current;
-    focused.current = null;
-    if (element instanceof HTMLElement && element.isConnected)
-      element.focus({ preventScroll: true });
-  }, [checking]);
-  return (
-    <>
-      {checking && <CheckingDialog />}
-      <div
-        data-slot="account-views"
-        className={cn("contents", checking && "invisible")}
-        inert={checking}
-        aria-hidden={checking || undefined}
-      >
-        {children}
-      </div>
-    </>
-  );
-}
-/**
- * "Checking which account is signed in…", as a modal dialog above every
- * other layer of the page. It closes only when the check ends: Escape
- * doesn't close it, and it opens again if the browser closes it anyway.
- */
-function CheckingDialog() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    let open = true;
-    const reopen = () => {
-      if (open && !element.open) element.showModal();
-    };
-    element.addEventListener("close", reopen);
-    element.showModal();
-    return () => {
-      open = false;
-      element.removeEventListener("close", reopen);
-      element.close();
-    };
-  }, []);
-  return (
-    // eslint-disable-next-line no-restricted-syntax -- Only a native modal dialog sits above every other layer, and the assistant tools are closed while it shows.
-    <dialog
-      ref={dialog}
-      aria-label="Checking which account is signed in"
-      onCancel={(event) => event.preventDefault()}
-      className="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-background p-0 text-foreground backdrop:bg-background"
-    >
-      <p role="status" className="inline-flex items-center gap-2.5 px-gutter">
-        <Ket />
-        Checking which account is signed in…
-      </p>
-    </dialog>
   );
 }
 function Welcome({ afterSignIn }: { afterSignIn: string }) {

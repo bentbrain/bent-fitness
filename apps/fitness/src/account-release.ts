@@ -1,9 +1,8 @@
 import {
   AccountSwitched,
-  accountChecking,
   accountLocked,
   accountShown,
-  identitySettled,
+  SignedOut,
 } from "./account-guard";
 import { confirmAccount } from "./server/account-check";
 
@@ -43,8 +42,8 @@ function confirmTogether() {
  *
  * `offline: "release"` is for this device's own queued changes, which people
  * export when Fitness can't reach the server: those still download when the
- * check can't reach it, but never while the page checks which account is
- * signed in, or after an answer for another account or for nobody.
+ * confirmation can't reach it, but never after an answer for another
+ * account or for nobody.
  */
 export async function releaseForAccount(
   owner: string,
@@ -54,15 +53,14 @@ export async function releaseForAccount(
   try {
     await confirmTogether();
   } catch (error) {
-    if (error instanceof AccountSwitched || accountLocked()) throw error;
+    if (
+      error instanceof AccountSwitched ||
+      error instanceof SignedOut ||
+      accountLocked()
+    )
+      throw error;
     if (offline === "refuse") throw error;
   }
-  // A check of which account is signed in may have started meanwhile, from
-  // this confirmation or another request: nothing leaves the page until it
-  // ends without locking. The data leaves in the same moment the page finds
-  // no check running and its account still shown.
-  do await identitySettled();
-  while (accountChecking());
   if (accountLocked() || accountShown() !== owner) throw new AccountSwitched();
   release();
 }
