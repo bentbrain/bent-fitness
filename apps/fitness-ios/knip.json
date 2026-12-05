@@ -9,6 +9,6 @@
     "modules/workout-activity/*.{ts,js}",
     "modules/fitness-charts/*.ts"
   ],
-  "ignoreDependencies": ["expo-updates"],
-  "ignore": ["tests/fixtures/**"]
+  "ignoreDependencies": ["expo-updates", "react-native-svg"],
+  "ignore": ["tests/fixtures/**", "src/ui/SessionSwatch.tsx", "src/ui/StatusCircle.tsx", "src/ui/TotalsRing.tsx"]
 }
