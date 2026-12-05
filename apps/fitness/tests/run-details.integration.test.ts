@@ -24,12 +24,10 @@ const { handleHealthImport } = await import("../src/server/health");
 const store = await import("../src/server/store");
 const { loadRecords, saveRecord } = store;
 const { appContract } = await import("@bent/fitness-contracts");
-const { defaultSettings, settingsId } = await import(
-  "@bent/fitness-contracts/domain"
-);
-const { runDetailsContract } = await import(
-  "@bent/fitness-contracts/run-details"
-);
+const { defaultSettings, settingsId } =
+  await import("@bent/fitness-contracts/domain");
+const { runDetailsContract } =
+  await import("@bent/fitness-contracts/run-details");
 const { storeContractForTests } = await import("./stored-contract");
 
 const owner = syntheticOwner.id;
@@ -324,12 +322,11 @@ test.skipIf(!servesDetails)(
     await sync([{ ref: ref(), details }]);
     const [run] = await runs();
     if (run?.data.kind !== "run") throw new Error("Expected the run.");
-    const { details: _stored, ...withoutDetails } = run.data;
     const saved = await saveRecord(owner, {
       operationId: crypto.randomUUID(),
       id: run.id,
       revision: run.revision,
-      data: { ...withoutDetails, distanceKm: 5.5 },
+      data: { ...run.data, details: undefined, distanceKm: 5.5 },
     });
     expect(saved.status).toBe("saved");
     const [after] = await runs();

@@ -11,7 +11,7 @@ export const runDetailsContract = 11;
 /** Up to 200 kilometre splits, the longest run Fitness records being 500 km. */
 export const maximumRunSplits = 200;
 /** Points in the series a chart draws. */
-export const maximumRunSeriesPoints = 360;
+export const maximumRunSeriesPoints = 120;
 export const maximumRunStepResults = 40;
 
 const bpm = z.number().int().min(25).max(250);
@@ -47,7 +47,11 @@ export const runStepEndings = [
 /** A planned run step and what the runner did in it. */
 export const runStepResultSchema = z
   .object({
-    index: z.number().int().min(0).max(maximumRunStepResults - 1),
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .max(maximumRunStepResults - 1),
     name: label(80),
     metric: z.enum(["time", "distance"]),
     target: z.number().int().positive().max(50000),
