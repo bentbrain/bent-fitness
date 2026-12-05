@@ -11,6 +11,8 @@ import { nameFor } from "../shared/exercise";
 import { GuideContent } from "./GuideContent";
 import { howToContext, routineSwatches, routinesText } from "./library";
 
+const titleScale = 1.5;
+
 /** One exercise's How to sheet, opened from the Exercises catalogue or a guide sheet. */
 export function ExerciseScreen({ route }: StaticScreenProps<{ id: string }>) {
   const navigation = useNavigation();
@@ -27,13 +29,13 @@ export function ExerciseScreen({ route }: StaticScreenProps<{ id: string }>) {
         <View className="min-w-0 flex-1 gap-1.5">
           {context ? (
             <View
-              className="flex-row items-center gap-2"
+              className="flex-row items-start gap-2"
               accessible
               accessibilityLabel={[routinesText(swatches.map(({ name }) => name)), context].join(". ")}
               testID="exercise-context"
             >
               {swatches.length ? (
-                <View className="flex-row gap-1">
+                <View className="mt-1 flex-row gap-1">
                   {swatches.map(({ name, kind }) => (
                     <SessionSwatch key={name} kind={kind} size="xs" />
                   ))}
@@ -44,7 +46,14 @@ export function ExerciseScreen({ route }: StaticScreenProps<{ id: string }>) {
               </AppText>
             </View>
           ) : null}
-          <AppText textRole="largeTitle" weight="heavy" accessibilityRole="header" testID="exercise-title">
+          {/* Capped like a large navigation title, so long words stay whole at accessibility sizes. */}
+          <AppText
+            textRole="largeTitle"
+            weight="heavy"
+            accessibilityRole="header"
+            maxFontSizeMultiplier={titleScale}
+            testID="exercise-title"
+          >
             {title}
           </AppText>
         </View>

@@ -122,7 +122,7 @@ export function FoodScreen(): JSX.Element {
             <AppTextInput
               value={name}
               onChangeText={setName}
-              placeholder="Add food, e.g. “2 eggs on toast”"
+              placeholder="e.g. “2 eggs on toast”"
               accessibilityLabel="Food name"
               accessibilityHint="Add opens the form with this name."
               returnKeyType="next"
