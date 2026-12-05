@@ -1,0 +1,239 @@
+import XCTest
+@testable import FitnessHealthCore
+
+private let noon = date("2026-11-20T02:00:00Z")
+private let cutoff = date("2026-11-10T00:00:00+10:00")
+private let start = date("2026-11-18T06:00:00+10:00")
+
+private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+
+/// A steady run: `metres` every 10 seconds for `seconds`, heart rate
+/// rising by a beat a minute from 130, and cadence of 170.
+private func recording(
+  seconds: Double = 1500, metresPerTenSeconds: Double = 36, pauses: [DateInterval] = []
+) -> RunRecording {
+  let paused = pauses.reduce(0) { $0 + $1.duration }
+  let end = at(seconds + paused)
+  var distance: [RunRecording.Amount] = []
+  var steps: [RunRecording.Amount] = []
+  var heart: [RunRecording.Reading] = []
+  var t = 0.0
+  while t < seconds + paused {
+    let from = at(t)
+    let to = at(t + 10)
+    t += 10
+    if pauses.contains(where: { from >= $0.start && from < $0.end }) { continue }
+    distance.append(.init(start: from, end: to, value: metresPerTenSeconds))
+    steps.append(.init(start: from, end: to, value: 170.0 / 6))
+    heart.append(.init(date: from, value: 130 + (t / 60).rounded(.down)))
+  }
+  return RunRecording(
+    start: start, end: end, duration: seconds, pauses: pauses, distance: distance, steps: steps, heartRate: heart)
+}
+
+final class RunDetailsBuilderTests: XCTestCase {
+  func testSplitsAreEachKilometreAndTheLastPartKilometre() throws {
+    // 3.6 m/s for 25 minutes: 5.4 km, 277.8 seconds a kilometre.
+    let details = try XCTUnwrap(RunDetailsBuilder.build(recording()))
+    XCTAssertEqual(details.splits.count, 6)
+    XCTAssertEqual(details.splits[0].metres, 1000)
+    XCTAssertEqual(details.splits[0].seconds, 277.8, accuracy: 0.2)
+    XCTAssertEqual(details.splits[5].metres, 400, accuracy: 0.5)
+    XCTAssertEqual(details.splits.map(\.seconds).reduce(0, +), 1500, accuracy: 1)
+    // Heart rate rises over the run, so later splits average higher.
+    let first = try XCTUnwrap(details.splits[0].heartRate)
+    let fifth = try XCTUnwrap(details.splits[4].heartRate)
+    XCTAssertLessThan(first, fifth)
+  }
+
+  func testPausesDontCountTowardsSplitTimesOrMovingTime() throws {
+    let pause = DateInterval(start: at(600), duration: 300)
+    let details = try XCTUnwrap(RunDetailsBuilder.build(recording(pauses: [pause])))
+    XCTAssertEqual(details.movingSeconds, 1500)
+    XCTAssertEqual(details.elapsedSeconds, 1800)
+    XCTAssertEqual(details.splits.map(\.seconds).reduce(0, +), 1500, accuracy: 1)
+    XCTAssertEqual(details.splits[2].seconds, 277.8, accuracy: 1)
+  }
+
+  func testTheSeriesIsEvenlySpacedAndWithinLimits() throws {
+    let details = try XCTUnwrap(RunDetailsBuilder.build(recording(seconds: 7200)))
+    XCTAssertEqual(details.series.count, RunDetailsBuilder.maximumPoints)
+    XCTAssertEqual(details.series.first?.t, 0)
+    XCTAssertEqual(details.series.last?.t, 7200)
+    XCTAssertEqual(details.series.last?.m ?? 0, 25920, accuracy: 1)
+    for (previous, next) in zip(details.series, details.series.dropFirst()) {
+      XCTAssertLessThanOrEqual(previous.t, next.t)
+      XCTAssertLessThanOrEqual(previous.m, next.m)
+    }
+    XCTAssertEqual(details.series[100].cad ?? 0, 170, accuracy: 2)
+    XCTAssertEqual(details.cadence ?? 0, 170, accuracy: 1)
+    XCTAssertNotNil(details.series[100].hr)
+  }
+
+  func testElevationIsRelativeToTheLowestPointAndIgnoresNoise() throws {
+    var run = recording()
+    // 40 m up over the first half, back down over the second, with 1 m of noise.
+    run.altitude = stride(from: 0.0, through: 1500, by: 10).map { t in
+      let climb = t <= 750 ? t / 750 * 40 : (1500 - t) / 750 * 40
+      return .init(date: at(t), value: 120 + climb + (Int(t) % 20 == 0 ? 0.5 : -0.5))
+    }
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    // Smoothing and the noise threshold take a few metres off the top.
+    XCTAssertEqual(details.ascentMetres ?? 0, 40, accuracy: 5)
+    XCTAssertEqual(details.descentMetres ?? 0, 40, accuracy: 5)
+    let elevations = details.series.compactMap(\.el)
+    XCTAssertEqual(elevations.min() ?? -1, 0, accuracy: 1)
+    XCTAssertEqual(elevations.max() ?? 0, 40, accuracy: 1)
+    XCTAssertNotNil(details.splits[0].ascentMetres)
+  }
+
+  func testHealthTotalsWinOverEstimates() throws {
+    var run = recording()
+    run.totals.heartRateAverage = 151.4
+    run.totals.heartRateMaximum = 183
+    run.totals.ascentMetres = 12
+    run.totals.celsius = 21.26
+    run.totals.humidityPercent = 64
+    run.totals.condition = "Partly cloudy"
+    run.totals.effort = 7
+    run.totals.energyKcal = 355.4
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.heartRate, RunDetails.HeartRate(average: 151, maximum: 183))
+    XCTAssertEqual(details.ascentMetres, 12)
+    XCTAssertEqual(details.weather, RunDetails.Weather(celsius: 21.3, humidityPercent: 64, condition: "Partly cloudy"))
+    XCTAssertEqual(details.effort, 7)
+    XCTAssertEqual(details.energyKcal, 355)
+  }
+
+  func testValuesOutsideFitnessLimitsAreLeftOut() throws {
+    var run = recording()
+    run.heartRate = [.init(date: at(10), value: 400)]
+    run.totals.effort = 12
+    run.totals.celsius = 80
+    run.totals.strideMetres = 9
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertNil(details.heartRate)
+    XCTAssertNil(details.effort)
+    XCTAssertNil(details.weather)
+    XCTAssertNil(details.strideMetres)
+    XCTAssertTrue(details.series.allSatisfy { $0.hr == nil })
+  }
+
+  func testPlannedStepsKeepTheirTargetsAndResults() throws {
+    var run = recording()
+    run.segments = [
+      .init(
+        index: 1, name: "Fast", metric: "distance", target: 1000, paceFast: 240, paceSlow: 255,
+        interval: DateInterval(start: at(600), duration: 250), activeSeconds: 250, metres: 1000,
+        ending: "targetReached"),
+      .init(
+        index: 0, name: " Warm up ", metric: "time", target: 600,
+        interval: DateInterval(start: at(0), duration: 600), activeSeconds: 600, metres: 2160,
+        ending: "runnerAdvanced"),
+      .init(
+        index: 2, name: "Broken", metric: "laps", target: 1,
+        interval: DateInterval(start: at(850), duration: 60), activeSeconds: 60, metres: 200, ending: "targetReached"),
+    ]
+    let steps = try XCTUnwrap(RunDetailsBuilder.build(run)?.steps)
+    XCTAssertEqual(steps.map(\.index), [0, 1])
+    XCTAssertEqual(steps[0].name, "Warm up")
+    XCTAssertEqual(steps[1].pace, RunDetails.Pace(fast: 240, slow: 255))
+    XCTAssertEqual(steps[1].ending, "targetReached")
+    XCTAssertNotNil(steps[1].heartRate)
+  }
+
+  func testARunWithoutDistanceStillHasItsTimesAndHeartRate() throws {
+    var run = recording()
+    run.distance = []
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.splits, [])
+    XCTAssertEqual(details.series.last?.m, 0)
+    XCTAssertNotNil(details.heartRate)
+  }
+
+  func testEncodingLeavesOutMissingValues() throws {
+    var run = recording()
+    run.heartRate = []
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    let json = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(details)) as? [String: Any])
+    XCTAssertNil(json["heartRate"])
+    XCTAssertNil(json["weather"])
+    XCTAssertNil(json["steps"])
+    XCTAssertNotNil(json["splits"])
+    let point = try XCTUnwrap((json["series"] as? [[String: Any]])?.first)
+    XCTAssertNil(point["hr"])
+  }
+}
+
+final class RunDetailsSyncTests: XCTestCase {
+  private func harness() -> Harness { Harness(now: noon, cutoff: cutoff) }
+  private let details = RunDetailsBuilder.build(recording())!
+
+  private func sentDetails(_ h: Harness) -> [[String: Any]] {
+    h.fitness.received.flatMap { (($0.body["data"] as? [String: Any])?["workouts"] as? [[String: Any]]) ?? [] }
+      .compactMap { $0["details"] as? [String: Any] }
+  }
+
+  func testRunsGoWithoutDetailsUntilFitnessStoresThem() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start))
+    h.health.details(Sample.id(1), details)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.sentRefs, [Sample.run(1, noon).ref])
+    XCTAssertTrue(sentDetails(h).isEmpty)
+    XCTAssertEqual(h.health.detailReads, 0)
+    XCTAssertNil(h.state.runDetails)
+  }
+
+  func testRunsSentBeforeGoAgainWithDetailsOnceFitnessStoresThem() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start), Sample.run(2, date("2026-11-19T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    try await h.engine().run(mode: .foreground)
+    h.fitness.storeRunDetails(true)
+    h.health.add(Sample.run(3, date("2026-11-20T06:00:00+10:00")))
+    try await h.engine().run(mode: .foreground)
+    // Run 3 went without details, since the reply that said Fitness
+    // stores them was its own. Then every run went again with details.
+    let refs = h.fitness.sentRefs
+    XCTAssertEqual(refs.filter { $0 == Sample.run(1, noon).ref }.count, 2)
+    XCTAssertEqual(refs.filter { $0 == Sample.run(3, noon).ref }.count, 2)
+    XCTAssertEqual(sentDetails(h).count, 2)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    // The resent runs' outcomes don't count in the summary.
+    XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
+    // Later runs carry their details the first time.
+    let before = h.fitness.received.count
+    h.health.add(Sample.run(4, date("2026-11-20T07:00:00+10:00")))
+    h.health.details(Sample.id(4), details)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.received.count, before + 1)
+    XCTAssertEqual(sentDetails(h).count, 3)
+  }
+
+  func testResendingHoldsAFewRunsPerRequestAndResumesAfterAStop() async throws {
+    var h = harness()
+    h.limits.detailedRuns = 2
+    for day in 11...15 {
+      h.health.add(Sample.run(day, date("2026-11-\(day)T06:00:00+10:00")))
+      h.health.details(Sample.id(day), details)
+    }
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    let sent = h.fitness.received.count
+    // The second resend request's reply is lost.
+    h.fitness.script(.pass, .loseReply)
+    var state = h.state
+    state.runDetails = RunDetailsProgress()
+    try h.storage.save(state)
+    await XCTAssertThrowsRunStop(try await h.engine().run(mode: .foreground))
+    XCTAssertEqual(h.fitness.received.count, sent + 2)
+    try await h.engine().run(mode: .foreground)
+    let resent = h.fitness.received.dropFirst(sent)
+    XCTAssertTrue(resent.allSatisfy { $0.refs.count <= 2 })
+    XCTAssertEqual(h.fitness.received.count, sent + 4)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+  }
+}

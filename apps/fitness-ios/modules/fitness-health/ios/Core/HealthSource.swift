@@ -31,6 +31,9 @@ public protocol HealthSource: Sendable {
   /// distance for. Health does not say whether read access was denied, so a
   /// run's missing distance is ambiguous unless this covers its start.
   func distanceAccess() async throws -> DistanceAccess
+  /// What Health recorded during run `id`, or nil when it has nothing
+  /// readable beyond the workout itself.
+  func runDetails(_ id: UUID) async throws -> RunDetails?
 }
 
 /// What Health answered when asked for the earliest date it lets the app

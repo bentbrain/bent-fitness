@@ -9,7 +9,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   static let distance = HKQuantityType(.distanceWalkingRunning)
   static let workouts = HKObjectType.workoutType()
   /// The types the app reads. It never writes to Health.
-  static let readTypes: Set<HKObjectType> = [bodyMass, workouts, distance]
+  static var readTypes: Set<HKObjectType> { Set([bodyMass, workouts, distance]).union(runDetailTypes) }
 
   init(store: HKHealthStore) { self.store = store }
 
@@ -123,7 +123,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     try await query(Self.type(kind), Self.predicate(kind, start: start, end: nil), limit: 1).first?.startDate
   }
 
-  private func query(_ type: HKSampleType, _ predicate: NSPredicate, limit: Int = HKObjectQueryNoLimit)
+  func query(_ type: HKSampleType, _ predicate: NSPredicate, limit: Int = HKObjectQueryNoLimit)
     async throws -> [HKSample]
   {
     try await withCheckedThrowingContinuation { continuation in
