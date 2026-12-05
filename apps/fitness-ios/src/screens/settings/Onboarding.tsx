@@ -17,6 +17,8 @@ import { SessionSwatch } from "../../ui/SessionSwatch";
 import { Symbol } from "../../ui/Symbol";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { RepeatingWeek } from "./RepeatingWeek";
+import { useLargeText } from "../../ui/textSize";
+import { cn } from "../../ui/utils";
 
 /** Creates the account's first settings after the user chooses how to start. */
 export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistant: () => void }) {
@@ -27,6 +29,7 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
   const [goal, setGoal] = useState(starter.goal);
   const [units, setUnits] = useState(starter.units);
   const summary = planSummary(starter);
+  const large = useLargeText();
   const starterSessions: { kind: SessionKind; name: string }[] = [
     ...starter.routines.map((routine) => ({
       kind: sessionKindOf(starter, { type: "strength", routine }),
@@ -54,7 +57,7 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
 
   return (
     <Screen testID="screen-onboarding" className="pt-8">
-      <View className="flex-row items-center gap-3">
+      <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
         <Ket expression="nudge" motion size={68} />
         <AppText textRole="display" weight="heavy" accessibilityRole="header" className="flex-1">
           {setupCopy.title}

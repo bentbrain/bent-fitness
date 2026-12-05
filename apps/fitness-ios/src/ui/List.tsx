@@ -7,6 +7,7 @@ import { Symbol } from "./Symbol";
 import type { SFSymbol } from "./Symbol";
 import { AppText } from "./Text";
 import { Eyebrow } from "./Text";
+import { useLargeText } from "./textSize";
 import { cn } from "./utils";
 
 /**
@@ -93,6 +94,8 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
 }: ListRowProps) {
+  // At accessibility text sizes the detail takes its own line under the label, so words stay whole.
+  const large = useLargeText();
   const content = (
     <View
       className={cn(
@@ -138,8 +141,9 @@ export function ListRow({
             {description}
           </AppText>
         ) : null}
+        {detail && large ? <AppText tone="muted">{detail}</AppText> : null}
       </View>
-      {detail ? (
+      {detail && !large ? (
         <AppText textRole="body" tone="muted" numberOfLines={1} className="max-w-[45%] text-right">
           {detail}
         </AppText>

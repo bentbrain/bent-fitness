@@ -80,7 +80,7 @@ function PageTitle({
           onPressOut={() => setPressed(false)}
           className="shrink"
         >
-          <AppText textRole="headline" weight="bold" className="shrink" numberOfLines={1}>
+          <AppText textRole="headline" weight="bold" className="shrink" numberOfLines={1} maxFontSizeMultiplier={1.3}>
             {title}
           </AppText>
         </Pressable>
@@ -101,6 +101,8 @@ function PageTitle({
         accessibilityRole="header"
         className="shrink"
         numberOfLines={compact ? 1 : undefined}
+        // Page titles are already large; they grow less with Larger Text so words stay whole.
+        maxFontSizeMultiplier={compact ? 1.3 : 1.6}
       >
         {title}
       </AppText>

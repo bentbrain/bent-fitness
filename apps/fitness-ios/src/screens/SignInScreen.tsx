@@ -15,6 +15,8 @@ import { Notice } from "../ui/Layout";
 import { Symbol } from "../ui/Symbol";
 import type { SFSymbol } from "../ui/Symbol";
 import { AppText } from "../ui/Text";
+import { useLargeText } from "../ui/textSize";
+import { cn } from "../ui/utils";
 
 const jobs: { icon: SFSymbol; title: string; body: string }[] = [
   { icon: "calendar", title: "Week", body: "See what's planned each day and start the next session." },
@@ -35,6 +37,7 @@ const jobs: { icon: SFSymbol; title: string; body: string }[] = [
 /** The first screen: what the app does, and sign-in. */
 export function SignInScreen({ message }: { message?: string }) {
   const { publicSignup } = useSetupAvailability();
+  const large = useLargeText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function signIn() {
@@ -59,7 +62,8 @@ export function SignInScreen({ message }: { message?: string }) {
             </AppText>
             fitness
           </AppText>
-          <View className="flex-row items-center gap-3">
+          {/* At accessibility text sizes Ket sits above the title, so its words keep whole lines. */}
+          <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
             <Ket motion size={68} />
             <AppText textRole="display" weight="heavy" accessibilityRole="header" className="flex-1">
               Train, eat and track in one place.

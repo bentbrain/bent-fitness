@@ -101,7 +101,9 @@ function OpenDay({ motion }: { motion: boolean }) {
       style={{ opacity: fade, transform: [{ translateY: rise }] }}
     >
       <SessionSwatch kind="b" />
-      <AppText weight="bold">Strength B</AppText>
+      <AppText weight="bold" className="shrink">
+        Strength B
+      </AppText>
       <StatusCircle state="planned" size={20} hidden />
     </AnimatedView>
   );

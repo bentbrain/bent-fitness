@@ -88,11 +88,18 @@ export function RepeatingWeek({
             key={day.weekday}
             className={cn(
               "items-center gap-2 rounded-xl bg-card-alt py-2.5 border-continuous",
-              large ? "basis-[22%]" : "flex-1",
+              large ? "basis-[30%]" : "flex-1",
             )}
             testID={`repeating-week-${day.weekday.toLowerCase()}`}
           >
-            <AppText textRole="micro" weight="bold" tone="muted" className="tracking-wide uppercase">
+            <AppText
+              textRole="micro"
+              weight="bold"
+              tone="muted"
+              className="tracking-wide uppercase"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.8}
+            >
               {day.weekday}
             </AppText>
             <View className="size-5 items-center justify-center">

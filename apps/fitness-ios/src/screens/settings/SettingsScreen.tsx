@@ -25,6 +25,7 @@ import { SessionSwatch } from "../../ui/SessionSwatch";
 import { Symbol } from "../../ui/Symbol";
 import type { SFSymbol } from "../../ui/Symbol";
 import { TabScreen } from "../../ui/TabScreen";
+import { useLargeText } from "../../ui/textSize";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { AppearanceTiles } from "./AppearanceTiles";
 import { RepeatingWeek } from "./RepeatingWeek";
@@ -80,6 +81,7 @@ export function SettingsScreen() {
   const navigation = useTabNavigation<"WeekTab">();
   const { owner, sync, settings, api } = useConfiguredAccount();
   const reminder = useReminderSettings();
+  const large = useLargeText();
   const { theme, unsaved: themeUnsaved } = useAppearance();
   function chooseTheme(next: ThemePreference) {
     if (!appearance.set(next)) haptic("error");
@@ -146,15 +148,19 @@ export function SettingsScreen() {
         key={routine.id}
         label={routine.name}
         leading={<SessionSwatch kind={kind} />}
+        // At accessibility text sizes the facts take their own line in words.
+        description={large ? `${count} ${count === 1 ? "exercise" : "exercises"} · ${rest} rest` : undefined}
         trailing={
-          <View
-            className="flex-row items-center gap-3"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Fact icon="dumbbell" text={String(count)} />
-            <Fact icon="timer" text={rest} />
-          </View>
+          large ? undefined : (
+            <View
+              className="flex-row items-center gap-3"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Fact icon="dumbbell" text={String(count)} />
+              <Fact icon="timer" text={rest} />
+            </View>
+          )
         }
         navigates
         accessibilityLabel={`${routine.name}, ${count} ${count === 1 ? "exercise" : "exercises"}, up to ${rest} rest`}
