@@ -21,6 +21,7 @@
     "./running": "./src/running.ts",
     "./logbook": "./src/logbook.ts",
     "./run-details": "./src/run-details.ts",
+    "./run-results": "./src/run-results.ts",
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
     "./ket-assets/*": "./assets/ket/*",
