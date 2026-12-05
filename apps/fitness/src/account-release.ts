@@ -1,5 +1,6 @@
 import {
   AccountSwitched,
+  accountChecking,
   accountLocked,
   accountShown,
   identitySettled,
@@ -58,8 +59,10 @@ export async function releaseForAccount(
   }
   // A check of which account is signed in may have started meanwhile, from
   // this confirmation or another request: nothing leaves the page until it
-  // ends without locking.
-  await identitySettled();
+  // ends without locking. The data leaves in the same moment the page finds
+  // no check running and its account still shown.
+  do await identitySettled();
+  while (accountChecking());
   if (accountLocked() || accountShown() !== owner) throw new AccountSwitched();
   release();
 }

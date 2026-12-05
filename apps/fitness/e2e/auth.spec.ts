@@ -864,16 +864,19 @@ async function signOutFromAnotherTab(page: Page) {
   await other.close();
 }
 /**
- * Signs in B from another tab while `page` still shows A, and returns B's
- * account.
+ * Signs in B, or the account `email` names, from another tab while `page`
+ * still shows A, and returns that account.
  */
-async function signInFromAnotherTab(page: Page) {
+async function signInFromAnotherTab(
+  page: Page,
+  email = syntheticEmails[1] ?? "",
+) {
   await keepShowing(page);
   const other = await page.context().newPage();
   await setupClerkTestingToken({ page: other });
   await other.goto("/beta");
   await clerk.signOut({ page: other });
-  await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
+  await clerk.signIn({ page: other, emailAddress: email });
   const owner = await ownerId(other);
   await other.close();
   return owner;
@@ -1265,7 +1268,7 @@ const proposeFor = (owner: string, summary: string) =>
     return id;
   });
 
-test("a page from an earlier release reads, decides and saves nothing for another account that signs in", async ({
+test("a page from an earlier release loads, reads, decides and saves nothing for another account that signs in", async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -1288,7 +1291,9 @@ test("a page from an earlier release reads, decides and saves nothing for anothe
   await page.getByRole("button", { name: "Dismiss" }).click();
   const decideA = await decision;
   await expect.poll(() => proposalStatus(proposalA)).toBe("dismissed");
+  const loading = page.waitForRequest((request) => calls(request, "load"));
   await page.goto("/");
+  const loadA = await loading;
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await openBodyweight(page);
   await page.getByLabel("Choose date").fill("2026-01-07");
@@ -1328,6 +1333,34 @@ test("a page from an earlier release reads, decides and saves nothing for anothe
   // Its save, which names no account, writes nothing to B.
   const savedB = await send(earlierRelease(saveA, ["owner"]));
   expect.soft(savedB).toContain(reload);
+  expect.soft(await writesBy(ownerB)).toBe(writes);
+  // It loads none of B's records.
+  const loadedB = await send(earlierRelease(loadA));
+  expect.soft(loadedB).toContain(reload);
+  expect.soft(loadedB).not.toContain(ownerB);
+
+  // Nor does it learn that B's account is being deleted: the page is
+  // refused before Fitness looks.
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id,retry_at) VALUES(${ownerB},now() + interval '1 day')`,
+  );
+  try {
+    for (const replay of [
+      earlierRelease(loadA),
+      earlierRelease(saveA, ["owner"]),
+      earlierRelease(saveA),
+    ]) {
+      const answer = await send(replay);
+      expect.soft(answer).not.toContain("delete-account");
+      expect.soft(answer).not.toContain(ownerB);
+    }
+  } finally {
+    await withTestDatabase(
+      (sql, t) =>
+        sql`DELETE FROM ${t.pendingDeletions} WHERE owner_id=${ownerB}`,
+    );
+  }
   expect.soft(await writesBy(ownerB)).toBe(writes);
   await page.unroute(/\/v1\/client/);
 });
@@ -1477,6 +1510,7 @@ test("while the page checks which account is signed in, nobody can see, reach or
     }),
   ).toBeVisible();
   await expect(views).toBeHidden();
+  await expect(page.getByLabel("Goal", { exact: true })).toBeHidden();
   await expect(views).toHaveAttribute("inert", "");
   await expect(views).toHaveAttribute("aria-hidden", "true");
   // Screen readers and keyboards reach none of it.
@@ -1513,6 +1547,71 @@ test("while the page checks which account is signed in, nobody can see, reach or
   const html = await page.content();
   expect(html).not.toContain(goal);
   expect(html).not.toContain(draft);
+  await page.unroute(/\/v1\/client/);
+  await page.unroute("**/api/account");
+  await page.reload();
+  await clerk.signOut({ page });
+});
+
+test("once the page confirms the account it shows, its views come back as they were", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1280,
+    height: 500,
+  });
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const ownerA = await ownerId(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // A draft in a field further down, focused, with the page scrolled to it.
+  const field = page.getByLabel("Dumbbell sizes · kg, comma separated");
+  await field.fill("5, 7.5, 10");
+  await field.scrollIntoViewIfNeeded();
+  await field.focus();
+  const scrolled = await page.evaluate(() => scrollY);
+
+  let checkAsked = () => {};
+  const asked = new Promise<void>((resolve) => (checkAsked = resolve));
+  let answerCheck = () => {};
+  const answering = new Promise<void>((resolve) => (answerCheck = resolve));
+  await page.route("**/api/account", async (route) => {
+    checkAsked();
+    await answering;
+    await route.continue();
+  });
+  await signOutFromAnotherTab(page);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await asked;
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "Checking which account is signed in…",
+    }),
+  ).toBeVisible();
+  await expect(field).toBeHidden();
+
+  // A signs in again from another tab, and the check finds A.
+  expect(await signInFromAnotherTab(page, syntheticEmails[0] ?? "")).toBe(
+    ownerA,
+  );
+  answerCheck();
+  await expect(field).toBeVisible();
+  await expect(
+    page.getByText("Checking which account is signed in…"),
+  ).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("5, 7.5, 10");
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  await expect(
+    page.getByText(
+      "You're signed in as a different account in another tab. Reload to continue.",
+    ),
+  ).toHaveCount(0);
   await page.unroute(/\/v1\/client/);
   await page.unroute("**/api/account");
   await page.reload();

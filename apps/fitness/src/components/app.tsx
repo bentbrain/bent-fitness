@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -119,9 +120,10 @@ export function AuthenticatedApp() {
 }
 /**
  * While the page checks which account is signed in, the account's views
- * stay open, so nothing typed is lost, but nobody can see, reach or read
- * them: they're hidden, inert and left out of the accessibility tree. See
- * account-guard.
+ * stay open and keep their place, so nothing typed is lost, but nobody can
+ * see, reach or read them: they're invisible, inert and left out of the
+ * accessibility tree. Focus comes back to where it was once the account is
+ * confirmed. See account-guard.
  */
 function CheckingAccount({
   checking,
@@ -130,12 +132,28 @@ function CheckingAccount({
   checking: boolean;
   children: ReactNode;
 }) {
+  // Focus is noted as the check starts, before the views turn inert.
+  const focused = useRef<Element | null>(null);
+  useEffect(
+    () =>
+      subscribeAccountCheck(() => {
+        if (accountChecking()) focused.current ??= document.activeElement;
+      }),
+    [],
+  );
+  useLayoutEffect(() => {
+    if (checking) return;
+    const element = focused.current;
+    focused.current = null;
+    if (element instanceof HTMLElement && element.isConnected)
+      element.focus({ preventScroll: true });
+  }, [checking]);
   return (
     <>
       {checking && (
         <p
           role="status"
-          className="mb-4 inline-flex items-center gap-2.5 px-gutter py-10"
+          className="fixed inset-0 z-50 m-0 flex items-center justify-center gap-2.5 bg-background px-gutter"
         >
           <Ket />
           Checking which account is signed in…
@@ -143,7 +161,7 @@ function CheckingAccount({
       )}
       <div
         data-slot="account-views"
-        className={checking ? "hidden" : "contents"}
+        className={cn("contents", checking && "invisible")}
         inert={checking}
         aria-hidden={checking || undefined}
       >

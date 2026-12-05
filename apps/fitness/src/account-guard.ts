@@ -122,6 +122,8 @@ function pause(ms: number, signal: AbortSignal) {
 export const nobodyRetryDelays = [500, 1500, 3000];
 /** Where the page asks which account is signed in: see routes/api.account. */
 export const accountCheckPath = "/api/account";
+/** How long the page waits for each answer to that question. */
+export const accountCheckTimeout = { ms: 5000 };
 /** The running check of which account is signed in, or null. */
 let checking: Promise<void> | null = null;
 const checkListeners = new Set<() => void>();
@@ -135,18 +137,24 @@ export function subscribeAccountCheck(listener: () => void) {
 }
 /**
  * Asks the server which account is signed in: its id, "" for nobody, or
- * null when there's no answer.
+ * null when there's no answer in time.
  */
 async function signedInAccount(signal: AbortSignal) {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), accountCheckTimeout.ms);
+  const { signal: asking, release } = linkSignals(signal, deadline.signal);
   try {
     const response = await fetch(accountCheckPath, {
       cache: "no-store",
-      signal,
+      signal: asking,
     });
     discard(response);
     return response.ok ? response.headers.get(accountHeader) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    release();
   }
 }
 /**
@@ -154,7 +162,9 @@ async function signedInAccount(signal: AbortSignal) {
  * The check belongs to the page, not to the request that started it, so
  * stopping that request doesn't stop it. It asks after each pause in
  * `nobodyRetryDelays`, and ends when the server names the account the page
- * shows, or when the page stops showing an account. An answer for another
+ * shows. It also ends when this tab moves to another account, or none,
+ * because the account it checked is gone from the page: the new account's
+ * requests start their own check if they need one. An answer for another
  * account locks the page at once, and nobody, no answer or a failure at
  * the last ask locks it too.
  */
@@ -168,7 +178,7 @@ function startCheck() {
         const expected = shown;
         if (expected === null) return;
         const answer = await signedInAccount(stopping);
-        if (answer === expected) return;
+        if (shown !== expected || answer === expected) return;
         if (answer) return lockAccount();
       }
       lockAccount();

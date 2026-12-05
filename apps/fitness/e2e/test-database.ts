@@ -91,6 +91,7 @@ function testTables(sql: TransactionSql) {
     proposals: relation(sql, "fitness_plan_proposals"),
     photos: relation(sql, "fitness_photos"),
     reports: relation(sql, "fitness_illustration_reports"),
+    pendingDeletions: relation(sql, "fitness_pending_clerk_deletions"),
   };
 }
 export type TestTables = ReturnType<typeof testTables>;
@@ -113,8 +114,8 @@ export async function withTestDatabase<T>(
 /**
  * Removes everything the provider checks store for these accounts: plan
  * proposals and illustration reports first, since they reference the
- * account, then photos, receipts, records and the account, and then the
- * photos' objects in the development bucket.
+ * account, then photos, receipts, records, pending deletions and the
+ * account, and then the photos' objects in the development bucket.
  */
 export async function removeAccounts(owners: readonly string[]) {
   const pool = await testDatabase();
@@ -129,6 +130,7 @@ export async function removeAccounts(owners: readonly string[]) {
         await sql`DELETE FROM ${t.photos} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.operations} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.records} WHERE owner_id=${owner}`;
+        await sql`DELETE FROM ${t.pendingDeletions} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.accounts} WHERE owner_id=${owner}`;
       }
     });

@@ -33,8 +33,14 @@ export const readiness = createServerFn({ method: "GET" }).handler(() => {
   };
 });
 
-async function requireRecordOwner() {
+/**
+ * The signed-in owner, once `check` accepts the page's request for them.
+ * The page is checked first, so a page that shows another account, or
+ * none, learns nothing about this one, such as a pending deletion.
+ */
+async function requireRecordOwner(check: (owner: string) => void) {
   const owner = await requireOwner();
+  check(owner);
   if (await hasPendingDeletion(owner))
     throw redirect({ to: "/delete-account" });
   return owner;
@@ -48,8 +54,9 @@ async function requireRecordOwner() {
 export const load = createServerFn({ method: "GET" })
   .validator(pageLoad)
   .handler(async ({ data, context }) => {
-    const owner = await requireRecordOwner();
-    requirePageFor(owner, context.pageAccount);
+    const owner = await requireRecordOwner((signedIn) =>
+      requirePageFor(signedIn, context.pageAccount),
+    );
     const served = await forPage(() =>
       loadServed(owner, pageContract(data?.contract)),
     );
@@ -58,8 +65,9 @@ export const load = createServerFn({ method: "GET" })
 export const save = createServerFn({ method: "POST" })
   .validator(pageSave)
   .handler(async ({ data }) => {
-    const owner = await requireRecordOwner();
-    requireQueuedFor(owner, data.owner);
+    const owner = await requireRecordOwner((signedIn) =>
+      requireQueuedFor(signedIn, data.owner),
+    );
     return forPage(() =>
       saveRecord(owner, data.request, pageContract(data.contract)),
     );

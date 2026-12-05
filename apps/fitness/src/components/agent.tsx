@@ -116,19 +116,24 @@ function failedStep(error: z.ZodError) {
 }
 
 /**
- * Whether the server confirms the account this page shows is still signed
- * in, so what the page shows may go to the assistant: see account-release.
- * It waits while the page checks which account is signed in.
+ * What `give` returns, made in the moment the server has confirmed the
+ * account this page shows is still signed in and no check of which account
+ * is signed in runs: see account-release. Null when it isn't confirmed.
  */
-async function accountConfirmed() {
+async function whenConfirmed<T>(give: () => T): Promise<{ value: T } | null> {
   const owner = accountShown();
-  if (owner === null) return false;
+  if (owner === null) return null;
+  const given: { value: T }[] = [];
   try {
-    await releaseForAccount(owner, () => undefined);
-    return true;
+    await releaseForAccount(owner, () => void given.push({ value: give() }));
   } catch {
-    return false;
+    return null;
   }
+  return given[0] ?? null;
+}
+/** Whether the server confirms the account this page shows. */
+async function accountConfirmed() {
+  return (await whenConfirmed(() => true)) !== null;
 }
 
 /** A signal that aborts when either one does, without `AbortSignal.any`. */
@@ -268,8 +273,12 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
     // Nothing reaches the assistant until the server confirms the account
     // this page shows is still signed in.
     snapshot: async () =>
-      live() && (await accountConfirmed()) && live()
-        ? withoutTargets(agent.snapshot())
+      live()
+        ? ((
+            await whenConfirmed(() =>
+              live() ? withoutTargets(agent.snapshot()) : [],
+            )
+          )?.value ?? [])
         : [],
     query: (input) => {
       const request = queryInput.safeParse(input ?? {});
@@ -280,12 +289,19 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         if (!(await accountConfirmed()))
           return { error: accountSwitchedMessage };
         if (!live()) return { error: closed };
-        if (request.data.saveStatus) return { saveStatus: readSaveStatus() };
-        const found = await agent.query(request.data);
-        // Another account may have signed in while the query ran.
-        if (!(await accountConfirmed()))
-          return { error: accountSwitchedMessage };
-        return live() ? withoutTargets(found) : { error: closed };
+        const found = request.data.saveStatus
+          ? null
+          : await agent.query(request.data);
+        // Another account may have signed in while the query ran, so the
+        // reply is made once the account is confirmed again.
+        const given = await whenConfirmed(() =>
+          !live()
+            ? { error: closed }
+            : found === null
+              ? { saveStatus: readSaveStatus() }
+              : withoutTargets(found),
+        );
+        return given?.value ?? { error: accountSwitchedMessage };
       });
     },
     act: (input, options) => {
@@ -315,11 +331,10 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         forgetStayed();
         lastAsked = undefined;
         // What the steps made appear goes to the assistant only once the
-        // server confirms the account again.
-        const reply = async <T,>(value: T) =>
-          (await accountConfirmed()) && live()
-            ? value
-            : refused(accountSwitchedMessage);
+        // server confirms the account again, and is read in that moment.
+        const reply = async <T,>(make: () => T) =>
+          (await whenConfirmed(() => (live() ? make() : refused())))?.value ??
+          refused(accountSwitchedMessage);
         try {
           const result = await agent.act(request.data, { signal });
           if (!live()) return refused();
@@ -327,7 +342,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
           // ask first, like expect, may have run after it; they don't count.
           if (agentStayed()) {
             const step = stoppedAt(request.data.steps, result.steps);
-            return reply(
+            return reply(() =>
               withoutTargets({
                 ...result,
                 ok: false,
@@ -355,7 +370,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
                   reason + failure.message.slice(blocked[0].length);
             }
           }
-          return reply(
+          return reply(() =>
             withoutTargets({ ...result, saveStatus: readSaveStatus() }),
           );
         } finally {
