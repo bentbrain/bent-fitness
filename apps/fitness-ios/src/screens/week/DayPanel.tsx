@@ -15,7 +15,7 @@ import { Button } from "../../ui/Button";
 import { Badge, Card } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
 import { AppText, Eyebrow } from "../../ui/Text";
-import { historyResultParams } from "../progress/history";
+import { historyResultParams, runWithDetails } from "../progress/history";
 import { ExerciseThumb, prescriptionText } from "../shared/exercise";
 import { useWeekNavigation } from "./navigation";
 import { ExerciseHelp } from "./parts";
@@ -59,13 +59,17 @@ export function DayPanel({
   const routine = plan.type === "strength" ? plan.routine : undefined;
   const done = info.state === "done";
 
+  // A run with details opens its results; anything else opens History at the result.
   const openHistory = () => {
     setDate(day);
-    navigation.navigate("ProgressTab", {
-      screen: "History",
-      params: historyResultParams(info.resultId),
-      initial: false,
-    });
+    const runId = runWithDetails(sync.records, info.resultId);
+    if (runId) navigation.navigate("ProgressTab", { screen: "RunResults", params: { runId }, initial: false });
+    else
+      navigation.navigate("ProgressTab", {
+        screen: "History",
+        params: historyResultParams(info.resultId),
+        initial: false,
+      });
   };
   const openRun = (date: string, sessionId?: string) => navigation.navigate("Run", { date, sessionId });
 

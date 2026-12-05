@@ -21,6 +21,7 @@ import {
   finishedOriginals,
   groupByDate,
   historyResultParams,
+  runWithDetails,
   historySessions,
   openCorrection,
   otherCorrection,
@@ -337,6 +338,24 @@ describe("history", () => {
     expect(first.focusRequest).toBeDefined();
     expect(first.focusRequest).not.toBe(repeated.focusRequest);
     expect(historyResultParams().focusRequest).toBeUndefined();
+  });
+
+  test("only a run with stored details opens its results screen", () => {
+    const plain = entry(30, run("2026-11-03"));
+    const detailed = entry(31, {
+      kind: "run",
+      date: "2026-11-04",
+      minutes: 30,
+      distanceKm: 5,
+      notes: "",
+      details: { version: 3, movingSeconds: 1800 },
+    });
+    const lifted = entry(32, workout("2026-11-05"));
+    const records = [plain, detailed, lifted];
+    expect(runWithDetails(records, detailed.id)).toBe(detailed.id);
+    expect(runWithDetails(records, plain.id)).toBeUndefined();
+    expect(runWithDetails(records, lifted.id)).toBeUndefined();
+    expect(runWithDetails(records, undefined)).toBeUndefined();
   });
 
   const original = entry(20, workout("2026-11-02"), "2026-11-02T09:00:00.000Z");

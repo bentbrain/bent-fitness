@@ -136,9 +136,9 @@ describe("theme", () => {
         expect(contrast(colour, value("card"))).toBeGreaterThanOrEqual(3);
         // Letters on a session mark, and text on its soft tint: 4.5:1.
         expect(contrast(value(`session-${session}-foreground`), colour)).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(value(`session-${session}-soft-foreground`), value(`session-${session}-soft`))).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(
+          contrast(value(`session-${session}-soft-foreground`), value(`session-${session}-soft`)),
+        ).toBeGreaterThanOrEqual(4.5);
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
 

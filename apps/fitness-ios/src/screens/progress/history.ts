@@ -13,6 +13,12 @@ export function historyResultParams(recordId?: string) {
   return { recordId, focusRequest: recordId ? crypto.randomUUID() : undefined };
 }
 
+/** The run a result opens on its own results screen: a run with stored details. */
+export function runWithDetails(records: RecordEntry[], recordId?: string) {
+  const record = recordId ? records.find((entry) => entry.id === recordId) : undefined;
+  return record?.data.kind === "run" && record.data.details ? record.id : undefined;
+}
+
 /** The saved correction for each workout, by workout ID. */
 export function correctionsByWorkout(records: RecordEntry[]) {
   const corrections = new Map<string, CorrectionEntry>();

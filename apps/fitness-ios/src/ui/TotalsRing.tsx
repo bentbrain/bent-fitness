@@ -60,7 +60,13 @@ export function TotalsRing({
       accessibilityLabel={ringLabel(title, segments)}
       className="items-center justify-center"
     >
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} rotation={-90} origin={`${size / 2}, ${size / 2}`}>
+      <Svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        rotation={-90}
+        origin={`${size / 2}, ${size / 2}`}
+      >
         {segments.map((segment, index) => {
           const missed = segment.state === "notRecorded";
           return (

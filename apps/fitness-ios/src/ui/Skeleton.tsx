@@ -43,7 +43,6 @@ function stopPulse() {
   pulse.setValue(1);
 }
 
-
 /**
  * True for skeletons under a modal that covers their screen without
  * moving focus away from it, such as a full-screen viewer.

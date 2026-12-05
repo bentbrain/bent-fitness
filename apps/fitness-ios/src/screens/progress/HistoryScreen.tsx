@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { formatDate, setResult } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
+import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
 import { Badge, Card, EmptyState, Notice, Screen } from "../../ui/Layout";
@@ -51,6 +52,17 @@ function RunCard({ run }: { run: RunEntry }) {
       <AppText tone="secondary">{runText(run.data)}</AppText>
       {run.data.notes ? <AppText textRole="footnote">{run.data.notes}</AppText> : null}
       <View className="flex-row flex-wrap gap-2">
+        {run.data.details ? (
+          <Button
+            label={runResultsCopy.viewResults}
+            tone="secondary"
+            size="compact"
+            icon="chart.xyaxis.line"
+            accessibilityLabel={`View results for the ${label}`}
+            testID={`history-run-results-${run.id}`}
+            onPress={() => navigation.navigate("RunResults", { runId: run.id })}
+          />
+        ) : null}
         <Button
           label="Edit run"
           tone="secondary"

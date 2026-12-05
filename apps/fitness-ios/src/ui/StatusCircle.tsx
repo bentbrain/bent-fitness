@@ -102,7 +102,11 @@ export function StatusCircle({
   }[state];
   const accessibility = hidden
     ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const)
-    : ({ accessible: true, accessibilityRole: "image", accessibilityLabel: label ?? planStateLabel(state, added) } as const);
+    : ({
+        accessible: true,
+        accessibilityRole: "image",
+        accessibilityLabel: label ?? planStateLabel(state, added),
+      } as const);
   return (
     <View data-slot="status-circle" testID={testID} className="shrink-0" {...accessibility}>
       <View className={`relative ${sizeClass[size]}`}>
