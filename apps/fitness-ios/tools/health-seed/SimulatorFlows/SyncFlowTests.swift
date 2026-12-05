@@ -114,9 +114,9 @@ final class SyncFlowTests: XCTestCase {
     XCTAssertEqual(atHealthStep.imports, 0)
   }
 
-  /// Opens Settings › Apple Health and starts connecting this iPhone.
+  /// Opens Settings from the header's account button, then Apple Health, and starts connecting this iPhone.
   private func openHealth(_ app: XCUIApplication) throws {
-    let settings = app.tabBars.buttons["Settings"]
+    let settings = element(app, "open-settings")
     try require(settings.waitForExistence(timeout: 90), app.debugDescription)
     settings.tap()
     let health = element(app, "open-health")

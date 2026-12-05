@@ -116,6 +116,15 @@ final class ScreenTourTests: XCTestCase {
     sleep(2)
   }
 
+  /// Opens Settings from the account button in the Week tab's header.
+  /// Tapping Week first returns its stack to the week.
+  func openSettings() {
+    openTab("Week")
+    let button = element("open-settings")
+    if button.waitForExistence(timeout: 20) { button.tap() }
+    sleep(2)
+  }
+
   /// Captures the whole Simulator screen, such as the Home Screen with the
   /// Dynamic Island.
   private func captureScreen(_ name: String) {
@@ -207,7 +216,7 @@ final class ScreenTourTests: XCTestCase {
     app.launch()
     if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
-    openTab("Settings")
+    openSettings()
     if let section = scrollTo(suffix: "appearance") { reveal(section) }
     // Start from System, whatever an earlier run left.
     if app.buttons["System"].firstMatch.waitForExistence(timeout: 5) { app.buttons["System"].firstMatch.tap() }
@@ -231,7 +240,7 @@ final class ScreenTourTests: XCTestCase {
     assertAppearance(dark: !deviceDark, "\(other) should stay on the tabs after a relaunch")
     // The sign-in screen shows before the tabs' native screens, and stays,
     // so it checks the status bar outside them every time.
-    openTab("Settings")
+    openSettings()
     let signOut = try XCTUnwrap(scrollTo(suffix: "sign-out"), "Settings has no Sign out row.")
     signOut.tap()
     let confirm = app.alerts.buttons["Sign out"]
@@ -250,7 +259,7 @@ final class ScreenTourTests: XCTestCase {
     assertAppearance(dark: !deviceDark, "\(other) should stay saved after signing out and relaunching")
     XCTAssertTrue(tap("sign-in"), "The sign-in screen has no Sign in button.")
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
-    openTab("Settings")
+    openSettings()
     if let section = scrollTo(suffix: "appearance") { reveal(section) }
     let system = app.buttons["System"].firstMatch
     XCTAssertTrue(system.waitForExistence(timeout: 5), app.debugDescription)
@@ -350,7 +359,7 @@ final class ScreenTourTests: XCTestCase {
     if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
     sleep(3)
-    openTab("Settings")
+    openSettings()
     capture("reminders-01-settings")
     XCTAssertTrue(tap("open-reminders"), "Settings has no Reminders row.")
     capture("reminders-02-off")
@@ -386,7 +395,7 @@ final class ScreenTourTests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
     sleep(3)
-    openTab("Settings")
+    openSettings()
     if !element("reminders-time").waitForExistence(timeout: 3) { tap("open-reminders") }
     let toggle = app.switches["reminders-enabled"]
     XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The Reminders screen has no switch.")
@@ -403,7 +412,7 @@ final class ScreenTourTests: XCTestCase {
 
     // A tap on the banner that launches the app. A tap in Notification
     // Center doesn't open apps in the iOS 27 Simulator, so the tour taps banners.
-    openTab("Settings")
+    openSettings()
     if !element("reminders-time").waitForExistence(timeout: 3) { tap("open-reminders") }
     guard let second = remindSoon() else { return }
     XCUIDevice.shared.press(.home)
@@ -513,7 +522,7 @@ final class ScreenTourTests: XCTestCase {
       back()
     }
 
-    openTab("Settings")
+    openSettings()
     capture("15-settings")
     if tap("open-profile") {
       capture("16-profile")

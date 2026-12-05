@@ -18,7 +18,7 @@ extension ScreenTourTests {
     app.launch()
     if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
-    openTab("Settings")
+    openSettings()
     let export = try XCTUnwrap(scrollTo(suffix: "export-account"), "Settings has no export row.")
     export.tap()
     let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !files().isEmpty }, object: nil)

@@ -36,14 +36,21 @@ const screenOptions = ({ theme }: { theme: Theme }) => ({ statusBarStyle: theme.
 
 /*
  * The route table. Each tab has its own native stack, so pushed screens
- * keep the tab bar, as in Apple's own apps. Sheets and full-screen flows
- * that belong to no tab sit on the root stack above the tabs.
+ * keep the tab bar, as in Apple's own apps. Settings isn't a tab: every
+ * tab's stack holds its screens, and the account button in each tab's
+ * header opens it there. Sheets and full-screen flows that belong to no
+ * tab sit on the root stack above the tabs.
  */
-const WeekStack = createNativeStackNavigator({ screenOptions, screens: weekScreens });
-const ExercisesStack = createNativeStackNavigator({ screenOptions, screens: exerciseScreens });
-const FoodStack = createNativeStackNavigator({ screenOptions, screens: foodScreens });
-const ProgressStack = createNativeStackNavigator({ screenOptions, screens: progressScreens });
-const SettingsStack = createNativeStackNavigator({ screenOptions, screens: settingsScreens });
+const WeekStack = createNativeStackNavigator({ screenOptions, screens: { ...weekScreens, ...settingsScreens } });
+const ExercisesStack = createNativeStackNavigator({
+  screenOptions,
+  screens: { ...exerciseScreens, ...settingsScreens },
+});
+const FoodStack = createNativeStackNavigator({ screenOptions, screens: { ...foodScreens, ...settingsScreens } });
+const ProgressStack = createNativeStackNavigator({
+  screenOptions,
+  screens: { ...progressScreens, ...settingsScreens },
+});
 const SearchStack = createNativeStackNavigator({ screenOptions, screens: searchScreens });
 
 const Tabs = createNativeBottomTabNavigator({
@@ -75,13 +82,6 @@ const Tabs = createNativeBottomTabNavigator({
       options: {
         title: "Progress",
         tabBarIcon: { type: "sfSymbol", name: "chart.line.uptrend.xyaxis" },
-      },
-    },
-    SettingsTab: {
-      screen: SettingsStack,
-      options: {
-        title: "Settings",
-        tabBarIcon: ({ focused }) => ({ type: "sfSymbol", name: focused ? "gearshape.fill" : "gearshape" }),
       },
     },
     // The system search tab: a separate button beside the tab bar that opens
@@ -149,7 +149,7 @@ async function healthStepWaiting() {
 
 function openHealthStep() {
   if (navigationRef.isReady())
-    navigationRef.navigate("Tabs", { screen: "SettingsTab", params: { screen: "HealthSync", initial: false } });
+    navigationRef.navigate("Tabs", { screen: "WeekTab", params: { screen: "HealthSync", initial: false } });
 }
 
 /** Opens the Week tab at a reminder's day. */

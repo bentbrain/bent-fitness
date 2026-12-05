@@ -76,7 +76,8 @@ function NextRoutineMark({ kind }: { kind: SessionKind }) {
  * account, and About.
  */
 export function SettingsScreen() {
-  const navigation = useTabNavigation<"SettingsTab">();
+  // Every tab's stack holds the Settings screens, so Week's stack types them.
+  const navigation = useTabNavigation<"WeekTab">();
   const { owner, sync, settings, api } = useConfiguredAccount();
   const reminder = useReminderSettings();
   const { theme, unsaved: themeUnsaved } = useAppearance();

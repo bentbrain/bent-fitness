@@ -1,6 +1,7 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { createElement } from "react";
 import { liquidGlass } from "../ui/glass";
+import { AccountButton } from "./AccountButton";
 import { SyncStatusButton } from "./SyncStatusButton";
 
 /**
@@ -17,12 +18,29 @@ const headerBackground: NativeStackNavigationOptions = liquidGlass ? {} : { head
 /**
  * A tab's root screen starts with a scrolling title. TabScreen supplies
  * the compact native title when the scrolling one passes under the bar.
+ * The save state sits at the left and the account button, which opens
+ * Settings, at the right.
  */
 export function rootRoute(title: string): NativeStackNavigationOptions {
   return {
     title,
     headerTitle: "",
     headerLeft: () => createElement(SyncStatusButton),
+    headerRight: () => createElement(AccountButton),
+    headerShadowVisible: false,
+    headerTransparent: true,
+    ...headerBackground,
+  };
+}
+
+/**
+ * Settings, pushed onto a tab's stack from the account button. It has the
+ * scrolling title of a tab's root, and Back names the tab it returns to.
+ */
+export function settingsRoute(title: string): NativeStackNavigationOptions {
+  return {
+    title,
+    headerTitle: "",
     headerShadowVisible: false,
     headerTransparent: true,
     ...headerBackground,

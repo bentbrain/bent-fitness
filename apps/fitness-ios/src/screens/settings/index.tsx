@@ -1,4 +1,4 @@
-import { pageRoute, rootRoute } from "../../navigation/options";
+import { pageRoute, settingsRoute } from "../../navigation/options";
 import { HealthSync } from "../health/HealthSync";
 import { AboutScreen } from "./AboutScreen";
 import { EquipmentScreen } from "./EquipmentScreen";
@@ -7,9 +7,13 @@ import { ProfileScreen } from "./ProfileScreen";
 import { RemindersScreen } from "./RemindersScreen";
 import { SettingsScreen } from "./SettingsScreen";
 
-/** The Settings tab: profile, plan, equipment, reminders, Apple Health, the account and About. */
+/**
+ * Settings and the screens it opens: profile, plan, equipment, reminders,
+ * Apple Health and About. Each tab's stack holds them, so the account
+ * button opens Settings over the tab it was tapped in.
+ */
 export const settingsScreens = {
-  Settings: { screen: SettingsScreen, options: rootRoute("Settings") },
+  Settings: { screen: SettingsScreen, options: settingsRoute("Settings") },
   Profile: { screen: ProfileScreen, options: pageRoute("Profile and targets") },
   PlanSettings: { screen: PlanSettingsScreen, options: pageRoute("Repeating week") },
   Equipment: { screen: EquipmentScreen, options: pageRoute("Equipment and photos") },

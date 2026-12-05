@@ -27,7 +27,10 @@ extension ScreenTourTests {
     app.launch()
     if element("sign-in").waitForExistence(timeout: 30) { element("sign-in").tap() }
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
-    openTab("Settings")
+    // Settings opens from the header, so the tab bar has room for every tab and needs no More tab.
+    XCTAssertFalse(app.tabBars.buttons["Settings"].exists, "Settings is still a tab.")
+    XCTAssertFalse(app.tabBars.buttons["More"].exists, "The tab bar shows a More tab.")
+    openSettings()
     capture("settings-01-top")
     for (index, section) in ["routines", "planning-profile", "your-equipment", "open-about"].enumerated() {
       let target = element(section)
@@ -52,7 +55,7 @@ extension ScreenTourTests {
     capture("about-05-motion-end")
     back()
 
-    openTab("Settings")
+    openSettings()
     let routine = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "open-routine-")).firstMatch
     XCTAssertTrue(routine.waitForExistence(timeout: 5), "Settings has no routine rows.")
