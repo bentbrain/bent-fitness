@@ -29,39 +29,62 @@ final class HealthTypesTests: XCTestCase {
     XCTAssertTrue(namesWorkoutsWithTheRoute(HealthTypes.runDetailTypes.union([HKObjectType.workoutType()])))
   }
 
+  /// HealthKit calls that ask about a set of types, in their callback and
+  /// async spellings.
+  private static let callNames = [
+    "requestAuthorization", "getRequestStatusForAuthorization", "statusForAuthorizationRequest",
+    "getEarliestAuthorizedSampleDate", "earliestAuthorizedSampleDate",
+  ]
+  /// A set from `HealthTypes.Check`, named in the call or passed in as a
+  /// `HealthTypes.Check` parameter.
+  private static let checkedPattern = #"^(toShare: \[\], read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
+
+  /// The calls in this source that ask HealthKit about a set of types, and
+  /// whether each uses a checked set.
+  private func calls(in source: String) throws -> [(arguments: String, checked: Bool)] {
+    let call = try NSRegularExpression(pattern: #"\b("# + Self.callNames.joined(separator: "|") + #")\(([^)]*)\)"#)
+    let checked = try NSRegularExpression(pattern: Self.checkedPattern)
+    let text = source as NSString
+    return call.matches(in: source, range: NSRange(location: 0, length: text.length)).map { match in
+      let arguments = text.substring(with: match.range(at: 2))
+      let found = checked.firstMatch(in: arguments, range: NSRange(location: 0, length: (arguments as NSString).length))
+      let name = found.map { (arguments as NSString).substring(with: $0.range(at: 2)) }
+      let fromParameter = name == "check" && source.contains("_ check: HealthTypes.Check")
+      return (arguments, name?.hasPrefix("HealthTypes.Check.") == true || fromParameter)
+    }
+  }
+
+  func testTheScanFindsEverySpellingAndRejectsUncheckedSets() throws {
+    let unchecked = [
+      "store.getRequestStatusForAuthorization(toShare: [], read: HealthTypes.runDetailTypes) { _, _ in }",
+      "try await store.statusForAuthorizationRequest(toShare: [], read: HealthTypes.runDetailTypes)",
+      "try await store.requestAuthorization(toShare: [], read: [HealthTypes.route])",
+      "try await store.earliestAuthorizedSampleDate(for: [HealthTypes.route])",
+    ]
+    for source in unchecked {
+      XCTAssertEqual(try calls(in: source).map(\.checked), [false], source)
+    }
+    let checked = "try await store.statusForAuthorizationRequest(toShare: [], read: HealthTypes.Check.accessAsked.types)"
+    XCTAssertEqual(try calls(in: checked).map(\.checked), [true])
+  }
+
   /// Every authorization request, status check and limited-history lookup
   /// in the module asks about a set from `HealthTypes.Check`.
   func testEveryAuthorizationCallUsesACheckedSet() throws {
     let module = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    let call = try NSRegularExpression(
-      pattern: #"\b(requestAuthorization|getRequestStatusForAuthorization|getEarliestAuthorizedSampleDate)\(([^)]*)\)"#)
-    // A set from `HealthTypes.Check`, named in the call or passed in as a
-    // `HealthTypes.Check` parameter.
-    let checked = try NSRegularExpression(
-      pattern: #"^(toShare: \[\], read|for): (HealthTypes\.Check\.\w+|check)\.types$"#)
-    let checkParameter = "_ check: HealthTypes.Check"
-    var calls = 0
+    var found = 0
     for folder in ["Core", "Platform", "Module"] {
       let directory = module.appendingPathComponent(folder)
       let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?
         .compactMap { $0 as? URL } ?? []
       XCTAssertFalse(files.isEmpty, folder)
       for file in files where file.pathExtension == "swift" {
-        let source = try String(contentsOf: file, encoding: .utf8)
-        let range = NSRange(source.startIndex..., in: source)
-        for match in call.matches(in: source, range: range) {
-          calls += 1
-          let arguments = (source as NSString).substring(with: match.range(at: 2))
-          let argumentsRange = NSRange(arguments.startIndex..., in: arguments)
-          let found = checked.firstMatch(in: arguments, range: argumentsRange)
-          let name = found.map { (arguments as NSString).substring(with: $0.range(at: 2)) }
-          let fromParameter = name == "check" && source.contains(checkParameter)
-          XCTAssertTrue(
-            name?.hasPrefix("HealthTypes.Check.") == true || fromParameter,
-            "\(file.path) asks HealthKit about \(arguments)")
+        for call in try calls(in: String(contentsOf: file, encoding: .utf8)) {
+          found += 1
+          XCTAssertTrue(call.checked, "\(file.path) asks HealthKit about \(call.arguments)")
         }
       }
     }
-    XCTAssertEqual(calls, 3, "The module's HealthKit authorization calls")
+    XCTAssertEqual(found, 3, "The module's HealthKit authorization calls")
   }
 }
