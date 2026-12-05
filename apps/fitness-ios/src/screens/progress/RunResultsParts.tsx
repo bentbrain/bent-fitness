@@ -34,7 +34,10 @@ export function usePaceRamp(): readonly [string, string, string] {
   return useMemo(() => [slow, mid, fast] as const, [slow, mid, fast]);
 }
 
-/** A section's card, with a small-caps label above it when the card needs one. */
+/**
+ * A section's card. The section's name is a heading only VoiceOver reads:
+ * the card's content shows what it is.
+ */
 export function ResultSection({
   label,
   children,
@@ -42,6 +45,7 @@ export function ResultSection({
   footer,
   testID,
 }: {
+  /** The heading VoiceOver reads; nothing shows on screen. */
   label?: string;
   children: ReactNode;
   /** Rows run to the card's edges. */
@@ -51,17 +55,13 @@ export function ResultSection({
   testID?: string;
 }) {
   return (
-    <View data-slot="result-section" className={cn("px-4", label ? "pt-6" : "pt-4")} testID={testID}>
+    <View data-slot="result-section" className="px-4 pt-4" testID={testID}>
       {label ? (
-        <AppText
-          textRole="micro"
-          weight="bold"
-          tone="muted"
-          accessibilityRole="header"
-          className="mb-2 tracking-[1.8px] uppercase"
-        >
-          {label}
-        </AppText>
+        <View className="absolute top-0 left-0 size-px overflow-hidden">
+          <AppText accessibilityRole="header" className="w-60">
+            {label}
+          </AppText>
+        </View>
       ) : null}
       <View
         className={cn("overflow-hidden rounded-2xl border border-border bg-card border-continuous", !flush && "p-3")}
@@ -235,7 +235,7 @@ export function RunHeader({
   );
 }
 
-/** The map's key: the pace range on the ramp, then the start and finish markers. */
+/** The map's key: the pace range on the ramp. */
 export function RouteLegend({ range }: { range: { fast: number; slow: number } }) {
   const ramp = usePaceRamp();
   return (
@@ -265,20 +265,6 @@ export function RouteLegend({ range }: { range: { fast: number; slow: number } }
       <AppText weight="semibold" numeric className="font-mono text-[11px] leading-[14px]">
         {pace(range.fast)}
       </AppText>
-      <View className="ml-1 flex-row items-center gap-1">
-        <View className="size-2.5 rounded-full border-2 border-card bg-foreground" />
-        <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px]">
-          {runResultsCopy.start}
-        </AppText>
-      </View>
-      <View className="flex-row items-center gap-1">
-        <View className="size-3.5 items-center justify-center rounded-full bg-foreground">
-          <Symbol name="flag.fill" size={7} tintColorClassName="accent-screen" />
-        </View>
-        <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px]">
-          {runResultsCopy.finish}
-        </AppText>
-      </View>
     </View>
   );
 }
@@ -389,18 +375,6 @@ export const SplitsSection = memo(function SplitsSection({
   );
 });
 
-/** A key entry: a small swatch and its words. */
-function KeyItem({ swatch, children }: { swatch: ReactNode; children: string }) {
-  return (
-    <View className="flex-row items-center gap-1.5">
-      {swatch}
-      <AppText tone="muted" className="text-[11px] leading-[14px]">
-        {children}
-      </AppText>
-    </View>
-  );
-}
-
 /**
  * The planned steps: whether each reached its target, the plan and its
  * range, and the pace on one shared track with the target band, its dot in
@@ -418,19 +392,9 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
   const percent = (value: number) => `${value * 100}%` as const;
   return (
     <ResultSection label={runResultsCopy.steps} flush testID="run-results-steps">
-      <View className="px-3 pt-2.5 pb-1" {...hidden}>
-        <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-          <KeyItem swatch={<View className="h-2.5 w-5 rounded-[3px] border border-session-run/40 bg-session-run/20" />}>
-            {runResultsCopy.targetPace}
-          </KeyItem>
-          <KeyItem swatch={<View className="size-2.5 rounded-full bg-done" />}>{runResultsCopy.onTarget}</KeyItem>
-          <KeyItem swatch={<View className="size-2.5 rounded-full bg-missed" />}>{runResultsCopy.offTarget}</KeyItem>
-          <KeyItem swatch={<View className="size-2.5 rounded-full bg-foreground-muted" />}>
-            {runResultsCopy.noPaceTarget}
-          </KeyItem>
-        </View>
-        {scale ? (
-          <View className="mt-2 ml-[30px] h-4">
+      {scale ? (
+        <View className="px-3 pt-2.5 pb-1" {...hidden}>
+          <View className="ml-[30px] h-4">
             {scale.ticks.map((tick) => (
               <AppText
                 key={tick}
@@ -447,8 +411,8 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
               {`${runResultsCopy.faster} →`}
             </AppText>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
       {rows.map((row) => {
         const range = steps.find((step) => step.index === row.index)?.pace;
         const state = row.reached ? "done" : "skipped";
