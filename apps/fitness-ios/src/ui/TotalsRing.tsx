@@ -1,6 +1,6 @@
 import { ringCount, ringLabel } from "@bent/fitness-contracts/logbook";
 import type { RingSegment, SessionKind } from "@bent/fitness-contracts/logbook";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 import { useColor } from "./charts";
 import { AppText } from "./Text";
@@ -22,6 +22,18 @@ function useSessionColors(): Record<SessionKind, string | undefined> {
     run: useColor(sessionColor.run),
     other: useColor(sessionColor.other),
   };
+}
+
+/** How far Larger Text may grow a ring's count. The ring grows with it. */
+export const ringTextScale = 2;
+
+/**
+ * A ring's drawn size: its base size grown with the text size, up to
+ * `ringTextScale`, so the count in the centre always fits.
+ */
+export function useRingSize(size: number) {
+  const { fontScale } = useWindowDimensions();
+  return size * Math.min(Math.max(fontScale, 1), ringTextScale);
 }
 
 /**
@@ -46,6 +58,7 @@ export function TotalsRing({
   testID?: string;
 }) {
   const colors = useSessionColors();
+  const drawn = useRingSize(size);
   const muted = useColor("--color-foreground-muted");
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -63,7 +76,7 @@ export function TotalsRing({
       accessibilityLabel={ringLabel(title, segments)}
       className="items-center justify-center"
     >
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Svg width={drawn} height={drawn} viewBox={`0 0 ${size} ${size}`}>
         {/* The first segment starts at 12 o'clock. */}
         <G transform={`rotate(-90 ${size / 2} ${size / 2})`}>
           {segments.map((segment, index) => {
@@ -86,7 +99,7 @@ export function TotalsRing({
         </G>
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
-        <AppText textRole="micro" weight="semibold" numeric>
+        <AppText textRole="micro" weight="semibold" numeric maxFontSizeMultiplier={ringTextScale}>
           {ringCount(segments)}
         </AppText>
       </View>

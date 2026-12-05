@@ -24,7 +24,7 @@ function swiftFiles(dir: string): string[] {
 /** Every `Prop("name")` an Expo module declares for its views, with the file it's in. */
 function nativeViewProps() {
   return swiftFiles(modules).flatMap((file) =>
-    [...readFileSync(file, "utf8").matchAll(/\bProp\("([^"]+)"\)/g)].map((match) => ({
+    [...readFileSync(file, "utf8").matchAll(/\bProp\(\s*"([^"]+)"\s*\)/g)].map((match) => ({
       name: match[1]!,
       file: relative(root, file),
     })),
