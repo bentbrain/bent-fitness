@@ -4,12 +4,15 @@ import type { Exercise, RecordEntry, Routine, Workout } from "@bent/fitness-cont
 import { customPrescription } from "@bent/fitness-contracts/custom";
 import { routineAddition } from "@bent/fitness-contracts";
 import {
+  catalogueFacts,
   demonstrationUrl,
-  exerciseTags,
+  filterCatalogue,
+  howToContext,
   lastResult,
   libraryOrder,
   measuredExercise,
   planEntries,
+  routineSwatches,
   routinesText,
   routinesWith,
   tutorialUrl,
@@ -117,7 +120,7 @@ describe("library order", () => {
     const order = libraryOrder({ routines, customExercises: [highRow] });
     expect(order.at(-1)).toMatchObject({ id: highRow.id, load: "cable", sets: 3 });
     expect(measuredExercise({ routines, customExercises: [highRow] }, highRow.id)?.rest).toBe(75);
-    expect(exerciseTags(customPrescription(highRow))).toEqual(["Reps", "Stack weight"]);
+    expect(catalogueFacts(customPrescription(highRow), false)).toBe("Reps");
     expect(demonstrationUrl("Cable high row")).toBe(
       "https://www.youtube.com/results?search_query=Cable%20high%20row%20exercise%20demonstration",
     );
@@ -136,8 +139,8 @@ describe("routines", () => {
     // The guide's row shows that text and opens Repeating week only when it can.
     const guide = await Bun.file(new URL("../src/screens/exercises/GuideContent.tsx", import.meta.url)).text();
     expect(guide).toContain("const addition = routineAddition(measured.id, sync.storedContract);");
-    expect(guide).toContain("description={addition.text}");
-    expect(guide).toContain("...(addition.addable");
+    expect(guide).toContain("{addition.text}");
+    expect(guide).toContain("disabled={!addition.addable}");
   });
 
   test("names the routines that include an exercise", () => {
@@ -147,7 +150,9 @@ describe("routines", () => {
   });
 
   test("describe where an exercise is used", () => {
-    expect(routinesText(["Strength A", "Strength B"])).toBe("In Strength A, Strength B");
+    expect(routinesText(["Strength A"])).toBe("In Strength A");
+    expect(routinesText(["Strength A", "Strength B"])).toBe("In Strength A and Strength B");
+    expect(routinesText(["Strength A", "Strength B", "Legs"])).toBe("In Strength A, Strength B and Legs");
     expect(routinesText([])).toBe("Not in your routines");
   });
 
@@ -212,13 +217,51 @@ describe("last result", () => {
   });
 });
 
-describe("tags and tutorial", () => {
-  test("describe how an exercise is measured", () => {
-    expect(exerciseTags(base("squat"))).toEqual(["Reps", "Per dumbbell"]);
-    expect(exerciseTags(base("row"))).toEqual(["Reps", "Each side", "Per dumbbell"]);
-    expect(exerciseTags(base("plank"))).toEqual(["Timed hold"]);
+describe("catalogue", () => {
+  test("filters by routine, by no routine, and falls back to every exercise", () => {
+    const library = libraryOrder(settings);
+    const [first, second] = routines;
+    if (!first || !second) throw new Error("Default routines missing");
+    const inFirst = filterCatalogue(library, routines, { kind: "routine", id: first.id });
+    expect(inFirst.map((exercise) => exercise.id)).toEqual(
+      library.filter((exercise) => first.exercises.some((item) => item.id === exercise.id)).map(({ id }) => id),
+    );
+    const unplanned = filterCatalogue(library, routines, { kind: "unplanned" });
+    expect(unplanned.length).toBeGreaterThan(0);
+    expect(unplanned.every((exercise) => routinesWith(routines, exercise.id).length === 0)).toBe(true);
+    expect(filterCatalogue(library, routines, { kind: "all" })).toEqual(library);
+    expect(filterCatalogue(library, routines, { kind: "routine", id: "gone" })).toEqual(library);
   });
 
+  test("gives each routine its session colour in routine order", () => {
+    expect(routineSwatches(settings, "row")).toEqual([
+      { name: "Strength A", kind: "a" },
+      { name: "Strength B", kind: "b" },
+    ]);
+    expect(routineSwatches(settings, "squat")).toEqual([{ name: "Strength A", kind: "a" }]);
+    expect(routineSwatches(settings, "plank-unused")).toEqual([]);
+    expect(routineSwatches(undefined, "row")).toEqual([]);
+  });
+
+  test("shows short facts: the prescription in a routine, otherwise how it is measured", () => {
+    expect(catalogueFacts({ ...base("row"), sets: 2, min: 10, max: 15 }, true)).toBe("2 × 10–15 each side");
+    expect(catalogueFacts({ ...base("squat"), sets: 2, min: 8, max: 12 }, true)).toBe("2 × 8–12");
+    expect(catalogueFacts(base("squat"), false)).toBe("Reps");
+    expect(catalogueFacts(base("row"), false)).toBe("Reps each side");
+    expect(catalogueFacts(base("plank"), true)).toBe("Timed hold");
+  });
+
+  test("puts the routines and prescription above the How to title", () => {
+    const row = base("row");
+    expect(howToContext(settings, "row")).toBe(
+      `Strength A, Strength B · ${row.sets} × ${row.min}–${row.max} each side`,
+    );
+    expect(howToContext({ ...settings, routines: [] }, "squat")).toBe("Reps");
+    expect(howToContext(settings, "unknown")).toBe("");
+  });
+});
+
+describe("tutorial", () => {
   test("link to the YouTube tutorial", () => {
     expect(tutorialUrl("MeIiIdhvXT4")).toBe("https://www.youtube.com/watch?v=MeIiIdhvXT4");
   });

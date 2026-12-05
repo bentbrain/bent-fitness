@@ -14,7 +14,8 @@ import type { EditState, Meal, MealInput, Opened } from "./meals";
 import { useFoodNavigation } from "./navigation";
 import { setFoodNotice } from "./notice";
 
-export type FoodMealParams = { date: string; mealId?: string };
+/** The day to add to, the meal to edit, or a name typed on the Food screen for a new meal. */
+export type FoodMealParams = { date: string; mealId?: string; name?: string };
 
 /**
  * Adds a meal to a day or edits one. Saving checks the meal is still the
@@ -22,7 +23,7 @@ export type FoodMealParams = { date: string; mealId?: string };
  * typed values stay until the person chooses what to save.
  */
 export function FoodMealScreen({ route }: StaticScreenProps<FoodMealParams>): JSX.Element {
-  const { date, mealId } = route.params;
+  const { date, mealId, name } = route.params;
   const { sync, settings } = useConfiguredAccount();
   // Every field the sheet has shown stays until it closes, whatever changes
   // tracking elsewhere, so a typed value is never dropped.
@@ -40,7 +41,9 @@ export function FoodMealScreen({ route }: StaticScreenProps<FoodMealParams>): JS
   });
   // The meal was removed before the sheet opened, so the form adds a new one.
   const [missing] = useState(() => Boolean(mealId) && !editing);
-  const [input, setInput] = useState<MealInput>(() => mealInput(editing?.data));
+  const [input, setInput] = useState<MealInput>(() =>
+    editing || !name ? mealInput(editing?.data) : { ...mealInput(undefined), name },
+  );
   const [keep, setKeep] = useState(false);
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);

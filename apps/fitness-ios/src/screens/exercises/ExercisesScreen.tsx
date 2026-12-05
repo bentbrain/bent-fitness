@@ -1,67 +1,130 @@
-import { Pressable, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { Exercise } from "@bent/fitness-contracts/domain";
+import { customExerciseFor } from "@bent/fitness-contracts/custom";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { useAccount } from "../../account/AccountProvider";
 import { haptic } from "../../ui/haptics";
-import { Badge } from "../../ui/Layout";
+import { SessionSwatch } from "../../ui/SessionSwatch";
 import { TabScreen } from "../../ui/TabScreen";
-import { ListSection } from "../../ui/List";
-import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
-import { customExerciseFor } from "@bent/fitness-contracts/custom";
-import { ExerciseThumb, guideFor, prescriptionText, writtenLabel } from "../shared/exercise";
-import { exerciseTags, libraryOrder, measuredExercise, routinesText, routinesWith } from "./library";
+import { useLargeText } from "../../ui/textSize";
+import { cn } from "../../ui/utils";
+import { ExerciseThumb, guideFor, writtenLabel } from "../shared/exercise";
+import {
+  catalogueFacts,
+  filterCatalogue,
+  libraryOrder,
+  measuredExercise,
+  routineKind,
+  routineSwatches,
+  routinesText,
+  routinesWith,
+} from "./library";
+import type { CatalogueFilter } from "./library";
 
-/** The exercise library: exercises in the user's routines first, then the rest. */
+/** The exercise catalogue: exercises in the user's routines first, then the rest, with a filter per routine. */
 export function ExercisesScreen() {
   const { settings } = useAccount();
   const routines = settings?.routines ?? [];
   const library = libraryOrder(settings);
-  const planned = library.filter((exercise) => routinesWith(routines, exercise.id).length);
-  const others = library.filter((exercise) => !routinesWith(routines, exercise.id).length);
+  const [filter, setFilter] = useState<CatalogueFilter>({ kind: "all" });
+  const shown = filterCatalogue(library, routines, filter);
+  const unplanned = library.some((exercise) => !routinesWith(routines, exercise.id).length);
+  const showsUnplanned = shown.some((exercise) => !routinesWith(routines, exercise.id).length);
+  const filters: { key: string; label: string; filter: CatalogueFilter; kind?: SessionKind }[] = [
+    { key: "all", label: "All", filter: { kind: "all" } },
+    ...routines.map((routine) => ({
+      key: routine.id,
+      label: routine.name,
+      filter: { kind: "routine", id: routine.id } as const,
+      kind: settings ? routineKind(settings, routine) : undefined,
+    })),
+    ...(unplanned && routines.length
+      ? [{ key: "unplanned", label: "Not in your routines", filter: { kind: "unplanned" } as const }]
+      : []),
+  ];
+  const active = filters.find((item) => sameFilter(item.filter, filter)) ?? filters[0];
   return (
-    <TabScreen title="Exercises" testID="exercises-screen">
-      {planned.length ? (
-        <ListSection title="In your routines" testID="exercises-planned">
-          {planned.map((exercise) => (
+    <TabScreen
+      title="Exercises"
+      testID="exercises-screen"
+      subtitle={
+        filters.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="-mx-4 mt-3"
+            contentContainerClassName="gap-2 px-4"
+            testID="exercises-filters"
+          >
+            {filters.map((item) => {
+              const selected = item.key === active?.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    haptic("selection");
+                    setFilter(item.filter);
+                  }}
+                  className={cn(
+                    "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3.5 border-continuous active:opacity-70",
+                    selected ? "border-volt bg-volt" : "border-border-strong bg-card",
+                  )}
+                  testID={`exercises-filter-${item.key}`}
+                >
+                  {item.kind ? <SessionSwatch kind={item.kind} size="xs" /> : null}
+                  <AppText textRole="footnote" weight="semibold" tone={selected ? "onVolt" : "default"}>
+                    {item.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : undefined
+      }
+    >
+      <View className="gap-3">
+        <View className="gap-2" testID="exercises-list">
+          {shown.map((exercise) => (
             <ExerciseRow key={exercise.id} exercise={exercise} />
           ))}
-        </ListSection>
-      ) : null}
-      {others.length ? (
-        <ListSection
-          title={planned.length ? "More exercises" : "All exercises"}
-          footer="Add an exercise to a routine from Repeating week in Settings."
-          testID="exercises-more"
-        >
-          {others.map((exercise) => (
-            <ExerciseRow key={exercise.id} exercise={exercise} />
-          ))}
-        </ListSection>
-      ) : null}
+        </View>
+        {showsUnplanned ? (
+          <AppText textRole="footnote" tone="muted" className="px-1">
+            Add an exercise to a routine from Repeating week in Settings.
+          </AppText>
+        ) : null}
+      </View>
     </TabScreen>
   );
 }
 
-/** One exercise: its picture, name, how it is measured, your prescription and routines. */
+function sameFilter(a: CatalogueFilter, b: CatalogueFilter) {
+  if (a.kind === "routine" && b.kind === "routine") return a.id === b.id;
+  return a.kind === b.kind;
+}
+
+/** One exercise: its picture, name, prescription and a swatch for each routine that uses it. */
 function ExerciseRow({ exercise }: { exercise: Exercise }) {
   const { settings } = useAccount();
   const navigation = useNavigation();
-  const routines = settings?.routines ?? [];
-  const names = routinesWith(routines, exercise.id);
-  const tags = exerciseTags(exercise);
+  const large = useLargeText();
+  const swatches = routineSwatches(settings, exercise.id);
   const written = !guideFor(exercise.id) && Boolean(customExerciseFor(settings, exercise.id));
-  const measured = measuredExercise(settings, exercise.id);
-  const prescription = names.length && measured ? prescriptionText(measured) : null;
-  const where = routinesText(names);
+  const measured = measuredExercise(settings, exercise.id) ?? exercise;
+  const facts = catalogueFacts(measured, swatches.length > 0);
+  const where = routinesText(swatches.map(({ name }) => name));
   return (
     <Pressable
       testID={`exercise-row-${exercise.id}`}
       accessibilityRole="button"
-      accessibilityLabel={[exercise.name, written ? writtenLabel : null, tags.join(", "), prescription, where]
-        .filter(Boolean)
-        .join(". ")}
-      accessibilityHint="Opens the exercise guide"
+      accessibilityLabel={[exercise.name, written ? writtenLabel : null, facts, where].filter(Boolean).join(". ")}
+      accessibilityHint="Opens How to"
       onPress={() => {
         haptic("selection");
         navigation.navigate("Tabs", {
@@ -69,28 +132,29 @@ function ExerciseRow({ exercise }: { exercise: Exercise }) {
           params: { screen: "Exercise", params: { id: exercise.id } },
         });
       }}
-      className="active:bg-card-alt"
+      className={cn(
+        "gap-3 rounded-card border border-border bg-card p-3 border-continuous active:bg-card-alt",
+        large ? "flex-col" : "flex-row items-center",
+      )}
     >
-      <View className="flex-row items-center gap-3 px-4 py-3">
-        <ExerciseThumb id={exercise.id} width={104} />
-        <View className="min-w-0 flex-1 gap-1.5">
-          <AppText weight="semibold">{exercise.name}</AppText>
-          <View className="flex-row flex-wrap gap-1.5">
-            {written ? <Badge label={writtenLabel} tone="primary" /> : null}
-            {tags.map((tag) => (
-              <Badge key={tag} label={tag} />
+      <ExerciseThumb id={exercise.id} width={large ? 104 : 88} />
+      <View className="min-w-0 flex-1 gap-1">
+        <AppText weight="semibold">{exercise.name}</AppText>
+        <AppText textRole="footnote" tone="secondary" numeric>
+          {facts}
+        </AppText>
+        {written ? (
+          <AppText textRole="caption" weight="semibold" tone="primary">
+            {writtenLabel}
+          </AppText>
+        ) : null}
+        {swatches.length ? (
+          <View className="mt-0.5 flex-row gap-1">
+            {swatches.map(({ name, kind }) => (
+              <SessionSwatch key={name} kind={kind} size="sm" />
             ))}
           </View>
-          {prescription ? (
-            <AppText textRole="footnote" tone="secondary" numeric>
-              {prescription}
-            </AppText>
-          ) : null}
-          <AppText textRole="caption" tone="muted">
-            {where}
-          </AppText>
-        </View>
-        <Symbol name="chevron.right" size={13} weight="semibold" tintColorClassName="accent-chevron" />
+        ) : null}
       </View>
     </Pressable>
   );

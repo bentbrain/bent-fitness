@@ -441,15 +441,16 @@ final class ScreenTourTests: XCTestCase {
     assertTitleHasKet("Week", in: weekTitle)
 
     openTab("Food")
-    let addFood = assertHeaderHasNoKet(control: "food-add")
+    // Add food is the screen's one volt action, in the content under the title.
+    XCTAssertTrue(element("food-add").waitForExistence(timeout: 5), "Add food is missing.")
     assertTitleHasKet("Food", in: element("page-title"))
     capture("header-food")
     scrollView(for: "screen-food").swipeUp()
-    let foodBar = app.navigationBars.containing(.any, identifier: "food-add").firstMatch
+    let foodBar = app.navigationBars.containing(.any, identifier: "compact-page-title").firstMatch
     _ = assertCompactTitleHasKet("Food", in: foodBar)
     capture("header-food-scrolled")
-    guard addFood.exists else { return }
-    addFood.tap()
+    scrollView(for: "screen-food").swipeDown()
+    guard tap("food-add") else { return }
     assertHeaderHasNoKet(control: "meal-cancel")
     capture("header-add-food")
   }
@@ -481,7 +482,7 @@ final class ScreenTourTests: XCTestCase {
     capture("06-exercises")
     if tap("exercise-row-squat") {
       capture("07-exercise")
-      back()
+      if !tap("exercise-close") { dismissSheet() }
     }
 
     openTab("Food")
