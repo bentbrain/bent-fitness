@@ -275,13 +275,54 @@ export type StepRow = {
   actual: string;
   /** Seconds per kilometre, when the step covered distance. */
   pace?: number;
-  /** Whether the pace was inside the planned range; absent without one. */
-  onPace?: boolean;
+  /** The pace against the planned range; absent without a range or a pace. */
+  paceTarget?: StepPaceTarget;
+  /**
+   * The pace read aloud, with how far it was from the range, such as
+   * "4:57 a kilometre, 7 seconds slower than the target".
+   */
+  paceSpoken?: string;
   heartRate?: number;
-  reached: boolean;
-  /** Read aloud for the row's status. */
+  /** Read aloud for how the step ended. */
   ending: string;
 };
+
+export type StepPaceTarget = "onTarget" | "slower" | "faster";
+
+/**
+ * The colour a step's pace takes on both platforms: the done colour inside
+ * the planned range, the missed colour outside it either way. The spoken
+ * pace says which way and by how much, so the colour isn't the only signal.
+ */
+export const stepPaceTones = {
+  onTarget: "done",
+  slower: "missed",
+  faster: "missed",
+} as const satisfies Record<StepPaceTarget, string>;
+
+const secondsText = (seconds: number) =>
+  `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+
+/** Where a pace falls against a planned range, and how it reads aloud. */
+function stepPace(pace: number, range?: { fast: number; slow: number }) {
+  const rounded = Math.round(pace);
+  const spoken = spokenPace(rounded);
+  if (!range) return { paceSpoken: spoken };
+  if (rounded > range.slow)
+    return {
+      paceTarget: "slower" as const,
+      paceSpoken: `${spoken}, ${secondsText(rounded - range.slow)} slower than the target`,
+    };
+  if (rounded < range.fast)
+    return {
+      paceTarget: "faster" as const,
+      paceSpoken: `${spoken}, ${secondsText(range.fast - rounded)} faster than the target`,
+    };
+  return {
+    paceTarget: "onTarget" as const,
+    paceSpoken: `${spoken}, within the target`,
+  };
+}
 
 /** How each ending reads aloud. */
 export const runStepEndingLabels: Record<RunStepResult["ending"], string> = {
@@ -306,16 +347,8 @@ export function stepRows(details: RunDetails): StepRow[] {
       name: step.name,
       target: runStepTarget(step),
       actual,
-      ...(pace === undefined ? {} : { pace }),
-      ...(pace !== undefined && step.pace
-        ? {
-            onPace:
-              Math.round(pace) >= step.pace.fast &&
-              Math.round(pace) <= step.pace.slow,
-          }
-        : {}),
+      ...(pace === undefined ? {} : { pace, ...stepPace(pace, step.pace) }),
       ...(step.heartRate === undefined ? {} : { heartRate: step.heartRate }),
-      reached: step.ending === "targetReached",
       ending: runStepEndingLabels[step.ending],
     };
   });
@@ -333,8 +366,9 @@ export const runResultsCopy = {
   cadence: "Cadence",
   elevation: "Elevation",
   route: "Route map",
+  // A no-break space keeps the number with its unit when the line wraps.
   zonesFrom: (maxHeartRate: number) =>
-    `Zones from an estimated maximum of ${maxHeartRate} bpm (220 − age).`,
+    `Zones from an estimated maximum heart rate of ${maxHeartRate}\u00a0bpm (220 minus your age).`,
   zonesNeedAge: "Add your age in Profile to see heart-rate zones.",
   routeOnIphone: "Drawn from Apple Health on this iPhone.",
   effort: (effort: number) => `Effort ${effort}/10`,

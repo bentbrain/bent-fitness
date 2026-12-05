@@ -8,6 +8,7 @@ import {
   seriesAverage,
   seriesSummary,
   splitRows,
+  stepPaceTones,
   stepRows,
 } from "@bent/fitness-contracts/run-results";
 import type { RunSeriesMeasure } from "@bent/fitness-contracts/run-results";
@@ -216,9 +217,7 @@ export function StepsSection({ details }: { details: RunDetails }) {
           const spoken = [
             `${row.name}, ${row.target}`,
             row.actual,
-            pace
-              ? `${pace.replace(" /km", " a kilometre")}${row.onPace === false ? ", outside the planned pace" : ""}`
-              : undefined,
+            row.paceSpoken,
             row.heartRate ? `${row.heartRate} bpm` : undefined,
             row.ending,
           ];
@@ -230,7 +229,7 @@ export function StepsSection({ details }: { details: RunDetails }) {
               className={cn("flex-row items-center gap-3 px-4 py-3", index > 0 && "border-t border-border")}
               testID={`run-step-${row.index}`}
             >
-              <StatusCircle state={row.reached ? "done" : "skipped"} hidden />
+              <StatusCircle state="done" session="run" hidden />
               <View className="flex-1 gap-0.5">
                 <AppText weight="semibold" numberOfLines={1}>
                   {row.name}
@@ -248,7 +247,7 @@ export function StepsSection({ details }: { details: RunDetails }) {
                     textRole="label"
                     weight="medium"
                     numeric
-                    tone={row.onPace === undefined ? "muted" : row.onPace ? "done" : "missed"}
+                    tone={row.paceTarget ? stepPaceTones[row.paceTarget] : "muted"}
                   >
                     {pace}
                   </AppText>
@@ -288,7 +287,7 @@ function measureSummary(details: RunDetails, measure: RunSeriesMeasure, distance
 }
 
 const xText = (axis: "distance" | "time", x: number) =>
-  axis === "distance" ? `${(Math.round(x * 10) / 10).toFixed(1)} km` : `${Math.round(x)} min`;
+  axis === "distance" ? `${Math.round(x * 10) / 10} km` : `${Math.round(x)} min`;
 
 /**
  * Pace, heart rate, elevation and cadence stacked over the same distance,
@@ -359,9 +358,11 @@ export function SeriesSection({ details, distanceKm }: { details: RunDetails; di
           );
         })}
         <View className="flex-row justify-between" {...hidden}>
-          <Eyebrow>{xText(axis, 0)}</Eyebrow>
-          <Eyebrow>{xText(axis, end / 2)}</Eyebrow>
-          <Eyebrow>{xText(axis, end)}</Eyebrow>
+          {[0, end / 2, end].map((x, index) => (
+            <AppText key={index} textRole="label" tone="muted" numeric>
+              {xText(axis, x)}
+            </AppText>
+          ))}
         </View>
       </Card>
     </View>
