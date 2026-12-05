@@ -122,28 +122,39 @@ extension HealthKitSource {
 
   /// The route's altitudes, without its coordinates.
   private func altitudes(of workout: HKWorkout) async throws -> [RunRecording.Reading] {
+    try await routeLocations(of: workout).filter { $0.verticalAccuracy >= 0 }.map {
+      RunRecording.Reading(date: $0.timestamp, value: $0.altitude)
+    }
+  }
+
+  /// Every location of the workout's routes, in order. The caller keeps only
+  /// what it needs, and nothing here is sent, stored or logged.
+  func routeLocations(of workout: HKWorkout) async throws -> [CLLocation] {
     let routes = try await query(HealthTypes.route, HKQuery.predicateForObjects(from: workout)).compactMap {
       $0 as? HKWorkoutRoute
     }
-    var readings: [RunRecording.Reading] = []
+    var locations: [CLLocation] = []
     for route in routes {
-      readings += try await withCheckedThrowingContinuation { continuation in
+      locations += try await withCheckedThrowingContinuation { continuation in
         // HealthKit calls the handler on one queue, a batch at a time.
-        let collected = RouteAltitudes()
-        let query = HKWorkoutRouteQuery(route: route) { _, locations, done, error in
+        let collected = RouteLocations()
+        let query = HKWorkoutRouteQuery(route: route) { _, batch, done, error in
+          guard !collected.finished else { return }
           if let error {
+            collected.finished = true
             continuation.resume(throwing: Self.mapped(error))
             return
           }
-          collected.readings += (locations ?? []).filter { $0.verticalAccuracy >= 0 }.map {
-            RunRecording.Reading(date: $0.timestamp, value: $0.altitude)
+          collected.locations += batch ?? []
+          if done {
+            collected.finished = true
+            continuation.resume(returning: collected.locations)
           }
-          if done { continuation.resume(returning: collected.readings) }
         }
         store.execute(query)
       }
     }
-    return readings
+    return locations
   }
 
   /// The effort score the runner gave the workout, from iOS 18.
@@ -248,6 +259,7 @@ private final class SeriesAmounts: @unchecked Sendable {
   var finished = false
 }
 
-private final class RouteAltitudes: @unchecked Sendable {
-  var readings: [RunRecording.Reading] = []
+private final class RouteLocations: @unchecked Sendable {
+  var locations: [CLLocation] = []
+  var finished = false
 }

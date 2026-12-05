@@ -11,6 +11,8 @@ import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
 import { resultSchema } from "@bent/fitness-contracts/domain";
 import type { Mutation, SaveResult } from "@bent/fitness-contracts/domain";
 import { IllustrationReportReply } from "@bent/fitness-contracts/reports";
+import { storedRunDetailsSchema } from "@bent/fitness-contracts/run-details";
+import type { StoredRunDetails } from "@bent/fitness-contracts/run-details";
 import type { IllustrationReport } from "@bent/fitness-contracts/reports";
 import { OfflineError } from "./sync-engine";
 
@@ -131,6 +133,17 @@ export function createApi(
         async (response) => resultSchema.parse(await response.json()),
         generation,
       );
+    },
+    /** One run's details from Apple Health, or null when Fitness stores none. */
+    async loadRunDetails(runId: string): Promise<StoredRunDetails | null> {
+      try {
+        return await read(`/api/app/run-details/${encodeURIComponent(runId)}`, {}, async (response) =>
+          storedRunDetailsSchema.parse(await response.json()),
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
     },
     /** The account's photos. With `generation`, only under that sign-in. */
     async listPhotos(generation?: number): Promise<PhotoSummary[]> {
