@@ -80,6 +80,12 @@ export const DeviceReply = z.object({
   kind: z.literal("device"),
   accountTimezone: z.string(),
   outcomes: z.array(DeviceOutcome),
+  /**
+   * Fitness stores run details (records contract 11), so the device sends
+   * them with each run, including runs it synced before. Fitness releases
+   * before then leave it out.
+   */
+  runDetails: z.literal(true).optional(),
 });
 export type DeviceReply = z.infer<typeof DeviceReply>;
 
