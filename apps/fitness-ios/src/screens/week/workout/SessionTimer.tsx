@@ -21,7 +21,7 @@ import {
   restBeats,
   restChoices,
   restDoneShowing,
-  restLength,
+  recordedLength,
   restStep,
   sessionProgress,
   suggestedRest,
@@ -188,9 +188,10 @@ export function SessionTimer({
   error?: string;
   /**
    * Saves a new rest deadline, or null to stop the rest, as tapped at `at`,
-   * with the rest's full length when it differs from the time to the deadline.
+   * with the rest's full length when it differs from the time to the deadline,
+   * or null when the length isn't known.
    */
-  onRest: (restUntil: number | null, at?: number, seconds?: number) => void;
+  onRest: (restUntil: number | null, at?: number, seconds?: number | null) => void;
   /** The rest length chosen for this workout on this device. */
   restOverride?: number | null;
   /** The rest as this iPhone started it, for its full length. */
@@ -229,14 +230,18 @@ export function SessionTimer({
   // The rest's full length, fixed when the rest first shows and moved with
   // − 15 s and + 15 s, for "of 2:00" and the bar.
   // The full length of a rest started on this iPhone, else an estimate.
-  const shownLength =
-    restStart?.deadline === workout.restUntil ? restStart.seconds : restLength(workout, rest, restOverride);
+  const fullLength = recordedLength(restStart, workout.restUntil);
 
   function move(seconds: number) {
     if (workout.restUntil === null) return;
     const at = Date.now();
     const deadline = moveRest(workout.restUntil, seconds, at);
-    onRest(deadline, at, deadline === null ? undefined : Math.max(remainingRest(deadline, at), shownLength + seconds));
+    // A recorded length moves with the rest; an unrecorded rest stays unrecorded.
+    onRest(
+      deadline,
+      at,
+      deadline === null || fullLength === null ? null : Math.max(remainingRest(deadline, at), fullLength + seconds),
+    );
   }
 
   const beat = useBeat(rest, motion);
@@ -248,9 +253,11 @@ export function SessionTimer({
         <View className="flex-row items-center justify-between gap-3">
           <View className="flex-row items-center gap-1.5">
             <Symbol name="timer" size={15} weight="semibold" tintColorClassName="accent-volt" />
-            <AppText textRole="footnote" weight="medium" tone="inkMuted" numeric maxFontSizeMultiplier={1.6}>
-              of {formatDuration(shownLength)}
-            </AppText>
+            {fullLength === null ? null : (
+              <AppText textRole="footnote" weight="medium" tone="inkMuted" numeric maxFontSizeMultiplier={1.6}>
+                of {formatDuration(fullLength)}
+              </AppText>
+            )}
           </View>
           <Elapsed seconds={elapsed} onInk />
         </View>
@@ -259,7 +266,7 @@ export function SessionTimer({
           style={{ transform: [{ scale: beat }], transformOrigin: "left center" }}
           accessible
           accessibilityRole="timer"
-          accessibilityLabel={`Rest timer: ${formatDuration(rest)} of ${formatDuration(shownLength)}`}
+          accessibilityLabel={`Rest timer: ${formatDuration(rest)}${fullLength === null ? "" : ` of ${formatDuration(fullLength)}`}`}
           testID="rest-remaining"
         >
           <AppText
@@ -272,17 +279,20 @@ export function SessionTimer({
             {formatDuration(rest)}
           </AppText>
         </Animated.View>
-        <View
-          className="h-2 overflow-hidden rounded-full bg-ink-foreground/15"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
+        {/* A rest this iPhone didn't see start has no known length, so no bar. */}
+        {fullLength === null ? null : (
           <View
-            className="h-full rounded-full bg-volt"
-            // eslint-disable-next-line no-restricted-syntax -- the fill's width is the rest left.
-            style={{ width: `${Math.min(100, (rest / Math.max(1, shownLength)) * 100)}%` }}
-          />
-        </View>
+            className="h-2 overflow-hidden rounded-full bg-ink-foreground/15"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View
+              className="h-full rounded-full bg-volt"
+              // eslint-disable-next-line no-restricted-syntax -- the fill's width is the rest left.
+              style={{ width: `${Math.min(100, (rest / Math.max(1, fullLength)) * 100)}%` }}
+            />
+          </View>
+        )}
         <View className={cn("flex-row gap-2", large && "flex-col")}>
           <PanelButton
             label={`− ${restStep} s`}

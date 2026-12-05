@@ -115,9 +115,9 @@ export function WorkoutEditor({
   /**
    * Sets the rest's deadline, as tapped at `at`. `seconds` is the rest's
    * full length when it differs from the time to the deadline, as after
-   * − 15 s or + 15 s.
+   * − 15 s or + 15 s, or null when the length isn't known.
    */
-  function setRest(restUntil: number | null, at = Date.now(), seconds?: number) {
+  function setRest(restUntil: number | null, at = Date.now(), seconds?: number | null) {
     let replaced: number | null = null;
     const saved = inputs.commit({
       keys: [],
@@ -130,7 +130,9 @@ export function WorkoutEditor({
     // A new rest ends one still running early, and its alert with it.
     if (saved && restUntil !== null) {
       noteRestReplaced(replaced, at);
-      setRestStart({ deadline: restUntil, seconds: seconds ?? Math.round((restUntil - at) / 1000) });
+      setRestStart(
+        seconds === null ? null : { deadline: restUntil, seconds: seconds ?? Math.round((restUntil - at) / 1000) },
+      );
     }
   }
 

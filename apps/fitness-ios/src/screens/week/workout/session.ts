@@ -1,5 +1,4 @@
 import type { Workout } from "@bent/fitness-contracts/domain";
-import { restDurationForSet, suggestedRest } from "@bent/fitness-contracts/timing";
 export { applySetChange, restChoices, suggestedRest } from "@bent/fitness-contracts/timing";
 
 /*
@@ -101,21 +100,6 @@ export function moveRest(restUntil: number, seconds: number, now: number) {
   return next > now ? next : null;
 }
 
-/**
- * The full length of a rest this iPhone didn't see start, such as one
- * already running when the logger opens, with
- * `remaining` seconds left, for "of 2:00" and the bar: the rest of the last exercise with a set marked Done, which
- * started it, at the length chosen for this workout when there is one. A
- * rest with more than a second beyond that left, moved by + 15 s, counts
- * what is left.
- */
-export function restLength(workout: Workout, remaining: number, restOverride: number | null) {
-  const exercise = workout.exercises.findLast((item) => item.sets.some((set) => set.done));
-  const length = restDurationForSet(exercise?.prescription.rest ?? suggestedRest(workout), restOverride);
-  // The deadline is read a moment after the rest starts, which rounds up.
-  return remaining > length + 1 ? remaining : length;
-}
-
 /** Whether the rest's digits beat: once a second over its last 3 seconds. */
 export function restBeats(remaining: number) {
   return remaining > 0 && remaining <= 3;
@@ -139,4 +123,13 @@ export type RestStart = { deadline: number; seconds: number };
 /** The rest a save started at `at`, when it set a new deadline. */
 export function startedRest(before: number | null, after: number | null, at: number): RestStart | null {
   return after !== null && after !== before ? { deadline: after, seconds: Math.round((after - at) / 1000) } : null;
+}
+
+/**
+ * The full length of the running rest, for "of 2:00" and the bar, when
+ * this iPhone recorded it as the rest started. A rest it didn't see start,
+ * such as one already running when the logger opens, has none.
+ */
+export function recordedLength(restStart: RestStart | null, restUntil: number | null) {
+  return restStart !== null && restStart.deadline === restUntil ? restStart.seconds : null;
 }

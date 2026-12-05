@@ -41,7 +41,7 @@ import {
   restBeats,
   restChoices,
   restDoneShowing,
-  restLength,
+  recordedLength,
   restNoticeSeconds,
   selectedSet,
   sessionProgress,
@@ -600,20 +600,6 @@ describe("Logbook workout", () => {
     expect(moveRest(15_000, -15, 0)).toBeNull();
   });
 
-  test("the rest's length is the rest of the exercise whose set started it", () => {
-    const workout = fresh();
-    const second = workout.exercises[1]?.prescription.rest ?? 0;
-    const first = workout.exercises[0]?.prescription.rest ?? 0;
-    const done = applySetChange(workout, 1, 0, { done: true }, { startRest: false, now: 0 });
-    expect(restLength(done, 10, null)).toBe(second);
-    // Read just after the rest starts, the time left rounds up a second.
-    expect(restLength(done, second + 1, null)).toBe(second);
-    expect(restLength(workout, 10, null)).toBe(first);
-    expect(restLength(done, 10, 45)).toBe(45);
-    // + 15 s past the full length counts what is left.
-    expect(restLength(done, second + 15, null)).toBe(second + 15);
-  });
-
   test("a rest started by a save keeps its full length, however late the timer reads it", () => {
     const workout = fresh();
     const at = 1_000_000;
@@ -623,6 +609,15 @@ describe("Logbook workout", () => {
     // A save that leaves the deadline as it was starts no rest.
     expect(startedRest(done.restUntil, done.restUntil, at + 5000)).toBeNull();
     expect(startedRest(done.restUntil, null, at)).toBeNull();
+  });
+
+  test("a rest has a full length only when this iPhone recorded it starting", () => {
+    const start = { deadline: 90_000, seconds: 90 };
+    expect(recordedLength(start, 90_000)).toBe(90);
+    // Already running when the logger opened, or started on another device: no length, so no "of" and no bar.
+    expect(recordedLength(null, 90_000)).toBeNull();
+    expect(recordedLength(start, 120_000)).toBeNull();
+    expect(recordedLength(start, null)).toBeNull();
   });
 
   test("the digits beat over the last 3 seconds only", () => {
