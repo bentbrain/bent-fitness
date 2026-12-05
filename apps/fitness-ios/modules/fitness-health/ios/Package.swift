@@ -13,8 +13,16 @@ let package = Package(
     .target(name: "FitnessHealthCore", path: "Core"),
     .testTarget(
       name: "FitnessHealthCoreTests",
-      dependencies: ["FitnessHealthCore"],
+      dependencies: ["FitnessHealthCore", "FitnessHealthTypes"],
       path: "Tests"
+    ),
+    // The Health type sets the app asks HealthKit about, checked on the real
+    // types without a device.
+    .target(
+      name: "FitnessHealthTypes",
+      path: "Platform/Types",
+      swiftSettings: [.swiftLanguageMode(.v5)],
+      linkerSettings: [.linkedFramework("HealthKit")]
     ),
   ]
 )
