@@ -68,7 +68,15 @@ extension ScreenTourTests {
     }
     goBack()
 
-    openTab("Search")
+    // Search sits beside the tab bar with five tabs or fewer, and under More with six.
+    if app.tabBars.buttons["Search"].waitForExistence(timeout: 5) {
+      openTab("Search")
+    } else {
+      openTab("More")
+      let row = app.cells.staticTexts["Search"].firstMatch
+      if row.waitForExistence(timeout: 5) { row.tap() }
+      sleep(2)
+    }
     XCTAssertTrue(element("screen-search").waitForExistence(timeout: 10), "The Search tab didn't open.")
     capture("hp-09-search")
     let field = app.searchFields.firstMatch
