@@ -106,11 +106,13 @@ public enum Distance {
 }
 
 extension HealthSource {
-  /// Whether the status screen offers **Allow run details**: the app hasn't
-  /// asked yet for the Health types run details read, as on an iPhone
-  /// connected before run details. A check Health refuses, such as while
-  /// the iPhone is locked, offers nothing.
-  public func offersRunDetailAccess() async -> Bool {
-    (try? await runDetailAccessAsked()) == false
+  /// Whether the status screen offers **Allow run details**: Fitness has
+  /// said it stores run details, the first sync's Health step is done, and
+  /// the app hasn't asked yet for the Health types run details read, as on
+  /// an iPhone connected before run details. A check Health refuses, such
+  /// as while the iPhone is locked, offers nothing.
+  public func offersRunDetailAccess(for state: SyncState) async -> Bool {
+    guard state.runDetails != nil, !state.awaitingHealthStep else { return false }
+    return (try? await runDetailAccessAsked()) == false
   }
 }

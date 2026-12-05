@@ -284,21 +284,35 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
   }
 
-  func testTheStatusScreenOffersRunDetailAccessOnlyUntilTheAppHasAsked() async {
+  func testTheStatusScreenOffersRunDetailAccessOnceFitnessStoresDetailsUntilTheAppHasAsked() async throws {
     let h = harness()
     // An iPhone connected before run details hasn't been asked.
     h.health.detailAccessAsked(false)
-    let offered = await h.health.offersRunDetailAccess()
+    h.health.add(Sample.run(1, start))
+    h.health.details(Sample.id(1), details)
+    try await h.engine().run(mode: .foreground)
+    // Until Fitness stores details, nothing is offered.
+    let beforeFitness = await h.health.offersRunDetailAccess(for: h.state)
+    XCTAssertFalse(beforeFitness)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertNotNil(h.state.runDetails)
+    XCTAssertNil(h.state.runDetails?.resent)
+    let offered = await h.health.offersRunDetailAccess(for: h.state)
     XCTAssertTrue(offered)
     // Health can't be checked while the iPhone is locked, so nothing is offered.
     h.health.lock(true)
-    let whileLocked = await h.health.offersRunDetailAccess()
+    let whileLocked = await h.health.offersRunDetailAccess(for: h.state)
     XCTAssertFalse(whileLocked)
     h.health.lock(false)
-    // Once asked, whatever the answer, the offer goes.
+    // Once asked, whatever the answer, the offer goes and the next sync
+    // sends the runs again with their details.
     h.health.detailAccessAsked(true)
-    let afterAsking = await h.health.offersRunDetailAccess()
+    let afterAsking = await h.health.offersRunDetailAccess(for: h.state)
     XCTAssertFalse(afterAsking)
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertEqual(sentDetails(h).count, 1)
   }
 
   func testRunsSentWithoutADistanceGoAgainWithDetails() async throws {
