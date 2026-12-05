@@ -12,6 +12,7 @@ import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { Notice, Screen } from "../../../ui/Layout";
 import { AppText } from "../../../ui/Text";
 import { haptic } from "../../../ui/haptics";
+import { useLargeText } from "../../../ui/textSize";
 import { bannerGivesCue, noteRestReplaced } from "./activity";
 import { ExerciseList, useSetAction } from "./ExerciseList";
 import { useHoldTimer } from "./HoldTimer";
@@ -190,6 +191,7 @@ export function WorkoutEditor({
     routine: settings.routines.find(({ id }) => id === workout.routineId),
   });
   const canFinish = progress.next === undefined;
+  const large = useLargeText();
   useWorkoutHeader({ name: workout.name, kind, canFinish, onFinish: finish });
   // The set the Done and Skip bar acts on: one chosen by a tap, else the next to handle.
   const [chosen, setChosen] = useState<SetPlace | null>(null);
@@ -204,7 +206,12 @@ export function WorkoutEditor({
 
   return (
     <View className="flex-1 bg-screen">
-      <Screen testID="screen-workout" stickyHeaderIndices={[0]} className="gap-6 pt-1">
+      <Screen
+        testID="screen-workout"
+        // At the accessibility text sizes the timer would fill the screen, so it scrolls with the sets.
+        stickyHeaderIndices={large ? undefined : [0]}
+        className="gap-6 pt-1"
+      >
         <View className="gap-2 bg-screen pb-2">
           <SetTrack workout={workout} selected={selected} />
           <SessionTimer
@@ -218,8 +225,6 @@ export function WorkoutEditor({
           {inputs.message?.place === "finish" ? <Notice tone="danger">{inputs.message.text}</Notice> : null}
         </View>
 
-        <InputNotices inputs={inputs} />
-
         <ExerciseList
           workout={workout}
           settings={settings}
@@ -231,6 +236,8 @@ export function WorkoutEditor({
           onSelect={setChosen}
           act={act}
         />
+
+        <InputNotices inputs={inputs} />
 
         <Notice tone="info">
           Warm up for 5 minutes, then do light practice sets. Keep 2–3 reps in reserve.{" "}

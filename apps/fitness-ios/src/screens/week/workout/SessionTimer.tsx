@@ -334,7 +334,7 @@ export function SessionTimer({
           </View>
           <Elapsed seconds={elapsed} onInk={false} />
         </View>
-        <AppText textRole="footnote" weight="medium" tone="done" testID="rest-announcement">
+        <AppText textRole="footnote" weight="medium" tone="done" maxFontSizeMultiplier={2} testID="rest-announcement">
           {nextSetText(next)}
         </AppText>
         {error ? <Notice tone="danger">{error}</Notice> : null}

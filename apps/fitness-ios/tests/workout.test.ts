@@ -603,6 +603,8 @@ describe("Logbook workout", () => {
     const first = workout.exercises[0]?.prescription.rest ?? 0;
     const done = applySetChange(workout, 1, 0, { done: true }, { startRest: false, now: 0 });
     expect(restLength(done, 10, null)).toBe(second);
+    // Read just after the rest starts, the time left rounds up a second.
+    expect(restLength(done, second + 1, null)).toBe(second);
     expect(restLength(workout, 10, null)).toBe(first);
     expect(restLength(done, 10, 45)).toBe(45);
     // + 15 s past the full length counts what is left.

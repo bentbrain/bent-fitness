@@ -105,12 +105,14 @@ export function moveRest(restUntil: number, seconds: number, now: number) {
  * The full length of a rest with `remaining` seconds left, for "of 2:00"
  * and the bar: the rest of the last exercise with a set marked Done, which
  * started it, at the length chosen for this workout when there is one. A
- * rest with more left than that, moved by + 15 s, counts what is left.
+ * rest with more than a second beyond that left, moved by + 15 s, counts
+ * what is left.
  */
 export function restLength(workout: Workout, remaining: number, restOverride: number | null) {
   const exercise = workout.exercises.findLast((item) => item.sets.some((set) => set.done));
   const length = restDurationForSet(exercise?.prescription.rest ?? suggestedRest(workout), restOverride);
-  return Math.max(length, remaining);
+  // The deadline is read a moment after the rest starts, which rounds up.
+  return remaining > length + 1 ? remaining : length;
 }
 
 /** Whether the rest's digits beat: once a second over its last 3 seconds. */

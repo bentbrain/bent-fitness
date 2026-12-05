@@ -13,7 +13,7 @@ export function SetTrack({ workout, selected }: { workout: Workout; selected: Se
   const states = setTrack(workout, selected);
   return (
     <View
-      className="flex-row flex-wrap justify-center gap-1.5 py-1"
+      className="flex-row flex-wrap justify-center gap-1 py-1"
       accessible
       accessibilityLabel={trackLabel(sessionProgress(workout))}
       testID="workout-set-count"

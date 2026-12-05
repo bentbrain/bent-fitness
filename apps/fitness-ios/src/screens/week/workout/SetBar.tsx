@@ -77,7 +77,12 @@ export function SetBar({
               {set.done ? (
                 <Symbol name="checkmark" size={17} weight="bold" tintColorClassName="accent-on-done" />
               ) : null}
-              <AppText weight="bold" tone={set.done ? "onDone" : "onVolt"} className="text-[18px]">
+              <AppText
+                weight="bold"
+                tone={set.done ? "onDone" : "onVolt"}
+                maxFontSizeMultiplier={1.6}
+                className="text-[18px]"
+              >
                 Done
               </AppText>
             </Pressable>
@@ -96,7 +101,9 @@ export function SetBar({
               set.skipped ? "border-border-strong bg-card-alt" : "border-border bg-card",
             )}
           >
-            <AppText weight="semibold">{set.skipped ? "Skipped" : "Skip"}</AppText>
+            <AppText weight="semibold" maxFontSizeMultiplier={1.6}>
+              {set.skipped ? "Skipped" : "Skip"}
+            </AppText>
           </Pressable>
         </>
       ) : (
