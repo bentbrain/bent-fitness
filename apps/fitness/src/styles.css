@@ -365,6 +365,14 @@
   --text-eyebrow--line-height: 1.3;
   --text-eyebrow--letter-spacing: 0.08em;
   --text-eyebrow--font-weight: 700;
+
+  /* Logbook motion (logbook-v2). Pair each with motion-reduce: fallbacks. */
+  --animate-turn: turn 8s linear infinite;
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
 
 @layer base {
