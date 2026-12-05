@@ -1,6 +1,10 @@
 import type { TransactionSql } from "postgres";
 import { z } from "zod";
 import { recordSchema } from "@bent/fitness-contracts/domain";
+import {
+  runDetailsContract,
+  storedRunDetailsSchema,
+} from "@bent/fitness-contracts/run-details";
 import { relation, transaction } from "./db";
 import { proposalColumns, proposalOf } from "./store";
 import { requireReader, storedContractReadOnly } from "./contract";
@@ -66,11 +70,12 @@ async function bucketPhotos(sql: TransactionSql, owner: string) {
 }
 
 /**
- * The owner's records, plan proposals, illustration reports and photos as
- * one `bent-fitness-v1` JSON download, streamed from a single read-only
- * snapshot. With `reader`, the contract the client was built with, it
- * throws `ReaderOutdated` before replying when that snapshot's stored
- * contract is newer, so the status matches the records the export holds.
+ * The owner's records, run details, plan proposals, illustration reports
+ * and photos as one `bent-fitness-v1` JSON download, streamed from a single
+ * read-only snapshot. With `reader`, the contract the client was built
+ * with, it throws `ReaderOutdated` before replying when that snapshot's
+ * stored contract is newer, so the status matches the records the export
+ * holds.
  * A photo removed while its snapshot reads the bucket sends it to a fresh
  * snapshot, which leaves the photo out.
  */
@@ -128,6 +133,24 @@ export async function exportResponse(owner: string, reader?: number) {
             separator = ",";
           }
         }
+        // What Apple Health recorded during each run, which Fitness stores
+        // from records contract 11.
+        push(encoder.encode('],"runDetails":['));
+        separator = "";
+        if (minimum >= runDetailsContract)
+          for await (const rows of sql`SELECT d.record_id, d.revision, d.details FROM ${relation(sql, "fitness_run_details")} d JOIN ${relation(sql, "fitness_records")} r ON r.owner_id=d.owner_id AND r.id=d.record_id AND NOT r.deleted WHERE d.owner_id=${owner} ORDER BY d.updated_at`.cursor(
+            25,
+          )) {
+            for (const row of rows) {
+              const stored = storedRunDetailsSchema.parse({
+                runId: row.record_id,
+                revision: row.revision,
+                details: row.details,
+              });
+              push(encoder.encode(separator + JSON.stringify(stored)));
+              separator = ",";
+            }
+          }
         // Plan proposals assistants made, with their status, outside the
         // synced records.
         push(encoder.encode('],"planProposals":['));

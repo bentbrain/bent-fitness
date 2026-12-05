@@ -172,8 +172,8 @@ function Privacy() {
         Fitness stores your entries in a private database for your account. For
         each Health sample it has synced, it keeps the sample's time, the entry
         it became or matched, and for runs the distance and duration, so a later
-        sync never adds the same sample twice. A run's details stay with its
-        entry. Entries stay until you change or remove them in Fitness. When the
+        sync never adds the same sample twice. Entries stay until you change or
+        remove them in Fitness, and removing a run removes its details. When the
         app connects, Fitness records a digest of the one-time sign-in token so
         the token cannot be used again. Once a record is more than two days old
         and its device key can no longer import, Fitness deletes it the next

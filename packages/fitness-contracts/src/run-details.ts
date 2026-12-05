@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 /**
- * Records contract 11 stores `details` on runs: what Apple Health recorded
- * during the run, summarised on iPhone. It holds splits, step results, a
- * pace, heart rate, cadence and elevation series, and run totals. It never
- * holds the GPS route: elevation is metres above the run's lowest point.
+ * Records contract 11 stores run details: what Apple Health recorded during
+ * a run, summarised on iPhone. They hold splits, step results, a pace,
+ * heart rate, cadence and elevation series, and run totals. They never hold
+ * the GPS route: elevation is metres above the run's lowest point.
+ *
+ * Fitness keeps each run's details apart from its record and serves them one
+ * run at a time. The run record carries a `RunDetailsSummary`.
  */
 export const runDetailsContract = 11;
 
@@ -137,7 +140,49 @@ export const runDetailsSchema = z
     "Run series points must be in order.",
   );
 
+/**
+ * What a run record says about the details Fitness stores for it: their
+ * revision, which changes whenever the details do, and the figures run
+ * lists show. Fitness sets it; saves from apps and assistants keep it.
+ */
+export const runDetailsSummarySchema = z
+  .object({
+    revision: z.number().int().positive(),
+    movingSeconds: seconds.positive(),
+    averageHeartRate: bpm.optional(),
+    ascentMetres: z.number().finite().nonnegative().max(20000).optional(),
+  })
+  .strict();
+
+/** The summary a run record carries for these details. */
+export function runDetailsSummary(
+  details: RunDetails,
+  revision: number,
+): RunDetailsSummary {
+  return {
+    revision,
+    movingSeconds: details.movingSeconds,
+    ...(details.heartRate
+      ? { averageHeartRate: details.heartRate.average }
+      : {}),
+    ...(details.ascentMetres !== undefined
+      ? { ascentMetres: details.ascentMetres }
+      : {}),
+  };
+}
+
+/** One run's details, as Fitness serves them. */
+export const storedRunDetailsSchema = z
+  .object({
+    runId: z.string().uuid(),
+    revision: z.number().int().positive(),
+    details: runDetailsSchema,
+  })
+  .strict();
+
 export type RunSplit = z.infer<typeof runSplitSchema>;
 export type RunStepResult = z.infer<typeof runStepResultSchema>;
 export type RunSeriesPoint = z.infer<typeof runSeriesPointSchema>;
 export type RunDetails = z.infer<typeof runDetailsSchema>;
+export type RunDetailsSummary = z.infer<typeof runDetailsSummarySchema>;
+export type StoredRunDetails = z.infer<typeof storedRunDetailsSchema>;

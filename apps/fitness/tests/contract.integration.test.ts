@@ -356,7 +356,7 @@ test.skipIf(!configured)(
       );
       expect(await reply()).toEqual(refused);
       await admin.unsafe(
-        `GRANT INSERT, UPDATE ON fitness_accounts TO ${role}; GRANT INSERT, UPDATE, DELETE ON fitness_records, fitness_operations, fitness_plan_proposals TO ${role}`,
+        `GRANT INSERT, UPDATE ON fitness_accounts TO ${role}; GRANT INSERT, UPDATE, DELETE ON fitness_records, fitness_operations, fitness_plan_proposals, fitness_run_details TO ${role}`,
       );
       expect(await reply()).toEqual(refused);
       await admin.unsafe(

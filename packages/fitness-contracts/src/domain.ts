@@ -1,5 +1,5 @@
 import { runWeekday, structuredRunSchema, weeklyRunsSchema } from "./running";
-import { runDetailsSchema } from "./run-details";
+import { runDetailsSummarySchema } from "./run-details";
 import { z } from "zod";
 import {
   catalogue,
@@ -471,8 +471,11 @@ export const runSchema = z
     minutes: finite.positive().max(1440),
     distanceKm: finite.max(500),
     notes: z.string().max(2000),
-    /** Records contract 11: what Apple Health recorded during the run. */
-    details: runDetailsSchema.optional(),
+    /**
+     * Records contract 11: a summary of the run details Fitness stores for
+     * this run, which `GET /api/app/run-details/:id` serves.
+     */
+    details: runDetailsSummarySchema.optional(),
   })
   .strict()
   .refine(

@@ -35,6 +35,13 @@ import type {
   StoredPlan,
 } from "@bent/fitness-contracts/proposal";
 import { customMovementSchema } from "@bent/fitness-contracts/custom";
+import {
+  runDetailsContract,
+  runDetailsSchema,
+  runDetailsSummary,
+  type RunDetails,
+  type StoredRunDetails,
+} from "@bent/fitness-contracts/run-details";
 import type { CustomMovement } from "@bent/fitness-contracts/custom";
 import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import {
@@ -412,6 +419,11 @@ export type HealthChange = AccountChange & {
    * no longer its installation's active key.
    */
   holdDeviceKey(key: DeviceKeyClaims): Promise<boolean>;
+  /**
+   * Stores a run's details and returns their revision, which changes only
+   * when the details do. Fitness stores details from records contract 11.
+   */
+  storeRunDetails(runId: string, details: RunDetails): Promise<number>;
 };
 type AgentWriter = { connectionId: string; read: boolean };
 export const connectionEntryUnavailable =
@@ -560,6 +572,20 @@ export function healthChange(sql: TransactionSql, owner: string): HealthChange {
       const rows =
         await sql`SELECT 1 FROM ${relation(sql, "fitness_device_enrollments")} WHERE ${activeKeyRow(sql, key)} FOR SHARE`;
       return rows.length === 1;
+    },
+    async storeRunDetails(runId, details) {
+      const table = relation(sql, "fitness_run_details");
+      const [row] = await sql`
+        INSERT INTO ${table} AS stored (owner_id, record_id, revision, details)
+        VALUES (${owner}, ${runId}, 1, ${sql.json(details)})
+        ON CONFLICT (owner_id, record_id) DO UPDATE
+          SET details = EXCLUDED.details, revision = stored.revision + 1, updated_at = now()
+          WHERE stored.details IS DISTINCT FROM EXCLUDED.details
+        RETURNING revision`;
+      if (row) return z.number().int().parse(row.revision);
+      const [kept] =
+        await sql`SELECT revision FROM ${table} WHERE owner_id=${owner} AND record_id=${runId}`;
+      return z.number().int().parse(kept?.revision);
     },
     async relink(links) {
       for (const l of links)
@@ -1702,16 +1728,10 @@ async function saveWithin(
   if (current?.data.kind === "workout" && current.data.finishedAt)
     throw new StoreRuleError("Completed workouts keep their original results.");
   let data = request.data;
-  // Run details come from Apple Health imports. A change that leaves them
-  // out, such as an edit from a page or build that doesn't show them, keeps
-  // the run's stored details.
-  if (
-    current?.data.kind === "run" &&
-    data?.kind === "run" &&
-    data.details === undefined &&
-    current.data.details !== undefined
-  )
-    data = { ...data, details: current.data.details };
+  // A run's details summary always describes the run details Fitness
+  // stores, so a save that leaves it out or sends an older one keeps it.
+  if (data?.kind === "run")
+    data = await withRunDetailsSummary(sql, owner, request.id, data, minimum);
   // Once Fitness keeps a workout or run as unplanned, changes a device
   // queued while it still named the session stay unplanned, even if the
   // session comes back. Neither app links unplanned activity to a session
@@ -1829,10 +1849,68 @@ async function saveWithin(
         "Record training on today or an earlier date. Future plans are for previewing.",
       );
   }
+  // A run's details go with it.
+  if (
+    data === null &&
+    current?.data.kind === "run" &&
+    minimum >= runDetailsContract
+  )
+    await sql`DELETE FROM ${relation(sql, "fitness_run_details")} WHERE owner_id=${owner} AND record_id=${request.id}`;
   const nextRevision = revision + 1;
   const [saved] =
     await sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted) VALUES(${owner},${request.id},${nextRevision},${sql.json(data)},${data === null}) ON CONFLICT(owner_id,id) DO UPDATE SET revision=EXCLUDED.revision,data=EXCLUDED.data,deleted=EXCLUDED.deleted,mcp_connection=NULL,updated_at=now() RETURNING id,revision,data,updated_at`;
   await sql`INSERT INTO ${t.operations}(owner_id,id,fingerprint,result) VALUES(${owner},${request.operationId},${fingerprint},${sql.json(savedReceipt(nextRevision, data === null))})`;
   return { status: "saved", record: data ? entry(saved) : null, first: true };
+}
+/**
+ * The run with the summary of the details Fitness stores for it, or with
+ * no summary when it stores none. Details exist from records contract 11.
+ */
+async function withRunDetailsSummary(
+  sql: TransactionSql,
+  owner: string,
+  id: string,
+  run: RunData,
+  minimum: number,
+): Promise<RunData> {
+  const kept: RunData = { ...run };
+  delete kept.details;
+  if (minimum < runDetailsContract) return kept;
+  const [row] =
+    await sql`SELECT revision, details FROM ${relation(sql, "fitness_run_details")} WHERE owner_id=${owner} AND record_id=${id}`;
+  if (!row) return kept;
+  const stored = storedRunDetailsRow.parse(row);
+  return {
+    ...kept,
+    details: runDetailsSummary(stored.details, stored.revision),
+  };
+}
+type RunData = Extract<Entity, { kind: "run" }>;
+const storedRunDetailsRow = z.object({
+  revision: z.number().int().positive(),
+  details: runDetailsSchema,
+});
+/**
+ * One run's details, or null when Fitness stores none for a run the owner
+ * has. `reader` is the contract the client was built with.
+ */
+export async function loadRunDetails(
+  owner: string,
+  runId: string,
+  reader: number,
+): Promise<StoredRunDetails | null> {
+  return transaction(async (sql) => {
+    const { minimum } = await storedContract(sql);
+    requireReader(reader, minimum);
+    if (minimum < runDetailsContract) return null;
+    const [row] = await sql`
+      SELECT d.revision, d.details
+      FROM ${relation(sql, "fitness_run_details")} d
+      JOIN ${relation(sql, "fitness_records")} r
+        ON r.owner_id = d.owner_id AND r.id = d.record_id AND NOT r.deleted
+      WHERE d.owner_id=${owner} AND d.record_id=${runId}`;
+    if (!row) return null;
+    return { runId, ...storedRunDetailsRow.parse(row) };
+  });
 }
 const receiptStatus = z.object({ status: z.enum(["saved", "conflict"]) });

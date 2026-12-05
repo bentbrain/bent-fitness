@@ -21,12 +21,14 @@ if (configured) configure(process.env.FITNESS_TEST_DATABASE_URL ?? "");
 const { database } = await import("../src/server/db");
 const devices = await import("../src/server/devices");
 const { handleHealthImport } = await import("../src/server/health");
+const { handleRunDetailsRead } = await import("../src/server/app-api");
+const { exportResponse } = await import("../src/server/export");
 const store = await import("../src/server/store");
-const { loadRecords, saveRecord } = store;
+const { loadRecords, loadRunDetails, saveRecord } = store;
 const { appContract } = await import("@bent/fitness-contracts");
 const { defaultSettings, settingsId } =
   await import("@bent/fitness-contracts/domain");
-const { runDetailsContract } =
+const { runDetailsContract, runDetailsSummary } =
   await import("@bent/fitness-contracts/run-details");
 const { storeContractForTests } = await import("./stored-contract");
 
@@ -92,6 +94,7 @@ async function clean() {
   await sql`DELETE FROM fitness_device_enrollments WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_device_sequences WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_health_samples WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_run_details WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_accounts WHERE owner_id=${owner}`;
@@ -186,7 +189,22 @@ async function runs() {
   const records = await loadRecords(owner);
   return records.filter((record) => record.data.kind === "run");
 }
+async function onlyRun() {
+  const [run] = await runs();
+  if (run?.data.kind !== "run") throw new Error("Expected the run.");
+  return { ...run, data: run.data };
+}
 const ref = () => `r:${crypto.randomUUID()}`;
+const summary = (revision: number) => runDetailsSummary(details, revision);
+const faster: RunDetails = {
+  ...details,
+  movingSeconds: 1450,
+  heartRate: { average: 158, maximum: 184 },
+};
+const detailsRows = async () =>
+  (
+    await database()`SELECT count(*)::int AS count FROM fitness_run_details WHERE owner_id=${owner}`
+  )[0]?.count;
 
 test.skipIf(!configured)(
   "before records contract 11, runs sync without details and the reply doesn't ask for them",
@@ -195,25 +213,70 @@ test.skipIf(!configured)(
     const reply = await sync([{ ref: ref(), details }]);
     expect(reply.outcomes[0]?.code).toBe("new");
     expect(reply.runDetails).toBeUndefined();
-    const [run] = await runs();
-    expect(run?.data.kind === "run" && run.data.details).toBeUndefined();
+    const run = await onlyRun();
+    expect(run.data.details).toBeUndefined();
+    expect(await loadRunDetails(owner, run.id, appContract)).toBeNull();
   },
 );
 
 test.skipIf(!servesDetails)(
-  "a new run keeps its details and the reply asks for details",
+  "a new run carries a summary, and its details are served on their own",
   async () => {
     await storeContractForTests(runDetailsContract);
     const reply = await sync([{ ref: ref(), details }]);
     expect(reply.outcomes[0]?.code).toBe("new");
     expect(reply.runDetails).toBe(true);
-    const [run] = await runs();
-    expect(run?.data).toMatchObject({
+    const run = await onlyRun();
+    expect(run.data).toMatchObject({
       kind: "run",
       distanceKm: 5.4,
       minutes: 26,
+    });
+    expect(run.data.details).toEqual({
+      revision: 1,
+      movingSeconds: 1500,
+      averageHeartRate: 152,
+      ascentMetres: 42,
+    });
+    expect(await loadRunDetails(owner, run.id, appContract)).toEqual({
+      runId: run.id,
+      revision: 1,
       details,
     });
+    // Another account's request finds nothing.
+    expect(
+      await loadRunDetails("user_someone_else", run.id, appContract),
+    ).toBeNull();
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "the iPhone reads one run's details with a read token",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    await sync([{ ref: ref(), details }]);
+    const run = await onlyRun();
+    const token = "oat_" + crypto.randomUUID();
+    fake.oauth.set(token, {
+      userId: owner,
+      clientId: iosClient,
+      scopes: ["openid", "offline_access", "fitness:read"],
+      aud: resource,
+    });
+    const read = (id: string) =>
+      handleRunDetailsRead(
+        bearer(
+          token,
+          { headers: { "X-Fitness-Contract": String(appContract) } },
+          `/api/app/run-details/${id}`,
+        ),
+        id,
+      );
+    const found = await read(run.id);
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ runId: run.id, revision: 1, details });
+    expect((await read(crypto.randomUUID())).status).toBe(404);
+    expect((await read("not-a-run")).status).toBe(404);
   },
 );
 
@@ -223,8 +286,8 @@ test.skipIf(!servesDetails)(
     await storeContractForTests(runDetailsContract);
     const sample = ref();
     await sync([{ ref: sample }]);
-    const [first] = await runs();
-    if (first?.data.kind !== "run") throw new Error("Expected the run.");
+    const first = await onlyRun();
+    expect(first.data.details).toBeUndefined();
     const edited = await saveRecord(owner, {
       operationId: crypto.randomUUID(),
       id: first.id,
@@ -234,13 +297,23 @@ test.skipIf(!servesDetails)(
     expect(edited.status).toBe("saved");
     const reply = await sync([{ ref: sample, details }]);
     expect(reply.outcomes[0]?.code).toBe("already_imported");
-    const [run] = await runs();
-    expect(run?.data).toMatchObject({ notes: "Speed session", details });
+    const run = await onlyRun();
+    expect(run.data).toMatchObject({
+      notes: "Speed session",
+      details: summary(1),
+    });
     // Sending the same details again changes nothing.
-    const revision = run?.revision;
     await sync([{ ref: sample, details }]);
-    const [again] = await runs();
-    expect(again?.revision).toBe(revision);
+    expect((await onlyRun()).revision).toBe(run.revision);
+    // Changed details get the next revision.
+    await sync([{ ref: sample, details: faster }]);
+    const changed = await onlyRun();
+    expect(changed.revision).toBe(run.revision + 1);
+    expect(changed.data.details).toEqual(runDetailsSummary(faster, 2));
+    expect(await loadRunDetails(owner, run.id, appContract)).toMatchObject({
+      revision: 2,
+      details: faster,
+    });
   },
 );
 
@@ -253,8 +326,9 @@ test.skipIf(!servesDetails)(
     await sync([{ ref: sample, details }]);
     const [link] =
       await database()`SELECT record_revision AS revision FROM fitness_health_samples WHERE owner_id=${owner}`;
-    const [run] = await runs();
-    expect(link?.revision).toBe(run?.revision);
+    const run = await onlyRun();
+    expect(run.data.details).toEqual(summary(1));
+    expect(link?.revision).toBe(run.revision);
   },
 );
 
@@ -278,27 +352,30 @@ test.skipIf(!servesDetails)(
     expect(reply.outcomes[0]?.code).toBe("matched_existing");
     const all = await runs();
     expect(all).toHaveLength(1);
-    expect(all[0]?.data).toMatchObject({ notes: "Track", details });
+    expect(all[0]?.data).toMatchObject({ notes: "Track", details: summary(1) });
   },
 );
 
 test.skipIf(!servesDetails)(
-  "a run removed in Fitness stays removed when its details arrive",
+  "removing a run removes its details, and it stays removed when they arrive again",
   async () => {
     await storeContractForTests(runDetailsContract);
     const sample = ref();
-    await sync([{ ref: sample }]);
-    const [run] = await runs();
-    if (!run) throw new Error("Expected the run.");
+    await sync([{ ref: sample, details }]);
+    const run = await onlyRun();
+    expect(await detailsRows()).toBe(1);
     await saveRecord(owner, {
       operationId: crypto.randomUUID(),
       id: run.id,
       revision: run.revision,
       data: null,
     });
+    expect(await detailsRows()).toBe(0);
+    expect(await loadRunDetails(owner, run.id, appContract)).toBeNull();
     const reply = await sync([{ ref: sample, details }]);
     expect(reply.outcomes[0]?.code).toBe("removed_in_fitness");
     expect(await runs()).toHaveLength(0);
+    expect(await detailsRows()).toBe(0);
   },
 );
 
@@ -310,26 +387,71 @@ test.skipIf(!servesDetails)(
       { ref: ref(), details: { ...details, heartRate: { average: 400 } } },
     ]);
     expect(reply.outcomes[0]?.code).toBe("new");
-    const [run] = await runs();
-    expect(run?.data.kind === "run" && run.data.details).toBeUndefined();
+    expect((await onlyRun()).data.details).toBeUndefined();
+    expect(await detailsRows()).toBe(0);
   },
 );
 
 test.skipIf(!servesDetails)(
-  "an edit that leaves details out keeps the stored details",
+  "a save keeps the stored summary, whether it leaves it out or sends another",
   async () => {
     await storeContractForTests(runDetailsContract);
     await sync([{ ref: ref(), details }]);
-    const [run] = await runs();
-    if (run?.data.kind !== "run") throw new Error("Expected the run.");
-    const saved = await saveRecord(owner, {
+    const run = await onlyRun();
+    const omitted = { ...run.data, distanceKm: 5.5 };
+    delete omitted.details;
+    const left = await saveRecord(owner, {
       operationId: crypto.randomUUID(),
       id: run.id,
       revision: run.revision,
-      data: { ...run.data, details: undefined, distanceKm: 5.5 },
+      data: omitted,
     });
-    expect(saved.status).toBe("saved");
-    const [after] = await runs();
-    expect(after?.data).toMatchObject({ distanceKm: 5.5, details });
+    expect(left.status).toBe("saved");
+    const after = await onlyRun();
+    expect(after.data).toMatchObject({ distanceKm: 5.5, details: summary(1) });
+    const sent = await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id: run.id,
+      revision: after.revision,
+      data: {
+        ...after.data,
+        details: { revision: 9, movingSeconds: 60, averageHeartRate: 60 },
+      },
+    });
+    expect(sent.status).toBe("saved");
+    expect((await onlyRun()).data.details).toEqual(summary(1));
+    // A run that has no details stored gets no summary.
+    const id = crypto.randomUUID();
+    await saveRecord(owner, {
+      operationId: crypto.randomUUID(),
+      id,
+      revision: 0,
+      data: {
+        kind: "run",
+        date: "2026-11-10",
+        minutes: 30,
+        distanceKm: 6,
+        notes: "",
+        details: summary(1),
+      },
+    });
+    const entered = (await runs()).find((record) => record.id === id);
+    expect(
+      entered?.data.kind === "run" && entered.data.details,
+    ).toBeUndefined();
+  },
+);
+
+test.skipIf(!servesDetails)(
+  "the account export includes each run's details",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    await sync([{ ref: ref(), details }]);
+    const run = await onlyRun();
+    const response = await exportResponse(owner, appContract);
+    const exported = (await response.json()) as { runDetails: unknown[] };
+    expect(exported.runDetails).toEqual([
+      { runId: run.id, revision: 1, details },
+    ]);
   },
 );

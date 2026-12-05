@@ -59,6 +59,7 @@ Device requests use the same format with stricter rules:
 - Every weigh-in and workout carries a `ref`: `w:<uuid>` for a weigh-in and `r:<uuid>` for a run, using the HealthKit sample's UUID.
 - Only `weight_body_mass` (or `body_mass`, `weight`) and running workouts are allowed.
 - Timestamps are ISO 8601 with seconds and an offset, such as `2026-11-20T06:10:00+10:00`. A run needs a duration or an end time.
+- A run can carry `details`, what Health recorded during it, as `runDetailsSchema` in `packages/fitness-contracts/src/run-details.ts` describes. Fitness stores them from records contract 11 and, from then, replies with `"runDetails": true`. Send details only after a reply includes it. Details that don't match the schema are left out, and the run still syncs.
 - `expectedTimezone`, next to `data`, is the timezone a backfill grouped its days in. If the account uses another one, the request fails with `409 timezone_changed` and the current `accountTimezone`, and saves nothing. Regroup the days in that timezone and send them again.
 
 A missing, malformed or repeated ref, an unsupported type or an unreadable value fails the whole request with `400 invalid_device_request`. When Fitness stores a newer records contract than the deployment that answered understands, the request fails with `426` and only the message asking to update the app, and while Fitness can't read its records contract it fails with `503 server_error`; neither saves anything. Otherwise every ref gets one outcome, in order:
