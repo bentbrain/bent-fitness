@@ -223,7 +223,7 @@ export function SettingsScreen() {
           return (
             <ListRow
               key={nutrient}
-              label={`${nutrientInfo[nutrient].label} · g`}
+              label={`Daily ${nutrientInfo[nutrient].label.toLowerCase()} target · g`}
               detail={target == null ? "Tracked" : String(target)}
               navigates
               onPress={openProfile}
