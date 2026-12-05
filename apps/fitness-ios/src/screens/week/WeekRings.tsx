@@ -6,7 +6,7 @@ import { useConfiguredAccount } from "../../account/AccountProvider";
 import { useColor } from "../../ui/charts";
 import { haptic } from "../../ui/haptics";
 import { AppText } from "../../ui/Text";
-import { TotalsRing } from "../../ui/TotalsRing";
+import { ringTextScale, TotalsRing, useRingSize } from "../../ui/TotalsRing";
 import { useWeekNavigation } from "./navigation";
 
 const size = 52;
@@ -19,11 +19,14 @@ function FoodArc({ calories, target }: { calories: number; target: number }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const share = target > 0 ? Math.min(1, calories / target) : 0;
+  // Grows with Larger Text, like the totals rings, so the kcal fits.
+  const drawn = useRingSize(size);
   return (
     <View className="items-center justify-center">
-      <Svg width={size} height={size} rotation={-90} origin={`${size / 2}, ${size / 2}`}>
+      <Svg width={drawn} height={drawn} viewBox={`0 0 ${size} ${size}`}>
         <Circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
         {share > 0 ? (
+          // The arc starts at 12 o'clock.
           <Circle
             cx={size / 2}
             cy={size / 2}
@@ -33,11 +36,12 @@ function FoodArc({ calories, target }: { calories: number; target: number }) {
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${share * circumference} ${circumference}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
           />
         ) : null}
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
-        <AppText textRole="micro" weight="semibold" numeric>
+        <AppText textRole="micro" weight="semibold" numeric maxFontSizeMultiplier={ringTextScale}>
           {Math.round(calories)}
         </AppText>
       </View>
