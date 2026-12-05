@@ -44,7 +44,12 @@ import {
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
+  sessionFacts,
+  sessionFactsText,
+  sessionKindOf,
+  planStateOf,
   weekDays,
+  weekRings,
   weekSlots,
   workoutPlanResultId,
   workoutSessionLink,
@@ -1509,5 +1514,93 @@ describe("workout plan page", () => {
     ];
     expect(link(routineA.id, undefined, done)).toBe(unplannedWorkoutSessionId);
     expect(link(routineB.id, added.id, done)).toBe(added.id);
+  });
+});
+
+describe("the Logbook week", () => {
+  const today = days[4]!;
+  const records = [
+    record(finishedWorkout(days[0]!)),
+    record(run(days[1]!, 31.5, 5.2)),
+    record({ ...run(days[3]!, 20, 3), unplanned: true }),
+  ];
+  const activity = completedActivity(records);
+
+  test("each session takes its routine's colour, runs take Run", () => {
+    expect(
+      sessionKindOf(settings, { type: "strength", routine: routineA }),
+    ).toBe("a");
+    expect(
+      sessionKindOf(settings, { type: "strength", routine: routineB }),
+    ).toBe("b");
+    expect(
+      sessionKindOf(settings, {
+        type: "strength",
+        routine: { ...routineB, id: "00000000-0000-4000-8000-00000000ffff" },
+      }),
+    ).toBe("b");
+    expect(
+      sessionKindOf(settings, {
+        type: "strength",
+        routine: {
+          ...routineA,
+          id: "00000000-0000-4000-8000-00000000fffe",
+          name: "Mobility",
+        },
+      }),
+    ).toBe("other");
+    expect(sessionKindOf(settings, { type: "run" })).toBe("run");
+    expect(sessionKindOf(settings, { type: "rest" })).toBe("other");
+  });
+
+  test("day states become status circle states", () => {
+    expect(planStateOf("done")).toBe("done");
+    expect(planStateOf("missed")).toBe("notRecorded");
+    expect(planStateOf("rest")).toBe("rest");
+    expect(planStateOf("planned")).toBe("planned");
+    expect(planStateOf("planned", true)).toBe("inProgress");
+  });
+
+  test("rows show sets or distance once done, the plan while planned and nothing once missed", () => {
+    const facts = days.map((day) =>
+      dayInfo(settings, activity, day, today).sessions.map((session) =>
+        sessionFacts(session, records),
+      ),
+    );
+    const sets = facts[0]![0]!;
+    expect(sets.kind).toBe("sets");
+    if (sets.kind === "sets") expect(sets.done).toBe(sets.total);
+    expect(facts[1]).toEqual([{ kind: "run", km: 5.2, seconds: 1890 }]);
+    expect(facts[2]).toEqual([{ kind: "none" }]);
+    expect(facts[3]).toEqual([]);
+    const planned = facts[4]![0]!;
+    expect(planned).toMatchObject({
+      kind: "plan",
+      exercises: routineA.exercises.length,
+    });
+    expect(sessionFactsText(facts[1]![0]!)).toBe("5.2 km in 31 min 30 s");
+    expect(
+      sessionFactsText({ kind: "plan", minutes: 35, exercises: 6, maxSets: 2 }),
+    ).toBe("35 min, 6 exercises, up to 2 sets");
+    expect(
+      sessionFactsText({ kind: "plan", minutes: 30, approximate: true }),
+    ).toBe("about 30 min");
+    expect(sessionFactsText({ kind: "sets", done: 10, total: 12 })).toBe(
+      "10 of 12 sets",
+    );
+  });
+
+  test("the rings count each session in its colour, with results no session matched as added", () => {
+    const { strength, runs } = weekRings(settings, activity, monday, today);
+    expect(strength).toEqual([
+      { kind: "a", state: "done" },
+      { kind: "b", state: "notRecorded" },
+      { kind: "a", state: "planned" },
+    ]);
+    expect(runs).toEqual([
+      { kind: "run", state: "done" },
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "planned" },
+    ]);
   });
 });

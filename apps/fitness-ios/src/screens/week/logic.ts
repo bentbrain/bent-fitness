@@ -22,7 +22,6 @@ import { runText } from "../../logic/format";
  */
 
 export { dayInfo, planRoutine } from "@bent/fitness-contracts/week";
-export type { DayState } from "@bent/fitness-contracts/week";
 
 /** Whether a value is a calendar day such as 2026-11-27. */
 export function isDay(value: string | undefined): value is string {
@@ -57,14 +56,6 @@ export function nextSessionText(settings: Settings, records: RecordEntry[], day:
   return `Next: ${formatShortDate(upcoming.date)} · ${name}`;
 }
 
-/** Splits "Strength A" into "Strength" and "A" for the narrow week board. */
-export function boardLabel(type: string, name: string): [string, string] {
-  if (type === "rest") return ["Rest", ""];
-  if (type === "run") return ["Run", ""];
-  const match = /^Strength\s+(.+)$/.exec(name);
-  return match ? ["Strength", match[1] ?? ""] : [name, ""];
-}
-
 /** The unfinished workout, if one is in progress. Only one runs at a time. */
 export function activeWorkout(records: RecordEntry[]) {
   return records.find((record) => record.data.kind === "workout" && !record.data.finishedAt);
@@ -93,7 +84,7 @@ export function workoutProgress(workout: Workout) {
 
 /** How strength days choose their routine. */
 export function rotationNote(settings: Settings) {
-  return `Repeating strength days take turns through ${settings.routines.map((routine) => routine.name).join(", ")} in calendar order. Reorganised sessions keep their chosen routine.`;
+  return `Repeating strength days take turns through ${settings.routines.map((routine) => routine.name).join(", ")} in calendar order.`;
 }
 
 /** The save state, in the words of the Fitness web header. */

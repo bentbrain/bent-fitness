@@ -1,6 +1,7 @@
-import { formatRunSummaryStats, runCopy, runningContract, runTimeline } from "@bent/fitness-contracts/running";
-import { sessionName } from "@bent/fitness-contracts/week";
+import { runCopy, runningContract, runTimeline } from "@bent/fitness-contracts/running";
+import { sessionName, weekCopy } from "@bent/fitness-contracts/week";
 import type { dayCards } from "@bent/fitness-contracts/week";
+import type { SFSymbol } from "../../ui/Symbol";
 import { View } from "react-native";
 import {
   effectivePrescription,
@@ -8,241 +9,279 @@ import {
   multipleSessionsContract,
   nextSession,
   regularSessionId,
-  sessionMinutes,
 } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
-import { Badge, Card } from "../../ui/Layout";
-import { ListRow, ListSection } from "../../ui/List";
-import { AppText, Eyebrow } from "../../ui/Text";
+import { AppText } from "../../ui/Text";
+import { cn } from "../../ui/utils";
 import { historyResultParams } from "../progress/history";
-import { ExerciseThumb, prescriptionText } from "../shared/exercise";
+import { prescriptionText } from "../shared/exercise";
 import { useWeekNavigation } from "./navigation";
 import { ExerciseHelp } from "./parts";
 import { RunTimelineBar } from "./RunTimeline";
 import type { useStartWorkout } from "./useStartWorkout";
 
+type Card = ReturnType<typeof dayCards>[number];
+type Workout = ReturnType<typeof useStartWorkout>;
+
 function Body({ children }: { children: string }) {
   return (
-    <AppText textRole="footnote" tone="inkMuted">
+    <AppText textRole="footnote" tone="secondary">
       {children}
     </AppText>
   );
 }
 
-/** Badge tones on the ink panel: planned shows volt, done and missed keep their colours. */
-const heroBadge = { done: "done", missed: "missed", planned: "volt", rest: "ink" } as const;
+/** The session link a workout or run on this card records against. */
+function useLinks(day: string, planId: string | undefined) {
+  const { sync, settings } = useConfiguredAccount();
+  const linked = sync.storedContract >= multipleSessionsContract;
+  const linkedId = planId ?? (linked ? regularSessionId : undefined);
+  const upcoming = nextSession(settings, day, sync.records);
+  const following = upcoming && upcoming.date !== day ? upcoming : undefined;
+  const followingId = following?.plan.id ?? (linked ? regularSessionId : undefined);
+  return { linkedId, upcoming, following, followingId };
+}
 
-/** The selected day: its session, how to start or record it, and what is next. */
-export function DayPanel({
+/** Opens a result in History. */
+function useOpenResults(day: string) {
+  const { setDate } = useConfiguredAccount();
+  const navigation = useWeekNavigation();
+  return (resultId: string | undefined) => {
+    setDate(day);
+    navigation.navigate("ProgressTab", {
+      screen: "History",
+      params: historyResultParams(resultId),
+      initial: false,
+    });
+  };
+}
+
+/** The run button's words: the plan when there is one to view, otherwise recording the run. */
+function useRunLabel(day: string, planned: boolean) {
+  const { sync, today } = useConfiguredAccount();
+  return planned || day > today || (day === today && sync.storedContract >= runningContract)
+    ? "View run plan"
+    : "Record run";
+}
+
+export type PrimaryAction = {
+  label: string;
+  icon: SFSymbol;
+  onPress: () => void;
+  testID: string;
+  busy?: boolean;
+  disabled?: boolean;
+};
+
+/**
+ * The one action the compact sheet offers: resume the workout in progress,
+ * start today's workout, open the plan or run, or view the results.
+ */
+export function usePrimaryAction(day: string, card: Card | undefined, workout: Workout): PrimaryAction | null {
+  const { today } = useConfiguredAccount();
+  const navigation = useWeekNavigation();
+  const openResults = useOpenResults(day);
+  const links = useLinks(day, card?.plan.id);
+  const runLabel = useRunLabel(day, Boolean(card?.plan.run));
+  const active = workout.active;
+  if (active)
+    return {
+      label: weekCopy.resume,
+      icon: "play.fill",
+      onPress: () => navigation.navigate("Workout", { workoutId: active.id }),
+      testID: "resume-workout",
+    };
+  if (!card) return null;
+  if (card.state === "done")
+    return {
+      label: weekCopy.results,
+      icon: "list.bullet.clipboard",
+      onPress: () => openResults(card.resultId),
+      testID: "view-results",
+    };
+  const routine = card.plan.type === "strength" ? card.plan.routine : undefined;
+  if (routine)
+    return day === today
+      ? {
+          label: weekCopy.start,
+          icon: "play.fill",
+          busy: workout.starting,
+          onPress: () => workout.start(routine, today, links.linkedId),
+          testID: "start-workout",
+        }
+      : {
+          label: "Plan",
+          icon: "list.bullet",
+          onPress: () => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: links.linkedId }),
+          testID: "view-plan",
+        };
+  if (card.plan.type === "run")
+    return {
+      label: runLabel,
+      icon: "figure.run",
+      onPress: () => navigation.navigate("Run", { date: day, sessionId: links.linkedId }),
+      testID: "record-run",
+    };
+  return null;
+}
+
+/**
+ * One session's plan in the expanded sheet: how to start or record it, its
+ * exercises or run, and what comes next.
+ */
+export function DayDetail({
   day,
-  info,
+  card,
   recorded,
   showExercises,
   workout: { start, starting, active },
 }: {
   day: string;
-  info: ReturnType<typeof dayCards>[number];
+  card: Card;
   recorded: string | null;
   showExercises: boolean;
-  workout: ReturnType<typeof useStartWorkout>;
+  workout: Workout;
 }) {
-  const { sync, settings, today, setDate } = useConfiguredAccount();
+  const { sync, today } = useConfiguredAccount();
   const navigation = useWeekNavigation();
-  const { plan } = info;
-  const linkedId = plan.id ?? (sync.storedContract >= multipleSessionsContract ? regularSessionId : undefined);
-  const label = day === today ? "Today" : formatDate(day);
-  const upcoming = nextSession(settings, day, sync.records);
-  const following = upcoming && upcoming.date !== day ? upcoming : undefined;
-  const followingId =
-    following?.plan.id ?? (sync.storedContract >= multipleSessionsContract ? regularSessionId : undefined);
+  const { linkedId, upcoming, following, followingId } = useLinks(day, card.plan.id);
+  const openResults = useOpenResults(day);
+  const runLabel = useRunLabel(day, Boolean(card.plan.run));
+  const { plan } = card;
   const routine = plan.type === "strength" ? plan.routine : undefined;
-  const done = info.state === "done";
-
-  const openHistory = () => {
-    setDate(day);
-    navigation.navigate("ProgressTab", {
-      screen: "History",
-      params: historyResultParams(info.resultId),
-      initial: false,
-    });
-  };
+  const done = card.state === "done";
   const openRun = (date: string, sessionId?: string) => navigation.navigate("Run", { date, sessionId });
 
   const next = following ? (
-    <AppText textRole="footnote" tone="inkMuted" testID="next-session">
+    <AppText textRole="footnote" tone="secondary" testID="next-session">
       Next: {formatDate(following.date)} ·{" "}
-      {following.plan.type === "strength" && following.plan.routine ? (
-        <AppText
-          textRole="footnote"
-          weight="bold"
-          tone="volt"
-          accessibilityRole="link"
-          onPress={() => {
-            const nextRoutine = following.plan.routine;
-            if (nextRoutine)
-              navigation.navigate("Plan", {
-                date: following.date,
-                routineId: nextRoutine.id,
-                sessionId: followingId,
-              });
-          }}
-        >
-          {following.plan.routine.name}
-        </AppText>
-      ) : (
-        <AppText
-          textRole="footnote"
-          weight="bold"
-          tone="volt"
-          accessibilityRole="link"
-          onPress={() => openRun(following.date, followingId)}
-        >
-          {sessionName(following.plan)}
-        </AppText>
-      )}
+      <AppText
+        textRole="footnote"
+        weight="bold"
+        tone="primary"
+        accessibilityRole="link"
+        onPress={() => {
+          const nextRoutine = following.plan.type === "strength" ? following.plan.routine : undefined;
+          if (nextRoutine)
+            navigation.navigate("Plan", { date: following.date, routineId: nextRoutine.id, sessionId: followingId });
+          else openRun(following.date, followingId);
+        }}
+      >
+        {following.plan.type === "strength" && following.plan.routine
+          ? following.plan.routine.name
+          : sessionName(following.plan)}
+      </AppText>
     </AppText>
   ) : null;
 
   return (
-    <>
-      <Card tone="ink" className="gap-4 p-5" testID="day-panel">
-        <View className="gap-2">
-          <View className="flex-row flex-wrap items-center gap-2">
-            <Eyebrow tone="volt">{label}</Eyebrow>
-            <Badge label={info.status} tone={heroBadge[info.state]} />
-          </View>
-          <AppText textRole="largeTitle" weight="heavy" tone="ink" accessibilityRole="header">
-            {info.name}
-          </AppText>
-        </View>
-        {done ? null : routine ? (
-          <>
-            <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-              <AppText textRole="footnote" weight="medium" tone="inkMuted">
-                About {sessionMinutes(routine, plan.intro)} min
-              </AppText>
-              <AppText textRole="footnote" weight="medium" tone="inkMuted">
-                {routine.exercises.length} exercises
-              </AppText>
-              <AppText textRole="footnote" weight="medium" tone="inkMuted">
-                {plan.intro ? "Introduction · up to 2 sets" : "Full sets"}
-              </AppText>
-            </View>
-            <View className="gap-2">
-              {day === today ? (
-                <Button
-                  label={starting ? "Opening workout…" : "Start workout"}
-                  icon="play.fill"
-                  busy={starting}
-                  disabled={Boolean(active)}
-                  onPress={() => start(routine, today, linkedId)}
-                  testID="start-workout"
-                />
-              ) : null}
-              <Button
-                label="View workout plan"
-                tone={day === today ? "onInk" : "primary"}
-                icon="list.bullet"
-                onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
-                testID="view-plan"
-              />
-            </View>
-            {day < today ? <Body>Not recorded. Open the plan to log it for this date or do it today.</Body> : null}
-          </>
-        ) : plan.type === "run" ? (
-          (() => {
-            const timeline = plan.run ? runTimeline(plan.run) : undefined;
-            const stats = timeline ? formatRunSummaryStats(timeline) : "";
-            return (
-              <>
-                {timeline ? (
-                  <View className="gap-2">
-                    {stats ? (
-                      <AppText textRole="footnote" weight="medium" tone="inkMuted">
-                        {stats}
-                      </AppText>
-                    ) : null}
-                    <RunTimelineBar timeline={timeline} size="compact" showFormula onInk />
+    <View className="gap-4" testID="day-detail">
+      {done ? null : routine ? (
+        <>
+          {showExercises ? (
+            <View testID="day-exercises">
+              {routine.exercises.map((exercise, index) => (
+                <View
+                  key={`${exercise.id}:${index}`}
+                  className={cn("flex-row items-center gap-3 py-2.5", index > 0 && "border-t border-border")}
+                >
+                  <AppText tone="muted" numeric className="w-6 font-mono text-[13px] leading-4">
+                    {String(index + 1).padStart(2, "0")}
+                  </AppText>
+                  <View className="flex-1">
+                    <AppText weight="semibold" className="text-[15px] leading-5">
+                      {exercise.name}
+                    </AppText>
+                    <AppText textRole="label" tone="muted">
+                      {prescriptionText(effectivePrescription(exercise, plan.intro))}
+                    </AppText>
                   </View>
-                ) : (
-                  <Body>{runCopy.easy}</Body>
-                )}
-                <Button
-                  label={
-                    plan.run || day > today || (day === today && sync.storedContract >= runningContract)
-                      ? "View run plan"
-                      : "Record run"
-                  }
-                  icon="figure.run"
-                  onPress={() => openRun(day, linkedId)}
-                  testID="record-run"
-                />
-              </>
-            );
-          })()
-        ) : (
-          <>
-            <Body>
-              {upcoming
-                ? "A recovery day. Light walking is fine."
-                : "No training days are scheduled. Choose days in Repeating week."}
-            </Body>
+                  <ExerciseHelp id={exercise.id} prescription={effectivePrescription(exercise, plan.intro)} />
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <View className="flex-row gap-2">
+            {day === today ? (
+              <Button
+                label={starting ? "Opening workout…" : "Start workout"}
+                icon="play.fill"
+                busy={starting}
+                disabled={Boolean(active)}
+                onPress={() => start(routine, today, linkedId)}
+                className="flex-1"
+                testID="start-workout"
+              />
+            ) : null}
+            <Button
+              label="View workout plan"
+              tone={day === today ? "secondary" : "primary"}
+              onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
+              className={day === today ? undefined : "flex-1"}
+              testID="view-plan"
+            />
+          </View>
+          {day < today ? <Body>Not recorded. Open the plan to log it for this date or do it today.</Body> : null}
+        </>
+      ) : plan.type === "run" ? (
+        <>
+          {plan.run ? (
+            <RunTimelineBar timeline={runTimeline(plan.run)} size="compact" showFormula />
+          ) : (
+            <Body>{runCopy.easy}</Body>
+          )}
+          <Button label={runLabel} icon="figure.run" onPress={() => openRun(day, linkedId)} testID="record-run" />
+        </>
+      ) : (
+        <>
+          {upcoming ? null : <Body>No training days are scheduled. Choose days in Repeating week.</Body>}
+          <View className="flex-row flex-wrap gap-2">
             {day >= today && sync.storedContract >= runningContract ? (
               <Button
                 label={runCopy.schedule}
-                tone="onInk"
+                tone="secondary"
+                size="compact"
                 onPress={() => navigation.navigate("Run", { date: day, editPlan: true })}
               />
             ) : null}
             {upcoming ? null : (
               <Button
                 label="Edit repeating week"
-                tone="onInk"
+                tone="secondary"
+                size="compact"
                 icon="calendar"
                 onPress={() => navigation.navigate("Schedule")}
                 testID="edit-repeating-week"
               />
             )}
-            {next}
             {day <= today ? (
               <Button
                 label="Record an unscheduled run"
-                tone="onInk"
+                tone="secondary"
+                size="compact"
                 icon="figure.run"
                 onPress={() => openRun(day)}
                 testID="record-unscheduled-run"
               />
             ) : null}
-          </>
-        )}
-        {recorded || done ? (
-          <>
-            {recorded ? <Body>{recorded}</Body> : null}
-            <Button
-              label="View results"
-              tone="onInk"
-              icon="list.bullet.clipboard"
-              onPress={openHistory}
-              testID="view-results"
-            />
-            {done ? next : null}
-          </>
-        ) : null}
-      </Card>
-      {showExercises && routine && !done ? (
-        <ListSection title={`${routine.name} exercises`} testID="day-exercises">
-          {routine.exercises.map((exercise, index) => (
-            <ListRow
-              key={`${exercise.id}:${index}`}
-              label={exercise.name}
-              description={prescriptionText(effectivePrescription(exercise, plan.intro))}
-              leading={<ExerciseThumb id={exercise.id} width={64} />}
-              trailing={<ExerciseHelp id={exercise.id} prescription={effectivePrescription(exercise, plan.intro)} />}
-            />
-          ))}
-        </ListSection>
+          </View>
+          {next}
+        </>
+      )}
+      {recorded || done ? (
+        <>
+          {recorded && !done ? <Body>{recorded}</Body> : null}
+          <Button
+            label="View results"
+            tone="secondary"
+            icon="list.bullet.clipboard"
+            onPress={() => openResults(card.resultId)}
+            testID="view-results"
+          />
+          {done ? next : null}
+        </>
       ) : null}
-    </>
+    </View>
   );
 }

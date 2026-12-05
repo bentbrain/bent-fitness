@@ -12,11 +12,13 @@ import {
   sameData,
   scheduled,
   scheduledSessions,
+  sessionMinutes,
   sessionResults,
   trainingRecords,
   unplannedWorkoutSessionId,
 } from "./domain";
-import { runCopy, runWeekday, weekdays } from "./running";
+import type { PlanState, RingSegment, SessionKind } from "./logbook";
+import { runCopy, runTimeline, runWeekday, weekdays } from "./running";
 import type { StructuredRun } from "./running";
 import { settingsSchema } from "./domain";
 import type {
@@ -980,4 +982,186 @@ export function saveRunPlan(
   return result.success
     ? { settings: result.data }
     : { error: result.error.issues[0]?.message ?? runCopy.failed };
+}
+
+/** Words the Week screens share. */
+export const weekCopy = {
+  title: "Week",
+  previousWeek: "Previous week",
+  nextWeek: "Next week",
+  today: "Today",
+  strength: "Strength",
+  runs: "Runs",
+  kcal: "kcal",
+  rest: "Rest",
+  start: "Start",
+  resume: "Resume",
+  results: "Results",
+  expand: "Show the day's plan",
+  collapse: "Show less",
+  edit: "Edit",
+};
+
+/**
+ * A session's colour: strength takes its routine's slot (A, B or C, in the
+ * order of the routines), runs are Run, and anything else is Other.
+ */
+export function sessionKindOf(
+  settings: Settings,
+  plan: {
+    type: ScheduledSession["type"];
+    routine?: ScheduledSession["routine"];
+  },
+): SessionKind {
+  if (plan.type === "run") return "run";
+  if (plan.type !== "strength" || !plan.routine) return "other";
+  const routine = plan.routine;
+  let index = settings.routines.findIndex(({ id }) => id === routine.id);
+  if (index < 0)
+    index = settings.routines.findIndex(({ name }) => name === routine.name);
+  return (["a", "b", "c"] as const)[index] ?? "other";
+}
+
+/** A day's or session's status circle state; a workout in progress turns planned into in progress. */
+export function planStateOf(state: DayState, inProgress = false): PlanState {
+  if (state === "done") return "done";
+  if (state === "missed") return "notRecorded";
+  if (state === "rest") return "rest";
+  return inProgress ? "inProgress" : "planned";
+}
+
+/** What a Week row shows beside a session's name. */
+export type SessionFacts =
+  | { kind: "sets"; done: number; total: number }
+  | { kind: "run"; km: number; seconds: number }
+  | {
+      kind: "plan";
+      minutes?: number;
+      approximate?: boolean;
+      exercises?: number;
+      maxSets?: number;
+      km?: number;
+    }
+  | { kind: "none" };
+
+/**
+ * A session's facts for its Week row: the sets handled or the distance and
+ * time once done, the length, exercises and set limit while planned, and
+ * nothing once it was not recorded.
+ */
+export function sessionFacts(
+  session: { plan: ScheduledSession; state: DayState; resultId?: string },
+  records: RecordEntry[],
+): SessionFacts {
+  const { plan, state, resultId } = session;
+  if (state === "done") {
+    const result = resultId
+      ? trainingRecords(records).find(({ id }) => id === resultId)?.data
+      : undefined;
+    if (result?.kind === "workout") {
+      const sets = result.exercises.flatMap(({ sets }) => sets);
+      return {
+        kind: "sets",
+        done: sets.filter((set) => set.done || set.skipped).length,
+        total: sets.length,
+      };
+    }
+    if (result?.kind === "run")
+      return {
+        kind: "run",
+        km: Math.round(result.distanceKm * 100) / 100,
+        seconds: Math.round(result.minutes * 60),
+      };
+    return { kind: "none" };
+  }
+  if (state !== "planned") return { kind: "none" };
+  if (plan.type === "strength" && plan.routine)
+    return {
+      kind: "plan",
+      minutes: sessionMinutes(plan.routine, plan.intro),
+      exercises: plan.routine.exercises.length,
+      ...(plan.intro ? { maxSets: 2 } : {}),
+    };
+  if (plan.type === "run" && plan.run) {
+    const timeline = runTimeline(plan.run);
+    const seconds = timeline.exactSeconds ?? timeline.estimatedSeconds;
+    const metres = timeline.distanceMetres ?? timeline.estimatedDistanceMetres;
+    return {
+      kind: "plan",
+      ...(seconds === undefined ? {} : { minutes: Math.round(seconds / 60) }),
+      ...(timeline.exactSeconds === undefined && seconds !== undefined
+        ? { approximate: true }
+        : {}),
+      ...(metres === undefined ? {} : { km: Math.round(metres / 100) / 10 }),
+    };
+  }
+  return { kind: "plan" };
+}
+
+/** The facts as words, for a row's label. */
+export function sessionFactsText(facts: SessionFacts): string {
+  switch (facts.kind) {
+    case "sets":
+      return `${facts.done} of ${facts.total} sets`;
+    case "run":
+      return `${facts.km} km in ${Math.floor(facts.seconds / 60)} min ${facts.seconds % 60} s`;
+    case "plan":
+      return [
+        facts.minutes === undefined
+          ? undefined
+          : `${facts.approximate ? "about " : ""}${facts.minutes} min`,
+        facts.km === undefined ? undefined : `${facts.km} km`,
+        facts.exercises === undefined
+          ? undefined
+          : `${facts.exercises} ${facts.exercises === 1 ? "exercise" : "exercises"}`,
+        facts.maxSets === undefined ? undefined : `up to ${facts.maxSets} sets`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+    case "none":
+      return "";
+  }
+}
+
+/**
+ * The week's totals rings: one segment per strength session and per run,
+ * in the session's colour. Added sessions and results no session matched
+ * count as added.
+ */
+export function weekRings(
+  settings: Settings,
+  activity: Map<string, DayActivity>,
+  monday: string,
+  today: string,
+) {
+  const strength: RingSegment[] = [];
+  const runs: RingSegment[] = [];
+  for (const day of weekDays(monday)) {
+    const info = dayInfo(settings, activity, day, today);
+    for (const session of info.sessions) {
+      if (session.plan.type !== "strength" && session.plan.type !== "run")
+        continue;
+      const segment: RingSegment = {
+        kind: sessionKindOf(settings, session.plan),
+        state:
+          session.state === "done"
+            ? "done"
+            : session.state === "missed"
+              ? "notRecorded"
+              : "planned",
+        ...(session.plan.id ? { added: true } : {}),
+      };
+      (session.plan.type === "run" ? runs : strength).push(segment);
+    }
+    const extra = info.sessions.length
+      ? unmatchedResults(info)
+      : (info.done?.sessions ?? []);
+    for (const result of extra)
+      (result.type === "run" ? runs : strength).push({
+        kind: result.type === "run" ? "run" : "other",
+        state: "done",
+        added: true,
+      });
+  }
+  return { strength, runs };
 }
