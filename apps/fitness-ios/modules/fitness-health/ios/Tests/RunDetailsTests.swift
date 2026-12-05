@@ -142,6 +142,33 @@ final class RunDetailsBuilderTests: XCTestCase {
     XCTAssertNotNil(steps[1].heartRate)
   }
 
+  func testCondensedSamplesKeepTheirReadingsSoSplitsAndHeartRateFollowEachInterval() throws {
+    // An interval run: two fast kilometres at 4:00, two slow ones at 6:00,
+    // which HealthKit condensed into one distance and one heart rate sample.
+    var readings: [RunRecording.Amount] = []
+    var heart: [RunRecording.Amount] = []
+    var t = 0.0
+    for (metres, seconds, bpm) in [(2000.0, 480.0, 170.0), (2000.0, 720.0, 140.0)] {
+      for step in stride(from: 0.0, to: seconds, by: 10) {
+        readings.append(.init(start: at(t + step), end: at(t + step + 10), value: metres * 10 / seconds))
+        heart.append(.init(start: at(t + step), end: at(t + step), value: bpm))
+      }
+      t += seconds
+    }
+    let distance = RunRecording.Sampled(
+      whole: .init(start: at(0), end: at(t), value: 4000), series: readings)
+    let heartRate = RunRecording.Sampled(whole: .init(start: at(0), end: at(0), value: 155), series: heart)
+    var run = recording(seconds: t)
+    run.distance = RunRecording.amounts([distance])
+    run.heartRate = RunRecording.readings([heartRate])
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.splits.map(\.seconds), [240, 240, 360, 360])
+    XCTAssertEqual(details.splits.compactMap(\.heartRate), [170, 170, 140, 140])
+    XCTAssertEqual(details.series.compactMap(\.hr).count, details.series.count)
+    // A sample that holds one reading is read as it is.
+    XCTAssertEqual(RunRecording.amounts([.init(whole: distance.whole)]), [distance.whole])
+  }
+
   func testARunWithoutDistanceStillHasItsTimesAndHeartRate() throws {
     var run = recording()
     run.distance = []

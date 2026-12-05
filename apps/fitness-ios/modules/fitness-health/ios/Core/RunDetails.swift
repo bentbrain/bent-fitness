@@ -480,3 +480,28 @@ struct DistanceTrack {
     return a.t + (b.t - a.t) * (m - a.m) / (b.m - a.m)
   }
 }
+
+extension RunRecording {
+  /// A Health quantity sample as read: its interval and value and, for a
+  /// sample HealthKit condensed from several readings, as on older Apple
+  /// Watch workouts, each of those readings.
+  public struct Sampled: Sendable, Equatable {
+    public var whole: Amount
+    public var series: [Amount]
+    public init(whole: Amount, series: [Amount] = []) {
+      self.whole = whole
+      self.series = series
+    }
+  }
+
+  /// The amounts of these samples, each condensed sample as its own
+  /// readings, so splits keep the pace of every interval.
+  public static func amounts(_ samples: [Sampled]) -> [Amount] {
+    samples.flatMap { $0.series.isEmpty ? [$0.whole] : $0.series }
+  }
+
+  /// The readings of these samples, each at the start of its interval.
+  public static func readings(_ samples: [Sampled]) -> [Reading] {
+    amounts(samples).map { Reading(date: $0.start, value: $0.value) }
+  }
+}
