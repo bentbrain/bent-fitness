@@ -214,6 +214,8 @@ export function WorkoutEditor({
             restOverride={restOverride}
             bannerCovers={bannerCovers}
           />
+          {/* Finish is in the header and the bar, so its error shows here, in view. */}
+          {inputs.message?.place === "finish" ? <Notice tone="danger">{inputs.message.text}</Notice> : null}
         </View>
 
         <InputNotices inputs={inputs} />
@@ -244,7 +246,6 @@ export function WorkoutEditor({
         <NotesField inputs={inputs} />
 
         <View className="gap-3">
-          {inputs.message?.place === "finish" ? <Notice tone="danger">{inputs.message.text}</Notice> : null}
           <AppText textRole="footnote" tone="muted" className="px-1">
             Mark each set Done or Skipped to finish. Skipped sets do not count towards a weight increase. Results sync
             when the save status says Saved.
