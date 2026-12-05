@@ -2,6 +2,7 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import { completedActivity, formatDate, formatShortDate, setResult } from "@bent/fitness-contracts/domain";
 import { planStateLabels } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
+import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import { cva } from "class-variance-authority";
 import { View } from "react-native";
@@ -263,6 +264,16 @@ function RunDetail({ run }: { run: RunEntry }) {
           ) : null}
         </View>
         <View className="flex-row flex-wrap gap-2 pt-1">
+          {data.details ? (
+            <Button
+              label={runResultsCopy.viewResults}
+              size="compact"
+              icon="chart.xyaxis.line"
+              accessibilityLabel={`View results for the ${label}`}
+              testID={`history-run-results-${run.id}`}
+              onPress={() => navigation.navigate("RunResults", { runId: run.id })}
+            />
+          ) : null}
           <Button
             label="Edit run"
             tone="secondary"

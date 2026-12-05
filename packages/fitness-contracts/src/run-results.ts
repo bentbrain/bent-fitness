@@ -260,6 +260,8 @@ export function stepRows(details: RunDetails): StepRow[] {
 export const runResultsCopy = {
   splits: "Splits",
   steps: "Planned steps",
+  series: "Through the run",
+  viewResults: "View results",
   pace: "Pace",
   heartRate: "Heart rate",
   zones: "Heart-rate zones",
@@ -273,4 +275,9 @@ export const runResultsCopy = {
   effort: (effort: number) => `Effort ${effort}/10`,
   loadFailed: "Run details didn't load. Pull to try again.",
   none: "This run has no details from Apple Health.",
+  removed: "This run is no longer in your records.",
+  fastest: "Fastest",
+  movingTime: "Moving time",
+  distance: "Distance",
+  averagePace: "Average pace",
 };
