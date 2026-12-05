@@ -1,6 +1,21 @@
 import { Field, FieldLabel, Input, Segments, Select } from "@bent/ui/sdk/field";
 import type { ComponentProps, ReactNode } from "react";
+import { cn } from "@bent/ui/utils";
 import { useAgentCheck } from "./agent-hooks";
+
+/**
+ * A field in a settings row: the label on the left and the value on the
+ * right in monospace. Give a text value `rowTextClass`, so it sits under
+ * its label on phones.
+ */
+export const rowFieldClass =
+  "flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2 [&>label]:min-w-0 [&>label]:flex-1 [&>label]:text-[0.9375rem] [&>label]:font-normal [&>label]:text-foreground";
+/** The control in a settings row: a quiet field that shows its border on hover and focus. */
+const rowControlClass =
+  "min-h-10 w-24 border-transparent bg-transparent text-end font-mono text-[0.9375rem] text-muted-foreground tabular-nums placeholder:text-muted-foreground/70 hover:border-input focus-visible:border-ring focus-visible:text-foreground";
+/** A text value in a settings row: under its label on phones, beside it from 480px. */
+export const rowTextClass =
+  "w-full px-0 text-start hover:px-3 focus-visible:px-3 min-[480px]:w-52 min-[480px]:px-3 min-[480px]:text-end";
 
 /** Words that tell repeated controls apart for screen readers and agents, after the visible label. */
 export function Hidden({ children }: { children: ReactNode }) {
@@ -80,18 +95,21 @@ export function TextField({
   id,
   value,
   defaultValue,
+  layout = "stack",
   ...props
 }: Omit<ComponentProps<typeof Input>, "onChange" | "value" | "defaultValue"> & {
   label: string;
   context?: string;
   keepFilled?: boolean;
+  /** `row` puts the label and value side by side, as in a settings list. */
+  layout?: "stack" | "row";
   /** A further check on an agent's value, like a schema rule. */
   accepts?: (value: string) => boolean;
   value?: string | number;
   defaultValue?: string | number;
 }) {
   return (
-    <Field>
+    <Field className={layout === "row" ? rowFieldClass : undefined}>
       {/* An explicit id, which the settings error summary moves focus to, needs the label to follow it. */}
       <FieldLabel {...(id ? { htmlFor: id } : {})}>
         {label}
@@ -99,6 +117,7 @@ export function TextField({
       </FieldLabel>
       <Input
         {...props}
+        className={cn(layout === "row" && rowControlClass, props.className)}
         {...(id ? { id } : {})}
         onValueChange={(next, details) => {
           // The browser drops a value its input type can't hold, and an agent
