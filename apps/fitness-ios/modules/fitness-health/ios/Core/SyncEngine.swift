@@ -193,6 +193,9 @@ public struct SyncEngine: Sendable {
           try await incremental(kind, &state, counts: &counts)
         }
         try await recheckDeferred(&state, counts: &counts)
+        // Sync now with nothing new to send still learns whether Fitness
+        // stores run details.
+        if force && counts.isEmpty { try await probeRunDetails(&state) }
         try await resendRunDetails(&state)
       }
     } catch let stop as RunStop {
@@ -310,9 +313,9 @@ public struct SyncEngine: Sendable {
   /// request holds at most `limits.detailedRuns` runs. The reply says
   /// whether Fitness stores run details.
   func upload(
-    _ samples: [HealthSample], expectedTimezone: String?, details: Bool = false
+    _ samples: [HealthSample], expectedTimezone: String?, details: Bool = false, probe: Bool = false
   ) async throws -> Uploaded {
-    guard !samples.isEmpty else { return Uploaded(outcomes: [], timezone: nil, runDetails: false) }
+    guard !samples.isEmpty || probe else { return Uploaded(outcomes: [], timezone: nil, runDetails: false) }
     let runs = samples.filter { $0.kind == .run }
     if details, runs.count > limits.detailedRuns, samples.count > 1 {
       return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)

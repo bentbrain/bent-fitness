@@ -45,6 +45,18 @@ extension HealthKitSource {
     return RunDetailsBuilder.build(recording)
   }
 
+  func runDetailAccessAsked() async throws -> Bool {
+    try await withCheckedThrowingContinuation { continuation in
+      store.getRequestStatusForAuthorization(toShare: [], read: Self.runDetailTypes) { status, error in
+        if let error {
+          continuation.resume(throwing: Self.mapped(error))
+          return
+        }
+        continuation.resume(returning: status == .unnecessary)
+      }
+    }
+  }
+
   /// Runs a read that details can do without. Only a locked database stops
   /// the sync, so the run waits for an unlock rather than going without.
   private func optional<T>(_ body: () async throws -> T) async throws -> T? {

@@ -38,6 +38,7 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
     var queries = 0
     var details: [UUID: RunDetails] = [:]
     var detailReads = 0
+    var detailAccessAsked = true
   }
   private let store = Locked(Store())
 
@@ -78,6 +79,14 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
       store.detailReads += 1
       return store.details[id]
     }
+  }
+
+  /// Whether the app has asked for the types run details read.
+  func detailAccessAsked(_ asked: Bool) { store.with { $0.detailAccessAsked = asked } }
+
+  func runDetailAccessAsked() async throws -> Bool {
+    try begin()
+    return store.get.detailAccessAsked
   }
 
   func distanceAccess() async throws -> DistanceAccess {

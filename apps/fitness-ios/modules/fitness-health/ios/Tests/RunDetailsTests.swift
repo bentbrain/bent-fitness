@@ -236,4 +236,57 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertEqual(h.fitness.received.count, sent + 4)
     XCTAssertEqual(h.state.runDetails?.resent, true)
   }
+
+  func testSyncNowWithNothingNewLearnsThatFitnessStoresDetails() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start))
+    h.health.details(Sample.id(1), details)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertNil(h.state.runDetails)
+    h.fitness.storeRunDetails(true)
+    // An automatic sync with nothing to send makes no request.
+    let sent = h.fitness.received.count
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.received.count, sent)
+    // Sync now asks with an empty request, then resends with details.
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(h.fitness.received[sent].refs, [])
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertEqual(sentDetails(h).count, 1)
+  }
+
+  func testRunsSentWithoutADistanceGoAgainWithDetails() async throws {
+    let h = harness()
+    h.health.distanceStart(.answered(nil))
+    h.health.add(Sample.run(1, start, km: RunDistance.none))
+    h.health.details(Sample.id(1), details)
+    var state = try XCTUnwrap(h.storage.load())
+    state.approvedWithoutDistance = [Sample.id(1).uuidString.lowercased()]
+    try h.storage.save(state)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.sentRefs.count, 1)
+    XCTAssertTrue(h.state.approvedWithoutDistance.isEmpty)
+    let withoutDistance = h.state.runsWithoutDistance
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(sentDetails(h).count, 1)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertEqual(h.state.runsWithoutDistance, withoutDistance)
+  }
+
+  func testResendingWaitsUntilTheAppAsksForTheHealthTypesDetailsRead() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start))
+    h.health.details(Sample.id(1), details)
+    h.health.detailAccessAsked(false)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertNotNil(h.state.runDetails)
+    XCTAssertNil(h.state.runDetails?.resent)
+    XCTAssertTrue(sentDetails(h).isEmpty)
+    h.health.detailAccessAsked(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertEqual(sentDetails(h).count, 1)
+  }
 }

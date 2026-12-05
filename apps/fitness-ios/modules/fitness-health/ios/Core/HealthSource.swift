@@ -34,6 +34,9 @@ public protocol HealthSource: Sendable {
   /// What Health recorded during run `id`, or nil when it has nothing
   /// readable beyond the workout itself.
   func runDetails(_ id: UUID) async throws -> RunDetails?
+  /// Whether the app has asked for the Health types run details read.
+  /// Health does not say what was granted, only whether it was asked.
+  func runDetailAccessAsked() async throws -> Bool
 }
 
 /// What Health answered when asked for the earliest date it lets the app

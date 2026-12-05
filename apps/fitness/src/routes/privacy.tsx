@@ -98,8 +98,9 @@ function Privacy() {
         details you share.
       </p>
       <p className={text}>
-        For each run, the app sends your Fitness account a summary so the
-        website and the app show the same run breakdown: moving and total time,
+        Once your Fitness account stores run details, the app sends each run
+        with a summary of the details you allow Apple Health to share, for the
+        run breakdown on the website and in the app: moving and total time,
         kilometre splits, each planned step's result, average and maximum heart
         rate, cadence, active energy, height climbed and descended, running
         power and form, weather, your effort score, and up to 120 points of
