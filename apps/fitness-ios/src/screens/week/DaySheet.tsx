@@ -4,10 +4,12 @@ import {
   formatShortDate,
   multipleSessionsContract,
 } from "@bent/fitness-contracts/domain";
+import type { Workout } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import {
   dayCards,
   dayInfo,
+  isActiveSession,
   planStateOf,
   sessionFacts,
   sessionFactsText,
@@ -84,7 +86,13 @@ function CardHeading({
       className="flex-row items-center gap-3"
       accessible
       accessibilityRole={size === "large" ? "header" : undefined}
-      accessibilityLabel={[name, planStateLabel(state, added).toLowerCase(), sessionFactsText(facts)]
+      accessibilityLabel={[
+        size === "large" ? formatDate(day) : undefined,
+        name,
+        // A rest day with a result says what was recorded.
+        rest && card.state === "done" ? card.status.toLowerCase() : planStateLabel(state, added).toLowerCase(),
+        sessionFactsText(facts),
+      ]
         .filter(Boolean)
         .join(", ")}
     >
@@ -113,6 +121,35 @@ function CardHeading({
             {name}
           </AppText>
           <StatusCircle state={state} added={added} size={size === "large" ? 24 : 20} hidden />
+        </View>
+        <SessionFactsLine facts={facts} kind={kind} />
+      </View>
+    </View>
+  );
+}
+
+/** The compact row for the day's workout in progress, beside Resume. */
+function ActiveHeading({ workout }: { workout: Workout }) {
+  const { settings } = useConfiguredAccount();
+  const routine = settings.routines.find(({ id }) => id === workout.routineId);
+  const kind = sessionKindOf(settings, { type: "strength", routine });
+  const sets = workout.exercises.flatMap((exercise) => exercise.sets);
+  const facts = { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length } as const;
+  return (
+    <View
+      className="flex-row items-center gap-3"
+      accessible
+      accessibilityLabel={[workout.name, planStateLabel("inProgress").toLowerCase(), sessionFactsText(facts)].join(
+        ", ",
+      )}
+    >
+      <SessionSwatch kind={kind} size="bar" className="h-auto min-h-10 self-stretch" />
+      <View className="flex-1 gap-1">
+        <View className="flex-row items-center gap-2">
+          <AppText weight="bold" numberOfLines={1} className="shrink text-[20px] leading-[25px]">
+            {workout.name}
+          </AppText>
+          <StatusCircle state="inProgress" size={20} hidden />
         </View>
         <SessionFactsLine facts={facts} kind={kind} />
       </View>
@@ -149,11 +186,9 @@ export function DaySheet({
   const primary = usePrimaryAction(day, first, workout);
   const unmatchedText = unmatchedRecordedText(info, day, today);
   const unmatchedId = unmatchedResults(info)[0]?.recordId;
-  const inProgress = (card: Card) =>
-    workout.active?.data.kind === "workout" &&
-    workout.active.data.date === day &&
-    card.plan.type === "strength" &&
-    workout.active.data.routineId === card.plan.routine?.id;
+  const inProgress = (card: Card) => isActiveSession(workout.active?.data, day, card.plan);
+  const activeHere =
+    workout.active?.data.kind === "workout" && workout.active.data.date === day ? workout.active.data : undefined;
 
   const toggle = () => {
     haptic("selection");
@@ -228,7 +263,9 @@ export function DaySheet({
         ) : (
           <View className="flex-row items-center gap-3 px-4 pt-1 pb-4" testID="day-sheet-compact">
             <Pressable onPress={toggle} accessibilityHint={weekCopy.expand} className="flex-1 active:opacity-70">
-              {first ? (
+              {activeHere ? (
+                <ActiveHeading workout={activeHere} />
+              ) : first ? (
                 <CardHeading day={day} card={first} size="compact" inProgress={inProgress(first)} />
               ) : (
                 <AppText weight="bold" className="text-[20px] leading-[25px]">

@@ -85,7 +85,8 @@ export function usePrimaryAction(day: string, card: Card | undefined, workout: W
   const links = useLinks(day, card?.plan.id);
   const runLabel = useRunLabel(day, Boolean(card?.plan.run));
   const active = workout.active;
-  if (active)
+  // A workout in progress on another day leaves this day's own action.
+  if (active?.data.kind === "workout" && active.data.date === day)
     return {
       label: weekCopy.resume,
       icon: "play.fill",
@@ -271,7 +272,7 @@ export function DayDetail({
       )}
       {recorded || done ? (
         <>
-          {recorded && !done ? <Body>{recorded}</Body> : null}
+          {recorded && !(done && (plan.type === "strength" || plan.type === "run")) ? <Body>{recorded}</Body> : null}
           <Button
             label="View results"
             tone="secondary"

@@ -44,6 +44,7 @@ import {
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
+  isActiveSession,
   sessionFacts,
   sessionFactsText,
   sessionKindOf,
@@ -1602,5 +1603,71 @@ describe("the Logbook week", () => {
       { kind: "run", state: "done", added: true },
       { kind: "run", state: "planned" },
     ]);
+  });
+
+  test("skipped sets leave the set bar short", () => {
+    const workout = finishedWorkout(days[0]!);
+    const skipped = {
+      ...workout,
+      exercises: workout.exercises.map((exercise, index) =>
+        index === 0
+          ? {
+              ...exercise,
+              sets: exercise.sets.map((set, si) =>
+                si === 0 ? { ...set, done: false, skipped: true } : set,
+              ),
+            }
+          : exercise,
+      ),
+    };
+    const entries = [record(skipped)];
+    const [session] = dayInfo(
+      settings,
+      completedActivity(entries),
+      days[0]!,
+      today,
+    ).sessions;
+    const facts = sessionFacts(session!, entries);
+    expect(facts.kind).toBe("sets");
+    if (facts.kind === "sets") expect(facts.done).toBe(facts.total - 1);
+  });
+
+  test("the rings count the repeating week from its start date and keep earlier results as added", () => {
+    const started = { ...settings, startDate: days[2]! };
+    const { strength, runs } = weekRings(started, activity, monday, today);
+    expect(strength).toEqual([
+      { kind: "other", state: "done", added: true },
+      // The rotation starts again at the start date.
+      { kind: "a", state: "notRecorded" },
+      { kind: "b", state: "planned" },
+    ]);
+    expect(runs).toEqual([
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "planned" },
+    ]);
+  });
+
+  test("a workout in progress marks only the session it was started for", () => {
+    const workout = {
+      ...createWorkout(settings, routineA, days[4]!, true, []),
+      planSessionId: regularSessionId,
+    };
+    const added = "00000000-0000-4000-8000-0000000000a1";
+    expect(isActiveSession(workout, days[4]!, { type: "strength" })).toBe(true);
+    expect(
+      isActiveSession(workout, days[4]!, { type: "strength", id: added }),
+    ).toBe(false);
+    expect(isActiveSession(workout, days[3]!, { type: "strength" })).toBe(
+      false,
+    );
+    expect(isActiveSession(workout, days[4]!, { type: "run" })).toBe(false);
+    expect(
+      isActiveSession(
+        { ...workout, finishedAt: `${days[4]}T09:00:00.000Z` },
+        days[4]!,
+        { type: "strength" },
+      ),
+    ).toBe(false);
   });
 });

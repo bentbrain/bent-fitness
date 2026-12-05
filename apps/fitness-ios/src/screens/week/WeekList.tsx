@@ -1,6 +1,7 @@
 import { addDays, completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import {
+  isActiveSession,
   dayInfo,
   planStateOf,
   sessionFacts,
@@ -80,11 +81,7 @@ export function WeekList({ monday }: { monday: string }) {
         const isToday = day === today;
         const [weekday = "", number = ""] = formatShortDate(day).split(" ");
         const sessions = info.sessions.map((session) => {
-          const inProgress =
-            active?.kind === "workout" &&
-            active.date === day &&
-            session.plan.type === "strength" &&
-            active.routineId === session.plan.routine?.id;
+          const inProgress = isActiveSession(active, day, session.plan);
           const facts = sessionFacts(session, sync.records);
           const state = planStateOf(session.state, inProgress);
           return {

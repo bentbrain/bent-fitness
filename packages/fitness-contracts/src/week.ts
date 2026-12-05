@@ -12,6 +12,7 @@ import {
   sameData,
   scheduled,
   scheduledSessions,
+  scheduledSessionsFromStart,
   sessionMinutes,
   sessionResults,
   trainingRecords,
@@ -161,6 +162,25 @@ export function dayCards(
       plan.type !== "strength" ||
       (active.planSessionId ?? regularSessionId) !==
         (plan.id ?? regularSessionId),
+  );
+}
+
+/**
+ * Whether `active`, a workout in progress, is this planned strength session
+ * on `day`. A workout started for one session never marks another, even
+ * one with the same routine.
+ */
+export function isActiveSession(
+  active: Entity | undefined,
+  day: string,
+  plan: Pick<ScheduledSession, "id" | "type">,
+) {
+  return (
+    active?.kind === "workout" &&
+    !active.finishedAt &&
+    active.date === day &&
+    plan.type === "strength" &&
+    (active.planSessionId ?? regularSessionId) === (plan.id ?? regularSessionId)
   );
 }
 
@@ -1062,7 +1082,7 @@ export function sessionFacts(
       const sets = result.exercises.flatMap(({ sets }) => sets);
       return {
         kind: "sets",
-        done: sets.filter((set) => set.done || set.skipped).length,
+        done: sets.filter((set) => set.done).length,
         total: sets.length,
       };
     }
@@ -1137,7 +1157,15 @@ export function weekRings(
   const strength: RingSegment[] = [];
   const runs: RingSegment[] = [];
   for (const day of weekDays(monday)) {
-    const info = dayInfo(settings, activity, day, today);
+    // The repeating week counts from its start date; results before it
+    // still count, as added.
+    const info = dayInfo(
+      settings,
+      activity,
+      day,
+      today,
+      scheduledSessionsFromStart(settings, day),
+    );
     for (const session of info.sessions) {
       if (session.plan.type !== "strength" && session.plan.type !== "run")
         continue;
