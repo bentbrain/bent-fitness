@@ -1,32 +1,75 @@
 import type { ComponentProps, ReactNode } from "react";
+import type { KetExpression } from "@bent/fitness-contracts/ket";
 import { cn } from "@bent/ui/utils";
+import { Ket } from "../ket";
 
 /**
- * A signed-out page, such as the landing page or account deletion: one
- * centred column, 720px at most, with its content in the middle of the
- * screen. Buttons that sit directly in it take `justify-self-start`.
+ * A signed-out page, such as the landing page or account deletion: a top
+ * bar with the wordmark in the page's own colours, then one centred
+ * column, 720px at most, with its content in the middle of the screen.
+ * Buttons that sit directly in it take `justify-self-start`. `brand` sits
+ * before the wordmark, such as Ket on a page whose title isn't its own.
  */
-export function PublicPage({ className, ...props }: ComponentProps<"main">) {
+export function PublicPage({
+  className,
+  brand,
+  ...props
+}: ComponentProps<"main"> & { brand?: ReactNode }) {
   return (
-    <main
-      data-slot="public-page"
+    <div
+      data-slot="public-frame"
+      className="grid min-h-dvh grid-rows-[auto_minmax(0,1fr)]"
+    >
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex h-14 max-w-page items-center px-gutter">
+          <Wordmark before={brand} />
+        </div>
+      </header>
+      <main
+        data-slot="public-page"
+        className={cn(
+          "mx-auto grid w-full max-w-[720px] content-center gap-[18px] px-gutter py-10",
+          className,
+        )}
+        {...props}
+      />
+    </div>
+  );
+}
+
+/**
+ * The signed-out page's heading, larger than a screen's title, with Ket
+ * beside it when `ket` is given.
+ */
+export function PublicTitle({
+  className,
+  ket,
+  ...props
+}: ComponentProps<"h1"> & { ket?: KetExpression | "default" }) {
+  const title = (
+    <h1
+      data-slot="public-title"
       className={cn(
-        "mx-auto grid min-h-dvh max-w-[720px] content-center gap-[18px] px-gutter py-8",
+        "m-0 text-[length:clamp(2rem,7vw,3.25rem)] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance",
         className,
       )}
       {...props}
     />
   );
-}
-
-/** The signed-out page's heading, larger than a screen's title. */
-export function PublicTitle({ className, ...props }: ComponentProps<"h1">) {
+  if (!ket) return title;
   return (
-    <h1
-      data-slot="public-title"
-      className={cn("m-0 text-[length:clamp(2.25rem,9vw,3.5rem)]", className)}
-      {...props}
-    />
+    <div
+      data-slot="public-heading"
+      className="flex min-w-0 items-center gap-3 sm:gap-4"
+    >
+      <Ket
+        expression={ket === "default" ? undefined : ket}
+        motion
+        size={68}
+        className="flex-none"
+      />
+      {title}
+    </div>
   );
 }
 

@@ -1,7 +1,6 @@
-import { Ket } from "../components/ket";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { cn } from "@bent/ui/utils";
-import { Wordmark } from "../components/ui/public-page";
+import { PublicPage, PublicTitle } from "../components/ui/public-page";
 import { textLinkVariants } from "../components/ui/text-link";
 
 export const Route = createFileRoute("/privacy")({
@@ -19,17 +18,16 @@ export const Route = createFileRoute("/privacy")({
 });
 
 /** Spacing and colour for the policy's headings, paragraphs and lists. */
-const heading = "mt-[18px] mb-0";
+const heading = "mt-6 mb-0 border-t border-border pt-6 text-section-title";
 const text = "m-0 max-w-[65ch] text-secondary-foreground";
 const list = cn(text, "grid list-disc gap-2 pl-[1.25em]");
 
 function Privacy() {
   return (
-    <main className="mx-auto grid max-w-[720px] gap-3.5 px-gutter pt-8 pb-16">
-      <Wordmark before={<Ket size={28} className="me-[7px]" />} />
-      <h1 className="mt-2 mb-0 text-[length:clamp(2rem,8vw,3rem)]">
+    <PublicPage className="content-start gap-3.5 pt-10 pb-16">
+      <PublicTitle ket="default" className="mb-2">
         bent Fitness privacy
-      </h1>
+      </PublicTitle>
       <p className={text}>
         bent Fitness is the iPhone app for your Fitness account at
         fitness.bent.build. You use it to plan and log training, food and
@@ -246,6 +244,6 @@ function Privacy() {
           other browsers.
         </li>
       </ul>
-    </main>
+    </PublicPage>
   );
 }
