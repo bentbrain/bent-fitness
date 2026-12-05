@@ -5,6 +5,8 @@ import {
   paceText,
   runResultsCopy,
   runSeries,
+  seriesAverage,
+  seriesSummary,
   splitRows,
   stepRows,
 } from "@bent/fitness-contracts/run-results";
@@ -22,11 +24,11 @@ import { chartScale } from "./summary";
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
 
 /** One headline figure on the run colour, such as the distance. */
-function Stat({ value, unit, label, testID }: { value: string; unit: string; label: string; testID?: string }) {
+function Stat({ value, unit, spoken, testID }: { value: string; unit: string; spoken: string; testID?: string }) {
   return (
     <View
       accessible
-      accessibilityLabel={`${label}: ${value} ${unit}`.trim()}
+      accessibilityLabel={spoken}
       className="flex-1 gap-0.5 rounded-card bg-session-run-soft px-3 py-3 border-continuous"
       testID={testID}
     >
@@ -49,12 +51,21 @@ function Stat({ value, unit, label, testID }: { value: string; unit: string; lab
 
 /** The run's distance, moving time and average pace. */
 export function RunStats({ distanceKm, movingSeconds }: { distanceKm: number; movingSeconds: number }) {
-  const pace = distanceKm > 0 ? paceText(movingSeconds / distanceKm).replace(" /km", "") : "–";
+  const distance = String(Math.round(distanceKm * 100) / 100);
+  const pace = distanceKm > 0 ? paceText(movingSeconds / distanceKm).replace(" /km", "") : undefined;
   return (
     <View className="flex-row gap-2" testID="run-results-stats">
-      <Stat value={String(Math.round(distanceKm * 100) / 100)} unit="km" label={runResultsCopy.distance} />
-      <Stat value={formatRunClock(movingSeconds)} unit="moving" label={runResultsCopy.movingTime} />
-      <Stat value={pace} unit="/km" label={runResultsCopy.averagePace} />
+      <Stat value={distance} unit="km" spoken={`${runResultsCopy.distance}: ${distance} km`} />
+      <Stat
+        value={formatRunClock(movingSeconds)}
+        unit="moving"
+        spoken={`${runResultsCopy.movingTime}: ${formatRunClock(movingSeconds)}`}
+      />
+      <Stat
+        value={pace ?? "–"}
+        unit="/km"
+        spoken={`${runResultsCopy.averagePace}: ${pace ? `${pace} a kilometre` : "none"}`}
+      />
     </View>
   );
 }
@@ -258,9 +269,19 @@ const measureText: Record<RunSeriesMeasure, { title: string; value: (y: number) 
   cadence: { title: runResultsCopy.cadence, value: (y) => `${Math.round(y)} spm` },
 };
 
+const measureUnit: Record<RunSeriesMeasure, string> = {
+  pace: "a kilometre",
+  heartRate: "bpm",
+  elevation: "metres",
+  cadence: "steps a minute",
+};
+
 /** The figure beside each chart's title. */
 function measureSummary(details: RunDetails, measure: RunSeriesMeasure, distanceKm: number) {
-  if (measure === "pace") return distanceKm > 0 ? paceText(details.movingSeconds / distanceKm) : undefined;
+  if (measure === "pace") {
+    const average = seriesAverage(details, measure, distanceKm);
+    return average === undefined ? undefined : paceText(average);
+  }
   if (measure === "heartRate") return details.heartRate ? `${details.heartRate.average} bpm avg` : undefined;
   if (measure === "cadence") return details.cadence ? `${details.cadence} spm avg` : undefined;
   return details.ascentMetres === undefined ? undefined : `${Math.round(details.ascentMetres)} m up`;
@@ -291,7 +312,9 @@ export function SeriesSection({ details, distanceKm }: { details: RunDetails; di
         {charts.map(({ measure, series }) => {
           const text = measureText[measure];
           const points = series!.points.map((point) => ({ x: point.x, y: measure === "pace" ? -point.y : point.y }));
-          const average = measure === "pace" && distanceKm > 0 ? -(details.movingSeconds / distanceKm) : undefined;
+          // The dotted guide is the run's average pace, from its totals.
+          const paceAverage = measure === "pace" ? seriesAverage(details, measure, distanceKm) : undefined;
+          const average = paceAverage === undefined ? undefined : -paceAverage;
           const scale = chartScale(
             [...points.map((point) => point.y), ...(average === undefined ? [] : [average])],
             measure === "pace" ? 10 : 2,
@@ -311,7 +334,16 @@ export function SeriesSection({ details, distanceKm }: { details: RunDetails; di
               </View>
               <SelectableChart
                 height={84}
-                label={`${text.title}${summary ? `, ${summary}` : ""}`}
+                label={text.title}
+                audio={{
+                  title: text.title,
+                  summary: seriesSummary(details, measure, series!, distanceKm),
+                  xTitle: axis === "distance" ? runResultsCopy.distance : runResultsCopy.movingTime,
+                  xUnit: axis === "distance" ? "km" : "min",
+                  yTitle: text.title,
+                  yFormat: measure === "pace" ? "pace" : "number",
+                  yUnit: measureUnit[measure],
+                }}
                 chart={{
                   kind: "line",
                   points,

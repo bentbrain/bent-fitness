@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { View } from "react-native";
+import type { AccessibilityActionEvent } from "react-native";
 import { useCSSVariable, withUniwind } from "uniwind";
 import { FitnessChart as NativeChart } from "../../modules/fitness-charts";
-import type { BarChartSpec, ChartColors, LineChartSpec } from "../../modules/fitness-charts";
+import type { AudioGraphSpec, BarChartSpec, ChartColors, LineChartSpec } from "../../modules/fitness-charts";
 import { AppText } from "./Text";
 import { chartHint, selectionValue, stepSelection } from "./chartSelection";
 
@@ -31,16 +32,21 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "
  * the popover shows its label; when the popover doesn't fit, as with large
  * text, the label shows below the chart instead. VoiceOver reads `label`
  * and adjusts the selection with a swipe up or down, reading each point.
+ * A line chart given `audio` is read by the native chart instead, which
+ * reads its title and summary and offers Audio Graph.
  */
 export function SelectableChart({
   chart,
   height,
   label,
+  audio,
   testID,
 }: {
   chart: LineChartSpec | BarChartSpec;
   height: number;
   label: string;
+  /** VoiceOver's summary and audio graph for a line chart; `label` is then unused. */
+  audio?: Omit<AudioGraphSpec, "hint">;
   testID?: string;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
@@ -49,28 +55,35 @@ export function SelectableChart({
   const count = chart.labels.length;
   const current = selected !== null && selected < count ? selected : null;
   const shown = current === null ? undefined : chart.labels[current];
+  const spec: LineChartSpec | BarChartSpec =
+    chart.kind === "line" && audio ? { ...chart, audio: { ...audio, hint: chartHint } } : chart;
+  const native = spec !== chart;
   return (
     <View className="gap-2">
       <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={label}
-        accessibilityHint={chartHint}
-        accessibilityValue={{ text: selectionValue(chart.labels, current) }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={(event) => {
-          const next = stepSelection(current, count, event.nativeEvent.actionName);
-          setSelected(next);
-          setRequest((last) => ({ index: next ?? -1, id: last.id + 1 }));
-        }}
+        {...(native
+          ? {}
+          : {
+              accessible: true,
+              accessibilityRole: "adjustable" as const,
+              accessibilityLabel: label,
+              accessibilityHint: chartHint,
+              accessibilityValue: { text: selectionValue(chart.labels, current) },
+              accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
+              onAccessibilityAction: (event: AccessibilityActionEvent) => {
+                const next = stepSelection(current, count, event.nativeEvent.actionName);
+                setSelected(next);
+                setRequest((last) => ({ index: next ?? -1, id: last.id + 1 }));
+              },
+            })}
         testID={testID}
         // eslint-disable-next-line no-restricted-syntax -- each chart sets its own height in points.
         style={{ height }}
       >
         <FitnessChart
           className="absolute inset-0"
-          {...hidden}
-          chart={chart}
+          {...(native ? {} : hidden)}
+          chart={spec}
           selection={request}
           onSelectionChange={(event) => setSelected(event.nativeEvent.index < 0 ? null : event.nativeEvent.index)}
           onCardFit={(event) => setCardFits(event.nativeEvent.fits)}

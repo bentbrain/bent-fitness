@@ -24,6 +24,24 @@ type Common = {
 };
 
 /**
+ * What VoiceOver says about a line chart, with an audio graph. With it, the
+ * chart itself is the VoiceOver element: it reads `title`, then `summary` or
+ * the selected point, and a swipe up or down moves the selection.
+ */
+export type AudioGraphSpec = {
+  title: string;
+  summary: string;
+  hint: string;
+  xTitle: string;
+  /** `km` reads one decimal; anything else reads whole units, such as `min`. */
+  xUnit: string;
+  yTitle: string;
+  /** `pace` reads y as minus seconds a kilometre, so faster plays higher. */
+  yFormat: "pace" | "number";
+  yUnit: string;
+};
+
+/**
  * A line without axes over `yMin` to `yMax`, with an optional dashed
  * average line and dotted guides at the given values.
  */
@@ -34,6 +52,7 @@ export type LineChartSpec = Common & {
   guides?: number[];
   yMin: number;
   yMax: number;
+  audio?: AudioGraphSpec;
 };
 
 /** Bars, stacked where they share an `x`, with an optional dashed target line. */

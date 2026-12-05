@@ -6,6 +6,8 @@ import {
   paceText,
   runResultsCopy,
   runSeries,
+  seriesAverage,
+  seriesSummary,
   splitRows,
   stepRows,
 } from "../src/run-results";
@@ -92,7 +94,7 @@ describe("run results", () => {
     expect(rows[0]!.share).toBeCloseTo(0.8);
     expect(rows[5]!.share).toBe(1);
     expect(rows[2]!.spoken).toBe(
-      "Kilometre 3, 4:00 a kilometre, 172 bpm, fastest",
+      "Kilometre 3, 4:00 a kilometre, 172 bpm, fastest split",
     );
     expect(rows[0]!.spoken).toBe(
       "Kilometre 1, 5:00 a kilometre, 140 bpm, 4 m up",
@@ -126,6 +128,28 @@ describe("run results", () => {
     expect(pace?.points.map((point) => point.y)).toEqual([
       300, 300, 300, 300, 300,
     ]);
+  });
+
+  test("each chart reads its range and an average from the run's totals", () => {
+    const pace = runSeries(details, "pace")!;
+    // The average is moving time over distance, not the smoothed series.
+    expect(seriesAverage(details, "pace", 5.4)).toBeCloseTo(1500 / 5.4);
+    expect(seriesSummary(details, "pace", pace, 5.4)).toBe(
+      "Pace from 4:38 to 4:38 a kilometre, average 4:38 a kilometre, over 5.4 km",
+    );
+    const heart = runSeries(details, "heartRate")!;
+    expect(
+      seriesSummary(
+        { ...details, heartRate: { average: 152, maximum: 175 } },
+        "heartRate",
+        heart,
+        5.4,
+      ),
+    ).toBe("Heart rate from 130 to 175 bpm, average 152 bpm, over 5.4 km");
+    const climb = runSeries(details, "elevation")!;
+    expect(
+      seriesSummary({ ...details, ascentMetres: 36 }, "elevation", climb, 5.4),
+    ).toBe("Elevation from 0 to 9 metres, 36 metres climbed, over 5.4 km");
   });
 
   test("a run without distance draws over time and has no pace", () => {
