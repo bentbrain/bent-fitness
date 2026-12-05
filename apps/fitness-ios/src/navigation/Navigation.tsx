@@ -84,12 +84,14 @@ const Tabs = createNativeBottomTabNavigator({
         tabBarIcon: ({ focused }) => ({ type: "sfSymbol", name: focused ? "gearshape.fill" : "gearshape" }),
       },
     },
-    // The system search tab, which holds the search field in the tab bar.
+    // The system search tab: a separate button beside the tab bar that opens
+    // with its search field focused.
     SearchTab: {
       screen: SearchStack,
       options: {
         title: "Search",
         tabBarRole: "search",
+        tabBarSearchAutoFocus: true,
         tabBarIcon: { type: "sfSymbol", name: "magnifyingglass" },
       },
     },

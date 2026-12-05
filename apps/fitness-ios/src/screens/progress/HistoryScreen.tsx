@@ -114,7 +114,7 @@ function SessionRow({
           weight="semibold"
           tone={selected ? "onVolt" : "default"}
           numberOfLines={large ? undefined : 1}
-          className="shrink text-[15px] leading-5"
+          className={cn("text-[15px] leading-5", large ? "flex-1" : "shrink")}
         >
           {name}
         </AppText>
@@ -127,10 +127,16 @@ function SessionRow({
             importantForAccessibility="no-hide-descendants"
           />
         ) : null}
-        <View className="flex-1" />
-        <SessionFactsLine facts={facts} kind={kind} onVolt={selected} className={cn(!large && "justify-end")} />
+        {large ? null : (
+          <>
+            <View className="flex-1" />
+            <SessionFactsLine facts={facts} kind={kind} onVolt={selected} className="justify-end" />
+          </>
+        )}
         <StatusCircle state="done" added={added} surface={selected ? "volt" : "card"} hidden />
       </View>
+      {/* At accessibility text sizes the facts take their own line under the name. */}
+      {large ? <SessionFactsLine facts={facts} kind={kind} onVolt={selected} /> : null}
     </Pressable>
   );
 }
