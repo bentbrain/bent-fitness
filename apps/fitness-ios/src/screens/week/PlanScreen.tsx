@@ -73,6 +73,7 @@ export function PlanScreen({ route }: StaticScreenProps<{ date: string; routineI
                     screen: "History",
                     params: historyResultParams(recordedId),
                     initial: false,
+                    pop: true,
                   });
                 }}
                 testID="plan-view-results"

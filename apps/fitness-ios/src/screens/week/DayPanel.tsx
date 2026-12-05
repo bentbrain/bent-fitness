@@ -54,6 +54,7 @@ function useOpenResults(day: string) {
       screen: "History",
       params: historyResultParams(resultId),
       initial: false,
+      pop: true,
     });
   };
 }

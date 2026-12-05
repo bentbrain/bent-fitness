@@ -53,6 +53,7 @@ export function RecordedPanel({ day, text, resultId }: { day: string; text: stri
             screen: "History",
             params: historyResultParams(resultId),
             initial: false,
+            pop: true,
           });
         }}
         testID="view-recorded-results"

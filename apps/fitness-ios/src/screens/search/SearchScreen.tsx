@@ -56,17 +56,21 @@ function useOpen() {
         navigation.navigate("FoodTab", { screen: "Food" });
         return;
       case "progress":
-        navigation.navigate("ProgressTab", { screen: "Progress" });
+        navigation.navigate("ProgressTab", {
+          screen: "Progress",
+          params: { tab: "overview", tabRequest: crypto.randomUUID() },
+          pop: true,
+        });
         return;
       case "history":
-        navigation.navigate("ProgressTab", { screen: "History", initial: false });
+        navigation.navigate("ProgressTab", { screen: "History", initial: false, pop: true });
         return;
     }
   };
 }
 
-/** The title with the query marked. */
-function Title({ title, query, onVolt }: { title: string; query: string; onVolt: boolean }) {
+/** Text with the query marked. */
+function Marked({ title, query, onVolt }: { title: string; query: string; onVolt: boolean }) {
   const range = matchRange(title, query);
   if (!range) return <>{title}</>;
   const [start, end] = range;
@@ -129,10 +133,11 @@ function ResultRow({
         numberOfLines={large ? undefined : 1}
         className="flex-1 text-[15px] leading-5"
       >
-        <Title title={result.title} query={query} onVolt={highlighted} />
+        <Marked title={result.title} query={query} onVolt={highlighted} />
         {result.detail ? (
           <AppText tone={highlighted ? "onVolt" : "muted"} className={cn(highlighted && "opacity-70")}>
-            {` · ${result.detail}`}
+            {" · "}
+            <Marked title={result.detail} query={query} onVolt={highlighted} />
           </AppText>
         ) : null}
         {result.value ? (

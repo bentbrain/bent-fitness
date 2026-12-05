@@ -3,7 +3,7 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, View } from "react-native";
-import { formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
+import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
 import { sessionFactsText } from "@bent/fitness-contracts/week";
@@ -64,11 +64,13 @@ function DateCell({ date, onVolt }: { date: string; onVolt: boolean }) {
  */
 function SessionRow({
   session,
+  added,
   corrected,
   selected,
   onLayout,
 }: {
   session: SessionEntry;
+  added: boolean;
   corrected: boolean;
   selected: boolean;
   onLayout?: (y: number) => void;
@@ -78,7 +80,6 @@ function SessionRow({
   const large = useLargeText();
   const data = session.data;
   const kind = resultKindOf(settings, data);
-  const added = sessionAdded(data);
   const facts = historyFacts(data);
   const name = data.kind === "run" ? "Easy run" : data.name;
   const label = [
@@ -235,7 +236,7 @@ function RemovedRows({ onRestore }: { onRestore: (correction: CorrectionEntry, n
  */
 export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; focusRequest?: string } | undefined>) {
   const { recordId, focusRequest } = route.params ?? {};
-  const { sync, date, today } = useConfiguredAccount();
+  const { sync, settings, date, today } = useConfiguredAccount();
   const scroll = useRef<ScrollHandle>(null);
   const scrolledFor = useRef<string | null>(null);
   const anchor = useRef<{ key?: string; card?: number; group?: number; item?: number }>({});
@@ -247,6 +248,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
   const corrections = correctionsByWorkout(sync.records);
   const sessions = historySessions(sync.records);
   const groups = groupByMonth(sessions, today);
+  const activity = completedActivity(sync.records);
   const completedWorkout = notice?.workoutId;
   const visibleNotice =
     completedWorkout === undefined ||
@@ -337,6 +339,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
                   <SessionRow
                     key={session.id}
                     session={session}
+                    added={sessionAdded(settings, activity, session, today)}
                     corrected={Boolean(corrections.get(session.id)?.data.replacement)}
                     selected={session.id === chosen?.id}
                     onLayout={session.id === chosen?.id ? (y) => focusLayout("item", y) : undefined}

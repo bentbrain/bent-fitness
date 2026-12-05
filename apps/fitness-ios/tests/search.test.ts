@@ -56,6 +56,7 @@ describe("search results", () => {
       "History",
     ]);
     expect(actions[0]?.target).toMatchObject({ to: "plan", date: "2026-12-02" });
+    expect(actions[0]?.spoken).toBe("View Strength A plan, Wed 2 Dec, planned");
   });
 
   test("a query matches dates too, and nothing matching leaves no groups", () => {

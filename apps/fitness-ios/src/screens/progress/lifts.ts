@@ -98,19 +98,28 @@ function strengthLifts(settings: Settings, records: RecordEntry[], today: string
 /** Seconds per kilometre for each run with a distance in the weeks shown, oldest first. */
 export function runPaces(records: RecordEntry[], today: string) {
   const start = windowStart(today);
-  return trainingRecords(records)
-    .flatMap((record) =>
-      record.data.kind === "run" && record.data.distanceKm > 0 && record.data.date >= start && record.data.date <= today
-        ? [
-            {
-              id: record.id,
-              date: record.data.date,
-              seconds: Math.round((record.data.minutes * 60) / record.data.distanceKm),
-            },
-          ]
-        : [],
-    )
-    .sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    trainingRecords(records)
+      .flatMap((record) =>
+        record.data.kind === "run" &&
+        record.data.distanceKm > 0 &&
+        record.data.date >= start &&
+        record.data.date <= today
+          ? [
+              {
+                id: record.id,
+                date: record.data.date,
+                updatedAt: record.updatedAt,
+                seconds: Math.round((record.data.minutes * 60) / record.data.distanceKm),
+              },
+            ]
+          : [],
+      )
+      // Runs on the same day keep the order they were recorded.
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
+      )
+  );
 }
 
 /** The easy run pace as a key lift: lower is better, so the sparkline draws faster higher. */

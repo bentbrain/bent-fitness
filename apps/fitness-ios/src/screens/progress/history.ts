@@ -1,6 +1,7 @@
-import { formatDate, regularSessionId, sameData, trainingRecords } from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
+import { formatDate, sameData, trainingRecords } from "@bent/fitness-contracts/domain";
+import type { DayActivity, Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
+import { dayInfo } from "@bent/fitness-contracts/week";
 import type { SessionFacts } from "@bent/fitness-contracts/week";
 
 type Run = Extract<Entity, { kind: "run" }>;
@@ -169,10 +170,20 @@ export function groupByMonth(sessions: SessionEntry[], today: string) {
   return groups;
 }
 
-/** Whether a session was added to the plan, or recorded outside it, rather than a planned slot. */
-export function sessionAdded(data: SessionEntry["data"]) {
-  if (data.kind === "run" && data.unplanned) return true;
-  return Boolean(data.planSessionId && data.planSessionId !== regularSessionId);
+/**
+ * Whether a session was added to the plan or recorded outside it. It matches
+ * the result to the day's sessions as Week does: a result in a planned slot
+ * is added only when that session was added, and an unmatched one always is.
+ */
+export function sessionAdded(
+  settings: Settings,
+  activity: Map<string, DayActivity>,
+  session: SessionEntry,
+  today: string,
+) {
+  const info = dayInfo(settings, activity, session.data.date, today);
+  const matched = info.sessions.find(({ resultId }) => resultId === session.id);
+  return matched ? Boolean(matched.plan.id) : true;
 }
 
 /** What a History row shows beside the name: sets handled, or distance and time. */

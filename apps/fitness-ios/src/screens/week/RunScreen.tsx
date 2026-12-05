@@ -143,7 +143,7 @@ export function RunScreen({
       haptic("success");
       setDate(result.run.date);
       // Show the saved run in History, and close this form under it.
-      navigation.navigate("ProgressTab", { screen: "History", initial: false });
+      navigation.navigate("ProgressTab", { screen: "History", initial: false, pop: true });
       navigation.goBack();
     } else {
       haptic("error");

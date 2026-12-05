@@ -1,5 +1,5 @@
 import type { StaticScreenProps } from "@react-navigation/native";
-import { formatDate, formatShortDate, setResult } from "@bent/fitness-contracts/domain";
+import { completedActivity, formatDate, formatShortDate, setResult } from "@bent/fitness-contracts/domain";
 import { planStateLabels } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
@@ -67,10 +67,10 @@ function Fact({ icon, text, label }: { icon: SFSymbol; text: string; label: stri
 
 function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
   const navigation = useTabNavigation<"ProgressTab">();
-  const { sync, settings } = useConfiguredAccount();
+  const { sync, settings, today } = useConfiguredAccount();
   const data = workout.data;
   const kind = resultKindOf(settings, data);
-  const added = sessionAdded(data);
+  const added = sessionAdded(settings, completedActivity(sync.records), workout, today);
   const correction = correctionsByWorkout(sync.records).get(workout.id);
   const original = finishedOriginals(sync.records).get(workout.id);
   const label = sessionLabel(workout);
@@ -233,9 +233,9 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
 
 function RunDetail({ run }: { run: RunEntry }) {
   const navigation = useTabNavigation<"ProgressTab">();
-  const { sync } = useConfiguredAccount();
+  const { sync, settings, today } = useConfiguredAccount();
   const data = run.data;
-  const added = sessionAdded(data);
+  const added = sessionAdded(settings, completedActivity(sync.records), run, today);
   const label = sessionLabel(run);
   const seconds = Math.round(data.minutes * 60);
   const pace = data.distanceKm > 0 ? Math.round(seconds / data.distanceKm) : undefined;

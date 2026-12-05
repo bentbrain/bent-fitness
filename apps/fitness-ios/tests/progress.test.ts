@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { exercises } from "@bent/fitness-contracts/domain";
+import { completedActivity, exercises } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 import { dailyWeights } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
@@ -32,7 +32,7 @@ import {
   setState,
   workoutSeconds,
 } from "../src/screens/progress/history";
-import { keyLifts, kindName, runPaceLift, sessionColumns, weekSpoken } from "../src/screens/progress/lifts";
+import { keyLifts, kindName, runPaceLift, runPaces, sessionColumns, weekSpoken } from "../src/screens/progress/lifts";
 import { createNotice } from "../src/screens/progress/notice";
 import {
   bodyChart,
@@ -200,6 +200,13 @@ describe("progress summary", () => {
       spoken: "Easy run pace, 6:00 per kilometre, down 0:24 per kilometre in 8 weeks",
     });
     expect(runPaceLift([entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
+  });
+
+  test("runs on the same day keep the order they were recorded", () => {
+    const run = (minutes: number) => ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "" }) as const;
+    const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
+    const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");
+    expect(runPaces([later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
   });
 
   test("names each session colour after its routine", () => {
@@ -413,12 +420,26 @@ describe("history", () => {
     });
     expect(workoutSeconds(partial)).toBe(3600);
     expect(workoutSeconds({ ...partial, finishedAt: null })).toBeUndefined();
-    expect(sessionAdded(partial)).toBe(false);
-    expect(sessionAdded({ ...partial, planSessionId: id(70) })).toBe(false);
-    expect(sessionAdded({ ...partial, planSessionId: id(71) })).toBe(true);
-    expect(
-      sessionAdded({ kind: "run", date: "2026-11-03", minutes: 30, distanceKm: 5, notes: "", unplanned: true }),
-    ).toBe(true);
+  });
+
+  test("a session is added unless it fills a planned slot, as Week shows it", () => {
+    // Plan from Monday 23 Nov 2026: runs on Tuesday and Saturday, nothing on Thursday.
+    const plan = defaultSettings("2026-11-23", "UTC");
+    const run = (n: number, date: string, unplanned?: boolean) =>
+      entry(n, { kind: "run", date, minutes: 30, distanceKm: 5, notes: "", ...(unplanned ? { unplanned } : {}) });
+    const planned = run(400, "2026-12-01");
+    const restDay = run(401, "2026-12-03");
+    const extra = run(402, "2026-12-01");
+    const sessions = [planned, restDay, extra];
+    const activity = completedActivity(sessions);
+    const added = (session: RecordEntry) => {
+      const found = historySessions(sessions).find(({ id }) => id === session.id);
+      if (!found) throw new Error("Missing session");
+      return sessionAdded(plan, activity, found, "2026-12-04");
+    };
+    expect(added(planned)).toBe(false);
+    expect(added(restDay)).toBe(true);
+    expect(added(extra)).toBe(true);
   });
 
   test("lists removed workouts and builds removals", () => {

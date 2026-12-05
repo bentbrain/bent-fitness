@@ -20,7 +20,7 @@ export type SearchLead = { kind: SessionKind } | { icon: "plus" | "calendar" | "
 
 export type SearchResult = {
   key: string;
-  /** The words the query matches, which the row marks. */
+  /** The row's name. The row marks the query in it and in the detail. */
   title: string;
   /** Muted words after the title, such as the date. */
   detail?: string;
@@ -109,7 +109,7 @@ export function searchGroups({
         lead: { kind },
         state,
         added,
-        spoken: `${title}, ${date}`,
+        spoken: `${title}, ${date}, ${planStateLabel(state, added).toLowerCase()}`,
         target,
       });
     }

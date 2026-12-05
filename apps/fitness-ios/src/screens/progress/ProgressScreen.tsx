@@ -1,5 +1,6 @@
 import { useTabNavigation } from "../../navigation/hooks";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { StaticScreenProps } from "@react-navigation/native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { formatShortDate } from "@bent/fitness-contracts/domain";
@@ -26,6 +27,7 @@ import { SessionsChart } from "./SessionsChart";
 import { Sparkline } from "./Sparkline";
 import {
   pointText,
+  roundedWeight,
   shownWeight,
   strengthLabels,
   strengthSummary,
@@ -40,7 +42,7 @@ const tabs = [
   { value: "runs", label: "Runs" },
   { value: "bodyweight", label: "Bodyweight" },
 ] as const;
-type ProgressTab = (typeof tabs)[number]["value"];
+export type ProgressTab = (typeof tabs)[number]["value"];
 
 /** Overview, Strength, Runs and Bodyweight; the chosen one is volt. */
 function ProgressTabs({ value, onChange }: { value: ProgressTab; onChange: (value: ProgressTab) => void }) {
@@ -169,7 +171,7 @@ function BodyweightSummary() {
         <>
           <View className="flex-row flex-wrap items-baseline gap-x-2">
             <AppText weight="semibold" numeric className="font-mono text-2xl" testID="progress-weight-average">
-              {(Math.round(trend.average * 10) / 10).toFixed(1)}
+              {roundedWeight(trend.average, units)}
             </AppText>
             <AppText tone="muted" className="text-xs">
               {units} · {trend.count}-weigh-in average
@@ -443,9 +445,14 @@ function Bodyweight() {
  * colours, shows key lifts with sparklines and the bodyweight average, and
  * links to History. Strength, Runs and Bodyweight hold the full charts.
  */
-export function ProgressScreen() {
+export function ProgressScreen({ route }: StaticScreenProps<{ tab?: ProgressTab; tabRequest?: string } | undefined>) {
+  const { tab: requestedTab, tabRequest } = route.params ?? {};
   const { sync } = useConfiguredAccount();
-  const [tab, setTab] = useState<ProgressTab>("overview");
+  const [tab, setTab] = useState<ProgressTab>(requestedTab ?? "overview");
+  // A fresh request opens its tab when this screen is already showing another.
+  useEffect(() => {
+    if (requestedTab && tabRequest) setTab(requestedTab);
+  }, [requestedTab, tabRequest]);
   const [refreshing, setRefreshing] = useState(false);
 
   async function refresh() {
