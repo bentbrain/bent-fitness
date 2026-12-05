@@ -98,10 +98,10 @@ function Elapsed({ seconds, onInk }: { seconds: number; onInk: boolean }) {
       accessible
       accessibilityRole="timer"
       accessibilityLabel={`Workout elapsed time: ${formatDuration(seconds)}`}
+      testID="workout-elapsed"
     >
       <Symbol name="clock.arrow.circlepath" size={13} tintColorClassName={onInk ? "accent-ink-muted" : "accent-icon"} />
       <AppText
-        testID="workout-elapsed"
         textRole="footnote"
         tone={onInk ? "inkMuted" : "secondary"}
         numeric
@@ -253,9 +253,9 @@ export function SessionTimer({
           accessible
           accessibilityRole="timer"
           accessibilityLabel={`Rest timer: ${formatDuration(rest)} of ${formatDuration(shownLength)}`}
+          testID="rest-remaining"
         >
           <AppText
-            testID="rest-remaining"
             weight="heavy"
             tone="volt"
             numeric
@@ -320,10 +320,10 @@ export function SessionTimer({
             accessible
             accessibilityRole="timer"
             accessibilityLabel="Rest timer: Rest done"
+            testID="rest-remaining"
           >
             <DoneMark play={endedOnScreen === workout.restUntil ? (endedOnScreen ?? 0) : 0} size={24} />
             <AppText
-              testID="rest-remaining"
               weight="heavy"
               tone="done"
               maxFontSizeMultiplier={1.5}
