@@ -36,8 +36,8 @@ export function ExerciseScreen({ route }: StaticScreenProps<{ id: string }>) {
             >
               {swatches.length ? (
                 <View className="mt-1 flex-row gap-1">
-                  {swatches.map(({ name, kind }) => (
-                    <SessionSwatch key={name} kind={kind} size="xs" />
+                  {swatches.map(({ routineId, kind }) => (
+                    <SessionSwatch key={routineId} kind={kind} size="xs" />
                   ))}
                 </View>
               ) : null}

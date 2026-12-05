@@ -30,10 +30,8 @@ export function ExercisesScreen() {
   const { settings } = useAccount();
   const routines = settings?.routines ?? [];
   const library = libraryOrder(settings);
-  const [filter, setFilter] = useState<CatalogueFilter>({ kind: "all" });
-  const shown = filterCatalogue(library, routines, filter);
+  const [chosen, setFilter] = useState<CatalogueFilter>({ kind: "all" });
   const unplanned = library.some((exercise) => !routinesWith(routines, exercise.id).length);
-  const showsUnplanned = shown.some((exercise) => !routinesWith(routines, exercise.id).length);
   const filters: { key: string; label: string; filter: CatalogueFilter; kind?: SessionKind }[] = [
     { key: "all", label: "All", filter: { kind: "all" } },
     ...routines.map((routine) => ({
@@ -46,7 +44,11 @@ export function ExercisesScreen() {
       ? [{ key: "unplanned", label: "Not in your routines", filter: { kind: "unplanned" } as const }]
       : []),
   ];
-  const active = filters.find((item) => sameFilter(item.filter, filter)) ?? filters[0];
+  // A filter whose routine or exercises are gone falls back to All, for the chips and the list alike.
+  const active = filters.find((item) => sameFilter(item.filter, chosen)) ?? filters[0];
+  const filter: CatalogueFilter = active?.filter ?? { kind: "all" };
+  const shown = filterCatalogue(library, routines, filter);
+  const showsUnplanned = shown.some((exercise) => !routinesWith(routines, exercise.id).length);
   return (
     <TabScreen
       title="Exercises"
@@ -160,8 +162,8 @@ function ExerciseRow({ exercise, routineId }: { exercise: Exercise; routineId?: 
         ) : null}
         {entries.length ? (
           <View className="mt-0.5 flex-row gap-1">
-            {entries.map(({ name, kind }) => (
-              <SessionSwatch key={name} kind={kind} size="sm" />
+            {entries.map(({ routineId, kind }) => (
+              <SessionSwatch key={routineId} kind={kind} size="sm" />
             ))}
           </View>
         ) : null}
