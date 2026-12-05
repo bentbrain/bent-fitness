@@ -1,7 +1,7 @@
 import { ringCount, ringLabel } from "@bent/fitness-contracts/logbook";
 import type { RingSegment, SessionKind } from "@bent/fitness-contracts/logbook";
 import { View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, G } from "react-native-svg";
 import { useColor } from "./charts";
 import { AppText } from "./Text";
 
@@ -26,7 +26,8 @@ function useSessionColors(): Record<SessionKind, string | undefined> {
 
 /**
  * The Logbook totals ring: one segment per session, in its session colour,
- * starting at 12 o'clock with 3 px gaps. A full stroke is done, the same
+ * starting at 12 o'clock with 3 px gaps, narrower when the week is
+ * dense so every segment still draws. A full stroke is done, the same
  * colour faint is still planned, and a thin muted line is not recorded.
  * The count sits in the centre, and the ring is one image labelled like
  * "Strength: 2 of 3 planned done, 1 added, 1 not recorded".
@@ -49,8 +50,10 @@ export function TotalsRing({
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const count = segments.length;
-  const gap = count > 1 ? 3 : 0;
-  const length = count ? circumference / count - gap : 0;
+  const slot = count ? circumference / count : 0;
+  // A quarter of each slot at most, so a dense week keeps every arc.
+  const gap = count > 1 ? Math.min(3, slot / 4) : 0;
+  const length = slot - gap;
   return (
     <View
       data-slot="totals-ring"
@@ -60,30 +63,27 @@ export function TotalsRing({
       accessibilityLabel={ringLabel(title, segments)}
       className="items-center justify-center"
     >
-      <Svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        rotation={-90}
-        origin={`${size / 2}, ${size / 2}`}
-      >
-        {segments.map((segment, index) => {
-          const missed = segment.state === "notRecorded";
-          return (
-            <Circle
-              key={index}
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={missed ? muted : colors[segment.kind]}
-              strokeOpacity={missed ? 0.6 : segment.state === "planned" ? 0.25 : 1}
-              strokeWidth={missed ? 1.5 : stroke}
-              strokeDasharray={`${length} ${circumference - length}`}
-              strokeDashoffset={-(index * circumference) / count}
-            />
-          );
-        })}
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {/* The first segment starts at 12 o'clock. */}
+        <G transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+          {segments.map((segment, index) => {
+            const missed = segment.state === "notRecorded";
+            return (
+              <Circle
+                key={index}
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                fill="none"
+                stroke={missed ? muted : colors[segment.kind]}
+                strokeOpacity={missed ? 0.6 : segment.state === "planned" ? 0.25 : 1}
+                strokeWidth={missed ? 1.5 : stroke}
+                strokeDasharray={`${length} ${circumference - length}`}
+                strokeDashoffset={-(index * circumference) / count}
+              />
+            );
+          })}
+        </G>
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
         <AppText textRole="micro" weight="semibold" numeric>

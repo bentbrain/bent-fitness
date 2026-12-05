@@ -61,10 +61,20 @@ export type RingSegment = {
   added?: boolean;
 };
 
-/** The count in the centre of a totals ring, such as `2/3`. */
+/** The planned sessions of a ring and how many of them are done. Added sessions count apart. */
+function plannedTotals(segments: readonly RingSegment[]) {
+  const planned = segments.filter((segment) => !segment.added);
+  return {
+    planned: planned.length,
+    done: planned.filter((segment) => segment.state === "done").length,
+    added: segments.length - planned.length,
+  };
+}
+
+/** The count in the centre of a totals ring: planned sessions done of planned, such as `2/3`. */
 export function ringCount(segments: readonly RingSegment[]): string {
-  const planned = segments.filter((segment) => !segment.added).length;
-  return `${segments.filter((segment) => segment.state === "done").length}/${planned}`;
+  const { done, planned } = plannedTotals(segments);
+  return `${done}/${planned}`;
 }
 
 /**
@@ -75,13 +85,11 @@ export function ringLabel(
   title: string,
   segments: readonly RingSegment[],
 ): string {
-  const planned = segments.filter((segment) => !segment.added);
-  const done = segments.filter((segment) => segment.state === "done").length;
-  const added = segments.length - planned.length;
+  const { done, planned, added } = plannedTotals(segments);
   const missed = segments.filter(
     (segment) => segment.state === "notRecorded",
   ).length;
-  const parts = [`${done} of ${planned.length} planned done`];
+  const parts = [`${done} of ${planned} planned done`];
   if (added) parts.push(`${added} added`);
   if (missed) parts.push(`${missed} not recorded`);
   return `${title}: ${parts.join(", ")}`;
