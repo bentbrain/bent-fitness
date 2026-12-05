@@ -1647,3 +1647,50 @@ test("a locked page shows no private page again, even one browser history return
   await page.reload();
   await clerk.signOut({ page });
 });
+
+test("a deletion page left on one account locks, and deletes neither account, when it's sent after another signs in", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const email = syntheticEmails[0] ?? "";
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  await page.goto("/");
+  await signInAs(page, email);
+  const first = await ownerId(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Delete account", exact: true }).click();
+  await expect(page).toHaveURL(/\/delete-account$/);
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+
+  const second = await signInFromAnotherTab(page);
+  // The page still shows A's deletion form. Sending it locks the page.
+  const answers: (string | null)[] = [];
+  page.on("response", (response) => {
+    if ((serverFn(response.url()) ?? "").startsWith("deleteAccount_"))
+      answers.push(response.headers()["x-fitness-account"] ?? null);
+  });
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await page
+    .getByRole("button", { name: "Permanently delete account", exact: true })
+    .click();
+  await expect(locked).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+  // The server refused it for B, the account signed in.
+  expect(answers).toEqual([second]);
+  // A's records are still there, and neither account's deletion began.
+  const kept = await withTestDatabase(async (sql, t) => {
+    const [row] = await sql`SELECT
+      (SELECT count(*) FROM ${t.accounts} WHERE owner_id=${first})::int AS accounts,
+      (SELECT count(*) FROM ${t.pendingDeletions}
+        WHERE owner_id IN (${first}, ${second}))::int AS deletions`;
+    return z.object({ accounts: z.number(), deletions: z.number() }).parse(row);
+  });
+  expect(kept).toEqual({ accounts: 1, deletions: 0 });
+  await page.unroute(/\/v1\/client/);
+  await page.reload();
+  await clerk.signOut({ page });
+});

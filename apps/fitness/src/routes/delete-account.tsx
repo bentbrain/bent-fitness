@@ -8,7 +8,8 @@ import {
 import { isReverificationCancelledError } from "@clerk/shared/error";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { showAccount } from "../account-guard";
 import { AccountHandoffMismatch } from "../components/account-handoff";
 import { TextField } from "../components/fields";
 import {
@@ -92,6 +93,10 @@ function DeleteAccount() {
       ? outcome.owner === expected.owner
       : pending && userId === expected.owner);
   const [error, setError] = useState("");
+
+  // Requests from this page name the account it shows, so an answer for
+  // another account locks it: see account-guard.
+  useLayoutEffect(() => (userId ? showAccount(userId) : undefined), [userId]);
 
   const recoveredOwner = recovered?.owner;
   useEffect(() => {
