@@ -1502,6 +1502,17 @@ test("a page whose account signs out in another tab stays open, hands out nothin
   await expect(field).toHaveValue(goal);
   expect(await pending()).not.toEqual([]);
   expect(await writesBy(owner)).toBe(writes);
+  // Choosing the open screen again loads the app's routes again, which
+  // Fitness refuses too: the screen stays as it was.
+  const loading = page.waitForRequest((request) => calls(request, "readiness"));
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await loading;
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("We could not open your plan.")).toHaveCount(0);
+  await expect(field).toHaveValue(goal);
+  await expect(
+    page.getByRole("alert").filter({ hasText: signedOut }),
+  ).toBeVisible();
   // Nothing leaves the page while nobody is signed in: neither the pending
   // changes nor anything for the assistant. The data export waits for the
   // changes to sync.
@@ -1531,7 +1542,7 @@ test("a page whose account signs out in another tab stays open, hands out nothin
   await page.unroute(/\/v1\/client/);
 });
 
-test("the pending-changes export downloads when no request reaches Fitness, and not when Fitness answers with a server error", async ({
+test("the pending-changes export downloads when no request reaches Fitness, and not when Fitness answers with a server error or a redirect", async ({
   page,
 }) => {
   const downloads: string[] = [];
@@ -1570,6 +1581,19 @@ test("the pending-changes export downloads when no request reaches Fitness, and 
   await expect(exportPending).toBeVisible();
   expect(await pending()).not.toEqual([]);
   // The confirmation gets that server error too: nothing downloads.
+  await exportPending.click();
+  await page.waitForTimeout(1000);
+  expect(downloads).toEqual([]);
+
+  // A redirect to a sign-in page elsewhere, which refuses the browser's
+  // request, doesn't confirm the account either.
+  await page.unroute("**/_serverFn/**");
+  await page.route("**/_serverFn/**", (route) =>
+    route.fulfill({
+      status: 307,
+      headers: { Location: "https://sign-in.example.invalid/" },
+    }),
+  );
   await exportPending.click();
   await page.waitForTimeout(1000);
   expect(downloads).toEqual([]);

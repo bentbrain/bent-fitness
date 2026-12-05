@@ -15,6 +15,7 @@ import {
   discard,
   linkSignals,
   refusedForAccount,
+  SignedOut,
   Unreachable,
   untilLocked,
 } from "./account-guard";
@@ -101,7 +102,13 @@ const accountGuard = createMiddleware({ type: "function" })
             checkBeforeSending(expected);
             let response: Response;
             try {
-              response = await fetch(input, { ...init, signal });
+              // A redirect isn't followed, so a sign-in page elsewhere that
+              // refuses the browser's request reads as an answer.
+              response = await fetch(input, {
+                ...init,
+                signal,
+                redirect: "manual",
+              });
             } catch (error) {
               // Only a request that got no answer at all means Fitness
               // couldn't be reached.
@@ -109,6 +116,10 @@ const accountGuard = createMiddleware({ type: "function" })
                 throw new Unreachable(error.message, { cause: error });
               throw error;
             }
+            // Server functions send their redirects in the reply, so a
+            // redirect came from outside them, such as a sign-in check. It
+            // doesn't confirm the account.
+            if (response.type === "opaqueredirect") throw new SignedOut();
             if (refusedForAccount(response)) refused = response;
             return response;
           },
