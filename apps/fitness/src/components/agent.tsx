@@ -289,14 +289,15 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
     // What the assistant reads names approvals by their words alone.
     // Nothing reaches the assistant until the server confirms the account
     // this page shows is still signed in.
-    snapshot: async () =>
-      live()
-        ? ((
-            await whenConfirmed(() =>
-              live() ? withoutTargets(agent.snapshot()) : [],
-            )
-          )?.value ?? [])
-        : [],
+    // A reply made in the confirmed moment goes out only if the tools are
+    // still open when it returns: a check that began since closed them.
+    snapshot: async () => {
+      if (!live()) return [];
+      const given = await whenConfirmed(() =>
+        live() ? withoutTargets(agent.snapshot()) : [],
+      );
+      return live() ? (given?.value ?? []) : [];
+    },
     query: (input) => {
       const request = queryInput.safeParse(input ?? {});
       if (!request.success)
@@ -318,6 +319,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
               ? { saveStatus: readSaveStatus() }
               : withoutTargets(found),
         );
+        if (!live()) return { error: ended };
         return given?.value ?? { error: accountSwitchedMessage };
       });
     },
@@ -349,9 +351,13 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         lastAsked = undefined;
         // What the steps made appear goes to the assistant only once the
         // server confirms the account again, and is read in that moment.
-        const reply = async <T,>(make: () => T) =>
-          (await whenConfirmed(() => (live() ? make() : refused())))?.value ??
-          refused(accountSwitchedMessage);
+        const reply = async <T,>(make: () => T) => {
+          const given = await whenConfirmed(() =>
+            live() ? make() : refused(),
+          );
+          if (!live()) return refused();
+          return given?.value ?? refused(accountSwitchedMessage);
+        };
         try {
           const result = await agent.act(request.data, { signal });
           if (!live()) return refused();
