@@ -283,6 +283,8 @@ export type StepRow = {
    */
   paceSpoken?: string;
   heartRate?: number;
+  /** Whether the step reached its target; one that didn't is skipped. */
+  reached: boolean;
   /** Read aloud for how the step ended. */
   ending: string;
 };
@@ -349,6 +351,7 @@ export function stepRows(details: RunDetails): StepRow[] {
       actual,
       ...(pace === undefined ? {} : { pace, ...stepPace(pace, step.pace) }),
       ...(step.heartRate === undefined ? {} : { heartRate: step.heartRate }),
+      reached: step.ending === "targetReached",
       ending: runStepEndingLabels[step.ending],
     };
   });

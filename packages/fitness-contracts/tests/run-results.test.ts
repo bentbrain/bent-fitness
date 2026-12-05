@@ -190,14 +190,14 @@ describe("run results", () => {
 
   test("planned steps show the plan, what happened and the pace against its range", () => {
     const rows = stepRows(details);
-    expect(rows.map((row) => [row.target, row.actual, row.paceTarget])).toEqual(
-      [
-        ["10 min", "2.00 km", undefined],
-        ["1 km", "4:00", "onTarget"],
-        // 2.4 km in 11:00 is 4:35 /km, faster than the planned 5:00–5:30.
-        ["3 km", "11:00", "faster"],
-      ],
-    );
+    expect(
+      rows.map((row) => [row.target, row.actual, row.reached, row.paceTarget]),
+    ).toEqual([
+      ["10 min", "2.00 km", true, undefined],
+      ["1 km", "4:00", true, "onTarget"],
+      // 2.4 km in 11:00 is 4:35 /km, faster than the planned 5:00–5:30.
+      ["3 km", "11:00", false, "faster"],
+    ]);
     expect(rows.map((row) => row.paceSpoken)).toEqual([
       "5:00 a kilometre",
       "4:00 a kilometre, within the target",

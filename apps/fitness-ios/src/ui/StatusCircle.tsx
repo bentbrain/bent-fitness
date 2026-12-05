@@ -1,5 +1,5 @@
 import { planStateLabel, planStateTones } from "@bent/fitness-contracts/logbook";
-import type { PlanState, SessionKind } from "@bent/fitness-contracts/logbook";
+import type { PlanState } from "@bent/fitness-contracts/logbook";
 import { useEffect, useRef } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
@@ -48,9 +48,8 @@ function useTurn(active: boolean) {
  * colour. Planned is an empty circle, in progress a dashed one that turns
  * slowly, done has a centre dot, not recorded is struck through, skipped
  * has a bar and a rest day is a dash. `added` puts a plus badge at the top
- * right, knocked out of `surface`. `session` draws the circle in that
- * session's colour instead of the state's. On a volt surface every state
- * draws in ink. The circle is an image labelled with the words it replaces; pass
+ * right, knocked out of `surface`. On a volt surface every state draws in
+ * ink. The circle is an image labelled with the words it replaces; pass
  * `hidden` when the row's own label already says the state.
  */
 export function StatusCircle({
@@ -60,7 +59,6 @@ export function StatusCircle({
   surface = "card",
   label,
   hidden = false,
-  session,
   testID,
 }: {
   state: PlanState;
@@ -69,17 +67,10 @@ export function StatusCircle({
   surface?: keyof typeof surfaceColor;
   label?: string;
   hidden?: boolean;
-  session?: SessionKind;
   testID?: string;
 }) {
   const onVolt = surface === "volt";
-  const color = useColor(
-    onVolt
-      ? "--color-volt-foreground"
-      : session
-        ? (`--color-session-${session}` as const)
-        : toneColor[planStateTones[state]],
-  );
+  const color = useColor(onVolt ? "--color-volt-foreground" : toneColor[planStateTones[state]]);
   const knockout = useColor(surfaceColor[surface]);
   const rotate = useTurn(state === "inProgress");
   const ring = <Circle cx={8} cy={8} r={6.25} fill="none" stroke={color} strokeWidth={1.5} />;

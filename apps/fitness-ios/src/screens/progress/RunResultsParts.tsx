@@ -229,7 +229,7 @@ export function StepsSection({ details }: { details: RunDetails }) {
               className={cn("flex-row items-center gap-3 px-4 py-3", index > 0 && "border-t border-border")}
               testID={`run-step-${row.index}`}
             >
-              <StatusCircle state="done" session="run" hidden />
+              <StatusCircle state={row.reached ? "done" : "skipped"} hidden />
               <View className="flex-1 gap-0.5">
                 <AppText weight="semibold" numberOfLines={1}>
                   {row.name}
