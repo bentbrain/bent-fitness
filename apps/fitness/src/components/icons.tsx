@@ -95,6 +95,16 @@ const paths = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  pencil: (
+    <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5 4 20ZM13.5 7l3 3" />
+  ),
+  history: (
+    <>
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
+      <path d="M3.5 4v4h4M12 7.5V12l3 2" />
+    </>
+  ),
+  external: <path d="M13.5 4.5h6v6M19.5 4.5l-8 8M17 14v5.5H4.5V7H10" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

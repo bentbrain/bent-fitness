@@ -207,9 +207,7 @@ test("main navigation returns to today and the date picker adds browser history 
   ).toHaveText("Food");
   await expect(page).toHaveTitle("Food · Fitness · bent.build");
   await expect(
-    page.locator(
-      "[data-slot=page-head] [data-slot=ket]:has([data-ket-live=default]) + h1",
-    ),
+    page.locator("[data-slot=page-title]:has([data-ket-live=default]) h1"),
   ).toHaveText("Food");
   await expect(page.locator("h1")).toBeFocused();
   const today = await page.getByLabel("Choose date").inputValue();
@@ -222,7 +220,7 @@ test("main navigation returns to today and the date picker adds browser history 
     "Tue 6 Jan 2026",
   );
   await expect(
-    page.getByRole("heading", { name: "Logged on Tue 6 Jan 2026" }),
+    page.getByRole("heading", { name: "Tue 6 Jan 2026", exact: true }),
   ).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/food$/);
@@ -406,10 +404,8 @@ test("finishing a workout opens history and browser Back keeps it completed", as
     timeout: 20000,
   });
   await expect(
-    page.locator(".bent-disclosure-trigger[data-open]", {
-      hasText: "Mon 5 Jan 2026",
-    }),
-  ).toContainText("Strength A");
+    page.locator("[data-slot=history-entry] button[aria-expanded=true]"),
+  ).toHaveAttribute("aria-label", /^Mon 5 Jan 2026, Strength A, done/);
   const completion = page
     .getByRole("status")
     .filter({ hasText: "Workout completed" });
@@ -597,7 +593,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     .getByRole("link", { name: "Exercises", exact: true })
     .click();
   for (const target of [
-    "[data-slot=exercise-tile] small",
+    "[data-slot=exercise-tile] strong",
     "[data-slot=content]",
   ]) {
     await panel.evaluate(() =>
@@ -939,9 +935,11 @@ test("typed set values save when leaving the set, invalid text stays, sets can b
   await finish.click();
   await expect(page).toHaveURL(/\/history\?date=2026-01-05/);
   await expect(status).toHaveText("Saved", { timeout: 20000 });
-  await expect(page.locator(".bent-disclosure[data-open]")).toContainText(
-    "6.5 kg × 9 reps · Skipped",
-  );
+  const detail = page.locator("[data-slot=history-detail]");
+  await expect(detail).toContainText("6.5 kg × 9 reps");
+  await expect(
+    detail.getByRole("img", { name: "Set 2, skipped" }).first(),
+  ).toBeVisible();
   const finished = await workoutData(page, workoutId);
   expect(finished.finishedAt).not.toBeNull();
   expect(finished.exercises[0]?.sets[1]).toMatchObject({
@@ -1239,13 +1237,11 @@ test("history corrects, removes and restores workouts without changing the origi
   await expect(page).toHaveURL(/\/history/);
   await page.getByRole("button", { name: "Save correction" }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const entry = page.locator("[data-slot=history-entry]", {
-    hasText: label.split(" on ")[0],
-  });
-  await expect(
-    page.locator(".bent-disclosure-trigger[data-open]"),
-  ).toContainText("Corrected");
-  await expect(page.locator(".bent-disclosure[data-open]")).toContainText(
+  const selected = page.locator(
+    "[data-slot=history-entry] button[aria-expanded=true]",
+  );
+  await expect(selected).toHaveAttribute("aria-label", /, corrected$/);
+  await expect(page.locator("[data-slot=history-detail]")).toContainText(
     "4 kg × 8 reps",
   );
   let all = await records(page);
@@ -1259,17 +1255,17 @@ test("history corrects, removes and restores workouts without changing the origi
     .click();
   await answer(page, "Restore");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await expect(entry.first()).not.toContainText("Corrected");
+  await expect(selected).not.toHaveAttribute("aria-label", /corrected/);
   // Remove, then restore from Removed workouts.
   await page.getByRole("button", { name: `Remove ${label}` }).click();
   await answer(page, "Cancel");
   await expect(
-    page.getByRole("heading", { name: "Removed workouts" }),
+    page.getByRole("list", { name: "Removed workouts" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: `Remove ${label}` }).click();
   await answer(page, "Remove");
   await expect(
-    page.getByRole("heading", { name: "Removed workouts" }),
+    page.getByRole("list", { name: "Removed workouts" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto("/?date=2026-01-05");
@@ -1306,10 +1302,14 @@ test("history corrects, removes and restores workouts without changing the origi
   await page.getByRole("link", { name: `Edit ${run}` }).click();
   await page.getByLabel("Duration · minutes").fill("30");
   await page.getByRole("button", { name: "Save run changes" }).click();
-  await expect(page.getByText("30 min · 4 km")).toBeVisible();
+  const runDetail = page.locator("[data-slot=history-detail]", {
+    hasText: "Easy run",
+  });
+  await expect(runDetail).toContainText("30:00");
+  await expect(runDetail).toContainText("4 km");
   await page.getByRole("button", { name: `Remove ${run}` }).click();
   await answer(page, "Remove");
-  await expect(page.getByText("30 min · 4 km")).toHaveCount(0);
+  await expect(runDetail).toHaveCount(0);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   expect((await records(page)).some((r) => r.data.kind === "run")).toBe(false);
 });
@@ -1426,8 +1426,9 @@ test("food entries can be edited and removed, and the body chart labels recorded
   await expect(
     page.getByText("Added Synthetic oats for Mon 5 Jan 2026."),
   ).toBeVisible();
+  await expect(page.locator("[data-slot=list-row]")).toContainText("351 kcal");
   await expect(page.locator("[data-slot=list-row]")).toContainText(
-    "351 kcal · 12g protein",
+    "12 g protein",
   );
   // Hovering a day of the seven-day chart shows its totals, and each day's
   // link describes them for screen readers.
@@ -1666,7 +1667,7 @@ test("sections open offline on their first visit and typed workout values save a
   ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
   const sections = [
     { nav: "Main navigation", name: "Progress", heading: "Progress" },
-    { nav: "Page sections", name: "Sessions", heading: "History" },
+    { nav: "Page sections", name: "Strength", heading: "Progress" },
     { nav: "Page sections", name: "Bodyweight", heading: "Bodyweight" },
     { nav: "Main navigation", name: "Exercises", heading: "Exercises" },
     { nav: "Main navigation", name: "Food", heading: "Food" },
@@ -2461,19 +2462,20 @@ test("plan actions stay in reach and exercise guides keep session values", async
   );
   await page.getByRole("link", { name: /^Supported one-arm row/ }).click();
   await expect(page).toHaveURL(/\/guides\?exercise=row$/);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Supported one-arm row" }),
-  ).toBeVisible();
-  await expect(page.locator("[data-slot=fact-list]")).toContainText(
+  // The How to opens beside the list on wide screens and as a sheet on phones.
+  const howTo = page.getByRole("group", { name: "Supported one-arm row" });
+  await expect(howTo).toBeVisible();
+  await expect(howTo.locator("[data-slot=fact-list]")).toContainText(
     "Log the reps for your left and right side separately.",
   );
-  await expect(page.locator("[data-slot=fact-list]")).toContainText(
+  await expect(howTo.locator("[data-slot=fact-list]")).toContainText(
     "Strength A · 3 × 10–15 reps each side · 2:00 rest",
   );
   await expect(
-    page.getByRole("link", { name: /Watch tutorial/ }),
+    howTo.getByRole("link", { name: /Watch tutorial/ }),
   ).toHaveAttribute("href", "https://www.youtube.com/watch?v=KRN38chlkds");
   await page.goBack();
+  await expect(howTo).toBeHidden();
   await expect(
     page.getByRole("heading", { level: 1, name: "Exercises" }),
   ).toBeVisible();
@@ -2522,13 +2524,13 @@ test("food steps between days, adds saved meals in one tap and compares the week
   await page.getByLabel("Save as a regular meal").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.locator("[data-slot=food-totals]")).toContainText("350");
-  await expect(page.locator("[data-slot=food-totals]")).toContainText(
-    "kcal left",
-  );
+  await expect(
+    page.getByRole("meter", { name: "Calories toward the daily target" }),
+  ).toHaveAttribute("aria-valuetext", /^350 of \d+ kcal$/);
   await page.getByRole("link", { name: "Next day, Tue 6 Jan 2026" }).click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-06$/);
   await expect(
-    page.locator("[data-slot=page] > [data-slot=entries]"),
+    page.locator("[data-slot=entries] [data-slot=list-row]"),
   ).toHaveCount(0);
   await page
     .getByRole("button", {
@@ -2539,7 +2541,7 @@ test("food steps between days, adds saved meals in one tap and compares the week
     page.getByText("Added Synthetic oats for Tue 6 Jan 2026."),
   ).toBeVisible();
   await expect(
-    page.locator("[data-slot=page] > [data-slot=entries] [data-slot=list-row]"),
+    page.locator("[data-slot=entries] [data-slot=list-row]"),
   ).toHaveCount(1);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const strip = page.getByRole("list", {
@@ -2575,7 +2577,7 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
     page.getByText("No weigh-ins yet.", { exact: false }),
   ).toBeVisible();
   await expect(
-    page.getByText("Your completed workouts and runs will appear here."),
+    page.getByRole("link", { name: "History", exact: true }),
   ).toBeVisible();
   // One finished workout.
   await page.goto("/?date=2026-01-05");
@@ -2589,14 +2591,16 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
     timeout: 20000,
   });
   await page.goto("/progress");
+  await page
+    .getByRole("navigation", { name: "Page sections" })
+    .getByRole("link", { name: "Strength", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/progress\?view=strength$/);
   const squat = page.locator("[data-slot=strength-card]", {
     hasText: "Goblet squat",
   });
   await expect(squat).toContainText("One session so far: 0 kg × 8");
   await expect(page.locator("[data-slot=strength-card]")).toHaveCount(6);
-  await expect(page.locator("[data-slot=session-list]")).toContainText(
-    "Strength A",
-  );
   // A later session with a heavier squat, as saved by another device.
   const first = await workoutData(page, workoutId);
   const later = structuredClone(first);
@@ -2652,15 +2656,9 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
     .getByRole("link", { name: "Overview", exact: true })
     .click();
   await expect(page.locator("[data-slot=weight-summary]")).toContainText(
-    "70.0 kg",
+    "70.0kg · 1-weigh-in average",
   );
-  await expect(page.locator("[data-slot=weight-summary]")).toContainText(
-    "Record more than 7 weigh-ins to compare averages.",
-  );
-  await page
-    .getByRole("navigation", { name: "Page sections" })
-    .getByRole("link", { name: "Sessions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/history$/);
   await expect(
     page
@@ -3327,7 +3325,7 @@ test("exercises an assistant wrote show their guide and switch to an illustrated
   await tile.click();
   await expect(page).toHaveURL(/exercise=custom-cable-high-row/);
   await expect(
-    page.getByRole("heading", { name: "Cable high row", level: 1 }),
+    page.getByRole("group", { name: "Cable high row" }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Find a demonstration/ }),
@@ -4707,7 +4705,7 @@ test("while Fitness stores contract 4, a guide says an exercise contract 5 added
   await openFromOutside(page, "/guides?exercise=leg-press");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
-    page.getByRole("heading", { name: "Seated leg press", level: 1 }),
+    page.getByRole("group", { name: "Seated leg press" }),
   ).toBeVisible();
   expect(changed).toBeGreaterThan(0);
   await expect(
@@ -4747,7 +4745,7 @@ test("catalogue exercises without an illustration show their written guide and v
   await tile.click();
   await expect(page).toHaveURL(/exercise=leg-press$/);
   await expect(
-    page.getByRole("heading", { name: "Seated leg press", level: 1 }),
+    page.getByRole("group", { name: "Seated leg press" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=page-eyebrow]")).toHaveCount(0);
   await expect(page.locator("[data-slot=exercise-illustration]")).toHaveCount(
@@ -4765,7 +4763,11 @@ test("catalogue exercises without an illustration show their written guide and v
     `https://www.youtube.com/watch?v=${legPress.video}`,
   );
   await expect(page.getByText(legPress.setup)).toBeVisible();
-  await expect(page.getByText("Written by your assistant")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("group", { name: "Seated leg press" })
+      .getByText("Written by your assistant"),
+  ).toHaveCount(0);
   await expect(
     page.getByText(
       "Not in your routines. Add it to a routine from Repeating week.",
@@ -4842,7 +4844,11 @@ test("a proposal shows the exercises an assistant wrote and accepting saves them
   if (saved?.kind !== "settings") throw Error("Missing settings");
   expect(saved.customExercises).toEqual([highRow]);
   await page.goto(`/guides?exercise=${highRow.id}`);
-  await expect(page.getByText("Written by your assistant")).toBeVisible();
+  await expect(
+    page
+      .getByRole("group", { name: "Cable high row" })
+      .getByText("Written by your assistant"),
+  ).toBeVisible();
 });
 
 test("a running proposal separates dated blocks from ongoing weekly runs and renders interactive run timelines", async ({
