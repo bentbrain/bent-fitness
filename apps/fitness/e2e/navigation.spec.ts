@@ -1146,8 +1146,14 @@ test("settings confirm saves, explain errors, warn before losing edits and expor
   await expect(page).toHaveURL(/\/food/);
   // A failed export does not save a partial file.
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.route("**/api/export", (route) =>
-    route.fulfill({ contentType: "application/json", body: '{"records":[' }),
+  // The reply keeps its headers, which name the account, and loses the end
+  // of its body.
+  await page.route("**/api/export", async (route) =>
+    route.fulfill({
+      response: await route.fetch(),
+      contentType: "application/json",
+      body: '{"records":[',
+    }),
   );
   let downloaded = false;
   page.on("download", () => {

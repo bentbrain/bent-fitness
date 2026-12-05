@@ -11,6 +11,7 @@ import {
   ownerId,
   removeAccounts,
   testDatabase,
+  withTestDatabase,
 } from "./test-database";
 import { settleWrites, trackWrites } from "./quiescence";
 import { z } from "zod";
@@ -76,6 +77,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   page,
   browser,
 }, info) => {
+  const lastPhotoRead = photoReads(page);
   const writes: { url: string; body: string }[] = [];
   page.on("request", (request) => {
     const body = request.postData();
@@ -257,8 +259,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     exact: true,
   });
   await expect(photo).toBeVisible();
-  const photoUrl = await photo.getAttribute("src");
-  if (!photoUrl) throw new Error("Missing private photo URL.");
+  const photoUrl = await lastPhotoRead();
   const ownPhoto = await page.request.get(photoUrl);
   expect(ownPhoto.status()).toBe(200);
   expect(ownPhoto.headers()["cache-control"]).toContain("no-store");
@@ -519,6 +520,21 @@ function serverFn(url: string) {
     return null;
   }
 }
+/**
+ * Records the photos `page` reads. Photos show from the reply's bytes, so
+ * the requests hold their URLs. The returned call gives the latest.
+ */
+function photoReads(page: Page) {
+  const urls: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/photos/"))
+      urls.push(request.url());
+  });
+  return async () => {
+    await expect.poll(() => urls.length).toBeGreaterThan(0);
+    return urls.at(-1) ?? "";
+  };
+}
 /** Signs in as `email` on the open page and waits for its account to load. */
 async function signInAs(page: Page, email: string) {
   await clerk.signIn({ page, emailAddress: email });
@@ -725,9 +741,11 @@ test("a photo chosen in one account is never saved to another that signs in duri
     );
   for (const request of [first, removed]) {
     const text = await replay(request);
-    // Server functions send their errors in the body.
-    expect(text).toContain('"$TSR/Error"');
-    expect(text).toContain("made in another account");
+    // The request names the account its page showed, so the account guard
+    // refuses it before it runs.
+    expect(text).toBe(
+      "You're signed in as a different account in another tab. Reload to continue.",
+    );
   }
   const exported = z
     .object({ photos: z.array(z.unknown()) })
@@ -738,6 +756,7 @@ test("a photo chosen in one account is never saved to another that signs in duri
 test("a page left open in one account shows none of the photos of another that signs in", async ({
   page,
 }) => {
+  const lastPhotoRead = photoReads(page);
   // The first account opens Settings, reads its photos and uploads one.
   await page.goto("/");
   await signInAs(page, syntheticEmails[0] ?? "");
@@ -765,12 +784,7 @@ test("a page left open in one account shows none of the photos of another that s
   const upload = await uploaded;
   const photo = page.getByRole("img", { name: "synthetic-first-account.png" });
   await expect(photo).toBeVisible();
-  const id = new URL(
-    (await photo.getAttribute("src")) ?? "",
-    page.url(),
-  ).pathname
-    .split("/")
-    .at(-1);
+  const id = new URL(await lastPhotoRead()).pathname.split("/").at(-1);
 
   // Another account signs in and saves its own photo under the same ID.
   await clerk.signOut({ page });
@@ -804,10 +818,11 @@ test("a page left open in one account shows none of the photos of another that s
 
   // The first account's page asks again for its photos and its photo.
   const again = await replay(list);
-  // Server functions send their errors in the body.
-  expect(again).toContain('"$TSR/Error"');
-  expect(again).toContain("Another account is signed in");
-  expect(again).not.toContain("synthetic-other-account.png");
+  // The request names the account its page showed, so the account guard
+  // refuses it before it runs.
+  expect(again).toBe(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
   const shown = (owner?: string) =>
     page.evaluate(
       async (url) => (await fetch(url)).status,
@@ -818,75 +833,182 @@ test("a page left open in one account shows none of the photos of another that s
   expect(await shown(later)).toBe(200);
 });
 
-test("Settings says when a photo or a photo change is refused because another account signed in", async ({
+/** A's record revisions summed, which any write by A raises. */
+const writesBy = (owner: string) =>
+  withTestDatabase(async (sql, t) => {
+    const [row] = await sql`SELECT coalesce(sum(revision),0)::int AS n
+      FROM ${t.records} WHERE owner_id=${owner}`;
+    return z.object({ n: z.number() }).parse(row).n;
+  });
+test("a page left on one account locks once another signs in from another tab, and shows, sends and downloads none of it", async ({
   page,
 }) => {
   // This page hears about the other tab's sign-in only when Clerk next
-  // checks, so it still shows A's Settings while B is signed in.
+  // checks, so it still shows A while B is signed in.
   await page.addInitScript(() =>
     Reflect.deleteProperty(window, "BroadcastChannel"),
   );
-  await page.goto("/");
-  await signInAs(page, syntheticEmails[0] ?? "");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Upload equipment photo" }).click();
-  await (
-    await chooser
-  ).setFiles({
-    name: "synthetic-refused.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
-      "base64",
-    ),
+  const downloads: string[] = [];
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename()),
+  );
+  const photoReads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/photos/"))
+      photoReads.push(request.url());
   });
-  const photo = page.getByRole("img", { name: "synthetic-refused.png" });
-  await expect(photo).toBeVisible();
-  // Clerk in this page writes A's session back to the cookie when the page
-  // regains focus. The page stops writing cookies, so it keeps showing A
-  // while B is signed in.
-  await page.evaluate(() => {
-    const cookie = Object.getOwnPropertyDescriptor(
-      Document.prototype,
-      "cookie",
-    );
-    Object.defineProperty(document, "cookie", {
-      configurable: true,
-      get: () => String(cookie?.get?.call(document) ?? ""),
-      set: () => undefined,
+  const goal = "Synthetic goal only A has";
+  const photoName = "synthetic-guarded.png";
+  let uploaded = false;
+  /** A's Settings, saved with a goal and a photo only A has. */
+  async function openAsA(height = 900) {
+    await page.setViewportSize({
+      width: page.viewportSize()?.width ?? 1280,
+      height,
     });
-  });
+    await page.goto("/");
+    await signInAs(page, syntheticEmails[0] ?? "");
+    // Settings opens at the top, not where an earlier step left it.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    const goalField = page.getByLabel("Goal", { exact: true });
+    if ((await goalField.inputValue()) !== goal) {
+      await goalField.fill(goal);
+      await page
+        .getByRole("button", { name: "Save settings", exact: true })
+        .click();
+      await expect(page.getByRole("status").first()).toHaveText("Saved");
+    }
+    if (uploaded)
+      await expect(page.getByText(photoName, { exact: true })).toBeVisible();
+    else {
+      const chooser = page.waitForEvent("filechooser");
+      await page
+        .getByRole("button", { name: "Upload equipment photo" })
+        .click();
+      await (
+        await chooser
+      ).setFiles({
+        name: photoName,
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      });
+      await expect(page.getByText(photoName, { exact: true })).toBeVisible();
+      uploaded = true;
+    }
+    return ownerId(page);
+  }
+  /** Signs in B from another tab while this page still shows A. */
+  async function switchToB() {
+    // Clerk in this page would learn of B, or write A's session back to the
+    // cookie, when it next checks. The page stops reaching Clerk and writing
+    // cookies, so it keeps showing A while B is signed in.
+    await page.route(/\/v1\/client/, (route) => route.abort());
+    await page.evaluate(() => {
+      const cookie = Object.getOwnPropertyDescriptor(
+        Document.prototype,
+        "cookie",
+      );
+      Object.defineProperty(document, "cookie", {
+        configurable: true,
+        get: () => String(cookie?.get?.call(document) ?? ""),
+        set: () => undefined,
+      });
+    });
+    const other = await page.context().newPage();
+    await setupClerkTestingToken({ page: other });
+    await other.goto("/beta");
+    await clerk.signOut({ page: other });
+    await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
+    await other.close();
+  }
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  /** The page is locked and holds none of A's data. */
+  async function expectLocked() {
+    await expect(locked).toBeVisible();
+    const html = await page.content();
+    expect(html).not.toContain(goal);
+    expect(html).not.toContain(photoName);
+    expect(html).not.toContain("blob:");
+    expect(downloads).toEqual([]);
+  }
 
-  const other = await page.context().newPage();
-  await setupClerkTestingToken({ page: other });
-  await other.goto("/beta");
-  await clerk.signOut({ page: other });
-  await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
-  await other.close();
-
-  // Removing A's photo is refused with the account's reason.
-  await page
-    .getByRole("button", { name: "Remove photo synthetic-refused.png" })
-    .click();
-  await answer(page, "Remove");
-  await expect(
-    page.getByText(
-      "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.",
-    ),
-  ).toBeVisible();
-  // A's photo, loaded again, is refused and Settings says how to see it.
-  await photo.scrollIntoViewIfNeeded();
-  await photo.evaluate((image) => {
-    if (!(image instanceof HTMLImageElement)) return;
-    image.loading = "eager";
-    image.src = `${image.src}&again=1`;
-  });
-  await expect(
-    page.getByText(
-      "Another account is signed in, so these photos can't show here. Reload the page to see that account's photos.",
-    ),
-  ).toBeVisible();
+  const triggers: [string, () => Promise<void>][] = [
+    [
+      // The app's route loads and Settings' photo list.
+      "opening Settings",
+      async () => {
+        await page.getByRole("link", { name: "Week", exact: true }).click();
+        await switchToB();
+        await page.getByRole("link", { name: "Settings", exact: true }).click();
+      },
+    ],
+    [
+      "a photo coming into view",
+      async () => {
+        const read = photoReads.length;
+        await switchToB();
+        await page
+          .getByText(photoName, { exact: true })
+          .scrollIntoViewIfNeeded();
+        await expect.poll(() => photoReads.length).toBeGreaterThan(read);
+      },
+    ],
+    [
+      "an export",
+      async () => {
+        await switchToB();
+        await page
+          .getByRole("button", { name: "Export account data and photos" })
+          .click();
+      },
+    ],
+    [
+      "a save",
+      async () => {
+        await switchToB();
+        await page.getByLabel("Goal", { exact: true }).fill("Synthetic goal B");
+        await page
+          .getByRole("button", { name: "Save settings", exact: true })
+          .click();
+      },
+    ],
+  ];
+  for (const [name, trigger] of triggers) {
+    await test.step(name, async () => {
+      const photo = name === "a photo coming into view";
+      const owner = await openAsA(photo ? 400 : 900);
+      if (photo) {
+        // A fresh page opens Settings at the top, with the photo out of
+        // view, so only scrolling to it loads it.
+        await page.goto("/settings");
+        await expect(page.getByRole("status").first()).toHaveText("Saved");
+        await expect(page.getByText(photoName, { exact: true })).toHaveCount(1);
+        const reads = photoReads.length;
+        await page.waitForTimeout(1000);
+        expect(photoReads.length).toBe(reads);
+        await expect(page.locator("[data-slot=account-photo] img")).toHaveCount(
+          0,
+        );
+      }
+      await expect(locked).toHaveCount(0);
+      const writes = await writesBy(owner);
+      await trigger();
+      await expectLocked();
+      // A reply that arrives later finds the page locked, and sends nothing.
+      await page.waitForTimeout(1000);
+      await expectLocked();
+      expect(await writesBy(owner)).toBe(writes);
+      await page.unroute(/\/v1\/client/);
+      await page.reload();
+      await clerk.signOut({ page });
+    });
+  }
 });
 
 test("an export started in one account never downloads after another signs in", async ({

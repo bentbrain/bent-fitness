@@ -16,8 +16,8 @@ let cleared = 0;
 /**
  * Writes JSON text to a temporary file and opens the share sheet, so it can
  * be saved to Files or sent. The file is deleted once the sheet closes, or
- * by `clearExports` when the sign-in ends while the sheet is open, so the
- * sheet has nothing left to share. When iOS ends the app while the sheet is
+ * by `clearExports` when the sign-in ends while the sheet is open, even
+ * though the sheet stays on screen. When iOS ends the app while the sheet is
  * open, `clearExports` deletes it at the next launch. An export still
  * starting when `clearExports` runs, or once `signedIn` says the sign-in it
  * started under has ended, writes nothing and opens no sheet.

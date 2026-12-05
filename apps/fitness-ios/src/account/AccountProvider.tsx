@@ -39,7 +39,7 @@ export const session = new Session(
 );
 export const api = createApi(fitnessOrigin, session);
 // Export files are deleted as soon as a sign-in ends, including when
-// Fitness ends it, so a share sheet left open has nothing of the account.
+// Fitness ends it, even while a share sheet still shows one.
 onSignInEnd(session, clearExports);
 
 /** Whether `owner` is still signed in under the sign-in current when this is called. */

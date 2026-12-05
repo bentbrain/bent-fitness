@@ -10,6 +10,8 @@ import {
 import { ClerkProvider } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { readiness } from "../server/functions";
+import { accountLocked } from "../account-guard";
+import { AccountLocked } from "../components/account-locked";
 import { FeedbackToolbar } from "../components/feedback-toolbar";
 import { isPublicPage } from "../public-pages";
 import {
@@ -79,17 +81,22 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
-  errorComponent: ({ reset }) => (
-    <PublicPage>
-      <Ket size={40} />
-      <PublicTitle>We could not open your plan.</PublicTitle>
-      <PublicText>
-        Check your connection, then try again. Pending changes remain on this
-        device.
-      </PublicText>
-      <Button onClick={() => reset()}>Try again</Button>
-    </PublicPage>
-  ),
+  // A request refused because another tab signed in another account locks
+  // the page, wherever it was made: see account-guard.
+  errorComponent: ({ reset }) =>
+    accountLocked() ? (
+      <AccountLocked />
+    ) : (
+      <PublicPage>
+        <Ket size={40} />
+        <PublicTitle>We could not open your plan.</PublicTitle>
+        <PublicText>
+          Check your connection, then try again. Pending changes remain on this
+          device.
+        </PublicText>
+        <Button onClick={() => reset()}>Try again</Button>
+      </PublicPage>
+    ),
 });
 function Root() {
   const { ready, accountServices } = Route.useLoaderData();

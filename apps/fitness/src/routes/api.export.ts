@@ -3,7 +3,9 @@ import {
   exportOtherAccountMessage,
   madeInHeader,
 } from "@bent/fitness-contracts";
+import { accountHeader } from "../account-guard";
 import { requireOwner } from "../server/auth";
+import { signedOut } from "../server/signed-out";
 import { browserExport } from "../server/export";
 export const Route = createFileRoute("/api/export")({
   server: {
@@ -12,10 +14,10 @@ export const Route = createFileRoute("/api/export")({
         let owner: string;
         try {
           owner = await requireOwner();
-        } catch {
-          return new Response(
+        } catch (error) {
+          return signedOut(
+            error,
             "Sign in with your Fitness account to export your data.",
-            { status: 403, headers: { "Cache-Control": "no-store" } },
           );
         }
         // Settings names the account it opened in, so an export started
@@ -27,9 +29,16 @@ export const Route = createFileRoute("/api/export")({
             madeIn === null
               ? "Reload this page, then export your data again."
               : exportOtherAccountMessage,
-            { status: 409, headers: { "Cache-Control": "no-store" } },
+            {
+              status: 409,
+              headers: { "Cache-Control": "no-store", [accountHeader]: owner },
+            },
           );
-        return await browserExport(owner);
+        // The reply names its account, which the page checks: see
+        // account-guard.
+        const response = await browserExport(owner);
+        response.headers.set(accountHeader, owner);
+        return response;
       },
     },
   },

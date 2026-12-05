@@ -26,8 +26,6 @@ import {
 import { RunTimelineBar } from "./run-plan";
 import { planningProfile } from "@bent/fitness-contracts/proposal";
 import {
-  madeInHeader,
-  photoOwnerParam,
   photoOtherAccountMessage,
   photosOtherAccountMessage,
   storedExercises,
@@ -47,6 +45,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { ChoiceField, download, Hidden, TextField } from "./fields";
 import { deletePhoto, listPhotos, uploadPhoto } from "../server/photos";
+import { fetchForAccount } from "../account-guard";
+import { releaseForAccount } from "../account-release";
+import { AccountPhoto } from "./account-photo";
 import { useAccount } from "./account-context";
 import { ConfirmButton, confirmLeave } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
@@ -1111,26 +1112,9 @@ export function SettingsEditor({
                 same.length > 1
                   ? `${p.name} (${same.indexOf(p) + 1} of ${same.length})`
                   : p.name;
-              const src = `/api/photos/${p.id}?${new URLSearchParams({ [photoOwnerParam]: owner })}`;
               return (
                 <figure className="m-0" key={p.id}>
-                  <img
-                    className="inline aspect-square w-full rounded-md border border-border object-cover align-baseline"
-                    src={src}
-                    alt={name}
-                    loading="lazy"
-                    onError={() =>
-                      // A photo refused because another account signed in
-                      // says so, with what to do.
-                      void fetch(src, { cache: "no-store" }).then(
-                        (reply) => {
-                          if (reply.status === 409 && open.current)
-                            setError(photosOtherAccountMessage);
-                        },
-                        () => undefined,
-                      )
-                    }
-                  />
+                  <AccountPhoto owner={owner} id={p.id} name={name} />
                   <figcaption className="text-xs/normal wrap-anywhere">
                     {name}
                   </figcaption>
@@ -1183,28 +1167,39 @@ export function SettingsEditor({
                 // This export ends when the editor it started in closes.
                 const signal = closed.current.signal;
                 try {
-                  const response = await fetch("/api/export", {
-                    headers: { [madeInHeader]: owner },
-                    signal,
-                  });
+                  // The reply must be for this account, and the account must
+                  // still be signed in when the file downloads: see
+                  // account-guard.
+                  const reply = await fetchForAccount(
+                    owner,
+                    "/api/export",
+                    { signal },
+                    async (response) => ({
+                      status: response.status,
+                      ok: response.ok,
+                      text: await response.text(),
+                    }),
+                  );
                   // A newer Fitness release stores the records, another
                   // account is signed in, or none can be read: the reply
                   // says what to do.
-                  if (response.status === 409 || response.status === 503) {
-                    const message = await response.text();
-                    if (open.current) showError(message);
+                  if (reply.status === 409 || reply.status === 503) {
+                    if (open.current) showError(reply.text);
                     return;
                   }
-                  if (!response.ok)
+                  if (!reply.ok)
                     throw Error(
                       "Export could not be loaded. Check your connection and retry.",
                     );
-                  const text = await response.text();
+                  const text = reply.text;
                   JSON.parse(text);
                   if (signal.aborted || !open.current) return;
-                  download("fitness-export.json", text);
+                  await releaseForAccount(owner, () => {
+                    if (!signal.aborted && open.current)
+                      download("fitness-export.json", text);
+                  });
                 } catch {
-                  if (!open.current) return;
+                  if (signal.aborted || !open.current) return;
                   showError(
                     "Export did not finish. No file was saved. Check your connection and try again.",
                   );
