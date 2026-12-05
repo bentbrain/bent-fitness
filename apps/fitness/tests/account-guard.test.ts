@@ -590,6 +590,95 @@ test("a check ends without locking when this tab moves to another account while 
   ).toBe("/b");
 });
 
+for (const [when, asksBefore] of [
+  ["before the check first asks", 0],
+  ["between the check's asks", 1],
+] as const)
+  test(`a check ends at once without locking when this tab moves to another account ${when}`, async () => {
+    const guard: typeof Guard = await import(
+      `../src/account-guard?${`moved-${asksBefore}`}`
+    );
+    guard.nobodyRetryDelays.splice(
+      0,
+      guard.nobodyRetryDelays.length,
+      40,
+      40,
+      40,
+    );
+    const leaveA = guard.showAccount("user_a");
+    const { sent } = scriptedFetch(
+      guard,
+      new Map([
+        ["/doubt", [""]],
+        [guard.accountCheckPath, ["", "", ""]],
+        ["/b", ["user_b"]],
+      ]),
+    );
+    const doubt = guard
+      .fetchForAccount("user_a", "/doubt", {}, (response) => response.text())
+      .then(
+        () => "answered",
+        () => "refused",
+      );
+    await pauseFor(asksBefore === 0 ? 10 : 60);
+    expect(sent.filter((url) => url === guard.accountCheckPath)).toHaveLength(
+      asksBefore,
+    );
+    expect(guard.accountChecking()).toBe(true);
+    // The person signs in B in this tab.
+    leaveA();
+    expect(guard.accountChecking()).toBe(false);
+    guard.showAccount("user_b");
+    expect(await doubt).toBe("refused");
+    await pauseFor(150);
+    // A's check asked nothing more, and B's page goes on.
+    expect(sent.filter((url) => url === guard.accountCheckPath)).toHaveLength(
+      asksBefore,
+    );
+    expect(guard.accountLocked()).toBe(false);
+    expect(
+      await guard.fetchForAccount("user_b", "/b", {}, (response) =>
+        response.text(),
+      ),
+    ).toBe("/b");
+  });
+
+test("a refusal naming nobody that arrives after this tab moved to another account starts no check", async () => {
+  const guard: typeof Guard = await import(`../src/account-guard?${"stale"}`);
+  guard.nobodyRetryDelays.splice(0, guard.nobodyRetryDelays.length, 40, 40, 40);
+  const leaveA = guard.showAccount("user_a");
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  const { sent } = scriptedFetch(
+    guard,
+    new Map([["/late", [""]]]),
+    new Map(),
+    async (url) => {
+      if (url === "/late") await answered;
+    },
+  );
+  const late = guard
+    .fetchForAccount("user_a", "/late", {}, (response) => response.text())
+    .then(
+      () => "answered",
+      () => "refused",
+    );
+  await pauseFor(5);
+  leaveA();
+  guard.showAccount("user_b");
+  const checks: boolean[] = [];
+  const stopListening = guard.subscribeAccountCheck(
+    () => void checks.push(guard.accountChecking()),
+  );
+  answer();
+  expect(await late).toBe("refused");
+  await pauseFor(100);
+  stopListening();
+  expect(checks).toEqual([]);
+  expect(sent).toEqual(["/late"]);
+  expect(guard.accountLocked()).toBe(false);
+});
+
 // Runs last: it replaces the guard and the account check for the modules
 // that import them.
 test("pending changes export offline only once the page isn't checking which account is signed in", async () => {

@@ -34,9 +34,12 @@ const listeners = new Set<() => void>();
 
 /** Marks `owner` as the account this page shows, until the returned call. */
 export function showAccount(owner: string) {
+  if (checkingFor !== owner) endCheck();
   shown = owner;
   return () => {
-    if (shown === owner) shown = null;
+    if (shown !== owner) return;
+    shown = null;
+    endCheck();
   };
 }
 /** The account this page shows, or null while it shows none. */
@@ -126,7 +129,22 @@ export const accountCheckPath = "/api/account";
 export const accountCheckTimeout = { ms: 5000 };
 /** The running check of which account is signed in, or null. */
 let checking: Promise<void> | null = null;
+/** The account the running check is for, and what ends it early. */
+let checkingFor: string | null = null;
+let checkEnd = new AbortController();
 const checkListeners = new Set<() => void>();
+/**
+ * Ends the running check without locking, because the account it was for
+ * left this tab. Requests waiting on it go on, and those made for that
+ * account are refused because the page no longer shows it.
+ */
+function endCheck() {
+  if (!checking) return;
+  checkEnd.abort();
+  checking = null;
+  checkingFor = null;
+  for (const listener of checkListeners) listener();
+}
 /** Whether the page is checking which account is signed in. */
 export function accountChecking() {
   return checking !== null;
@@ -158,35 +176,42 @@ async function signedInAccount(signal: AbortSignal) {
   }
 }
 /**
- * Starts checking which account is signed in, unless a check is running.
- * The check belongs to the page, not to the request that started it, so
- * stopping that request doesn't stop it. It asks after each pause in
- * `nobodyRetryDelays`, and ends when the server names the account the page
- * shows. It also ends when this tab moves to another account, or none,
- * because the account it checked is gone from the page: the new account's
- * requests start their own check if they need one. An answer for another
- * account locks the page at once, and nobody, no answer or a failure at
- * the last ask locks it too.
+ * Starts checking whether `account`, the account this page shows, is still
+ * the one signed in, unless a check is running. The check belongs to the
+ * page, not to the request that started it, so stopping that request
+ * doesn't stop it. It asks after each pause in `nobodyRetryDelays`, and
+ * ends when the server names `account`. It also ends, without locking, as
+ * soon as this tab stops showing `account`: the next account's requests
+ * start their own check if they need one. An answer for another account
+ * locks the page at once, and nobody, no answer or a failure at the last
+ * ask locks it too.
  */
-function startCheck() {
-  if (checking || locked) return;
-  const stopping = stop.signal;
+function startCheck(account: string) {
+  if (checking || locked || shown !== account) return;
+  const ending = new AbortController();
+  checkEnd = ending;
+  checkingFor = account;
+  const { signal: stopping, release } = linkSignals(ending.signal, stop.signal);
   checking = (async () => {
     try {
       for (const delay of nobodyRetryDelays) {
         await pause(delay, stopping);
-        const expected = shown;
-        if (expected === null) return;
+        if (shown !== account) return;
         const answer = await signedInAccount(stopping);
-        if (shown !== expected || answer === expected) return;
+        if (shown !== account || answer === account) return;
         if (answer) return lockAccount();
       }
       lockAccount();
     } catch {
-      // The page locked.
+      // The page locked, or the account left this tab.
     } finally {
-      checking = null;
-      for (const listener of checkListeners) listener();
+      release();
+      // Unless endCheck ended it, or another check began since.
+      if (checkEnd === ending && checking) {
+        checking = null;
+        checkingFor = null;
+        for (const listener of checkListeners) listener();
+      }
     }
   })();
   for (const listener of checkListeners) listener();
@@ -236,7 +261,9 @@ export async function sendForAccount(
     const response = await send(signal);
     if (again || response.headers.get(accountHeader) !== "") return response;
     discard(response);
-    startCheck();
+    // A refusal for an account this tab no longer shows is dropped.
+    checkBeforeSending(expected);
+    startCheck(expected);
   }
 }
 /**

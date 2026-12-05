@@ -1,4 +1,10 @@
-import { useEffect, useInsertionEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useInsertionEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { z } from "zod";
 import { agentTools, createAgent } from "@ui-sdk/react/agent";
 import {
@@ -26,7 +32,12 @@ import { useRouterState } from "@tanstack/react-router";
 import { buttonVariants } from "@bent/ui/sdk/button";
 import { approvalWords, withoutTargets } from "./confirm";
 import type { Sync } from "../sync";
-import { accountShown, accountSwitchedMessage } from "../account-guard";
+import {
+  accountChecking,
+  accountShown,
+  accountSwitchedMessage,
+  subscribeAccountCheck,
+} from "../account-guard";
 import { releaseForAccount } from "../account-release";
 
 type Request = { action: string };
@@ -36,7 +47,8 @@ type Bridge = {
   tools: Tools;
   ask: ReturnType<typeof createConfirm<Request>>;
   lifetime: AbortSignal;
-  end: () => void;
+  /** Ends the tools, which then answer `message`. */
+  end: (message?: string) => void;
   /** Answers no to any question the assistant is waiting on, and closes it. */
   dismiss: () => void;
   /** The suffix of the bridge's tool names, once registered. */
@@ -72,6 +84,9 @@ const stayedMessage =
   "The person chose to keep their unsaved changes, so the page didn't change.";
 const closed =
   "This Fitness account is no longer open. Ask the person to open it again.";
+/** What the tools answer while the page checks which account is signed in. */
+const checkingAccountMessage =
+  "Fitness is checking which account is signed in. Try again in a few seconds.";
 const actInput = z.strictObject({
   steps: z.array(
     z.strictObject({
@@ -192,6 +207,8 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
   const closeLater = () => queueMicrotask(() => ask.controller.close());
   const lifetime = new AbortController();
   const live = () => !lifetime.signal.aborted;
+  // What calls still running answer once the tools end.
+  let ended = closed;
   // Closing the dialog doesn't answer it, so a dismissal answers no itself.
   const waiting = new Set<() => void>();
   const dismiss = () => {
@@ -255,7 +272,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
       return true;
     },
   });
-  const refused = (message = closed, step = 0) => ({
+  const refused = (message = ended, step = 0) => ({
     ok: false,
     error: { step, message },
     steps: [],
@@ -285,10 +302,10 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
       if (!request.success)
         return Promise.resolve({ error: invalid(request.error, queryTakes) });
       return inTurn(async () => {
-        if (!live()) return { error: closed };
+        if (!live()) return { error: ended };
         if (!(await accountConfirmed()))
           return { error: accountSwitchedMessage };
-        if (!live()) return { error: closed };
+        if (!live()) return { error: ended };
         const found = request.data.saveStatus
           ? null
           : await agent.query(request.data);
@@ -296,7 +313,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         // reply is made once the account is confirmed again.
         const given = await whenConfirmed(() =>
           !live()
-            ? { error: closed }
+            ? { error: ended }
             : found === null
               ? { saveStatus: readSaveStatus() }
               : withoutTargets(found),
@@ -397,7 +414,8 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
     ask,
     lifetime: lifetime.signal,
     dismiss,
-    end: () => {
+    end: (message = closed) => {
+      if (live()) ended = message;
       lifetime.abort();
       stopClosing();
       dismiss();
@@ -470,12 +488,27 @@ export function AgentBridge({
     bridge?.dismiss();
   }, [bridge, href]);
   useEffect(() => watchAgentClicks(), []);
+  // While the page checks which account is signed in, the tools close:
+  // calls running or made then are refused, and the browser loses the
+  // tools. Once the account is confirmed, new tools open.
+  const checking = useSyncExternalStore(
+    subscribeAccountCheck,
+    accountChecking,
+    () => false,
+  );
   useEffect(() => {
+    if (checking) return;
     const next = createBridge(readSaveStatus);
     current.current = next;
     setBridge(next);
-    return next.end;
-  }, [readSaveStatus]);
+    const stopWatching = subscribeAccountCheck(() => {
+      if (accountChecking()) next.end(checkingAccountMessage);
+    });
+    return () => {
+      stopWatching();
+      next.end();
+    };
+  }, [readSaveStatus, checking]);
   // Ends the tools as React removes the account, before the next account's
   // screen is on the page. Unlike a layout effect, it doesn't run while a
   // Suspense boundary only hides this screen.

@@ -122,7 +122,8 @@ export function AuthenticatedApp() {
  * While the page checks which account is signed in, the account's views
  * stay open and keep their place, so nothing typed is lost, but nobody can
  * see, reach or read them: they're invisible, inert and left out of the
- * accessibility tree. Focus comes back to where it was once the account is
+ * accessibility tree, under a modal dialog that also covers any dialog the
+ * views opened. Focus comes back to where it was once the account is
  * confirmed. See account-guard.
  */
 function CheckingAccount({
@@ -132,12 +133,16 @@ function CheckingAccount({
   checking: boolean;
   children: ReactNode;
 }) {
-  // Focus is noted as the check starts, before the views turn inert.
+  // Focus is noted and let go as the check starts, before the views turn
+  // inert, so no key reaches a control the person can no longer see.
   const focused = useRef<Element | null>(null);
   useEffect(
     () =>
       subscribeAccountCheck(() => {
-        if (accountChecking()) focused.current ??= document.activeElement;
+        if (!accountChecking()) return;
+        const active = document.activeElement;
+        focused.current ??= active;
+        if (active instanceof HTMLElement) active.blur();
       }),
     [],
   );
@@ -150,15 +155,7 @@ function CheckingAccount({
   }, [checking]);
   return (
     <>
-      {checking && (
-        <p
-          role="status"
-          className="fixed inset-0 z-50 m-0 flex items-center justify-center gap-2.5 bg-background px-gutter"
-        >
-          <Ket />
-          Checking which account is signed in…
-        </p>
-      )}
+      {checking && <CheckingDialog />}
       <div
         data-slot="account-views"
         className={cn("contents", checking && "invisible")}
@@ -168,6 +165,43 @@ function CheckingAccount({
         {children}
       </div>
     </>
+  );
+}
+/**
+ * "Checking which account is signed in…", as a modal dialog above every
+ * other layer of the page. It closes only when the check ends: Escape
+ * doesn't close it, and it opens again if the browser closes it anyway.
+ */
+function CheckingDialog() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    let open = true;
+    const reopen = () => {
+      if (open && !element.open) element.showModal();
+    };
+    element.addEventListener("close", reopen);
+    element.showModal();
+    return () => {
+      open = false;
+      element.removeEventListener("close", reopen);
+      element.close();
+    };
+  }, []);
+  return (
+    // eslint-disable-next-line no-restricted-syntax -- Only a native modal dialog sits above every other layer, and the assistant tools are closed while it shows.
+    <dialog
+      ref={dialog}
+      aria-label="Checking which account is signed in"
+      onCancel={(event) => event.preventDefault()}
+      className="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-background p-0 text-foreground backdrop:bg-background"
+    >
+      <p role="status" className="inline-flex items-center gap-2.5 px-gutter">
+        <Ket />
+        Checking which account is signed in…
+      </p>
+    </dialog>
   );
 }
 function Welcome({ afterSignIn }: { afterSignIn: string }) {
