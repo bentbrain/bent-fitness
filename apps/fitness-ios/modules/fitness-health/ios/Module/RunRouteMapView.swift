@@ -9,8 +9,12 @@ import UIKit
 /// coordinates stay in this view: they never reach JavaScript, logs or the
 /// network. It sends `onRoute` with `{ shown }`, so the screen can leave the
 /// card out when there's no single matching workout or no route to read.
-final class RunRouteMapView: ExpoView, MKMapViewDelegate {
-  private let map = MKMapView()
+///
+/// The map is a still image: MapKit renders the tiles with a snapshotter,
+/// and the route and markers are drawn over them here. It's drawn again
+/// when the size, colours or appearance change.
+final class RunRouteMapView: ExpoView {
+  private let image = UIImageView()
   let onRoute = EventDispatcher()
 
   private var start: Date?
@@ -18,50 +22,46 @@ final class RunRouteMapView: ExpoView, MKMapViewDelegate {
   private var metres: Double?
   private var lineColor = UIColor.systemTeal
   private var markerColor = UIColor.label
+  private var style = UIUserInterfaceStyle.unspecified
   private var loaded: RouteQuery?
-  private var route: MKPolyline?
+  private var coordinates: [CLLocationCoordinate2D] = []
+  private var drawn: Look?
   private var task: Task<Void, Never>?
+  private var snapshotter: MKMapSnapshotter?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     clipsToBounds = true
-    map.delegate = self
-    map.isUserInteractionEnabled = false
-    map.isScrollEnabled = false
-    map.isZoomEnabled = false
-    map.isRotateEnabled = false
-    map.isPitchEnabled = false
-    map.showsCompass = false
-    map.showsUserLocation = false
-    map.pointOfInterestFilter = .excludingAll
-    map.accessibilityElementsHidden = true
-    map.isHidden = true
-    addSubview(map)
+    image.contentMode = .scaleToFill
+    image.isAccessibilityElement = false
+    image.accessibilityElementsHidden = true
+    addSubview(image)
   }
 
-  deinit { task?.cancel() }
+  deinit {
+    task?.cancel()
+    snapshotter?.cancel()
+  }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    map.frame = bounds
-    fit()
+    image.frame = bounds
+    render()
   }
 
   func setStart(_ milliseconds: Double?) { start = milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) } }
   func setSeconds(_ value: Double?) { seconds = value }
   func setMetres(_ value: Double?) { metres = value }
-  func setDark(_ dark: Bool) { map.overrideUserInterfaceStyle = dark ? .dark : .light }
+
+  func setDark(_ dark: Bool) {
+    style = dark ? .dark : .light
+    render()
+  }
 
   func setColors(line: String?, marker: String?) {
     if let line = line.flatMap(UIColor.init(hex:)) { lineColor = line }
     if let marker = marker.flatMap(UIColor.init(hex:)) { markerColor = marker }
-    if let route {
-      map.removeOverlay(route)
-      map.addOverlay(route)
-    }
-    for annotation in map.annotations {
-      (map.view(for: annotation) as? MarkerView)?.paint(fill: color(for: annotation))
-    }
+    render()
   }
 
   /// Reads the route again only when the run changes.
@@ -80,51 +80,93 @@ final class RunRouteMapView: ExpoView, MKMapViewDelegate {
     }
   }
 
-  private func show(_ coordinates: [CLLocationCoordinate2D]?) {
-    map.removeOverlays(map.overlays)
-    map.removeAnnotations(map.annotations)
-    route = nil
-    guard let coordinates, let first = coordinates.first, let last = coordinates.last else {
-      map.isHidden = true
-      onRoute(["shown": false])
-      return
+  private func show(_ found: [CLLocationCoordinate2D]?) {
+    coordinates = found ?? []
+    drawn = nil
+    image.image = nil
+    onRoute(["shown": !coordinates.isEmpty])
+    render()
+  }
+
+  /// Renders the map for the current route, size and appearance, unless it already shows them.
+  private func render() {
+    guard !coordinates.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
+    let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
+    let look = Look(size: bounds.size, scale: scale, style: style, line: lineColor, marker: markerColor)
+    if look == drawn { return }
+    drawn = look
+    snapshotter?.cancel()
+    let frame = Self.frame(for: coordinates, in: bounds.size, inset: 28)
+    let options = MKMapSnapshotter.Options()
+    options.mapRect = frame.rect
+    options.size = bounds.size
+    options.scale = scale
+    options.traitCollection = UITraitCollection(userInterfaceStyle: style)
+    options.pointOfInterestFilter = .excludingAll
+    options.showsBuildings = false
+    let snapshotter = MKMapSnapshotter(options: options)
+    self.snapshotter = snapshotter
+    let coordinates = coordinates
+    snapshotter.start { [weak self] snapshot, _ in
+      guard let self, self.drawn == look else { return }
+      // Without tiles, as offline, the route still shows on the card.
+      self.image.image = Self.draw(coordinates, over: snapshot?.image, frame: frame, look: look)
     }
-    let line = MKPolyline(coordinates: coordinates, count: coordinates.count)
-    route = line
-    map.addOverlay(line)
-    map.addAnnotations([Marker(coordinate: first, kind: .start), Marker(coordinate: last, kind: .finish)])
-    map.isHidden = false
-    fit()
-    onRoute(["shown": true])
   }
 
-  private func fit() {
-    guard let route, bounds.width > 0 else { return }
-    let inset = 28.0
-    map.setVisibleMapRect(
-      route.boundingMapRect, edgePadding: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
-      animated: false)
+  /// The map area that fits the route with `inset` points around it, at the view's proportions.
+  private static func frame(for coordinates: [CLLocationCoordinate2D], in size: CGSize, inset: CGFloat) -> MapFrame {
+    let points = coordinates.map(MKMapPoint.init)
+    let xs = points.map(\.x)
+    let ys = points.map(\.y)
+    let bounds = MKMapRect(
+      x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0),
+      height: (ys.max() ?? 0) - (ys.min() ?? 0))
+    let usable = CGSize(width: max(size.width - inset * 2, 1), height: max(size.height - inset * 2, 1))
+    // Map points for each screen point, at least 4 (about 230 m across the card), so a
+    // route that barely moves still shows its streets.
+    let scale = max(bounds.width / usable.width, bounds.height / usable.height, 4)
+    let width = size.width * scale
+    let height = size.height * scale
+    return MapFrame(
+      rect: MKMapRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height),
+      scale: scale)
   }
 
-  private func color(for annotation: MKAnnotation) -> UIColor {
-    (annotation as? Marker)?.kind == .start ? lineColor : markerColor
+  /// The tiles, if any, with the route and its start and finish markers drawn over them.
+  private static func draw(
+    _ coordinates: [CLLocationCoordinate2D], over tiles: UIImage?, frame: MapFrame, look: Look
+  ) -> UIImage {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = look.scale
+    return UIGraphicsImageRenderer(size: look.size, format: format).image { context in
+      tiles?.draw(in: CGRect(origin: .zero, size: look.size))
+      let points = coordinates.map { coordinate -> CGPoint in
+        let point = MKMapPoint(coordinate)
+        return CGPoint(
+          x: (point.x - frame.rect.minX) / frame.scale, y: (point.y - frame.rect.minY) / frame.scale)
+      }
+      guard let first = points.first, let last = points.last else { return }
+      let route = UIBezierPath()
+      route.move(to: first)
+      for point in points.dropFirst() { route.addLine(to: point) }
+      route.lineWidth = 4
+      route.lineJoinStyle = .round
+      route.lineCapStyle = .round
+      look.line.setStroke()
+      route.stroke()
+      marker(at: last, fill: look.marker, in: context.cgContext)
+      marker(at: first, fill: look.line, in: context.cgContext)
+    }
   }
 
-  func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-    guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
-    let renderer = MKPolylineRenderer(polyline: line)
-    renderer.strokeColor = lineColor
-    renderer.lineWidth = 4
-    renderer.lineJoin = .round
-    renderer.lineCap = .round
-    return renderer
-  }
-
-  func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-    guard annotation is Marker else { return nil }
-    let view = MarkerView(annotation: annotation, reuseIdentifier: nil)
-    view.paint(fill: color(for: annotation))
-    return view
+  /// A 14 pt dot with a white ring, so it reads on any map tile.
+  private static func marker(at point: CGPoint, fill: UIColor, in context: CGContext) {
+    let dot = CGRect(x: point.x - 7, y: point.y - 7, width: 14, height: 14)
+    context.setFillColor(UIColor.white.cgColor)
+    context.fillEllipse(in: dot)
+    context.setFillColor(fill.cgColor)
+    context.fillEllipse(in: dot.insetBy(dx: 3, dy: 3))
   }
 }
 
@@ -135,32 +177,19 @@ private struct RouteQuery: Equatable {
   let metres: Double?
 }
 
-/// Where the run started or finished.
-private final class Marker: NSObject, MKAnnotation {
-  enum Kind { case start, finish }
-  let coordinate: CLLocationCoordinate2D
-  let kind: Kind
-  init(coordinate: CLLocationCoordinate2D, kind: Kind) {
-    self.coordinate = coordinate
-    self.kind = kind
-  }
+/// What the image was drawn for.
+private struct Look: Equatable {
+  let size: CGSize
+  let scale: CGFloat
+  let style: UIUserInterfaceStyle
+  let line: UIColor
+  let marker: UIColor
 }
 
-/// A 14 pt dot with a white ring, so it reads on any map tile.
-private final class MarkerView: MKAnnotationView {
-  override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
-    super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-    frame = CGRect(x: 0, y: 0, width: 14, height: 14)
-    layer.cornerRadius = 7
-    layer.borderWidth = 3
-    layer.borderColor = UIColor.white.cgColor
-    isAccessibilityElement = false
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { nil }
-
-  func paint(fill: UIColor) { backgroundColor = fill }
+/// The map area an image shows, and the map points for each of its points.
+private struct MapFrame {
+  let rect: MKMapRect
+  let scale: Double
 }
 
 extension UIColor {

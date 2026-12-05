@@ -8,7 +8,7 @@ public final class RunRouteMapModule: Module {
 
     View(RunRouteMapView.self) {
       Events("onRoute")
-      Prop("start") { (view: RunRouteMapView, start: Double?) in view.setStart(start) }
+      Prop("startedAt") { (view: RunRouteMapView, start: Double?) in view.setStart(start) }
       Prop("seconds") { (view: RunRouteMapView, seconds: Double?) in view.setSeconds(seconds) }
       Prop("metres") { (view: RunRouteMapView, metres: Double?) in view.setMetres(metres) }
       Prop("dark") { (view: RunRouteMapView, dark: Bool) in view.setDark(dark) }

@@ -99,8 +99,11 @@ type FitnessHealthNative = {
 export const FitnessHealth = requireNativeModule<FitnessHealthNative>("FitnessHealth");
 
 export type RunRouteMapProps = ViewProps & {
-  /** When the Apple Health workout started, in milliseconds since 1970. */
-  start: number;
+  /**
+   * When the Apple Health workout started, in milliseconds since 1970. Not
+   * `start`: React Native reads a prop with that name as a layout inset.
+   */
+  startedAt: number;
   /** The run's moving seconds and metres, to tell apart workouts that started together. */
   seconds?: number;
   metres?: number;
