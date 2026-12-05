@@ -9,6 +9,7 @@ const sourcePaths = [
   "FitnessWatchApp.swift",
   "WatchConnection.swift",
   "WorkoutSnapshot.swift",
+  "WatchLogbook.swift",
   "RunAltimeter.swift",
   "RunCues.swift",
   "RunEffort.swift",
@@ -24,6 +25,8 @@ const sourcePaths = [
   "StrengthSessionState.swift",
   "StrengthWorkout.swift",
   "../Shared/FitnessPalette.swift",
+  "../Shared/Logbook.swift",
+  "../Shared/LogbookMarks.swift",
 ];
 const watchEntitlements = { "com.apple.developer.healthkit": true, "com.apple.developer.weatherkit": true };
 
@@ -120,7 +123,7 @@ function addWatchTarget(project, { appId, version, buildNumber, iosDir }) {
 }
 
 /** Adds the native companion and declares its bundle ID for EAS signing. */
-function withWatchTarget(config, ketExpressions) {
+function withWatchTarget(config) {
   const appId = config.ios?.bundleIdentifier;
   if (!appId) throw new Error("Fitness Watch needs ios.bundleIdentifier.");
   const ios = config.extra.eas.build.experimental.ios;
@@ -202,20 +205,6 @@ function withWatchTarget(config, ketExpressions) {
       const watchIcon =
         typeof config.ios?.icon === "object" && config.ios.icon?.dark ? config.ios.icon.dark : config.icon;
       fs.copyFileSync(path.join(mod.modRequest.projectRoot, watchIcon), path.join(icon, "AppIcon.png"));
-      const artwork = ketExpressions.flatMap((expression) => [
-        { name: `ket-${expression}`, source: `ket-${expression}-dark.png` },
-        { name: `ket-${expression}-watch`, source: `ket-${expression}-watch.png` },
-      ]);
-      for (const { name, source } of artwork) {
-        const filename = `${name}.png`;
-        const image = path.join(dir, `${name}.imageset`);
-        fs.mkdirSync(image, { recursive: true });
-        fs.writeFileSync(
-          path.join(image, "Contents.json"),
-          JSON.stringify({ info, images: [{ filename, idiom: "universal" }] }),
-        );
-        fs.copyFileSync(require.resolve(`@bent/fitness-contracts/ket-assets/${source}`), path.join(image, filename));
-      }
       return mod;
     },
   ]);

@@ -1,5 +1,6 @@
 import { loadAmount, loadWording } from "@bent/fitness-contracts/domain";
 import type { Settings, Workout } from "@bent/fitness-contracts/domain";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { holdEndsAt, holdPhase, phaseTitle } from "./hold";
 import type { Hold, HoldEnd } from "./hold";
 import { currentExercise, sessionProgress } from "./session";
@@ -42,6 +43,8 @@ export type ActivityContent = {
   workoutId: string;
   workoutName: string;
   startedAt: number;
+  /** The session's colour. Activities show Other without it. */
+  session?: SessionKind;
   state: ActivityState;
   /** When the content goes out of date: the end of the running rest or of the whole hold. */
   staleAt: number | null;
@@ -87,6 +90,7 @@ export function activityContent(
   units: Units,
   now: number,
   ended: HoldEnd | null = null,
+  session: SessionKind | null = null,
 ): ActivityContent | null {
   if (workout.finishedAt) return null;
   const progress = sessionProgress(workout);
@@ -107,6 +111,7 @@ export function activityContent(
     workoutId,
     workoutName: workout.name,
     startedAt: Date.parse(workout.startedAt),
+    ...(session ? { session } : {}),
     state,
     staleAt: state.finalEnd ?? state.timerEnd,
     alert,
@@ -284,10 +289,12 @@ export function activitySync(controls: ActivityControls, now: () => number = Dat
       const previous = shown;
       shown = content;
       if (content) {
-        const { workoutId, workoutName, startedAt, state, staleAt } = content;
-        void controls.show({ workoutId, workoutName, startedAt, state, staleAt }).catch(() => {
-          if (shown === content) shown = null;
-        });
+        const { workoutId, workoutName, startedAt, session, state, staleAt } = content;
+        void controls
+          .show({ workoutId, workoutName, startedAt, ...(session ? { session } : {}), state, staleAt })
+          .catch(() => {
+            if (shown === content) shown = null;
+          });
       } else if (previous) void controls.end(previous.workoutId).catch(ignore);
     }
     const next = content?.alert ?? null;

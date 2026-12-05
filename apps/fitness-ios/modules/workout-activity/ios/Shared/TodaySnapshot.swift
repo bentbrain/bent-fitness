@@ -36,6 +36,14 @@ public struct TodaySnapshot: Codable, Equatable {
     public var status: String
     /// Ket's expression, stored under the original key in version 1 snapshots.
     public var pebble: String?
+    /// The session's colour, "a", "b", "c", "run" or "other". Snapshots from
+    /// older builds leave it out; see `sessionKind`.
+    public var session: String?
+
+    /// The session's colour, or none on a rest day.
+    public var sessionKind: SessionKind? { SessionKind.of(session: session, planKind: kind) }
+    /// The day's status circle.
+    public var planState: PlanState { PlanState(dayState: state) }
   }
 
   public struct Food: Codable, Equatable {

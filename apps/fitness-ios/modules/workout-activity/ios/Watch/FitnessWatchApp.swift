@@ -180,16 +180,7 @@ private struct WorkoutView: View {
 
   @ViewBuilder
   private func today(_ snapshot: WorkoutSnapshot) -> some View {
-    HStack(spacing: 6) {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(snapshot.title).font(.headline).accessibilityAddTraits(.isHeader)
-        if let status = snapshot.status {
-          Text(status).font(.footnote).foregroundStyle(.secondary)
-        }
-      }
-      Spacer(minLength: 0)
-      WatchKet(expression: snapshot.ket ?? "default")
-    }
+    TodayHeader(snapshot: snapshot)
     if let plan = snapshot.plan {
       ForEach(plan.exercises.indices, id: \.self) { index in
         Text(plan.exercises[index]).font(.footnote).foregroundStyle(.secondary)
@@ -219,6 +210,7 @@ private struct WorkoutView: View {
       let resting = (workout.restUntil ?? 0) > now
       VStack(alignment: .leading, spacing: 8) {
         healthStatusBar
+        WorkoutTitle(snapshot: snapshot)
         if let hold = workout.hold {
           Text(hold.exercise).font(.headline)
           if let phase = hold.phases.first(where: { $0.endsAt > now }) {
@@ -236,7 +228,7 @@ private struct WorkoutView: View {
           action("Skip rest", .workout("skipRest", workout), from: snapshot)
         } else if let next = workout.next {
           if let end = workout.restUntil, now - end < 600_000 {
-            Text("Rest done").font(.footnote).foregroundStyle(.secondary)
+            RestDone()
           }
           SetEditor(workout: workout, target: next, enabled: phone.reachable && !phone.sending) {
             phone.send($0, from: snapshot)
@@ -312,14 +304,7 @@ private struct WorkoutView: View {
   }
 
   private func countdown(_ title: String, until: Double, now: Double) -> some View {
-    let seconds = max(0, Int(ceil((until - now) / 1000)))
-    return VStack(alignment: .leading, spacing: 2) {
-      Text(title).font(.footnote)
-      Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
-        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-        .monospacedDigit()
-    }
-    .accessibilityElement(children: .combine)
+    TimerCountdown(title: title, seconds: max(0, Int(ceil((until - now) / 1000))))
   }
 
   private func action(_ title: String, _ command: WorkoutCommand, from snapshot: WorkoutSnapshot) -> some View {
@@ -336,58 +321,6 @@ private struct WorkoutView: View {
   }
 }
 
-private struct WatchKet: View {
-  let expression: String
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.scenePhase) private var scenePhase
-  @State private var startedAt = Date.now
-
-  // The animation is rendered from the shared mesh by render-watch.mjs.
-  private let columns = 8
-  private let rows = 4
-  private let framesPerSecond = 16.0
-
-  var body: some View {
-    Group {
-      if scenePhase == .active, !reduceMotion {
-        TimelineView(.animation(minimumInterval: 1 / framesPerSecond)) { context in
-          if context.cadence == .live {
-            animated(at: context.date)
-          } else {
-            still
-          }
-        }
-      } else {
-        still
-      }
-    }
-    .frame(width: 52, height: 52)
-    .accessibilityHidden(true)
-  }
-
-  private var still: some View {
-    Image("ket-\(expression)").resizable().scaledToFit()
-  }
-
-  private func animated(at date: Date) -> some View {
-    let lastFrame = columns * rows - 1
-    let elapsed = max(0, date.timeIntervalSince(startedAt))
-    let step = Int(elapsed * framesPerSecond) % (2 * lastFrame)
-    let frame = min(step, 2 * lastFrame - step)
-    return Canvas { context, size in
-      let strip = context.resolve(Image("ket-\(expression)-watch"))
-      let rect = CGRect(
-        x: -CGFloat(frame % columns) * size.width,
-        y: -CGFloat(frame / columns) * size.height,
-        width: CGFloat(columns) * size.width,
-        height: CGFloat(rows) * size.height
-      )
-      context.draw(strip, in: rect)
-    }
-    .clipped()
-  }
-}
-
 private struct FoodToday: View {
   let food: WorkoutSnapshot.Food
   @Environment(\.scenePhase) private var scenePhase
@@ -399,7 +332,6 @@ private struct FoodToday: View {
       if now < end {
         VStack(alignment: .leading, spacing: 8) {
           Divider()
-          Text("Food today").font(.headline).accessibilityAddTraits(.isHeader)
           ForEach([food.calories, food.protein] + food.nutrients, id: \.label) { amount in
             foodRow(amount)
           }

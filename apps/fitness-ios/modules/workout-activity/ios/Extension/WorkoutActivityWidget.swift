@@ -10,31 +10,28 @@ struct WorkoutActivityBundle: WidgetBundle {
   }
 }
 
-/// The app's primary colour in its light and dark themes (global.css).
-private let accent = FitnessPalette.primaryLight
-private let accentDark = FitnessPalette.primaryDark
-
 /// The workout Live Activity on the Lock Screen and in the Dynamic Island.
+/// The session colour marks the workout, the set track shows the sets
+/// handled, and a running rest or hold counts down in volt on ink.
 struct WorkoutActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
-      LockScreenView(context: context)
-        .activityBackgroundTint(nil)
+      LockScreenView(view: Content(context))
+        .activityBackgroundTint(FitnessPalette.cardAdaptive)
     } dynamicIsland: { context in
-      let view = Content(context: context)
+      let view = Content(context)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Label {
+          HStack(spacing: 6) {
+            SessionSwatch(kind: view.kind, size: .sm)
             Text(view.leadingTitle).font(.caption.weight(.semibold)).lineLimit(1)
-          } icon: {
-            WidgetKet(expression: view.expression, size: 18, darkSurface: true)
           }
-          .foregroundStyle(accentDark)
           .padding(.leading, 4)
+          .environment(\.colorScheme, .dark)
         }
         DynamicIslandExpandedRegion(.trailing) {
           view.countdown(font: .title2.weight(.bold))
-            .foregroundStyle(view.counting ? accentDark : .primary)
+            .foregroundStyle(view.counting ? FitnessPalette.volt : FitnessPalette.foregroundDark)
             .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.bottom) {
@@ -48,27 +45,41 @@ struct WorkoutActivityWidget: Widget {
               }
               .font(.caption).foregroundStyle(.secondary)
             }
-            ProgressView(value: Double(view.state.completed), total: Double(max(view.state.total, 1)))
-              .tint(accentDark)
+            SetTrack(completed: view.state.completed, total: view.state.total, fill: FitnessPalette.volt,
+                     track: FitnessPalette.trackDark)
           }
           .padding(.horizontal, 4)
+          .environment(\.colorScheme, .dark)
         }
       } compactLeading: {
-        WidgetKet(expression: view.expression, size: 18, darkSurface: true)
+        SessionSwatch(kind: view.kind, size: .md)
+          .environment(\.colorScheme, .dark)
       } compactTrailing: {
-        view.compact.foregroundStyle(view.counting ? accentDark : .primary)
+        view.compact
       } minimal: {
-        WidgetKet(expression: view.expression, size: 18, darkSurface: true)
+        view.minimal
       }
-      .keylineTint(accentDark)
+      .keylineTint(FitnessPalette.session(view.kind, .dark))
     }
   }
 }
 
 /// What a context shows, shared by the Lock Screen and Dynamic Island.
 struct Content {
-  let context: ActivityViewContext<WorkoutActivityAttributes>
-  var state: WorkoutActivityAttributes.ContentState { context.state }
+  let attributes: WorkoutActivityAttributes
+  let state: WorkoutActivityAttributes.ContentState
+  let isStale: Bool
+  var kind: SessionKind { attributes.sessionKind }
+
+  init(attributes: WorkoutActivityAttributes, state: WorkoutActivityAttributes.ContentState, isStale: Bool) {
+    self.attributes = attributes
+    self.state = state
+    self.isStale = isStale
+  }
+
+  init(_ context: ActivityViewContext<WorkoutActivityAttributes>) {
+    self.init(attributes: context.attributes, state: context.state, isStale: context.isStale)
+  }
 
   // The activity goes stale at the end of a rest, or of a whole hold, so
   // staleness alone says the timer is done. While the app is suspended it
@@ -76,17 +87,13 @@ struct Content {
   // 0:00 and the countdown to the end of the whole hold keeps running.
 
   /// A rest or hold is running.
-  var counting: Bool { state.timer != nil && !context.isStale }
+  var counting: Bool { state.timer != nil && !isStale }
   /// The rest or hold ended before the app updated the activity.
-  var ended: Bool { state.timerEnd != nil && context.isStale }
+  var ended: Bool { state.timerEnd != nil && isStale }
   /// The countdown to the end of the whole hold, while it runs.
   var finalTimer: ClosedRange<Date>? { counting ? state.finalTimer : nil }
 
-  var expression: KetExpression {
-    if ended { return .wink }
-    return state.phase == "rest" && counting ? .rest : .focus
-  }
-  var leadingTitle: String { ended ? state.doneTitle : state.phase == "lift" ? context.attributes.workoutName : state.title }
+  var leadingTitle: String { ended ? state.doneTitle : state.phase == "lift" ? attributes.workoutName : state.title }
   var headline: String { ended ? state.doneTitle : state.exercise }
   var subline: String { ended ? state.doneDetail : state.detail }
 
@@ -98,77 +105,150 @@ struct Content {
     } else if ended {
       Text("0:00").font(font).monospacedDigit()
     } else {
-      Text(context.attributes.startedAt, style: .timer)
+      Text(attributes.startedAt, style: .timer)
         .font(font).monospacedDigit().multilineTextAlignment(.trailing)
     }
   }
 
-  /// The compact Dynamic Island's trailing text: the countdown to the end of
-  /// the rest or whole hold, or sets done.
+  /// The compact Dynamic Island's trailing part: the countdown to the end of
+  /// the rest or whole hold in volt, a Done circle once it ends, or sets handled.
   @ViewBuilder var compact: some View {
     if let timer = finalTimer ?? (counting ? state.timer : nil) {
       Text(timerInterval: timer, countsDown: true)
         .monospacedDigit().frame(maxWidth: 44).multilineTextAlignment(.trailing)
+        .foregroundStyle(FitnessPalette.volt)
     } else if ended {
-      Image(systemName: "checkmark")
+      StatusCircle(state: .done, size: 16, surface: FitnessPalette.voltForeground)
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(state.doneTitle)
     } else {
       Text("\(state.completed)/\(state.total)").monospacedDigit()
+        .foregroundStyle(FitnessPalette.foregroundDark)
+        .accessibilityLabel(setsLabel)
     }
+  }
+
+  /// The minimal Dynamic Island: the session's colour, or a Done circle once the rest ends.
+  @ViewBuilder var minimal: some View {
+    if ended {
+      StatusCircle(state: .done, size: 16)
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(state.doneTitle)
+    } else {
+      SessionSwatch(kind: kind, size: .md)
+        .environment(\.colorScheme, .dark)
+    }
+  }
+
+  /// "5 of 12 sets handled", for the set track that shows it.
+  var setsLabel: String { "\(state.completed) of \(state.total) sets handled" }
+}
+
+/// One segment per set, filled once the set is handled. The track is a
+/// picture of the count, so VoiceOver reads the count instead.
+struct SetTrack: View {
+  let completed: Int
+  let total: Int
+  let fill: Color
+  let track: Color
+
+  var body: some View {
+    Group {
+      if total > 0 && total <= 24 {
+        HStack(spacing: total > 12 ? 2 : 3) {
+          ForEach(0..<total, id: \.self) { index in
+            Capsule().fill(index < completed ? fill : track)
+              .widgetAccentable(index < completed)
+          }
+        }
+      } else {
+        GeometryReader { proxy in
+          ZStack(alignment: .leading) {
+            Capsule().fill(track)
+            Capsule().fill(fill)
+              .frame(width: proxy.size.width * min(1, Double(completed) / Double(max(total, 1))))
+              .widgetAccentable()
+          }
+        }
+      }
+    }
+    .frame(height: 5)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(completed) of \(total) sets handled")
   }
 }
 
 struct LockScreenView: View {
-  let context: ActivityViewContext<WorkoutActivityAttributes>
+  let view: Content
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    let view = Content(context: context)
-    let tint = scheme == .dark ? accentDark : accent
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        SessionSwatch(kind: view.kind, size: .sm)
+        Text(view.attributes.workoutName).font(.footnote.weight(.semibold)).lineLimit(1)
+        Spacer(minLength: 4)
+        Text(view.attributes.startedAt, style: .timer)
+          .font(.footnote).monospacedDigit().foregroundStyle(FitnessPalette.muted(scheme))
+          .multilineTextAlignment(.trailing)
+          .frame(maxWidth: 64, alignment: .trailing)
+      }
+      HStack(alignment: .center, spacing: 12) {
         VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 6) {
-            WidgetKet(expression: view.expression, size: 18)
-            Text(context.attributes.workoutName).font(.footnote.weight(.semibold)).lineLimit(1)
-          }
-          if view.counting || view.ended {
-            Text(view.ended ? view.state.doneTitle : view.state.title)
-              .font(.caption.weight(.semibold)).textCase(.uppercase).lineLimit(1)
-              .foregroundStyle(view.ended ? .secondary : tint)
+          Text(view.headline)
+            .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+          Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
+            .lineLimit(view.finalTimer == nil ? 2 : 1)
+          if let whole = view.finalTimer {
+            HStack(spacing: 4) {
+              Text("Hold ends in")
+              Text(timerInterval: whole, countsDown: true).monospacedDigit()
+            }
+            .font(.caption).foregroundStyle(FitnessPalette.muted(scheme))
           }
         }
-        Spacer(minLength: 0)
-        VStack(alignment: .trailing, spacing: 0) {
-          if view.counting || view.ended {
-            view.countdown(font: .system(size: 28, weight: .heavy))
-              .foregroundStyle(view.ended ? .secondary : tint)
-          }
-          Text(context.attributes.startedAt, style: .timer)
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            .multilineTextAlignment(.trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if view.counting || view.ended {
+          TimerPanel(view: view)
         }
-        .frame(maxWidth: 94, alignment: .trailing)
       }
-      if !view.ended {
-        Text(view.headline).font(.subheadline.weight(.semibold)).lineLimit(1)
-      }
-      Text(view.subline).font(.footnote).foregroundStyle(.secondary).lineLimit(view.finalTimer == nil ? 2 : 1)
-      if let whole = view.finalTimer {
-        HStack(spacing: 4) {
-          Text("Hold ends in")
-          Text(timerInterval: whole, countsDown: true).monospacedDigit()
-        }
-        .font(.caption).foregroundStyle(.secondary)
-      }
-      HStack(spacing: 8) {
-        ProgressView(value: Double(view.state.completed), total: Double(max(view.state.total, 1)))
-          .tint(tint)
-        Text("\(view.state.completed) of \(view.state.total) sets handled")
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          .layoutPriority(1)
-      }
+      SetTrack(completed: view.state.completed, total: view.state.total, fill: FitnessPalette.primary(scheme),
+               track: FitnessPalette.track(scheme))
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
+    .padding(.vertical, 12)
+  }
+}
+
+/// A running rest or hold in volt on ink. When it ends, the panel turns
+/// done-soft with a Done circle and the done title.
+struct TimerPanel: View {
+  let view: Content
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Group {
+      if view.ended {
+        VStack(spacing: 4) {
+          StatusCircle(state: .done, size: 24, surface: FitnessPalette.doneSoft(scheme), hidden: true)
+          Text(view.state.doneTitle).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(FitnessPalette.done(scheme))
+        }
+      } else {
+        VStack(spacing: 0) {
+          Text(view.state.title).font(.caption2.weight(.semibold)).textCase(.uppercase).lineLimit(1)
+            .foregroundStyle(FitnessPalette.volt.opacity(0.8))
+          view.countdown(font: .system(size: 36, weight: .heavy))
+            .foregroundStyle(FitnessPalette.volt)
+            .lineLimit(1).minimumScaleFactor(0.6)
+        }
+      }
+    }
+    .padding(.horizontal, 8)
+    .frame(width: 116, height: 72)
+    .background(
+      view.ended ? FitnessPalette.doneSoft(scheme) : FitnessPalette.voltForeground,
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .accessibilityElement(children: .combine)
   }
 }

@@ -1,5 +1,6 @@
 import { dayKet } from "@bent/fitness-contracts/ket";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { addDays, completedActivity, localDate } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import { daySummary } from "../screens/food/meals";
@@ -38,6 +39,8 @@ export type WidgetDay = {
     state: "planned" | "done" | "inProgress" | "rest" | "missed";
     status: string;
     pebble: KetExpression;
+    /** The session's colour. Rest days and older snapshots leave it out, and the widget falls back to the plan's kind. */
+    session?: SessionKind;
   };
   food: { calories: WidgetAmount; protein: WidgetAmount; nutrients: WidgetAmount[] };
   /** The app links that open the day in the Week and Food tabs. */

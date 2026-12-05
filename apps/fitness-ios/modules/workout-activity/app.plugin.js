@@ -16,17 +16,12 @@ const targetName = "WorkoutActivityExtension";
 const sources = [
   "Extension/WorkoutActivityWidget.swift",
   "Extension/TodayWidget.swift",
-  "Extension/WidgetKet.swift",
   "Shared/WorkoutActivityAttributes.swift",
   "Shared/TodaySnapshot.swift",
   "Shared/FitnessPalette.swift",
+  "Shared/Logbook.swift",
+  "Shared/LogbookMarks.swift",
 ];
-const ketExpressions = ["default", "nudge", "focus", "rest", "wink", "celebrate"];
-const ketResources = ketExpressions.flatMap((expression) => [
-  `ket-${expression}.png`,
-  `ket-${expression}-dark.png`,
-  `ket-${expression}-template.png`,
-]);
 const deploymentTarget = "16.4";
 const appGroupsKey = "com.apple.security.application-groups";
 const entitlementsFile = `${targetName}.entitlements`;
@@ -106,58 +101,10 @@ function buildPhase(project, type, targetUuid, comment) {
   return phase ? section[phase.value] : undefined;
 }
 
-/** Removes unset "undefined" entries that the xcode package emits on file references. */
-function cleanFileRef(references, ref) {
-  const entry = references[ref];
-  if (entry && typeof entry === "object")
-    for (const key of Object.keys(entry)) if (entry[key] === undefined || entry[key] === "undefined") delete entry[key];
-}
-
-/** Ensures every Ket resource is registered on an already-created extension target. */
-function ensureExtensionResources(project, targetUuid) {
-  const groupKey = project.findPBXGroupKey({ name: targetName });
-  const group = groupKey ? project.getPBXGroupByKey(groupKey) : undefined;
-  const resources = buildPhase(project, "PBXResourcesBuildPhase", targetUuid, "Resources");
-  if (!group || !resources) return;
-  const references = project.pbxFileReferenceSection();
-  const buildFiles = project.pbxBuildFileSection();
-  const normalize = (value) => (typeof value === "string" ? value.replace(/^"|"$/g, "") : "");
-  const groupRefsByPath = new Map();
-  for (const child of group.children ?? []) {
-    const ref = references[child.value];
-    const filePath = normalize(ref?.path ?? ref?.name ?? child.comment);
-    if (filePath) groupRefsByPath.set(filePath, child.value);
-  }
-  const bundledRefs = new Set((resources.files ?? []).map((item) => buildFiles[item.value]?.fileRef).filter(Boolean));
-  for (const resource of ketResources) {
-    let fileRef = groupRefsByPath.get(resource);
-    if (!fileRef) {
-      const added = project.addFile(resource, groupKey);
-      if (!added) continue;
-      fileRef = added.fileRef;
-      cleanFileRef(references, fileRef);
-    }
-    if (!bundledRefs.has(fileRef)) {
-      const buildFile = {
-        uuid: project.generateUuid(),
-        fileRef,
-        basename: path.basename(resource),
-        group: "Resources",
-      };
-      project.addToPbxBuildFileSection(buildFile);
-      resources.files.push({ value: buildFile.uuid, comment: `${buildFile.basename} in Resources` });
-      bundledRefs.add(fileRef);
-    }
-  }
-}
-
 /** Adds the extension target to the app's Xcode project, once. */
 function addExtensionTarget(project, { bundleId, version, buildNumber, moduleDir, iosDir }) {
   const existingTargetUuid = project.findTargetKey(targetName);
-  if (existingTargetUuid) {
-    ensureExtensionResources(project, existingTargetUuid);
-    return;
-  }
+  if (existingTargetUuid) return;
   const groupDir = path.join(iosDir, targetName);
   const files = sources.map((file) =>
     path
@@ -222,7 +169,7 @@ function addExtensionTarget(project, { bundleId, version, buildNumber, moduleDir
 
   // The extension's sources, in a group that points at this module.
   const group = project.addPbxGroup(
-    [...files, ...ketResources, "Info.plist", entitlementsFile],
+    [...files, "Info.plist", entitlementsFile],
     targetName,
     targetName,
   );
@@ -239,7 +186,6 @@ function addExtensionTarget(project, { bundleId, version, buildNumber, moduleDir
   const { buildPhase: compiled } = project.addBuildPhase(files, "PBXSourcesBuildPhase", "Sources", target.uuid);
   separateSharedSources(project, group.pbxGroup, compiled);
   project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
-  project.addBuildPhase(ketResources, "PBXResourcesBuildPhase", "Resources", target.uuid);
 
   // The app embeds the extension in PlugIns.
   const embed = "Embed Foundation Extensions";
@@ -299,10 +245,6 @@ function withWorkoutActivity(config) {
     async (mod) => {
       const dir = path.join(mod.modRequest.platformProjectRoot, targetName);
       fs.mkdirSync(dir, { recursive: true });
-      for (const resource of ketResources) {
-        const source = require.resolve(`@bent/fitness-contracts/ket-assets/${resource}`);
-        fs.copyFileSync(source, path.join(dir, resource));
-      }
       fs.writeFileSync(path.join(dir, "Info.plist"), infoPlist(version, buildNumber, group));
       fs.writeFileSync(path.join(dir, entitlementsFile), entitlementsPlist(group));
       return mod;
@@ -319,7 +261,7 @@ function withWorkoutActivity(config) {
     });
     return mod;
   });
-  return withWatchTarget(config, ketExpressions);
+  return withWatchTarget(config);
 }
 
 module.exports = withWorkoutActivity;

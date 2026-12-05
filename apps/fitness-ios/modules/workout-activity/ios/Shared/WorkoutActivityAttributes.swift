@@ -53,10 +53,17 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
   public var workoutId: String
   public var workoutName: String
   public var startedAt: Date
+  /// The session's colour, "a", "b", "c" or "other". Activities an older
+  /// build started leave it out and show Other.
+  public var session: String?
 
-  public init(workoutId: String, workoutName: String, startedAt: Date) {
+  public init(workoutId: String, workoutName: String, startedAt: Date, session: String? = nil) {
     self.workoutId = workoutId
     self.workoutName = workoutName
     self.startedAt = startedAt
+    self.session = session
   }
+
+  /// The session's colour. A workout is always a session, never a rest day.
+  public var sessionKind: SessionKind { SessionKind.of(session: session, planKind: "strength") ?? .other }
 }
