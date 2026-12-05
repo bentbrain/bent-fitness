@@ -155,7 +155,7 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
         <RouteMap
           key={reload}
           className="flex-1"
-          start={Date.parse(stored.start)}
+          startedAt={Date.parse(stored.start)}
           seconds={stored.details.movingSeconds}
           metres={distanceKm > 0 ? distanceKm * 1000 : undefined}
           dark={dark}
