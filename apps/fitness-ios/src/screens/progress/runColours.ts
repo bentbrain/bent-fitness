@@ -1,0 +1,62 @@
+/**
+ * The run results screen's colour ramp and scales: the map, the splits and
+ * the readout colour a pace the same way, from slow to fast.
+ */
+
+function channels(hex: string) {
+  const value = Number.parseInt(hex.replace("#", ""), 16);
+  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff] as const;
+}
+
+/** A `#rrggbb` colour `t` of the way from `from` to `to`. */
+export function mixHex(from: string, to: string, t: number) {
+  const a = channels(from);
+  const b = channels(to);
+  const k = Math.min(1, Math.max(0, t));
+  return `#${a
+    .map((channel, index) => Math.round(channel + (b[index]! - channel) * k))
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/** A pace's colour on the slow → mid → fast ramp, as the route map draws it. */
+export function paceRampColour(
+  pace: number,
+  range: { fast: number; slow: number },
+  ramp: readonly [slow: string, mid: string, fast: string],
+) {
+  const position = range.slow > range.fast ? (range.slow - pace) / (range.slow - range.fast) : 0.5;
+  const t = Math.min(1, Math.max(0, position));
+  return t < 0.5 ? mixHex(ramp[0], ramp[1], t * 2) : mixHex(ramp[1], ramp[2], t * 2 - 1);
+}
+
+/**
+ * Each split bar's length, 0.08–1, on one speed scale: the fastest split
+ * nearly fills the row and a split two minutes a kilometre slower than the
+ * slowest would be empty.
+ */
+export function splitBarShares(paces: readonly number[]) {
+  if (!paces.length) return [];
+  const fastest = Math.min(...paces) - 15;
+  const slowest = Math.max(...paces) + 120;
+  const span = 1 / fastest - 1 / slowest;
+  return paces.map((pace) => Math.max(0.08, Math.min(1, (1 / pace - 1 / slowest) / span)));
+}
+
+/**
+ * The planned steps' shared pace track, slower on the left and faster on
+ * the right, padded around every pace and range, with a label each minute.
+ */
+export function stepTrackScale(paces: readonly number[]) {
+  const slow = Math.ceil((Math.max(...paces) + 25) / 15) * 15;
+  const fast = Math.floor((Math.min(...paces) - 25) / 15) * 15;
+  const ticks: number[] = [];
+  for (let pace = Math.floor(slow / 60) * 60; pace > fast; pace -= 60) if (pace < slow) ticks.push(pace);
+  return {
+    slow,
+    fast,
+    ticks,
+    /** Where a pace sits, 0 at the slow end to 1 at the fast end. */
+    at: (pace: number) => Math.min(1, Math.max(0, (slow - pace) / (slow - fast))),
+  };
+}

@@ -1,23 +1,44 @@
-import type { StaticScreenProps } from "@react-navigation/native";
-import { formatDate } from "@bent/fitness-contracts/domain";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { SafeAreaListener } from "react-native-safe-area-context";
+import { useNavigation } from "@react-navigation/native";
+import type { ParamListBase, StaticScreenProps } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { formatShortDate, plannedSession } from "@bent/fitness-contracts/domain";
 import type { StoredRunDetails } from "@bent/fitness-contracts/run-details";
-import { runResultsCopy } from "@bent/fitness-contracts/run-results";
-import { useEffect, useState } from "react";
-import { useColorScheme, View } from "react-native";
+import {
+  estimatedMaxHeartRate,
+  paceColourRange,
+  runResultsCopy,
+  runStepBands,
+  runTrack,
+} from "@bent/fitness-contracts/run-results";
+import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
+import { sessionName } from "@bent/fitness-contracts/week";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Share, useColorScheme, View } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { withUniwind } from "uniwind";
 import { FitnessHealth, RunRouteMap } from "../../../modules/fitness-health";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { copy } from "../../logic/copy";
 import { useTabNavigation } from "../../navigation/hooks";
-import { Button } from "../../ui/Button";
-import { Card, EmptyState, Notice, Screen } from "../../ui/Layout";
-import { SessionMark } from "../../ui/SessionMark";
+import { Button, IconButton } from "../../ui/Button";
+import { Notice, Screen } from "../../ui/Layout";
 import { Skeleton, SkeletonGroup } from "../../ui/Skeleton";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
-import { RunFacts, RunStats, SeriesSection, SplitsSection, StepsSection, ZonesSection } from "./RunResultsParts";
+import { RunChartsSection, zoneStartsFor } from "./RunResultsCharts";
+import {
+  ResultSection,
+  RouteLegend,
+  RunHeader,
+  SplitsSection,
+  StepsSection,
+  usePaceRamp,
+  ZonesSection,
+} from "./RunResultsParts";
 
 const RouteMap = withUniwind(RunRouteMap);
 
@@ -82,22 +103,10 @@ function useRunDetailAccessNeeded() {
   return { available, needed };
 }
 
-/**
- * The run's route from Apple Health on this iPhone, drawn natively so the
- * coordinates stay on the device. The card appears only once a route is
- * drawn. Without the run detail types, it offers the existing Health access
- * request instead.
- */
-function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distanceKm: number }) {
-  const dark = useColorScheme() === "dark";
-  const line = useColor("--color-session-run");
-  const marker = useColor("--color-foreground");
-  const access = useRunDetailAccessNeeded();
-  const [shown, setShown] = useState(false);
+/** The existing Health access request, for the run detail types and the route. */
+function RouteAccess({ onAllowed }: { onAllowed: () => void }) {
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
-  if (!access.available) return null;
 
   async function allow() {
     setAsking(true);
@@ -105,7 +114,7 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
     try {
       await FitnessHealth.requestHealthAccess();
       await FitnessHealth.syncNow();
-      setReload((value) => value + 1);
+      onAllowed();
     } catch (error) {
       setFailed(error instanceof Error ? error.message : "Health access could not be requested.");
     } finally {
@@ -113,10 +122,10 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
     }
   }
 
-  if (access.needed)
-    return (
-      <View className="gap-3" testID="run-results-route-access">
-        <AppText textRole="footnote" tone="muted" className="px-1">
+  return (
+    <ResultSection label={runResultsCopy.route} testID="run-results-route-access">
+      <View className="gap-3">
+        <AppText textRole="footnote" tone="secondary">
           {copy.status.runDetails}
         </AppText>
         {failed ? (
@@ -134,23 +143,64 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
           testID="run-results-allow-run-details"
         />
       </View>
-    );
+    </ResultSection>
+  );
+}
 
+/**
+ * The run's route from Apple Health on this iPhone, edge to edge under the
+ * status bar and coloured by pace. It's drawn natively, so the coordinates
+ * stay on the device; JavaScript sends only how far along the run the
+ * charts' scrubber is. The map takes its place once a route is drawn.
+ */
+function RouteMapBlock({
+  stored,
+  distanceKm,
+  range,
+  scrubFraction,
+  reload,
+  shown,
+  onShown,
+}: {
+  stored: StoredRunDetails;
+  distanceKm: number;
+  range: { fast: number; slow: number } | null;
+  scrubFraction: number;
+  reload: number;
+  shown: boolean;
+  onShown: (shown: boolean) => void;
+}) {
+  const dark = useColorScheme() === "dark";
+  const ramp = usePaceRamp();
+  const casing = useColor("--color-card") ?? "#ffffff";
+  const marker = useColor("--color-foreground") ?? "#141612";
+  const markerInk = useColor("--color-screen") ?? "#ffffff";
+  const scrub = useColor("--color-volt") ?? "#c8f53b";
+  const scrubRing = useColor("--color-ink") ?? "#141612";
+  const paceRange = range ?? { fast: 240, slow: 420 };
+  const routeColors = useMemo(
+    () => ({ slow: ramp[0], mid: ramp[1], fast: ramp[2], casing, marker, markerInk, scrub, scrubRing }),
+    [ramp, casing, marker, markerInk, scrub, scrubRing],
+  );
   return (
-    // Until a route is drawn, the card sits out of the layout, invisible, so
-    // no space or gap is left for it.
+    // Until a route is drawn, the map sits out of the layout, invisible, so
+    // no space is left for it.
     <View
-      className={cn("gap-2", !shown && "absolute inset-x-0 top-0 opacity-0")}
+      className={cn("h-[392px]", !shown && "absolute inset-x-0 top-0 opacity-0")}
       pointerEvents={shown ? "auto" : "none"}
       accessibilityElementsHidden={!shown}
       importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
       testID="run-results-route"
     >
       <View
-        className="h-56 overflow-hidden rounded-card border border-border bg-card-alt border-continuous"
+        className="flex-1 bg-card-alt"
         accessible={shown}
         accessibilityRole="image"
-        accessibilityLabel={`${runResultsCopy.route}, ${Math.round(distanceKm * 100) / 100} km`}
+        accessibilityLabel={runResultsCopy.routeLabel(
+          Math.round(distanceKm * 100) / 100,
+          runPace(paceRange.slow),
+          runPace(paceRange.fast),
+        )}
       >
         <RouteMap
           key={reload}
@@ -159,15 +209,16 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
           seconds={stored.details.movingSeconds}
           metres={distanceKm > 0 ? distanceKm * 1000 : undefined}
           dark={dark}
-          lineColor={line}
-          markerColor={marker}
-          onRoute={(event) => setShown(event.nativeEvent.shown)}
+          routeColors={routeColors}
+          paceRange={paceRange}
+          scrubFraction={scrubFraction}
+          onRoute={(event) => onShown(event.nativeEvent.shown)}
         />
       </View>
-      {shown ? (
-        <AppText textRole="label" tone="muted" className="px-1">
-          {runResultsCopy.routeOnIphone}
-        </AppText>
+      {shown && range ? (
+        <View className="absolute bottom-9 left-4">
+          <RouteLegend range={range} />
+        </View>
       ) : null}
     </View>
   );
@@ -175,34 +226,135 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
 
 function LoadingResults() {
   return (
-    <SkeletonGroup label="Loading run details" className="gap-8" testID="run-results-loading">
-      <View className="flex-row gap-2">
-        <Skeleton className="h-16 flex-1 rounded-card" />
-        <Skeleton className="h-16 flex-1 rounded-card" />
-        <Skeleton className="h-16 flex-1 rounded-card" />
+    <SkeletonGroup label="Loading run details" className="gap-6 px-4 pt-6" testID="run-results-loading">
+      <View className="gap-2">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-80 rounded-2xl" />
       </View>
-      <Skeleton className="h-56 rounded-card" />
-      <View className="gap-3">
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="h-48 rounded-card" />
+      <View className="gap-2">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-48 rounded-2xl" />
       </View>
     </SkeletonGroup>
   );
 }
 
+/** The content rises 10 points with a spring as the screen opens, or fades in quickly with Reduce Motion. */
+function useOpenMotion() {
+  const rise = useRef(new Animated.Value(10)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(
+      (reduced) => {
+        if (!live) return;
+        if (reduced) {
+          rise.setValue(0);
+          Animated.timing(fade, { toValue: 1, duration: 120, easing: Easing.linear, useNativeDriver: true }).start();
+          return;
+        }
+        Animated.parallel([
+          Animated.spring(rise, { toValue: 0, damping: 14, stiffness: 180, mass: 1, useNativeDriver: true }),
+          Animated.timing(fade, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        ]).start();
+      },
+      () => {
+        rise.setValue(0);
+        fade.setValue(1);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [rise, fade]);
+  return { opacity: fade, transform: [{ translateY: rise }] };
+}
+
+/** The bar's title once the page's title scrolls under it: the session's name and its Done circle. */
+function CompactTitle({ title }: { title: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <AppText weight="semibold" numberOfLines={1} className="shrink text-[17px] leading-[22px]">
+        {title}
+      </AppText>
+      <StatusCircle state="done" size={16} surface="screen" hidden />
+    </View>
+  );
+}
+
 /**
- * A run's results: distance, time and pace, the route on this iPhone,
- * kilometre splits, planned steps, the pace, heart-rate, elevation and
- * cadence series, and heart-rate zones.
+ * A run's results: the route coloured by pace, the header with the
+ * distance, moving time and pace, the layered charts with one scrubber
+ * that moves the map's point, the splits, the planned steps and the
+ * heart-rate zones.
  */
 export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>) {
   const { runId } = route.params;
   const { sync, settings } = useConfiguredAccount();
-  const navigation = useTabNavigation<"ProgressTab">();
+  const tabs = useTabNavigation<"ProgressTab">();
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const headerHeight = useHeaderHeight();
   const record = sync.records.find((entry) => entry.id === runId);
   const run = record?.data.kind === "run" ? record.data : undefined;
   const { load, retry } = useRunDetails(runId, run?.details?.version);
+  const access = useRunDetailAccessNeeded();
   const [refreshing, setRefreshing] = useState(false);
+  const [mapShown, setMapShown] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [safeTop, setSafeTop] = useState(0);
+  const sheetTop = useRef(Infinity);
+  const titleBottom = useRef(Infinity);
+  const motion = useOpenMotion();
+
+  const stored = load.state === "ready" ? load.details : undefined;
+  const details = stored?.details;
+  const track = useMemo(() => (details ? runTrack(details) : null), [details]);
+  const bands = useMemo(() => (details && track ? runStepBands(details, track.axis) : []), [details, track]);
+  const range = useMemo(() => (track ? paceColourRange(track) : null), [track]);
+  const maxHeartRate = estimatedMaxHeartRate(settings?.age);
+  const zoneStarts = useMemo(() => zoneStartsFor(maxHeartRate), [maxHeartRate]);
+  const onScrub = useCallback((index: number | null) => setSelected(index), []);
+  const addAge = useCallback(() => tabs.navigate("SettingsTab", { screen: "Profile", initial: false }), [tabs]);
+
+  const plan = run?.planSessionId && settings ? plannedSession(settings, run.date, run.planSessionId) : undefined;
+  const title = plan ? sessionName(plan) : runResultsCopy.run;
+  const startedAt = stored ? new Date(stored.start) : undefined;
+  const clock = startedAt
+    ? `${String(startedAt.getHours()).padStart(2, "0")}:${String(startedAt.getMinutes()).padStart(2, "0")}`
+    : undefined;
+  const when = run ? [formatShortDate(run.date), clock].filter(Boolean).join(" · ") : "";
+  const movingSeconds = details?.movingSeconds ?? run?.details?.movingSeconds ?? (run ? run.minutes * 60 : 0);
+  const distanceKm = run?.distanceKm ?? 0;
+
+  const share = useCallback(() => {
+    const pace = distanceKm > 0 ? ` (${runPace(Math.round(movingSeconds / distanceKm))} /km)` : "";
+    void Share.share({
+      message: `${title} · ${when}\n${(Math.round(distanceKm * 100) / 100).toFixed(2)} km in ${formatRunClock(movingSeconds)}${pace}`,
+    }).catch(() => {});
+  }, [title, when, distanceKm, movingSeconds]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: compact ? () => <CompactTitle title={title} /> : "",
+      headerRight: run
+        ? () => (
+            <IconButton
+              tone="plain"
+              icon="square.and.arrow.up"
+              label={runResultsCopy.share}
+              onPress={share}
+              testID="run-results-share"
+            />
+          )
+        : undefined,
+    });
+  }, [navigation, compact, title, run, share]);
+
+  function onScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
+    setCompact(nativeEvent.contentOffset.y + headerHeight >= sheetTop.current + titleBottom.current);
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -216,63 +368,109 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
 
   if (!run)
     return (
-      <Screen testID="screen-run-results">
-        <EmptyState icon="figure.run" title={runResultsCopy.removed} />
+      <Screen testID="screen-run-results" className="items-center pt-24">
+        <AppText textRole="headline" weight="semibold" tone="secondary">
+          {runResultsCopy.removed}
+        </AppText>
       </Screen>
     );
 
-  const details = load.state === "ready" ? load.details.details : undefined;
-  const movingSeconds = details?.movingSeconds ?? run.details?.movingSeconds ?? run.minutes * 60;
+  const scrubFraction =
+    selected === null || !track
+      ? -1
+      : track.axis === "distance"
+        ? (track.points[selected]?.x ?? 0) / Math.max(track.end, 0.001)
+        : -1;
 
   return (
-    <Screen testID="screen-run-results" onRefresh={() => void refresh()} refreshing={refreshing}>
-      <View className="gap-4" testID="run-results-hero">
-        <View className="flex-row items-center gap-3">
-          <SessionMark kind="run" size="xl" />
-          <View className="flex-1">
-            <AppText textRole="footnote" weight="semibold" tone="muted">
-              {formatDate(run.date)}
-            </AppText>
-            <AppText textRole="largeTitle" weight="bold" accessibilityRole="header">
-              Run
-            </AppText>
-          </View>
-          <StatusCircle state="done" size={24} surface="screen" />
-        </View>
-        <RunStats distanceKm={run.distanceKm} movingSeconds={movingSeconds} />
-        {details ? <RunFacts details={details} /> : null}
-      </View>
-
-      {load.state === "loading" ? <LoadingResults /> : null}
-      {load.state === "failed" ? (
-        <Notice
-          tone="warning"
-          testID="run-results-failed"
-          action={<Button label="Try again" tone="secondary" size="compact" onPress={retry} />}
-        >
-          {runResultsCopy.loadFailed}
-        </Notice>
-      ) : null}
-      {load.state === "none" ? (
-        <Card tone="muted" testID="run-results-none">
-          <AppText textRole="footnote" tone="secondary">
-            {runResultsCopy.none}
-          </AppText>
-        </Card>
-      ) : null}
-      {load.state === "ready" && details ? (
-        <>
-          <RouteSection stored={load.details} distanceKm={run.distanceKm} />
-          <SplitsSection details={details} />
-          <StepsSection details={details} />
-          <SeriesSection details={details} distanceKm={run.distanceKm} />
-          <ZonesSection
-            details={details}
-            age={settings?.age}
-            onAddAge={() => navigation.navigate("SettingsTab", { screen: "Profile", initial: false })}
+    <SafeAreaListener onChange={({ insets }) => setSafeTop(insets.top)}>
+      <Screen
+        testID="screen-run-results"
+        onRefresh={() => void refresh()}
+        refreshing={refreshing}
+        // The tab screen keeps the scroll view's automatic insets, which start
+        // the content under the bar. With a map, the inset is taken back so
+        // the map runs up under the status bar.
+        contentInset={{ top: mapShown ? -safeTop : 0 }}
+        className="gap-0 px-0 pt-0 pb-12"
+        scrollEventThrottle={32}
+        onScroll={onScroll}
+      >
+        {stored && !access.needed ? (
+          <RouteMapBlock
+            stored={stored}
+            distanceKm={distanceKm}
+            range={range}
+            scrubFraction={scrubFraction}
+            reload={reload}
+            shown={mapShown}
+            onShown={setMapShown}
           />
-        </>
-      ) : null}
-    </Screen>
+        ) : null}
+        <Animated.View
+          className={cn("bg-screen", mapShown && "-mt-6 rounded-t-[24px]")}
+          // eslint-disable-next-line no-restricted-syntax -- the opening rise and fade are animated values.
+          style={motion}
+          onLayout={({ nativeEvent: { layout } }) => {
+            sheetTop.current = layout.y;
+          }}
+        >
+          <RunHeader
+            when={when}
+            title={title}
+            distanceKm={distanceKm}
+            movingSeconds={movingSeconds}
+            details={details}
+            onTitleLayout={(bottom) => {
+              titleBottom.current = bottom;
+            }}
+          />
+          {access.available && access.needed ? <RouteAccess onAllowed={() => setReload((value) => value + 1)} /> : null}
+          {load.state === "loading" ? <LoadingResults /> : null}
+          {load.state === "failed" ? (
+            <View className="px-4 pt-6">
+              <Notice
+                tone="warning"
+                testID="run-results-failed"
+                action={<Button label="Try again" tone="secondary" size="compact" onPress={retry} />}
+              >
+                {runResultsCopy.loadFailed}
+              </Notice>
+            </View>
+          ) : null}
+          {load.state === "none" ? (
+            <ResultSection label={runResultsCopy.series} testID="run-results-none">
+              <AppText textRole="footnote" tone="secondary">
+                {runResultsCopy.none}
+              </AppText>
+            </ResultSection>
+          ) : null}
+          {details ? (
+            <>
+              {track ? (
+                <RunChartsSection
+                  details={details}
+                  track={track}
+                  bands={bands}
+                  distanceKm={distanceKm}
+                  zoneStarts={zoneStarts}
+                  maxHeartRate={maxHeartRate}
+                  selected={selected}
+                  onScrub={onScrub}
+                />
+              ) : null}
+              <SplitsSection details={details} range={range} zoneStarts={zoneStarts} />
+              <StepsSection details={details} />
+              <ZonesSection details={details} age={settings?.age} onAddAge={addAge} />
+              {mapShown ? (
+                <AppText textRole="label" tone="muted" className="px-5 pt-4">
+                  {runResultsCopy.routeOnIphone}
+                </AppText>
+              ) : null}
+            </>
+          ) : null}
+        </Animated.View>
+      </Screen>
+    </SafeAreaListener>
   );
 }

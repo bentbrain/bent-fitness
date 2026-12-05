@@ -108,15 +108,35 @@ export type RunRouteMapProps = ViewProps & {
   seconds?: number;
   metres?: number;
   dark: boolean;
-  /** `#rrggbb` colours for the route and start marker, and the finish marker. */
-  lineColor?: string;
-  markerColor?: string;
+  /**
+   * `#rrggbb` colours: the pace ramp from slow to fast, the casing under the
+   * route, the start and finish markers with the flag's colour, and the
+   * scrubbed point with its ring.
+   */
+  routeColors: {
+    slow: string;
+    mid: string;
+    fast: string;
+    casing: string;
+    marker: string;
+    markerInk: string;
+    scrub: string;
+    scrubRing: string;
+  };
+  /** The paces at the ramp's ends, in seconds a kilometre, as the legend shows them. */
+  paceRange: { fast: number; slow: number };
+  /**
+   * How far along the run the charts' scrubber is, from 0 to 1, or -1 for
+   * none. The view puts the point on the route itself.
+   */
+  scrubFraction?: number;
   /** Whether a route is drawn: false when no single workout matches or Health gives no route. */
   onRoute?: (event: NativeSyntheticEvent<{ shown: boolean }>) => void;
 };
 
 /**
- * A run's route, read from Apple Health and drawn on this iPhone. The view
- * reads the route itself, so its coordinates never reach JavaScript.
+ * A run's route, read from Apple Health and drawn on this iPhone, coloured
+ * by pace. The view reads the route itself, so its coordinates never reach
+ * JavaScript.
  */
 export const RunRouteMap: ComponentType<RunRouteMapProps> = requireNativeView("FitnessHealthRunRoute");

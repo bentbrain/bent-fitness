@@ -233,7 +233,7 @@ final class SyncService: @unchecked Sendable {
 
   /// A run's route from Health, for the results screen's map on this
   /// iPhone. Nil when no single workout matches or Health gives no route.
-  func runRoute(start: Date, seconds: Double?, metres: Double?) async -> [CLLocationCoordinate2D]? {
+  func runRoute(start: Date, seconds: Double?, metres: Double?) async -> [CLLocation]? {
     try? await source.runRoute(start: start, seconds: seconds, metres: metres)
   }
 

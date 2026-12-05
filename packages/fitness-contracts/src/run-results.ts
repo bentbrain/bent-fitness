@@ -21,9 +21,13 @@ export type SplitRow = {
   heartRate?: number;
   ascentMetres?: number;
   descentMetres?: number;
+  /** Metres gained over the split, less metres lost; absent without either. */
+  elevationChange?: number;
   /** The bar's length: the fastest split's pace over this one's, 0–1. */
   share: number;
   fastest: boolean;
+  /** The part kilometre the run ended with. */
+  partial: boolean;
   /** The row read aloud. */
   spoken: string;
 };
@@ -62,8 +66,15 @@ export function splitRows(details: RunDetails): SplitRow[] {
       ...(split.descentMetres === undefined
         ? {}
         : { descentMetres: split.descentMetres }),
+      ...(split.ascentMetres === undefined && split.descentMetres === undefined
+        ? {}
+        : {
+            elevationChange:
+              (split.ascentMetres ?? 0) - (split.descentMetres ?? 0),
+          }),
       share: Math.min(1, fastestPace / pace),
       fastest: index === fastestIndex,
+      partial,
       spoken: spoken.filter(Boolean).join(", "),
     };
   });
@@ -220,11 +231,25 @@ export type HeartRateZone = {
   zone: 1 | 2 | 3 | 4 | 5;
   /** The zone's lowest beats per minute; zone 1 also holds anything below. */
   from: number;
+  /** The zone's highest beats per minute; zone 5 has none. */
+  to?: number;
+  /** Such as "Aerobic". */
+  name: string;
   /** Moving seconds in the zone. */
   seconds: number;
   /** The zone's part of the time with a heart rate, 0–1. */
   share: number;
 };
+
+/** The zone, 1–5, a heart rate falls in, given the zones' starts in bpm. */
+export function heartRateZoneOf(bpm: number, starts: readonly number[]) {
+  return (
+    Math.max(
+      0,
+      starts.findLastIndex((start) => bpm >= start),
+    ) + 1
+  );
+}
 
 /**
  * Moving time in each of five heart-rate zones, from the series. The zones
@@ -260,6 +285,12 @@ export function heartRateZones(
     zones: heartRateZoneStarts.map((start, index) => ({
       zone: (index + 1) as HeartRateZone["zone"],
       from: Math.round(maxHeartRate * start),
+      ...(index < heartRateZoneStarts.length - 1
+        ? {
+            to: Math.round(maxHeartRate * heartRateZoneStarts[index + 1]!) - 1,
+          }
+        : {}),
+      name: runResultsCopy.zoneNames[index]!,
       seconds: seconds[index]!,
       share: seconds[index]! / total,
     })),
@@ -275,8 +306,12 @@ export type StepRow = {
   actual: string;
   /** Seconds per kilometre, when the step covered distance. */
   pace?: number;
+  /** The planned pace range, such as `4:35–4:50`. */
+  paceRange?: string;
   /** The pace against the planned range; absent without a range or a pace. */
   paceTarget?: StepPaceTarget;
+  /** Seconds a kilometre outside the range, either way; absent inside it. */
+  offSeconds?: number;
   /**
    * The pace read aloud, with how far it was from the range, such as
    * "4:57 a kilometre, 7 seconds slower than the target".
@@ -313,11 +348,13 @@ function stepPace(pace: number, range?: { fast: number; slow: number }) {
   if (rounded > range.slow)
     return {
       paceTarget: "slower" as const,
+      offSeconds: rounded - range.slow,
       paceSpoken: `${spoken}, ${secondsText(rounded - range.slow)} slower than the target`,
     };
   if (rounded < range.fast)
     return {
       paceTarget: "faster" as const,
+      offSeconds: range.fast - rounded,
       paceSpoken: `${spoken}, ${secondsText(range.fast - rounded)} faster than the target`,
     };
   return {
@@ -348,6 +385,11 @@ export function stepRows(details: RunDetails): StepRow[] {
       index: step.index,
       name: step.name,
       target: runStepTarget(step),
+      ...(step.pace
+        ? {
+            paceRange: `${runPace(step.pace.fast)}–${runPace(step.pace.slow)}`,
+          }
+        : {}),
       actual,
       ...(pace === undefined ? {} : { pace, ...stepPace(pace, step.pace) }),
       ...(step.heartRate === undefined ? {} : { heartRate: step.heartRate }),
@@ -355,6 +397,133 @@ export function stepRows(details: RunDetails): StepRow[] {
       ending: runStepEndingLabels[step.ending],
     };
   });
+}
+
+/** One moment of the run with every measure recorded near it, for the shared scrubber. */
+export type RunTrackPoint = {
+  /** Kilometres, or minutes when the run has no distance. */
+  x: number;
+  /** Moving seconds since the start. */
+  t: number;
+  m?: number;
+  /** Seconds a kilometre, smoothed. */
+  pace?: number;
+  hr?: number;
+  el?: number;
+  cad?: number;
+};
+
+export type RunTrack = {
+  axis: "distance" | "time";
+  points: RunTrackPoint[];
+  /** The last point's `x`. */
+  end: number;
+};
+
+/**
+ * The series as one track, every measure at the same moments, so one
+ * scrubber reads them all. Pace is worked out as `runSeries` does it; a
+ * point without a plausible pace has none. Null with fewer than two points.
+ */
+export function runTrack(details: RunDetails): RunTrack | null {
+  const series = details.series;
+  if (series.length < 2) return null;
+  const hasDistance =
+    series.every((point) => point.m !== undefined) &&
+    (series.at(-1)?.m ?? 0) > 0;
+  const raw = series.map((point, index) => {
+    if (!hasDistance || index === 0) return undefined;
+    const from = series[index - 1]!;
+    const metres = (point.m ?? 0) - (from.m ?? 0);
+    if (metres <= 0) return undefined;
+    const pace = (point.t - from.t) / (metres / 1000);
+    return pace >= plausiblePace.fastest && pace <= plausiblePace.slowest
+      ? pace
+      : undefined;
+  });
+  const known = raw.flatMap((pace, index) =>
+    pace === undefined ? [] : [index],
+  );
+  const smoothed = median3(known.map((index) => raw[index]!));
+  const pace = new Map(known.map((index, at) => [index, smoothed[at]!]));
+  const points = series.map((point, index) => ({
+    x: hasDistance ? (point.m ?? 0) / 1000 : point.t / 60,
+    t: point.t,
+    ...(point.m === undefined ? {} : { m: point.m }),
+    ...(pace.has(index) ? { pace: pace.get(index)! } : {}),
+    ...(point.hr === undefined ? {} : { hr: point.hr }),
+    ...(point.el === undefined ? {} : { el: point.el }),
+    ...(point.cad === undefined ? {} : { cad: point.cad }),
+  }));
+  return {
+    axis: hasDistance ? "distance" : "time",
+    points,
+    end: points.at(-1)!.x,
+  };
+}
+
+/** A planned step's stretch of the run, on the track's axis. */
+export type RunStepBand = {
+  index: number;
+  from: number;
+  to: number;
+  pace?: { fast: number; slow: number };
+  /** Steps with a pace range are named and numbered, such as `Fast 2`. */
+  label?: string;
+};
+
+/**
+ * Where each planned step sits along the run, from the steps' distances
+ * (or times, for a run without distance) in order.
+ */
+export function runStepBands(
+  details: RunDetails,
+  axis: RunTrack["axis"],
+): RunStepBand[] {
+  const steps = [...(details.steps ?? [])].sort((a, b) => a.index - b.index);
+  const ranged = steps.filter((step) => step.pace);
+  const count = new Map<string, number>();
+  for (const step of ranged)
+    count.set(step.name, (count.get(step.name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  let at = 0;
+  return steps.map((step) => {
+    const length = axis === "distance" ? step.metres / 1000 : step.seconds / 60;
+    const band: RunStepBand = { index: step.index, from: at, to: at + length };
+    at += length;
+    if (!step.pace) return band;
+    const number = (seen.get(step.name) ?? 0) + 1;
+    seen.set(step.name, number);
+    return {
+      ...band,
+      pace: step.pace,
+      label: count.get(step.name)! > 1 ? `${step.name} ${number}` : step.name,
+    };
+  });
+}
+
+/**
+ * The paces the route and splits colour between: the slowest and fastest
+ * twentieth of the track's paces, rounded out to 10 seconds, at least
+ * 30 seconds apart.
+ */
+export function paceColourRange(
+  track: RunTrack,
+): { slow: number; fast: number } | null {
+  const paces = track.points
+    .flatMap((point) => (point.pace === undefined ? [] : [point.pace]))
+    .sort((a, b) => a - b);
+  if (paces.length < 2) return null;
+  const at = (share: number) =>
+    paces[Math.min(paces.length - 1, Math.floor(share * paces.length))]!;
+  let fast = Math.floor(at(0.05) / 10) * 10;
+  let slow = Math.ceil(at(0.95) / 10) * 10;
+  if (slow - fast < 30) {
+    const middle = (slow + fast) / 2;
+    fast = Math.floor((middle - 15) / 10) * 10;
+    slow = Math.ceil((middle + 15) / 10) * 10;
+  }
+  return { slow, fast };
 }
 
 /** Words the run results screens share. */
@@ -379,6 +548,36 @@ export const runResultsCopy = {
   none: "This run has no details from Apple Health.",
   removed: "This run is no longer in your records.",
   fastest: "Fastest",
+  partial: "partial",
+  time: "Time",
+  wholeRun: "Whole run",
+  selectedAt: "Selected",
+  chartLayout: "Chart layout",
+  layouts: { pace: "Pace", heartRate: "Heart rate", both: "Both" },
+  paceAndHeartRate: "Pace and heart rate",
+  paceKey: "per km, faster is higher",
+  heartRateKey: (maxHeartRate: number | null) =>
+    maxHeartRate ? `bpm, zones from ${maxHeartRate} max` : "bpm",
+  bothPaceKey: "Pace /km, left",
+  bothHeartRateKey: "Heart rate bpm, right",
+  cadenceKey: "steps per min",
+  elevationRange: (low: number, high: number) => `Elevation ${low}–${high} m`,
+  scrubHint:
+    "Drag across the charts. A light tap marks each kilometre and step. Both layers heart rate over pace.",
+  chartHint: "Swipe up or down to move through the run.",
+  start: "Start",
+  finish: "Finish",
+  run: "Run",
+  routeLabel: (distanceKm: number, slow: string, fast: string) =>
+    `Route map, ${distanceKm} km, coloured by pace from ${slow} (lightest) to ${fast} a kilometre (deepest), with start and finish`,
+  climb: "Climb",
+  targetPace: "Target pace",
+  onTarget: "On target",
+  offTarget: "Off target",
+  noPaceTarget: "No pace target",
+  faster: "faster",
+  zoneNames: ["Recovery", "Easy", "Aerobic", "Threshold", "Maximum"],
+  share: "Share",
   movingTime: "Moving time",
   distance: "Distance",
   averagePace: "Average pace",

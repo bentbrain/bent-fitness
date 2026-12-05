@@ -1,101 +1,102 @@
 import type { RunDetails } from "@bent/fitness-contracts/run-details";
-import { formatRunClock } from "@bent/fitness-contracts/running";
+import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import {
+  heartRateZoneOf,
   heartRateZones,
-  paceText,
   runResultsCopy,
-  runSeries,
-  seriesAverage,
-  seriesSummary,
   splitRows,
-  stepPaceTones,
   stepRows,
 } from "@bent/fitness-contracts/run-results";
-import type { RunSeriesMeasure } from "@bent/fitness-contracts/run-results";
+import type { HeartRateZone } from "@bent/fitness-contracts/run-results";
+import { memo, useMemo } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import type { SFSymbol } from "../../ui/Symbol";
-import { Card, SectionTitle } from "../../ui/Layout";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { Symbol } from "../../ui/Symbol";
-import { AppText, Eyebrow } from "../../ui/Text";
-import { SelectableChart, useColor, useSelectionColors } from "../../ui/charts";
+import type { SFSymbol } from "../../ui/Symbol";
+import { AppText } from "../../ui/Text";
+import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
-import { chartScale } from "./summary";
+import { paceRampColour, splitBarShares, stepTrackScale } from "./runColours";
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
 
-/** One headline figure on the run colour, such as the distance. */
-function Stat({ value, unit, spoken, testID }: { value: string; unit: string; spoken: string; testID?: string }) {
+/** Zone 1 to zone 5's colours, as classes. */
+export const zoneClass = ["bg-run-warmup", "bg-run-recovery", "bg-run-easy", "bg-run-tempo", "bg-run-fast"] as const;
+
+const pace = (seconds: number) => runPace(Math.round(seconds));
+
+/** The pace ramp's three colours, slow to fast, from the theme. */
+export function usePaceRamp(): readonly [string, string, string] {
+  const slow = useColor("--color-pace-slow") ?? "#78c4de";
+  const mid = useColor("--color-pace-mid") ?? "#1288b2";
+  const fast = useColor("--color-pace-fast") ?? "#053a54";
+  return useMemo(() => [slow, mid, fast] as const, [slow, mid, fast]);
+}
+
+/** A section's small-caps label and its card. */
+export function ResultSection({
+  label,
+  children,
+  flush,
+  footer,
+  testID,
+}: {
+  label: string;
+  children: ReactNode;
+  /** Rows run to the card's edges. */
+  flush?: boolean;
+  /** Below the card, such as a hint. */
+  footer?: ReactNode;
+  testID?: string;
+}) {
   return (
-    <View
-      accessible
-      accessibilityLabel={spoken}
-      className="flex-1 gap-0.5 rounded-card bg-session-run-soft px-3 py-3 border-continuous"
-      testID={testID}
-    >
+    <View data-slot="result-section" className="px-4 pt-6" testID={testID}>
       <AppText
-        textRole="title"
+        textRole="micro"
         weight="bold"
-        numeric
-        className="text-session-run-soft-foreground"
-        adjustsFontSizeToFit
-        numberOfLines={1}
+        tone="muted"
+        accessibilityRole="header"
+        className="mb-2 tracking-[1.8px] uppercase"
       >
-        {value}
+        {label}
       </AppText>
-      <AppText textRole="caption" weight="semibold" className="text-session-run-soft-foreground">
-        {unit}
-      </AppText>
+      <View
+        className={cn("overflow-hidden rounded-2xl border border-border bg-card border-continuous", !flush && "p-3")}
+      >
+        {children}
+      </View>
+      {footer}
     </View>
   );
 }
 
-/** The run's distance, moving time and average pace. */
-export function RunStats({ distanceKm, movingSeconds }: { distanceKm: number; movingSeconds: number }) {
-  const distance = String(Math.round(distanceKm * 100) / 100);
-  const pace = distanceKm > 0 ? paceText(movingSeconds / distanceKm).replace(" /km", "") : undefined;
+/** Small-caps text for column heads and keys. */
+function Head({ children, className }: { children: string; className?: string }) {
   return (
-    <View className="flex-row gap-2" testID="run-results-stats">
-      <Stat value={distance} unit="km" spoken={`${runResultsCopy.distance}: ${distance} km`} />
-      <Stat
-        value={formatRunClock(movingSeconds)}
-        unit="moving"
-        spoken={`${runResultsCopy.movingTime}: ${formatRunClock(movingSeconds)}`}
-      />
-      <Stat
-        value={pace ?? "–"}
-        unit="/km"
-        spoken={`${runResultsCopy.averagePace}: ${pace ? `${pace} a kilometre` : "none"}`}
-      />
-    </View>
+    <AppText weight="bold" tone="muted" className={cn("text-[10px] leading-3 tracking-[1.4px] uppercase", className)}>
+      {children}
+    </AppText>
   );
 }
 
 type Fact = { icon: SFSymbol; text: string; label: string; key: string };
 
-/** The run's other figures as icons with numbers. */
+/** The run's other figures, as icons with numbers. */
 function runFacts(details: RunDetails): Fact[] {
   const facts: (Fact | null)[] = [
     details.heartRate
       ? {
           key: "heartRate",
-          icon: "heart.fill",
+          icon: "heart",
           text: `${details.heartRate.average}`,
           label: `Average heart rate ${details.heartRate.average} bpm, highest ${details.heartRate.maximum}`,
-        }
-      : null,
-    details.cadence
-      ? {
-          key: "cadence",
-          icon: "metronome.fill",
-          text: `${details.cadence}`,
-          label: `Cadence ${details.cadence} steps a minute`,
         }
       : null,
     details.ascentMetres !== undefined
       ? {
           key: "climb",
-          icon: "mountain.2.fill",
+          icon: "mountain.2",
           text: `${Math.round(details.ascentMetres)} m`,
           label: `Climbed ${Math.round(details.ascentMetres)} metres`,
         }
@@ -103,9 +104,25 @@ function runFacts(details: RunDetails): Fact[] {
     details.energyKcal !== undefined
       ? {
           key: "energy",
-          icon: "flame.fill",
+          icon: "flame",
           text: `${Math.round(details.energyKcal)}`,
           label: `${Math.round(details.energyKcal)} kilocalories`,
+        }
+      : null,
+    details.weather
+      ? {
+          key: "weather",
+          icon: "cloud.sun",
+          text: `${Math.round(details.weather.celsius)}°`,
+          label: [
+            details.weather.condition,
+            `${Math.round(details.weather.celsius)} degrees`,
+            details.weather.humidityPercent === undefined
+              ? undefined
+              : `${Math.round(details.weather.humidityPercent)}% humidity`,
+          ]
+            .filter(Boolean)
+            .join(", "),
         }
       : null,
     details.effort !== undefined
@@ -116,263 +133,440 @@ function runFacts(details: RunDetails): Fact[] {
           label: runResultsCopy.effort(Math.round(details.effort)),
         }
       : null,
-    details.weather
-      ? {
-          key: "weather",
-          icon: "thermometer.medium",
-          text: `${Math.round(details.weather.celsius)}°`,
-          label: [
-            `${Math.round(details.weather.celsius)} degrees`,
-            details.weather.humidityPercent === undefined
-              ? undefined
-              : `${Math.round(details.weather.humidityPercent)}% humidity`,
-            details.weather.condition,
-          ]
-            .filter(Boolean)
-            .join(", "),
-        }
-      : null,
   ];
   return facts.filter((fact) => fact !== null);
 }
 
-export function RunFacts({ details }: { details: RunDetails }) {
-  const facts = runFacts(details);
-  if (!facts.length) return null;
+/** One large figure with its unit in small caps beneath. */
+function BigFact({ value, unit, icon, label }: { value: string; unit: string; icon: SFSymbol; label: string }) {
   return (
-    <View className="flex-row flex-wrap gap-x-4 gap-y-2" testID="run-results-facts">
-      {facts.map((fact) => (
-        <View key={fact.key} accessible accessibilityLabel={fact.label} className="flex-row items-center gap-1.5">
-          <Symbol name={fact.icon} size={15} tintColorClassName="accent-session-run" />
-          <AppText textRole="footnote" weight="semibold" numeric tone="secondary">
-            {fact.text}
-          </AppText>
+    <View accessible accessibilityLabel={label} className="flex-1">
+      <AppText weight="semibold" numeric className="font-mono text-[26px] leading-[28px] tracking-tight">
+        {value}
+      </AppText>
+      <View className="mt-1.5 flex-row items-center gap-1">
+        <Symbol name={icon} size={13} tintColorClassName="accent-foreground-muted" />
+        <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px] tracking-[1.5px] uppercase">
+          {unit}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The run's header: when, the session's name with its Done circle, the
+ * distance, moving time and pace as large figures, and the other figures
+ * as icons. A 4-point run-colour edge closes it.
+ */
+export function RunHeader({
+  when,
+  title,
+  distanceKm,
+  movingSeconds,
+  details,
+  onTitleLayout,
+}: {
+  when: string;
+  title: string;
+  distanceKm: number;
+  movingSeconds: number;
+  details?: RunDetails;
+  /** Where the title ends, so the bar can show it once it scrolls away. */
+  onTitleLayout?: (bottom: number) => void;
+}) {
+  const distance = (Math.round(distanceKm * 100) / 100).toFixed(2);
+  const average = distanceKm > 0 ? pace(movingSeconds / distanceKm) : undefined;
+  const facts = details ? runFacts(details) : [];
+  return (
+    <View className="border-b-4 border-session-run px-4 pt-5 pb-4" testID="run-results-hero">
+      <AppText weight="semibold" tone="muted" numeric className="font-mono text-[13px] leading-4">
+        {when}
+      </AppText>
+      <View
+        className="mt-1.5 flex-row items-center gap-3"
+        onLayout={({ nativeEvent: { layout } }) => onTitleLayout?.(layout.y + layout.height)}
+      >
+        <AppText
+          weight="bold"
+          accessibilityRole="header"
+          className="flex-1 text-[30px] leading-[32px] tracking-tight"
+          numberOfLines={2}
+        >
+          {title}
+        </AppText>
+        <StatusCircle state="done" size={24} surface="screen" label={`${when}, ${title}, done`} />
+      </View>
+      <View className="mt-4 flex-row gap-3" testID="run-results-stats">
+        <BigFact
+          value={distance}
+          unit="km"
+          icon="point.topleft.down.to.point.bottomright.curvepath"
+          label={`${runResultsCopy.distance} ${distance} kilometres`}
+        />
+        <BigFact
+          value={formatRunClock(movingSeconds)}
+          unit="moving"
+          icon="timer"
+          label={`${runResultsCopy.movingTime} ${formatRunClock(movingSeconds)}`}
+        />
+        <BigFact
+          value={average ?? "–"}
+          unit="/km"
+          icon="gauge.with.needle"
+          label={`${runResultsCopy.averagePace} ${average ? `${average} a kilometre` : "none"}`}
+        />
+      </View>
+      {facts.length ? (
+        <View className="mt-3 flex-row flex-wrap gap-x-3 gap-y-1" testID="run-results-facts">
+          {facts.map((fact) => (
+            <View key={fact.key} accessible accessibilityLabel={fact.label} className="flex-row items-center gap-1">
+              <Symbol name={fact.icon} size={15} tintColorClassName="accent-foreground-muted" />
+              <AppText tone="muted" numeric className="font-mono text-[13px] leading-4">
+                {fact.text}
+              </AppText>
+            </View>
+          ))}
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The map's key: the pace range on the ramp, then the start and finish markers. */
+export function RouteLegend({ range }: { range: { fast: number; slow: number } }) {
+  const ramp = usePaceRamp();
+  return (
+    <View
+      className="flex-row items-center gap-2 self-start rounded-full border border-border bg-card px-3 py-1.5 shadow-sm"
+      {...hidden}
+      testID="run-results-route-legend"
+    >
+      <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px]">
+        {runResultsCopy.pace}
+      </AppText>
+      <AppText weight="semibold" numeric className="font-mono text-[11px] leading-[14px]">
+        {pace(range.slow)}
+      </AppText>
+      <View className="h-1.5 w-16 flex-row overflow-hidden rounded-full">
+        {Array.from({ length: 16 }, (_, index) => (
+          <View
+            key={index}
+            className="flex-1"
+            // eslint-disable-next-line no-restricted-syntax -- the ramp's colours come from the theme at runtime.
+            style={{
+              backgroundColor: paceRampColour(range.slow - ((range.slow - range.fast) * index) / 15, range, ramp),
+            }}
+          />
+        ))}
+      </View>
+      <AppText weight="semibold" numeric className="font-mono text-[11px] leading-[14px]">
+        {pace(range.fast)}
+      </AppText>
+      <View className="ml-1 flex-row items-center gap-1">
+        <View className="size-2.5 rounded-full border-2 border-card bg-foreground" />
+        <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px]">
+          {runResultsCopy.start}
+        </AppText>
+      </View>
+      <View className="flex-row items-center gap-1">
+        <View className="size-3.5 items-center justify-center rounded-full bg-foreground">
+          <Symbol name="flag.fill" size={7} tintColorClassName="accent-screen" />
+        </View>
+        <AppText weight="semibold" tone="muted" className="text-[11px] leading-[14px]">
+          {runResultsCopy.finish}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/** A hatched bar for the part kilometre the run ended with. */
+function Hatched({ color }: { color: string }) {
+  return (
+    <View className="absolute inset-0 overflow-hidden">
+      {Array.from({ length: 30 }, (_, index) => (
+        <View
+          key={index}
+          className="absolute -top-1 h-5 w-[3px] rotate-45"
+          // eslint-disable-next-line no-restricted-syntax -- each stripe's place and the split's pace colour are runtime values.
+          style={{ left: index * 6 - 4, backgroundColor: color }}
+        />
       ))}
     </View>
   );
 }
 
-/** Each kilometre's pace as a bar, the fastest marked. */
-export function SplitsSection({ details }: { details: RunDetails }) {
+/**
+ * Each kilometre's pace as a bar on one speed scale, coloured on the map's
+ * ramp, with the elevation change and heart rate. The fastest whole
+ * kilometre has a bolt; the part kilometre at the end is hatched.
+ */
+export const SplitsSection = memo(function SplitsSection({
+  details,
+  range,
+  zoneStarts,
+}: {
+  details: RunDetails;
+  range: { fast: number; slow: number } | null;
+  zoneStarts: number[];
+}) {
+  const ramp = usePaceRamp();
   const rows = splitRows(details);
   if (!rows.length) return null;
+  const shares = splitBarShares(rows.map((row) => row.pace));
+  const colourRange = range ?? {
+    fast: Math.min(...rows.map((row) => row.pace)),
+    slow: Math.max(...rows.map((row) => row.pace)),
+  };
+  const showElevation = rows.some((row) => row.elevationChange !== undefined);
   const showHeartRate = rows.some((row) => row.heartRate !== undefined);
   return (
-    <View className="gap-3" testID="run-results-splits">
-      <SectionTitle>{runResultsCopy.splits}</SectionTitle>
-      <Card className="gap-2.5">
-        <View className="flex-row items-center gap-3" {...hidden}>
-          <Eyebrow className="w-7">km</Eyebrow>
-          <View className="flex-1" />
-          <Eyebrow className="w-14 text-right">/km</Eyebrow>
-          {showHeartRate ? <Eyebrow className="w-10 text-right">bpm</Eyebrow> : null}
-        </View>
-        {rows.map((row, index) => (
+    <ResultSection label={runResultsCopy.splits} testID="run-results-splits">
+      <View className="flex-row items-center pb-1.5" {...hidden}>
+        <Head className="w-10">Km</Head>
+        <Head className="flex-1">Pace /km</Head>
+        {showElevation ? <Head className="w-14 text-right">Elev</Head> : null}
+        {showHeartRate ? <Head className="w-14 text-right">BPM</Head> : null}
+      </View>
+      {rows.map((row, index) => {
+        const color = paceRampColour(row.pace, colourRange, ramp);
+        const change = row.elevationChange;
+        return (
           <View
             key={index}
             accessible
             accessibilityLabel={row.spoken}
-            className="flex-row items-center gap-3"
+            className="flex-row items-center border-t border-border py-2"
             testID={`run-split-${index}`}
           >
-            <AppText textRole="footnote" weight="semibold" numeric tone="secondary" className="w-7">
-              {row.label}
+            <AppText weight="semibold" numeric className="w-10 font-mono text-[13px] leading-4">
+              {row.partial ? ((details.splits[index]?.metres ?? 0) / 1000).toFixed(2) : row.label}
             </AppText>
-            <View className="h-3 flex-1 justify-center">
+            <View className="flex-1 flex-row items-center gap-2 pr-3">
               <View
-                className={cn("h-3 rounded-full", row.fastest ? "bg-session-run" : "bg-session-run/45")}
-                // eslint-disable-next-line no-restricted-syntax -- the bar's length is the split's pace against the fastest.
-                style={{ width: `${Math.max(8, row.share * 100)}%` }}
-              />
-            </View>
-            <View className="w-14 flex-row items-center justify-end gap-1">
-              {row.fastest ? <Symbol name="bolt.fill" size={11} tintColorClassName="accent-session-run" /> : null}
-              <AppText textRole="footnote" weight={row.fastest ? "bold" : "medium"} numeric>
-                {paceText(row.pace).replace(" /km", "")}
+                className="h-3 overflow-hidden rounded-[4px] rounded-l-sm"
+                // eslint-disable-next-line no-restricted-syntax -- the bar's length is the split's speed and its colour the pace's place on the ramp.
+                style={{ width: `${shares[index]! * 62}%`, backgroundColor: row.partial ? undefined : color }}
+              >
+                {row.partial ? <Hatched color={color} /> : null}
+              </View>
+              <AppText
+                weight="semibold"
+                numeric
+                tone={row.partial ? "muted" : "default"}
+                className="font-mono text-[13px] leading-4"
+              >
+                {pace(row.pace)}
               </AppText>
+              {row.fastest && !row.partial ? (
+                <Symbol name="bolt.fill" size={11} tintColorClassName="accent-foreground" />
+              ) : null}
+              {row.partial ? (
+                <AppText weight="semibold" tone="muted" className="text-[10px] leading-3 tracking-[1px] uppercase">
+                  {runResultsCopy.partial}
+                </AppText>
+              ) : null}
             </View>
-            {showHeartRate ? (
-              <AppText textRole="footnote" numeric tone="muted" className="w-10 text-right">
-                {row.heartRate ?? "–"}
+            {showElevation ? (
+              <AppText tone="muted" numeric className="w-14 text-right font-mono text-xs leading-4">
+                {change === undefined ? "–" : `${change >= 0 ? "+" : "−"}${Math.abs(Math.round(change))} m`}
               </AppText>
             ) : null}
-          </View>
-        ))}
-      </Card>
-    </View>
-  );
-}
-
-/** The planned steps: the plan, what happened and the pace against its range. */
-export function StepsSection({ details }: { details: RunDetails }) {
-  const rows = stepRows(details);
-  if (!rows.length) return null;
-  return (
-    <View className="gap-3" testID="run-results-steps">
-      <SectionTitle>{runResultsCopy.steps}</SectionTitle>
-      <Card className="gap-0 p-0">
-        {rows.map((row, index) => {
-          const pace = row.pace === undefined ? undefined : paceText(row.pace);
-          const spoken = [
-            `${row.name}, ${row.target}`,
-            row.actual,
-            row.paceSpoken,
-            row.heartRate ? `${row.heartRate} bpm` : undefined,
-            row.ending,
-          ];
-          return (
-            <View
-              key={row.index}
-              accessible
-              accessibilityLabel={spoken.filter(Boolean).join(", ")}
-              className={cn("flex-row items-center gap-3 px-4 py-3", index > 0 && "border-t border-border")}
-              testID={`run-step-${row.index}`}
-            >
-              <StatusCircle state={row.reached ? "done" : "skipped"} hidden />
-              <View className="flex-1 gap-0.5">
-                <AppText weight="semibold" numberOfLines={1}>
-                  {row.name}
-                </AppText>
-                <AppText textRole="label" tone="muted" numeric>
-                  {row.target}
-                </AppText>
-              </View>
-              <View className="items-end gap-0.5">
-                <AppText weight="semibold" numeric>
-                  {row.actual}
-                </AppText>
-                {pace ? (
-                  <AppText
-                    textRole="label"
-                    weight="medium"
-                    numeric
-                    tone={row.paceTarget ? stepPaceTones[row.paceTarget] : "muted"}
-                  >
-                    {pace}
-                  </AppText>
+            {showHeartRate ? (
+              <View className="w-14 flex-row items-center justify-end gap-1.5">
+                {row.heartRate !== undefined && zoneStarts.length ? (
+                  <View
+                    className={cn("size-2 rounded-full", zoneClass[heartRateZoneOf(row.heartRate, zoneStarts) - 1])}
+                  />
                 ) : null}
+                <AppText numeric className="font-mono text-xs leading-4">
+                  {row.heartRate ?? "–"}
+                </AppText>
               </View>
-            </View>
-          );
-        })}
-      </Card>
+            ) : null}
+          </View>
+        );
+      })}
+    </ResultSection>
+  );
+});
+
+/** A key entry: a small swatch and its words. */
+function KeyItem({ swatch, children }: { swatch: ReactNode; children: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5">
+      {swatch}
+      <AppText tone="muted" className="text-[11px] leading-[14px]">
+        {children}
+      </AppText>
     </View>
   );
 }
-
-const measureText: Record<RunSeriesMeasure, { title: string; value: (y: number) => string }> = {
-  pace: { title: runResultsCopy.pace, value: (y) => paceText(-y) },
-  heartRate: { title: runResultsCopy.heartRate, value: (y) => `${Math.round(y)} bpm` },
-  elevation: { title: runResultsCopy.elevation, value: (y) => `${Math.round(y)} m` },
-  cadence: { title: runResultsCopy.cadence, value: (y) => `${Math.round(y)} spm` },
-};
-
-const measureUnit: Record<RunSeriesMeasure, string> = {
-  pace: "a kilometre",
-  heartRate: "bpm",
-  elevation: "metres",
-  cadence: "steps a minute",
-};
-
-/** The figure beside each chart's title. */
-function measureSummary(details: RunDetails, measure: RunSeriesMeasure, distanceKm: number) {
-  if (measure === "pace") {
-    const average = seriesAverage(details, measure, distanceKm);
-    return average === undefined ? undefined : paceText(average);
-  }
-  if (measure === "heartRate") return details.heartRate ? `${details.heartRate.average} bpm avg` : undefined;
-  if (measure === "cadence") return details.cadence ? `${details.cadence} spm avg` : undefined;
-  return details.ascentMetres === undefined ? undefined : `${Math.round(details.ascentMetres)} m up`;
-}
-
-const xText = (axis: "distance" | "time", x: number) =>
-  axis === "distance" ? `${Math.round(x * 10) / 10} km` : `${Math.round(x)} min`;
 
 /**
- * Pace, heart rate, elevation and cadence stacked over the same distance,
- * or over moving time when the run has no distance. Pace draws faster
- * higher, with the run's average as a dotted guide.
+ * The planned steps: whether each reached its target, the plan and its
+ * range, and the pace on one shared track with the target band, its dot in
+ * the done colour inside the band and the missed colour outside it.
  */
-export function SeriesSection({ details, distanceKm }: { details: RunDetails; distanceKm: number }) {
-  const line = useColor("--color-session-run");
-  const guide = useColor("--color-foreground-muted");
-  const selection = useSelectionColors();
-  const charts = (["pace", "heartRate", "elevation", "cadence"] as const)
-    .map((measure) => ({ measure, series: runSeries(details, measure) }))
-    .filter((entry) => entry.series !== null);
-  if (!charts.length) return null;
-  const axis = charts[0]!.series!.axis;
-  const end = Math.max(...charts.map((entry) => entry.series!.points.at(-1)!.x));
+export const StepsSection = memo(function StepsSection({ details }: { details: RunDetails }) {
+  const rows = stepRows(details);
+  const steps = details.steps ?? [];
+  if (!rows.length) return null;
+  const paces = [
+    ...rows.flatMap((row) => (row.pace === undefined ? [] : [row.pace])),
+    ...steps.flatMap((step) => (step.pace ? [step.pace.fast, step.pace.slow] : [])),
+  ];
+  const scale = paces.length ? stepTrackScale(paces) : null;
+  const percent = (value: number) => `${value * 100}%` as const;
   return (
-    <View className="gap-3" testID="run-results-series">
-      <SectionTitle>{runResultsCopy.series}</SectionTitle>
-      <Card className="gap-4">
-        {charts.map(({ measure, series }) => {
-          const text = measureText[measure];
-          const points = series!.points.map((point) => ({ x: point.x, y: measure === "pace" ? -point.y : point.y }));
-          // The dotted guide is the run's average pace, from its totals.
-          const paceAverage = measure === "pace" ? seriesAverage(details, measure, distanceKm) : undefined;
-          const average = paceAverage === undefined ? undefined : -paceAverage;
-          const scale = chartScale(
-            [...points.map((point) => point.y), ...(average === undefined ? [] : [average])],
-            measure === "pace" ? 10 : 2,
-          );
-          const summary = measureSummary(details, measure, distanceKm);
-          return (
-            <View key={measure} className="gap-1" testID={`run-series-${measure}`}>
-              <View className="flex-row items-baseline justify-between gap-2">
-                <AppText textRole="footnote" weight="semibold">
-                  {text.title}
+    <ResultSection label={runResultsCopy.steps} flush testID="run-results-steps">
+      <View className="px-3 pt-2.5 pb-1" {...hidden}>
+        <View className="flex-row flex-wrap gap-x-4 gap-y-1">
+          <KeyItem swatch={<View className="h-2.5 w-5 rounded-[3px] border border-session-run/40 bg-session-run/20" />}>
+            {runResultsCopy.targetPace}
+          </KeyItem>
+          <KeyItem swatch={<View className="size-2.5 rounded-full bg-done" />}>{runResultsCopy.onTarget}</KeyItem>
+          <KeyItem swatch={<View className="size-2.5 rounded-full bg-missed" />}>{runResultsCopy.offTarget}</KeyItem>
+          <KeyItem swatch={<View className="size-2.5 rounded-full bg-foreground-muted" />}>
+            {runResultsCopy.noPaceTarget}
+          </KeyItem>
+        </View>
+        {scale ? (
+          <View className="mt-2 ml-[30px] h-4">
+            {scale.ticks.map((tick) => (
+              <AppText
+                key={tick}
+                tone="muted"
+                numeric
+                className="absolute w-10 -translate-x-5 text-center font-mono text-[10px] leading-3"
+                // eslint-disable-next-line no-restricted-syntax -- each label sits at its pace on the track.
+                style={{ left: percent(scale.at(tick)) }}
+              >
+                {pace(tick)}
+              </AppText>
+            ))}
+            <AppText tone="muted" className="absolute right-0 font-mono text-[10px] leading-3">
+              {`${runResultsCopy.faster} →`}
+            </AppText>
+          </View>
+        ) : null}
+      </View>
+      {rows.map((row) => {
+        const range = steps.find((step) => step.index === row.index)?.pace;
+        const state = row.reached ? "done" : "skipped";
+        const verdict =
+          row.paceTarget === undefined
+            ? undefined
+            : row.paceTarget === "onTarget"
+              ? "within the target"
+              : `${row.offSeconds} s ${row.paceTarget} than the target`;
+        const spoken = [
+          `${row.name}, ${row.target}, ${row.reached ? "done" : "skipped"}.`,
+          row.actual,
+          row.pace === undefined ? undefined : `${pace(row.pace)} a kilometre`,
+          verdict,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        const dot =
+          row.paceTarget === undefined
+            ? "bg-foreground-muted"
+            : row.paceTarget === "onTarget"
+              ? "bg-done"
+              : "bg-missed";
+        return (
+          <View
+            key={row.index}
+            accessible
+            accessibilityLabel={`${spoken}.`}
+            className="border-t border-border px-3 py-2.5"
+            testID={`run-step-${row.index}`}
+          >
+            <View className="flex-row items-center gap-2.5">
+              <StatusCircle state={state} hidden />
+              <View className="min-w-0 flex-1">
+                <AppText weight="semibold" numberOfLines={1} className="text-[15px] leading-[18px]">
+                  {row.name}
                 </AppText>
-                {summary ? (
-                  <AppText textRole="label" numeric tone="muted">
-                    {summary}
+                <AppText tone="muted" numeric className="font-mono text-[11px] leading-[14px]">
+                  {row.paceRange ? `${row.target} · ${row.paceRange}` : row.target}
+                </AppText>
+              </View>
+              <View className="items-end">
+                {row.pace !== undefined ? (
+                  <AppText weight="semibold" numeric className="font-mono text-[15px] leading-[18px]">
+                    {pace(row.pace)}
+                    <AppText weight="medium" tone="muted" className="text-[11px]">
+                      {" /km"}
+                    </AppText>
                   </AppText>
                 ) : null}
+                <AppText tone="muted" numeric className="font-mono text-[11px] leading-[14px]">
+                  {row.offSeconds ? `${row.actual} · +${row.offSeconds} s` : row.actual}
+                </AppText>
               </View>
-              <SelectableChart
-                height={84}
-                label={text.title}
-                audio={{
-                  title: text.title,
-                  summary: seriesSummary(details, measure, series!, distanceKm),
-                  xTitle: axis === "distance" ? runResultsCopy.distance : runResultsCopy.movingTime,
-                  xUnit: axis === "distance" ? "km" : "min",
-                  yTitle: text.title,
-                  yFormat: measure === "pace" ? "pace" : "number",
-                  yUnit: measureUnit[measure],
-                }}
-                chart={{
-                  kind: "line",
-                  points,
-                  guides: average === undefined ? [] : [average],
-                  yMin: scale.base,
-                  yMax: scale.base + scale.top,
-                  dots: false,
-                  labels: points.map((point) => ({ title: xText(axis, point.x), detail: text.value(point.y) })),
-                  colors: { ...selection, line, guide },
-                }}
-              />
             </View>
-          );
-        })}
-        <View className="flex-row justify-between" {...hidden}>
-          {[0, end / 2, end].map((x, index) => (
-            <AppText key={index} textRole="label" tone="muted" numeric>
-              {xText(axis, x)}
-            </AppText>
-          ))}
-        </View>
-      </Card>
+            {scale && row.pace !== undefined ? (
+              <View className="mt-1.5 ml-[30px] h-5 justify-center" {...hidden}>
+                <View className="h-px bg-border-strong" />
+                {range ? (
+                  <View
+                    className="absolute top-0.5 bottom-0.5 rounded-[4px] border border-session-run/40 bg-session-run/20"
+                    // eslint-disable-next-line no-restricted-syntax -- the band spans the step's planned range on the track.
+                    style={{
+                      left: percent(scale.at(range.slow)),
+                      width: percent(scale.at(range.fast) - scale.at(range.slow)),
+                    }}
+                  />
+                ) : null}
+                <View
+                  className={cn("absolute size-3 -translate-x-1.5 rounded-full border-2 border-card", dot)}
+                  // eslint-disable-next-line no-restricted-syntax -- the dot sits at the step's pace on the track.
+                  style={{ left: percent(scale.at(row.pace)) }}
+                />
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </ResultSection>
+  );
+});
+
+/** Zone 5 down to zone 1, each with its range, time and share. */
+function ZoneRow({ zone }: { zone: HeartRateZone }) {
+  const range = zone.to === undefined ? `${zone.from}+` : `${zone.from}–${zone.to}`;
+  const share = Math.round(zone.share * 100);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Zone ${zone.zone}, ${zone.name}, ${range} bpm: ${formatRunClock(zone.seconds)}, ${share}%`}
+      className="flex-row items-center gap-2 py-1.5"
+      testID={`run-zone-${zone.zone}`}
+    >
+      <View className={cn("size-2.5 rounded-full", zoneClass[zone.zone - 1])} />
+      <AppText weight="semibold" numeric className="w-7 font-mono text-xs leading-4">
+        Z{zone.zone}
+      </AppText>
+      <AppText numberOfLines={1} className="flex-1 text-[13px] leading-4">
+        {zone.name}{" "}
+        <AppText tone="muted" numeric className="font-mono text-[11px]">
+          {range}
+        </AppText>
+      </AppText>
+      <AppText weight="semibold" numeric className="font-mono text-[13px] leading-4">
+        {formatRunClock(zone.seconds)}
+      </AppText>
+      <AppText tone="muted" numeric className="w-11 text-right font-mono text-xs leading-4">
+        {share}%
+      </AppText>
     </View>
   );
 }
 
-const zoneColour = ["bg-run-warmup", "bg-run-recovery", "bg-run-easy", "bg-run-tempo", "bg-run-fast"] as const;
-
 /** Time in each heart-rate zone, from a maximum estimated from age. */
-export function ZonesSection({
+export const ZonesSection = memo(function ZonesSection({
   details,
   age,
   onAddAge,
@@ -384,70 +578,52 @@ export function ZonesSection({
   if (!details.heartRate && !details.series.some((point) => point.hr !== undefined)) return null;
   const zones = heartRateZones(details, age);
   return (
-    <View className="gap-3" testID="run-results-zones">
-      <SectionTitle>{runResultsCopy.zones}</SectionTitle>
-      <Card className="gap-3">
-        {zones ? (
-          <>
-            <View className="h-3 flex-row gap-0.5 overflow-hidden rounded-full" {...hidden}>
-              {zones.zones
-                .filter((zone) => zone.share > 0)
-                .map((zone) => (
-                  <View
-                    key={zone.zone}
-                    className={zoneColour[zone.zone - 1]}
-                    // eslint-disable-next-line no-restricted-syntax -- each zone's width is its share of the run.
-                    style={{ flexGrow: zone.share, flexBasis: 0 }}
-                  />
-                ))}
-            </View>
-            {zones.zones.map((zone) => (
-              <View
-                key={zone.zone}
-                accessible
-                accessibilityLabel={`Zone ${zone.zone}, from ${zone.from} bpm: ${formatRunClock(zone.seconds)}, ${Math.round(zone.share * 100)}%`}
-                className="flex-row items-center gap-3"
-                testID={`run-zone-${zone.zone}`}
-              >
-                <View className={cn("size-3 rounded-full", zoneColour[zone.zone - 1])} />
-                <AppText textRole="footnote" weight="semibold" className="w-8">
-                  Z{zone.zone}
-                </AppText>
-                <AppText textRole="label" numeric tone="muted" className="w-16">
-                  {zone.from}+ bpm
-                </AppText>
-                <View className="h-2 flex-1 overflow-hidden rounded-full bg-border">
-                  <View
-                    className={cn("h-full rounded-full", zoneColour[zone.zone - 1])}
-                    // eslint-disable-next-line no-restricted-syntax -- the bar's length is the zone's share of the run.
-                    style={{ width: `${zone.share * 100}%` }}
-                  />
-                </View>
-                <AppText textRole="footnote" weight="medium" numeric className="w-12 text-right">
-                  {formatRunClock(zone.seconds)}
-                </AppText>
+    <ResultSection label={runResultsCopy.zones} testID="run-results-zones">
+      {zones ? (
+        <>
+          <View
+            className="h-3 flex-row gap-0.5"
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={`Time in heart-rate zones: ${zones.zones.map((zone) => `zone ${zone.zone} ${Math.round(zone.share * 100)}%`).join(", ")}`}
+          >
+            {zones.zones
+              .filter((zone) => zone.share > 0)
+              .map((zone) => (
+                <View
+                  key={zone.zone}
+                  className={cn("rounded-[4px]", zoneClass[zone.zone - 1])}
+                  // eslint-disable-next-line no-restricted-syntax -- each zone's width is its share of the run.
+                  style={{ flexGrow: zone.seconds, flexBasis: 0 }}
+                />
+              ))}
+          </View>
+          <View className="mt-2">
+            {[...zones.zones].reverse().map((zone, index) => (
+              <View key={zone.zone} className={cn(index > 0 && "border-t border-border")}>
+                <ZoneRow zone={zone} />
               </View>
             ))}
-            <AppText textRole="label" tone="muted" testID="run-zones-basis">
-              {runResultsCopy.zonesFrom(zones.maxHeartRate)}
-            </AppText>
-          </>
-        ) : (
-          <View className="flex-row items-center gap-3">
-            <Symbol name="person.crop.circle" size={18} tintColorClassName="accent-foreground-muted" />
-            <AppText
-              textRole="footnote"
-              tone="secondary"
-              className="flex-1"
-              accessibilityRole="link"
-              onPress={onAddAge}
-              testID="run-zones-need-age"
-            >
-              {runResultsCopy.zonesNeedAge}
-            </AppText>
           </View>
-        )}
-      </Card>
-    </View>
+          <AppText tone="muted" className="mt-2 text-xs leading-4" testID="run-zones-basis">
+            {runResultsCopy.zonesFrom(zones.maxHeartRate)}
+          </AppText>
+        </>
+      ) : (
+        <View className="flex-row items-center gap-3">
+          <Symbol name="person.crop.circle" size={18} tintColorClassName="accent-foreground-muted" />
+          <AppText
+            textRole="footnote"
+            tone="secondary"
+            className="flex-1"
+            accessibilityRole="link"
+            onPress={onAddAge}
+            testID="run-zones-need-age"
+          >
+            {runResultsCopy.zonesNeedAge}
+          </AppText>
+        </View>
+      )}
+    </ResultSection>
   );
-}
+});
