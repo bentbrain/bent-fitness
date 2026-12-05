@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
+import { sessionsConfigured } from "./server/sessions";
 import {
   acceptAnswer,
   accountHeader,
@@ -60,11 +61,6 @@ const sessions = createMiddleware().server((context) => {
     ? context.next()
     : server(context);
 });
-/** Whether browser sessions are configured. */
-const sessionsConfigured = () =>
-  Boolean(
-    process.env.CLERK_SECRET_KEY && process.env.VITE_CLERK_PUBLISHABLE_KEY,
-  );
 /** The account the server answered for, as its middleware sent it back. */
 function answeredFor(context: unknown) {
   return typeof context === "object" &&

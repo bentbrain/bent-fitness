@@ -7,6 +7,7 @@ import {
   pageContract,
   pageLoad,
   pageSave,
+  requirePageFor,
   requireQueuedFor,
 } from "./contract";
 import { loadServed, saveRecord } from "./store";
@@ -41,12 +42,14 @@ async function requireRecordOwner() {
 
 /**
  * The owner's records and the records contract Fitness stores, which the
- * page uses to offer only exercises Fitness can save.
+ * page uses to offer only exercises Fitness can save. Only a page that names
+ * the signed-in account reads them: see requirePageFor.
  */
 export const load = createServerFn({ method: "GET" })
   .validator(pageLoad)
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const owner = await requireRecordOwner();
+    requirePageFor(owner, context.pageAccount);
     const served = await forPage(() =>
       loadServed(owner, pageContract(data?.contract)),
     );

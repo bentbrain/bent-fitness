@@ -15,7 +15,7 @@ export const Route = createFileRoute("/api/export")({
         try {
           owner = await requireOwner();
         } catch (error) {
-          return signedOut(
+          return await signedOut(
             error,
             "Sign in with your Fitness account to export your data.",
           );

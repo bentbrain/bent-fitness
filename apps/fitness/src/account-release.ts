@@ -42,8 +42,8 @@ function confirmTogether() {
  *
  * `offline: "release"` is for this device's own queued changes, which people
  * export when Fitness can't reach the server: those still download when the
- * check can't reach it, once no request is checking whether anybody is
- * signed in, but never after an answer for another account or for nobody.
+ * check can't reach it, but never while the page checks which account is
+ * signed in, or after an answer for another account or for nobody.
  */
 export async function releaseForAccount(
   owner: string,
@@ -55,8 +55,11 @@ export async function releaseForAccount(
   } catch (error) {
     if (error instanceof AccountSwitched || accountLocked()) throw error;
     if (offline === "refuse") throw error;
-    await identitySettled();
   }
+  // A check of which account is signed in may have started meanwhile, from
+  // this confirmation or another request: nothing leaves the page until it
+  // ends without locking.
+  await identitySettled();
   if (accountLocked() || accountShown() !== owner) throw new AccountSwitched();
   release();
 }

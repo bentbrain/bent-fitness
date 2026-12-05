@@ -835,12 +835,12 @@ test("a page left open in one account shows none of the photos of another that s
 });
 
 /**
- * Signs in B from another tab while `page` still shows A, and returns B's
- * account. Clerk in `page` would learn of B, or write A's session back to
- * the cookie, when it next checks. The page stops reaching Clerk and
- * writing cookies, so it keeps showing A while B is signed in.
+ * Keeps `page` showing the account it shows while another tab changes who
+ * is signed in. Clerk in `page` would learn of the change, or write the
+ * page's session back to the cookie, when it next checks. The page stops
+ * reaching Clerk and writing cookies.
  */
-async function signInFromAnotherTab(page: Page) {
+async function keepShowing(page: Page) {
   await page.route(/\/v1\/client/, (route) => route.abort());
   await page.evaluate(() => {
     const cookie = Object.getOwnPropertyDescriptor(
@@ -853,6 +853,22 @@ async function signInFromAnotherTab(page: Page) {
       set: () => undefined,
     });
   });
+}
+/** Signs out from another tab, while `page` keeps showing its account. */
+async function signOutFromAnotherTab(page: Page) {
+  await keepShowing(page);
+  const other = await page.context().newPage();
+  await setupClerkTestingToken({ page: other });
+  await other.goto("/beta");
+  await clerk.signOut({ page: other });
+  await other.close();
+}
+/**
+ * Signs in B from another tab while `page` still shows A, and returns B's
+ * account.
+ */
+async function signInFromAnotherTab(page: Page) {
+  await keepShowing(page);
   const other = await page.context().newPage();
   await setupClerkTestingToken({ page: other });
   await other.goto("/beta");
@@ -1316,12 +1332,12 @@ test("a page from an earlier release reads, decides and saves nothing for anothe
   await page.unroute(/\/v1\/client/);
 });
 
-test("an assistant reading a page left on one account gets none of it once another signs in from another tab", async ({
-  page,
-}) => {
+/**
+ * Stands in for a browser's WebMCP API on `page`. The returned call runs
+ * the assistant tool named `name`, and returns its reply as text.
+ */
+async function assistantTools(page: Page) {
   await page.addInitScript(() => {
-    Reflect.deleteProperty(window, "BroadcastChannel");
-    // Stands in for a browser's WebMCP API.
     const tools = new Map<string, { execute: (input: unknown) => unknown }>();
     Reflect.set(window, "testTools", tools);
     Object.defineProperty(document, "modelContext", {
@@ -1340,8 +1356,7 @@ test("an assistant reading a page left on one account gets none of it once anoth
       },
     });
   });
-  /** Calls the assistant tool named `name`, and returns its reply as text. */
-  const call = (name: string, input: object) =>
+  return (name: string, input: object) =>
     page.evaluate(
       async ([base, value]) => {
         const tools: unknown = Reflect.get(window, "testTools");
@@ -1358,6 +1373,14 @@ test("an assistant reading a page left on one account gets none of it once anoth
       },
       [name, input] as const,
     );
+}
+test("an assistant reading a page left on one account gets none of it once another signs in from another tab", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const call = await assistantTools(page);
   const goal = "Synthetic goal for the assistant only A has";
   const locked = page.getByText(
     "You're signed in as a different account in another tab. Reload to continue.",
@@ -1392,4 +1415,106 @@ test("an assistant reading a page left on one account gets none of it once anoth
       await clerk.signOut({ page });
     });
   }
+});
+
+test("while the page checks which account is signed in, nobody can see, reach or read the account's views", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const call = await assistantTools(page);
+  const goal = "Synthetic goal A saved before the check";
+  const draft = "Synthetic draft A typed before the check";
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const field = page.getByLabel("Goal", { exact: true });
+  if ((await field.inputValue()) !== goal) {
+    await field.fill(goal);
+    await page
+      .getByRole("button", { name: "Save settings", exact: true })
+      .click();
+    await expect(page.getByRole("status").first()).toHaveText("Saved");
+  }
+  await field.fill(draft);
+  await expect.poll(() => call("snapshot", {})).toContain(draft);
+  /** Whether find in page finds `text`. */
+  const found = (text: string) =>
+    page.evaluate((value) => {
+      const find: unknown = Reflect.get(window, "find");
+      getSelection()?.removeAllRanges();
+      return typeof find === "function"
+        ? Boolean(Reflect.apply(find, window, [value]))
+        : false;
+    }, text);
+  // Find in page finds Settings' own words while the views show.
+  const label = "Track carbs";
+  expect(await found(label)).toBe(true);
+
+  // The page's check of which account is signed in waits here.
+  let checkAsked = () => {};
+  const asked = new Promise<void>((resolve) => (checkAsked = resolve));
+  let answerCheck = () => {};
+  const answering = new Promise<void>((resolve) => (answerCheck = resolve));
+  await page.route("**/api/account", async (route) => {
+    checkAsked();
+    await answering;
+    await route.continue();
+  });
+  // Nobody is signed in when the tab comes back into view, so the server
+  // refuses its check, and the page checks again.
+  await signOutFromAnotherTab(page);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await asked;
+
+  const views = page.locator("[data-slot=account-views]");
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "Checking which account is signed in…",
+    }),
+  ).toBeVisible();
+  await expect(views).toBeHidden();
+  await expect(views).toHaveAttribute("inert", "");
+  await expect(views).toHaveAttribute("aria-hidden", "true");
+  // Screen readers and keyboards reach none of it.
+  await expect(page.getByRole("textbox", { name: "Goal" })).toHaveCount(0);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  for (let press = 0; press < 6; press++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await views.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(false);
+  }
+  // Find in page finds none of it.
+  expect(await found(label)).toBe(false);
+  // An assistant's read waits for the check.
+  let read = false;
+  const reading = call("snapshot", {}).then((reply) => {
+    read = true;
+    return reply;
+  });
+  await page.waitForTimeout(1000);
+  expect(read).toBe(false);
+
+  // B signs in, and the check finds B: the page locks with none of A's data.
+  await signInFromAnotherTab(page);
+  answerCheck();
+  await expect(
+    page.getByText(
+      "You're signed in as a different account in another tab. Reload to continue.",
+    ),
+  ).toBeVisible();
+  const reply = await reading;
+  expect(reply).not.toContain(goal);
+  expect(reply).not.toContain(draft);
+  const html = await page.content();
+  expect(html).not.toContain(goal);
+  expect(html).not.toContain(draft);
+  await page.unroute(/\/v1\/client/);
+  await page.unroute("**/api/account");
+  await page.reload();
+  await clerk.signOut({ page });
 });

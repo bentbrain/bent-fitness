@@ -118,7 +118,7 @@ function failedStep(error: z.ZodError) {
 /**
  * Whether the server confirms the account this page shows is still signed
  * in, so what the page shows may go to the assistant: see account-release.
- * It waits while the page checks whether anybody is signed in.
+ * It waits while the page checks which account is signed in.
  */
 async function accountConfirmed() {
   const owner = accountShown();
@@ -242,6 +242,11 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
       if (!(await question(words)) || !live()) return false;
       if (!control.isConnected || approvalOf(control) !== step.confirm)
         throw new Error(changedMessage(words));
+      // Another account may have signed in while the person decided.
+      if (!(await accountConfirmed())) throw new Error(accountSwitchedMessage);
+      if (!live()) return false;
+      if (!control.isConnected || approvalOf(control) !== step.confirm)
+        throw new Error(changedMessage(words));
       return true;
     },
   });
@@ -277,6 +282,9 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         if (!live()) return { error: closed };
         if (request.data.saveStatus) return { saveStatus: readSaveStatus() };
         const found = await agent.query(request.data);
+        // Another account may have signed in while the query ran.
+        if (!(await accountConfirmed()))
+          return { error: accountSwitchedMessage };
         return live() ? withoutTargets(found) : { error: closed };
       });
     },

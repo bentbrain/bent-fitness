@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   useEffect,
   useLayoutEffect,
@@ -33,8 +34,10 @@ import { localDate, settingsId } from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
 import { confirmAccount } from "../server/account-check";
 import {
+  accountChecking,
   accountLocked,
   showAccount,
+  subscribeAccountCheck,
   subscribeAccountLock,
 } from "../account-guard";
 import { AccountLocked } from "./account-locked";
@@ -80,6 +83,11 @@ export function AuthenticatedApp() {
     accountLocked,
     () => false,
   );
+  const checking = useSyncExternalStore(
+    subscribeAccountCheck,
+    accountChecking,
+    () => false,
+  );
   const location = useLocation();
   const assistantSetup =
     location.pathname.replace(/\/$/, "") === "/setup-assistant";
@@ -102,9 +110,46 @@ export function AuthenticatedApp() {
   if (userId && assistantAccount && userId !== assistantAccount)
     return <AccountHandoffMismatch returnPath={returnPath} />;
   return userId ? (
-    <Account key={userId} owner={userId} />
+    <CheckingAccount checking={checking}>
+      <Account key={userId} owner={userId} />
+    </CheckingAccount>
   ) : (
     <Welcome afterSignIn={returnPath} />
+  );
+}
+/**
+ * While the page checks which account is signed in, the account's views
+ * stay open, so nothing typed is lost, but nobody can see, reach or read
+ * them: they're hidden, inert and left out of the accessibility tree. See
+ * account-guard.
+ */
+function CheckingAccount({
+  checking,
+  children,
+}: {
+  checking: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {checking && (
+        <p
+          role="status"
+          className="mb-4 inline-flex items-center gap-2.5 px-gutter py-10"
+        >
+          <Ket />
+          Checking which account is signed in…
+        </p>
+      )}
+      <div
+        data-slot="account-views"
+        className={checking ? "hidden" : "contents"}
+        inert={checking}
+        aria-hidden={checking || undefined}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 function Welcome({ afterSignIn }: { afterSignIn: string }) {

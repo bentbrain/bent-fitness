@@ -12,11 +12,13 @@ import { madeInHeader } from "@bent/fitness-contracts";
  * stay stored for their account and aren't sent.
  *
  * The server refuses a request while nobody is signed in, which also
- * happens for a moment while Clerk starts in a tab that just loaded. The
- * page sends such a request again a few times, and locks only if nobody is
- * signed in after that. Until then, the page sends nothing new and shows no
- * answer that arrives, so no download or export starts. An answer for
- * another account still locks the page at once.
+ * happens for a moment while Clerk starts in a tab that just loaded. Such
+ * an answer starts the page's own check of which account is signed in: it
+ * asks the server a few times, and ends only when the server names the
+ * account the page shows, or by locking the page. While it runs, the page
+ * sends nothing, shows no answer that arrives and hides the account's
+ * views, so no download or export starts. An answer for another account
+ * still locks the page at once.
  */
 
 /** What a locked page says. */
@@ -116,93 +118,131 @@ function pause(ms: number, signal: AbortSignal) {
     else signal.addEventListener("abort", stopped, { once: true });
   });
 }
-/** How long the page waits before each time it sends a request again. */
+/** How long the page waits before each time it asks which account is signed in. */
 export const nobodyRetryDelays = [500, 1500, 3000];
-/** Requests still checking whether anybody is signed in. */
-let doubting = 0;
-const settledWaiters = new Set<() => void>();
-function doubtEnded() {
-  doubting--;
-  if (doubting > 0) return;
-  for (const settle of settledWaiters) settle();
-  settledWaiters.clear();
+/** Where the page asks which account is signed in: see routes/api.account. */
+export const accountCheckPath = "/api/account";
+/** The running check of which account is signed in, or null. */
+let checking: Promise<void> | null = null;
+const checkListeners = new Set<() => void>();
+/** Whether the page is checking which account is signed in. */
+export function accountChecking() {
+  return checking !== null;
 }
-/** Waits until no request is checking whether anybody is signed in. */
-function untilSettled(signal: AbortSignal) {
-  if (doubting === 0) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const settle = () => {
-      signal.removeEventListener("abort", stopped);
-      resolve();
-    };
-    const stopped = () => {
-      settledWaiters.delete(settle);
-      reject(new DOMException("Aborted", "AbortError"));
-    };
-    settledWaiters.add(settle);
-    if (signal.aborted) stopped();
-    else signal.addEventListener("abort", stopped, { once: true });
+export function subscribeAccountCheck(listener: () => void) {
+  checkListeners.add(listener);
+  return () => void checkListeners.delete(listener);
+}
+/**
+ * Asks the server which account is signed in: its id, "" for nobody, or
+ * null when there's no answer.
+ */
+async function signedInAccount(signal: AbortSignal) {
+  try {
+    const response = await fetch(accountCheckPath, {
+      cache: "no-store",
+      signal,
+    });
+    discard(response);
+    return response.ok ? response.headers.get(accountHeader) : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * Starts checking which account is signed in, unless a check is running.
+ * The check belongs to the page, not to the request that started it, so
+ * stopping that request doesn't stop it. It asks after each pause in
+ * `nobodyRetryDelays`, and ends when the server names the account the page
+ * shows, or when the page stops showing an account. An answer for another
+ * account locks the page at once, and nobody, no answer or a failure at
+ * the last ask locks it too.
+ */
+function startCheck() {
+  if (checking || locked) return;
+  const stopping = stop.signal;
+  checking = (async () => {
+    try {
+      for (const delay of nobodyRetryDelays) {
+        await pause(delay, stopping);
+        const expected = shown;
+        if (expected === null) return;
+        const answer = await signedInAccount(stopping);
+        if (answer === expected) return;
+        if (answer) return lockAccount();
+      }
+      lockAccount();
+    } catch {
+      // The page locked.
+    } finally {
+      checking = null;
+      for (const listener of checkListeners) listener();
+    }
+  })();
+  for (const listener of checkListeners) listener();
+}
+/** `work`, or a failure when `signal` stops first. */
+function orStop<T>(work: Promise<T>, signal: AbortSignal) {
+  return new Promise<T>((resolve, reject) => {
+    const stopped = () => reject(new DOMException("Aborted", "AbortError"));
+    if (signal.aborted) return stopped();
+    signal.addEventListener("abort", stopped, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stopped));
   });
 }
 /**
- * Sends a request the page makes for `expected`, and sends it again after
- * a pause while the server answers that nobody is signed in. Each answer
- * that names nobody came from a refusal made before the request ran, so
- * sending it again is safe. While any request does this, other requests
- * wait to send.
+ * Waits until no check of which account is signed in is running, however
+ * many start meanwhile. It fails if the page locks, or `signal` stops.
+ * A check can start again while the caller resumes, so callers test
+ * `checking` once more in the moment they go on.
+ */
+async function untilChecked(signal: AbortSignal) {
+  try {
+    while (checking) await orStop(checking, signal);
+  } catch (error) {
+    // The check locked the page, which stopped the wait.
+    if (locked) throw new AccountSwitched();
+    throw error;
+  }
+  if (locked) throw new AccountSwitched();
+}
+/**
+ * Sends a request the page makes for `expected`. An answer that names
+ * nobody came from a refusal made before the request ran: it starts the
+ * page's check, and once the check confirms the account, the request is
+ * sent once more. Every send waits while a check runs.
  */
 export async function sendForAccount(
   expected: string,
   signal: AbortSignal,
   send: (signal: AbortSignal) => Promise<Response>,
 ) {
-  checkBeforeSending(expected);
-  await untilSettled(signal);
-  checkBeforeSending(expected);
-  const first = await send(signal);
-  if (first.headers.get(accountHeader) !== "") return first;
-  doubting++;
-  try {
-    // The latest answer, or null when sending it again failed.
-    let latest: Response | null = first;
-    for (const delay of nobodyRetryDelays) {
-      if (latest) discard(latest);
-      await pause(delay, signal);
-      checkBeforeSending(expected);
-      try {
-        latest = await send(signal);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        latest = null;
-        continue;
-      }
-      if (latest.headers.get(accountHeader) !== "") break;
-    }
-    // The check ends with an answer for another account, with nobody still
-    // signed in, or, after the server found nobody, with no answer at all.
-    // Each locks the page before any request that waited goes on.
-    const answeredFor = latest ? latest.headers.get(accountHeader) : "";
-    if (answeredFor !== null && answeredFor !== expected) {
-      if (latest) discard(latest);
-      checkAnswer(expected, answeredFor || null);
-    }
-    if (!latest) throw new AccountSwitched();
-    return latest;
-  } finally {
-    doubtEnded();
+  for (let again = false; ; again = true) {
+    do await untilChecked(signal);
+    while (checking);
+    checkBeforeSending(expected);
+    const response = await send(signal);
+    if (again || response.headers.get(accountHeader) !== "") return response;
+    discard(response);
+    startCheck();
   }
 }
 /**
- * Waits until no request is checking whether anybody is signed in. It
- * fails if the page locks.
+ * Waits until no check of which account is signed in is running. It fails
+ * if the page locks.
  */
 export function identitySettled() {
-  return untilLocked(null, untilSettled);
+  return untilLocked(null, async (signal) => {
+    do await untilChecked(signal);
+    while (checking);
+  });
 }
 /**
  * Accepts an answer to a request made for `expected`. An answer for another
- * account locks the page at once. Any other answer waits while a request
- * checks whether anybody is signed in, and is then checked again.
+ * account locks the page at once. Any other answer waits while the page
+ * checks which account is signed in, and is then checked again.
  */
 export async function acceptAnswer(
   expected: string,
@@ -210,7 +250,8 @@ export async function acceptAnswer(
   signal: AbortSignal,
 ) {
   checkAnswer(expected, answeredFor);
-  await untilSettled(signal);
+  do await untilChecked(signal);
+  while (checking);
   checkAnswer(expected, answeredFor);
 }
 /** Thrown for a request that may not send or an answer that may not show. */
@@ -273,8 +314,8 @@ export async function fetchForAccount<T>(
       throw error;
     }
     const value = await read(response);
-    // The reply may finish arriving while a request checks whether anybody
-    // is signed in: it waits for that, and for the page to still show its
+    // The reply may finish arriving while the page checks which account is
+    // signed in: it waits for that, and for the page to still show its
     // account.
     await acceptAnswer(owner, answeredFor || null, signal);
     return value;

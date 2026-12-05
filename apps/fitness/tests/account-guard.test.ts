@@ -63,8 +63,8 @@ test("a page locks at the first answer for another account, and only then", asyn
   expect(sent[0]?.get(madeInHeader)).toBe("user_b");
 
   // Clerk starting in a tab that just loaded can leave the server finding
-  // nobody signed in for a moment. The page sends again, and goes on once
-  // the server finds the account it shows.
+  // nobody signed in for a moment. The page asks which account is signed
+  // in, and once the server names the account it shows, sends again.
   nobodyRetryDelays.splice(0, nobodyRetryDelays.length, 1, 1, 1);
   const answers = ["", "", "user_b"];
   let downloading = false;
@@ -101,7 +101,10 @@ test("a page locks at the first answer for another account, and only then", asyn
   await fetchForAccount("user_b", "/api/photos/1", {}, (response) =>
     response.text(),
   );
-  expect(sent.length - sentBefore).toBe(3);
+  // The photo, two checks, and the photo again.
+  expect(
+    sent.slice(sentBefore).map((headers) => headers.get(madeInHeader)),
+  ).toEqual(["user_b", null, null, "user_b"]);
   expect(accountLocked()).toBe(false);
 
   // A failure that names no account holds no account data, so it fails
@@ -177,19 +180,25 @@ test("only the server's account refusal counts as one", () => {
   expect(refused(409, {})).toBe(false);
 });
 
-test("a page locks once the server still finds nobody signed in after it sends again", async () => {
+test("a page locks once the server still finds nobody signed in after it checks again", async () => {
   // A fresh copy of the guard, because the first test left its page locked.
   const guard: typeof Guard = await import(`../src/account-guard?${"nobody"}`);
   guard.nobodyRetryDelays.splice(0, guard.nobodyRetryDelays.length, 1, 1, 1);
   const leave = guard.showAccount("user_a");
-  let sends = 0;
+  const sent: string[] = [];
   globalThis.fetch = Object.assign(
-    async () => {
-      sends++;
-      return new Response("Sign in", {
-        status: 403,
-        headers: { [guard.accountHeader]: "" },
-      });
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      sent.push(url);
+      return url === guard.accountCheckPath
+        ? new Response(null, {
+            status: 204,
+            headers: { [guard.accountHeader]: "" },
+          })
+        : new Response("Sign in", {
+            status: 403,
+            headers: { [guard.accountHeader]: "" },
+          });
     },
     { preconnect: () => {} },
   );
@@ -198,19 +207,24 @@ test("a page locks once the server still finds nobody signed in after it sends a
       response.text(),
     ),
   ).rejects.toThrow(guard.AccountSwitched);
-  expect(sends).toBe(4);
+  expect(sent).toEqual([
+    "/api/export",
+    guard.accountCheckPath,
+    guard.accountCheckPath,
+    guard.accountCheckPath,
+  ]);
   expect(guard.accountLocked()).toBe(true);
   leave();
 });
 
-test("while a request checks whether anybody is signed in, nothing new sends or shows, and another account still locks at once", async () => {
+test("while the page checks which account is signed in, nothing new sends or shows, and another account still locks at once", async () => {
   const guard: typeof Guard = await import(`../src/account-guard?${"held"}`);
   guard.nobodyRetryDelays.splice(0, guard.nobodyRetryDelays.length, 40, 40, 40);
   const leave = guard.showAccount("user_a");
   // Each URL answers with the accounts listed for it, in turn. An answer
   // waits for `gates` while one is set for its URL.
   const scripts = new Map<string, string[]>([
-    ["/doubt", ["", "user_a"]],
+    ["/doubt", [""]],
     ["/early", ["user_a"]],
     ["/late", ["user_a"]],
     ["/other", ["user_b"]],
@@ -238,8 +252,8 @@ test("while a request checks whether anybody is signed in, nothing new sends or 
   const wait = (ms: number) =>
     new Promise((resolve) => setTimeout(resolve, ms));
 
-  // A request already sent, whose answer arrives while another request
-  // checks whether anybody is signed in.
+  // A request already sent, whose answer arrives while the page checks
+  // which account is signed in.
   let openEarly = () => {};
   gates.set("/early", new Promise<void>((resolve) => (openEarly = resolve)));
   const early = read("/early");
@@ -253,15 +267,23 @@ test("while a request checks whether anybody is signed in, nothing new sends or 
   expect(sent).toEqual(["/early", "/doubt"]);
   expect(done).toEqual([]);
 
-  // The check ends when the server finds the account: both go on.
+  // The check ends when the server names the account: all three go on, and
+  // the refused request sends once more.
   await Promise.all([early, doubt, late]);
-  expect(sent).toEqual(["/early", "/doubt", "/doubt", "/late"]);
+  expect(sent).toEqual([
+    "/early",
+    "/doubt",
+    guard.accountCheckPath,
+    "/doubt",
+    "/late",
+  ]);
   expect([...done].sort()).toEqual(["/doubt", "/early", "/late"]);
   expect(guard.accountLocked()).toBe(false);
 
   // During another check, an answer for another account, to a request sent
   // before the check began, locks the page at once, and the check stops.
-  scripts.set("/doubt", ["", "", "", ""]);
+  scripts.set("/doubt", [""]);
+  scripts.set(guard.accountCheckPath, ["", "", ""]);
   let openOther = () => {};
   gates.set("/other", new Promise<void>((resolve) => (openOther = resolve)));
   const other = read("/other");
@@ -271,8 +293,8 @@ test("while a request checks whether anybody is signed in, nothing new sends or 
   await Promise.all([other, doubtAgain]);
   expect(guard.accountLocked()).toBe(true);
   expect(done.slice(3).sort()).toEqual(["/doubt refused", "/other refused"]);
-  // The check sent its request once, and stopped in its first pause.
-  expect(sent.slice(4)).toEqual(["/other", "/doubt"]);
+  // The check stopped in its first pause, before it asked.
+  expect(sent.slice(5)).toEqual(["/other", "/doubt"]);
   leave();
 });
 
@@ -285,20 +307,29 @@ async function freshGuard(tag: string) {
 }
 /**
  * Answers each URL with the accounts listed for it, in turn. "offline"
- * fails the request, and a body held for a URL arrives when released.
+ * fails the request, "503" answers a server error that names no account,
+ * and a body held for a URL arrives when released. `sentWhileChecking`
+ * lists each request, other than the check's own, that sent while the
+ * page checked which account is signed in.
  */
 function scriptedFetch(
   guard: typeof Guard,
   scripts: Map<string, string[]>,
   heldBodies = new Map<string, Promise<void>>(),
+  answering: (url: string) => Promise<void> = async () => {},
 ) {
   const sent: string[] = [];
+  const sentWhileChecking: string[] = [];
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL) => {
       const url = String(input);
       sent.push(url);
+      if (url !== guard.accountCheckPath && guard.accountChecking())
+        sentWhileChecking.push(url);
+      await answering(url);
       const answer = scripts.get(url)?.shift() ?? "user_a";
       if (answer === "offline") throw new TypeError("Failed to fetch");
+      if (answer === "503") return new Response("Busy", { status: 503 });
       const held = heldBodies.get(url);
       const body = held
         ? new ReadableStream<Uint8Array>({
@@ -313,17 +344,17 @@ function scriptedFetch(
     },
     { preconnect: () => {} },
   );
-  return sent;
+  return { sent, sentWhileChecking };
 }
 const pauseFor = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-test("a reply that finishes arriving while a request checks whether anybody is signed in waits for the check", async () => {
+test("a reply that finishes arriving while the page checks which account is signed in waits for the check", async () => {
   const guard = await freshGuard("body");
   let finish = () => {};
-  const sent = scriptedFetch(
+  const { sent } = scriptedFetch(
     guard,
-    new Map([["/doubt", ["", "user_a"]]]),
+    new Map([["/doubt", [""]]]),
     new Map([["/photo", new Promise<void>((resolve) => (finish = resolve))]]),
   );
   const done: string[] = [];
@@ -342,20 +373,24 @@ test("a reply that finishes arriving while a request checks whether anybody is s
   expect(done).toEqual([]);
   await Promise.all([photo, doubt]);
   expect(done).toEqual(["/photo"]);
-  expect(sent).toEqual(["/photo", "/doubt", "/doubt"]);
+  expect(sent).toEqual(["/photo", "/doubt", guard.accountCheckPath, "/doubt"]);
 });
 
-for (const [ending, answers] of [
-  ["an answer for another account", ["", "user_b"]],
-  ["nobody signed in still", ["", "", "", ""]],
-  [
-    "no answer after the server found nobody",
-    ["", "offline", "offline", "offline"],
-  ],
+for (const [ending, checks] of [
+  ["an answer for another account", ["user_b"]],
+  ["nobody signed in still", ["", "", ""]],
+  ["no answer", ["offline", "offline", "offline"]],
+  ["a server error that names no account", ["503", "503", "503"]],
 ] as const)
   test(`a check that ends with ${ending} locks the page before a request that waited sends`, async () => {
     const guard = await freshGuard(ending.replaceAll(" ", "-"));
-    const sent = scriptedFetch(guard, new Map([["/doubt", [...answers]]]));
+    const { sent } = scriptedFetch(
+      guard,
+      new Map([
+        ["/doubt", [""]],
+        [guard.accountCheckPath, [...checks]],
+      ]),
+    );
     const doubt = guard
       .fetchForAccount("user_a", "/doubt", {}, (response) => response.text())
       .then(
@@ -375,9 +410,102 @@ for (const [ending, answers] of [
     expect(sent).not.toContain("/waiting");
   });
 
+test("a check goes on when the request that started it stops, and ends with the page locked", async () => {
+  const guard = await freshGuard("initiator-stopped");
+  const { sent } = scriptedFetch(
+    guard,
+    new Map([
+      ["/doubt", [""]],
+      [guard.accountCheckPath, ["", "", ""]],
+    ]),
+  );
+  const stopDoubt = new AbortController();
+  const doubt = guard
+    .fetchForAccount(
+      "user_a",
+      "/doubt",
+      { signal: stopDoubt.signal },
+      (response) => response.text(),
+    )
+    .then(
+      () => "answered",
+      () => "stopped",
+    );
+  await pauseFor(5);
+  const waiting = guard
+    .fetchForAccount("user_a", "/waiting", {}, (response) => response.text())
+    .then(
+      () => "answered",
+      () => "refused",
+    );
+  // The request that found nobody stops, as when its view closes.
+  stopDoubt.abort();
+  expect(await doubt).toBe("stopped");
+  await pauseFor(5);
+  expect(guard.accountChecking()).toBe(true);
+  expect(await waiting).toBe("refused");
+  expect(guard.accountLocked()).toBe(true);
+  expect(sent).toEqual([
+    "/doubt",
+    guard.accountCheckPath,
+    guard.accountCheckPath,
+    guard.accountCheckPath,
+  ]);
+});
+
+// A check can start in the moment another ends: a request that found
+// nobody starts one while the requests the first check held wake. Each
+// test delays that request's answer by one more step.
+for (let steps = 0; steps <= 12; steps++)
+  test(`nothing sends while the page checks which account is signed in, when a check starts ${steps} steps after another ends`, async () => {
+    const guard = await freshGuard(`back-to-back-${steps}`);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // The first check's answer, and the late refusal, arrive together.
+    const { sentWhileChecking } = scriptedFetch(
+      guard,
+      new Map([
+        ["/doubt", [""]],
+        ["/late-doubt", [""]],
+      ]),
+      new Map(),
+      async (url) => {
+        if (url !== "/late-doubt" && url !== guard.accountCheckPath) return;
+        await gate;
+        if (url === "/late-doubt")
+          for (let step = 0; step < steps; step++) await null;
+      },
+    );
+    const read = (url: string) =>
+      guard
+        .fetchForAccount("user_a", url, {}, (response) => response.text())
+        .then(
+          () => "answered",
+          () => "refused",
+        );
+    // Sent before any check, and answered once the gate opens.
+    const lateDoubt = read("/late-doubt");
+    await pauseFor(1);
+    const doubt = read("/doubt");
+    await pauseFor(1);
+    expect(guard.accountChecking()).toBe(true);
+    const waiting = [read("/waiting-1"), read("/waiting-2")];
+    // The first check asks after 40 ms, and its answer waits for the gate.
+    await pauseFor(60);
+    release();
+    expect(await Promise.all([lateDoubt, doubt, ...waiting])).toEqual([
+      "answered",
+      "answered",
+      "answered",
+      "answered",
+    ]);
+    expect(sentWhileChecking).toEqual([]);
+    expect(guard.accountLocked()).toBe(false);
+  });
+
 // Runs last: it replaces the guard and the account check for the modules
 // that import them.
-test("pending changes export offline only once no request is checking whether anybody is signed in", async () => {
+test("pending changes export offline only once the page isn't checking which account is signed in", async () => {
   const guard = await freshGuard("release");
   let confirm: () => Promise<null> = async () => null;
   await mock.module("../src/account-guard", () => guard);
@@ -400,9 +528,15 @@ test("pending changes export offline only once no request is checking whether an
   );
   expect(downloads).toEqual(["first"]);
 
-  // The check fails offline while another request checks whether anybody
-  // is signed in, which ends with another account: nothing downloads.
-  scriptedFetch(guard, new Map([["/doubt", ["", "user_b"]]]));
+  // The confirmation fails offline while the page checks which account is
+  // signed in, and the check ends with another account: nothing downloads.
+  scriptedFetch(
+    guard,
+    new Map([
+      ["/doubt", [""]],
+      [guard.accountCheckPath, ["user_b"]],
+    ]),
+  );
   const doubt = guard
     .fetchForAccount("user_a", "/doubt", {}, (response) => response.text())
     .catch(() => undefined);
