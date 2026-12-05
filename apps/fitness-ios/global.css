@@ -62,6 +62,32 @@
       --color-pending: #b77900;
       --color-done-border: #bfe6cd;
       --color-missed-border: #ffc9ad;
+      /* Session kinds: one colour each, on every screen (logbook-v2). */
+      --color-session-a: #2b4ff0;
+      --color-session-a-foreground: #ffffff;
+      --color-session-a-soft: #e9edff;
+      --color-session-a-soft-foreground: #1f3cc4;
+      --color-session-a-bright: #7f96ff;
+      --color-session-b: #d0237a;
+      --color-session-b-foreground: #ffffff;
+      --color-session-b-soft: #fdeaf3;
+      --color-session-b-soft-foreground: #a8165f;
+      --color-session-b-bright: #ff70ae;
+      --color-session-c: #7a3ff0;
+      --color-session-c-foreground: #ffffff;
+      --color-session-c-soft: #f1eaff;
+      --color-session-c-soft-foreground: #6128d1;
+      --color-session-c-bright: #b59bff;
+      --color-session-run: #0b7fa6;
+      --color-session-run-foreground: #ffffff;
+      --color-session-run-soft: #e3f5fb;
+      --color-session-run-soft-foreground: #065f7d;
+      --color-session-run-bright: #3dd0f0;
+      --color-session-other: #5a6270;
+      --color-session-other-foreground: #ffffff;
+      --color-session-other-soft: #eef0f3;
+      --color-session-other-soft-foreground: #454c58;
+      --color-session-other-bright: #a4acb9;
     }
     @variant dark {
       --color-screen: #0b0c09;
@@ -114,6 +140,32 @@
       --color-pending: #f5b83d;
       --color-done-border: #1d5b33;
       --color-missed-border: #6b3214;
+      /* Session kinds: one colour each, on every screen (logbook-v2). */
+      --color-session-a: #7f96ff;
+      --color-session-a-foreground: #141612;
+      --color-session-a-soft: #18203f;
+      --color-session-a-soft-foreground: #a9b8ff;
+      --color-session-a-bright: #7f96ff;
+      --color-session-b: #ff70ae;
+      --color-session-b-foreground: #141612;
+      --color-session-b-soft: #3a1127;
+      --color-session-b-soft-foreground: #ff9fc8;
+      --color-session-b-bright: #ff70ae;
+      --color-session-c: #b59bff;
+      --color-session-c-foreground: #141612;
+      --color-session-c-soft: #251a45;
+      --color-session-c-soft-foreground: #cbb8ff;
+      --color-session-c-bright: #b59bff;
+      --color-session-run: #3dd0f0;
+      --color-session-run-foreground: #141612;
+      --color-session-run-soft: #0a2d38;
+      --color-session-run-soft-foreground: #86e4f8;
+      --color-session-run-bright: #3dd0f0;
+      --color-session-other: #a4acb9;
+      --color-session-other-foreground: #141612;
+      --color-session-other-soft: #23262c;
+      --color-session-other-soft-foreground: #c3c9d3;
+      --color-session-other-bright: #a4acb9;
     }
   }
 }

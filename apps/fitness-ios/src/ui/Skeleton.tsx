@@ -1,8 +1,9 @@
 import { NavigationContext } from "@react-navigation/native";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { AccessibilityInfo, AppState, Animated, Easing, View } from "react-native";
+import { AppState, Animated, Easing, View } from "react-native";
 import { withUniwind } from "uniwind";
+import { useMotionAllowed } from "./motion";
 import { cn } from "./utils";
 
 const AnimatedView = withUniwind(Animated.View);
@@ -42,32 +43,6 @@ function stopPulse() {
   pulse.setValue(1);
 }
 
-/**
- * Whether the pulse may run. It starts still and moves only once iOS says
- * Reduce Motion is off; a change event wins over the first reading.
- */
-function useMotionAllowed() {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    let receivedEvent = false;
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduced) => {
-      receivedEvent = true;
-      setAllowed(!reduced);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then(
-      (reduced) => {
-        if (active && !receivedEvent) setAllowed(!reduced);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return allowed;
-}
 
 /**
  * True for skeletons under a modal that covers their screen without

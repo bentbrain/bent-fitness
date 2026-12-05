@@ -61,6 +61,31 @@ const shared: Record<string, string> = {
   "run-tempo": "run-tempo",
   "run-fast": "run-fast",
   "run-other": "run-other",
+  "session-a": "session-a",
+  "session-a-foreground": "session-a-foreground",
+  "session-a-soft": "session-a-soft",
+  "session-a-soft-foreground": "session-a-soft-foreground",
+  "session-a-bright": "session-a-bright",
+  "session-b": "session-b",
+  "session-b-foreground": "session-b-foreground",
+  "session-b-soft": "session-b-soft",
+  "session-b-soft-foreground": "session-b-soft-foreground",
+  "session-b-bright": "session-b-bright",
+  "session-c": "session-c",
+  "session-c-foreground": "session-c-foreground",
+  "session-c-soft": "session-c-soft",
+  "session-c-soft-foreground": "session-c-soft-foreground",
+  "session-c-bright": "session-c-bright",
+  "session-run": "session-run",
+  "session-run-foreground": "session-run-foreground",
+  "session-run-soft": "session-run-soft",
+  "session-run-soft-foreground": "session-run-soft-foreground",
+  "session-run-bright": "session-run-bright",
+  "session-other": "session-other",
+  "session-other-foreground": "session-other-foreground",
+  "session-other-soft": "session-other-soft",
+  "session-other-soft-foreground": "session-other-soft-foreground",
+  "session-other-bright": "session-other-bright",
 };
 
 type Variant = "light" | "dark";
@@ -85,6 +110,37 @@ describe("theme", () => {
         expect({ ios, web, value: token(variant, ios) }).toEqual({ ios, web, value: webToken(variant, web) });
       }
     });
+
+  /** WCAG contrast between two #rrggbb colours. */
+  function contrast(a: string, b: string) {
+    const luminance = (hex: string) => {
+      const channel = (i: number) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    };
+    const hi = Math.max(luminance(a), luminance(b));
+    const lo = Math.min(luminance(a), luminance(b));
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  const sessions = ["a", "b", "c", "run", "other"] as const;
+  for (const variant of variants)
+    for (const session of sessions)
+      test(`${variant} session-${session} reads on its surfaces`, () => {
+        const value = (name: string) => token(variant, name) ?? "";
+        const colour = value(`session-${session}`);
+        // Marks and chart lines on the page and on cards: 3:1 for graphics.
+        expect(contrast(colour, value("screen"))).toBeGreaterThanOrEqual(3);
+        expect(contrast(colour, value("card"))).toBeGreaterThanOrEqual(3);
+        // Letters on a session mark, and text on its soft tint: 4.5:1.
+        expect(contrast(value(`session-${session}-foreground`), colour)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(value(`session-${session}-soft-foreground`), value(`session-${session}-soft`))).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
+      });
 
   test("light and dark define the same tokens", () => {
     const names = (variant: "light" | "dark") =>
