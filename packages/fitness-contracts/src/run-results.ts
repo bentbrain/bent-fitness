@@ -530,14 +530,12 @@ export function paceColourRange(
 export const runResultsCopy = {
   splits: "Splits",
   steps: "Planned steps",
-  series: "Through the run",
   viewResults: "View results",
   pace: "Pace",
   heartRate: "Heart rate",
   zones: "Heart-rate zones",
   cadence: "Cadence",
   elevation: "Elevation",
-  route: "Route map",
   // A no-break space keeps the number with its unit when the line wraps.
   zonesFrom: (maxHeartRate: number) =>
     `Zones from an estimated maximum heart rate of ${maxHeartRate}\u00a0bpm (220 minus your age).`,
@@ -548,7 +546,6 @@ export const runResultsCopy = {
   none: "This run has no details from Apple Health.",
   removed: "This run is no longer in your records.",
   fastest: "Fastest",
-  partial: "partial",
   time: "Time",
   wholeRun: "Whole run",
   selectedAt: "Selected",
