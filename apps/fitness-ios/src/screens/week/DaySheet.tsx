@@ -246,7 +246,7 @@ export function DaySheet({
             contentContainerClassName="gap-5 px-4 pt-1 pb-5"
             testID="day-sheet-expanded"
           >
-            {workout.active ? <ResumePanel record={workout.active} /> : null}
+            {activeHere && workout.active ? <ResumePanel record={workout.active} /> : null}
             {cards.map((card, index) => (
               <View key={card.plan.id ?? "day"} className={cn("gap-4", index > 0 && "border-t border-border pt-5")}>
                 <CardHeading

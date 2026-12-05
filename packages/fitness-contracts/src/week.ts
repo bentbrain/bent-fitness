@@ -1042,12 +1042,14 @@ export function sessionKindOf(
   return (["a", "b", "c"] as const)[index] ?? "other";
 }
 
-/** A day's or session's status circle state; a workout in progress turns planned into in progress. */
+/** A day's or session's status circle state; a workout still in progress shows as in progress, even past its day. */
 export function planStateOf(state: DayState, inProgress = false): PlanState {
   if (state === "done") return "done";
+  // A workout still open on a past day is in progress, not missed.
+  if (inProgress) return "inProgress";
   if (state === "missed") return "notRecorded";
   if (state === "rest") return "rest";
-  return inProgress ? "inProgress" : "planned";
+  return "planned";
 }
 
 /** What a Week row shows beside a session's name. */

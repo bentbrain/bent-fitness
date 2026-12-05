@@ -103,8 +103,9 @@ export function usePrimaryAction(day: string, card: Card | undefined, workout: W
       testID: "view-results",
     };
   const routine = card.plan.type === "strength" ? card.plan.routine : undefined;
+  // Only one workout runs at a time, so with another still open today offers the plan.
   if (routine)
-    return day === today
+    return day === today && !active
       ? {
           label: weekCopy.start,
           icon: "play.fill",

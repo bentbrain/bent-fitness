@@ -669,16 +669,10 @@ private extension ScreenTourTests {
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Tapping the reminder did not open the app.")
     sleep(5)
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), "The app shows no tab bar.")
-    let panel = element("day-panel")
-    XCTAssertTrue(panel.waitForExistence(timeout: 20), "The Week tab is not showing a day.")
+    XCTAssertTrue(element("day-panel").waitForExistence(timeout: 20), "The Week tab is not showing a day.")
     XCTAssertTrue(app.tabBars.buttons["Week"].isSelected, "The reminder did not open the Week tab.")
-    // Today's row in the week list is the selected day.
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyy-MM-dd"
-    let todayRow = element("week-day-\(formatter.string(from: Date()))")
-    XCTAssertTrue(todayRow.waitForExistence(timeout: 10), "The Week tab is not showing this week.")
-    XCTAssertTrue(todayRow.isSelected, "The Week tab is not showing the reminder's day.")
+    let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withFullDate)
+    XCTAssertTrue(element("week-day-\(today)").isSelected, "The Week tab is not showing the reminder's day.")
     capture(name)
   }
 

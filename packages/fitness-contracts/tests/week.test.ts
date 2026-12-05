@@ -1560,6 +1560,8 @@ describe("the Logbook week", () => {
     expect(planStateOf("rest")).toBe("rest");
     expect(planStateOf("planned")).toBe("planned");
     expect(planStateOf("planned", true)).toBe("inProgress");
+    // Left open overnight, the workout is still in progress, not missed.
+    expect(planStateOf("missed", true)).toBe("inProgress");
   });
 
   test("rows show sets or distance once done, the plan while planned and nothing once missed", () => {
