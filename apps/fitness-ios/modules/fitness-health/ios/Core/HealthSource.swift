@@ -104,3 +104,13 @@ public enum Distance {
     return .none
   }
 }
+
+extension HealthSource {
+  /// Whether the status screen offers **Allow run details**: the app hasn't
+  /// asked yet for the Health types run details read, as on an iPhone
+  /// connected before run details. A check Health refuses, such as while
+  /// the iPhone is locked, offers nothing.
+  public func offersRunDetailAccess() async -> Bool {
+    (try? await runDetailAccessAsked()) == false
+  }
+}

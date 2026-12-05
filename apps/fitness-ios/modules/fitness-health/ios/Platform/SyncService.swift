@@ -283,6 +283,7 @@ final class SyncService: @unchecked Sendable {
     status["backfilling"] = !state.incrementalEnabled
     status["backfillStarted"] = state.backfill != nil || state.anchors != nil
     status["backfillThrough"] = state.backfill?.through ?? NSNull()
+    status["runDetailAccessNeeded"] = state.awaitingHealthStep ? false : await source.offersRunDetailAccess()
     return status
   }
 }
