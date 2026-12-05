@@ -500,8 +500,20 @@ extension RunRecording {
     samples.flatMap { $0.series.isEmpty ? [$0.whole] : $0.series }
   }
 
-  /// The readings of these samples, each at the start of its interval.
+  /// Seconds between the readings an interval reading becomes.
+  static let readingSpacing = 5.0
+
+  /// The readings of these samples. Health keeps consecutive equal
+  /// readings of a condensed sample as one reading over an interval, so
+  /// each such interval becomes a reading every few seconds from its start
+  /// to its end, and splits, planned steps and the series all see it.
   public static func readings(_ samples: [Sampled]) -> [Reading] {
-    amounts(samples).map { Reading(date: $0.start, value: $0.value) }
+    amounts(samples).flatMap { amount -> [Reading] in
+      let span = amount.end.timeIntervalSince(amount.start)
+      guard span > 0 else { return [Reading(date: amount.start, value: amount.value)] }
+      var offsets = Array(stride(from: 0, to: span, by: readingSpacing))
+      offsets.append(span)
+      return offsets.map { Reading(date: amount.start.addingTimeInterval($0), value: amount.value) }
+    }
   }
 }

@@ -45,9 +45,13 @@ extension HealthKitSource {
     return RunDetailsBuilder.build(recording)
   }
 
+  /// Whether Health has asked for every type the app reads, the run detail
+  /// types included. HealthKit raises an exception, which ends the app, for a
+  /// workout route asked about without workouts, so the check names every
+  /// type the app requests.
   func runDetailAccessAsked() async throws -> Bool {
     try await withCheckedThrowingContinuation { continuation in
-      store.getRequestStatusForAuthorization(toShare: [], read: Self.runDetailTypes) { status, error in
+      store.getRequestStatusForAuthorization(toShare: [], read: Self.readTypes) { status, error in
         if let error {
           continuation.resume(throwing: Self.mapped(error))
           return
