@@ -61,7 +61,7 @@ const sampleWeek: {
 function SampleWeek() {
   return (
     <ol
-      aria-hidden="true"
+      aria-label="Example week"
       className="m-0 grid list-none divide-y divide-border overflow-hidden rounded-xl border border-border bg-card p-0 shadow-card"
     >
       {sampleWeek.map((row) => {
@@ -97,7 +97,6 @@ function SampleWeek() {
               state={row.state}
               size={16}
               surface={today ? "volt" : "card"}
-              hidden
             />
           </li>
         );

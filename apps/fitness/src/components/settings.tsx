@@ -770,7 +770,7 @@ export function SettingsEditor({
                             >
                               <legend className="px-1.5 font-bold">
                                 <span className="font-mono text-meta text-muted-foreground tabular-nums">
-                                  {String(ei + 1).padStart(2, "0")}
+                                  {ei + 1}.
                                 </span>{" "}
                                 {ex.name}
                               </legend>
@@ -1557,12 +1557,23 @@ export function SettingsEditor({
                           : "Sign out of Fitness?",
                         confirm: "Sign out",
                       }}
-                      agentConfirm="Signs you out of Fitness on this device"
-                      onConfirm={() => {
+                      agentConfirm={
+                        dirty
+                          ? "Signs you out of Fitness on this device and discards your unsaved Settings changes"
+                          : "Signs you out of Fitness on this device"
+                      }
+                      onConfirm={(source) => {
                         signingOut.current = true;
-                        return signOut({ redirectUrl: "/" }).catch(() => {
-                          signingOut.current = false;
-                        });
+                        return signOut({ redirectUrl: "/" }).catch(
+                          (reason: unknown) => {
+                            signingOut.current = false;
+                            showError(
+                              "Fitness couldn't sign you out. Check your connection and try again.",
+                            );
+                            // The assistant learns its press failed.
+                            if (source === "agent") throw reason;
+                          },
+                        );
                       }}
                     >
                       <Icon name="signOut" size={16} />
@@ -1705,18 +1716,33 @@ function SettingsMenu() {
     // Each callback lists only the groups that crossed the band, so keep
     // every group in it and mark the first in menu order.
     const inView = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries)
-          if (entry.isIntersecting) inView.add(entry.target.id);
-          else inView.delete(entry.target.id);
-        const first = settingsSections.find(({ id }) => inView.has(id));
-        if (first) setCurrent(first.id);
-      },
-      { rootMargin: "-20% 0px -60% 0px" },
-    );
-    for (const group of groups) observer.observe(group);
-    return () => observer.disconnect();
+    let observer: IntersectionObserver | undefined;
+    // The band is the viewport's second fifth down. Percentages here would
+    // be of the viewport's width, so it's measured in pixels, again on resize.
+    function observe() {
+      observer?.disconnect();
+      inView.clear();
+      const height = window.innerHeight;
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries)
+            if (entry.isIntersecting) inView.add(entry.target.id);
+            else inView.delete(entry.target.id);
+          const first = settingsSections.find(({ id }) => inView.has(id));
+          if (first) setCurrent(first.id);
+        },
+        {
+          rootMargin: `-${Math.round(height * 0.2)}px 0px -${Math.round(height * 0.6)}px 0px`,
+        },
+      );
+      for (const group of groups) observer.observe(group);
+    }
+    observe();
+    window.addEventListener("resize", observe);
+    return () => {
+      window.removeEventListener("resize", observe);
+      observer?.disconnect();
+    };
   }, []);
   return (
     <nav
@@ -1729,7 +1755,17 @@ function SettingsMenu() {
             <a
               href={`#${id}`}
               aria-current={current === id ? "true" : undefined}
-              onClick={() => setCurrent(id)}
+              onClick={(event) => {
+                // Scroll here, so the unsaved-changes check doesn't take the
+                // jump for leaving Settings.
+                const group = document.getElementById(id);
+                if (!group) return;
+                event.preventDefault();
+                group.scrollIntoView();
+                group.tabIndex = -1;
+                group.focus({ preventScroll: true });
+                setCurrent(id);
+              }}
               className="block rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-primary-foreground"
             >
               {title}

@@ -131,12 +131,16 @@ function Legend() {
   );
 }
 
-/** The set-done circle drawing closed, then its dot popping in. */
-function DrawnDone() {
+/**
+ * A Done circle whose dot pops in. With `draw`, the circle first draws
+ * closed, and with Reduce motion on the dot fades in; without it, the
+ * circle shows at once.
+ */
+function DrawnDone({ label, draw = false }: { label: string; draw?: boolean }) {
   return (
     <span
       role="img"
-      aria-label="Set 2, done"
+      aria-label={label}
       className="inline-grid size-6 flex-none text-done"
     >
       <svg
@@ -153,7 +157,10 @@ function DrawnDone() {
           r="6.25"
           strokeWidth="1.5"
           strokeDasharray="40"
-          className="origin-center -rotate-90 [transform-box:fill-box] motion-safe:animate-draw"
+          className={cn(
+            "origin-center -rotate-90 [transform-box:fill-box]",
+            draw && "motion-safe:animate-draw",
+          )}
         />
         <circle
           cx="8"
@@ -161,7 +168,10 @@ function DrawnDone() {
           r="3"
           fill="currentColor"
           stroke="none"
-          className="origin-center [transform-box:fill-box] motion-safe:animate-pop motion-reduce:animate-fade-in"
+          className={cn(
+            "origin-center [transform-box:fill-box] motion-safe:animate-pop",
+            draw && "motion-reduce:animate-fade-in",
+          )}
         />
       </svg>
     </span>
@@ -194,7 +204,7 @@ function RestDemo() {
         <>
           <span className="text-meta font-semibold">Rest done</span>
           <span className="ml-auto">
-            <StatusCircle state="done" size={20} hidden />
+            <DrawnDone label="Done" />
           </span>
         </>
       )}
@@ -271,7 +281,7 @@ const motions: Motion[] = [
         key={run}
         className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm motion-safe:animate-flash"
       >
-        <DrawnDone />
+        <DrawnDone label="Set 2, done" draw />
         <span className="font-mono tabular-nums">Set 2 · 16 kg · 12</span>
       </div>
     ),
