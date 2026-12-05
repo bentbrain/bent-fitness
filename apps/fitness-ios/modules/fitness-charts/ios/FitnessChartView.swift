@@ -1,3 +1,4 @@
+import Accessibility
 import ExpoModulesCore
 import SwiftUI
 import UIKit
@@ -6,7 +7,7 @@ import UIKit
 /// Health does: a tap selects the nearest point and a second tap on it
 /// clears it; a long press, or a sideways drag, follows the finger. The
 /// selection stays after the finger lifts. A vertical drag scrolls the page.
-final class FitnessChartView: ExpoView, UIGestureRecognizerDelegate {
+final class FitnessChartView: ExpoView, UIGestureRecognizerDelegate, AXChart {
   private let model = ChartModel()
   private lazy var host = UIHostingController(rootView: ChartBody(model: model))
   private let haptics = UISelectionFeedbackGenerator()
@@ -41,8 +42,61 @@ final class FitnessChartView: ExpoView, UIGestureRecognizerDelegate {
     host.view.frame = bounds
   }
 
+  /// The audio graph, for a chart JavaScript describes with `audio`.
+  var accessibilityChartDescriptor: AXChartDescriptor?
+
   func update(_ spec: ChartSpec) {
     model.spec = spec
+    accessibilityChartDescriptor = spec.kind == .line ? spec.audio.map { ChartAudioGraph.descriptor(spec, $0) } : nil
+  }
+
+  // MARK: VoiceOver, for a chart with an audio graph
+
+  private var audio: AudioGraph? { model.spec.kind == .line ? model.spec.audio : nil }
+
+  override var isAccessibilityElement: Bool {
+    get { audio != nil || super.isAccessibilityElement }
+    set { super.isAccessibilityElement = newValue }
+  }
+
+  override var accessibilityLabel: String? {
+    get { audio?.title ?? super.accessibilityLabel }
+    set { super.accessibilityLabel = newValue }
+  }
+
+  override var accessibilityHint: String? {
+    get { audio?.hint ?? super.accessibilityHint }
+    set { super.accessibilityHint = newValue }
+  }
+
+  override var accessibilityTraits: UIAccessibilityTraits {
+    get { audio != nil ? super.accessibilityTraits.union(.adjustable) : super.accessibilityTraits }
+    set { super.accessibilityTraits = newValue }
+  }
+
+  /// The selected point, or the chart's summary when nothing is selected.
+  override var accessibilityValue: String? {
+    get {
+      guard let audio else { return super.accessibilityValue }
+      guard let index = model.selected, index < model.spec.labels.count else { return audio.summary }
+      let label = model.spec.labels[index]
+      return "\(label.title): \(label.detail.replacingOccurrences(of: "\n", with: ", "))"
+    }
+    set { super.accessibilityValue = newValue }
+  }
+
+  override func accessibilityIncrement() {
+    guard audio != nil else { return super.accessibilityIncrement() }
+    let count = model.spec.selectableCount
+    guard count > 0 else { return }
+    select(model.selected.map { min(count - 1, $0 + 1) } ?? 0)
+  }
+
+  override func accessibilityDecrement() {
+    guard audio != nil else { return super.accessibilityDecrement() }
+    let count = model.spec.selectableCount
+    guard count > 0 else { return }
+    select(model.selected.map { max(0, $0 - 1) } ?? count - 1)
   }
 
   /// A selection JavaScript asked for, such as a VoiceOver adjustment; -1 clears it.

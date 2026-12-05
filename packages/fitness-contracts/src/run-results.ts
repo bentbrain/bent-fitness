@@ -49,7 +49,7 @@ export function splitRows(details: RunDetails): SplitRow[] {
       `${partial ? `Last ${label} km` : `Kilometre ${label}`}, ${paceText(pace).replace(" /km", " a kilometre")}`,
       split.heartRate ? `${split.heartRate} bpm` : undefined,
       split.ascentMetres ? `${Math.round(split.ascentMetres)} m up` : undefined,
-      index === fastestIndex ? "fastest" : undefined,
+      index === fastestIndex ? "fastest split" : undefined,
     ];
     return {
       label,
@@ -139,6 +139,71 @@ export function runSeries(
     }
   }
   return points.length >= 2 ? { axis, points } : null;
+}
+
+/**
+ * The average a chart states. It comes from the run's totals, not the
+ * smoothed series: moving time over distance for pace, and Apple Health's
+ * averages for heart rate and cadence. Elevation states the climb instead.
+ */
+export function seriesAverage(
+  details: RunDetails,
+  measure: RunSeriesMeasure,
+  distanceKm: number,
+): number | undefined {
+  if (measure === "pace")
+    return distanceKm > 0 ? details.movingSeconds / distanceKm : undefined;
+  if (measure === "heartRate") return details.heartRate?.average;
+  if (measure === "cadence") return details.cadence;
+  return undefined;
+}
+
+const spokenPace = (secondsPerKm: number) =>
+  paceText(secondsPerKm).replace(" /km", " a kilometre");
+
+/**
+ * What VoiceOver reads for one chart: its range and its average, such as
+ * "Pace from 4:38 to 6:21 a kilometre, average 5:29 a kilometre, over
+ * 5.4 km".
+ */
+export function seriesSummary(
+  details: RunDetails,
+  measure: RunSeriesMeasure,
+  series: RunSeries,
+  distanceKm: number,
+): string {
+  const values = series.points.map((point) => point.y);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const average = seriesAverage(details, measure, distanceKm);
+  const end = series.points.at(-1)?.x ?? 0;
+  const over =
+    series.axis === "distance"
+      ? `over ${Math.round(end * 10) / 10} km`
+      : `over ${Math.round(end)} minutes`;
+  const parts =
+    measure === "pace"
+      ? [
+          `Pace from ${paceText(low).replace(" /km", "")} to ${spokenPace(high)}`,
+          average === undefined ? undefined : `average ${spokenPace(average)}`,
+        ]
+      : measure === "heartRate"
+        ? [
+            `Heart rate from ${Math.round(low)} to ${Math.round(high)} bpm`,
+            average === undefined ? undefined : `average ${average} bpm`,
+          ]
+        : measure === "cadence"
+          ? [
+              `Cadence from ${Math.round(low)} to ${Math.round(high)} steps a minute`,
+              average === undefined ? undefined : `average ${average}`,
+            ]
+          : [
+              `Elevation from ${Math.round(low)} to ${Math.round(high)} metres`,
+              details.ascentMetres === undefined
+                ? undefined
+                : `${Math.round(details.ascentMetres)} metres climbed`,
+            ];
+  return [...parts.filter(Boolean), over].join(", ");
 }
 
 /** Heart-rate zones start at these shares of the maximum heart rate. */
@@ -267,7 +332,7 @@ export const runResultsCopy = {
   zones: "Heart-rate zones",
   cadence: "Cadence",
   elevation: "Elevation",
-  route: "Route",
+  route: "Route map",
   zonesFrom: (maxHeartRate: number) =>
     `Zones from an estimated maximum of ${maxHeartRate} bpm (220 − age).`,
   zonesNeedAge: "Add your age in Profile to see heart-rate zones.",

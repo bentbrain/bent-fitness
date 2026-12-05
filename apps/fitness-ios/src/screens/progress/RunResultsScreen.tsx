@@ -134,7 +134,15 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
     );
 
   return (
-    <View className={cn("gap-2", !shown && "h-0 overflow-hidden")} testID="run-results-route">
+    // Until a route is drawn, the card sits out of the layout, invisible, so
+    // no space or gap is left for it.
+    <View
+      className={cn("gap-2", !shown && "absolute inset-x-0 top-0 opacity-0")}
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      testID="run-results-route"
+    >
       <View
         className="h-56 overflow-hidden rounded-card border border-border bg-card-alt border-continuous"
         accessible={shown}
