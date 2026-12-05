@@ -13,14 +13,15 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { ExerciseThumb, guideFor, writtenLabel } from "../shared/exercise";
 import {
-  catalogueFacts,
   filterCatalogue,
   libraryOrder,
   measuredExercise,
+  routineFacts,
   routineKind,
-  routineSwatches,
   routinesText,
   routinesWith,
+  rowFacts,
+  spokenFacts,
 } from "./library";
 import type { CatalogueFilter } from "./library";
 
@@ -91,7 +92,11 @@ export function ExercisesScreen() {
       <View className="gap-3">
         <View className="gap-2" testID="exercises-list">
           {shown.map((exercise) => (
-            <ExerciseRow key={exercise.id} exercise={exercise} />
+            <ExerciseRow
+              key={exercise.id}
+              exercise={exercise}
+              routineId={filter.kind === "routine" ? filter.id : undefined}
+            />
           ))}
         </View>
         {showsUnplanned ? (
@@ -109,21 +114,26 @@ function sameFilter(a: CatalogueFilter, b: CatalogueFilter) {
   return a.kind === b.kind;
 }
 
-/** One exercise: its picture, name, prescription and a swatch for each routine that uses it. */
-function ExerciseRow({ exercise }: { exercise: Exercise }) {
+/**
+ * One exercise: its picture, name, prescription and a swatch for each routine
+ * that uses it. With a routine's filter on, the facts are that routine's.
+ */
+function ExerciseRow({ exercise, routineId }: { exercise: Exercise; routineId?: string }) {
   const { settings } = useAccount();
   const navigation = useNavigation();
   const large = useLargeText();
-  const swatches = routineSwatches(settings, exercise.id);
+  const entries = routineFacts(settings, exercise.id);
+  const chosen = entries.filter((entry) => entry.routineId === routineId);
+  const shown = chosen.length ? chosen : entries;
   const written = !guideFor(exercise.id) && Boolean(customExerciseFor(settings, exercise.id));
-  const measured = measuredExercise(settings, exercise.id) ?? exercise;
-  const facts = catalogueFacts(measured, swatches.length > 0);
-  const where = routinesText(swatches.map(({ name }) => name));
+  const facts = rowFacts(shown, measuredExercise(settings, exercise.id) ?? exercise);
+  const spoken = entries.length ? spokenFacts(shown) : facts;
+  const where = routinesText(entries.map(({ name }) => name));
   return (
     <Pressable
       testID={`exercise-row-${exercise.id}`}
       accessibilityRole="button"
-      accessibilityLabel={[exercise.name, written ? writtenLabel : null, facts, where].filter(Boolean).join(". ")}
+      accessibilityLabel={[exercise.name, written ? writtenLabel : null, spoken, where].filter(Boolean).join(". ")}
       accessibilityHint="Opens How to"
       onPress={() => {
         haptic("selection");
@@ -148,9 +158,9 @@ function ExerciseRow({ exercise }: { exercise: Exercise }) {
             {writtenLabel}
           </AppText>
         ) : null}
-        {swatches.length ? (
+        {entries.length ? (
           <View className="mt-0.5 flex-row gap-1">
-            {swatches.map(({ name, kind }) => (
+            {entries.map(({ name, kind }) => (
               <SessionSwatch key={name} kind={kind} size="sm" />
             ))}
           </View>

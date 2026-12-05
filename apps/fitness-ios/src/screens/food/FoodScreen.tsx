@@ -129,6 +129,8 @@ export function FoodScreen(): JSX.Element {
               onSubmitEditing={addFood}
               autoCapitalize="sentences"
               className="pl-10"
+              // The food form's name limit, so the name it opens with can be saved.
+              maxLength={160}
               testID="food-name"
             />
             <View

@@ -39,12 +39,41 @@ export function routineKind(settings: Settings, routine: Routine): SessionKind {
   return sessionKindOf(settings, { type: "strength", routine });
 }
 
-/** Each routine that includes an exercise, with its session colour, in routine order. */
-export function routineSwatches(settings: Settings | undefined, id: string): { name: string; kind: SessionKind }[] {
+/** Each routine that includes an exercise, in routine order, with its session colour and its prescription's facts. */
+export function routineFacts(
+  settings: Settings | undefined,
+  id: string,
+): { routineId: string; name: string; kind: SessionKind; facts: string }[] {
   if (!settings) return [];
-  return settings.routines
-    .filter((routine) => routine.exercises.some((exercise) => exercise.id === id))
-    .map((routine) => ({ name: routine.name, kind: routineKind(settings, routine) }));
+  return settings.routines.flatMap((routine) => {
+    // A routine that lists the exercise twice is described by its first entry.
+    const exercise = routine.exercises.find((item) => item.id === id);
+    return exercise
+      ? [
+          {
+            routineId: routine.id,
+            name: routine.name,
+            kind: routineKind(settings, routine),
+            facts: catalogueFacts(exercise, true),
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * A catalogue row's facts: how it is measured when it is in no routine, the
+ * shared prescription, or each routine's in routine order when they differ.
+ */
+export function rowFacts(entries: { facts: string }[], fallback: Exercise) {
+  if (!entries.length) return catalogueFacts(fallback, false);
+  const unique = [...new Set(entries.map(({ facts }) => facts))];
+  return unique.length === 1 ? (unique[0] ?? "") : entries.map(({ facts }) => facts).join(" · ");
+}
+
+/** Each routine's prescription for VoiceOver, such as "Strength A: 2 × 8–12; Strength B: 4 × 12–15". */
+export function spokenFacts(entries: { name: string; facts: string }[]) {
+  return entries.map(({ name, facts }) => `${name}: ${facts}`).join("; ");
 }
 
 /** The catalogue's filters: every exercise, one routine's exercises, or those in no routine. */
@@ -71,14 +100,20 @@ export function catalogueFacts(exercise: Exercise, planned: boolean) {
 }
 
 /**
- * The line above a How to sheet's title: the routines that use the exercise
- * and the first one's prescription, such as "Strength B · 2 × 10–15 each side".
+ * The line above a How to sheet's title: the routines that use the exercise,
+ * grouped by prescription, such as "Strength A, Strength B · 2 × 10–15 each side"
+ * or "Strength A · 2 × 8–12; Strength B · 4 × 12–15". An exercise in no
+ * routine shows how it is measured.
  */
-export function howToContext(settings: Settings | undefined, id: string, prescription?: Exercise) {
-  const names = routinesWith(settings?.routines ?? [], id);
-  const measured = prescription ?? measuredExercise(settings, id);
-  const facts = measured ? catalogueFacts(measured, Boolean(prescription) || names.length > 0) : null;
-  return [names.join(", "), facts].filter(Boolean).join(" · ");
+export function howToContext(settings: Settings | undefined, id: string) {
+  const entries = routineFacts(settings, id);
+  if (!entries.length) {
+    const measured = measuredExercise(settings, id);
+    return measured ? catalogueFacts(measured, false) : "";
+  }
+  const groups = new Map<string, string[]>();
+  for (const { name, facts } of entries) groups.set(facts, [...(groups.get(facts) ?? []), name]);
+  return [...groups].map(([facts, names]) => `${names.join(", ")} · ${facts}`).join("; ");
 }
 
 /** Each routine's prescription for an exercise. */

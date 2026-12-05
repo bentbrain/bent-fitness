@@ -9,7 +9,7 @@ import { SessionSwatch } from "../../ui/SessionSwatch";
 import { AppText } from "../../ui/Text";
 import { nameFor } from "../shared/exercise";
 import { GuideContent } from "./GuideContent";
-import { howToContext, routineSwatches, routinesText } from "./library";
+import { howToContext, routineFacts, routinesText } from "./library";
 
 const titleScale = 1.5;
 
@@ -21,7 +21,7 @@ export function ExerciseScreen({ route }: StaticScreenProps<{ id: string }>) {
   // even on a screen opened before the switch synced.
   const id = guideExerciseId(settings, route.params.id);
   const title = nameFor(id, settings);
-  const swatches = routineSwatches(settings, id);
+  const swatches = routineFacts(settings, id);
   const context = howToContext(settings, id);
   return (
     <Screen testID="exercise-screen" className="gap-6 pt-6">

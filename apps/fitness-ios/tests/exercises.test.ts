@@ -12,9 +12,11 @@ import {
   libraryOrder,
   measuredExercise,
   planEntries,
-  routineSwatches,
+  routineFacts,
   routinesText,
   routinesWith,
+  rowFacts,
+  spokenFacts,
   tutorialUrl,
 } from "../src/screens/exercises/library";
 
@@ -233,14 +235,17 @@ describe("catalogue", () => {
     expect(filterCatalogue(library, routines, { kind: "routine", id: "gone" })).toEqual(library);
   });
 
-  test("gives each routine its session colour in routine order", () => {
-    expect(routineSwatches(settings, "row")).toEqual([
-      { name: "Strength A", kind: "a" },
-      { name: "Strength B", kind: "b" },
+  test("gives each routine its session colour and prescription in routine order", () => {
+    const [first, second] = routines;
+    if (!first || !second) throw new Error("Default routines missing");
+    const row = catalogueFacts(base("row"), true);
+    expect(routineFacts(settings, "row")).toEqual([
+      { routineId: first.id, name: "Strength A", kind: "a", facts: row },
+      { routineId: second.id, name: "Strength B", kind: "b", facts: row },
     ]);
-    expect(routineSwatches(settings, "squat")).toEqual([{ name: "Strength A", kind: "a" }]);
-    expect(routineSwatches(settings, "plank-unused")).toEqual([]);
-    expect(routineSwatches(undefined, "row")).toEqual([]);
+    expect(routineFacts(settings, "squat").map(({ name, kind }) => [name, kind])).toEqual([["Strength A", "a"]]);
+    expect(routineFacts(settings, "plank-unused")).toEqual([]);
+    expect(routineFacts(undefined, "row")).toEqual([]);
   });
 
   test("shows short facts: the prescription in a routine, otherwise how it is measured", () => {
@@ -258,6 +263,32 @@ describe("catalogue", () => {
     );
     expect(howToContext({ ...settings, routines: [] }, "squat")).toBe("Reps");
     expect(howToContext(settings, "unknown")).toBe("");
+  });
+
+  test("keep each routine's own prescription when they differ", () => {
+    const [first, second] = routines;
+    if (!first || !second) throw new Error("Default routines missing");
+    const prescribe = (routine: Routine, sets: number, min: number, max: number): Routine => ({
+      ...routine,
+      exercises: routine.exercises.map((item) => (item.id === "row" ? { ...item, sets, min, max } : item)),
+    });
+    const differing = {
+      ...settings,
+      routines: [prescribe(first, 2, 8, 12), prescribe(second, 4, 12, 15)],
+    };
+    const entries = routineFacts(differing, "row");
+    expect(entries.map(({ facts }) => facts)).toEqual(["2 × 8–12 each side", "4 × 12–15 each side"]);
+    // A routine's filter shows only that routine's prescription.
+    expect(
+      rowFacts(
+        entries.filter(({ routineId }) => routineId === second.id),
+        base("row"),
+      ),
+    ).toBe("4 × 12–15 each side");
+    expect(rowFacts(entries, base("row"))).toBe("2 × 8–12 each side · 4 × 12–15 each side");
+    expect(spokenFacts(entries)).toBe("Strength A: 2 × 8–12 each side; Strength B: 4 × 12–15 each side");
+    expect(howToContext(differing, "row")).toBe("Strength A · 2 × 8–12 each side; Strength B · 4 × 12–15 each side");
+    expect(rowFacts([], base("plank"))).toBe("Timed hold");
   });
 });
 

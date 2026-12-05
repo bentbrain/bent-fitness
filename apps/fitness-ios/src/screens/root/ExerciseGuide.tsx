@@ -45,7 +45,11 @@ export function ExerciseGuide({ route }: StaticScreenProps<{ id: string; prescri
           fullWidth
           testID="exercise-guide-open"
           onPress={() =>
-            navigation.navigate("Tabs", { screen: "ExercisesTab", params: { screen: "Exercise", params: { id } } })
+            // The catalogue stays under the How to sheet, so closing it returns there.
+            navigation.navigate("Tabs", {
+              screen: "ExercisesTab",
+              params: { screen: "Exercise", params: { id }, initial: false },
+            })
           }
         />
       ) : null}
