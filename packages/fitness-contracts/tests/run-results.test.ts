@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 import type { RunDetails } from "../src/run-details";
 import {
   estimatedMaxHeartRate,
+  heartRateZoneOf,
   heartRateZones,
+  paceColourRange,
   paceText,
   runResultsCopy,
   runSeries,
+  runStepBands,
+  runTrack,
   seriesAverage,
   seriesSummary,
   splitRows,
@@ -222,5 +226,125 @@ describe("run results", () => {
       slower: "missed",
       faster: "missed",
     });
+  });
+
+  test("one track holds every measure at the same moments, for one scrubber", () => {
+    const track = runTrack(details)!;
+    expect(track.axis).toBe("distance");
+    expect(track.end).toBeCloseTo(5.4);
+    expect(track.points).toHaveLength(51);
+    // The first point has no pace; the rest are 30 s over 108 m.
+    expect(track.points[0]!.pace).toBeUndefined();
+    expect(track.points[10]).toMatchObject({
+      x: 1.08,
+      t: 300,
+      hr: 130,
+      el: 0,
+      cad: 170,
+    });
+    expect(track.points[10]!.pace).toBeCloseTo(277.78, 1);
+    const timeOnly = runTrack({
+      ...details,
+      series: details.series.map((point) => {
+        const { hr, el, cad, t } = point;
+        return { t, hr, el, cad };
+      }),
+    })!;
+    expect(timeOnly.axis).toBe("time");
+    expect(timeOnly.end).toBe(25);
+    expect(timeOnly.points.some((point) => point.pace !== undefined)).toBe(
+      false,
+    );
+    expect(
+      runTrack({ ...details, series: details.series.slice(0, 1) }),
+    ).toBeNull();
+  });
+
+  test("step bands sit end to end along the run, numbering repeated paced steps", () => {
+    expect(runStepBands(details, "distance")).toEqual([
+      { index: 0, from: 0, to: 2 },
+      {
+        index: 1,
+        from: 2,
+        to: 3,
+        pace: { fast: 230, slow: 250 },
+        label: "Fast",
+      },
+      {
+        index: 2,
+        from: 3,
+        to: 5.4,
+        pace: { fast: 300, slow: 330 },
+        label: "Easy",
+      },
+    ]);
+    const fast = details.steps![1]!;
+    const repeats = runStepBands(
+      {
+        ...details,
+        steps: [fast, { ...fast, index: 1 }, { ...fast, index: 2 }],
+      },
+      "time",
+    );
+    expect(repeats.map((band) => [band.label, band.from, band.to])).toEqual([
+      ["Fast 1", 0, 4],
+      ["Fast 2", 4, 8],
+      ["Fast 3", 8, 12],
+    ]);
+  });
+
+  test("the pace colours span the run's paces, at least 30 seconds apart", () => {
+    const steady = runTrack(details)!;
+    // Every point is 4:38 /km, so the range opens to 30 s around it.
+    expect(paceColourRange(steady)).toEqual({ fast: 260, slow: 290 });
+    const mixed = {
+      ...steady,
+      points: steady.points.map((point, index) => ({
+        ...point,
+        pace: index % 2 ? 250 : 400,
+      })),
+    };
+    expect(paceColourRange(mixed)).toEqual({ fast: 250, slow: 400 });
+  });
+
+  test("zones have ranges and names, and a heart rate finds its zone", () => {
+    const zones = heartRateZones(details, 36)!;
+    expect(zones.zones.map((zone) => [zone.name, zone.from, zone.to])).toEqual([
+      ["Recovery", 92, 109],
+      ["Easy", 110, 128],
+      ["Aerobic", 129, 146],
+      ["Threshold", 147, 165],
+      ["Maximum", 166, undefined],
+    ]);
+    const starts = zones.zones.map((zone) => zone.from);
+    expect(
+      [80, 92, 128, 129, 166, 200].map((bpm) => heartRateZoneOf(bpm, starts)),
+    ).toEqual([1, 1, 2, 3, 5, 5]);
+  });
+
+  test("splits say which is partial and how much each one climbed", () => {
+    const rows = splitRows({
+      ...details,
+      splits: details.splits.map((split, index) =>
+        index === 1 ? { ...split, descentMetres: 6 } : split,
+      ),
+    });
+    expect(rows.map((row) => [row.partial, row.elevationChange])).toEqual([
+      [false, 4],
+      [false, -6],
+      [false, undefined],
+      [false, undefined],
+      [false, undefined],
+      [true, undefined],
+    ]);
+  });
+
+  test("paced steps give their range and how far off they were", () => {
+    const rows = stepRows(details);
+    expect(rows.map((row) => [row.paceRange, row.offSeconds])).toEqual([
+      [undefined, undefined],
+      ["3:50–4:10", undefined],
+      ["5:00–5:30", 25],
+    ]);
   });
 });

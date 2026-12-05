@@ -9,7 +9,7 @@ extension HealthKitSource {
   /// The route of the running workout that started at `start`, or nil when
   /// no single workout matches (`RunRouteMatch`) or Health gives the app no
   /// route for it, as when route access wasn't allowed.
-  func runRoute(start: Date, seconds: Double?, metres: Double?) async throws -> [CLLocationCoordinate2D]? {
+  func runRoute(start: Date, seconds: Double?, metres: Double?) async throws -> [CLLocation]? {
     let window = HKQuery.predicateForSamples(
       withStart: start.addingTimeInterval(-RunRouteMatch.startTolerance),
       end: start.addingTimeInterval(RunRouteMatch.startTolerance + 0.001), options: .strictStartDate)
@@ -24,9 +24,8 @@ extension HealthKitSource {
         metres: $0.statistics(for: HealthTypes.distance)?.sumQuantity()?.doubleValue(for: .meter()))
     }
     guard let index = RunRouteMatch.pick(candidates, start: start, seconds: seconds, metres: metres) else { return nil }
-    let coordinates = try await routeLocations(of: workouts[index])
+    let locations = try await routeLocations(of: workouts[index])
       .filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 50 }
-      .map(\.coordinate)
-    return coordinates.count >= 2 ? coordinates : nil
+    return locations.count >= 2 ? locations : nil
   }
 }

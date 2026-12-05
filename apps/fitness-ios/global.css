@@ -49,6 +49,10 @@
       --color-run-easy: #15803d;
       --color-run-tempo: #b45309;
       --color-run-fast: #dc2626;
+      /* Pace on the route and splits: one Run hue, lighter is slower, deeper is faster. */
+      --color-pace-slow: #78c4de;
+      --color-pace-mid: #1288b2;
+      --color-pace-fast: #053a54;
       --color-run-other: #7c3aed;
       --color-backdrop: rgba(20, 22, 18, 0.32);
       --color-volt: #c8f53b;
@@ -127,6 +131,10 @@
       --color-run-easy: #30d158;
       --color-run-tempo: #f59e0b;
       --color-run-fast: #ff5c5c;
+      /* Pace on the route and splits: one Run hue, dimmer is slower, brighter is faster. */
+      --color-pace-slow: #226880;
+      --color-pace-mid: #28acd0;
+      --color-pace-fast: #acf0fe;
       --color-run-other: #a78bfa;
       --color-backdrop: rgba(0, 0, 0, 0.5);
       --color-volt: #c8f53b;

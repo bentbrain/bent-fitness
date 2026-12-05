@@ -12,8 +12,9 @@ public final class RunRouteMapModule: Module {
       Prop("seconds") { (view: RunRouteMapView, seconds: Double?) in view.setSeconds(seconds) }
       Prop("metres") { (view: RunRouteMapView, metres: Double?) in view.setMetres(metres) }
       Prop("dark") { (view: RunRouteMapView, dark: Bool) in view.setDark(dark) }
-      Prop("lineColor") { (view: RunRouteMapView, color: String?) in view.setColors(line: color, marker: nil) }
-      Prop("markerColor") { (view: RunRouteMapView, color: String?) in view.setColors(line: nil, marker: color) }
+      Prop("routeColors") { (view: RunRouteMapView, colors: RouteColors) in view.setColors(colors) }
+      Prop("paceRange") { (view: RunRouteMapView, range: PaceRange) in view.setPaceRange(range) }
+      Prop("scrubFraction") { (view: RunRouteMapView, fraction: Double?) in view.setScrub(fraction) }
       OnViewDidUpdateProps { (view: RunRouteMapView) in view.propsUpdated() }
     }
   }
