@@ -5,6 +5,7 @@ import {
   runDetailsSummary,
   type RunDetails,
 } from "../src/run-details";
+import { sameEditedData } from "../src/domain";
 
 const full: RunDetails = {
   movingSeconds: 600,
@@ -75,7 +76,7 @@ describe("run details", () => {
     expect(mergeRunDetails(workoutOnly, full)).toEqual(full);
   });
 
-  test("splits and points take the new ones when their number changes", () => {
+  test("longer splits and series replace stored ones, keeping fields they lack", () => {
     const longer: RunDetails = {
       ...workoutOnly,
       splits: [...workoutOnly.splits, { seconds: 100, metres: 300 }],
@@ -83,8 +84,90 @@ describe("run details", () => {
     };
     const merged = mergeRunDetails(full, longer);
     expect(merged.splits).toEqual(longer.splits);
-    expect(merged.series).toEqual(longer.series);
+    expect(merged.series.map((point) => [point.t, point.m])).toEqual(
+      longer.series.map((point) => [point.t, point.m]),
+    );
+    // Heart rate, elevation and cadence come from the stored point at the
+    // same share of the run.
+    expect(merged.series.map((point) => point.hr)).toEqual([140, 160, 160]);
     expect(merged.heartRate).toEqual(full.heartRate);
+    expect(runDetailsSchema.safeParse(merged).success).toBe(true);
+  });
+
+  test("details read without distance keep the stored splits and distances", () => {
+    const noDistance: RunDetails = {
+      ...workoutOnly,
+      splits: [],
+      series: [{ t: 0, hr: 141 }, { t: 600 }],
+    };
+    expect(runDetailsSchema.safeParse(noDistance).success).toBe(true);
+    const merged = mergeRunDetails(full, noDistance);
+    expect(merged.splits).toEqual(full.splits);
+    // One heart rate reading is less than the stored two, so both stay.
+    expect(merged.series).toEqual(full.series);
+    expect(runDetailsSchema.safeParse(merged).success).toBe(true);
+  });
+
+  test("splits and distances covering less of the run keep the stored ones", () => {
+    const shorter: RunDetails = {
+      ...workoutOnly,
+      splits: [
+        { seconds: 290, metres: 1000 },
+        { seconds: 200, metres: 600 },
+      ],
+      series: [
+        { t: 0, m: 0 },
+        { t: 600, m: 1600 },
+      ],
+    };
+    const merged = mergeRunDetails(full, shorter);
+    expect(merged.splits).toEqual(full.splits);
+    expect(merged.series).toEqual(full.series);
+  });
+
+  test("fewer planned steps keep the stored ones, and weather merges", () => {
+    const fewer: RunDetails = {
+      ...workoutOnly,
+      steps: [],
+      weather: { celsius: 20 },
+    };
+    const merged = mergeRunDetails(
+      { ...full, weather: { celsius: 19, humidityPercent: 60 } },
+      fewer,
+    );
+    expect(merged.steps).toEqual(full.steps);
+    expect(merged.weather).toEqual({ celsius: 20, humidityPercent: 60 });
+  });
+
+  test("series distances must not go backwards, with or without gaps", () => {
+    const series = [{ t: 0, m: 500 }, { t: 300 }, { t: 600, m: 400 }];
+    expect(runDetailsSchema.safeParse({ ...workoutOnly, series }).success).toBe(
+      false,
+    );
+  });
+
+  test("editors compare a run without its details summary", () => {
+    const run = {
+      kind: "run",
+      date: "2026-12-05",
+      distanceKm: 5,
+      durationMinutes: 25,
+    };
+    const summary = { version: 2, movingSeconds: 1490 };
+    expect(
+      sameEditedData(
+        { ...run, details: summary },
+        { ...run, details: { ...summary, version: 3 } },
+      ),
+    ).toBe(true);
+    expect(sameEditedData(run, { ...run, details: summary })).toBe(true);
+    expect(sameEditedData(run, { ...run, distanceKm: 6 })).toBe(false);
+    expect(
+      sameEditedData(
+        { kind: "meal", details: 1 },
+        { kind: "meal", details: 2 },
+      ),
+    ).toBe(false);
   });
 
   test("a run's summary carries the figures run lists show", () => {

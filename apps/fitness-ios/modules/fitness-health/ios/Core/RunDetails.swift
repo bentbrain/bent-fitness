@@ -42,7 +42,8 @@ public struct RunDetails: Codable, Sendable, Equatable {
 
   public struct Point: Codable, Sendable, Equatable {
     public var t: Double
-    public var m: Double
+    /// Metres covered, left out when Health has no distance for the run.
+    public var m: Double?
     public var hr: Int?
     public var el: Double?
     public var cad: Int?
@@ -291,7 +292,7 @@ public enum RunDetailsBuilder {
         ? Int((stepWindow.reduce(0) { $0 + $1.value } / (stepSeconds / 60)).rounded()) : nil
       points.append(
         RunDetails.Point(
-          t: round(t, 1), m: round(metres, 1), hr: hr, el: el,
+          t: round(t, 1), m: track.total > 0 ? round(metres, 1) : nil, hr: hr, el: el,
           cad: cad.flatMap { (0...300).contains($0) ? $0 : nil }))
     }
     return points

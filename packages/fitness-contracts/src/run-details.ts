@@ -75,14 +75,14 @@ export const runStepResultSchema = z
 
 /**
  * One point of the run's series, evenly spaced over moving time. Each field
- * other than `t` and `m` is present only when Health recorded it near then.
+ * other than `t` is present only when Health recorded it near then.
  */
 export const runSeriesPointSchema = z
   .object({
     /** Moving seconds since the start. */
     t: seconds,
     /** Metres covered since the start. */
-    m: z.number().finite().nonnegative().max(500000),
+    m: z.number().finite().nonnegative().max(500000).optional(),
     hr: bpm.optional(),
     /** Metres above the run's lowest recorded point. */
     el: z.number().finite().min(0).max(9000).optional(),
@@ -130,16 +130,19 @@ export const runDetailsSchema = z
     (details) => details.movingSeconds <= details.elapsedSeconds + 1,
     "Moving time can't be longer than the run.",
   )
-  .refine(
-    (details) =>
-      details.series.every(
-        (point, index, all) =>
-          index === 0 ||
-          (point.t >= (all[index - 1]?.t ?? 0) &&
-            point.m >= (all[index - 1]?.m ?? 0)),
-      ),
-    "Run series points must be in order.",
-  );
+  .refine(seriesInOrder, "Run series points must be in order.");
+
+/** Whether time and distance never go backwards along the series. */
+function seriesInOrder(details: { series: RunSeriesPoint[] }) {
+  let t = 0;
+  let m = 0;
+  for (const point of details.series) {
+    if (point.t < t || (point.m !== undefined && point.m < m)) return false;
+    t = point.t;
+    m = point.m ?? m;
+  }
+  return true;
+}
 
 /** The largest details version: 48 bits of a digest of the details. */
 export const maximumRunDetailsVersion = 2 ** 48;
@@ -176,46 +179,97 @@ export function runDetailsSummary(
   };
 }
 
+type SeriesField = "m" | "hr" | "el" | "cad";
+
 /**
- * Details for a run Fitness already has details for, sent again. A sender
- * that couldn't read a measurement leaves it out, so measurements the
- * stored details have and the new ones lack are kept. Splits, planned
- * steps and series points keep theirs while the new details have as many
- * of them.
+ * How much of a series field a sender read: the distance covered for `m`,
+ * the number of points with a value for the others.
+ */
+function seriesAmount(series: RunSeriesPoint[], field: SeriesField) {
+  if (field === "m")
+    return series.reduce((most, point) => Math.max(most, point.m ?? 0), 0);
+  return series.filter((point) => point[field] !== undefined).length;
+}
+const splitMetres = (splits: RunSplit[]) =>
+  splits.reduce((sum, split) => sum + split.metres, 0);
+/** The stored point at the same share of the run as point `index` of `count`. */
+function sameShare<T>(stored: T[], index: number, count: number) {
+  if (count <= 1 || stored.length <= 1) return stored[0];
+  return stored[Math.round((index * (stored.length - 1)) / (count - 1))];
+}
+
+/**
+ * Details for a run Fitness already has details for, sent again, perhaps
+ * by another iPhone that reads less of Apple Health. Each measurement keeps
+ * its stored values unless the new details have it as fully: a
+ * measurement the sender couldn't read is left out, and splits or a
+ * series field covering less of the run don't replace the stored ones.
+ * Splits and planned steps that match in number keep the stored values
+ * the new ones lack.
  */
 export function mergeRunDetails(
   stored: RunDetails,
   incoming: RunDetails,
 ): RunDetails {
-  const splits =
-    incoming.splits.length === stored.splits.length
+  const incomingSplits =
+    splitMetres(incoming.splits) > 0 &&
+    splitMetres(incoming.splits) >= splitMetres(stored.splits);
+  const splits = !incomingSplits
+    ? stored.splits
+    : incoming.splits.length === stored.splits.length
       ? incoming.splits.map((split, index) => ({
           ...stored.splits[index],
           ...split,
         }))
       : incoming.splits;
-  const series =
-    incoming.series.length === stored.series.length
-      ? incoming.series.map((point, index) => ({
-          ...stored.series[index],
-          ...point,
-        }))
-      : incoming.series;
+  const fromIncoming = (field: SeriesField) => {
+    const amount = seriesAmount(incoming.series, field);
+    return amount > 0 && amount >= seriesAmount(stored.series, field);
+  };
+  const take = {
+    m: fromIncoming("m"),
+    hr: fromIncoming("hr"),
+    el: fromIncoming("el"),
+    cad: fromIncoming("cad"),
+  };
+  // A series with no field to take adds nothing, so the stored one stays.
+  const series = !Object.values(take).some(Boolean)
+    ? stored.series
+    : incoming.series.map((point, index): RunSeriesPoint => {
+        const match = sameShare(stored.series, index, incoming.series.length);
+        const m = take.m ? point.m : match?.m;
+        const hr = take.hr ? point.hr : match?.hr;
+        const el = take.el ? point.el : match?.el;
+        const cad = take.cad ? point.cad : match?.cad;
+        return {
+          t: point.t,
+          ...(m === undefined ? {} : { m }),
+          ...(hr === undefined ? {} : { hr }),
+          ...(el === undefined ? {} : { el }),
+          ...(cad === undefined ? {} : { cad }),
+        };
+      });
+  const storedSteps = stored.steps ?? [];
   const steps =
-    incoming.steps &&
-    stored.steps &&
-    incoming.steps.length === stored.steps.length
-      ? incoming.steps.map((step, index) => ({
-          ...stored.steps?.[index],
-          ...step,
-        }))
-      : (incoming.steps ?? stored.steps);
+    !incoming.steps || incoming.steps.length < storedSteps.length
+      ? stored.steps
+      : incoming.steps.length === storedSteps.length
+        ? incoming.steps.map((step, index) => ({
+            ...storedSteps[index],
+            ...step,
+          }))
+        : incoming.steps;
+  const weather =
+    stored.weather && incoming.weather
+      ? { ...stored.weather, ...incoming.weather }
+      : (incoming.weather ?? stored.weather);
   return {
     ...stored,
     ...incoming,
     splits,
     series,
     ...(steps ? { steps } : {}),
+    ...(weather ? { weather } : {}),
   };
 }
 

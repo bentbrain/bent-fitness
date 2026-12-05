@@ -526,6 +526,20 @@ function canonical(value: unknown): unknown {
 export function sameData(a: unknown, b: unknown) {
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
+/**
+ * A record's contents as a person edits them. Fitness updates a run's
+ * `details` summary from Apple Health without a new revision, so an editor
+ * compares a run without it.
+ */
+function edited(data: unknown) {
+  if (!data || typeof data !== "object" || !("kind" in data)) return data;
+  if (data.kind !== "run" || !("details" in data)) return data;
+  return { ...data, details: undefined };
+}
+/** Compares the contents a person edits, regardless of property order. */
+export function sameEditedData(a: unknown, b: unknown) {
+  return sameData(edited(a), edited(b));
+}
 export const mutationSchema = z
   .object({
     operationId: identifier,

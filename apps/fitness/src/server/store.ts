@@ -615,14 +615,17 @@ export function healthChange(sql: TransactionSql, owner: string): HealthChange {
           WHERE s.owner_id = d.owner_id AND s.sample = d.sample)`;
     },
     async refreshRunSummaries(records) {
+      const runs = [...records].filter((r) => r.data.kind === "run");
+      if (!runs.length) return [];
+      const ids = runs.map((r) => r.id);
       const summaries = new Map(
-        (await linkedRunDetails(sql, owner, "summary")).map((row) => {
+        (await linkedRunDetails(sql, owner, "summary", ids)).map((row) => {
           const summary = summaryRow.parse(row);
           return [summary.record_id, summaryOf(summary)] as const;
         }),
       );
       const changed: RecordEntry[] = [];
-      for (const record of records) {
+      for (const record of runs) {
         if (record.data.kind !== "run") continue;
         const summary = summaries.get(record.id) ?? null;
         if (sameSummary(summary, record.data.details)) continue;
@@ -1932,7 +1935,7 @@ async function withRunDetailsSummary(
   const kept: RunData = { ...run };
   delete kept.details;
   if (minimum < runDetailsContract) return kept;
-  const [row] = await linkedRunDetails(sql, owner, "summary", id);
+  const [row] = await linkedRunDetails(sql, owner, "summary", [id]);
   return row ? { ...kept, details: summaryOf(summaryRow.parse(row)) } : kept;
 }
 type RunData = Extract<Entity, { kind: "run" }>;
@@ -1944,7 +1947,7 @@ export function linkedRunDetails(
   sql: TransactionSql,
   owner: string,
   read: "summary" | "details",
-  runId?: string,
+  runIds?: string[],
 ) {
   const columns =
     read === "details"
@@ -1959,7 +1962,7 @@ export function linkedRunDetails(
       ON d.owner_id = s.owner_id AND d.sample = s.sample
     JOIN ${relation(sql, "fitness_records")} r
       ON r.owner_id = s.owner_id AND r.id = s.record_id AND NOT r.deleted
-    WHERE s.owner_id=${owner} ${runId === undefined ? sql`` : sql`AND s.record_id=${runId}`}
+    WHERE s.owner_id=${owner} ${runIds === undefined ? sql`` : sql`AND s.record_id IN ${sql(runIds)}`}
     ORDER BY s.record_id, d.updated_at DESC`;
 }
 const summaryRow = z.object({
@@ -2016,7 +2019,7 @@ export async function loadRunDetails(
     const { minimum } = await storedContract(sql);
     requireReader(reader, minimum);
     if (minimum < runDetailsContract) return null;
-    const [row] = await linkedRunDetails(sql, owner, "details", runId);
+    const [row] = await linkedRunDetails(sql, owner, "details", [runId]);
     if (!row) return null;
     const stored = storedRunDetailsRow.parse(row);
     return { runId, version: stored.version, details: stored.details };

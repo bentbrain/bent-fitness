@@ -648,9 +648,17 @@ async function decide(
     if (replacedLinks.has(sample)) moved.set(sample, savedLink);
     else added.push(savedLink);
   }
+  // The runs this import's links leave or reach: only their summaries can change.
+  const touched = [
+    ...new Set([
+      ...samples.runs.map((run) => runKey(run.start)),
+      ...moved.keys(),
+    ]),
+  ];
+  const before = await change.links(touched);
   await change.relink([...moved.values()]);
   await change.link(added);
-  await attachRunDetails(change, samples.runs, live);
+  await attachRunDetails(change, samples.runs, touched, before, live);
   return { weights, runs, savedRuns, decisions };
 }
 
@@ -668,10 +676,12 @@ async function decide(
 async function attachRunDetails(
   change: HealthChange,
   runs: ReturnType<typeof readHealthExport>["runs"],
+  touched: string[],
+  before: Map<string, HealthLink>,
   live: Map<string, RecordEntry>,
 ) {
   if (!runs.length || (await change.contract()) < runDetailsContract) return;
-  const links = await change.links(runs.map((run) => runKey(run.start)));
+  const links = await change.links(touched);
   for (const run of runs) {
     const link = links.get(runKey(run.start));
     if (!run.details || !link) continue;
@@ -679,8 +689,13 @@ async function attachRunDetails(
     await change.storeRunDetails(link.sample, run.details);
   }
   await change.dropUnlinkedRunDetails();
-  for (const record of await change.refreshRunSummaries(live.values()))
-    live.set(record.id, record);
+  const affected = new Set(
+    [...before.values(), ...links.values()].map((link) => link.recordId),
+  );
+  const refreshed = await change.refreshRunSummaries(
+    [...affected].flatMap((id) => live.get(id) ?? []),
+  );
+  for (const record of refreshed) live.set(record.id, record);
 }
 
 /**

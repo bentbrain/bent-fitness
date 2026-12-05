@@ -172,6 +172,13 @@ extension HealthKitSource {
     }
   }
 
+  /// Whether this app or its Watch app, whose bundle ID extends this app's, saved the workout.
+  static func ownWorkout(_ workout: HKWorkout) -> Bool {
+    guard let own = Bundle.main.bundleIdentifier else { return false }
+    let source = workout.sourceRevision.source.bundleIdentifier
+    return source == own || source.hasPrefix(own + ".")
+  }
+
   static func totals(_ workout: HKWorkout) -> RunRecording.Totals {
     var totals = RunRecording.Totals()
     let heart = workout.statistics(for: heartRate)
@@ -189,8 +196,9 @@ extension HealthKitSource {
     totals.descentMetres = (metadata[HKMetadataKeyElevationDescended] as? HKQuantity)?.doubleValue(for: .meter())
     totals.celsius = (metadata[HKMetadataKeyWeatherTemperature] as? HKQuantity)?.doubleValue(for: .degreeCelsius())
     if let humidity = (metadata[HKMetadataKeyWeatherHumidity] as? HKQuantity)?.doubleValue(for: .percent()) {
-      // Apple Workout saves 0 to 100; a fraction from another app is scaled.
-      totals.humidityPercent = humidity <= 1 ? humidity * 100 : humidity
+      // Apple Workout and the Fitness Watch app save 0 to 100. A value up to 1
+      // from another app is a fraction, so it's scaled.
+      totals.humidityPercent = ownWorkout(workout) || humidity > 1 ? humidity : humidity * 100
     }
     if let raw = (metadata[HKMetadataKeyWeatherCondition] as? NSNumber)?.intValue,
       let condition = HKWeatherCondition(rawValue: raw)
