@@ -137,7 +137,7 @@ function Cell({ label, value, unit, dot }: { label: string; value: string; unit?
           {value}
           {unit ? (
             <AppText weight="medium" tone="muted" className="text-[11px]">
-              {unit}
+              {`\u00a0${unit}`}
             </AppText>
           ) : null}
         </AppText>

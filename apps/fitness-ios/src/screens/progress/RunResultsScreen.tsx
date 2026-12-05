@@ -307,6 +307,7 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const sheetTop = useRef(Infinity);
   const titleBottom = useRef(Infinity);
   const motion = useOpenMotion();
+  const barFill = useRef(new Animated.Value(0)).current;
 
   const stored = load.state === "ready" ? load.details : undefined;
   const details = stored?.details;
@@ -334,6 +335,39 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
       message: `${title} · ${when}\n${(Math.round(distanceKm * 100) / 100).toFixed(2)} km in ${formatRunClock(movingSeconds)}${pace}`,
     }).catch(() => {});
   }, [title, when, distanceKm, movingSeconds]);
+
+  // The bar takes the page colour with a hairline once the title collapses into it.
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(
+      (reduced) => {
+        if (!live) return;
+        Animated.timing(barFill, {
+          toValue: compact ? 1 : 0,
+          duration: reduced ? 0 : 180,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start();
+      },
+      () => barFill.setValue(compact ? 1 : 0),
+    );
+    return () => {
+      live = false;
+    };
+  }, [compact, barFill]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerBackground: () => (
+        <Animated.View
+          className="flex-1 border-b-[0.5px] border-border bg-screen"
+          // eslint-disable-next-line no-restricted-syntax -- the fill fades in as the title collapses.
+          style={{ opacity: barFill }}
+          testID="run-results-bar-fill"
+        />
+      ),
+    });
+  }, [navigation, barFill]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
