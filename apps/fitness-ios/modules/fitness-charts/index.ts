@@ -43,7 +43,8 @@ export type AudioGraphSpec = {
 
 /**
  * A line without axes over `yMin` to `yMax`, with an optional dashed
- * average line and dotted guides at the given values.
+ * average line and dotted guides at the given values. Each point has a dot
+ * unless `dots` is false.
  */
 export type LineChartSpec = Common & {
   kind: "line";
@@ -52,6 +53,8 @@ export type LineChartSpec = Common & {
   guides?: number[];
   yMin: number;
   yMax: number;
+  /** Whether each point has a dot. Defaults to true; dense series read better without. */
+  dots?: boolean;
   audio?: AudioGraphSpec;
 };
 

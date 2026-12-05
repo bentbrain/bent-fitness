@@ -350,6 +350,7 @@ export function SeriesSection({ details, distanceKm }: { details: RunDetails; di
                   guides: average === undefined ? [] : [average],
                   yMin: scale.base,
                   yMax: scale.base + scale.top,
+                  dots: false,
                   labels: points.map((point) => ({ title: xText(axis, point.x), detail: text.value(point.y) })),
                   colors: { ...selection, line, guide },
                 }}
@@ -414,7 +415,7 @@ export function ZonesSection({
                 <AppText textRole="label" numeric tone="muted" className="w-16">
                   {zone.from}+ bpm
                 </AppText>
-                <View className="h-2 flex-1 overflow-hidden rounded-full bg-meter-track">
+                <View className="h-2 flex-1 overflow-hidden rounded-full bg-border">
                   <View
                     className={cn("h-full rounded-full", zoneColour[zone.zone - 1])}
                     // eslint-disable-next-line no-restricted-syntax -- the bar's length is the zone's share of the run.
