@@ -202,7 +202,7 @@ describe("progress summary", () => {
     expect(runPaceLift([entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
   });
 
-  test("runs on the same day keep the order they were recorded", () => {
+  test("runs on the same day follow the order they were last saved", () => {
     const run = (minutes: number) => ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "" }) as const;
     const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
     const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");

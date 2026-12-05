@@ -222,3 +222,24 @@ export function segmentIndexAtOffset(
   }
   return nearest;
 }
+
+/**
+ * Which run form a Run route holds. A different run, day, planned session or
+ * mode opens its own form, so a form opened elsewhere keeps its own values.
+ */
+export function runRouteId(params: {
+  date: string;
+  runId?: string;
+  editPlan?: boolean;
+  sessionId?: string;
+  addSession?: boolean;
+}) {
+  if (params.runId) return `run-${params.runId}`;
+  return [
+    "new",
+    params.date,
+    params.sessionId ?? "",
+    params.editPlan ? "plan" : "",
+    params.addSession ? "add" : "",
+  ].join("-");
+}

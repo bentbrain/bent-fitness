@@ -115,7 +115,7 @@ export function runPaces(records: RecordEntry[], today: string) {
             ]
           : [],
       )
-      // Runs on the same day keep the order they were recorded.
+      // Runs on the same day follow the order they were last saved.
       .sort(
         (a, b) => a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
       )

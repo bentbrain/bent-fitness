@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createWorkout, defaultSettings } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
+import { runRouteId } from "../src/screens/week/logic";
 import { matchRange, searchGroups } from "../src/screens/search/results";
 
 // Synthetic plan from Monday 23 Nov 2026: strength on Monday, Wednesday and
@@ -70,5 +71,13 @@ describe("search results", () => {
     expect(matchRange("View run plan", "RUN")).toEqual([5, 8]);
     expect(matchRange("Record a run", "  ")).toBeUndefined();
     expect(matchRange("History", "run")).toBeUndefined();
+  });
+
+  test("recording a run from Search opens a new form, not one left open for another run", () => {
+    const record = runRouteId({ date: today });
+    expect(record).not.toBe(runRouteId({ date: "2026-12-01", runId: "run-1" }));
+    expect(record).not.toBe(runRouteId({ date: "2026-12-05", sessionId: "session-1" }));
+    expect(runRouteId({ date: today, editPlan: true })).not.toBe(record);
+    expect(runRouteId({ date: "2026-12-03", runId: "run-1" })).toBe(runRouteId({ date: "2026-12-01", runId: "run-1" }));
   });
 });
