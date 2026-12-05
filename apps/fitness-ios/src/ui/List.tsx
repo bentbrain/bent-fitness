@@ -70,6 +70,8 @@ export type ListRowProps = {
   tone?: "default" | "primary" | "danger";
   disabled?: boolean;
   testID?: string;
+  /** The row's words for screen readers, when the label and detail don't say everything it shows. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 };
 
@@ -88,6 +90,7 @@ export function ListRow({
   tone = "default",
   disabled,
   testID,
+  accessibilityLabel,
   accessibilityHint,
 }: ListRowProps) {
   const content = (
@@ -159,7 +162,7 @@ export function ListRow({
       data-slot="list-row"
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[label, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={accessibilityLabel ?? [label, detail].filter(Boolean).join(", ")}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: Boolean(disabled), selected: Boolean(selected) }}
       disabled={disabled}

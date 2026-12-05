@@ -18,6 +18,9 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Exercise, RecordEntry, Routine, Settings } from "@bent/fitness-contracts/domain";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
+import { planStateLabel } from "@bent/fitness-contracts/logbook";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
 import type { photoTypes } from "@bent/fitness-contracts";
 import { z } from "zod";
 
@@ -137,11 +140,80 @@ export function saveStatus(notice: string, sync: { error: string; pending: numbe
 export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 export const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
+/** One weekday of the repeating week: its kind of day and each session that can fall on it. */
+export type RepeatingDay = {
+  weekday: (typeof weekdays)[number];
+  type: "strength" | "run" | "rest";
+  sessions: { kind: SessionKind; name: string }[];
+  /** The cell's words for screen readers, such as "Mon, Strength A and Strength B". */
+  label: string;
+};
+
+/**
+ * The repeating week as seven days. Strength days take turns through the
+ * routines in calendar order from the plan start date, so a weekday can
+ * hold a different routine from one week to the next: each routine that
+ * can fall on it is listed, in routine order. Dated plans are left out.
+ */
+export function repeatingWeek(settings: Settings): RepeatingDay[] {
+  const count = settings.routines.length;
+  const parsed = Date.parse(settings.startDate + "T12:00:00Z");
+  const startWeekday = Number.isFinite(parsed) ? (new Date(parsed).getUTCDay() + 6) % 7 : 0;
+  const routines = weekdays.map(() => new Set<number>());
+  let ordinal = 0;
+  // Over as many weeks as there are routines, every pairing of weekday and routine appears.
+  for (let offset = 0; offset < 7 * Math.max(count, 1); offset++) {
+    const weekday = (startWeekday + offset) % 7;
+    if (settings.schedule[weekday] !== "strength" || count === 0) continue;
+    routines[weekday]?.add(ordinal % count);
+    ordinal++;
+  }
+  return weekdays.map((weekday, index) => {
+    const type = settings.schedule[index] ?? "rest";
+    const sessions =
+      type === "run"
+        ? [{ kind: "run" as const, name: "Run" }]
+        : type === "strength"
+          ? [...(routines[index] ?? [])]
+              .sort((a, b) => a - b)
+              .flatMap((routineIndex) => {
+                const routine = settings.routines[routineIndex];
+                return routine
+                  ? [{ kind: sessionKindOf(settings, { type: "strength", routine }), name: routine.name }]
+                  : [];
+              })
+          : [];
+    const words = type === "rest" ? planStateLabel("rest") : sessions.map(({ name }) => name).join(" and ");
+    return { weekday, type, sessions, label: `${weekday}, ${words || "Strength"}` };
+  });
+}
+
+/** The colour the next routine would take, as Settings previews it beside New routine. */
+export function nextRoutineKind(settings: Settings): SessionKind {
+  return (["a", "b", "c"] as const)[settings.routines.length] ?? "other";
+}
+
+/** The longest rest between sets in a routine, in m:ss. */
+export function routineRest(routine: Routine) {
+  const seconds = Math.max(0, ...routine.exercises.map((exercise) => exercise.rest));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Dumbbell sizes as a range, such as "2–24 kg", or one size. */
+export function dumbbellRange(values: number[], units: Settings["units"]) {
+  if (!values.length) return "";
+  const low = displayLoad(Math.min(...values), units);
+  const high = displayLoad(Math.max(...values), units);
+  return low === high ? `${low} ${units}` : `${low}–${high} ${units}`;
+}
+
 export type PreviewDay = {
   day: string;
   weekday: string;
   type: "strength" | "run" | "rest";
   title: string;
+  /** The strength day's routine. */
+  routine?: Routine;
   run?: StructuredRun;
 };
 
@@ -164,6 +236,7 @@ export function rotationPreview(draft: Settings, today: string): { label: string
             : plan.type === "run"
               ? (plan.run?.name ?? "Run")
               : "Rest",
+        ...(plan.type === "strength" && plan.routine ? { routine: plan.routine } : {}),
         ...(plan.type === "run" && plan.run ? { run: plan.run } : {}),
       };
     }),

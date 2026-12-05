@@ -99,7 +99,7 @@ final class ScreenTourTests: XCTestCase {
     }
   }
 
-  private func back() {
+  func back() {
     let button = app.navigationBars.buttons.firstMatch
     if button.exists { button.tap() }
     sleep(1)

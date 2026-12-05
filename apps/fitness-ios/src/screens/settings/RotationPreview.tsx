@@ -2,18 +2,14 @@ import { View } from "react-native";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { runTimeline } from "@bent/fitness-contracts/running";
 import { useAccount } from "../../account/AccountProvider";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { Card, SectionTitle } from "../../ui/Layout";
-import { Symbol } from "../../ui/Symbol";
+import { SessionSwatch } from "../../ui/SessionSwatch";
+import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
 import { cn } from "../../ui/utils";
 import { RunTimelineBar } from "../week/RunTimeline";
 import { rotationPreview } from "./rules";
-
-const styles = {
-  strength: { surface: "bg-primary-soft", tone: "primary", icon: "dumbbell.fill", tint: "accent-primary" },
-  run: { surface: "bg-done-soft", tone: "done", icon: "figure.run", tint: "accent-done" },
-  rest: { surface: "bg-card-alt", tone: "muted", icon: "moon.zzz.fill", tint: "accent-icon" },
-} as const;
 
 /** The next two weeks as the edited repeating week would schedule them. */
 export function RotationPreview({ draft }: { draft: Settings }) {
@@ -29,14 +25,12 @@ export function RotationPreview({ draft }: { draft: Settings }) {
             {week.label}
           </AppText>
           {week.days.map((day) => {
-            const style = styles[day.type];
             return (
               <View
                 key={day.day}
                 className={cn(
                   "flex-row items-center gap-3 rounded-control px-3 py-2 border-continuous",
-                  style.surface,
-                  day.day === today && "border border-border-strong",
+                  day.day === today && "bg-card-alt",
                 )}
                 accessible
                 accessibilityLabel={`${day.weekday}${day.day === today ? ", today" : ""}: ${day.title}`}
@@ -44,9 +38,20 @@ export function RotationPreview({ draft }: { draft: Settings }) {
                 <AppText textRole="footnote" weight="semibold" tone="secondary" className="w-10">
                   {day.weekday}
                 </AppText>
-                <Symbol name={style.icon} size={15} tintColorClassName={style.tint} />
+                {day.type === "rest" ? (
+                  <StatusCircle state="rest" size={16} hidden />
+                ) : (
+                  <SessionSwatch
+                    kind={day.type === "run" ? "run" : sessionKindOf(draft, { type: "strength", routine: day.routine })}
+                    size="md"
+                  />
+                )}
                 <View className="flex-1 gap-1.5">
-                  <AppText weight="semibold" tone={style.tone} numberOfLines={1}>
+                  <AppText
+                    weight={day.type === "rest" ? "regular" : "semibold"}
+                    tone={day.type === "rest" ? "muted" : "default"}
+                    numberOfLines={1}
+                  >
                     {day.title}
                   </AppText>
                   {day.type === "run" && day.run ? (

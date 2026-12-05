@@ -2,10 +2,12 @@ import { ActionSheetIOS, Alert, Pressable, Switch, View } from "react-native";
 import type { TextInputInstance } from "react-native";
 import { useCSSVariable } from "uniwind";
 import type { Exercise, Routine } from "@bent/fitness-contracts/domain";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { Button, IconButton } from "../../ui/Button";
 import { Segmented } from "../../ui/Form";
 import { haptic } from "../../ui/haptics";
 import { Card } from "../../ui/Layout";
+import { SessionSwatch } from "../../ui/SessionSwatch";
 import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { ExerciseThumb, prescriptionText } from "../shared/exercise";
@@ -24,6 +26,7 @@ export function RoutineEditor({
   onRemove,
   register,
   library,
+  kind,
 }: {
   routine: Routine;
   index: number;
@@ -34,6 +37,8 @@ export function RoutineEditor({
   register: Register;
   /** The exercises a routine can add: the catalogue's and the account's own. */
   library: Exercise[];
+  /** The routine's session colour, as the Week shows it. */
+  kind: SessionKind;
 }) {
   const ri = index;
   const summary = `${routine.name} · ${routine.exercises.length} exercises`;
@@ -70,13 +75,21 @@ export function RoutineEditor({
         className="min-h-14 flex-row items-center gap-3 rounded-card px-4 py-3 border-continuous active:bg-card-alt"
         testID={`routine-toggle-${ri}`}
       >
-        <View className="min-w-0 flex-1 gap-0.5">
-          <AppText weight="semibold" numberOfLines={1}>
+        <SessionSwatch kind={kind} />
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+          <AppText weight="semibold" numberOfLines={1} className="shrink">
             {routine.name || `Routine ${ri + 1}`}
           </AppText>
-          <AppText textRole="footnote" tone="muted">
-            {routine.exercises.length} exercises
-          </AppText>
+          <View
+            className="flex-row items-center gap-1"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Symbol name="dumbbell" size={13} tintColorClassName="accent-foreground-muted" />
+            <AppText tone="muted" numeric className="font-mono text-[13px] leading-4">
+              {routine.exercises.length}
+            </AppText>
+          </View>
         </View>
         <Symbol
           name={expanded ? "chevron.up" : "chevron.down"}
