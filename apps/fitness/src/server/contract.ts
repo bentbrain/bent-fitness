@@ -166,10 +166,22 @@ export class OtherAccount extends Error {
 }
 /**
  * Refuses a page's save queued for `queuedFor` while `owner` is signed in.
- * Pages that don't name the account are accepted, as before.
+ * A page that doesn't name the account comes from an earlier release, and
+ * could have been opened in another account than the one signed in now: it
+ * reloads first, and its changes stay in the browser until then.
  */
 export function requireQueuedFor(owner: string, queuedFor: string | undefined) {
-  if (queuedFor !== undefined && queuedFor !== owner) throw new OtherAccount();
+  if (queuedFor === undefined) throw new PageOutdated();
+  if (queuedFor !== owner) throw new OtherAccount();
+}
+/**
+ * Refuses a call from a page that didn't name the account it shows, which
+ * the account guard does for every current page: see account-guard. Pages
+ * from earlier releases reload first, so they never read or decide on
+ * another account's data. A page naming another account never gets here.
+ */
+export function requirePageFor(owner: string, pageAccount: string | null) {
+  if (pageAccount !== owner) throw new PageOutdated();
 }
 /**
  * The records contract a website page reads. Each page sends the contract

@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
-import { useAccount } from "../../account/AccountProvider";
+import { sameSignIn, useAccount } from "../../account/AccountProvider";
 import { syncStatus } from "../../navigation/SyncStatusButton";
 import { Button } from "../../ui/Button";
 import { Card, Notice, Screen } from "../../ui/Layout";
 import { ListSection } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { ValueRow } from "../health/parts";
-import { shareJson } from "../settings/share";
+import { sharePending } from "../settings/share";
 
 /** JSON in a horizontally scrolling monospace block. */
 function JsonBlock({ text, testID }: { text: string; testID?: string }) {
@@ -28,7 +28,7 @@ function JsonBlock({ text, testID }: { text: string; testID?: string }) {
  * and the choice to keep the cloud version.
  */
 export function SyncDetails() {
-  const { sync, inputPending } = useAccount();
+  const { sync, inputPending, owner } = useAccount();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const status = syncStatus(sync, inputPending);
@@ -36,7 +36,7 @@ export function SyncDetails() {
   async function exportPending() {
     setMessage(null);
     try {
-      await shareJson("fitness-pending.json", sync.draftExport(), "Export pending changes");
+      await sharePending(() => sync.draftExport(), sameSignIn(owner));
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "The pending changes could not be exported.");
     }

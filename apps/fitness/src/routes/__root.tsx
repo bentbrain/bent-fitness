@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Ket } from "../components/ket";
 import {
   createRootRoute,
@@ -10,6 +10,12 @@ import {
 import { ClerkProvider } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { readiness } from "../server/functions";
+import {
+  accountLocked,
+  SignedOut,
+  subscribeAccountLock,
+} from "../account-guard";
+import { AccountLocked } from "../components/account-locked";
 import { FeedbackToolbar } from "../components/feedback-toolbar";
 import { isPublicPage } from "../public-pages";
 import {
@@ -30,10 +36,25 @@ import {
 } from "../theme";
 /** The appearances that get their own browser bar colour. */
 const schemes: Appearance[] = ["light", "dark"];
+/**
+ * The page's last answer about the app's setup, which names no account. The
+ * first one arrives with the server's render.
+ */
+let lastReadiness: Awaited<ReturnType<typeof readiness>> | undefined;
 
 export const Route = createRootRoute({
   beforeLoad: () => ({ theme: readThemePreference() }),
-  loader: () => readiness(),
+  // While nobody is signed in, an open account's page stays as it was: see
+  // account-guard.
+  loader: async () => {
+    try {
+      lastReadiness = await readiness();
+      return lastReadiness;
+    } catch (error) {
+      if (error instanceof SignedOut && lastReadiness) return lastReadiness;
+      throw error;
+    }
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -79,20 +100,29 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
-  errorComponent: ({ reset }) => (
-    <PublicPage>
-      <Ket size={40} />
-      <PublicTitle>We could not open your plan.</PublicTitle>
-      <PublicText>
-        Check your connection, then try again. Pending changes remain on this
-        device.
-      </PublicText>
-      <Button onClick={() => reset()}>Try again</Button>
-    </PublicPage>
-  ),
+  // A request refused because another tab signed in another account locks
+  // the page, wherever it was made: see account-guard.
+  errorComponent: ({ reset }) =>
+    accountLocked() ? (
+      <AccountLocked />
+    ) : (
+      <PublicPage>
+        <Ket size={40} />
+        <PublicTitle>We could not open your plan.</PublicTitle>
+        <PublicText>
+          Check your connection, then try again. Pending changes remain on this
+          device.
+        </PublicText>
+        <Button onClick={() => reset()}>Try again</Button>
+      </PublicPage>
+    ),
 });
 function Root() {
-  const { ready, accountServices } = Route.useLoaderData();
+  const loaded = Route.useLoaderData();
+  const { ready, accountServices } = loaded;
+  useEffect(() => {
+    lastReadiness = loaded;
+  }, [loaded]);
   const rendered = Route.useRouteContext().theme;
   // The server's cookie sets the first render; a change applies at once,
   // even offline, without reloading the page's data.
@@ -110,6 +140,13 @@ function Root() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  // A locked page shows no private screen again, even one browser history
+  // returns to: see account-guard.
+  const locked = useSyncExternalStore(
+    subscribeAccountLock,
+    accountLocked,
+    () => false,
+  );
   return (
     <html lang="en" className={themeClass(theme)}>
       <head>
@@ -154,7 +191,7 @@ function Root() {
                 },
               }}
             >
-              <Outlet />
+              {locked ? <AccountLocked /> : <Outlet />}
             </ClerkProvider>
           ) : (
             <PublicPage>

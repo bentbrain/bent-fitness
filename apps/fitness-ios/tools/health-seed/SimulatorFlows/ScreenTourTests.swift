@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class ScreenTourTests: XCTestCase {
   private var folder: URL!
-  private var app: XCUIApplication!
+  var app: XCUIApplication!
 
   override func setUp() async throws {
     continueAfterFailure = true
@@ -21,7 +21,7 @@ final class ScreenTourTests: XCTestCase {
     app = XCUIApplication(bundleIdentifier: "build.bent.fitness.dev")
   }
 
-  private func capture(_ name: String) {
+  func capture(_ name: String) {
     sleep(1)
     let shot = app.screenshot()
     try? shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
@@ -31,7 +31,7 @@ final class ScreenTourTests: XCTestCase {
     add(attachment)
   }
 
-  private func element(_ id: String) -> XCUIElement {
+  func element(_ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch
   }
 
@@ -110,7 +110,7 @@ final class ScreenTourTests: XCTestCase {
     sleep(1)
   }
 
-  private func openTab(_ label: String) {
+  func openTab(_ label: String) {
     let tab = app.tabBars.buttons[label]
     if tab.waitForExistence(timeout: 20) { tab.tap() }
     sleep(2)
@@ -129,7 +129,7 @@ final class ScreenTourTests: XCTestCase {
   }
 
   /// The first element whose test ID ends with `suffix`, scrolled into view.
-  private func scrollTo(suffix: String) -> XCUIElement? {
+  func scrollTo(suffix: String) -> XCUIElement? {
     let target = app.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH %@", suffix)).firstMatch
     for _ in 0..<12 {
       if target.exists && target.isHittable { return target }

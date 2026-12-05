@@ -4,7 +4,7 @@ import { historyNotice } from "../../progress/notice";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { useConfiguredAccount } from "../../../account/AccountProvider";
+import { sameSignIn, useConfiguredAccount } from "../../../account/AccountProvider";
 import { useTabNavigation } from "../../../navigation/hooks";
 import { Button } from "../../../ui/Button";
 import { EmptyState, Notice, Screen } from "../../../ui/Layout";
@@ -111,6 +111,7 @@ export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }
                         2,
                       ),
                       "Export typed values",
+                      sameSignIn(owner),
                     ).catch((e: unknown) => {
                       if (shownDrafts.current !== drafts) return;
                       setDraftError({

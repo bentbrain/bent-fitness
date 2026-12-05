@@ -13,8 +13,10 @@ import { clearWatch, connectWatch, setWatchVoiceScope } from "../data/watch-conn
 import { widget } from "../data/widget";
 import { pruneRestOverrides, unsavedDrafts } from "../screens/week/workout/inputs";
 import type { SyncState } from "../data/sync-engine";
+import { clearExports } from "../screens/settings/share";
 import { Session } from "./session";
 import type { OAuthClient } from "./session";
+import { onSignInEnd, sameSignInOf } from "./sign-in-end";
 
 export const fitnessOrigin = String(Constants.expoConfig?.extra?.fitnessOrigin ?? "https://fitness.bent.build").replace(
   /\/$/,
@@ -36,6 +38,14 @@ export const session = new Session(
   signOutRecord,
 );
 export const api = createApi(fitnessOrigin, session);
+// Export files are deleted as soon as a sign-in ends, including when
+// Fitness ends it, even while a share sheet still shows one.
+onSignInEnd(session, clearExports);
+
+/** Whether `owner` is still signed in under the sign-in current when this is called. */
+export function sameSignIn(owner: string) {
+  return sameSignInOf(session, owner);
+}
 
 // The moment the session closes, by signing out, at launch while signed out
 // or because Fitness ended the sign-in, the widget drops the account's

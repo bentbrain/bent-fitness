@@ -354,6 +354,13 @@ test.skipIf(!configured)(
           for (const key of Object.keys(requests)) delete requests[key];
           return new Response(null, { status: 204 });
         }
+        // Fitness ends every sign-in: tokens stop working and their
+        // refreshes are refused, as when Clerk revokes them.
+        if (request.method === "POST" && path === "/__end-sign-ins") {
+          fake.oauth.clear();
+          refreshTokens.clear();
+          return new Response(null, { status: 204 });
+        }
         if (request.method === "POST" && path === "/__seed") {
           await seed();
           return new Response(null, { status: 204 });

@@ -64,8 +64,12 @@ void mock.module("expo-sharing", () => ({
     return new Promise(() => undefined);
   },
 }));
-const { clearExports, shareJson } = await import("../src/screens/settings/share");
+const { clearExports, shareJson, sharePending } = await import("../src/screens/settings/share");
+const { RefreshRejected, Session, SessionExpired } = await import("../src/account/session");
+const { onSignInEnd, sameSignInOf } = await import("../src/account/sign-in-end");
 const { clearPickerCopies, deletePickerCopies } = await import("../src/screens/settings/pickerFiles");
+/** A sign-in that stays current. */
+const signedIn = () => true;
 
 /** A synthetic full export with a photo, as Fitness returns it. */
 const exportText = JSON.stringify({
@@ -77,7 +81,7 @@ const exportText = JSON.stringify({
 describe("export files", () => {
   test("one a share sheet left open is deleted at the next launch, photos included", async () => {
     const opened = new Promise<void>((resolve) => (sheetOpened = resolve));
-    void shareJson("fitness-export.json", exportText, "Export account data and photos");
+    void shareJson("fitness-export.json", exportText, "Export account data and photos", signedIn);
     await opened;
     expect([...files.values()]).toEqual([exportText]);
 
@@ -95,7 +99,7 @@ describe("export files", () => {
     available = () => new Promise<boolean>((resolve) => (release = () => resolve(true)));
     let opened = false;
     sheetOpened = () => void (opened = true);
-    const sharing = shareJson("fitness-export.json", exportText, "Export account data and photos");
+    const sharing = shareJson("fitness-export.json", exportText, "Export account data and photos", signedIn);
     clearExports();
     release();
     await expect(sharing).rejects.toThrow("The export stopped because this iPhone's account data was removed.");
@@ -104,15 +108,94 @@ describe("export files", () => {
     available = async () => true;
   });
 
+  test("one whose sign-in ends while it starts writes nothing and opens no sheet", async () => {
+    let opened = false;
+    sheetOpened = () => void (opened = true);
+    // The sign-in ends while iOS checks that sharing is available.
+    let current = true;
+    let release!: () => void;
+    available = () => new Promise<boolean>((resolve) => (release = () => resolve(true)));
+    const checking = shareJson("fitness-export.json", exportText, "Export account data and photos", () => current);
+    current = false;
+    release();
+    await expect(checking).rejects.toThrow("The export stopped because your Fitness sign-in changed.");
+    available = async () => true;
+
+    // The sign-in ends while the file is written.
+    current = true;
+    let releaseWrite!: () => void;
+    writeGate = new Promise<void>((resolve) => (releaseWrite = resolve));
+    const writing = shareJson("fitness-export.json", exportText, "Export account data and photos", () => current);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    current = false;
+    releaseWrite();
+    await expect(writing).rejects.toThrow("The export stopped because your Fitness sign-in changed.");
+    writeGate = Promise.resolve();
+    expect(opened).toBe(false);
+    expect([...files.keys()].filter((key) => key.endsWith(".json"))).toEqual([]);
+  });
+
+  test("pending changes exported from a sign-out alert left open after Fitness ends the sign-in are never read or shared", async () => {
+    let refused = false;
+    const values = new Map([
+      ["fitness.account.refresh.v1", "saved"],
+      ["fitness.account.owner.v1", "user_a"],
+    ]);
+    const session = new Session(
+      {
+        authorize: async () => ({ accessToken: "access", refreshToken: "refresh", expiresAt: null }),
+        refresh: async () => {
+          if (refused) throw new RefreshRejected("invalid_grant");
+          return { accessToken: "access", refreshToken: "refresh", expiresAt: null };
+        },
+        revoke: async () => undefined,
+      },
+      {
+        get: async (key) => values.get(key) ?? null,
+        set: async (key, value) => void values.set(key, value),
+        remove: async (key) => void values.delete(key),
+      },
+      () => 1_000_000,
+    );
+    const stop = onSignInEnd(session, clearExports);
+    await session.restore();
+    let opened = false;
+    sheetOpened = () => void (opened = true);
+    // The sign-out alert opens under user_a's sign-in.
+    const alertSignIn = sameSignInOf(session, "user_a");
+    // Clerk refuses the refresh, so Fitness ends the sign-in while the alert
+    // stays open.
+    refused = true;
+    await expect(session.token()).rejects.toBeInstanceOf(SessionExpired);
+    expect(session.getState().status).toBe("signedOut");
+    let reads = 0;
+    const read = () => {
+      reads++;
+      return '{"pending":"synthetic"}';
+    };
+    // Its Export button reads nothing and shares nothing.
+    await expect(sharePending(read, alertSignIn)).rejects.toThrow(
+      "The export stopped because your Fitness sign-in changed.",
+    );
+    // A check made only once the button is tapped fails the same way.
+    await expect(sharePending(read, sameSignInOf(session, "user_a"))).rejects.toThrow(
+      "The export stopped because your Fitness sign-in changed.",
+    );
+    expect(reads).toBe(0);
+    expect(opened).toBe(false);
+    expect([...files.keys()].filter((key) => key.endsWith(".json"))).toEqual([]);
+    stop();
+  });
+
   test("a stopped export deletes only its own file, not a newer export's", async () => {
     let release!: () => void;
     available = () => new Promise<boolean>((resolve) => (release = () => resolve(true)));
-    const stopped = shareJson("fitness-pending.json", "{}", "Export pending changes");
+    const stopped = shareJson("fitness-pending.json", "{}", "Export pending changes", signedIn);
     clearExports();
     const first = release;
     available = async () => true;
     const opened = new Promise<void>((resolve) => (sheetOpened = resolve));
-    void shareJson("fitness-pending.json", '{"newer":true}', "Export pending changes");
+    void shareJson("fitness-pending.json", '{"newer":true}', "Export pending changes", signedIn);
     await opened;
     first();
     await expect(stopped).rejects.toThrow("The export stopped");
@@ -125,14 +208,14 @@ describe("export files", () => {
     let releaseWrite!: () => void;
     writeGate = new Promise<void>((resolve) => (releaseWrite = resolve));
     const created = new Promise<void>((resolve) => setTimeout(resolve, 0));
-    const stopped = shareJson("fitness-export.json", exportText, "Export account data and photos");
+    const stopped = shareJson("fitness-export.json", exportText, "Export account data and photos", signedIn);
     await created;
     // The older export's file exists, waiting on its write.
     expect([...files.keys()].filter((key) => key.endsWith(".json"))).toHaveLength(1);
     clearExports();
     writeGate = Promise.resolve();
     const opened = new Promise<void>((resolve) => (sheetOpened = resolve));
-    void shareJson("fitness-export.json", '{"newer":true}', "Export account data and photos");
+    void shareJson("fitness-export.json", '{"newer":true}', "Export account data and photos", signedIn);
     await opened;
     releaseWrite();
     await expect(stopped).rejects.toThrow();

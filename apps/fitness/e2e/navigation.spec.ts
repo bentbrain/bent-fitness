@@ -7,6 +7,7 @@ import {
 } from "@clerk/testing/playwright";
 import { mkdir } from "node:fs/promises";
 import {
+  accountExport,
   ownerId,
   removeAccounts,
   testDatabase,
@@ -128,9 +129,7 @@ test("plan preview is read-only and browser back returns to Today", async ({
     path: `private/screenshots/today-preview-${info.project.name}.png`,
     fullPage: true,
   });
-  const before = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const before = exportSchema.parse(await (await accountExport(page)).json());
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
     .click();
@@ -162,9 +161,7 @@ test("plan preview is read-only and browser back returns to Today", async ({
     path: `private/screenshots/workout-plan-${info.project.name}.png`,
     fullPage: true,
   });
-  const after = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const after = exportSchema.parse(await (await accountExport(page)).json());
   expect(after.records).toEqual(before.records);
   await page.reload();
   await expect(
@@ -184,9 +181,7 @@ test("plan preview is read-only and browser back returns to Today", async ({
   await expect(
     page.getByRole("heading", { name: "Plan unavailable" }),
   ).toBeVisible();
-  const final = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const final = exportSchema.parse(await (await accountExport(page)).json());
   expect(final.records).toEqual(before.records);
 });
 test("main navigation returns to today and the date picker adds browser history entries", async ({
@@ -328,9 +323,7 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   await page.reload();
   await expect(rest.locator("strong")).toHaveText(/^1:\d{2}$/);
   await expect(page.getByRole("button", { name: /Restart/ })).toHaveCount(0);
-  const before = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const before = exportSchema.parse(await (await accountExport(page)).json());
   await page.getByRole("link", { name: "Back to week", exact: true }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Your week" }),
@@ -352,9 +345,7 @@ test("starting a workout runs elapsed time and preserves timers and draft across
       exact: true,
     }),
   ).toHaveCount(0);
-  const after = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const after = exportSchema.parse(await (await accountExport(page)).json());
   expect(after.records).toEqual(before.records);
   await page.getByRole("link", { name: "Resume workout", exact: true }).click();
   await expect(page).toHaveURL(url);
@@ -640,9 +631,7 @@ async function openBodyweight(page: Page) {
     .click();
 }
 async function records(page: Page) {
-  return exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  ).records;
+  return exportSchema.parse(await (await accountExport(page)).json()).records;
 }
 async function startPastWorkout(page: Page) {
   await page
@@ -1157,8 +1146,14 @@ test("settings confirm saves, explain errors, warn before losing edits and expor
   await expect(page).toHaveURL(/\/food/);
   // A failed export does not save a partial file.
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.route("**/api/export", (route) =>
-    route.fulfill({ contentType: "application/json", body: '{"records":[' }),
+  // The reply keeps its headers, which name the account, and loses the end
+  // of its body.
+  await page.route("**/api/export", async (route) =>
+    route.fulfill({
+      response: await route.fetch(),
+      contentType: "application/json",
+      body: '{"records":[',
+    }),
   );
   let downloaded = false;
   page.on("download", () => {
@@ -2482,9 +2477,7 @@ test("reorganise days manually preserves the next week and recovers after reload
     path: `private/reorganise/week-after-${info.project.name}.png`,
     fullPage: true,
   });
-  const before = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const before = exportSchema.parse(await (await accountExport(page)).json());
   const original = before.records.find((r) => r.data.kind === "settings");
   if (original?.data.kind !== "settings") throw Error("Missing settings");
   const monday = addDays(mondayOf(localDate(original.data.timezone)), 7);
@@ -2572,9 +2565,7 @@ test("reorganise days manually preserves the next week and recovers after reload
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const exported = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  );
+  const exported = exportSchema.parse(await (await accountExport(page)).json());
   const record = exported.records.find((r) => r.data.kind === "settings");
   if (record?.data.kind !== "settings") throw Error("Missing updated settings");
   // The sessions between Monday and Thursday each move up a day.
@@ -2609,7 +2600,7 @@ test("reorganise days manually preserves the next week and recovers after reload
   await answer(page, "Reset week");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const reset = exportSchema
-    .parse(await (await page.request.get("/api/export")).json())
+    .parse(await (await accountExport(page)).json())
     .records.find((r) => r.data.kind === "settings");
   if (reset?.data.kind !== "settings") throw Error("Missing reset settings");
   expect(reset.data.dayPlans).toEqual({});
@@ -3034,7 +3025,7 @@ test("reorganise rejects a stale plan when another tab saves settings", async ({
       .first(),
   ).toBeVisible();
   const records = exportSchema.parse(
-    await (await page.request.get("/api/export")).json(),
+    await (await accountExport(page)).json(),
   ).records;
   const record = records.find((r) => r.data.kind === "settings");
   if (record?.data.kind !== "settings") throw Error("Missing settings");
@@ -3154,9 +3145,8 @@ const reportsSchema = z.object({
   ),
 });
 async function illustrationReports(page: Page) {
-  return reportsSchema.parse(
-    await (await page.request.get("/api/export")).json(),
-  ).illustrationReports;
+  return reportsSchema.parse(await (await accountExport(page)).json())
+    .illustrationReports;
 }
 
 test("an illustration takes one problem report per sheet, from its page or a guide sheet", async ({

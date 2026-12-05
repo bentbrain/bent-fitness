@@ -1,0 +1,195 @@
+import { madeInHeader } from "@bent/fitness-contracts";
+
+/**
+ * Keeps a page that shows one account from receiving or handing out that
+ * account's data once another account signs in from another tab.
+ *
+ * The page names the account it shows with each request, and each answer
+ * names the account the server answered for. The first answer for another
+ * account, or account data that names none, locks the page until it
+ * reloads: the account's views close, which drops the account's data held
+ * in memory, and requests still running stop. Changes queued on this device
+ * stay stored for their account and aren't sent.
+ *
+ * The server refuses a request while nobody is signed in, which also
+ * happens for a moment while Clerk starts or refreshes its session. That
+ * refusal fails the request without locking the page. It holds no account
+ * data, and the request can run again once the account is signed in:
+ * changes stay queued on this device until then.
+ */
+
+/** What a locked page says. */
+export const accountSwitchedMessage =
+  "You're signed in as a different account in another tab. Reload to continue.";
+/** The response header that names the account an API route answered for. */
+export const accountHeader = "X-Fitness-Account";
+
+let shown: string | null = null;
+let locked = false;
+let stop = new AbortController();
+const listeners = new Set<() => void>();
+
+/** Marks `owner` as the account this page shows, until the returned call. */
+export function showAccount(owner: string) {
+  shown = owner;
+  return () => {
+    if (shown === owner) shown = null;
+  };
+}
+/** The account this page shows, or null while it shows none. */
+export function accountShown() {
+  return shown;
+}
+export function accountLocked() {
+  return locked;
+}
+export function subscribeAccountLock(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+/** Locks the page until it reloads, and stops its running requests. */
+function lockAccount() {
+  if (locked) return;
+  locked = true;
+  shown = null;
+  stop.abort();
+  stop = new AbortController();
+  for (const listener of listeners) listener();
+}
+/**
+ * A signal that stops when either one does. It doesn't need
+ * `AbortSignal.any`, which some supported browsers lack.
+ */
+export function linkSignals(
+  first: AbortSignal | null | undefined,
+  second: AbortSignal,
+) {
+  if (!first) return { signal: second, release: () => {} };
+  const either = new AbortController();
+  const abort = () => either.abort();
+  if (first.aborted || second.aborted) either.abort();
+  else {
+    first.addEventListener("abort", abort, { once: true });
+    second.addEventListener("abort", abort, { once: true });
+  }
+  return {
+    signal: either.signal,
+    release: () => {
+      first.removeEventListener("abort", abort);
+      second.removeEventListener("abort", abort);
+    },
+  };
+}
+/**
+ * Runs `run` with a signal that stops when the page locks, as well as when
+ * `signal` does. Everything `run` sends or reads stops with it, including a
+ * download still arriving.
+ */
+export async function untilLocked<T>(
+  signal: AbortSignal | null | undefined,
+  run: (signal: AbortSignal) => Promise<T>,
+) {
+  const { signal: stopping, release } = linkSignals(signal, stop.signal);
+  try {
+    return await run(stopping);
+  } finally {
+    release();
+  }
+}
+/** Closes a reply the page won't read. */
+export function discard(response: Response) {
+  void response.body?.cancel().catch(() => undefined);
+}
+/** Thrown for a request that may not send or an answer that may not show. */
+export class AccountSwitched extends Error {
+  constructor() {
+    super(accountSwitchedMessage);
+  }
+}
+/**
+ * A request that never got an answer from Fitness, as when the device is
+ * offline. It stays a `TypeError`, like the failed fetch it stands for.
+ */
+export class Unreachable extends TypeError {}
+/** What a request refused while nobody is signed in fails with. */
+export const signedOutMessage =
+  "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
+/** Thrown for a request the server refused because nobody is signed in. */
+export class SignedOut extends Error {
+  constructor() {
+    super(signedOutMessage);
+  }
+}
+/** Refuses a request made for `expected` once the page no longer shows it. */
+export function checkBeforeSending(expected: string) {
+  if (locked || shown !== expected) throw new AccountSwitched();
+}
+/**
+ * Checks an answer to a request the page made for `expected`. An answer for
+ * another account, or account data that names none (`null`), locks the
+ * page. A refusal because nobody is signed in (`""`) fails the request
+ * without locking. An answer that arrives after the page moved on to
+ * another account in this tab is dropped.
+ */
+export function checkAnswer(expected: string, answeredFor: string | null) {
+  if (locked || shown !== expected) throw new AccountSwitched();
+  if (answeredFor === expected) return;
+  if (answeredFor === "") throw new SignedOut();
+  lockAccount();
+  throw new AccountSwitched();
+}
+/**
+ * Checks, on the server, that a confirmation about `owner` came from a page
+ * that names `owner`. The function middleware has already matched the
+ * account a page names with the one signed in, so a page that names none,
+ * or another, can't confirm `owner`.
+ */
+export function checkConfirmation(
+  pageAccount: string | null | undefined,
+  owner: string,
+) {
+  if (pageAccount !== owner) throw new AccountSwitched();
+}
+/**
+ * The server's refusal of a server function call made for another account
+ * than the one signed in. Only a refusal carries `accountHeader`, naming the
+ * signed-in account or, empty, nobody; answers name theirs in the
+ * middleware's context.
+ */
+export function refusedForAccount(response: Response) {
+  return response.headers.has(accountHeader);
+}
+/**
+ * Fetches an API route for the account the page shows, and reads the reply
+ * with `read`. The request names the account, and the reply must name it
+ * too. The request and the reading stop if the page locks.
+ */
+export async function fetchForAccount<T>(
+  owner: string,
+  input: string,
+  init: RequestInit,
+  read: (response: Response) => Promise<T>,
+) {
+  const headers = new Headers(init.headers);
+  headers.set(madeInHeader, owner);
+  return untilLocked(init.signal, async (signal) => {
+    checkBeforeSending(owner);
+    const response = await fetch(input, { ...init, headers, signal });
+    const answeredFor = response.headers.get(accountHeader);
+    try {
+      // A failure that names no account, such as a server error, holds no
+      // account data: it fails like any other request.
+      if (answeredFor === null && !response.ok)
+        throw new Error(`Fitness answered ${response.status}.`);
+      checkAnswer(owner, answeredFor);
+    } catch (error) {
+      discard(response);
+      throw error;
+    }
+    const value = await read(response);
+    // The page may have locked, or moved to another account, while the
+    // reply arrived.
+    checkAnswer(owner, answeredFor);
+    return value;
+  });
+}

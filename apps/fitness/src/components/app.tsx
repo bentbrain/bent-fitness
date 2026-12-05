@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   appearanceCopy,
   themeChoices,
@@ -25,6 +31,14 @@ import { ConfirmDialog } from "./confirm";
 import { appContract } from "@bent/fitness-contracts";
 import { localDate, settingsId } from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
+import { confirmAccount } from "../server/account-check";
+import {
+  accountLocked,
+  showAccount,
+  subscribeAccountLock,
+} from "../account-guard";
+import { AccountLocked } from "./account-locked";
+import { releaseForAccount } from "../account-release";
 import { useSync } from "../sync";
 import type { Transport } from "../sync";
 import { ChoiceField, download } from "./fields";
@@ -61,6 +75,11 @@ import {
 } from "./ui/card";
 export function AuthenticatedApp() {
   const { userId, isLoaded } = useAuth();
+  const locked = useSyncExternalStore(
+    subscribeAccountLock,
+    accountLocked,
+    () => false,
+  );
   const location = useLocation();
   const assistantSetup =
     location.pathname.replace(/\/$/, "") === "/setup-assistant";
@@ -72,6 +91,7 @@ export function AuthenticatedApp() {
     : assistantSetup
       ? "/setup-assistant"
       : "/";
+  if (locked) return <AccountLocked />;
   if (!isLoaded)
     return (
       <p className="mb-4 inline-flex items-center gap-2.5 px-gutter py-10">
@@ -182,6 +202,17 @@ function browserTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 function Account({ owner }: { owner: string }) {
+  // Requests from this view name its account, and answers for another lock
+  // the page: see account-guard. A tab coming back into view checks too.
+  useLayoutEffect(() => showAccount(owner), [owner]);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible")
+        void confirmAccount({ data: { owner } }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [owner]);
   const loadCloud = useServerFn(load);
   const saveCloud = useServerFn(save);
   // Requests carry the page's records contract. Saves also carry the owner
@@ -361,8 +392,14 @@ function Account({ owner }: { owner: string }) {
                 )}
                 <Button
                   appearance="outline"
+                  data-agent-confirm="Downloads the changes waiting on this device to this device"
                   onClick={() =>
-                    download("fitness-pending.json", sync.draftExport())
+                    void releaseForAccount(
+                      owner,
+                      () =>
+                        download("fitness-pending.json", sync.draftExport()),
+                      { offline: "release" },
+                    ).catch(() => undefined)
                   }
                 >
                   Export pending changes

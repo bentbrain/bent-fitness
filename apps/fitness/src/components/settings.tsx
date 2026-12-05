@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import {
@@ -25,7 +25,11 @@ import {
 } from "@bent/fitness-contracts/running";
 import { RunTimelineBar } from "./run-plan";
 import { planningProfile } from "@bent/fitness-contracts/proposal";
-import { storedExercises } from "@bent/fitness-contracts";
+import {
+  photoOtherAccountMessage,
+  photosOtherAccountMessage,
+  storedExercises,
+} from "@bent/fitness-contracts";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
 import type { Nutrient, Settings } from "@bent/fitness-contracts/domain";
 import { z } from "zod";
@@ -41,6 +45,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { ChoiceField, download, Hidden, TextField } from "./fields";
 import { deletePhoto, listPhotos, uploadPhoto } from "../server/photos";
+import { fetchForAccount } from "../account-guard";
+import { releaseForAccount } from "../account-release";
+import { AccountPhoto } from "./account-photo";
 import { useAccount } from "./account-context";
 import { ConfirmButton, confirmLeave } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
@@ -186,6 +193,22 @@ export function SettingsEditor({
     [],
   );
   const [uploading, setUploading] = useState(false);
+  // Photo changes and exports belong to the account this editor opened in.
+  // Work still running when the editor closes, as it does when another
+  // account signs in, stops there. The editor closes as React removes it,
+  // before any later reply is read.
+  const { owner } = useAccount();
+  const open = useRef(true);
+  const closed = useRef(new AbortController());
+  useLayoutEffect(() => {
+    open.current = true;
+    const closing = new AbortController();
+    closed.current = closing;
+    return () => {
+      open.current = false;
+      closing.abort();
+    };
+  }, []);
 
   /** Uploads one chosen photo to the account's private photos. */
   async function upload(file: File) {
@@ -210,24 +233,25 @@ export function SettingsEditor({
         type !== "image/webp"
       )
         throw new Error("Choose a JPEG, PNG or WebP photo.");
+      if (!open.current) return;
       await uploadPhoto({
         data: {
-          id,
-          name: file.name,
-          type,
-          base64: btoa(binary),
+          owner,
+          photo: { id, name: file.name, type, base64: btoa(binary) },
         },
       });
-      setPhotos(await listPhotos());
+      if (!open.current) return;
       setError("");
+      await showPhotos();
     } catch (err) {
+      if (!open.current) return;
       setError(
         err instanceof Error
           ? err.message
           : "Upload failed. Choose the photo again to retry.",
       );
     } finally {
-      setUploading(false);
+      if (open.current) setUploading(false);
     }
   }
   const [originRevision, setOriginRevision] = useState(revision);
@@ -299,13 +323,24 @@ export function SettingsEditor({
     showError(problem);
     return problem;
   }
-  useEffect(() => {
-    void listPhotos()
-      .then(setPhotos)
-      .catch(() =>
-        setError("Equipment photos could not load. Retry when connected."),
+  /** Shows this account's photos, or why they couldn't load. */
+  async function showPhotos() {
+    try {
+      const next = await listPhotos({ data: { owner } });
+      if (open.current) setPhotos(next);
+    } catch (err) {
+      if (!open.current) return;
+      setError(
+        err instanceof Error && err.message === photosOtherAccountMessage
+          ? photosOtherAccountMessage
+          : "Equipment photos could not load. Retry when connected.",
       );
-  }, []);
+    }
+  }
+  useEffect(() => {
+    void showPhotos();
+    // showPhotos reads the account this editor opened in.
+  }, [owner]);
   function update(patch: Partial<Settings>) {
     setDraft((current) => ({ ...current, ...patch }));
     setNotice("Unsaved settings");
@@ -1079,12 +1114,7 @@ export function SettingsEditor({
                   : p.name;
               return (
                 <figure className="m-0" key={p.id}>
-                  <img
-                    className="inline aspect-square w-full rounded-md border border-border object-cover align-baseline"
-                    src={`/api/photos/${p.id}`}
-                    alt={name}
-                    loading="lazy"
-                  />
+                  <AccountPhoto owner={owner} id={p.id} name={name} />
                   <figcaption className="text-xs/normal wrap-anywhere">
                     {name}
                   </figcaption>
@@ -1100,14 +1130,19 @@ export function SettingsEditor({
                     target={p.id}
                     onConfirm={async (source) => {
                       try {
-                        await deletePhoto({ data: p.id });
-                        setPhotos(await listPhotos());
-                      } catch {
+                        await deletePhoto({ data: { owner, id: p.id } });
+                      } catch (err) {
+                        if (!open.current) return;
                         const message =
-                          "Photo could not be removed. Retry when connected.";
+                          err instanceof Error &&
+                          err.message === photoOtherAccountMessage
+                            ? photoOtherAccountMessage
+                            : "Photo could not be removed. Retry when connected.";
                         setError(message);
                         if (source === "agent") throw new Error(message);
+                        return;
                       }
+                      if (open.current) await showPhotos();
                     }}
                   >
                     Remove photo
@@ -1129,27 +1164,47 @@ export function SettingsEditor({
               onClick={async () => {
                 setExporting(true);
                 setError("");
+                // This export ends when the editor it started in closes.
+                const signal = closed.current.signal;
                 try {
-                  const response = await fetch("/api/export");
-                  // A newer Fitness release stores the records, or none
-                  // can be read: the reply says what to do.
-                  if (response.status === 409 || response.status === 503) {
-                    showError(await response.text());
+                  // The reply must be for this account, and the account must
+                  // still be signed in when the file downloads: see
+                  // account-guard.
+                  const reply = await fetchForAccount(
+                    owner,
+                    "/api/export",
+                    { signal },
+                    async (response) => ({
+                      status: response.status,
+                      ok: response.ok,
+                      text: await response.text(),
+                    }),
+                  );
+                  // A newer Fitness release stores the records, another
+                  // account is signed in, or none can be read: the reply
+                  // says what to do.
+                  if (reply.status === 409 || reply.status === 503) {
+                    if (open.current) showError(reply.text);
                     return;
                   }
-                  if (!response.ok)
+                  if (!reply.ok)
                     throw Error(
                       "Export could not be loaded. Check your connection and retry.",
                     );
-                  const text = await response.text();
+                  const text = reply.text;
                   JSON.parse(text);
-                  download("fitness-export.json", text);
+                  if (signal.aborted || !open.current) return;
+                  await releaseForAccount(owner, () => {
+                    if (!signal.aborted && open.current)
+                      download("fitness-export.json", text);
+                  });
                 } catch {
+                  if (signal.aborted || !open.current) return;
                   showError(
                     "Export did not finish. No file was saved. Check your connection and try again.",
                   );
                 } finally {
-                  setExporting(false);
+                  if (open.current) setExporting(false);
                 }
               }}
             >
