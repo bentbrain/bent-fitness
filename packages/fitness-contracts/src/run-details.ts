@@ -179,98 +179,73 @@ export function runDetailsSummary(
   };
 }
 
-type SeriesField = "m" | "hr" | "el" | "cad";
+/**
+ * How the lists in run details line up between two sends: splits by their
+ * position, series points by their time and planned steps by their index.
+ */
+const listKeys: Record<string, (item: unknown, position: number) => number> = {
+  splits: (_item, position) => position,
+  series: (item) => numberField(item, "t"),
+  steps: (item) => numberField(item, "index"),
+};
+function numberField(item: unknown, field: string) {
+  if (!item || typeof item !== "object" || !(field in item)) return NaN;
+  const value: unknown = Reflect.get(item, field);
+  return typeof value === "number" ? value : NaN;
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
 
 /**
- * How much of a series field a sender read: the distance covered for `m`,
- * the number of points with a value for the others.
+ * Merges a value sent again into the stored one. A missing or null value
+ * keeps the stored one and a present value replaces it. Objects merge by
+ * property and the lists in `listKeys` by their key, so nothing stored
+ * goes because a send left it out.
  */
-function seriesAmount(series: RunSeriesPoint[], field: SeriesField) {
-  if (field === "m")
-    return series.reduce((most, point) => Math.max(most, point.m ?? 0), 0);
-  return series.filter((point) => point[field] !== undefined).length;
-}
-const splitMetres = (splits: RunSplit[]) =>
-  splits.reduce((sum, split) => sum + split.metres, 0);
-/** The stored point at the same share of the run as point `index` of `count`. */
-function sameShare<T>(stored: T[], index: number, count: number) {
-  if (count <= 1 || stored.length <= 1) return stored[0];
-  return stored[Math.round((index * (stored.length - 1)) / (count - 1))];
+function mergeKept(stored: unknown, incoming: unknown, field = ""): unknown {
+  if (incoming === undefined || incoming === null) return stored;
+  if (isRecord(stored) && isRecord(incoming)) {
+    const merged: Record<string, unknown> = { ...stored };
+    for (const [key, value] of Object.entries(incoming))
+      merged[key] = mergeKept(stored[key], value, key);
+    return merged;
+  }
+  const key = listKeys[field];
+  if (key && Array.isArray(stored) && Array.isArray(incoming)) {
+    const items = new Map<number, unknown>();
+    stored.forEach((item, position) => items.set(key(item, position), item));
+    incoming.forEach((item, position) => {
+      const at = key(item, position);
+      items.set(at, mergeKept(items.get(at), item));
+    });
+    return [...items.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, item]) => item);
+  }
+  return incoming;
 }
 
 /**
  * Details for a run Fitness already has details for, sent again, perhaps
- * by another iPhone that reads less of Apple Health. Each measurement keeps
- * its stored values unless the new details have it as fully: a
- * measurement the sender couldn't read is left out, and splits or a
- * series field covering less of the run don't replace the stored ones.
- * Splits and planned steps that match in number keep the stored values
- * the new ones lack.
+ * by another iPhone that reads less of Apple Health. Every measurement the
+ * new details have replaces the stored one, and everything they leave out
+ * keeps its stored value: splits merge by position, series points by time
+ * and planned steps by index. A series that would no longer fit the
+ * contract, such as two series on different times that make more points
+ * than the limit, keeps the stored one, and so do details that would not
+ * fit it otherwise.
  */
 export function mergeRunDetails(
   stored: RunDetails,
   incoming: RunDetails,
 ): RunDetails {
-  const incomingSplits =
-    splitMetres(incoming.splits) > 0 &&
-    splitMetres(incoming.splits) >= splitMetres(stored.splits);
-  const splits = !incomingSplits
-    ? stored.splits
-    : incoming.splits.length === stored.splits.length
-      ? incoming.splits.map((split, index) => ({
-          ...stored.splits[index],
-          ...split,
-        }))
-      : incoming.splits;
-  const fromIncoming = (field: SeriesField) => {
-    const amount = seriesAmount(incoming.series, field);
-    return amount > 0 && amount >= seriesAmount(stored.series, field);
-  };
-  const take = {
-    m: fromIncoming("m"),
-    hr: fromIncoming("hr"),
-    el: fromIncoming("el"),
-    cad: fromIncoming("cad"),
-  };
-  // A series with no field to take adds nothing, so the stored one stays.
-  const series = !Object.values(take).some(Boolean)
-    ? stored.series
-    : incoming.series.map((point, index): RunSeriesPoint => {
-        const match = sameShare(stored.series, index, incoming.series.length);
-        const m = take.m ? point.m : match?.m;
-        const hr = take.hr ? point.hr : match?.hr;
-        const el = take.el ? point.el : match?.el;
-        const cad = take.cad ? point.cad : match?.cad;
-        return {
-          t: point.t,
-          ...(m === undefined ? {} : { m }),
-          ...(hr === undefined ? {} : { hr }),
-          ...(el === undefined ? {} : { el }),
-          ...(cad === undefined ? {} : { cad }),
-        };
-      });
-  const storedSteps = stored.steps ?? [];
-  const steps =
-    !incoming.steps || incoming.steps.length < storedSteps.length
-      ? stored.steps
-      : incoming.steps.length === storedSteps.length
-        ? incoming.steps.map((step, index) => ({
-            ...storedSteps[index],
-            ...step,
-          }))
-        : incoming.steps;
-  const weather =
-    stored.weather && incoming.weather
-      ? { ...stored.weather, ...incoming.weather }
-      : (incoming.weather ?? stored.weather);
-  return {
-    ...stored,
-    ...incoming,
-    splits,
-    series,
-    ...(steps ? { steps } : {}),
-    ...(weather ? { weather } : {}),
-  };
+  const merged = runDetailsSchema.safeParse(mergeKept(stored, incoming));
+  if (merged.success) return merged.data;
+  const withoutSeries = runDetailsSchema.safeParse(
+    mergeKept(stored, { ...incoming, series: [] }),
+  );
+  return withoutSeries.success ? withoutSeries.data : stored;
 }
 
 /** One run's details, as Fitness serves them. */

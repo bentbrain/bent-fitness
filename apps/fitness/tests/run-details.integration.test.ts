@@ -547,7 +547,12 @@ test.skipIf(!servesDetails)(
     const stored = await loadRunDetails(owner, run.id, appContract);
     expect(stored?.details.splits).toEqual(details.splits);
     expect(stored?.details.heartRate).toEqual(details.heartRate);
-    expect(stored?.details.series).toEqual(details.series);
+    // Every stored point keeps its distance and readings; the second
+    // iPhone's times are added without any.
+    expect(stored?.details.series).toEqual(
+      expect.arrayContaining(details.series),
+    );
+    expect(stored?.details.series.at(-1)).toEqual(details.series.at(-1));
     expect((await onlyRun()).data.details).toEqual(
       runDetailsSummary(details, stored?.version ?? 0),
     );
