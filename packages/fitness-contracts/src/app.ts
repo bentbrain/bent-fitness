@@ -32,13 +32,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 7: additional planned sessions on a date and their linked results.
  * - 8: nutrition provenance and saved meal serving weights.
  * - 9: whether Apple Watch speaks run cues (`watchSpeech` in settings).
+ * - 11: run details on runs from Apple Health (a `details` summary on the
+ *   run, the stored details read on demand) and the run results screens.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 9;
+export const appContract = 11;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {

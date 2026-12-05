@@ -34,7 +34,7 @@ import {
 import type { CustomExercise, Settings } from "@bent/fitness-contracts/domain";
 import { catalogue } from "@bent/fitness-contracts/catalogue";
 import { customPrescription } from "@bent/fitness-contracts/custom";
-import { storedExercises } from "@bent/fitness-contracts";
+import { appContract, storedExercises } from "@bent/fitness-contracts";
 import {
   proposalAdditions,
   planProposalRecordSchema,
@@ -417,7 +417,7 @@ test.skipIf(!configured)(
   "assistants are refused while Fitness stores a newer contract than this deployment understands",
   async () => {
     const { failure } = await connect(planner);
-    await storeContractForTests(10);
+    await storeContractForTests(appContract + 1);
     try {
       for (const [name, args] of [
         ["fitness_get_training_plan", {}],

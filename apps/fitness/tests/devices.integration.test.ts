@@ -45,6 +45,7 @@ const { completedActivity, defaultSettings, regularSessionId, settingsId } =
 const { dayInfo, recordedText, unmatchedRecordedText } =
   await import("@bent/fitness-contracts/week");
 const { weeklySummary } = await import("@bent/fitness-contracts/progress");
+const { appContract } = await import("@bent/fitness-contracts");
 const { raiseStored } = await import("../scripts/contract-raise");
 const { storeContractForTests } = await import("./stored-contract");
 
@@ -3719,7 +3720,7 @@ describe("device import", () => {
         weighIns([weighIn(n, "2026-09-15T06:00:00+10:00")]);
       const before = (await loadRecords(owner)).length;
       try {
-        await sql`UPDATE fitness_records_contract SET contract = 10 WHERE singleton`;
+        await sql`UPDATE fitness_records_contract SET contract = ${appContract + 1} WHERE singleton`;
         // iPhone builds update; the reply carries only the message.
         const updating = await post(device, body(1));
         expect(updating.status).toBe(426);

@@ -244,7 +244,12 @@ test.skipIf(!servesDetails)(
       minutes: 26,
     });
     const stored = await loadRunDetails(owner, run.id, appContract);
-    expect(stored).toMatchObject({ runId: run.id, details });
+    // The workout's start, for finding it in Apple Health on the iPhone.
+    expect(stored).toMatchObject({
+      runId: run.id,
+      start: "2026-11-17T20:00:00.000Z",
+      details,
+    });
     expect(run.data.details).toEqual({
       version: stored?.version ?? 0,
       movingSeconds: 1500,
@@ -285,6 +290,7 @@ test.skipIf(!servesDetails)(
     expect(await found.json()).toEqual({
       runId: run.id,
       version: run.data.details?.version,
+      start: "2026-11-17T20:00:00.000Z",
       details,
     });
     expect((await read(crypto.randomUUID())).status).toBe(404);
@@ -465,7 +471,12 @@ test.skipIf(!servesDetails)(
     const response = await exportResponse(owner, appContract);
     const exported = (await response.json()) as { runDetails: unknown[] };
     expect(exported.runDetails).toEqual([
-      { runId: run.id, version: run.data.details?.version, details },
+      {
+        runId: run.id,
+        version: run.data.details?.version,
+        start: "2026-11-17T20:00:00.000Z",
+        details,
+      },
     ]);
   },
 );
