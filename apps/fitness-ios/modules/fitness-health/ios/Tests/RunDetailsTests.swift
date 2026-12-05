@@ -289,4 +289,23 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertEqual(h.state.runDetails?.resent, true)
     XCTAssertEqual(sentDetails(h).count, 1)
   }
+
+  func testARunWhoseDistanceCantBeReadYetHoldsTheResendUntilALaterSync() async throws {
+    let h = harness()
+    let later = date("2026-11-19T06:00:00+10:00")
+    h.health.add(Sample.run(1, start), Sample.run(2, later))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    try await h.engine().run(mode: .foreground)
+    h.health.replace(Sample.run(2, later, km: .unknown))
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(sentDetails(h).count, 1)
+    XCTAssertNil(h.state.runDetails?.resent)
+    XCTAssertEqual(h.state.runDetails?.through, later)
+    h.health.replace(Sample.run(2, later))
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(sentDetails(h).count, 2)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+  }
 }

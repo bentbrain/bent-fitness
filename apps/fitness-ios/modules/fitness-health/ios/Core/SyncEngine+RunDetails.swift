@@ -55,9 +55,12 @@ extension SyncEngine {
     var ignored: [String: Int] = [:]
     while from < time {
       let end = min(from.addingTimeInterval(Double(limits.windowDays) * 86_400), time)
-      let runs = try await read { [from] in try await source.samples(.run, start: from, end: end) }
-        .filter { sent($0, at: time, in: state) }
+      let all = try await read { [from] in try await source.samples(.run, start: from, end: end) }
         .sorted { $0.start < $1.start }
+      // A run whose distance can't be read yet holds the resend there, so
+      // a later sync sends it and the runs after it.
+      let waiting = all.firstIndex { eligibility($0, at: time) == .unknown }
+      let runs = all[..<(waiting ?? all.endIndex)].filter { sent($0, at: time, in: state) }
       var rest = runs[...]
       while let last = rest.prefix(limits.detailedRuns).last {
         let chunk = Array(rest.prefix(limits.detailedRuns))
@@ -78,6 +81,12 @@ extension SyncEngine {
         progress.through = last.start.addingTimeInterval(0.001)
         state.runDetails = progress
         try await commit(state)
+      }
+      if let waiting {
+        progress.through = all[waiting].start
+        state.runDetails = progress
+        try await commit(state)
+        return
       }
       from = end
       progress.through = end

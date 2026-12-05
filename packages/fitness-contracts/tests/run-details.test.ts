@@ -12,6 +12,18 @@ const full: RunDetails = {
   heartRate: { average: 150, maximum: 170 },
   cadence: 170,
   ascentMetres: 12,
+  steps: [
+    {
+      index: 0,
+      name: "Fast",
+      metric: "distance",
+      target: 1000,
+      seconds: 290,
+      metres: 1000,
+      ending: "targetReached",
+      heartRate: 165,
+    },
+  ],
   splits: [
     { seconds: 290, metres: 1000, heartRate: 148, ascentMetres: 5 },
     { seconds: 310, metres: 1000, heartRate: 152, ascentMetres: 7 },
@@ -25,6 +37,17 @@ const full: RunDetails = {
 const workoutOnly: RunDetails = {
   movingSeconds: 600,
   elapsedSeconds: 620,
+  steps: [
+    {
+      index: 0,
+      name: "Fast",
+      metric: "distance",
+      target: 1000,
+      seconds: 290,
+      metres: 1000,
+      ending: "targetReached",
+    },
+  ],
   splits: [
     { seconds: 290, metres: 1000 },
     { seconds: 310, metres: 1000 },
@@ -66,13 +89,13 @@ describe("run details", () => {
 
   test("a run's summary carries the figures run lists show", () => {
     expect(runDetailsSummary(full, 3)).toEqual({
-      revision: 3,
+      version: 3,
       movingSeconds: 600,
       averageHeartRate: 150,
       ascentMetres: 12,
     });
     expect(runDetailsSummary(workoutOnly, 1)).toEqual({
-      revision: 1,
+      version: 1,
       movingSeconds: 600,
     });
   });

@@ -60,6 +60,14 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
       store.deletions.append(Deletion(id: id, kind: kind, sequence: store.sequence))
     }
   }
+  /// Changes a sample Health already holds, as a later distance reading
+  /// does, without a new anchor.
+  func replace(_ sample: HealthSample) {
+    store.with { store in
+      guard let index = store.entries.firstIndex(where: { $0.sample.id == sample.id }) else { return }
+      store.entries[index].sample = sample
+    }
+  }
   /// Hides samples, as HealthKit does when read access is off.
   func hide(_ ids: Set<UUID>) { store.with { $0.hidden = ids } }
   func failNext(_ count: Int) { store.with { $0.failures = count } }
