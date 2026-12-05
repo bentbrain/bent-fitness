@@ -171,6 +171,48 @@ final class RunDetailsBuilderTests: XCTestCase {
     XCTAssertEqual(RunRecording.amounts([.init(whole: distance.whole)]), [distance.whole])
   }
 
+  func testHeartRateKeptOverAnIntervalCountsOnlyItsMovingTime() throws {
+    // A five-minute kilometre at 170 bpm with a five-minute pause halfway.
+    // Health kept 110 bpm over the pause, and took one reading inside it.
+    let pause = DateInterval(start: at(150), duration: 300)
+    var run = recording(seconds: 300, metresPerTenSeconds: 1000.0 / 30, pauses: [pause])
+    let kept = RunRecording.Sampled(
+      whole: .init(start: at(0), end: at(0), value: 150),
+      series: [
+        .init(start: at(0), end: at(150), value: 170),
+        .init(start: at(150), end: at(450), value: 110),
+        .init(start: at(450), end: at(600), value: 170),
+      ])
+    run.heartRate = RunRecording.readings([kept]) + [.init(date: at(300), value: 110)]
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.splits.map(\.seconds), [300])
+    XCTAssertEqual(details.splits.map(\.heartRate), [170])
+    XCTAssertEqual(details.heartRate, RunDetails.HeartRate(average: 170, maximum: 170))
+  }
+
+  func testAdjacentHeartRateIntervalsEachCountOnlyForTheirOwnStep() throws {
+    // Four minutes fast at 180 bpm, then a one-minute recovery at 120 bpm,
+    // each kept by Health as one reading over its interval.
+    var run = recording(seconds: 300)
+    let kept = RunRecording.Sampled(
+      whole: .init(start: at(0), end: at(0), value: 150),
+      series: [
+        .init(start: at(0), end: at(240), value: 180),
+        .init(start: at(240), end: at(300), value: 120),
+      ])
+    run.heartRate = RunRecording.readings([kept])
+    run.segments = [
+      .init(
+        index: 0, name: "Fast", metric: "time", target: 240, interval: DateInterval(start: at(0), duration: 240),
+        activeSeconds: 240, metres: 864, ending: "targetReached"),
+      .init(
+        index: 1, name: "Recover", metric: "time", target: 60, interval: DateInterval(start: at(240), duration: 60),
+        activeSeconds: 60, metres: 216, ending: "runEnded"),
+    ]
+    let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.steps?.map(\.heartRate), [180, 120])
+  }
+
   func testARunWithoutDistanceStillHasItsTimesAndHeartRate() throws {
     var run = recording()
     run.distance = []

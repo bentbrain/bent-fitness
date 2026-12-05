@@ -81,13 +81,16 @@ public struct RunRecording: Sendable, Equatable {
     }
   }
 
-  /// A reading at an instant, such as beats per minute or altitude.
+  /// A reading at an instant, such as beats per minute or altitude, or one
+  /// Health kept over an interval, which runs from `date` to `end`.
   public struct Reading: Sendable, Equatable {
     public var date: Date
     public var value: Double
-    public init(date: Date, value: Double) {
+    public var end: Date?
+    public init(date: Date, value: Double, end: Date? = nil) {
       self.date = date
       self.value = value
+      self.end = end
     }
   }
 
@@ -185,9 +188,7 @@ public enum RunDetailsBuilder {
     let moving = min(elapsed, recording.duration > 0 ? recording.duration : clock.total)
     guard moving > 0 else { return nil }
     let track = DistanceTrack(recording.distance, clock: clock)
-    let heart = recording.heartRate
-      .filter { (25...250).contains($0.value) }
-      .map { (t: clock.seconds(at: $0.date), value: $0.value) }
+    let heart = Self.heart(recording.heartRate, clock: clock)
     let altitude = Self.altitude(recording.altitude, clock: clock)
     let steps = recording.steps.map {
       StepCount(t: clock.seconds(at: $0.end), span: clock.seconds(at: $0.end) - clock.seconds(at: $0.start), value: $0.value)
@@ -198,7 +199,7 @@ public enum RunDetailsBuilder {
     let totalSteps = recording.steps.reduce(0) { $0 + $1.value }
     let cadence = totalSteps > 0 ? Int((totalSteps / (moving / 60)).rounded()) : nil
     let totals = recording.totals
-    let average = (totals.heartRateAverage ?? mean(heart.map(\.value))).flatMap(bpm)
+    let average = (totals.heartRateAverage ?? heartRate(heart, from: 0, to: .greatestFiniteMagnitude)).flatMap(bpm)
     let maximum = (totals.heartRateMaximum ?? heart.map(\.value).max()).flatMap(bpm)
     let climb = Self.climb(altitude.map(\.value))
 
@@ -226,14 +227,14 @@ public enum RunDetailsBuilder {
       },
       effort: bounded(totals.effort, 1...10, places: 1),
       splits: splits,
-      steps: Self.stepResults(recording.segments, heart: recording.heartRate),
+      steps: Self.stepResults(recording.segments, heart: heart, clock: clock),
       series: series)
   }
 
   // MARK: Splits
 
   static func splits(
-    track: DistanceTrack, heart: [(t: Double, value: Double)], altitude: [(t: Double, value: Double)]
+    track: DistanceTrack, heart: [HeartReading], altitude: [(t: Double, value: Double)]
   ) -> [RunDetails.Split] {
     let total = track.total
     var result: [RunDetails.Split] = []
@@ -256,7 +257,7 @@ public enum RunDetailsBuilder {
         result.append(
           RunDetails.Split(
             seconds: round(seconds, 1), metres: round(to.m - from.m, 1),
-            heartRate: mean(heart.filter { $0.t >= from.t && $0.t < to.t }.map(\.value)).flatMap(bpm),
+            heartRate: heartRate(heart, from: from.t, to: to.t).flatMap(bpm),
             ascentMetres: hasAltitude ? round(min(climb.ascent, 2000), 1) : nil,
             descentMetres: hasAltitude ? round(min(climb.descent, 2000), 1) : nil))
       }
@@ -270,7 +271,7 @@ public enum RunDetailsBuilder {
   // MARK: Series
 
   static func series(
-    moving: Double, track: DistanceTrack, heart: [(t: Double, value: Double)],
+    moving: Double, track: DistanceTrack, heart: [HeartReading],
     altitude: [(t: Double, value: Double)], steps: [StepCount]
   ) -> [RunDetails.Point] {
     let count = max(2, min(maximumPoints, Int(moving / 5) + 1))
@@ -282,8 +283,7 @@ public enum RunDetailsBuilder {
       let t = index == count - 1 ? moving : Double(index) * step
       let metres = max(lastMetres, min(track.metres(atSeconds: t), 500_000))
       lastMetres = metres
-      let near = heart.filter { abs($0.t - t) <= window / 2 }.map(\.value)
-      let hr = mean(near).flatMap(bpm)
+      let hr = heartRate(heart, from: t - window / 2, to: t + window / 2, closed: true).flatMap(bpm)
       let el = interpolate(altitude, at: t).flatMap { (0...9000).contains($0) ? round($0, 1) : nil }
       let stepWindow = steps.filter { abs($0.t - t) <= window / 2 }
       let stepSeconds = stepWindow.reduce(0) { $0 + max($1.span, 0) }
@@ -300,7 +300,9 @@ public enum RunDetailsBuilder {
 
   // MARK: Steps
 
-  static func stepResults(_ segments: [RunRecording.Segment], heart: [RunRecording.Reading]) -> [RunDetails.StepResult]? {
+  static func stepResults(
+    _ segments: [RunRecording.Segment], heart: [HeartReading], clock: MovingClock
+  ) -> [RunDetails.StepResult]? {
     let endings: Set<String> = ["targetReached", "runnerAdvanced", "runEnded"]
     let results = segments
       .filter {
@@ -317,14 +319,58 @@ public enum RunDetailsBuilder {
           {
             RunDetails.Pace(fast: fast, slow: slow)
           } else { nil }
-        let readings = heart.filter { segment.interval.contains($0.date) && (25...250).contains($0.value) }
+        let from = clock.seconds(at: segment.interval.start)
+        let to = clock.seconds(at: segment.interval.end)
         return RunDetails.StepResult(
           index: segment.index, name: name, metric: segment.metric, target: segment.target, pace: pace,
           seconds: round(min(max(segment.activeSeconds, 0), 86400), 1),
           metres: round(min(max(segment.metres, 0), 500_000), 1), ending: segment.ending,
-          heartRate: mean(readings.map(\.value)).flatMap(bpm))
+          heartRate: heartRate(heart, from: from, to: to).flatMap(bpm))
       }
     return results.isEmpty ? nil : Array(results)
+  }
+
+  // MARK: Heart rate
+
+  /// Seconds a heart rate reading at an instant stands for, about the gap
+  /// between the Apple Watch's readings during a workout.
+  static let instantSeconds = 5.0
+
+  /// Heart rate readings in moving seconds. Readings taken while paused are
+  /// left out, and a reading Health kept over an interval keeps only its
+  /// moving part.
+  static func heart(_ readings: [RunRecording.Reading], clock: MovingClock) -> [HeartReading] {
+    readings.compactMap { reading in
+      guard (25...250).contains(reading.value) else { return nil }
+      let t = clock.seconds(at: reading.date)
+      guard let end = reading.end, end > reading.date else {
+        return clock.isPaused(reading.date) ? nil : HeartReading(t: t, end: nil, value: reading.value)
+      }
+      let moving = clock.seconds(at: end)
+      return moving > t ? HeartReading(t: t, end: moving, value: reading.value) : nil
+    }
+  }
+
+  /// The average heart rate from `from` up to `to` moving seconds, or
+  /// through `to` when `closed`. A reading kept over an interval counts for
+  /// the moving seconds it overlaps, and a reading at an instant inside the
+  /// window counts for `instantSeconds`.
+  static func heartRate(_ heart: [HeartReading], from: Double, to: Double, closed: Bool = false) -> Double? {
+    guard to > from else { return nil }
+    var seconds = 0.0
+    var beats = 0.0
+    for reading in heart {
+      let weight: Double
+      if let end = reading.end {
+        weight = max(0, min(end, to) - max(reading.t, from))
+      } else {
+        let inside = reading.t >= from && (closed ? reading.t <= to : reading.t < to)
+        weight = inside ? instantSeconds : 0
+      }
+      seconds += weight
+      beats += weight * reading.value
+    }
+    return seconds > 0 ? beats / seconds : nil
   }
 
   // MARK: Altitude
@@ -374,10 +420,6 @@ public enum RunDetailsBuilder {
     return a.value + (b.value - a.value) * (t - a.t) / (b.t - a.t)
   }
 
-  static func mean(_ values: [Double]) -> Double? {
-    values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
-  }
-
   static func bpm(_ value: Double) -> Int? {
     let rounded = Int(value.rounded())
     return (25...250).contains(rounded) ? rounded : nil
@@ -400,6 +442,13 @@ public enum RunDetailsBuilder {
     guard !trimmed.isEmpty else { return nil }
     return String(trimmed.prefix(maximum))
   }
+}
+
+/// A heart rate at `t` moving seconds, or kept from `t` to `end`.
+struct HeartReading {
+  let t: Double
+  let end: Double?
+  let value: Double
 }
 
 /// Steps counted over `span` moving seconds, ending `t` seconds in.
@@ -430,6 +479,11 @@ struct MovingClock {
     }
     self.pauses = merged
     total = end.timeIntervalSince(start) - merged.reduce(0) { $0 + $1.duration }
+  }
+
+  /// Whether the run was paused at this date.
+  func isPaused(_ date: Date) -> Bool {
+    pauses.contains { $0.start <= date && date < $0.end }
   }
 
   func seconds(at date: Date) -> Double {
@@ -500,20 +554,13 @@ extension RunRecording {
     samples.flatMap { $0.series.isEmpty ? [$0.whole] : $0.series }
   }
 
-  /// Seconds between the readings an interval reading becomes.
-  static let readingSpacing = 5.0
-
   /// The readings of these samples. Health keeps consecutive equal
   /// readings of a condensed sample as one reading over an interval, so
-  /// each such interval becomes a reading every few seconds from its start
-  /// to its end, and splits, planned steps and the series all see it.
+  /// such a reading keeps its interval, and splits, planned steps and the
+  /// series weigh it by the moving time it covers.
   public static func readings(_ samples: [Sampled]) -> [Reading] {
-    amounts(samples).flatMap { amount -> [Reading] in
-      let span = amount.end.timeIntervalSince(amount.start)
-      guard span > 0 else { return [Reading(date: amount.start, value: amount.value)] }
-      var offsets = Array(stride(from: 0, to: span, by: readingSpacing))
-      offsets.append(span)
-      return offsets.map { Reading(date: amount.start.addingTimeInterval($0), value: amount.value) }
+    amounts(samples).map { amount in
+      Reading(date: amount.start, value: amount.value, end: amount.end > amount.start ? amount.end : nil)
     }
   }
 }
