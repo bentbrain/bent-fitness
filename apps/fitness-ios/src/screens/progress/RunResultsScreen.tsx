@@ -4,6 +4,7 @@ import type { StoredRunDetails } from "@bent/fitness-contracts/run-details";
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { useEffect, useState } from "react";
 import { useColorScheme, View } from "react-native";
+import { withUniwind } from "uniwind";
 import { FitnessHealth, RunRouteMap } from "../../../modules/fitness-health";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { copy } from "../../logic/copy";
@@ -17,6 +18,8 @@ import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
 import { RunFacts, RunStats, SeriesSection, SplitsSection, StepsSection, ZonesSection } from "./RunResultsParts";
+
+const RouteMap = withUniwind(RunRouteMap);
 
 type Load =
   | { key: string; state: "loading" }
@@ -149,7 +152,7 @@ function RouteSection({ stored, distanceKm }: { stored: StoredRunDetails; distan
         accessibilityRole="image"
         accessibilityLabel={`${runResultsCopy.route}, ${Math.round(distanceKm * 100) / 100} km`}
       >
-        <RunRouteMap
+        <RouteMap
           key={reload}
           className="flex-1"
           start={Date.parse(stored.start)}

@@ -71,6 +71,7 @@ struct ChartSpec: Record {
   @Field var guides: [Double] = []
   @Field var yMin: Double = 0
   @Field var yMax: Double = 1
+  @Field var dots: Bool = true
   // Bar charts.
   @Field var bars: [BarPoint] = []
   @Field var target: Double?

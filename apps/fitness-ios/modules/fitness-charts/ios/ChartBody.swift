@@ -92,7 +92,7 @@ struct ChartBody: View {
           .foregroundStyle(line)
           .lineStyle(StrokeStyle(lineWidth: 3))
           .symbol(.circle)
-          .symbolSize(28)
+          .symbolSize(spec.dots ? 28 : 0)
       }
       ForEach(Array(spec.average.enumerated()), id: \.offset) { _, point in
         LineMark(x: .value("X", point.x), y: .value("Y", point.y), series: .value("Series", "average"))
