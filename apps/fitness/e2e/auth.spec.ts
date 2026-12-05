@@ -1438,10 +1438,13 @@ test("an assistant reading a page left on one account gets none of it once anoth
       await expect.poll(() => call(name, input)).toContain(goal);
 
       await signInFromAnotherTab(page);
-      // Its first read after B signs in gets none of A's page, and the page
-      // locks.
+      // Its first read after B signs in gets none of A's page, only the
+      // reason, and the page locks.
       const reply = await call(name, input);
       expect(reply).not.toContain(goal);
+      expect(reply).toContain(
+        "You're signed in as a different account in another tab.",
+      );
       await expect(locked).toBeVisible();
       await page.unroute(/\/v1\/client/);
       await page.reload();
@@ -1503,10 +1506,15 @@ test("a page whose account signs out in another tab stays open, hands out nothin
   // changes nor anything for the assistant. The data export waits for the
   // changes to sync.
   await page.getByRole("button", { name: "Export pending changes" }).click();
-  const reply = await call("query", { text: "Goal" });
-  expect(reply).toContain(signedOut);
-  expect(reply).not.toContain(goal);
-  expect(reply).not.toContain(before || "no goal to find");
+  for (const [name, input] of [
+    ["snapshot", {}],
+    ["query", { text: "Goal" }],
+  ] as const) {
+    const reply = await call(name, input);
+    expect(reply).toContain(signedOut);
+    expect(reply).not.toContain(goal);
+    expect(reply).not.toContain(before || "no goal to find");
+  }
   await page.waitForTimeout(1000);
   expect(downloads).toEqual([]);
   await expect(locked).toHaveCount(0);
@@ -1521,4 +1529,62 @@ test("a page whose account signs out in another tab stays open, hands out nothin
   await expect(locked).toHaveCount(0);
   await expect.poll(() => call("snapshot", {})).toContain(goal);
   await page.unroute(/\/v1\/client/);
+});
+
+test("the pending-changes export downloads when no request reaches Fitness, and not when Fitness answers with a server error", async ({
+  page,
+}) => {
+  const downloads: string[] = [];
+  page.on("download", (download) =>
+    downloads.push(download.suggestedFilename()),
+  );
+  const pending = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("fitness:pending:v2:"),
+      ),
+    );
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const field = page.getByLabel("Goal", { exact: true });
+  const goal =
+    (await field.inputValue()) === "Synthetic goal kept through an outage"
+      ? "Synthetic goal kept through another outage"
+      : "Synthetic goal kept through an outage";
+  const writes = await writesBy(owner);
+
+  // Fitness answers every server function with a server error that names
+  // no account, so the save stays queued.
+  await page.route("**/_serverFn/**", (route) =>
+    route.fulfill({ status: 503, body: "Service Unavailable" }),
+  );
+  await field.fill(goal);
+  await page
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  const exportPending = page.getByRole("button", {
+    name: "Export pending changes",
+  });
+  await expect(exportPending).toBeVisible();
+  expect(await pending()).not.toEqual([]);
+  // The confirmation gets that server error too: nothing downloads.
+  await exportPending.click();
+  await page.waitForTimeout(1000);
+  expect(downloads).toEqual([]);
+
+  // With no connection at all, the device's own changes download. A route
+  // would still answer offline, so it goes first.
+  await page.unroute("**/_serverFn/**");
+  await page.context().setOffline(true);
+  const download = page.waitForEvent("download");
+  await exportPending.click();
+  expect((await download).suggestedFilename()).toBe("fitness-pending.json");
+
+  // Back online, the change saves.
+  await page.context().setOffline(false);
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await expect.poll(pending).toEqual([]);
+  await expect.poll(() => writesBy(owner)).toBeGreaterThan(writes);
 });

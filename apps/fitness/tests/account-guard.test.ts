@@ -284,7 +284,7 @@ test("an answer for another account locks the page at once, whether a refusal or
 
 // Runs last: it replaces the guard and the account check for the modules
 // that import them.
-test("account data leaves the page only once the server confirms its account, and pending changes also when it can't be reached", async () => {
+test("account data leaves the page only once the server confirms its account, and pending changes also when no request reaches it", async () => {
   const guard = await freshGuard("release");
   let confirm: () => Promise<null> = async () => null;
   await mock.module("../src/account-guard", () => guard);
@@ -310,10 +310,24 @@ test("account data leaves the page only once the server confirms its account, an
 
   // Offline: a download refuses, and the device's own changes release.
   confirm = async () => {
-    throw new TypeError("Failed to fetch");
+    throw new guard.Unreachable("Failed to fetch");
   };
   expect(await outcome("offline download")).toBe("failed");
   expect(await outcome("offline changes", offline)).toBe("released");
+
+  // Any answer that doesn't confirm the account refuses them: a server
+  // error that names no account, a reply that doesn't decode, or any other
+  // failure not marked as Fitness getting no request at all.
+  for (const failure of [
+    new Error("Fitness answered 503."),
+    new SyntaxError("Unexpected token '<'"),
+    new TypeError("Cannot read properties of undefined"),
+  ]) {
+    confirm = async () => {
+      throw failure;
+    };
+    expect(await outcome(`${failure.name} changes`, offline)).toBe("failed");
+  }
 
   // Nobody signed in: nothing releases, not even offline changes, and the
   // page stays open.

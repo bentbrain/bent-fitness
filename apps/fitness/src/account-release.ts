@@ -2,7 +2,7 @@ import {
   AccountSwitched,
   accountLocked,
   accountShown,
-  SignedOut,
+  Unreachable,
 } from "./account-guard";
 import { confirmAccount } from "./server/account-check";
 
@@ -41,9 +41,9 @@ function confirmTogether() {
  * still shows that account.
  *
  * `offline: "release"` is for this device's own queued changes, which people
- * export when Fitness can't reach the server: those still download when the
- * confirmation can't reach it, but never after an answer for another
- * account or for nobody.
+ * export when Fitness can't be reached: those still download when the
+ * confirmation gets no answer at all. Any answer that doesn't confirm the
+ * account, including a server error, refuses them.
  */
 export async function releaseForAccount(
   owner: string,
@@ -54,12 +54,11 @@ export async function releaseForAccount(
     await confirmTogether();
   } catch (error) {
     if (
-      error instanceof AccountSwitched ||
-      error instanceof SignedOut ||
+      offline === "refuse" ||
+      !(error instanceof Unreachable) ||
       accountLocked()
     )
       throw error;
-    if (offline === "refuse") throw error;
   }
   if (accountLocked() || accountShown() !== owner) throw new AccountSwitched();
   release();

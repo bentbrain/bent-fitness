@@ -291,7 +291,7 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
       const given = await whenConfirmed(() =>
         live() ? withoutTargets(agent.snapshot()) : [],
       );
-      return "value" in given ? given.value : [];
+      return "value" in given ? given.value : { error: given.refusal };
     },
     query: (input) => {
       const request = queryInput.safeParse(input ?? {});

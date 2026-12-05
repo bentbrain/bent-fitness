@@ -15,6 +15,7 @@ import {
   discard,
   linkSignals,
   refusedForAccount,
+  Unreachable,
   untilLocked,
 } from "./account-guard";
 const privateHeaders = createMiddleware().server(async ({ next }) => {
@@ -98,7 +99,16 @@ const accountGuard = createMiddleware({ type: "function" })
             const { signal, release } = linkSignals(init?.signal, locking);
             unlink.push(release);
             checkBeforeSending(expected);
-            const response = await fetch(input, { ...init, signal });
+            let response: Response;
+            try {
+              response = await fetch(input, { ...init, signal });
+            } catch (error) {
+              // Only a request that got no answer at all means Fitness
+              // couldn't be reached.
+              if (error instanceof TypeError)
+                throw new Unreachable(error.message, { cause: error });
+              throw error;
+            }
             if (refusedForAccount(response)) refused = response;
             return response;
           },

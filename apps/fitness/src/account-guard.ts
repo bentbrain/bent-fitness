@@ -106,6 +106,11 @@ export class AccountSwitched extends Error {
     super(accountSwitchedMessage);
   }
 }
+/**
+ * A request that never got an answer from Fitness, as when the device is
+ * offline. It stays a `TypeError`, like the failed fetch it stands for.
+ */
+export class Unreachable extends TypeError {}
 /** What a request refused while nobody is signed in fails with. */
 export const signedOutMessage =
   "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
