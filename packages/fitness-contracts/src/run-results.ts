@@ -562,8 +562,7 @@ export const runResultsCopy = {
   bothHeartRateKey: "Heart rate bpm, right",
   cadenceKey: "steps per min",
   elevationRange: (low: number, high: number) => `Elevation ${low}–${high} m`,
-  scrubHint:
-    "Drag across the charts. A light tap marks each kilometre and step. Both layers heart rate over pace.",
+  scrubHint: "Drag across the charts to read any moment.",
   chartHint: "Swipe up or down to move through the run.",
   start: "Start",
   finish: "Finish",
