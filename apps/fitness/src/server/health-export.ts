@@ -24,8 +24,6 @@ import type {
   WeightUnit,
 } from "@bent/fitness-contracts";
 import { localDate } from "@bent/fitness-contracts/domain";
-import { runDetailsSchema } from "@bent/fitness-contracts/run-details";
-import type { RunDetails } from "@bent/fitness-contracts/run-details";
 
 /** The payload is not in a shape this import reads. The message is safe to show. */
 export class HealthImportError extends Error {
@@ -63,8 +61,11 @@ type HealthRun = {
   minutes: number;
   distanceKm: number;
   planSessionId?: string;
-  /** Device requests only: what Health recorded during the run. */
-  details?: RunDetails;
+  /**
+   * Device requests only: what Health recorded during the run, as sent.
+   * Fitness checks them once merged with the details it stores.
+   */
+  details?: unknown;
 };
 type HealthSkip = {
   type: "weight" | "run";
@@ -482,16 +483,14 @@ export function readDeviceExport(
       entries.push({ ...entry, skip: dated.code, duplicate: false });
       continue;
     }
-    // Details Fitness can't read are left out, and the run still syncs.
-    const details = runDetailsSchema.safeParse(workout.details);
     collected.run({
       ...dated.sample,
       ...(workout.planSessionId
         ? { planSessionId: workout.planSessionId.toLowerCase() }
         : {}),
-      ...(workout.details !== undefined && details.success
-        ? { details: details.data }
-        : {}),
+      ...(workout.details === undefined || workout.details === null
+        ? {}
+        : { details: workout.details }),
     });
     entries.push({ ...entry, skip: null, duplicate: false });
   }

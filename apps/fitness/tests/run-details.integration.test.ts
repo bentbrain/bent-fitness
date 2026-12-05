@@ -528,6 +528,34 @@ test.skipIf(!servesDetails)(
 );
 
 test.skipIf(!servesDetails)(
+  "a resend with only some fields, or nulls, updates those and keeps the rest",
+  async () => {
+    await storeContractForTests(runDetailsContract);
+    const sample = ref();
+    await sync([{ ref: sample, details }]);
+    const run = await onlyRun();
+    await sync([{ ref: sample, details: { cadence: 180, heartRate: null } }]);
+    const expected = { ...details, cadence: 180 };
+    expect((await onlyRun()).data.details).toEqual(
+      await summary(run.id, expected),
+    );
+    // Without stored details, details have to be complete.
+    const other = ref();
+    await sync([
+      {
+        ref: other,
+        start: "2026-11-19T06:00:00.000+10:00",
+        details: { cadence: 180 },
+      },
+    ]);
+    const added = (await runs()).find((r) => r.id !== run.id);
+    expect(
+      added && (await loadRunDetails(owner, added.id, appContract)),
+    ).toBeNull();
+  },
+);
+
+test.skipIf(!servesDetails)(
   "a second iPhone without distance or heart rate keeps the first one's splits, distances and heart rate",
   async () => {
     await storeContractForTests(runDetailsContract);

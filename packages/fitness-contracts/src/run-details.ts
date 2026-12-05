@@ -74,8 +74,9 @@ export const runStepResultSchema = z
   .strict();
 
 /**
- * One point of the run's series, evenly spaced over moving time. Each field
- * other than `t` is present only when Health recorded it near then.
+ * One point of the run's series, evenly spaced over moving time, each at
+ * its own time. Each field other than `t` is present only when Health
+ * recorded it near then.
  */
 export const runSeriesPointSchema = z
   .object({
@@ -130,14 +131,20 @@ export const runDetailsSchema = z
     (details) => details.movingSeconds <= details.elapsedSeconds + 1,
     "Moving time can't be longer than the run.",
   )
-  .refine(seriesInOrder, "Run series points must be in order.");
+  .refine(seriesInOrder, "Run series points must be in order.")
+  .refine(
+    (details) =>
+      new Set(details.steps?.map((step) => step.index)).size ===
+      (details.steps?.length ?? 0),
+    "Each planned step appears once.",
+  );
 
 /** Whether time and distance never go backwards along the series. */
 function seriesInOrder(details: { series: RunSeriesPoint[] }) {
-  let t = 0;
+  let t = -1;
   let m = 0;
   for (const point of details.series) {
-    if (point.t < t || (point.m !== undefined && point.m < m)) return false;
+    if (point.t <= t || (point.m !== undefined && point.m < m)) return false;
     t = point.t;
     m = point.m ?? m;
   }
@@ -197,6 +204,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+/** A value without its null properties, at any depth. */
+function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item !== null)
+      .map(([key, item]) => [key, withoutNulls(item)]),
+  );
+}
+
 /**
  * Merges a value sent again into the stored one. A missing or null value
  * keeps the stored one and a present value replaces it. Objects merge by
@@ -227,25 +245,36 @@ function mergeKept(stored: unknown, incoming: unknown, field = ""): unknown {
 }
 
 /**
- * Details for a run Fitness already has details for, sent again, perhaps
- * by another iPhone that reads less of Apple Health. Every measurement the
- * new details have replaces the stored one, and everything they leave out
- * keeps its stored value: splits merge by position, series points by time
- * and planned steps by index. A series that would no longer fit the
+ * Run details as a sender sent them, merged into the details Fitness
+ * stores for the run, perhaps sent by another iPhone that reads less of
+ * Apple Health. Every value the sender has replaces the stored one, and
+ * everything it leaves out or sends as null keeps its stored value:
+ * splits merge by position, series points by time and planned steps by
+ * index. Only the merged details have to match `runDetailsSchema`, so a
+ * resend can leave out any field. A series that would no longer fit the
  * contract, such as two series on different times that make more points
- * than the limit, keeps the stored one, and so do details that would not
- * fit it otherwise.
+ * than the limit, keeps the stored one, and details that don't fit it
+ * otherwise keep the stored details. Without stored details, the sent
+ * ones must match the schema on their own. Returns undefined when there
+ * is nothing to store.
  */
 export function mergeRunDetails(
-  stored: RunDetails,
-  incoming: RunDetails,
-): RunDetails {
+  stored: RunDetails | undefined,
+  sent: unknown,
+): RunDetails | undefined {
+  const incoming = withoutNulls(sent);
+  if (!stored) {
+    const parsed = runDetailsSchema.safeParse(incoming);
+    return parsed.success ? parsed.data : undefined;
+  }
+  if (!isRecord(incoming)) return stored;
   const merged = runDetailsSchema.safeParse(mergeKept(stored, incoming));
   if (merged.success) return merged.data;
-  const withoutSeries = runDetailsSchema.safeParse(
-    mergeKept(stored, { ...incoming, series: [] }),
+  // The stored series, as it is.
+  const withStoredSeries = runDetailsSchema.safeParse(
+    mergeKept(stored, { ...incoming, series: undefined }),
   );
-  return withoutSeries.success ? withoutSeries.data : stored;
+  return withStoredSeries.success ? withStoredSeries.data : stored;
 }
 
 /** One run's details, as Fitness serves them. */
