@@ -9,6 +9,7 @@ import {
   seriesAverage,
   seriesSummary,
   splitRows,
+  stepPaceTones,
   stepRows,
 } from "../src/run-results";
 
@@ -183,20 +184,43 @@ describe("run results", () => {
       1,
     );
     expect(runResultsCopy.zonesFrom(189)).toBe(
-      "Zones from an estimated maximum of 189 bpm (220 − age).",
+      "Zones from an estimated maximum heart rate of 189\u00a0bpm (220 minus your age).",
     );
   });
 
   test("planned steps show the plan, what happened and the pace against its range", () => {
     const rows = stepRows(details);
-    expect(
-      rows.map((row) => [row.target, row.actual, row.reached, row.onPace]),
-    ).toEqual([
-      ["10 min", "2.00 km", true, undefined],
-      ["1 km", "4:00", true, true],
-      // 2.4 km in 11:00 is 4:35 /km, faster than the planned 5:00–5:30.
-      ["3 km", "11:00", false, false],
+    expect(rows.map((row) => [row.target, row.actual, row.paceTarget])).toEqual(
+      [
+        ["10 min", "2.00 km", undefined],
+        ["1 km", "4:00", "onTarget"],
+        // 2.4 km in 11:00 is 4:35 /km, faster than the planned 5:00–5:30.
+        ["3 km", "11:00", "faster"],
+      ],
+    );
+    expect(rows.map((row) => row.paceSpoken)).toEqual([
+      "5:00 a kilometre",
+      "4:00 a kilometre, within the target",
+      "4:35 a kilometre, 25 seconds faster than the target",
     ]);
     expect(rows[2]!.ending).toBe("Run ended in this step");
+  });
+
+  test("a step slower than its range says by how much", () => {
+    const step = details.steps![1]!;
+    const slower = (seconds: number) =>
+      stepRows({ ...details, steps: [{ ...step, seconds }] })[0]!;
+    expect(slower(257)).toMatchObject({
+      paceTarget: "slower",
+      paceSpoken: "4:17 a kilometre, 7 seconds slower than the target",
+    });
+    expect(slower(251).paceSpoken).toBe(
+      "4:11 a kilometre, 1 second slower than the target",
+    );
+    expect(stepPaceTones).toEqual({
+      onTarget: "done",
+      slower: "missed",
+      faster: "missed",
+    });
   });
 });
