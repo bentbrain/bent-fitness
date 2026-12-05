@@ -7,6 +7,7 @@ import {
   sessionFacts,
   sessionFactsText,
   sessionKindOf,
+  strayActiveWorkout,
   weekCopy,
   weekDays,
 } from "@bent/fitness-contracts/week";
@@ -110,6 +111,26 @@ export function WeekList({ monday }: { monday: string }) {
               .join(", "),
           };
         });
+        // A workout started from another day's plan shows on its own date.
+        const stray = strayActiveWorkout(
+          active,
+          day,
+          info.sessions.map(({ plan }) => plan),
+        );
+        if (stray?.kind === "workout") {
+          const sets = stray.exercises.flatMap((exercise) => exercise.sets);
+          const facts = { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length } as const;
+          const routine = settings.routines.find(({ id }) => id === stray.routineId);
+          sessions.push({
+            key: "active",
+            name: stray.name,
+            kind: sessionKindOf(settings, { type: "strength", routine }),
+            facts,
+            state: "inProgress",
+            added: true,
+            spoken: [stray.name, planStateLabel("inProgress", true).toLowerCase(), sessionFactsText(facts)].join(", "),
+          });
+        }
         const restState = info.state === "done" ? "done" : "rest";
         const label = [
           formatDate(day),

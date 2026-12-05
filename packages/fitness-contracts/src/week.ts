@@ -184,6 +184,22 @@ export function isActiveSession(
   );
 }
 
+/**
+ * A workout in progress on `day` that none of the day's planned sessions
+ * matches, such as one started from another day's plan.
+ */
+export function strayActiveWorkout(
+  active: Entity | undefined,
+  day: string,
+  plans: readonly Pick<ScheduledSession, "id" | "type">[],
+) {
+  if (active?.kind !== "workout" || active.finishedAt || active.date !== day)
+    return undefined;
+  return plans.some((plan) => isActiveSession(active, day, plan))
+    ? undefined
+    : active;
+}
+
 /** The completed workout for this routine and date, with corrections applied. */
 export function recordedWorkout(
   records: RecordEntry[],
@@ -1148,13 +1164,14 @@ export function sessionFactsText(facts: SessionFacts): string {
 /**
  * The week's totals rings: one segment per strength session and per run,
  * in the session's colour. Added sessions and results no session matched
- * count as added.
+ * count as added. A workout in progress still counts as planned.
  */
 export function weekRings(
   settings: Settings,
   activity: Map<string, DayActivity>,
   monday: string,
   today: string,
+  active?: Entity,
 ) {
   const strength: RingSegment[] = [];
   const runs: RingSegment[] = [];
@@ -1176,7 +1193,8 @@ export function weekRings(
         state:
           session.state === "done"
             ? "done"
-            : session.state === "missed"
+            : session.state === "missed" &&
+                !isActiveSession(active, day, session.plan)
               ? "notRecorded"
               : "planned",
         ...(session.plan.id ? { added: true } : {}),

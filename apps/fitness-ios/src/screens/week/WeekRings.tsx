@@ -7,6 +7,7 @@ import { useColor } from "../../ui/charts";
 import { haptic } from "../../ui/haptics";
 import { AppText } from "../../ui/Text";
 import { ringTextScale, TotalsRing, useRingSize } from "../../ui/TotalsRing";
+import { activeWorkout } from "./logic";
 import { useWeekNavigation } from "./navigation";
 
 const size = 52;
@@ -71,7 +72,13 @@ function RingName({ children }: { children: string }) {
 export function WeekRings({ monday }: { monday: string }) {
   const { settings, sync, today, date } = useConfiguredAccount();
   const navigation = useWeekNavigation();
-  const { strength, runs } = weekRings(settings, completedActivity(sync.records), monday, today);
+  const { strength, runs } = weekRings(
+    settings,
+    completedActivity(sync.records),
+    monday,
+    today,
+    activeWorkout(sync.records)?.data,
+  );
   const food = totals(sync.records, date);
   const foodLabel = `Food ${date === today ? "today" : formatShortDate(date)}: ${Math.round(food.calories)} of ${settings.calories} kcal, ${Math.round(food.protein)} of ${settings.protein} g protein`;
   return (

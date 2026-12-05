@@ -50,6 +50,7 @@ import {
   sessionKindOf,
   planStateOf,
   weekDays,
+  strayActiveWorkout,
   weekRings,
   weekSlots,
   workoutPlanResultId,
@@ -1671,5 +1672,50 @@ describe("the Logbook week", () => {
         { type: "strength" },
       ),
     ).toBe(false);
+  });
+
+  test("a workout left open past its day still counts as planned in the rings", () => {
+    const day = weekDays(monday).find((date) =>
+      dayInfo(settings, activity, date, today).sessions.some(
+        ({ plan, state }) => plan.type === "strength" && state === "missed",
+      ),
+    )!;
+    const workout = {
+      ...createWorkout(settings, routineB, day, true, []),
+      planSessionId: regularSessionId,
+    };
+    const { strength } = weekRings(settings, activity, monday, today, workout);
+    expect(strength).toEqual([
+      { kind: "a", state: "done" },
+      { kind: "b", state: "planned" },
+      { kind: "a", state: "planned" },
+    ]);
+  });
+
+  test("a workout started from another day's plan stands apart on its own date", () => {
+    const workout = {
+      ...createWorkout(settings, routineA, days[4]!, true, []),
+      planSessionId: unplannedWorkoutSessionId,
+    };
+    const plans = dayInfo(settings, activity, days[4]!, today).sessions.map(
+      ({ plan }) => plan,
+    );
+    expect(strayActiveWorkout(workout, days[4]!, plans)).toBe(workout);
+    expect(strayActiveWorkout(workout, days[4]!, [])).toBe(workout);
+    expect(strayActiveWorkout(workout, days[3]!, [])).toBeUndefined();
+    expect(
+      strayActiveWorkout(
+        { ...workout, planSessionId: regularSessionId },
+        days[4]!,
+        [{ type: "strength" }],
+      ),
+    ).toBeUndefined();
+    expect(
+      strayActiveWorkout(
+        { ...workout, finishedAt: `${days[4]}T09:00:00.000Z` },
+        days[4]!,
+        [],
+      ),
+    ).toBeUndefined();
   });
 });
