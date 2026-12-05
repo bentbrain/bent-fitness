@@ -26,6 +26,8 @@ import { useRouterState } from "@tanstack/react-router";
 import { buttonVariants } from "@bent/ui/sdk/button";
 import { approvalWords, withoutTargets } from "./confirm";
 import type { Sync } from "../sync";
+import { accountShown, accountSwitchedMessage } from "../account-guard";
+import { releaseForAccount } from "../account-release";
 
 type Request = { action: string };
 type Execute = (input: unknown, options?: unknown) => Promise<unknown>;
@@ -111,6 +113,22 @@ const queryTakes =
 function failedStep(error: z.ZodError) {
   const [field, index] = error.issues[0]?.path ?? [];
   return field === "steps" && typeof index === "number" ? index : 0;
+}
+
+/**
+ * Whether the server confirms the account this page shows is still signed
+ * in, so what the page shows may go to the assistant: see account-release.
+ * It waits while the page checks whether anybody is signed in.
+ */
+async function accountConfirmed() {
+  const owner = accountShown();
+  if (owner === null) return false;
+  try {
+    await releaseForAccount(owner, () => undefined);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A signal that aborts when either one does, without `AbortSignal.any`. */
@@ -242,12 +260,20 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
   };
   const tools: Tools = {
     // What the assistant reads names approvals by their words alone.
-    snapshot: async () => (live() ? withoutTargets(agent.snapshot()) : []),
+    // Nothing reaches the assistant until the server confirms the account
+    // this page shows is still signed in.
+    snapshot: async () =>
+      live() && (await accountConfirmed()) && live()
+        ? withoutTargets(agent.snapshot())
+        : [],
     query: (input) => {
       const request = queryInput.safeParse(input ?? {});
       if (!request.success)
         return Promise.resolve({ error: invalid(request.error, queryTakes) });
       return inTurn(async () => {
+        if (!live()) return { error: closed };
+        if (!(await accountConfirmed()))
+          return { error: accountSwitchedMessage };
         if (!live()) return { error: closed };
         if (request.data.saveStatus) return { saveStatus: readSaveStatus() };
         const found = await agent.query(request.data);
@@ -269,6 +295,8 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         stopWaiting();
         if (!live()) return refused();
         if (cancel?.aborted) return refused("The call was cancelled.");
+        if (!(await accountConfirmed())) return refused(accountSwitchedMessage);
+        if (!live()) return refused();
         // Each running call gets a signal of its own, linked to the account
         // until it settles, so the account's signal keeps no listeners from it.
         const { signal, release } = either(
@@ -278,6 +306,12 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
         const end = startAgentCall();
         forgetStayed();
         lastAsked = undefined;
+        // What the steps made appear goes to the assistant only once the
+        // server confirms the account again.
+        const reply = async <T,>(value: T) =>
+          (await accountConfirmed()) && live()
+            ? value
+            : refused(accountSwitchedMessage);
         try {
           const result = await agent.act(request.data, { signal });
           if (!live()) return refused();
@@ -285,13 +319,15 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
           // ask first, like expect, may have run after it; they don't count.
           if (agentStayed()) {
             const step = stoppedAt(request.data.steps, result.steps);
-            return withoutTargets({
-              ...result,
-              ok: false,
-              steps: result.steps.filter((done) => done.step <= step),
-              error: { step, message: stayedMessage },
-              saveStatus: readSaveStatus(),
-            });
+            return reply(
+              withoutTargets({
+                ...result,
+                ok: false,
+                steps: result.steps.filter((done) => done.step <= step),
+                error: { step, message: stayedMessage },
+                saveStatus: readSaveStatus(),
+              }),
+            );
           }
           // UI SDK refuses disabled buttons before invoking allow. Resolve
           // the ref it refused so a screen can explain that same failure.
@@ -311,7 +347,9 @@ function createBridge(readSaveStatus: Sync["readSaveStatus"]): Bridge {
                   reason + failure.message.slice(blocked[0].length);
             }
           }
-          return withoutTargets({ ...result, saveStatus: readSaveStatus() });
+          return reply(
+            withoutTargets({ ...result, saveStatus: readSaveStatus() }),
+          );
         } finally {
           end();
           release();

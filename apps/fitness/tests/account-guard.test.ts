@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { madeInHeader } from "@bent/fitness-contracts";
 import {
   AccountSwitched,
@@ -274,4 +274,149 @@ test("while a request checks whether anybody is signed in, nothing new sends or 
   // The check sent its request once, and stopped in its first pause.
   expect(sent.slice(4)).toEqual(["/other", "/doubt"]);
   leave();
+});
+
+/** A fresh copy of the guard, showing `user_a`, with short pauses. */
+async function freshGuard(tag: string) {
+  const guard: typeof Guard = await import(`../src/account-guard?${tag}`);
+  guard.nobodyRetryDelays.splice(0, guard.nobodyRetryDelays.length, 40, 40, 40);
+  guard.showAccount("user_a");
+  return guard;
+}
+/**
+ * Answers each URL with the accounts listed for it, in turn. "offline"
+ * fails the request, and a body held for a URL arrives when released.
+ */
+function scriptedFetch(
+  guard: typeof Guard,
+  scripts: Map<string, string[]>,
+  heldBodies = new Map<string, Promise<void>>(),
+) {
+  const sent: string[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      sent.push(url);
+      const answer = scripts.get(url)?.shift() ?? "user_a";
+      if (answer === "offline") throw new TypeError("Failed to fetch");
+      const held = heldBodies.get(url);
+      const body = held
+        ? new ReadableStream<Uint8Array>({
+            start: async (controller) => {
+              await held;
+              controller.enqueue(new TextEncoder().encode(url));
+              controller.close();
+            },
+          })
+        : url;
+      return new Response(body, { headers: { [guard.accountHeader]: answer } });
+    },
+    { preconnect: () => {} },
+  );
+  return sent;
+}
+const pauseFor = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+test("a reply that finishes arriving while a request checks whether anybody is signed in waits for the check", async () => {
+  const guard = await freshGuard("body");
+  let finish = () => {};
+  const sent = scriptedFetch(
+    guard,
+    new Map([["/doubt", ["", "user_a"]]]),
+    new Map([["/photo", new Promise<void>((resolve) => (finish = resolve))]]),
+  );
+  const done: string[] = [];
+  // The photo's headers pass before the check begins; its body is still
+  // coming.
+  const photo = guard
+    .fetchForAccount("user_a", "/photo", {}, (response) => response.text())
+    .then((text) => void done.push(text));
+  await pauseFor(5);
+  const doubt = guard.fetchForAccount("user_a", "/doubt", {}, (response) =>
+    response.text(),
+  );
+  await pauseFor(5);
+  finish();
+  await pauseFor(15);
+  expect(done).toEqual([]);
+  await Promise.all([photo, doubt]);
+  expect(done).toEqual(["/photo"]);
+  expect(sent).toEqual(["/photo", "/doubt", "/doubt"]);
+});
+
+for (const [ending, answers] of [
+  ["an answer for another account", ["", "user_b"]],
+  ["nobody signed in still", ["", "", "", ""]],
+  [
+    "no answer after the server found nobody",
+    ["", "offline", "offline", "offline"],
+  ],
+] as const)
+  test(`a check that ends with ${ending} locks the page before a request that waited sends`, async () => {
+    const guard = await freshGuard(ending.replaceAll(" ", "-"));
+    const sent = scriptedFetch(guard, new Map([["/doubt", [...answers]]]));
+    const doubt = guard
+      .fetchForAccount("user_a", "/doubt", {}, (response) => response.text())
+      .then(
+        () => "answered",
+        () => "refused",
+      );
+    await pauseFor(5);
+    const waiting = guard
+      .fetchForAccount("user_a", "/waiting", {}, (response) => response.text())
+      .then(
+        () => "answered",
+        () => "refused",
+      );
+    expect(await doubt).toBe("refused");
+    expect(await waiting).toBe("refused");
+    expect(guard.accountLocked()).toBe(true);
+    expect(sent).not.toContain("/waiting");
+  });
+
+// Runs last: it replaces the guard and the account check for the modules
+// that import them.
+test("pending changes export offline only once no request is checking whether anybody is signed in", async () => {
+  const guard = await freshGuard("release");
+  let confirm: () => Promise<null> = async () => null;
+  await mock.module("../src/account-guard", () => guard);
+  await mock.module("../src/server/account-check", () => ({
+    confirmAccount: () => confirm(),
+  }));
+  const { releaseForAccount } = await import("../src/account-release");
+  const offline = { offline: "release" } as const;
+  const downloads: string[] = [];
+
+  // Offline, with nothing saying another account is signed in: the
+  // device's own changes download.
+  confirm = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await releaseForAccount(
+    "user_a",
+    () => void downloads.push("first"),
+    offline,
+  );
+  expect(downloads).toEqual(["first"]);
+
+  // The check fails offline while another request checks whether anybody
+  // is signed in, which ends with another account: nothing downloads.
+  scriptedFetch(guard, new Map([["/doubt", ["", "user_b"]]]));
+  const doubt = guard
+    .fetchForAccount("user_a", "/doubt", {}, (response) => response.text())
+    .catch(() => undefined);
+  await pauseFor(5);
+  const second = releaseForAccount(
+    "user_a",
+    () => void downloads.push("second"),
+    offline,
+  ).then(
+    () => "released",
+    () => "refused",
+  );
+  await doubt;
+  expect(await second).toBe("refused");
+  expect(downloads).toEqual(["first"]);
+  expect(guard.accountLocked()).toBe(true);
 });

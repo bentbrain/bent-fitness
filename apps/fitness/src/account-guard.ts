@@ -159,21 +159,45 @@ export async function sendForAccount(
   checkBeforeSending(expected);
   await untilSettled(signal);
   checkBeforeSending(expected);
-  let response = await send(signal);
-  if (response.headers.get(accountHeader) !== "") return response;
+  const first = await send(signal);
+  if (first.headers.get(accountHeader) !== "") return first;
   doubting++;
   try {
+    // The latest answer, or null when sending it again failed.
+    let latest: Response | null = first;
     for (const delay of nobodyRetryDelays) {
-      discard(response);
+      if (latest) discard(latest);
       await pause(delay, signal);
       checkBeforeSending(expected);
-      response = await send(signal);
-      if (response.headers.get(accountHeader) !== "") break;
+      try {
+        latest = await send(signal);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        latest = null;
+        continue;
+      }
+      if (latest.headers.get(accountHeader) !== "") break;
     }
+    // The check ends with an answer for another account, with nobody still
+    // signed in, or, after the server found nobody, with no answer at all.
+    // Each locks the page before any request that waited goes on.
+    const answeredFor = latest ? latest.headers.get(accountHeader) : "";
+    if (answeredFor !== null && answeredFor !== expected) {
+      if (latest) discard(latest);
+      checkAnswer(expected, answeredFor || null);
+    }
+    if (!latest) throw new AccountSwitched();
+    return latest;
   } finally {
     doubtEnded();
   }
-  return response;
+}
+/**
+ * Waits until no request is checking whether anybody is signed in. It
+ * fails if the page locks.
+ */
+export function identitySettled() {
+  return untilLocked(null, untilSettled);
 }
 /**
  * Accepts an answer to a request made for `expected`. An answer for another
@@ -248,6 +272,11 @@ export async function fetchForAccount<T>(
       discard(response);
       throw error;
     }
-    return read(response);
+    const value = await read(response);
+    // The reply may finish arriving while a request checks whether anybody
+    // is signed in: it waits for that, and for the page to still show its
+    // account.
+    await acceptAnswer(owner, answeredFor || null, signal);
+    return value;
   });
 }

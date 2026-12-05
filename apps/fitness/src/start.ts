@@ -91,6 +91,7 @@ const accountGuard = createMiddleware({ type: "function" })
     // The call, and the reading of its reply, stop if the page locks.
     return untilLocked(null, async (locking) => {
       let refused: Response | undefined;
+      const unlink: (() => void)[] = [];
       try {
         const result = await next({
           sendContext,
@@ -98,7 +99,8 @@ const accountGuard = createMiddleware({ type: "function" })
           // FormData, so a refused call can be sent again. The link to the
           // caller's own signal lasts as long as the call.
           fetch: async (input, init) => {
-            const { signal } = linkSignals(init?.signal, locking);
+            const { signal, release } = linkSignals(init?.signal, locking);
+            unlink.push(release);
             const response = await sendForAccount(
               expected,
               signal,
@@ -117,6 +119,8 @@ const accountGuard = createMiddleware({ type: "function" })
           checkAnswer(expected, refused.headers.get(accountHeader) || null);
         }
         throw error;
+      } finally {
+        for (const release of unlink) release();
       }
     });
   })

@@ -12,6 +12,7 @@ import {
   pageDecision,
   pageLoad,
   pageSave,
+  requirePageFor,
   requireQueuedFor,
   requireReader,
   servedContract,
@@ -112,13 +113,21 @@ test("older pages are asked to reload", async () => {
   ).rejects.toThrow("other");
 });
 
-test("a save queued for another account is refused, and one that names none is accepted", () => {
+test("a save queued for another account is refused, and a page that names none reloads first", () => {
   expect(() => requireQueuedFor("user_a", "user_a")).not.toThrow();
-  expect(() => requireQueuedFor("user_a", undefined)).not.toThrow();
+  expect(() => requireQueuedFor("user_a", undefined)).toThrow(
+    new PageOutdated(),
+  );
   expect(() => requireQueuedFor("user_b", "user_a")).toThrow(
     new OtherAccount(),
   );
   expect(new OtherAccount().message).toBe(
     "This change was made in another account, so it wasn't saved. It stays in this browser until that account signs in here.",
   );
+});
+
+test("a proposal call from a page that didn't name its account reloads first", () => {
+  expect(() => requirePageFor("user_a", "user_a")).not.toThrow();
+  expect(() => requirePageFor("user_a", null)).toThrow(new PageOutdated());
+  expect(() => requirePageFor("user_a", "user_b")).toThrow(new PageOutdated());
 });

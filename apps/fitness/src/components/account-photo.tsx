@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { photoOwnerParam } from "@bent/fitness-contracts";
 import { fetchForAccount } from "../account-guard";
+import { releaseForAccount } from "../account-release";
 import { cn } from "@bent/ui/utils";
 
 /**
  * One of `owner`'s photos. It loads through the account guard once it
  * nears the screen, so a reply for another account locks the page instead
- * of showing.
+ * of showing, and shows once the server confirms the account again.
  */
 export function AccountPhoto({
   owner,
@@ -44,10 +45,15 @@ export function AccountPhoto({
       { cache: "no-store", signal: stop.signal },
       async (reply) => (reply.ok ? reply.blob() : null),
     )
-      .then((blob) => {
+      .then(async (blob) => {
         if (!blob || stop.signal.aborted) return;
-        shown = URL.createObjectURL(blob);
-        setUrl(shown);
+        // A photo shows only once the server confirms its account is still
+        // signed in: see account-release.
+        await releaseForAccount(owner, () => {
+          if (stop.signal.aborted) return;
+          shown = URL.createObjectURL(blob);
+          setUrl(shown);
+        });
       })
       .catch(() => undefined);
     return () => {

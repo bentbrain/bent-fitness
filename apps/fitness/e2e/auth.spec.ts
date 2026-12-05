@@ -16,6 +16,7 @@ import {
 import { settleWrites, trackWrites } from "./quiescence";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
+import { storePlan } from "@bent/fitness-contracts/proposal";
 import { serveGuidePictures } from "./guide-pictures";
 
 /** Answers the app's own confirmation question in the page. */
@@ -833,6 +834,35 @@ test("a page left open in one account shows none of the photos of another that s
   expect(await shown(later)).toBe(200);
 });
 
+/**
+ * Signs in B from another tab while `page` still shows A, and returns B's
+ * account. Clerk in `page` would learn of B, or write A's session back to
+ * the cookie, when it next checks. The page stops reaching Clerk and
+ * writing cookies, so it keeps showing A while B is signed in.
+ */
+async function signInFromAnotherTab(page: Page) {
+  await page.route(/\/v1\/client/, (route) => route.abort());
+  await page.evaluate(() => {
+    const cookie = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "cookie",
+    );
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => String(cookie?.get?.call(document) ?? ""),
+      set: () => undefined,
+    });
+  });
+  const other = await page.context().newPage();
+  await setupClerkTestingToken({ page: other });
+  await other.goto("/beta");
+  await clerk.signOut({ page: other });
+  await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
+  const owner = await ownerId(other);
+  await other.close();
+  return owner;
+}
+
 /** A's record revisions summed, which any write by A raises. */
 const writesBy = (owner: string) =>
   withTestDatabase(async (sql, t) => {
@@ -901,30 +931,7 @@ test("a page left on one account locks once another signs in from another tab, a
     }
     return ownerId(page);
   }
-  /** Signs in B from another tab while this page still shows A. */
-  async function switchToB() {
-    // Clerk in this page would learn of B, or write A's session back to the
-    // cookie, when it next checks. The page stops reaching Clerk and writing
-    // cookies, so it keeps showing A while B is signed in.
-    await page.route(/\/v1\/client/, (route) => route.abort());
-    await page.evaluate(() => {
-      const cookie = Object.getOwnPropertyDescriptor(
-        Document.prototype,
-        "cookie",
-      );
-      Object.defineProperty(document, "cookie", {
-        configurable: true,
-        get: () => String(cookie?.get?.call(document) ?? ""),
-        set: () => undefined,
-      });
-    });
-    const other = await page.context().newPage();
-    await setupClerkTestingToken({ page: other });
-    await other.goto("/beta");
-    await clerk.signOut({ page: other });
-    await clerk.signIn({ page: other, emailAddress: syntheticEmails[1] ?? "" });
-    await other.close();
-  }
+  const switchToB = () => signInFromAnotherTab(page);
   const locked = page.getByText(
     "You're signed in as a different account in another tab. Reload to continue.",
   );
@@ -1140,4 +1147,249 @@ test("a save Fitness kept while the account switched, and one queued behind it, 
   const saved = JSON.stringify(await weighIns(page));
   expect(saved).toContain('"date":"2026-01-05","kg":70');
   expect(saved).toContain('"date":"2026-01-06","kg":71');
+});
+
+const keyed = z.looseObject({
+  k: z.array(z.unknown()),
+  v: z.array(z.unknown()),
+});
+/** A serialized server function payload without the fields named in `drop`. */
+function withoutFields(node: unknown, drop: string[]): unknown {
+  if (Array.isArray(node)) return node.map((item) => withoutFields(item, drop));
+  if (typeof node !== "object" || node === null) return node;
+  const copy = Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [
+      key,
+      withoutFields(value, drop),
+    ]),
+  );
+  const fields = keyed.safeParse(copy.p);
+  if (fields.success) {
+    const keep = fields.data.k.flatMap((key, index) =>
+      typeof key === "string" && drop.includes(key) ? [] : [index],
+    );
+    copy.p = {
+      ...fields.data,
+      k: keep.map((index) => fields.data.k[index]),
+      v: keep.map((index) => fields.data.v[index]),
+    };
+  }
+  return copy;
+}
+/**
+ * A request as a page from an earlier release sends it: without the
+ * account guard's context, which names the page's account, and without the
+ * other fields named.
+ */
+function earlierRelease(request: Request, drop: string[] = []) {
+  const fields = ["context", ...drop];
+  const url = new URL(request.url());
+  const payload = url.searchParams.get("payload");
+  if (payload !== null)
+    url.searchParams.set(
+      "payload",
+      JSON.stringify(withoutFields(JSON.parse(payload), fields)),
+    );
+  const body = request.postData();
+  return {
+    url: url.toString(),
+    method: request.method(),
+    headers: Object.fromEntries(
+      Object.entries(request.headers()).filter(
+        ([name]) => name !== "cookie" && name !== "content-length",
+      ),
+    ),
+    body:
+      body === null
+        ? undefined
+        : JSON.stringify(withoutFields(JSON.parse(body), fields)),
+  };
+}
+/** Whether `request` calls the server function named `name`. */
+const calls = (request: Request, name: string) => {
+  const id = new URL(request.url()).pathname.split("/_serverFn/")[1];
+  return (
+    id !== undefined &&
+    Buffer.from(id, "base64url").toString().includes(`"${name}_`)
+  );
+};
+const proposalStatus = (id: string) =>
+  withTestDatabase(async (sql, t) => {
+    const [row] = await sql`SELECT status FROM ${t.proposals} WHERE id=${id}`;
+    return z.object({ status: z.string() }).parse(row).status;
+  });
+const proposeFor = (owner: string, summary: string) =>
+  withTestDatabase(async (sql, t) => {
+    const id = crypto.randomUUID();
+    await sql`INSERT INTO ${t.accounts}(owner_id) VALUES(${owner}) ON CONFLICT DO NOTHING`;
+    await sql`INSERT INTO ${t.proposals}(owner_id,id,plan) VALUES(${owner},${id},${sql.json(
+      storePlan({
+        summary,
+        schedule: [
+          "strength",
+          "rest",
+          "rest",
+          "strength",
+          "rest",
+          "rest",
+          "rest",
+        ],
+        routines: [
+          {
+            name: "Upper",
+            exercises: [{ id: "bench", sets: 3, min: 8, max: 12 }],
+          },
+          {
+            name: "Lower",
+            exercises: [{ id: "squat", sets: 3, min: 8, max: 12 }],
+          },
+        ],
+      }),
+    )})`;
+    return id;
+  });
+
+test("a page from an earlier release reads, decides and saves nothing for another account that signs in", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const ownerA = await ownerId(page);
+
+  // A's page reads and dismisses A's proposal, and saves a weigh-in: the
+  // requests are kept, to send again as an earlier release would.
+  const proposalA = await proposeFor(ownerA, "Synthetic proposal only A has");
+  const read = page.waitForRequest((request) => calls(request, "planProposal"));
+  await page.goto("/proposal");
+  const readA = await read;
+  await expect(page.getByText("Synthetic proposal only A has")).toBeVisible();
+  const decision = page.waitForRequest((request) =>
+    calls(request, "decidePlanProposal"),
+  );
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  const decideA = await decision;
+  await expect.poll(() => proposalStatus(proposalA)).toBe("dismissed");
+  await page.goto("/");
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  await openBodyweight(page);
+  await page.getByLabel("Choose date").fill("2026-01-07");
+  await expect(page).toHaveURL(/date=2026-01-07/);
+  await page.getByLabel("Weight · kg", { exact: true }).fill("71");
+  const saving = page.waitForRequest((request) => calls(request, "save"));
+  await page.getByRole("button", { name: "Save weigh-in" }).click();
+  const saveA = await saving;
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+
+  // B signs in from another tab, and has a proposal of its own.
+  const ownerB = await signInFromAnotherTab(page);
+  expect(ownerB).not.toBe(ownerA);
+  const proposalB = await proposeFor(ownerB, "Synthetic proposal only B has");
+  const writes = await writesBy(ownerB);
+  const send = (request: ReturnType<typeof earlierRelease>) =>
+    page.evaluate(
+      async ({ url, method, headers, body }) =>
+        await (await fetch(url, { method, headers, body })).text(),
+      request,
+    );
+  const reload = "Fitness has been updated. Reload this page to keep syncing.";
+
+  // Each check reports on its own.
+  // The earlier page reads no proposal of B's.
+  const readB = await send(earlierRelease(readA));
+  expect.soft(readB).not.toContain("Synthetic proposal only B has");
+  expect.soft(readB).toContain(reload);
+  // It decides nothing on B's proposal.
+  const decided = earlierRelease(decideA);
+  const decideB = await send({
+    ...decided,
+    body: decided.body?.replaceAll(proposalA, proposalB),
+  });
+  expect.soft(decideB).toContain(reload);
+  expect.soft(await proposalStatus(proposalB)).toBe("pending");
+  // Its save, which names no account, writes nothing to B.
+  const savedB = await send(earlierRelease(saveA, ["owner"]));
+  expect.soft(savedB).toContain(reload);
+  expect.soft(await writesBy(ownerB)).toBe(writes);
+  await page.unroute(/\/v1\/client/);
+});
+
+test("an assistant reading a page left on one account gets none of it once another signs in from another tab", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, "BroadcastChannel");
+    // Stands in for a browser's WebMCP API.
+    const tools = new Map<string, { execute: (input: unknown) => unknown }>();
+    Reflect.set(window, "testTools", tools);
+    Object.defineProperty(document, "modelContext", {
+      configurable: true,
+      value: {
+        registerTool: async (
+          tool: { name: string; execute: (input: unknown) => unknown },
+          options?: { signal?: AbortSignal },
+        ) => {
+          tools.set(tool.name, tool);
+          options?.signal?.addEventListener("abort", () => {
+            if (tools.get(tool.name) === tool) tools.delete(tool.name);
+          });
+        },
+        unregisterTool: async (name: string) => void tools.delete(name),
+      },
+    });
+  });
+  /** Calls the assistant tool named `name`, and returns its reply as text. */
+  const call = (name: string, input: object) =>
+    page.evaluate(
+      async ([base, value]) => {
+        const tools: unknown = Reflect.get(window, "testTools");
+        if (!(tools instanceof Map)) return "no tools";
+        const tool: unknown = [...tools.entries()].find(([key]) =>
+          String(key).startsWith(`${base}_`),
+        )?.[1];
+        const execute: unknown =
+          tool && typeof tool === "object"
+            ? Reflect.get(tool, "execute")
+            : null;
+        if (typeof execute !== "function") return "no tool";
+        return JSON.stringify(await Reflect.apply(execute, tool, [value]));
+      },
+      [name, input] as const,
+    );
+  const goal = "Synthetic goal for the assistant only A has";
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  for (const [name, input] of [
+    ["snapshot", {}],
+    ["query", { text: "Goal" }],
+  ] as const) {
+    await test.step(name, async () => {
+      await page.goto("/");
+      await signInAs(page, syntheticEmails[0] ?? "");
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      const field = page.getByLabel("Goal", { exact: true });
+      if ((await field.inputValue()) !== goal) {
+        await field.fill(goal);
+        await page
+          .getByRole("button", { name: "Save settings", exact: true })
+          .click();
+        await expect(page.getByRole("status").first()).toHaveText("Saved");
+      }
+      // While A is signed in, the assistant reads A's page.
+      await expect.poll(() => call(name, input)).toContain(goal);
+
+      await signInFromAnotherTab(page);
+      // Its first read after B signs in gets none of A's page, and the page
+      // locks.
+      const reply = await call(name, input);
+      expect(reply).not.toContain(goal);
+      await expect(locked).toBeVisible();
+      await page.unroute(/\/v1\/client/);
+      await page.reload();
+      await clerk.signOut({ page });
+    });
+  }
 });

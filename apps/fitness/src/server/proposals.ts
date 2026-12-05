@@ -8,6 +8,7 @@ import {
   pageContract,
   pageDecision,
   proposalPageLoad,
+  requirePageFor,
 } from "./contract";
 import {
   ProposalReviewStale,
@@ -27,8 +28,9 @@ import {
  */
 export const planProposal = createServerFn({ method: "GET" })
   .validator(proposalPageLoad)
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const owner = await requireOwner();
+    requirePageFor(owner, context.pageAccount);
     // An older page could leave out exercises it doesn't know.
     const { proposal, records } = await forPage(() =>
       proposalServed(
@@ -71,9 +73,10 @@ export const planProposal = createServerFn({ method: "GET" })
  */
 export const decidePlanProposal = createServerFn({ method: "POST" })
   .validator(pageDecision)
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const owner = await requireOwner();
     try {
+      requirePageFor(owner, context.pageAccount);
       const decided = await forPage(() =>
         decideProposal(
           owner,
