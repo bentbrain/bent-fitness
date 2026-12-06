@@ -556,7 +556,9 @@ test("an agent reaches every control by its name, or its region and name", async
 });
 
 test("an agent moves between sections by pressing links", async ({ page }) => {
-  const press = await act(page, [{ ref: "Food", action: "press" }]);
+  const press = await act(page, [
+    { ref: "Main navigation > Food", action: "press" },
+  ]);
   expect(press.ok, press.error?.message).toBe(true);
   await expect(page).toHaveURL(/\/food$/);
   await expect(
@@ -716,7 +718,7 @@ test("an agent leaving unsaved settings waits for the person's answer", async ({
   // The browser's own prompt holds the page until the person answers.
   page.once("dialog", (dialog) => void dialog.dismiss());
   const kept = await act(page, [
-    { ref: "Food", action: "press" },
+    { ref: "Main navigation > Food", action: "press" },
     { ref: "Goal", action: "expect", args: ["Synthetic changed goal"] },
     { ref: "Goal", action: "setValue", args: ["Not set"] },
   ]);
@@ -727,7 +729,9 @@ test("an agent leaving unsaved settings waits for the person's answer", async ({
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByLabel("Goal")).toHaveValue("Synthetic changed goal");
   page.once("dialog", (dialog) => void dialog.accept());
-  const discarded = await act(page, [{ ref: "Food", action: "press" }]);
+  const discarded = await act(page, [
+    { ref: "Main navigation > Food", action: "press" },
+  ]);
   expect(discarded.ok, discarded.error?.message).toBe(true);
   await expect(page).toHaveURL(/\/food$/);
 });
@@ -1012,7 +1016,7 @@ test("an agent step with fields it doesn't take is refused", async ({
   page,
 }) => {
   const result = await act(page, [
-    { ref: "Food", action: "press" },
+    { ref: "Main navigation > Food", action: "press" },
     { ref: "Food", action: "press", value: "Food" },
   ]);
   expect(result.ok).toBe(false);
@@ -1036,7 +1040,7 @@ test("the account opens without WebMCP or AbortSignal.any", async ({
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   expect(await page.evaluate(() => "any" in AbortSignal)).toBe(false);
   expect(errors).toEqual([]);

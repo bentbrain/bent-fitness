@@ -1,9 +1,10 @@
 import { useMatches, useRouter } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
-import { Card } from "./ui/card";
 import { Page, PageHeader, PageTitle } from "./ui/page";
 import { ScreenHead } from "./ui/screen-parts";
 import { Skeleton } from "./ui/skeleton";
+import { TakeoverBar } from "./takeover";
+import { weekCopy, weekDays } from "@bent/fitness-contracts/week";
 
 /** Says what is loading to assistive technology; takes no space. */
 function Opening() {
@@ -61,51 +62,121 @@ function TextSkeleton({ children }: { children: string }) {
   );
 }
 
+const ringItemClass = "flex flex-col items-center gap-1 sm:flex-row sm:gap-2.5";
+const ringNameClass =
+  "text-xs font-medium text-secondary-foreground max-sm:mt-0.5";
+
 /**
- * The week in the week page's own layout, so the date bar, the board and the
- * day below it open where the skeleton showed them.
+ * The week in the week page's own boxes: the title row, the totals, the day
+ * list and, beside it from 1024px, the day with its date bar. Each opens
+ * where the skeleton showed it.
  */
 export function WeekSkeleton() {
   return (
     <SkeletonPage
-      className="lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8"
+      className="gap-0 lg:min-h-[calc(100dvh-var(--header)-env(safe-area-inset-top))] lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]"
       data-feedback-private
       data-feedback-redact
     >
       <Opening />
-      <PageHeader className="lg:col-span-full">
-        <PageTitle
-          ket="default"
-          description={
-            <span className="block h-6 w-64 max-w-full animate-pulse rounded-md bg-secondary" />
-          }
+      <div className="grid content-start border-border bg-card lg:border-r">
+        <div
+          data-slot="page-title"
+          className="flex h-18 items-center gap-3 px-gutter lg:h-20"
         >
-          Your week
-        </PageTitle>
-      </PageHeader>
-      <div className="grid gap-4 lg:col-span-full">
-        <Skeleton className="h-11 w-full" />
-        <Card className="gap-3 p-3 sm:p-4">
-          <div className="grid gap-3">
-            <Skeleton className="h-9 w-full" />
-            <ol className="m-0 grid list-none grid-cols-7 gap-0.5 p-0 min-[360px]:gap-1 sm:gap-1.5">
-              {Array.from({ length: 7 }, (_, index) => (
-                <li key={index} className="flex min-w-0">
-                  <Skeleton className="h-[131px] w-full min-[30rem]:h-[128.4px] sm:h-[133.5px] lg:h-32" />
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="border-t border-border pt-3">
-            <Skeleton className="h-25 w-full min-[30rem]:h-15 md:h-9" />
-          </div>
-        </Card>
+          <Skeleton className="size-10 rounded-full" />
+          <h1 className="m-0 text-[1.625rem] leading-none font-extrabold tracking-[-0.03em]">
+            {weekCopy.title}
+          </h1>
+        </div>
+        <div
+          data-slot="week-totals"
+          className="flex items-center justify-around gap-x-6 gap-y-3 px-gutter pb-4 sm:justify-start"
+        >
+          {[weekCopy.strength, weekCopy.runs, weekCopy.kcal].map((name) => (
+            <span key={name} className={ringItemClass}>
+              <Skeleton className="size-11 rounded-full" />
+              <span className={ringNameClass}>{name}</span>
+            </span>
+          ))}
+        </div>
+        {/* Adding a session, then reorganising and resetting the week, at
+            their widths, so the skeleton wraps where the toolbar does.
+            Adding a session shows from today on, so a past day opened
+            directly on a phone has a one-row toolbar, and the day below the
+            list settles 40px up as the page opens. */}
+        <div className="flex flex-wrap justify-end gap-1 px-gutter py-2.5">
+          <Skeleton className="h-9 w-32.75 rounded-full" />
+          <Skeleton className="h-9 w-86.5 max-w-full rounded-full" />
+        </div>
+        <ol className="m-0 list-none divide-y divide-border border-y border-border p-0">
+          {weekDays("2026-01-05").map((day) => (
+            <li key={day}>
+              <div className="flex min-h-16 items-center gap-3 px-gutter sm:min-h-12">
+                <Skeleton className="h-4 w-15" />
+                <Skeleton className="h-4 flex-1" />
+                <Skeleton className="size-4 rounded-full" />
+              </div>
+            </li>
+          ))}
+        </ol>
+        {/* The rotation note, which runs to two lines on phones and beside
+            the day. */}
+        <div className="px-gutter py-4 text-meta">
+          <Skeleton className="h-[2lh] w-full sm:h-lh lg:h-[2lh]" />
+        </div>
       </div>
-      <div data-slot="week-main" className="grid min-w-0 content-start gap-4">
-        <Skeleton className="h-48 w-full" />
+      <div
+        data-slot="week-main"
+        className="grid min-w-0 content-start gap-5 pb-8"
+      >
+        <div className="px-gutter pt-5 lg:pt-6">
+          <div data-slot="date-bar" className="flex items-center gap-2">
+            <Skeleton className="mr-auto h-11 w-28" />
+            <Skeleton className="h-11 w-48" />
+          </div>
+        </div>
+        <div className="grid gap-5 px-gutter">
+          <Skeleton className="h-14 w-3/4 lg:h-16" />
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-12 w-72 max-w-full" />
+        </div>
+        <Skeleton className="h-1 w-full rounded-none" />
+        <div className="px-gutter">
+          <Skeleton className="h-64 w-full" />
+        </div>
       </div>
-      <div className="grid min-w-0 content-start gap-4">
-        <Skeleton className="h-48 w-full" />
+    </SkeletonPage>
+  );
+}
+
+/**
+ * The workout's sets beside its rest timer, as the workout lays them out,
+ * with its bar in the top bar.
+ */
+export function WorkoutSkeleton() {
+  return (
+    <SkeletonPage className="gap-5 pt-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-x-8">
+      <Opening />
+      <TakeoverBar>
+        <Skeleton className="order-1 h-10 w-20" />
+        <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
+        <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
+        <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
+        <Skeleton className="order-7 h-5 w-14 lg:order-4" />
+        <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+      </TakeoverBar>
+      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
+        {/* On phones the timer is pinned to the bottom of the screen, out of
+            the page's flow, so the skeleton leaves it out. */}
+        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
+        <Skeleton className="h-12" />
+      </div>
+      <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
+        <Skeleton className="h-5 w-3/4" />
+        {[0, 1, 2].map((card) => (
+          <Skeleton key={card} className="h-48 rounded-lg" />
+        ))}
       </div>
     </SkeletonPage>
   );

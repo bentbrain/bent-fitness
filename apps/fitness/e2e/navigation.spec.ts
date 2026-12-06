@@ -126,7 +126,7 @@ test("plan preview is read-only and browser back returns to Today", async ({
   page,
 }, info) => {
   await mkdir("private/screenshots", { recursive: true });
-  await page.getByRole("heading", { level: 1, name: "Your week" }).click();
+  await page.getByRole("heading", { level: 1, name: "Week" }).click();
   await page.screenshot({
     path: `private/screenshots/today-preview-${info.project.name}.png`,
     fullPage: true,
@@ -171,7 +171,7 @@ test("plan preview is read-only and browser back returns to Today", async ({
   ).toBeVisible();
   await page.goBack();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await page.goForward();
   await expect(
@@ -195,7 +195,7 @@ test("main navigation returns to today and the date picker adds browser history 
   );
   await expect(
     page.locator("[data-slot=page-title]:has([data-ket-live]) h1"),
-  ).toHaveText("Your week");
+  ).toHaveText("Week");
   await expect(page.locator("[data-slot=now-panel] [data-ket]")).toHaveCount(0);
   await page.getByRole("link", { name: "Food", exact: true }).click();
   await expect(page).toHaveURL(/\/food$/);
@@ -229,7 +229,7 @@ test("main navigation returns to today and the date picker adds browser history 
   await expect(page.getByLabel("Choose date")).toHaveValue(today);
   await page.goBack();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.getByLabel("Choose date")).toHaveValue("2026-01-05");
   await page.goForward();
@@ -247,7 +247,7 @@ test("main navigation returns to today and the date picker adds browser history 
   ).toHaveText("Exercises");
   await page.goBack();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await page.locator("[data-slot=app-brand]").click();
   await expect(page).toHaveURL(/\/$/);
@@ -328,14 +328,15 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   const before = exportSchema.parse(await (await accountExport(page)).json());
   await page.getByRole("link", { name: "Back to week", exact: true }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   // While a workout is active, Today shows only the resume card.
   await expect(
     page.getByRole("link", { name: "View workout plan", exact: true }),
   ).toHaveCount(0);
+  // The open workout stays in progress on its own day.
   await page
-    .getByRole("link", { name: "Mon 5 Jan 2026: Strength A, Not recorded" })
+    .getByRole("link", { name: "Mon 5 Jan 2026, Strength A, in progress" })
     .click();
   await expect(
     page.getByRole("link", { name: "View workout plan", exact: true }),
@@ -368,7 +369,7 @@ test("starting a workout runs elapsed time and preserves timers and draft across
     .click();
   await answer(page, "Discard draft");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await page.goBack();
   await expect(
@@ -443,6 +444,12 @@ test("finishing a workout opens history and browser Back keeps it completed", as
     page.getByRole("heading", { name: "Workout completed", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
+  // A finished workout keeps the regular header and its section tabs.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Week", exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Workout completed", exact: true }),
@@ -583,6 +590,8 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   await expect(payloads).toContainText("[Private element]");
   for (const secret of ["2026-01-05", routineId, workoutId])
     await expect(payloads).not.toContainText(secret);
+  // The workout takes over the top bar; the tabs return on Week.
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Exercises", exact: true })
@@ -740,19 +749,19 @@ test("week days link to each day, and future plans start today", async ({
   await expect(week.getByRole("link")).toHaveCount(9);
   await expect(
     week.getByRole("link", {
-      name: "Wed 7 Jan 2026: Strength B, Not recorded",
+      name: "Wed 7 Jan 2026, Strength B, not recorded",
     }),
   ).toBeVisible();
   await week.getByRole("link", { name: "Next week" }).click();
   await expect(page).toHaveURL(/\/\?date=2026-01-12/);
   await page.goBack();
   await week
-    .getByRole("link", { name: "Wed 7 Jan 2026: Strength B, Not recorded" })
+    .getByRole("link", { name: "Wed 7 Jan 2026, Strength B, not recorded" })
     .click();
   await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
   await expect(
     week.getByRole("link", {
-      name: "Wed 7 Jan 2026: Strength B, Not recorded",
+      name: "Wed 7 Jan 2026, Strength B, not recorded",
     }),
   ).toHaveAttribute("aria-current", "page");
   await page
@@ -767,7 +776,7 @@ test("week days link to each day, and future plans start today", async ({
   ).toBeVisible();
   await page.goBack();
   await week
-    .getByRole("link", { name: "Tue 6 Jan 2026: Easy run, Not recorded" })
+    .getByRole("link", { name: "Tue 6 Jan 2026, Easy run, not recorded" })
     .click();
   await page.getByRole("link", { name: "Record run", exact: true }).click();
   await expect(page).toHaveURL(/\/run\?date=2026-01-06/);
@@ -788,7 +797,9 @@ test("week days link to each day, and future plans start today", async ({
     "Mon 7 Jan 2030",
   );
   await week
-    .getByRole("link", { name: /^Wed 9 Jan 2030: Strength [AB], Planned$/ })
+    .getByRole("link", {
+      name: /^Wed 9 Jan 2030, Strength [AB], planned(, |$)/,
+    })
     .click();
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
@@ -809,6 +820,8 @@ test("week days link to each day, and future plans start today", async ({
   expect(started.date).toBe(localDate(settings.timezone));
   expect(started.routineId).toBe(scheduled(settings, "2030-01-09").routine?.id);
   expect(started.planSessionId).toBe(unplannedWorkoutSessionId);
+  // The workout takes over the top bar; the tabs return on Week.
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
   await page.getByRole("link", { name: "Food", exact: true }).click();
   await expect(page).toHaveURL(/\/food$/);
   await expect(page.getByRole("link", { name: /^Back to today/ })).toHaveCount(
@@ -883,9 +896,8 @@ test("typed set values save when leaving the set, invalid text stays, sets can b
     loadKg: 6.5,
     done: true,
   });
-  // The pinned timer bar stays compact.
-  const bar = await page.locator("[data-slot=workout-timing]").boundingBox();
-  expect(bar?.height ?? 999).toBeLessThan(110);
+  // The rest timer stays in view beside the sets.
+  await expect(page.locator("[data-slot=workout-timing]")).toBeInViewport();
   // Skip a set: finishing needs every set done or skipped.
   await page
     .getByRole("button", { name: "Goblet squat set 2 skip", exact: true })
@@ -1263,7 +1275,7 @@ test("history corrects, removes and restores workouts without changing the origi
   await page.goto("/?date=2026-01-05");
   await expect(
     page.getByRole("link", {
-      name: "Mon 5 Jan 2026: Strength A, Not recorded",
+      name: "Mon 5 Jan 2026, Strength A, not recorded",
     }),
   ).toBeVisible();
   await page.goto("/history");
@@ -1278,7 +1290,7 @@ test("history corrects, removes and restores workouts without changing the origi
   );
   await page.goto("/?date=2026-01-05");
   await page
-    .getByRole("link", { name: "Mon 5 Jan 2026: Strength A, Done" })
+    .getByRole("link", { name: /^Mon 5 Jan 2026, Strength A, done(, |$)/ })
     .click();
   await page
     .getByRole("link", { name: "View results for Strength A", exact: true })
@@ -1658,8 +1670,10 @@ test("sections open offline on their first visit and typed workout values save a
     { nav: "Page sections", name: "Bodyweight", heading: "Bodyweight" },
     { nav: "Main navigation", name: "Exercises", heading: "Exercises" },
     { nav: "Main navigation", name: "Food", heading: "Food" },
-    { nav: "Main navigation", name: "Week", heading: "Your week" },
+    { nav: "Main navigation", name: "Week", heading: "Week" },
   ];
+  // The workout takes over the top bar, so leave it through its back link.
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
   for (const { nav, name, heading } of sections) {
     await page
       .getByRole("navigation", { name: nav })
@@ -1672,7 +1686,7 @@ test("sections open offline on their first visit and typed workout values save a
   expect(await page.evaluate(() => Reflect.get(window, "fitnessVisit"))).toBe(
     "open",
   );
-  for (let step = 0; step < sections.length; step++) await page.goBack();
+  for (let step = 0; step <= sections.length; step++) await page.goBack();
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
   await expect(weight).toHaveValue("9");
   expect(await page.evaluate(() => Reflect.get(window, "fitnessVisit"))).toBe(
@@ -2363,9 +2377,7 @@ test("the week board selects days in place, keeps date context and starts today'
     "0 of 3 planned",
   );
   // A rest day explains what comes next without starting anything.
-  await week
-    .getByRole("link", { name: "Thu 8 Jan 2026: Rest, Rest day" })
-    .click();
+  await week.getByRole("link", { name: "Thu 8 Jan 2026, Rest" }).click();
   await expect(page).toHaveURL(/\/\?date=2026-01-08$/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
     "Thu 8 Jan 2026",
@@ -2375,7 +2387,7 @@ test("the week board selects days in place, keeps date context and starts today'
   await expect(panel).toContainText("Next: Fri 9 Jan 2026 · Strength A");
   // A planned strength day lists its exercises with guides.
   await week
-    .getByRole("link", { name: "Fri 9 Jan 2026: Strength A, Not recorded" })
+    .getByRole("link", { name: "Fri 9 Jan 2026, Strength A, not recorded" })
     .click();
   await expect(page).toHaveURL(/\/\?date=2026-01-09$/);
   const agenda = page.getByRole("region", { name: "Strength A exercises" });
@@ -5040,4 +5052,70 @@ test("discarding a draft asks again when another tab types into it", async ({
   await expect(question).toBeHidden();
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
   await other.close();
+});
+
+test("the date picker keeps focus and stays in view while the week changes its day", async ({
+  page,
+}) => {
+  // On a short phone screen the picker sits below the day list.
+  await page.setViewportSize({ width: 390, height: 600 });
+  await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
+  const picker = page.getByLabel("Choose date");
+  await picker.scrollIntoViewIfNeeded();
+  await picker.focus();
+  for (const day of ["2026-01-06", "2026-01-07"]) {
+    await picker.fill(day);
+    await expect(page).toHaveURL(new RegExp(`date=${day}`));
+    await expect(picker).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(picker).toBeInViewport();
+  }
+});
+
+test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({
+  page,
+}) => {
+  await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const bar = page.getByRole("dialog", { name: "Command bar" });
+  await expect(bar).toBeVisible();
+  // Results name the account's own routines, so feedback redacts them.
+  await expect(bar).toHaveAttribute("data-feedback-private");
+  await expect(bar).toHaveAttribute("data-feedback-redact");
+  const search = bar.getByRole("combobox", { name: "Search, start or go to" });
+  await expect(search).toBeFocused();
+  await search.fill("Strength B");
+  await bar.getByRole("option", { name: /^Strength B · Wed 7 Jan, / }).click();
+  await expect(bar).toBeHidden();
+  await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
+  await page
+    .getByRole("button", { name: "Search, start or go to", exact: true })
+    .click();
+  await expect(bar).toBeVisible();
+  await bar
+    .getByRole("combobox", { name: "Search, start or go to" })
+    .fill("exercises");
+  await page.keyboard.press("Enter");
+  await expect(bar).toBeHidden();
+  await expect(page).toHaveURL(/\/guides$/);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+});
+
+test("the repeating week sits under Settings in the app header", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await expect(page).toHaveURL(/\/schedule$/);
+  const header = page.getByRole("banner", { name: "App header" });
+  await expect(
+    header.getByRole("link", { name: "Settings", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .locator("[aria-current=page]"),
+  ).toHaveCount(0);
 });

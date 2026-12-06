@@ -45,7 +45,7 @@ import type { Opened } from "./record-edit";
 import { cn } from "@bent/ui/utils";
 import { Card, CardHeader, CardTitle, cardVariants } from "./ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyMedia } from "./ui/empty";
-import { backLinkClass, Page, PageHeader, PageTitle } from "./ui/page";
+import { Page, PageHeader, PageTitle } from "./ui/page";
 import { onInk } from "./ui/tone";
 import { textLinkVariants } from "./ui/text-link";
 
@@ -242,10 +242,11 @@ function BackToWeek({ date }: { date: string }) {
   const { today } = useAccount();
   return (
     <Button
-      className={backLinkClass}
+      className="inline-flex min-h-10 items-center gap-1 rounded-md border border-border py-1 pr-3 pl-2 text-[0.9375rem] font-medium text-foreground no-underline transition-colors hover:bg-muted"
+      aria-label="Back to week"
       render={<Link to="/" search={dateSearch(date, today)} />}
     >
-      <Icon name="back" size={16} /> Back to week
+      <Icon name="back" size={16} /> Week
     </Button>
   );
 }

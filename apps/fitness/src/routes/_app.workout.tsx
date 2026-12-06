@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DetailSkeleton } from "../components/skeletons";
+import { WorkoutSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { WorkoutScreen } from "../components/activity-pages";
 export const Route = createFileRoute("/_app/workout")({
@@ -7,7 +7,7 @@ export const Route = createFileRoute("/_app/workout")({
   validateSearch: (search: Record<string, unknown>) => ({
     workoutId: z.string().uuid().catch("").parse(search.workoutId),
   }),
-  pendingComponent: DetailSkeleton,
+  pendingComponent: WorkoutSkeleton,
   component: Screen,
 });
 function Screen() {

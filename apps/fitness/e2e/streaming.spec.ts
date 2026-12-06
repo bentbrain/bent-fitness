@@ -52,7 +52,7 @@ async function signIn(page: Page) {
   const setup = page.getByRole("button", { name: "Set up my plan" });
   if (await setup.isVisible()) await setup.click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 }
@@ -123,8 +123,9 @@ test("the first response is the frame and the page's skeleton, with none of the 
   }
   // The browser loads them once Clerk has confirmed the session.
   await page.goto("/");
-  await expect(page.getByText(goal)).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByLabel("Goal", { exact: true })).toHaveValue(goal);
 });
 
 test("the skeleton gives way to the page without moving it", async ({
@@ -156,8 +157,8 @@ test("the skeleton gives way to the page without moving it", async ({
         const parts: Record<string, number[]> = {};
         for (const [part, selector] of [
           ["heading", "[data-slot=page-title]"],
-          ["date bar", "[data-slot=page-header] + div > :first-child"],
-          ["week card", "[data-slot=card]"],
+          ["week totals", "[data-slot=week-totals]"],
+          ["date bar", "[data-slot=date-bar]"],
           ["week main", "[data-slot=week-main]"],
         ]) {
           const box = document
@@ -190,7 +191,7 @@ test("the skeleton gives way to the page without moving it", async ({
       ["Food", "Food"],
       ["Progress", "Progress"],
       ["Exercises", "Exercises"],
-      ["Week", "Your week"],
+      ["Week", "Week"],
     ] as const) {
       await navigation.getByRole("link", { name, exact: true }).click();
       await expect(
@@ -234,7 +235,7 @@ test("the week shows one copy of its heading from the first paint until it opens
       if (seen.done) return;
       // Every copy counts, hidden ones included.
       const headings = [...document.querySelectorAll("h1")].filter(
-        (heading) => heading.textContent?.trim() === "Your week",
+        (heading) => heading.textContent?.trim() === "Week",
       );
       seen.most = Math.max(seen.most, headings.length);
       if (headings.length && document.querySelector("[data-skeleton]"))
@@ -434,121 +435,158 @@ test("a proposal check that answers late still shows the proposal without moving
   await expect(notice).toHaveCount(0);
 });
 
-test("a control with focus when the proposal notice appears stays clear of it, and so does each one after it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 600 });
-  await signIn(page);
-  await addProposal(page);
-  await page.goto("/food");
-  // The proposal check waits until a week control has focus.
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/_serverFn/**", async (route) => {
-    const [, id = ""] = route.request().url().split("/_serverFn/");
-    const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
-    if (name.includes('"proposalNotice_createServerFn_handler"'))
-      await released;
-    await route.continue().catch(() => undefined);
-  });
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Week", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=week-board] li a").first()).toBeVisible(
-    { timeout: 10000 },
-  );
-  // The lowest week control on screen that takes focus, above the tab bar,
-  // has focus.
-  const focused = await page.evaluate(() => {
-    const tabs =
-      document
+for (const [width, height] of [
+  [390, 600],
+  [1280, 700],
+] as const)
+  test(`a control with focus when the proposal notice appears stays clear of it, and so does each one after it, ${width}px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await signIn(page);
+    await addProposal(page);
+    await page.goto("/food");
+    // The proposal check waits until a week control has focus.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_serverFn/**", async (route) => {
+      const [, id = ""] = route.request().url().split("/_serverFn/");
+      const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
+      if (name.includes('"proposalNotice_createServerFn_handler"'))
+        await released;
+      await route.continue().catch(() => undefined);
+    });
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Week", exact: true })
+      .click();
+    await expect(
+      page.locator("[data-slot=week-board] li a").first(),
+    ).toBeVisible({ timeout: 10000 });
+    // The lowest week control on screen that takes focus, above the tab bar,
+    // has focus.
+    const focused = await page.evaluate(() => {
+      // On phones the tab bar sits at the bottom of the screen.
+      const nav = document
         .querySelector("[aria-label='Main navigation']")
-        ?.getBoundingClientRect().top ?? window.innerHeight;
-    const controls = [
-      ...document.querySelectorAll(
-        "[data-slot=content] :is(a, button, input, select, textarea)",
-      ),
-    ]
-      .filter((control) => control instanceof HTMLElement)
-      .filter((control) => {
+        ?.getBoundingClientRect().top;
+      const tabs =
+        nav !== undefined && nav > window.innerHeight / 2
+          ? nav
+          : window.innerHeight;
+      const controls = [
+        ...document.querySelectorAll(
+          "[data-slot=content] :is(a, button, input, select, textarea)",
+        ),
+      ]
+        .filter((control) => control instanceof HTMLElement)
+        .filter((control) => {
+          const rect = control.getBoundingClientRect();
+          return rect.width > 0 && rect.top >= 0 && rect.bottom <= tabs;
+        })
+        .sort(
+          (a, b) =>
+            b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom,
+        );
+      for (const control of controls) {
+        control.focus();
+        if (document.activeElement === control) return control.outerHTML;
+      }
+      return "";
+    });
+    expect(focused).not.toBe("");
+    release();
+    const notice = page.locator("[data-slot=proposal-notice]");
+    await expect(notice).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(300);
+    // The control keeps focus, sits clear of the notice, and a tap on it
+    // reaches it.
+    expect(
+      await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
+    ).toBe(focused);
+    const clear = () =>
+      page.evaluate(() => {
+        const box = document
+          .querySelector("[data-slot=proposal-notice]")
+          ?.getBoundingClientRect();
+        const control = document.activeElement;
+        if (!box || !(control instanceof HTMLElement)) return "no notice";
+        if (
+          control.closest("[data-slot=proposal-dock]") ||
+          !control.closest("[data-slot=content]")
+        )
+          return "clear";
         const rect = control.getBoundingClientRect();
-        return rect.width > 0 && rect.top >= 0 && rect.bottom <= tabs;
-      })
-      .sort(
-        (a, b) =>
-          b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom,
-      );
-    for (const control of controls) {
-      control.focus();
-      if (document.activeElement === control) return control.outerHTML;
+        if (
+          rect.bottom > box.top + 0.5 &&
+          rect.top < box.bottom &&
+          rect.right > box.left &&
+          rect.left < box.right
+        )
+          return `covered: ${control.textContent ?? control.tagName}`;
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return hit && (hit === control || control.contains(hit))
+          ? "clear"
+          : `out of reach: ${control.textContent ?? control.tagName}`;
+      });
+    expect(await clear()).toBe("clear");
+    for (let step = 0; step < 4; step++) {
+      await page.keyboard.press("Tab");
+      await expect.poll(clear).toBe("clear");
     }
-    return "";
-  });
-  expect(focused).not.toBe("");
-  release();
-  const notice = page.locator("[data-slot=proposal-notice]");
-  await expect(notice).toBeVisible({ timeout: 10000 });
-  await page.waitForTimeout(300);
-  // The control keeps focus, sits clear of the notice, and a tap on it
-  // reaches it.
-  expect(
-    await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
-  ).toBe(focused);
-  const clear = () =>
-    page.evaluate(() => {
+    // A control under the notice, which the browser sees as on screen, moves
+    // clear of it once it has focus.
+    const under = await page.evaluate(() => {
       const box = document
         .querySelector("[data-slot=proposal-notice]")
         ?.getBoundingClientRect();
-      const control = document.activeElement;
-      if (!box || !(control instanceof HTMLElement)) return "no notice";
-      if (
-        control.closest("[data-slot=proposal-dock]") ||
-        !control.closest("[data-slot=content]")
-      )
-        return "clear";
-      const rect = control.getBoundingClientRect();
-      if (rect.bottom > box.top + 0.5 && rect.top < box.bottom)
-        return `covered: ${control.textContent ?? control.tagName}`;
-      const hit = document.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      return hit && (hit === control || control.contains(hit))
-        ? "clear"
-        : `out of reach: ${control.textContent ?? control.tagName}`;
+      if (!box) return "";
+      for (const control of document.querySelectorAll(
+        "[data-slot=content] :is(a, button, input, select, textarea)",
+      )) {
+        if (
+          !(control instanceof HTMLElement) ||
+          control.closest("[data-slot=proposal-dock]")
+        )
+          continue;
+        const rect = control.getBoundingClientRect();
+        if (
+          rect.width === 0 ||
+          rect.bottom <= box.top ||
+          rect.top >= box.bottom ||
+          rect.right <= box.left ||
+          rect.left >= box.right
+        )
+          continue;
+        control.focus();
+        if (document.activeElement === control) return control.outerHTML;
+      }
+      return "";
     });
-  expect(await clear()).toBe("clear");
-  for (let step = 0; step < 4; step++) {
-    await page.keyboard.press("Tab");
+    // On phones the list runs under the notice; beside the list, the day
+    // may end above it.
+    if (width < 1024) expect(under).not.toBe("");
     await expect.poll(clear).toBe("clear");
-  }
-  // A control under the notice, which the browser sees as on screen, moves
-  // clear of it once it has focus.
-  const under = await page.evaluate(() => {
-    const box = document
-      .querySelector("[data-slot=proposal-notice]")
-      ?.getBoundingClientRect();
-    if (!box) return "";
-    for (const control of document.querySelectorAll(
-      "[data-slot=content] :is(a, button, input, select, textarea)",
-    )) {
-      if (
-        !(control instanceof HTMLElement) ||
-        control.closest("[data-slot=proposal-dock]")
-      )
-        continue;
-      const rect = control.getBoundingClientRect();
-      if (rect.width === 0 || rect.bottom <= box.top || rect.top >= box.bottom)
-        continue;
-      control.focus();
-      if (document.activeElement === control) return control.outerHTML;
-    }
-    return "";
+    if (width < 1024) return;
+    // Beside the day, the list scrolls on its own, and the notice docks under
+    // the day, so it never covers a day in the list.
+    const list = await page.evaluate(() => {
+      const box = document
+        .querySelector("[data-slot=proposal-notice]")
+        ?.getBoundingClientRect();
+      const pane = document
+        .querySelector("[data-slot=week-list-pane]")
+        ?.getBoundingClientRect();
+      return box && pane ? pane.right <= box.left : false;
+    });
+    expect(list).toBe(true);
+    const rows = page.locator("[data-slot=week-board] li a");
+    await rows.last().focus();
+    await expect.poll(clear).toBe("clear");
   });
-  expect(under).not.toBe("");
-  await expect.poll(clear).toBe("clear");
-});
 
 test("someone who signs in on an open page sees the proposal waiting for them", async ({
   page,
@@ -561,7 +599,7 @@ test("someone who signs in on an open page sees the proposal waiting for them", 
   // The page loaded signed out, so its proposal check read nothing.
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
 });
@@ -575,7 +613,7 @@ test("signing in again on the same page reads the proposal again", async ({
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const notice = page.locator("[data-slot=proposal-notice]");
@@ -586,7 +624,7 @@ test("signing in again on the same page reads the proposal again", async ({
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: email });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(notice).toBeVisible();
 });
@@ -603,7 +641,7 @@ test("going back after deciding a proposal never shows it again", async ({
     .click();
   await page.getByRole("button", { name: "Accept plan" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toHaveCount(0);
   await page.evaluate(() => {
@@ -623,7 +661,7 @@ test("going back after deciding a proposal never shows it again", async ({
   ).toBe(false);
   await page.goForward();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Your week" }),
+    page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toHaveCount(0);
 });
@@ -657,14 +695,14 @@ async function expectWeekWhereSkeletonWas(page: Page) {
       shift: z.number(),
     })
     .parse(await page.evaluate(() => Reflect.get(window, "__streaming")));
-  // The heading, date bar and board open where the skeleton showed them,
-  // and the day below the board starts where the skeleton's did.
+  // The heading, totals and date bar open where the skeleton showed them,
+  // and the day's column starts where the skeleton's did.
   const opened = await page.evaluate(() =>
     Object.fromEntries(
       [
         ["heading", "[data-slot=page-title]"],
+        ["week totals", "[data-slot=week-totals]"],
         ["date bar", "[data-slot=date-bar]"],
-        ["week card", "[data-slot=card]:has([data-slot=week-board])"],
         ["week main", "[data-slot=week-main]"],
       ].map(([part, selector]) => {
         const box = document
@@ -676,14 +714,14 @@ async function expectWeekWhereSkeletonWas(page: Page) {
   );
   expect(Object.keys(seen.skeleton)).toEqual([
     "heading",
+    "week totals",
     "date bar",
-    "week card",
     "week main",
   ]);
   for (const [part, sameHeight] of [
     ["heading", true],
+    ["week totals", true],
     ["date bar", true],
-    ["week card", true],
     ["week main", false],
   ] as const) {
     const [top = -1, height = -1] = seen.skeleton[part] ?? [];
@@ -720,7 +758,7 @@ test("a page opened from outside the app shows its skeleton until the account lo
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }),
   ).toBeVisible();
-  await expect(page.locator("[data-skeleton] h1")).toHaveText("Your week");
+  await expect(page.locator("[data-skeleton] h1")).toHaveText("Week");
   release();
   await expect(
     page.locator("[data-slot=week-board] li a").first(),
@@ -739,7 +777,7 @@ test("every page hydrates without a mismatch", async ({ page }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const errors = hydrationErrors(page);
   for (const [path, title] of [
-    ["/", "Your week"],
+    ["/", "Week"],
     ["/food", "Food"],
     ["/body", "Bodyweight"],
     ["/progress", "Progress"],
@@ -786,7 +824,9 @@ test("every page hydrates without a mismatch", async ({ page }) => {
   await expect(reps).toHaveValue("");
   await page.waitForTimeout(1500);
   await page.goto("/");
-  await expect(page.getByText("Workout in progress")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Resume workout", exact: true }),
+  ).toBeVisible();
   await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
 });
