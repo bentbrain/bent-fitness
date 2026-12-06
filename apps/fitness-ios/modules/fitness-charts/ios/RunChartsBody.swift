@@ -597,7 +597,11 @@ extension RunChartsBody {
         let paceShown = spec.points.contains { $0.pace != nil }
         readingText([heartRate ?? "–", paceShown ? nil : elevation].compactMap { $0 }.joined(separator: " · "))
       case .cadence:
-        readingText(point.cad.map { "\(Int($0.rounded())) spm" } ?? "–")
+        // Cadence alone also gives the elevation that no other chart shows.
+        let onlyCadence = !spec.points.contains { $0.pace != nil || $0.hr != nil }
+        readingText(
+          [point.cad.map { "\(Int($0.rounded())) spm" } ?? "–", onlyCadence ? elevation : nil].compactMap { $0 }
+            .joined(separator: " · "))
       }
     }
     .minimumScaleFactor(0.75)

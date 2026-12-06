@@ -222,20 +222,21 @@ enum RunChartsSpeech {
     let heartRate = point.hr.map { fill(text.heartRateValue, "\(Int($0.rounded()))") }
     let elevation = point.el.map { fill(text.elevationValue, "\(Int($0.rounded()))") }
     let cadence = point.cad.map { fill(text.cadenceValue, "\(Int($0.rounded()))") }
+    // Cadence alone gives the elevation that no other chart shows.
+    let onlyCadence = !spec.points.contains { $0.pace != nil || $0.hr != nil }
     let values: [String?]
     switch kind {
     case .pace: values = [pace, elevation]
     case .heartRate: values = [heartRate, elevation]
     case .both: values = [pace, heartRate, elevation]
-    case .cadence: values = [cadence]
+    case .cadence: values = [cadence, onlyCadence ? elevation : nil]
     }
-    // Where on the run: the axis value, then the moving time on a distance axis, or the
-    // distance recorded there on a time axis.
+    // Where on the run: the distance, then the moving time to the second; on a time
+    // axis, the moving time, then any distance recorded there.
+    let distance = point.m.map { String(format: "%.2f %@", $0 / 1000, text.kilometres) }
     let place =
-      spec.axis == "distance"
-      ? spokenTime(point.t)
-      : point.m.map { String(format: "%.2f %@", $0 / 1000, text.kilometres) }
-    return ([x(point.x, spec), place] + values).compactMap { $0 }.joined(separator: ", ")
+      spec.axis == "distance" ? [x(point.x, spec), spokenTime(point.t)] : [spokenTime(point.t), distance]
+    return (place + values).compactMap { $0 }.joined(separator: ", ")
   }
 
   /// Moving seconds as words, such as "15 minutes, 1 second".
