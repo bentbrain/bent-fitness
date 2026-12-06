@@ -39,6 +39,28 @@ describe("targetStatus", () => {
       note: "1 kcal over",
     });
     expect(targetStatus(2749, 2750, "calories").note).toBe("1 kcal left");
+    // Either side of the rounding the screen shows.
+    expect(targetStatus(2750.4, 2750, "calories")).toMatchObject({
+      ratio: 1,
+      state: "onTarget",
+      note: "On target",
+    });
+    expect(targetStatus(2750.5, 2750, "calories")).toMatchObject({
+      state: "over",
+      over: 1,
+      note: "1 kcal over",
+    });
+    expect(targetStatus(2749.5, 2750, "calories")).toMatchObject({
+      ratio: 1,
+      state: "onTarget",
+    });
+    expect(targetStatus(2749.4, 2750, "calories")).toMatchObject({
+      state: "under",
+      note: "1 kcal left",
+    });
+    expect(ringLaps(targetStatus(2750.4, 2750, "calories").ratio).cap).toBe(
+      null,
+    );
   });
 
   test("protein to go, reached and over", () => {
@@ -151,5 +173,9 @@ describe("ring drawing", () => {
     expect(ringFillAt(1.3, 0)).toBe(0);
     expect(ringFillAt(1.3, 10_000)).toBe(1.3);
     expect(ringFillAt(1, 450)).toBeCloseTo(0.875);
+    // Past three laps the fill eases toward the three laps it draws.
+    expect(ringFillAt(9, 850)).toBeCloseTo(ringFillAt(3, 850));
+    expect(ringFillAt(9, 1699)).toBeLessThan(3);
+    expect(ringFillAt(9, 1700)).toBe(9);
   });
 });

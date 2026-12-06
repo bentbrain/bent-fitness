@@ -40,12 +40,14 @@ export function targetStatus(
   target: number,
   kind: FoodTarget,
 ): TargetStatus {
-  const difference = roundedTargetRemaining(target, value);
-  const ratio = target > 0 ? value / target : 0;
+  // The screen shows the total rounded, so compare that.
+  const difference = roundedTargetRemaining(target, Math.round(value));
   const left = Math.max(difference, 0);
   const over = Math.max(-difference, 0);
   const state: TargetState =
     difference > 0 ? "under" : difference < 0 ? "over" : "onTarget";
+  // On target fills exactly one lap, whatever fraction of a unit is left over.
+  const ratio = target <= 0 ? 0 : state === "onTarget" ? 1 : value / target;
   const amount = (n: number) => `${n} ${unit[kind]}`;
   const times = ratio >= multipleFrom ? ` · ${multiple(ratio)}` : "";
   const notes: Record<FoodTarget, Record<TargetState, string>> = {
@@ -152,11 +154,14 @@ export function ringFillDuration(ratio: number, maxLaps = 3) {
   return 900 + 400 * (Math.min(Math.max(ratio, 1), maxLaps) - 1);
 }
 
-/** The ratio a ring filling toward `ratio` shows `elapsed` ms in, easing out. */
+/**
+ * The ratio a ring filling toward `ratio` shows `elapsed` ms in, easing out
+ * toward the laps it draws, then `ratio` itself once filled.
+ */
 export function ringFillAt(ratio: number, elapsed: number, maxLaps = 3) {
   const t = Math.min(
     Math.max(elapsed / ringFillDuration(ratio, maxLaps), 0),
     1,
   );
-  return ratio * (1 - (1 - t) ** 3);
+  return t >= 1 ? ratio : Math.min(ratio, maxLaps) * (1 - (1 - t) ** 3);
 }
