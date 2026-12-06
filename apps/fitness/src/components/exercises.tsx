@@ -636,7 +636,7 @@ function HowToPanel({
             id={heading}
             data-slot="how-to-title"
             tabIndex={-1}
-            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight outline-none"
+            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight"
           >
             {nameFor(settings, id)}
           </h2>
@@ -711,10 +711,14 @@ export function ExercisesScreen({
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
-  // Below 1024px a guide replaces the catalogue and its focused tile, so
-  // focus moves to the guide's title. The page scrolls on its own.
+  // Below 1024px a guide opened from its tile replaces the catalogue and
+  // that tile, so focus moves to the guide's title. The page scrolls on its
+  // own. Back to a guide keeps the reading position, so focus stays put.
+  const fromTile = useRef(false);
   useEffect(() => {
-    if (!openId || wide) return;
+    const opened = fromTile.current;
+    fromTile.current = false;
+    if (!openId || wide || !opened) return;
     const frame = requestAnimationFrame(() =>
       document
         .querySelector<HTMLElement>("[data-slot=how-to-title]")
@@ -844,6 +848,9 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
+                      onClick={() => {
+                        fromTile.current = true;
+                      }}
                       // Beside the catalogue, opening a guide keeps it where
                       // it was. In its place, the guide opens at the top.
                       resetScroll={!wide}
