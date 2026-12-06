@@ -289,7 +289,7 @@ test.skipIf(!configured)(
     fake.browserUser = owner;
     fake.browserRecentlyVerified = true;
     try {
-      await storeContractForTests(10);
+      await storeContractForTests(appContract + 1);
       expect(await deleteFitnessAccount(owner)).toEqual({
         error:
           "Fitness has been updated. Reload this page, then delete your account again.",

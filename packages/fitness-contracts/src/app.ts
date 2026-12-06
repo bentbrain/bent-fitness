@@ -32,13 +32,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 7: additional planned sessions on a date and their linked results.
  * - 8: nutrition provenance and saved meal serving weights.
  * - 9: whether Apple Watch speaks run cues (`watchSpeech` in settings).
+ * - 10: photo requests name their account. A photo read sends `owner`,
+ *   and a photo upload or removal sends `X-Fitness-Made-In`.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 9;
+export const appContract = 10;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -195,12 +197,19 @@ function dataContract(data: Entity): number {
 
 export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 
+/** The contract from which photo requests must name their account. */
+export const photoAccountContract = 10;
 /**
  * The account a photo upload, photo removal or export was started in.
- * Fitness refuses the request when another account is signed in. Requests
- * without it are checked against the signed-in account only.
+ * Fitness refuses the request when another account is signed in. Builds
+ * declaring `photoAccountContract` or later must send it with photo
+ * uploads and removals; earlier builds that leave it out are checked
+ * against the signed-in account only.
  */
 export const madeInHeader = "X-Fitness-Made-In";
+/** The reply to a photo request that doesn't name its account. */
+export const photoAccountMissingMessage =
+  "This photo request didn't say which account it's for. Update the app and try again.";
 /** The reply to a photo change sent from another account. */
 export const photoOtherAccountMessage =
   "This photo change was made in another account, so it wasn't saved. Sign in to that account and try again.";
@@ -213,7 +222,8 @@ export const photosOtherAccountMessage =
 /**
  * The query parameter naming the account a photo is shown for. Fitness
  * refuses the read when another account is signed in, and each account's
- * photo has its own URL.
+ * photo has its own URL. Builds declaring `photoAccountContract` or later
+ * must send it.
  */
 export const photoOwnerParam = "owner";
 

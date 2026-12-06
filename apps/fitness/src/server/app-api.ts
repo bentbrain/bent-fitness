@@ -2,6 +2,8 @@ import {
   appContractHeader,
   fitnessScopes,
   madeInHeader,
+  photoAccountContract,
+  photoAccountMissingMessage,
   PhotoUpload,
   photoOtherAccountMessage,
   photoOwnerParam,
@@ -313,22 +315,35 @@ export async function handlePhotoList(request: Request) {
 }
 
 /**
- * The refusal for a photo change the app made in another account than the
- * one signing this request. Builds that send no account are checked against
- * the signed-in account only.
+ * The refusal for a photo request that doesn't name its account, from a
+ * build that declares `photoAccountContract` or later.
  */
-function photoMadeElsewhere(request: Request, owner: string) {
-  const madeIn = request.headers.get(madeInHeader);
-  return madeIn !== null && madeIn !== owner
-    ? failure(photoOtherAccountMessage, "other_account", 409)
+function photoAccountMissing(named: string | null, reader: number) {
+  return named === null && reader >= photoAccountContract
+    ? failure(photoAccountMissingMessage, "invalid_request", 400)
     : undefined;
+}
+
+/**
+ * The refusal for a photo change the app made in another account than the
+ * one signing this request. Builds before `photoAccountContract` that send
+ * no account are checked against the signed-in account only.
+ */
+function photoMadeElsewhere(request: Request, owner: string, reader: number) {
+  const madeIn = request.headers.get(madeInHeader);
+  return (
+    photoAccountMissing(madeIn, reader) ??
+    (madeIn !== null && madeIn !== owner
+      ? failure(photoOtherAccountMessage, "other_account", 409)
+      : undefined)
+  );
 }
 
 /** `POST /api/app/photos`: saves one photo; a repeated ID saves once. */
 export async function handlePhotoUpload(request: Request) {
   const auth = await authenticateApp(request, ["write"]);
   if (!auth.ok) return auth.response;
-  const elsewhere = photoMadeElsewhere(request, auth.owner);
+  const elsewhere = photoMadeElsewhere(request, auth.owner, auth.reader);
   if (elsewhere) return elsewhere;
   const body = await readJson(request, limits.photo, PhotoUpload);
   if (!body.ok) return body.response;
@@ -339,13 +354,15 @@ const photoId = z.uuid();
 
 /**
  * `GET /api/app/photos/:id`: the photo's bytes. Fitness refuses the read
- * when `owner` names another account. Builds that send no `owner` are
- * checked against the signed-in account only.
+ * when `owner` names another account. Builds before `photoAccountContract`
+ * that send no `owner` are checked against the signed-in account only.
  */
 export async function handlePhotoRead(request: Request, id: string) {
   const auth = await authenticateApp(request, ["read"]);
   if (!auth.ok) return auth.response;
   const shownFor = new URL(request.url).searchParams.get(photoOwnerParam);
+  const missing = photoAccountMissing(shownFor, auth.reader);
+  if (missing) return missing;
   if (shownFor !== null && shownFor !== auth.owner)
     return failure(photosOtherAccountMessage, "other_account", 409);
   const parsed = photoId.safeParse(id);
@@ -358,7 +375,7 @@ export async function handlePhotoRead(request: Request, id: string) {
 export async function handlePhotoDelete(request: Request, id: string) {
   const auth = await authenticateApp(request, ["write"]);
   if (!auth.ok) return auth.response;
-  const elsewhere = photoMadeElsewhere(request, auth.owner);
+  const elsewhere = photoMadeElsewhere(request, auth.owner, auth.reader);
   if (elsewhere) return elsewhere;
   const parsed = photoId.safeParse(id);
   if (!parsed.success)

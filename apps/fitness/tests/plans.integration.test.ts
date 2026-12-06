@@ -465,7 +465,7 @@ test.skipIf(!configured)(
   "assistants are refused while Fitness stores a newer contract than this deployment understands",
   async () => {
     const { failure } = await connect(planner);
-    await storeContractForTests(10);
+    await storeContractForTests(appContract + 1);
     try {
       for (const [name, args] of [
         ["fitness_get_training_plan", {}],
