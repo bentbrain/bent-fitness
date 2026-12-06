@@ -125,6 +125,8 @@ export type RunRouteMapProps = ViewProps & {
   };
   /** The paces at the ramp's ends, in seconds a kilometre, as the legend shows them. */
   paceRange: { fast: number; slow: number };
+  /** Space to keep the route clear of on each side, in points, for the controls and the sheet over the map. */
+  routeInsets?: { top: number; left: number; bottom: number; right: number };
   /**
    * How far along the run the charts' scrubber is, from 0 to 1, or -1 for
    * none. The view puts the point on the route itself.

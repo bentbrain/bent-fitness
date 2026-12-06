@@ -161,6 +161,7 @@ function RouteMapBlock({
   reload,
   shown,
   onShown,
+  top,
 }: {
   stored: StoredRunDetails;
   distanceKm: number;
@@ -169,6 +170,8 @@ function RouteMapBlock({
   reload: number;
   shown: boolean;
   onShown: (shown: boolean) => void;
+  /** Where the header's controls end, from the top of the map. */
+  top: number;
 }) {
   const dark = useColorScheme() === "dark";
   const ramp = usePaceRamp();
@@ -182,11 +185,13 @@ function RouteMapBlock({
     () => ({ slow: ramp[0], mid: ramp[1], fast: ramp[2], casing, marker, markerInk, scrub, scrubRing }),
     [ramp, casing, marker, markerInk, scrub, scrubRing],
   );
+  // Clear of the back and share buttons, the legend and the sheet's rounded top.
+  const routeInsets = useMemo(() => ({ top: top + 16, left: 28, bottom: 84, right: 28 }), [top]);
   return (
     // Until a route is drawn, the map sits out of the layout, invisible, so
     // no space is left for it.
     <View
-      className={cn("h-[392px]", !shown && "absolute inset-x-0 top-0 opacity-0")}
+      className={cn("h-[440px]", !shown && "absolute inset-x-0 top-0 opacity-0")}
       pointerEvents={shown ? "auto" : "none"}
       accessibilityElementsHidden={!shown}
       importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
@@ -211,6 +216,7 @@ function RouteMapBlock({
           dark={dark}
           routeColors={routeColors}
           paceRange={paceRange}
+          routeInsets={routeInsets}
           scrubFraction={scrubFraction}
           onRoute={(event) => onShown(event.nativeEvent.shown)}
         />
@@ -457,6 +463,7 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
             reload={reload}
             shown={mapShown}
             onShown={setMapShown}
+            top={headerHeight}
           />
         ) : null}
         <Animated.View
