@@ -287,16 +287,24 @@ export function RouteLegend({ range }: { range: { fast: number; slow: number } }
   );
 }
 
-/** A hatched bar for the part kilometre the run ended with. */
+/** Stripes in a hatched bar, 6 points apart: enough for any bar width. */
+const stripeGap = 6;
+
+/** A hatched bar for the part kilometre the run ended with, striped across its measured width. */
 function Hatched({ color }: { color: string }) {
+  const [width, setWidth] = useState(0);
+  const stripes = Math.ceil(width / stripeGap) + 2;
   return (
-    <View className="absolute inset-0 overflow-hidden">
-      {Array.from({ length: 30 }, (_, index) => (
+    <View
+      className="absolute inset-0 overflow-hidden"
+      onLayout={({ nativeEvent: { layout } }) => setWidth(layout.width)}
+    >
+      {Array.from({ length: stripes }, (_, index) => (
         <View
           key={index}
           className="absolute -top-1 h-5 w-[3px] rotate-45"
           // eslint-disable-next-line no-restricted-syntax -- each stripe's place and the split's pace colour are runtime values.
-          style={{ left: index * 6 - 4, backgroundColor: color }}
+          style={{ left: index * stripeGap - 4, backgroundColor: color }}
         />
       ))}
     </View>
