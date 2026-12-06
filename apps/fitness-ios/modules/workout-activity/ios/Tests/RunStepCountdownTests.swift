@@ -136,6 +136,35 @@ final class RunStepCountdownTests: XCTestCase {
     XCTAssertEqual(spoken.update(index: 0, elapsed: 47, secondsLeft: 13, hasNext: true, at: 47), [])
   }
 
+  /// Runs time steps on the half-second clock with the halfway cue due from `due`,
+  /// checking it before each step change as the run does, and returns when it plays.
+  private func halfwayPlays(_ lengths: [Double], due: Double) -> Double? {
+    var countdown = RunStepCountdown()
+    var index = 0
+    var stepStart = 0.0
+    var time = 0.0
+    while index < lengths.count {
+      time += 0.5
+      let left = lengths[index] - (time - stepStart)
+      if time >= due, !countdown.holdsHalfway(index: index, secondsLeft: left) { return time }
+      if left <= 0 {
+        index += 1
+        stepStart = time
+      }
+    }
+    return nil
+  }
+
+  func testTheHalfwayCueWaitsForOneStepChange() {
+    // Due 3 seconds before the change, it plays at the next sample after it.
+    XCTAssertEqual(halfwayPlays([60, 60], due: 57), 60.5)
+    // Due earlier, it plays at once.
+    XCTAssertEqual(halfwayPlays([60, 60], due: 30), 30)
+    // A block of 4-second steps holds it for the first change only.
+    XCTAssertEqual(halfwayPlays([4, 4, 4, 4, 4, 4], due: 1.5), 4.5)
+    XCTAssertEqual(halfwayPlays([1, 1, 1, 1, 1, 1, 1, 1, 1, 1], due: 0.5), 1.5)
+  }
+
   func testAProjectionThatSkipsPastTheAnnouncementLeavesItForTheChange() {
     var countdown = RunStepCountdown()
     XCTAssertEqual(countdown.update(index: 0, elapsed: 60, secondsLeft: 20, hasNext: true, at: 60), [])

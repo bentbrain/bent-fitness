@@ -100,7 +100,14 @@ extension RunWorkout {
     saveCheckpoint()
   }
 
-  /// True in a step's final seconds, when the halfway cue waits for the change.
+  /// True when the halfway cue, due now, waits for the current step's change. Once
+  /// that change has passed, it plays and shares the change's tap.
+  func holdsHalfwayForStepChange() -> Bool {
+    guard let step else { return false }
+    return countdown.holdsHalfway(index: progress.index, secondsLeft: secondsLeft(in: step))
+  }
+
+  /// True in a step's final seconds, when kilometre splits wait for the change.
   var holdsCuesForStepChange: Bool {
     guard let step else { return false }
     return RunStepCountdown.holdsOtherCues(secondsLeft: secondsLeft(in: step))
