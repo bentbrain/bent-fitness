@@ -1,7 +1,7 @@
 import type { NavigationAction } from "@react-navigation/native";
 import type { StackParams } from "./hooks";
 
-type ProgressScreen = "History" | "Progress";
+type ProgressScreen = "History" | "Progress" | "RunResults";
 
 type ParentNavigation = {
   getParent(): ParentNavigation | undefined;
@@ -24,7 +24,7 @@ function progressStack(navigation: ProgressNavigation) {
 }
 
 /**
- * Opens History or Progress from another tab, going back to it when it's
+ * Opens History, Progress or a run's results from another tab, going back to it when it's
  * already open. Once the Progress tab has opened, the Progress stack handles
  * the action itself, so a screen above with unsaved changes, such as a
  * correction, asks before it closes.

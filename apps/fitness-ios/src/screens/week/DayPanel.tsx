@@ -15,7 +15,7 @@ import { Button } from "../../ui/Button";
 import { AppText } from "../../ui/Text";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
-import { historyResultParams } from "../progress/history";
+import { historyResultParams, runWithDetails } from "../progress/history";
 import { prescriptionText } from "../shared/exercise";
 import { useWeekNavigation } from "./navigation";
 import { ExerciseHelp } from "./parts";
@@ -47,11 +47,14 @@ function useLinks(day: string, planId: string | undefined) {
 
 /** Opens a result in History. */
 function useOpenResults(day: string) {
-  const { setDate } = useConfiguredAccount();
+  const { setDate, sync } = useConfiguredAccount();
   const navigation = useWeekNavigation();
+  // A run with details opens its results; anything else opens History at the result.
   return (resultId: string | undefined) => {
     setDate(day);
-    openInProgress(navigation, "History", historyResultParams(resultId));
+    const runId = runWithDetails(sync.records, resultId);
+    if (runId) openInProgress(navigation, "RunResults", { runId });
+    else openInProgress(navigation, "History", historyResultParams(resultId));
   };
 }
 

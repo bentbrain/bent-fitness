@@ -90,6 +90,27 @@ describe("app API client", () => {
     expect(a.cacheKey).toBe(`fitness-photo:user_a:${id}`);
   });
 
+  test("run details load by run, and a run with none stored gives null", async () => {
+    const { source } = session();
+    const runId = "00000000-0000-4000-8000-000000000001";
+    const stored = {
+      runId,
+      version: 7,
+      start: "2026-11-17T20:00:00.000Z",
+      details: { movingSeconds: 1500, elapsedSeconds: 1520, splits: [], series: [] },
+    };
+    const paths: string[] = [];
+    const api = createApi("https://fitness.example", source, async (url) => {
+      paths.push(new URL(String(url)).pathname);
+      return paths.length === 1
+        ? Response.json(stored)
+        : Response.json({ error: "Run details not found.", code: "not_found" }, { status: 404 });
+    });
+    expect(await api.loadRunDetails(runId)).toEqual(stored);
+    expect(await api.loadRunDetails(runId)).toBeNull();
+    expect(paths).toEqual([`/api/app/run-details/${runId}`, `/api/app/run-details/${runId}`]);
+  });
+
   test("a reply that arrives after the sign-in changed is not used or retried", async () => {
     const { source, state } = session();
     const seen: string[] = [];

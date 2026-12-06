@@ -45,6 +45,23 @@ struct ChartColors: Record {
   @Field var muted: UIColor?
 }
 
+/// What VoiceOver and its audio graph say about a line chart. When a chart
+/// has one, the chart itself is the VoiceOver element: it reads `title`, then
+/// `summary` or the selected point, adjusts the selection with a swipe up or
+/// down, and offers Audio Graph from the chart descriptor.
+struct AudioGraph: Record {
+  @Field var title: String = ""
+  @Field var summary: String = ""
+  @Field var hint: String = ""
+  @Field var xTitle: String = ""
+  /// `km` reads x as kilometres with one decimal; anything else as whole units.
+  @Field var xUnit: String = ""
+  @Field var yTitle: String = ""
+  /// `pace` reads y as minus seconds a kilometre, so faster plays higher.
+  @Field var yFormat: String = ""
+  @Field var yUnit: String = ""
+}
+
 /// Everything JavaScript sends to draw one chart.
 struct ChartSpec: Record {
   @Field var kind: ChartKind = .line
@@ -54,6 +71,7 @@ struct ChartSpec: Record {
   @Field var guides: [Double] = []
   @Field var yMin: Double = 0
   @Field var yMax: Double = 1
+  @Field var dots: Bool = true
   // Bar charts.
   @Field var bars: [BarPoint] = []
   @Field var target: Double?
@@ -63,6 +81,8 @@ struct ChartSpec: Record {
   /// One label for each point of a line chart, or each `x` of a bar chart in order.
   @Field var labels: [PointLabel] = []
   @Field var colors: ChartColors = ChartColors()
+  /// VoiceOver's description of a line chart, with an audio graph.
+  @Field var audio: AudioGraph?
 
   /// The bar chart's categories, in the order they first appear.
   var categories: [String] {

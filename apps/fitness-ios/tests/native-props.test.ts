@@ -50,6 +50,7 @@ describe("native view props", () => {
 
   test("the app's native views declare props", () => {
     const names = nativeViewProps().map((prop) => prop.name);
+    expect(names).toContain("startedAt");
     expect(names).toContain("chart");
   });
 

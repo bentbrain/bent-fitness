@@ -1,7 +1,7 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["FitnessHealthModule"],
+    "modules": ["FitnessHealthModule", "RunRouteMapModule"],
     "appDelegateSubscribers": ["FitnessHealthAppDelegate"]
   }
 }

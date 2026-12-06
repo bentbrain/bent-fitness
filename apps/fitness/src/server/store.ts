@@ -1955,7 +1955,7 @@ export function linkedRunDetails(
 ) {
   const columns =
     read === "details"
-      ? sql`d.details`
+      ? sql`d.details, s.sample`
       : sql`d.details->'movingSeconds' AS moving_seconds,
           d.details->'heartRate'->'average' AS average_heart_rate,
           d.details->'ascentMetres' AS ascent_metres`;
@@ -2009,6 +2009,11 @@ export const storedRunDetailsRow = z.object({
   record_id: z.string(),
   version: z.coerce.number(),
   details: runDetailsSchema,
+  // `run:` and the workout's start, as the import keys a run sample.
+  sample: z
+    .string()
+    .startsWith("run:")
+    .transform((sample) => sample.slice("run:".length)),
 });
 /**
  * One run's details, or null when Fitness stores none for a run the owner
@@ -2026,7 +2031,12 @@ export async function loadRunDetails(
     const [row] = await linkedRunDetails(sql, owner, "details", [runId]);
     if (!row) return null;
     const stored = storedRunDetailsRow.parse(row);
-    return { runId, version: stored.version, details: stored.details };
+    return {
+      runId,
+      version: stored.version,
+      start: stored.sample,
+      details: stored.details,
+    };
   });
 }
 const receiptStatus = z.object({ status: z.enum(["saved", "conflict"]) });

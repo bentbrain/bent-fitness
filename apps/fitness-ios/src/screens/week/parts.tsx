@@ -8,7 +8,7 @@ import { Card, EmptyState, Meter, Screen } from "../../ui/Layout";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
 import { useAccount } from "../../account/AccountProvider";
-import { historyResultParams } from "../progress/history";
+import { historyResultParams, runWithDetails } from "../progress/history";
 import { helpTitle } from "../shared/exercise";
 import { workoutProgress } from "./logic";
 import { useWeekNavigation } from "./navigation";
@@ -38,7 +38,7 @@ export function ExerciseHelp({ id, prescription }: { id: string; prescription?: 
  */
 export function RecordedPanel({ day, text, resultId }: { day: string; text: string; resultId: string }) {
   const navigation = useWeekNavigation();
-  const { setDate } = useAccount();
+  const { setDate, sync } = useAccount();
   return (
     <Card testID="recorded-panel">
       <AppText textRole="footnote" tone="secondary">
@@ -50,7 +50,9 @@ export function RecordedPanel({ day, text, resultId }: { day: string; text: stri
         icon="list.bullet.clipboard"
         onPress={() => {
           setDate(day);
-          openInProgress(navigation, "History", historyResultParams(resultId));
+          const runId = runWithDetails(sync.records, resultId);
+          if (runId) openInProgress(navigation, "RunResults", { runId });
+          else openInProgress(navigation, "History", historyResultParams(resultId));
         }}
         testID="view-recorded-results"
       />

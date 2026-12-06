@@ -152,6 +152,7 @@ export async function exportResponse(owner: string, reader?: number) {
                     storedRunDetailsSchema.parse({
                       runId: stored.record_id,
                       version: stored.version,
+                      start: stored.sample,
                       details: stored.details,
                     }),
                   ),

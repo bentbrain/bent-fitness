@@ -1,4 +1,6 @@
-import { requireNativeModule } from "expo";
+import { requireNativeModule, requireNativeView } from "expo";
+import type { ComponentType } from "react";
+import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import type { EventSubscription } from "expo";
 
 type KeyState = "signedOut" | "consentPending" | "active" | "invalid" | "locked";
@@ -95,3 +97,46 @@ type FitnessHealthNative = {
 };
 
 export const FitnessHealth = requireNativeModule<FitnessHealthNative>("FitnessHealth");
+
+export type RunRouteMapProps = ViewProps & {
+  /**
+   * When the Apple Health workout started, in milliseconds since 1970. Not
+   * `start`: React Native reads a prop with that name as a layout inset.
+   */
+  startedAt: number;
+  /** The run's moving seconds and metres, to tell apart workouts that started together. */
+  seconds?: number;
+  metres?: number;
+  dark: boolean;
+  /**
+   * `#rrggbb` colours: the pace ramp from slow to fast, the casing under the
+   * route, the start and finish markers with the flag's colour, and the
+   * scrubbed point with its ring.
+   */
+  routeColors: {
+    slow: string;
+    mid: string;
+    fast: string;
+    casing: string;
+    marker: string;
+    markerInk: string;
+    scrub: string;
+    scrubRing: string;
+  };
+  /** The paces at the ramp's ends, in seconds a kilometre, as the legend shows them. */
+  paceRange: { fast: number; slow: number };
+  /**
+   * How far along the run the charts' scrubber is, from 0 to 1, or -1 for
+   * none. The view puts the point on the route itself.
+   */
+  scrubFraction?: number;
+  /** Whether a route is drawn: false when no single workout matches or Health gives no route. */
+  onRoute?: (event: NativeSyntheticEvent<{ shown: boolean }>) => void;
+};
+
+/**
+ * A run's route, read from Apple Health and drawn on this iPhone, coloured
+ * by pace. The view reads the route itself, so its coordinates never reach
+ * JavaScript.
+ */
+export const RunRouteMap: ComponentType<RunRouteMapProps> = requireNativeView("FitnessHealthRunRoute");

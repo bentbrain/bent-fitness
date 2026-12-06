@@ -282,6 +282,11 @@ export const storedRunDetailsSchema = z
   .object({
     runId: z.string().uuid(),
     version,
+    /**
+     * When the Apple Health workout started, so the iPhone can find it in
+     * Health and draw its route there. The route never leaves the iPhone.
+     */
+    start: z.string().datetime({ offset: true }),
     details: runDetailsSchema,
   })
   .strict();

@@ -34,13 +34,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 9: whether Apple Watch speaks run cues (`watchSpeech` in settings).
  * - 10: photo requests name their account. A photo read sends `owner`,
  *   and a photo upload or removal sends `X-Fitness-Made-In`.
+ * - 11: run details on runs from Apple Health (a `details` summary on the
+ *   run, the stored details read on demand) and the run results screens.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 10;
+export const appContract = 11;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {

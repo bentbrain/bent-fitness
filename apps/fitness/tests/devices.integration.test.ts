@@ -31,7 +31,6 @@ const { commitCutProxy } = await import("./commit-cut-proxy");
 const { Pool, setDatabaseForTests } = await import("../src/server/db");
 const { database } = await import("../src/server/db");
 const { appOutdatedMessage } = await import("../src/server/contract-errors");
-const { appContract } = await import("@bent/fitness-contracts");
 const devices = await import("../src/server/devices");
 const { handleHealthImport } = await import("../src/server/health");
 const reply = await import("../src/server/device-reply");
@@ -46,6 +45,7 @@ const { completedActivity, defaultSettings, regularSessionId, settingsId } =
 const { dayInfo, recordedText, unmatchedRecordedText } =
   await import("@bent/fitness-contracts/week");
 const { weeklySummary } = await import("@bent/fitness-contracts/progress");
+const { appContract } = await import("@bent/fitness-contracts");
 const { raiseStored } = await import("../scripts/contract-raise");
 const { storeContractForTests } = await import("./stored-contract");
 

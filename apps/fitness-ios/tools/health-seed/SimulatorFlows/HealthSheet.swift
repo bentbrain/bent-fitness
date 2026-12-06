@@ -6,6 +6,10 @@ import XCTest
 /// a read-only request, Continue. iOS 27 then asks how much history to share,
 /// the past 30 days or all of it, before Allow. Don't Allow is followed by an
 /// alert that points to the Health app.
+///
+/// Each button is tapped once it is on screen and has stopped moving: under
+/// load, a tap while the list still scrolls can land on the button beside
+/// it, such as Don't Allow below Continue.
 @MainActor
 enum HealthSheet {
   static let selectAll = "UIA.Health.AuthSheet.AllCategoryButton"
@@ -41,7 +45,9 @@ enum HealthSheet {
       XCTFail("The Health access sheet did not appear.\n\(app.debugDescription)")
       return
     }
-    app.cells[selectAll].tap()
+    let all = app.cells[selectAll]
+    waitUntilStill(all)
+    all.tap()
     // iOS 27 labels the button Continue for read-only requests.
     tapLabel(["Allow", "Continue"], in: app)
     // Read requests can then ask how much history to share.
@@ -49,6 +55,10 @@ enum HealthSheet {
     if window.waitForExistence(timeout: 5) {
       tapLabel([history.rawValue], in: app)
       tapLabel(["Allow"], in: app)
+    }
+    // With every type on, this alert means Health took the request as Don't Allow.
+    if app.alerts.buttons["OK"].waitForExistence(timeout: 5) {
+      XCTFail("Health took the request as Don't Allow.\n\(app.debugDescription)")
     }
   }
 
@@ -100,9 +110,24 @@ enum HealthSheet {
     let element = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
     var swipes = 0
     while !element.isHittable && swipes < 6 {
-      app.tables.firstMatch.swipeUp()
+      app.tables.firstMatch.swipeUp(velocity: .slow)
       swipes += 1
     }
+    waitUntilStill(element)
     element.tap()
+  }
+
+  /// Waits until the element's frame reads the same twice in a row, so the
+  /// sheet has stopped scrolling before a tap.
+  private static func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 10) {
+    let deadline = Date().addingTimeInterval(timeout)
+    var last = element.frame
+    var steady = 0
+    while steady < 2 && Date() < deadline {
+      Thread.sleep(forTimeInterval: 0.5)
+      let now = element.frame
+      steady = now == last ? steady + 1 : 0
+      last = now
+    }
   }
 }

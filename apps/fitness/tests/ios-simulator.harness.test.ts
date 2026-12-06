@@ -7,7 +7,7 @@ import { applySchema } from "./apply-schema";
  * redirects to the app with a code; the token endpoint checks the PKCE
  * verifier and redirect URI and issues an access token for the requested
  * resource, with a refresh token that issues new ones. The app API under
- * `/api/app` serves the account's records, photos and export.
+ * `/api/app` serves the account's records, run details, photos and export.
  *
  * It runs only when FITNESS_IOS_SIM_PORT is set, until `POST /__stop`.
  * `GET /__state` lists the records the account holds and how many
@@ -311,6 +311,14 @@ test.skipIf(!configured)(
           return request.method === "POST"
             ? app.handleRecordSave(request)
             : app.handleRecordsLoad(request);
+        if (
+          request.method === "GET" &&
+          path.startsWith("/api/app/run-details/")
+        )
+          return app.handleRunDetailsRead(
+            request,
+            decodeURIComponent(path.slice("/api/app/run-details/".length)),
+          );
         if (path === "/api/app/photos")
           return request.method === "POST"
             ? app.handlePhotoUpload(request)
