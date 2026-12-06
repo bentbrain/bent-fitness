@@ -2462,9 +2462,14 @@ test("plan actions stay in reach and exercise guides keep session values", async
   );
   await page.getByRole("link", { name: /^Supported one-arm row/ }).click();
   await expect(page).toHaveURL(/\/guides\?exercise=row$/);
-  // The How to opens beside the list on wide screens and as a sheet on phones.
+  // The How to opens beside the list on wide screens and in its place on phones.
   const howTo = page.getByRole("group", { name: "Supported one-arm row" });
   await expect(howTo).toBeVisible();
+  // In the list's place, the guide takes focus from the tile it hid.
+  if ((page.viewportSize()?.width ?? 0) < 1024)
+    await expect(
+      howTo.getByRole("heading", { name: "Supported one-arm row" }),
+    ).toBeFocused();
   await expect(howTo.locator("[data-slot=fact-list]")).toContainText(
     "Log the reps for your left and right side separately.",
   );
