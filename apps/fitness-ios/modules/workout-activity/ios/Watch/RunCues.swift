@@ -58,7 +58,7 @@ extension RunWorkout {
   func playCountdown(_ step: RunPlan.Step) {
     let events = countdown.update(
       index: progress.index, elapsed: progress.covered(seconds: seconds, metres: metres).seconds,
-      secondsLeft: secondsLeft(in: step), hasNext: followingStep != nil)
+      secondsLeft: secondsLeft(in: step), hasNext: followingStep != nil, at: seconds)
     for event in events {
       switch event {
       case .announceNext: announceNextStep()
@@ -73,6 +73,17 @@ extension RunWorkout {
     return countdown.stepCueIn(
       index: progress.index, elapsed: progress.covered(seconds: seconds, metres: metres).seconds,
       secondsLeft: secondsLeft(in: step), hasNext: followingStep != nil)
+  }
+
+  /// Announces a kilometre split that no planned cue will carry. Splits wait through
+  /// a step's final seconds, and one released by a step change shares its tap.
+  func updateSplits(legs: [HalfwayTracking.LegDistance], afterChange: Bool) {
+    let plannedCueIn = splits.plannedCueIn(
+      stepCueIn: stepCueIn(), halfway: halfway, legs: legs, seconds: seconds, metres: metres)
+    guard let split = splits.update(
+      seconds: seconds, metres: metres, plannedCueIn: plannedCueIn, holding: holdsCuesForStepChange) else { return }
+    announce(split.announcement, haptic: afterChange ? nil : .notification)
+    saveCheckpoint()
   }
 
   /// True in a step's final seconds, when the halfway cue waits for the change.
@@ -91,9 +102,12 @@ extension RunWorkout {
     announce(announcement, haptic: haptic)
   }
 
-  func announce(_ text: String, haptic: WKHapticType = .notification) {
+  /// Speaks an announcement with `haptic`. Pass nil when the same tick already tapped,
+  /// since a second haptic would cut the first one short.
+  func announce(_ text: String, haptic: WKHapticType? = .notification) {
     lastInstructionSeconds = seconds
-    WKInterfaceDevice.current().play(haptic)
+    if let haptic { WKInterfaceDevice.current().play(haptic) }
+    if voice { countdown.spoke(text, at: seconds) }
     say(text, announcement: true)
   }
 
