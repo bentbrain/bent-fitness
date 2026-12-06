@@ -365,10 +365,11 @@ function DateSheet({
                 if (details.source === "agent") details.cancel();
                 return;
               }
-              // The sheet stays open while a date is typed; the calendar
-              // follows it.
-              go(value || today, false);
-              if (value) setMonth(monthOf(value));
+              // A cleared field waits for a date. The sheet stays open
+              // while a date is typed, and the calendar follows it.
+              if (!value) return;
+              go(value, false);
+              setMonth(monthOf(value));
             }}
           />
         </Field>

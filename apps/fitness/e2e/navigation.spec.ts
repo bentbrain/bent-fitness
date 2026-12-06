@@ -746,13 +746,16 @@ test("week days link to each day, and future plans start today", async ({
   page,
 }) => {
   const week = page.getByRole("navigation", { name: "Training week" });
-  await expect(week.getByRole("link")).toHaveCount(9);
+  await expect(week.getByRole("link")).toHaveCount(7);
   await expect(
     week.getByRole("link", {
       name: "Wed 7 Jan 2026, Strength B, not recorded",
     }),
   ).toBeVisible();
-  await week.getByRole("link", { name: "Next week" }).click();
+  await page
+    .locator("[data-slot=date-nav]")
+    .getByRole("link", { name: /^Next week, / })
+    .click();
   await expect(page).toHaveURL(/\/\?date=2026-01-12/);
   await page.goBack();
   await week
@@ -2385,7 +2388,7 @@ test("the week board selects days in place, keeps date context and starts today'
   await week.getByRole("link", { name: "Thu 8 Jan 2026, Rest" }).click();
   await expect(page).toHaveURL(/\/\?date=2026-01-08$/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
-    "Thu 8 Jan 2026",
+    "Thu 8 Jan",
   );
   const panel = page.locator("[data-slot=now-panel]");
   await expect(panel.getByRole("heading", { name: "Rest" })).toBeVisible();
@@ -2576,7 +2579,9 @@ test("food steps between days, adds saved meals in one tap and compares the week
   await expect(
     page.getByRole("meter", { name: "Calories toward the daily target" }),
   ).toHaveAttribute("aria-valuetext", /^350 of \d+ kcal\. \d+ kcal left\.$/);
-  await page.getByRole("link", { name: "Next day, Tue 6 Jan 2026" }).click();
+  await page
+    .getByRole("link", { name: /^Next day, Tuesday 6 January/ })
+    .click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-06$/);
   await expect(
     page.locator("[data-slot=entries] [data-slot=list-row]"),

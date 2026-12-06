@@ -123,24 +123,25 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
       <Animated.View
         // eslint-disable-next-line no-restricted-syntax -- the date's move to the centre is an animated value.
         style={{ transform: [{ translateY: shift.interpolate({ inputRange: [0, 1], outputRange: [0, offset] }) }] }}
-        className={cn(large ? "gap-1" : "flex-row items-center gap-1")}
       >
-        {large ? (
-          <>
-            {chooser}
-            {/* At accessibility text sizes the date takes the full width and the steps sit below it. */}
-            <View className="flex-row justify-between">
+        <View className={cn(large ? "gap-1" : "flex-row items-center gap-1")}>
+          {large ? (
+            <>
+              {chooser}
+              {/* At accessibility text sizes the date takes the full width and the steps sit below it. */}
+              <View className="flex-row justify-between">
+                {steps("previous")}
+                {steps("next")}
+              </View>
+            </>
+          ) : (
+            <>
               {steps("previous")}
+              {chooser}
               {steps("next")}
-            </View>
-          </>
-        ) : (
-          <>
-            {steps("previous")}
-            {chooser}
-            {steps("next")}
-          </>
-        )}
+            </>
+          )}
+        </View>
       </Animated.View>
       <Animated.View
         onLayout={(event) => setOffset((event.nativeEvent.layout.height + rowGap) / 2)}
