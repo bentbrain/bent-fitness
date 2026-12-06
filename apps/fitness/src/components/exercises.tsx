@@ -634,9 +634,7 @@ function HowToPanel({
           )}
           <h2
             id={heading}
-            data-slot="how-to-title"
-            tabIndex={-1}
-            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight outline-none"
+            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight"
           >
             {nameFor(settings, id)}
           </h2>
@@ -711,17 +709,6 @@ export function ExercisesScreen({
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
-  // Below 1024px a guide replaces the catalogue and its focused tile, so
-  // focus moves to the guide's title. The page scrolls on its own.
-  useEffect(() => {
-    if (!openId || wide) return;
-    const frame = requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>("[data-slot=how-to-title]")
-        ?.focus({ preventScroll: true }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [openId, wide]);
   // Closing a guide returns focus to its tile, when the closed panel or
   // sheet took focus with it.
   const shownGuide = useRef(openId);
