@@ -386,10 +386,12 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     seconds = max(seconds, elapsed)
     updateHalfway(builder, workoutMetres: workoutMetres)
     weather?.update(near: route?.firstLocation)
+    let index = progress.index
     if let step, progress.remaining(step, seconds: seconds, metres: metres) <= 0 {
       advanceStep(at: date, ending: .targetReached)
     } else if let step {
-      playCountdown(step)
+      // A pause stops the countdown as soon as the runner asks for it.
+      if !pauseRequested { playCountdown(step) }
       // Pace feedback stays quiet in a step's final seconds, around the next step's cues.
       if seconds - lastInstructionSeconds >= 6, secondsLeft(in: step) > RunStepCountdown.lead,
         let cue = progress.paceCue(step, seconds: seconds, metres: metres) {
@@ -398,12 +400,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         saveCheckpoint()
       }
     }
-    let legs = halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? []
-    if let split = splits.update(seconds: seconds, metres: metres, plannedCueIn: splits.plannedCueIn(
-      stepCueIn: stepCueIn(), halfway: halfway, legs: legs, seconds: seconds, metres: metres)) {
-      announce(split.announcement)
-      saveCheckpoint()
-    }
+    updateSplits(legs: halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? [], afterChange: progress.index != index)
   }
 
   private func saveSegments(_ builder: HKLiveWorkoutBuilder) async -> Bool {
@@ -521,6 +518,8 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         if !paused {
           route?.resume(at: date)
           altimeter?.resume()
+          // Resuming samples the step at once, so a re-armed announcement has its full window.
+          updateProgress()
         }
       case .stopped, .ended:
         guard collecting, let builder else {

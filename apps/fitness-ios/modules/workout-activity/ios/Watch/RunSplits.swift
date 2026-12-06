@@ -51,10 +51,11 @@ struct RunSplits: Codable {
   }
 
   /// Records the latest workout totals and returns a split to announce on its own.
-  /// A split waits while a planned cue is expected within `window` seconds of it.
-  mutating func update(seconds: Double, metres: Double, plannedCueIn: Double?) -> Split? {
+  /// A split waits while a planned cue is expected within `window` seconds of it,
+  /// and for as long as `holding` is true.
+  mutating func update(seconds: Double, metres: Double, plannedCueIn: Double?, holding: Bool = false) -> Split? {
     record(seconds: seconds, metres: metres)
-    guard let due = waiting.first else { return nil }
+    guard !holding, let due = waiting.first else { return nil }
     if let plannedCueIn, seconds - due.since + max(0, plannedCueIn) <= Self.window { return nil }
     return take()
   }

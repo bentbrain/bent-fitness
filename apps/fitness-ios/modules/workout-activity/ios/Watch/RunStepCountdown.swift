@@ -6,9 +6,10 @@ import Foundation
 ///   runner knows its target as it starts. A step shorter than `lead` seconds twice
 ///   over moves the announcement to its halfway point, and a step shorter than
 ///   `shortestStep` seconds leaves the next step's announcement for the change.
-/// - The announcement starts at least `latest` seconds before the change. When the
-///   runner reaches that point first, after a pause or a jump in pace, the next step
-///   is announced in full at the change instead.
+/// - The announcement starts at least `latest` seconds before the change, counting
+///   the time left of any announcement it would queue behind. When the runner
+///   reaches that point first, after a pause, a jump in pace or a long cue, the next
+///   step is announced in full at the change instead.
 /// - Taps count down the final `taps` seconds of every step, including the last, and
 ///   never in the first second of a step, where they would run into the change tap.
 /// - A pause re-arms the announcement: it plays again on resuming while at least
@@ -45,6 +46,8 @@ struct RunStepCountdown: Equatable {
   static let paceMetres = 50.0
   /// Paces outside this range, in seconds per kilometre, come from a poor GPS signal.
   static let plausiblePace = 120.0...900.0
+  /// A generous estimate of the time a spoken cue takes, per word.
+  static let secondsPerWord = 0.4
 
   /// The step these cues belong to.
   private(set) var index = 0
@@ -52,6 +55,8 @@ struct RunStepCountdown: Equatable {
   private(set) var announcedNext = false
   private var lowestTap: Int?
   private var lastSecondsLeft: Double?
+  /// The run time when the announcements spoken so far should finish.
+  private var speechEnds = 0.0
 
   /// Seconds left in a step. `stepSeconds` and `stepMetres` are what the runner
   /// has covered in it so far; `recentPace` is the pace of recent kilometres.
@@ -80,13 +85,20 @@ struct RunStepCountdown: Equatable {
     return min(lead, length / 2)
   }
 
+  /// Records an announcement spoken at run time `seconds`. It plays after any still speaking.
+  mutating func spoke(_ text: String, at seconds: Double) {
+    let words = text.split(whereSeparator: \.isWhitespace).count
+    speechEnds = max(speechEnds, seconds) + Double(words) * Self.secondsPerWord
+  }
+
   /// Records the latest sample of step `index`, which has `elapsed` seconds behind
-  /// it and `secondsLeft` ahead, and returns the cues to play now. Call it only
-  /// while the run is moving.
-  mutating func update(index: Int, elapsed: Double, secondsLeft: Double, hasNext: Bool) -> [Event] {
-    if index != self.index { self = RunStepCountdown(index: index) }
+  /// it and `secondsLeft` ahead, at run time `seconds`, and returns the cues to play
+  /// now. Call it only while the run is moving.
+  mutating func update(index: Int, elapsed: Double, secondsLeft: Double, hasNext: Bool, at seconds: Double) -> [Event] {
+    if index != self.index { self = RunStepCountdown(index: index, speechEnds: speechEnds) }
     var events: [Event] = []
-    if hasNext, !announcedNext, secondsLeft >= Self.latest,
+    // An announcement queued behind another starts once that one ends.
+    if hasNext, !announcedNext, secondsLeft - max(0, speechEnds - seconds) >= Self.latest,
       let lead = Self.announcementLead(elapsed: elapsed, secondsLeft: secondsLeft), secondsLeft <= lead {
       announcedNext = true
       events.append(.announceNext)
@@ -101,9 +113,10 @@ struct RunStepCountdown: Equatable {
     return events
   }
 
-  /// Re-arms the announcement after a pause, since it may have been cut off.
+  /// Re-arms the announcement after a pause, since it may have been cut off. Pausing stops speech.
   mutating func pause() {
     announcedNext = false
+    speechEnds = 0
   }
 
   /// True when step `index` has announced the step that follows it.
@@ -130,8 +143,9 @@ struct RunStepCountdown: Equatable {
     return secondsLeft
   }
 
-  private init(index: Int) {
+  private init(index: Int, speechEnds: Double) {
     self.index = index
+    self.speechEnds = speechEnds
   }
 
   init() {}
