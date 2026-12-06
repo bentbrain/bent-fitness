@@ -710,17 +710,6 @@ export function ExercisesScreen({
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
-  // Opening a guide beside the catalogue narrows it, so the open tile
-  // scrolls back into view if it moved out.
-  useEffect(() => {
-    if (!openId || !wide) return;
-    const frame = requestAnimationFrame(() =>
-      document
-        .getElementById(`${tileIds}-tile-${openId}`)
-        ?.scrollIntoView({ block: "nearest" }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [openId, wide, tileIds]);
   // Closing a guide returns focus to its tile, when the closed panel or
   // sheet took focus with it.
   const shownGuide = useRef(openId);
@@ -821,7 +810,7 @@ export function ExercisesScreen({
               <li key={id} data-slot="exercise-tile" className="flex min-w-0">
                 <Button
                   className={cn(
-                    "flex w-full min-w-0 scroll-mt-[calc(var(--header)+1rem)] items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
+                    "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
                     isOpen
                       ? "border-emphasis ring-1 ring-emphasis"
                       : "border-border",
