@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   mock,
+  spyOn,
   test,
 } from "bun:test";
 import { ClerkAPIResponseError } from "@clerk/shared/error";
@@ -102,7 +103,7 @@ function otherTabSignsIn() {
   clerk.client.signedInSessions.push({ id: "sess_other" });
 }
 /** A wait that hasn't run out. */
-const waiting = () => Date.now() + 60_000;
+const waiting = () => () => false;
 /** Waits `ms` milliseconds. */
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let current = fakeSignIn("complete");
@@ -162,7 +163,7 @@ describe("taking the ticket out of the address", () => {
     const win = page(
       `https://fitness.bent.build/proposal?owner=${owner}#fitness_ticket=${ticket}`,
     );
-    const before = Date.now();
+    const before = performance.now();
     win.eval(stripSignInTicketScript);
     const set: unknown = Reflect.get(win, stashKey);
     expect(set).toEqual({
@@ -242,7 +243,8 @@ describe("redeeming a ticket", () => {
         held: new Promise<void>((resolve) => (release = resolve)),
       });
       // No timer stops the redemption: it reads the time itself.
-      const outcome = redeem(signIn, Date.now() + 10);
+      const until = performance.now() + 10;
+      const outcome = redeem(signIn, () => performance.now() >= until);
       await sleep(30);
       release();
       expect(await outcome).toBe("unavailable");
@@ -450,6 +452,42 @@ describe("the page while it signs in", () => {
       expect(container.textContent).toBe(
         `${signInHandoffCopy.unavailable}Page`,
       );
+    } finally {
+      setRedeemWaitForTests();
+    }
+  });
+
+  test("keeps ignoring Clerk's late answer once the sign-in shows, even if the clock goes back", async () => {
+    setRedeemWaitForTests(100);
+    try {
+      let answer = () => {};
+      current = fakeSignIn("complete", {
+        held: new Promise<void>((resolve) => (answer = resolve)),
+      });
+      await render(`/proposal?owner=${owner}#fitness_ticket=${ticket}`);
+      await loadClerk();
+      await act(async () => {
+        await sleep(150);
+      });
+      expect(container.textContent).toBe(
+        `${signInHandoffCopy.unavailable}Page`,
+      );
+      // The clock reads earlier than the deadline when Clerk answers.
+      const clock = spyOn(performance, "now").mockReturnValue(0);
+      try {
+        await act(async () => {
+          answer();
+          await settle();
+        });
+      } finally {
+        clock.mockRestore();
+      }
+      expect(current.calls).toEqual({
+        ticket: [ticket],
+        finalize: 0,
+        reset: 0,
+      });
+      expect(clerk.user).toBeNull();
     } finally {
       setRedeemWaitForTests();
     }

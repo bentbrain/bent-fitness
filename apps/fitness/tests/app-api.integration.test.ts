@@ -988,6 +988,24 @@ describe.skipIf(!configured)("sign-in tickets", () => {
     }
   });
 
+  test("revokes a ticket that arrives after the limit, before its timer fires", async () => {
+    setTicketLimitsForTests({ clerkMs: 20 });
+    try {
+      // Clerk answers after the limit while the server is too busy to run
+      // the timer, so the answer settles first.
+      fake.whileIssuing = async () => {
+        const until = performance.now() + 40;
+        while (performance.now() < until);
+      };
+      const response = await ask("/account");
+      expect(response.status).toBe(503);
+      expect(await response.text()).not.toContain("synthetic-ticket");
+      expect(fake.signInTokens.map((t) => t.revoked)).toEqual([true]);
+    } finally {
+      setTicketLimitsForTests();
+    }
+  });
+
   test("refuses a ticket Clerk issued for another account, and revokes it", async () => {
     fake.signInTokenFailure = "other-user";
     const response = await ask("/account");

@@ -23,10 +23,16 @@ const listeners = new Set<() => void>();
  * sign in before it shows its usual sign-in.
  */
 let redeemWaitMs = 15_000;
-/** When the page stops waiting for the captured ticket. */
+/**
+ * The page's clock for the wait, in milliseconds since it started loading.
+ * It never goes backwards, unlike the time of day, and the head script
+ * reads the same one.
+ */
+const now = () => performance.now();
+/** When, on `now`'s clock, the page stops waiting for the captured ticket. */
 let deadline = 0;
 /** Keeps `value`, received at `receivedAt`, or forgets the ticket. */
-function setCaptured(value: string | null, receivedAt = Date.now()) {
+function setCaptured(value: string | null, receivedAt = now()) {
   captured = value;
   if (value !== null) deadline = receivedAt + redeemWaitMs;
   for (const listener of listeners) listener();
@@ -47,7 +53,7 @@ export const stashKey = "__fitnessSignInHandoff";
  * `signInTicketParam` and `stashKey` itself; tests keep the names in step.
  */
 export const stripSignInTicketScript =
-  '(function(){try{var h=location.hash;if(!/[#&]fitness_ticket=/.test(h))return;history.replaceState(history.state,"",location.pathname+location.search);Object.defineProperty(window,"__fitnessSignInHandoff",{value:{hash:h,at:Date.now()},configurable:true})}catch(e){}})();';
+  '(function(){try{var h=location.hash;if(!/[#&]fitness_ticket=/.test(h))return;history.replaceState(history.state,"",location.pathname+location.search);Object.defineProperty(window,"__fitnessSignInHandoff",{value:{hash:h,at:performance.now()},configurable:true})}catch(e){}})();';
 
 /** What the head script set aside, if it set aside a fragment. */
 function stashed(page: object) {
@@ -63,7 +69,7 @@ function stashed(page: object) {
   )
     return null;
   // The wait never starts later than now.
-  return { hash, at: Math.min(at, Date.now()) };
+  return { hash, at: Math.min(at, now()) };
 }
 
 /**
@@ -121,10 +127,10 @@ export type BrowserSessions = {
 /**
  * Signs in with `ticket`, only while no account is signed in in this
  * browser: a ticket never replaces or adds to a signed-in account. When
- * Clerk answers the ticket only at or after `deadline`, when the page has
+ * Clerk answers the ticket only once `expired` holds, when the page has
  * stopped waiting and shows its own sign-in, the answer is ignored: the
  * ticket's session isn't made active and the page's sign-in is left alone.
- * The time is checked when the answer arrives, so a timer that fires late
+ * `expired` is checked when the answer arrives, so a timer that fires late
  * can't let it through. Clerk refusing the ticket reads as `expired`. An account that needs its second factor
  * reads as `verify`, and the unfinished sign-in is cleared so the page's
  * own sign-in starts afresh. Anything else that stops the sign-in reads as
@@ -134,14 +140,14 @@ export async function redeemSignInTicket(
   ticket: string,
   browser: BrowserSessions,
   signIn: TicketSignIn,
-  deadline: number,
+  expired: () => boolean,
 ): Promise<HandoffOutcome> {
   if (browser.active() !== null || browser.signedIn().length > 0)
     return "skipped";
   try {
     const attempt = await signIn.ticket({ ticket });
     // Right before the sign-in is made active or reset.
-    if (Date.now() >= deadline) return "unavailable";
+    if (expired()) return "unavailable";
     if (attempt.error)
       return refused(attempt.error) ? "expired" : "unavailable";
     if (signIn.status !== "complete") {
@@ -210,7 +216,8 @@ export function SignInHandoff({
     if (check === "failed") return setCaptured(null);
     // One wait covers Clerk loading and signing in. When it runs out, the
     // ticket is set aside and the page shows its usual sign-in.
-    const left = deadline - Date.now();
+    const until = deadline;
+    const left = until - now();
     const giveUp = () => {
       setCaptured(null);
       setFailure("unavailable");
@@ -238,7 +245,10 @@ export function SignInHandoff({
       setRedeeming(false);
       if (outcome !== "signedIn" && outcome !== "skipped") setFailure(outcome);
     }
-    void redeemSignInTicket(ticket, browser, signIn, deadline).then(finish);
+    // The wait is over once the page shows its fallback or the clock says
+    // so, whichever comes first.
+    const expired = () => settled || now() >= until;
+    void redeemSignInTicket(ticket, browser, signIn, expired).then(finish);
   }, [ticket, opened, check, clerk, signIn]);
 
   if (opened && (ticket !== null || redeeming))

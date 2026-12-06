@@ -80,6 +80,23 @@ describe("opening website pages signed in", () => {
     expect(await signedInPage(url, "user_a", slow)).toBe(url.href);
   });
 
+  test("drops a ticket that arrives after the wait, before its timer fires", async () => {
+    const { deps } = account();
+    const url = page("/proposal");
+    // The clock passes the wait while the reply is on its way.
+    let clock = 0;
+    const late = {
+      ...deps,
+      waitMs: 4000,
+      now: () => clock,
+      requestTicket: async (target: SignInHandoffPath) => {
+        clock = 4000;
+        return deps.requestTicket(target);
+      },
+    };
+    expect(await signedInPage(url, "user_a", late)).toBe(url.href);
+  });
+
   test("drops a ticket that arrives after the sign-in changed", async () => {
     const { deps, state } = account();
     const url = page("/account");
