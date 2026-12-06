@@ -7,14 +7,17 @@ const availability = z.object({
   assistantEndpoint: z.unknown().optional(),
 });
 
-/** What the website can set up now, before its answer arrives or when it can't be read. */
-export const noSetup = { publicSignup: false, assistantEndpoint: null as string | null };
+/** What the website can set up now. */
+export type SetupAvailability = { publicSignup: boolean; assistantEndpoint: string | null };
+
+/** What the app offers before the website's answer arrives or when it can't be read. */
+export const noSetup: SetupAvailability = { publicSignup: false, assistantEndpoint: null };
 
 /**
  * Reads the website's `/api/setup` answer. Assistant setup is offered only
  * with a connector URL to show, so a website that doesn't send one offers none.
  */
-export function setupAvailability(data: unknown) {
+export function setupAvailability(data: unknown): SetupAvailability | null {
   const parsed = availability.safeParse(data);
   if (!parsed.success) return null;
   return {
