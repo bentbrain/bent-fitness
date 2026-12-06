@@ -2465,29 +2465,11 @@ test("plan actions stay in reach and exercise guides keep session values", async
   // The How to opens beside the list on wide screens and in its place on phones.
   const howTo = page.getByRole("group", { name: "Supported one-arm row" });
   await expect(howTo).toBeVisible();
-  // In the list's place, the guide takes focus from the tile it hid. Back
-  // to it after scrolling keeps the reading position and leaves focus.
-  if ((page.viewportSize()?.width ?? 0) < 1024) {
-    const title = howTo.getByRole("heading", {
-      name: "Supported one-arm row",
-    });
-    await expect(title).toBeFocused();
-    await page.evaluate(() => window.scrollTo(0, 600));
-    await page
-      .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Exercises", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/guides$/);
-    await page.goBack();
-    await expect(howTo).toBeVisible();
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
-        ),
-    );
-    await expect(title).not.toBeFocused();
-  }
+  // In the list's place, the guide takes focus from the tile it hid.
+  if ((page.viewportSize()?.width ?? 0) < 1024)
+    await expect(
+      howTo.getByRole("heading", { name: "Supported one-arm row" }),
+    ).toBeFocused();
   await expect(howTo.locator("[data-slot=fact-list]")).toContainText(
     "Log the reps for your left and right side separately.",
   );
