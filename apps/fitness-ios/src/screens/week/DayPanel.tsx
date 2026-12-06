@@ -21,6 +21,7 @@ import { useWeekNavigation } from "./navigation";
 import { ExerciseHelp } from "./parts";
 import { RunTimelineBar } from "./RunTimeline";
 import type { useStartWorkout } from "./useStartWorkout";
+import { openInProgress } from "../../navigation/progress";
 
 type Card = ReturnType<typeof dayCards>[number];
 type Workout = ReturnType<typeof useStartWorkout>;
@@ -50,12 +51,7 @@ function useOpenResults(day: string) {
   const navigation = useWeekNavigation();
   return (resultId: string | undefined) => {
     setDate(day);
-    navigation.navigate("ProgressTab", {
-      screen: "History",
-      params: historyResultParams(resultId),
-      initial: false,
-      pop: true,
-    });
+    openInProgress(navigation, "History", historyResultParams(resultId));
   };
 }
 

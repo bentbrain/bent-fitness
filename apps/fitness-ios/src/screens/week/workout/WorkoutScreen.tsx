@@ -13,6 +13,7 @@ import { WorkoutInputStore, forgetWorkoutInputs } from "./inputs";
 import { draftBackend } from "./useWorkoutInputs";
 import { WorkoutEditor } from "./WorkoutEditor";
 import { useWorkoutTakeover } from "./WorkoutHeader";
+import { openInProgress } from "../../../navigation/progress";
 
 /** A workout: the logger while it is in progress, a link to History once finished. */
 export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }>) {
@@ -60,7 +61,7 @@ export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }
   }
   function openHistory(date: string) {
     setDate(date);
-    navigation.navigate("ProgressTab", { screen: "History", pop: true });
+    openInProgress(navigation, "History");
   }
 
   if (!entry || entry.data.kind !== "workout")

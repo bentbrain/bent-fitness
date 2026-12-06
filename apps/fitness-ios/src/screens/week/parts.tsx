@@ -12,6 +12,7 @@ import { historyResultParams } from "../progress/history";
 import { helpTitle } from "../shared/exercise";
 import { workoutProgress } from "./logic";
 import { useWeekNavigation } from "./navigation";
+import { openInProgress } from "../../navigation/progress";
 
 /** A "How to" button that opens the exercise guide sheet. */
 export function ExerciseHelp({ id, prescription }: { id: string; prescription?: Exercise }) {
@@ -49,12 +50,7 @@ export function RecordedPanel({ day, text, resultId }: { day: string; text: stri
         icon="list.bullet.clipboard"
         onPress={() => {
           setDate(day);
-          navigation.navigate("ProgressTab", {
-            screen: "History",
-            params: historyResultParams(resultId),
-            initial: false,
-            pop: true,
-          });
+          openInProgress(navigation, "History", historyResultParams(resultId));
         }}
         testID="view-recorded-results"
       />

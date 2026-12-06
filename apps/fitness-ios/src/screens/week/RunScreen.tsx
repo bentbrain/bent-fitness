@@ -26,6 +26,7 @@ import { runCopy, runningContract } from "@bent/fitness-contracts/running";
 import { extraSessionLocked, lockedDay, runSessionLink, sessionCopy } from "@bent/fitness-contracts/week";
 import { RunPlanEditor } from "./RunPlanEditor";
 import { RunStepsTimeline } from "./RunTimeline";
+import { openInProgress } from "../../navigation/progress";
 
 /**
  * Records a completed run, or edits one. Saving checks the run still
@@ -143,7 +144,7 @@ export function RunScreen({
       haptic("success");
       setDate(result.run.date);
       // Show the saved run in History, and close this form under it.
-      navigation.navigate("ProgressTab", { screen: "History", initial: false, pop: true });
+      openInProgress(navigation, "History");
       navigation.goBack();
     } else {
       haptic("error");
