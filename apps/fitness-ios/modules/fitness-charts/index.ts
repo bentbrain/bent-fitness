@@ -90,6 +90,10 @@ export const FitnessChart: ComponentType<FitnessChartProps> = requireNativeView(
 type RunChartPoint = {
   /** Kilometres, or minutes for a run without distance. */
   x: number;
+  /** Moving seconds since the start. */
+  t: number;
+  /** Metres run, when the run has a distance. */
+  m?: number;
   /** Seconds a kilometre. */
   pace?: number;
   hr?: number;
@@ -170,7 +174,7 @@ const runChartHeights: RunChartHeights = {
   gap: 16,
   axis: 22,
   left: 34,
-  right: 30,
+  right: 8,
   textScale: 1,
 };
 

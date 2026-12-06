@@ -14,6 +14,7 @@ public final class RunRouteMapModule: Module {
       Prop("dark") { (view: RunRouteMapView, dark: Bool) in view.setDark(dark) }
       Prop("routeColors") { (view: RunRouteMapView, colors: RouteColors) in view.setColors(colors) }
       Prop("paceRange") { (view: RunRouteMapView, range: PaceRange) in view.setPaceRange(range) }
+      Prop("routeInsets") { (view: RunRouteMapView, insets: RouteInsets) in view.setInsets(insets) }
       Prop("scrubFraction") { (view: RunRouteMapView, fraction: Double?) in view.setScrub(fraction) }
       OnViewDidUpdateProps { (view: RunRouteMapView) in view.propsUpdated() }
     }

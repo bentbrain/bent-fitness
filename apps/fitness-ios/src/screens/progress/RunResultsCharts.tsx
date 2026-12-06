@@ -1,29 +1,26 @@
 import type { RunDetails } from "@bent/fitness-contracts/run-details";
-import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import {
-  heartRateZoneOf,
   heartRateZoneStartsFor,
   runResultsCopy,
   runSeries,
   seriesAverage,
   seriesSummary,
 } from "@bent/fitness-contracts/run-results";
-import type { RunStepBand, RunTrack, RunTrackPoint } from "@bent/fitness-contracts/run-results";
-import { memo, useMemo, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import type { RunStepBand, RunTrack } from "@bent/fitness-contracts/run-results";
+import { memo, useMemo } from "react";
+import { useWindowDimensions, View } from "react-native";
 import { withUniwind } from "uniwind";
 import { RunCharts as NativeRunCharts, runChartsHeight, scaledRunChartHeights } from "../../../modules/fitness-charts";
 import type { RunChartsMode, RunChartsSpec } from "../../../modules/fitness-charts";
-import { haptic } from "../../ui/haptics";
 import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
-import { cn } from "../../ui/utils";
-import { ResultSection, zoneClass } from "./RunResultsParts";
+import { ResultSection } from "./RunResultsParts";
 
 const RunCharts = withUniwind(NativeRunCharts);
 
-const pace = (seconds: number) => runPace(Math.round(seconds));
+/** Pace, heart rate and cadence each get their own chart. */
+const mode: RunChartsMode = "pace";
 
 /** The charts' colours and words, from the theme and the shared copy. */
 function useChartColors(): RunChartsSpec["colors"] {
@@ -70,6 +67,8 @@ function useChartsSpec(
     return {
       points: track.points.map((point) => ({
         x: point.x,
+        t: point.t,
+        ...(point.m === undefined ? {} : { m: point.m }),
         ...(point.pace === undefined ? {} : { pace: point.pace }),
         ...(point.hr === undefined ? {} : { hr: point.hr }),
         ...(point.el === undefined ? {} : { el: point.el }),
@@ -125,130 +124,11 @@ function optional<K extends string>(key: K, value: number | undefined): Partial<
   return value === undefined ? {} : ({ [key]: value } as Record<K, number>);
 }
 
-/** One figure in the readout: its small-caps name, then the number and unit. */
-function Cell({ label, value, unit, dot }: { label: string; value: string; unit?: string; dot?: string }) {
-  return (
-    <View className="min-w-0 grow basis-[30%]">
-      <AppText weight="bold" tone="muted" className="text-[10px] leading-3 tracking-[1.4px] uppercase">
-        {label}
-      </AppText>
-      <View className="mt-0.5 flex-row items-center gap-1.5">
-        {dot ? <View className={cn("size-2.5 rounded-full", dot)} /> : null}
-        <AppText weight="semibold" numeric numberOfLines={1} className="font-mono text-[17px] leading-[21px]">
-          {value}
-          {unit ? (
-            <AppText weight="medium" tone="muted" className="text-[11px]">
-              {`\u00a0${unit}`}
-            </AppText>
-          ) : null}
-        </AppText>
-      </View>
-    </View>
-  );
-}
-
-/** The scrubbed moment's figures, or the whole run's with nothing selected. */
-function Readout({
-  point,
-  details,
-  distanceKm,
-  zoneStarts,
-}: {
-  point: RunTrackPoint | undefined;
-  details: RunDetails;
-  distanceKm: number;
-  zoneStarts: number[];
-}) {
-  const distance = point ? (point.m === undefined ? undefined : point.m / 1000) : distanceKm;
-  const seconds = point ? point.t : details.movingSeconds;
-  const paceValue = point ? point.pace : seriesAverage(details, "pace", distanceKm);
-  const hr = point ? point.hr : details.heartRate?.average;
-  const el = point ? point.el : undefined;
-  const cad = point ? point.cad : details.cadence;
-  const zone = hr !== undefined && zoneStarts.length ? zoneClass[heartRateZoneOf(hr, zoneStarts) - 1] : undefined;
-  const parts = [
-    distance === undefined ? undefined : `${runResultsCopy.distance} ${distance.toFixed(2)} km`,
-    `${runResultsCopy.time} ${formatRunClock(seconds)}`,
-    paceValue === undefined ? undefined : `${runResultsCopy.pace} ${pace(paceValue)} a kilometre`,
-    hr === undefined ? undefined : `${runResultsCopy.heartRate} ${Math.round(hr)} bpm`,
-    el === undefined ? undefined : `${runResultsCopy.elevation} ${Math.round(el)} metres`,
-    !point && details.ascentMetres !== undefined
-      ? `${runResultsCopy.climb} ${Math.round(details.ascentMetres)} metres`
-      : undefined,
-    cad === undefined ? undefined : `${runResultsCopy.cadence} ${Math.round(cad)} steps a minute`,
-  ];
-  return (
-    <View
-      accessible
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={`${point ? runResultsCopy.selectedAt : runResultsCopy.wholeRun}: ${parts.filter(Boolean).join(", ")}`}
-      className="flex-row flex-wrap gap-x-3 gap-y-2 rounded-xl bg-card-alt p-2.5"
-      testID="run-results-readout"
-    >
-      <Cell label={runResultsCopy.distance} value={distance === undefined ? "–" : distance.toFixed(2)} unit="km" />
-      <Cell label={runResultsCopy.time} value={formatRunClock(seconds)} />
-      <Cell label={runResultsCopy.pace} value={paceValue === undefined ? "–" : pace(paceValue)} unit="/km" />
-      <Cell
-        label={runResultsCopy.heartRate}
-        value={hr === undefined ? "–" : `${Math.round(hr)}`}
-        unit="bpm"
-        dot={zone}
-      />
-      {point ? (
-        <Cell label={runResultsCopy.elevation} value={el === undefined ? "–" : `${Math.round(el)}`} unit="m" />
-      ) : (
-        <Cell
-          label={runResultsCopy.climb}
-          value={details.ascentMetres === undefined ? "–" : `+${Math.round(details.ascentMetres)}`}
-          unit="m"
-        />
-      )}
-      <Cell label={runResultsCopy.cadence} value={cad === undefined ? "–" : `${Math.round(cad)}`} unit="spm" />
-    </View>
-  );
-}
-
-const modes: RunChartsMode[] = ["pace", "heartRate", "both"];
-
-/** Pace · Heart rate · Both, with volt on the chosen layout. */
-function LayoutToggle({ mode, onChange }: { mode: RunChartsMode; onChange: (mode: RunChartsMode) => void }) {
-  return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={runResultsCopy.chartLayout}
-      className="flex-row self-start rounded-lg bg-card-alt p-0.5"
-      testID="run-results-layout"
-    >
-      {modes.map((value) => {
-        const selected = value === mode;
-        return (
-          <Pressable
-            key={value}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
-            onPress={() => {
-              if (selected) return;
-              haptic("selection");
-              onChange(value);
-            }}
-            className={cn("rounded-md px-3 py-1 active:scale-95", selected && "bg-volt shadow-sm")}
-            testID={`run-results-layout-${value}`}
-          >
-            <AppText weight="semibold" tone={selected ? "onVolt" : "muted"} className="text-[13px] leading-[18px]">
-              {runResultsCopy.layouts[value]}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /**
- * The readout, the layout toggle, the layered native charts and their hint,
- * straight under the header. The charts send the scrubbed point back, so the
- * readout and the map follow it. With nothing selected the readout shows the
- * run's totals, and no rule crosses the charts.
+ * Pace, heart rate and cadence as stacked native charts with their hint,
+ * straight under the header. While a finger is on them, each chart's header
+ * shows its value there and the x axis shows the distance and time. The
+ * charts send the scrubbed point back, so the map follows it.
  */
 export const RunChartsSection = memo(function RunChartsSection({
   details,
@@ -257,7 +137,6 @@ export const RunChartsSection = memo(function RunChartsSection({
   distanceKm,
   zoneStarts,
   maxHeartRate,
-  selected,
   onScrub,
 }: {
   details: RunDetails;
@@ -266,13 +145,10 @@ export const RunChartsSection = memo(function RunChartsSection({
   distanceKm: number;
   zoneStarts: number[];
   maxHeartRate: number | null;
-  selected: number | null;
   onScrub: (index: number | null) => void;
 }) {
-  const [mode, setMode] = useState<RunChartsMode>("pace");
   const spec = useChartsSpec(details, track, bands, distanceKm, zoneStarts, maxHeartRate);
   const height = runChartsHeight(spec, mode);
-  const point = selected === null ? undefined : track.points[selected];
   return (
     <ResultSection
       testID="run-results-series"
@@ -285,13 +161,9 @@ export const RunChartsSection = memo(function RunChartsSection({
         </View>
       }
     >
-      <Readout point={point} details={details} distanceKm={distanceKm} zoneStarts={zoneStarts} />
-      <View className="mt-3">
-        <LayoutToggle mode={mode} onChange={setMode} />
-      </View>
       {height > 0 ? (
         <RunCharts
-          className="mt-3 w-full"
+          className="w-full"
           // eslint-disable-next-line no-restricted-syntax -- the charts' height depends on the layout and the measures the run has.
           style={{ height }}
           spec={spec}

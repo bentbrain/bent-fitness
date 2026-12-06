@@ -13,11 +13,13 @@ import UIKit
 /// `{ shown }`, so the screen can leave the map out when there's no single
 /// matching workout or no route to read.
 ///
-/// The map is a still image of the route and its markers, drawn here with
-/// no base map: fetching map tiles would tell Apple Maps where the run was.
-/// It's drawn again when the size, colours or appearance change. The
-/// scrubbed point is a layer over the image, so it moves without drawing
-/// the route again.
+/// The map is a still image: MapKit renders the tiles with a snapshotter,
+/// and the route and markers are drawn over them here. Apple Maps serves
+/// the tiles, so it sees the area shown; the route's points stay here. The
+/// route sits inside `routeInsets`, clear of the controls and the sheet
+/// over the map. It's drawn again when the size, insets, colours or
+/// appearance change. The scrubbed point is a layer over the image, so it
+/// moves without drawing the map again.
 final class RunRouteMapView: ExpoView {
   private let image = UIImageView()
   private let halo = CAShapeLayer()
@@ -38,6 +40,8 @@ final class RunRouteMapView: ExpoView {
   private var projected: [CGPoint] = []
   private var distances: [Double] = []
   private var task: Task<Void, Never>?
+  private var snapshotter: MKMapSnapshotter?
+  private var insets = RouteInsets()
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -57,6 +61,7 @@ final class RunRouteMapView: ExpoView {
 
   deinit {
     task?.cancel()
+    snapshotter?.cancel()
   }
 
   override func layoutSubviews() {
@@ -82,6 +87,12 @@ final class RunRouteMapView: ExpoView {
 
   func setPaceRange(_ value: PaceRange) {
     paceRange = value
+    render()
+  }
+
+  /// The space to keep the route clear of on each side, in points.
+  func setInsets(_ value: RouteInsets) {
+    insets = value
     render()
   }
 
@@ -122,20 +133,37 @@ final class RunRouteMapView: ExpoView {
   private func render() {
     guard !locations.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
     let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
-    let look = Look(size: bounds.size, scale: scale, style: style, colors: colors, paceRange: paceRange)
+    let look = Look(
+      size: bounds.size, scale: scale, style: style, colors: colors, paceRange: paceRange, insets: insets)
     if look == drawn { return }
     drawn = look
+    snapshotter?.cancel()
     let coordinates = locations.map(\.coordinate)
-    let frame = Self.frame(for: coordinates, in: bounds.size, inset: 28)
+    let frame = Self.frame(for: coordinates, in: bounds.size, insets: insets.edges)
+    let options = MKMapSnapshotter.Options()
+    options.mapRect = frame.rect
+    options.size = bounds.size
+    options.scale = scale
+    options.traitCollection = UITraitCollection(userInterfaceStyle: style)
+    options.pointOfInterestFilter = .excludingAll
+    options.showsBuildings = false
+    let snapshotter = MKMapSnapshotter(options: options)
+    self.snapshotter = snapshotter
     let distances = RunRoutePace.cumulative(
       locations.indices.map { $0 == 0 ? 0 : locations[$0].distance(from: locations[$0 - 1]) })
     let paces = RunRoutePace.paces(
       metres: distances, seconds: locations.map { $0.timestamp.timeIntervalSince(locations[0].timestamp) })
     let points = coordinates.map { frame.point(for: $0) }
-    image.image = Self.draw(points, paces: paces, look: look)
+    // The route shows straight away, and again over the tiles once they arrive.
+    image.image = Self.draw(points, paces: paces, over: nil, look: look)
     projected = points
     self.distances = distances
     placeScrub()
+    snapshotter.start { [weak self] snapshot, _ in
+      // Without tiles, as offline, the route stays on its own.
+      guard let self, self.drawn == look, let tiles = snapshot?.image else { return }
+      self.image.image = Self.draw(points, paces: paces, over: tiles, look: look)
+    }
   }
 
   /// Moves the scrubbed point along the route by distance, without animation so it keeps up with the finger.
@@ -164,27 +192,34 @@ final class RunRouteMapView: ExpoView {
     }
   }
 
-  /// The map area that fits the route with `inset` points around it, at the view's proportions.
-  private static func frame(for coordinates: [CLLocationCoordinate2D], in size: CGSize, inset: CGFloat) -> MapFrame {
+  /// The map area that fits the route inside `insets`, at the view's proportions.
+  private static func frame(
+    for coordinates: [CLLocationCoordinate2D], in size: CGSize, insets: UIEdgeInsets
+  ) -> MapFrame {
     let points = coordinates.map(MKMapPoint.init)
     let xs = points.map(\.x)
     let ys = points.map(\.y)
     let bounds = MKMapRect(
       x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0),
       height: (ys.max() ?? 0) - (ys.min() ?? 0))
-    let usable = CGSize(width: max(size.width - inset * 2, 1), height: max(size.height - inset * 2, 1))
+    let usable = CGSize(
+      width: max(size.width - insets.left - insets.right, 1), height: max(size.height - insets.top - insets.bottom, 1))
     // Map points for each screen point, at least 4 (about 230 m across the card), so a
-    // route that barely moves still draws at a readable size.
+    // route that barely moves still shows its streets.
     let scale = max(bounds.width / usable.width, bounds.height / usable.height, 4)
     let width = size.width * scale
     let height = size.height * scale
+    // The route's middle sits in the middle of the space inside the insets.
+    let middle = CGPoint(x: insets.left + usable.width / 2, y: insets.top + usable.height / 2)
     return MapFrame(
-      rect: MKMapRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height),
+      rect: MKMapRect(
+        x: bounds.midX - Double(middle.x) * scale, y: bounds.midY - Double(middle.y) * scale, width: width,
+        height: height),
       scale: scale)
   }
 
-  /// The route coloured by pace over a casing, with its start and finish markers.
-  private static func draw(_ points: [CGPoint], paces: [Double?], look: Look) -> UIImage {
+  /// The tiles, if any, with the route coloured by pace over a casing, and its start and finish markers.
+  private static func draw(_ points: [CGPoint], paces: [Double?], over tiles: UIImage?, look: Look) -> UIImage {
     let format = UIGraphicsImageRendererFormat()
     format.scale = look.scale
     let colors = look.colors
@@ -192,6 +227,7 @@ final class RunRouteMapView: ExpoView {
     let casing = colors.casing.flatMap(UIColor.init(hex:)) ?? .systemBackground
     let ramp = [colors.slow, colors.mid, colors.fast].map { $0.flatMap(UIColor.init(hex:)) ?? .systemTeal }
     return UIGraphicsImageRenderer(size: look.size, format: format).image { context in
+      tiles?.draw(in: CGRect(origin: .zero, size: look.size))
       guard let first = points.first, let last = points.last else { return }
       let cg = context.cgContext
       cg.setLineCap(.round)
@@ -278,6 +314,20 @@ struct PaceRange: Record, Equatable {
   static func == (a: PaceRange, b: PaceRange) -> Bool { a.fast == b.fast && a.slow == b.slow }
 }
 
+/// Space to keep the route clear of, in points from each edge.
+struct RouteInsets: Record, Equatable {
+  @Field var top: Double = 28
+  @Field var left: Double = 28
+  @Field var bottom: Double = 28
+  @Field var right: Double = 28
+
+  var edges: UIEdgeInsets { UIEdgeInsets(top: top, left: left, bottom: bottom, right: right) }
+
+  static func == (a: RouteInsets, b: RouteInsets) -> Bool {
+    a.top == b.top && a.left == b.left && a.bottom == b.bottom && a.right == b.right
+  }
+}
+
 /// The run a route was read for.
 private struct RouteQuery: Equatable {
   let start: Date
@@ -292,6 +342,7 @@ private struct Look: Equatable {
   let style: UIUserInterfaceStyle
   let colors: RouteColors
   let paceRange: PaceRange
+  let insets: RouteInsets
 }
 
 /// The map area an image shows, and the map points for each of its points.

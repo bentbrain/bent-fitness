@@ -104,8 +104,9 @@ function Privacy() {
         power and form, weather, your effort score, and up to 120 points of
         distance, heart rate, cadence and elevation over the run. Elevation is
         sent as height above the run's lowest point. The app reads a run's GPS
-        route on the iPhone for its altitude only and never sends the route's
-        locations.
+        route on the iPhone for its altitude and to draw the route on a map in
+        the run's results, and never sends the route's locations. To draw that
+        map, the iPhone requests map images of the area from Apple Maps.
       </p>
       <p className={text}>
         During a strength workout, Fitness on Apple Watch records the workout in

@@ -34,7 +34,7 @@ struct RunChartScale: Equatable {
   }
 }
 
-/// Elevation's scale, with the run's lowest and highest points for the small right-hand axis.
+/// Elevation's scale, with the run's lowest and highest points.
 struct RunChartElevation: Equatable {
   let scale: RunChartScale
   let low: Double
