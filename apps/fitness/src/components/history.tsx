@@ -1,3 +1,4 @@
+import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useLocation } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
@@ -264,6 +265,23 @@ export function History() {
                 <p className="mx-4 mt-0 mb-4">{record.data.notes}</p>
               )}
               <div className={cn(actionsClass, "mx-4 mb-3.5")}>
+                {record.data.details ? (
+                  <Button
+                    className={cn(
+                      buttonVariants({ appearance: "outline" }),
+                      actionClass,
+                    )}
+                    render={
+                      <Link
+                        to="/run-results/$id"
+                        params={{ id: record.id }}
+                        aria-label={`View results for the ${label}`}
+                      />
+                    }
+                  >
+                    {runResultsCopy.viewResults}
+                  </Button>
+                ) : null}
                 <Button
                   className={cn(
                     buttonVariants({ appearance: "outline" }),
