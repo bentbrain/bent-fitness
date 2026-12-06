@@ -1,22 +1,25 @@
 import type { JSX } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, View } from "react-native";
-import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
-import { useCSSVariable } from "uniwind";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
+import { addDays, formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
-import { ListRow, ListSection } from "../../ui/List";
-import { Card, Meter, Notice, SectionTitle } from "../../ui/Layout";
+import { DateField } from "../../ui/Form";
+import { Notice } from "../../ui/Layout";
+import { Symbol } from "../../ui/Symbol";
 import { TabScreen } from "../../ui/TabScreen";
-import { AppText } from "../../ui/Text";
-import { SelectableChart, useSelectionColors } from "../../ui/charts";
+import { AppText, AppTextInput, Eyebrow } from "../../ui/Text";
+import { SelectableChart, useColor, useSelectionColors } from "../../ui/charts";
 import { haptic } from "../../ui/haptics";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
-import { DateBar } from "../shared/DateBar";
+import { FoodRings } from "./FoodRings";
 import {
+  blendColor,
   dayLabels,
   daySummary,
   lastSevenDays,
+  mealDetails,
   mealFromRegular,
   mealSummary,
   mealsOn,
@@ -26,17 +29,15 @@ import {
 import { useFoodNavigation } from "./navigation";
 import { setFoodNotice, useFoodNotice } from "./notice";
 
-function colour(value: string | number | undefined) {
-  return typeof value === "string" ? value : undefined;
-}
-
-/** Calories and protein for the chosen day, saved meals and the last seven days. */
+/** The day's intake against its targets, the day's meals, saved meals and the last seven days. */
 export function FoodScreen(): JSX.Element {
-  const { sync, settings, date, setDate } = useConfiguredAccount();
+  const { sync, settings, date, today } = useConfiguredAccount();
   const navigation = useFoodNavigation();
   const notice = useFoodNotice();
+  const large = useLargeText();
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [name, setName] = useState("");
 
   // A new day starts without the previous day's messages.
   const shownDate = useRef(date);
@@ -52,20 +53,6 @@ export function FoodScreen(): JSX.Element {
   // Signing out closes the screen; the next account starts without a message.
   useEffect(() => () => setFoodNotice(""), []);
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <IconButton
-          tone="plain"
-          icon="plus"
-          label="Add food"
-          onPress={() => navigation.navigate("FoodMeal", { date })}
-          testID="food-add"
-        />
-      ),
-    });
-  }, [navigation, date]);
-
   const summary = daySummary(sync.records, date, settings);
   const tracked = trackedNutrients(settings);
   const meals = mealsOn(sync.records, date);
@@ -76,6 +63,16 @@ export function FoodScreen(): JSX.Element {
     setFailed(!changed);
     if (!changed) haptic("error");
     return changed;
+  }
+
+  function addFood() {
+    const typed = name.trim();
+    navigation.navigate("FoodMeal", typed ? { date, name: typed } : { date });
+    setName("");
+  }
+
+  function edit(meal: (typeof meals)[number]) {
+    navigation.navigate("FoodMeal", { date, mealId: meal.id });
   }
 
   function remove(meal: (typeof meals)[number]) {
@@ -91,6 +88,21 @@ export function FoodScreen(): JSX.Element {
     ]);
   }
 
+  function actions(meal: (typeof meals)[number]) {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: meal.data.name,
+        options: ["Edit", "Remove", "Cancel"],
+        destructiveButtonIndex: 1,
+        cancelButtonIndex: 2,
+      },
+      (index) => {
+        if (index === 0) edit(meal);
+        if (index === 1) remove(meal);
+      },
+    );
+  }
+
   return (
     <TabScreen
       title="Food"
@@ -100,53 +112,46 @@ export function FoodScreen(): JSX.Element {
         setRefreshing(true);
         void sync.refresh().finally(() => setRefreshing(false));
       }}
+      subtitle={<DayStepper />}
     >
-      <DateBar step />
+      <View className="gap-5">
+        <FoodRings summary={summary} />
 
-      <Card testID="food-totals">
-        <AppText textRole="footnote" weight="medium" tone="muted" accessibilityRole="header">
-          {`Totals for ${formatDate(date)}`}
-        </AppText>
-        <View className="flex-row gap-4">
-          <Total
-            label="Calories"
-            value={String(summary.calories.value)}
-            target={`of ${summary.calories.target} kcal`}
-            progress={summary.calories.progress}
-            note={summary.calories.note}
-            tone={summary.calories.over ? "missed" : "default"}
-            testID="food-calories"
-          />
-          <Total
-            label="Protein"
-            value={`${summary.protein.value}g`}
-            target={`of ${summary.protein.target}g protein`}
-            progress={summary.protein.progress}
-            note={summary.protein.note}
-            tone={summary.protein.reached ? "done" : "default"}
-            testID="food-protein"
+        <View className={cn("gap-2", large ? "flex-col" : "flex-row items-center")}>
+          <View className={cn("justify-center", !large && "flex-1")}>
+            <AppTextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="e.g. “2 eggs on toast”"
+              accessibilityLabel="Food name"
+              accessibilityHint="Add opens the form with this name."
+              returnKeyType="next"
+              onSubmitEditing={addFood}
+              autoCapitalize="sentences"
+              className="pl-10"
+              // The food form's name limit, so the name it opens with can be saved.
+              maxLength={160}
+              testID="food-name"
+            />
+            <View
+              className="absolute left-3.5"
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Symbol name="fork.knife" size={15} tintColorClassName="accent-icon" />
+            </View>
+          </View>
+          <Button
+            label="Add"
+            icon="plus"
+            accessibilityLabel="Add food"
+            fullWidth={large}
+            onPress={addFood}
+            testID="food-add"
           />
         </View>
-        {summary.nutrients.length ? <View className="h-px bg-separator" /> : null}
-        {summary.nutrients.length ? (
-          <View className="flex-row gap-3" testID="food-nutrients">
-            {summary.nutrients.map((item) => (
-              <Total
-                key={item.nutrient}
-                compact
-                label={item.label}
-                value={`${item.value}g`}
-                target={item.target === null ? "No target" : `of ${item.target}g`}
-                progress={item.progress}
-                note={item.note}
-                detail={item.coverage}
-                tone={item.tone}
-                testID={`food-${item.nutrient}`}
-              />
-            ))}
-          </View>
-        ) : null}
-      </Card>
+      </View>
 
       {notice ? (
         <Notice tone="success" testID="food-notice">
@@ -159,119 +164,93 @@ export function FoodScreen(): JSX.Element {
         </Notice>
       ) : null}
 
-      <View className="gap-3">
-        <ListSection title={`Logged on ${formatDate(date)}`} testID="food-meals">
+      <View className="gap-2" testID="food-meals">
+        <Eyebrow accessibilityRole="header" className="px-1">
+          {date === today ? "Today" : formatShortDate(date)}
+        </Eyebrow>
+        <View className="overflow-hidden rounded-group border border-border bg-grouped-card border-continuous">
           {meals.length ? (
             meals.map((meal, index) => (
-              <ListRow
-                key={meal.id}
-                label={meal.data.name}
-                description={mealSummary(meal.data, tracked)}
-                trailing={
-                  <View className="flex-row gap-2">
-                    <IconButton
-                      icon="pencil"
-                      size="md"
-                      label={`Edit ${meal.data.name}`}
-                      onPress={() => navigation.navigate("FoodMeal", { date, mealId: meal.id })}
-                      testID={`meal-edit-${index}`}
-                    />
-                    <IconButton
-                      icon="trash"
-                      tone="danger"
-                      size="md"
-                      label={`Remove ${meal.data.name}`}
-                      onPress={() => remove(meal)}
-                      testID={`meal-remove-${index}`}
-                    />
-                  </View>
-                }
-              />
+              <View key={meal.id}>
+                {index > 0 ? <View className="ml-4 h-px bg-separator" /> : null}
+                <MealRow
+                  name={meal.data.name}
+                  calories={Math.round(meal.data.calories)}
+                  protein={Math.round(meal.data.protein)}
+                  summary={mealSummary(meal.data, tracked)}
+                  extra={mealDetails(meal.data, tracked)}
+                  onPress={() => edit(meal)}
+                  onActions={() => actions(meal)}
+                  onRemove={() => remove(meal)}
+                  index={index}
+                />
+              </View>
             ))
           ) : (
-            <ListRow
-              icon="fork.knife"
-              label="No food recorded for this date"
-              description="Add a meal or choose a saved meal."
-            />
+            <View className="gap-0.5 px-4 py-3.5" accessible>
+              <AppText weight="medium">No food recorded for this date</AppText>
+              <AppText textRole="footnote" tone="muted">
+                Add a meal or choose a saved meal.
+              </AppText>
+            </View>
           )}
-        </ListSection>
-        <Button
-          label="Add food"
-          icon="plus"
-          tone="tinted"
-          fullWidth
-          onPress={() => navigation.navigate("FoodMeal", { date })}
-          testID="food-add-meal"
-        />
+        </View>
       </View>
 
-      <ListSection
-        title="Saved meals"
-        trailing={
-          saved.length ? (
-            <AppText
-              textRole="footnote"
-              weight="semibold"
-              tone="primary"
+      <View className="gap-2" testID="food-saved-meals">
+        <View className="min-h-5 flex-row items-end justify-between gap-3 px-1">
+          <Eyebrow accessibilityRole="header">Saved meals</Eyebrow>
+          {saved.length ? (
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel="Manage saved meals"
+              hitSlop={10}
               onPress={() => navigation.navigate("FoodSavedMeals")}
+              className="active:opacity-60"
               testID="saved-meals-manage"
             >
-              Manage
-            </AppText>
-          ) : undefined
-        }
-        footer={saved.length ? `Tap a saved meal to add it to ${formatShortDate(date)}.` : undefined}
-        testID="food-saved-meals"
-      >
+              <AppText textRole="footnote" weight="semibold" className="underline">
+                Manage
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
         {saved.length ? (
-          saved.map((item, index) => (
-            <ListRow
-              key={item.id}
-              icon="plus.circle.fill"
-              tone="primary"
-              label={item.data.name}
-              description={mealSummary(item.data, tracked)}
-              accessibilityHint={`Adds it to ${formatDate(date)}`}
-              onPress={() => {
-                if (attempt(sync.put(mealFromRegular(item.data, date)))) {
-                  setFoodNotice(`Added ${item.data.name} for ${formatDate(date)}.`);
-                  haptic("success");
-                }
-              }}
-              testID={`saved-meal-add-${index}`}
-            />
-          ))
+          <View className="flex-row flex-wrap gap-2">
+            {saved.map((item, index) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.data.name}, ${mealSummary(item.data, tracked)}`}
+                accessibilityHint={`Adds it to ${formatDate(date)}`}
+                onPress={() => {
+                  if (attempt(sync.put(mealFromRegular(item.data, date)))) {
+                    setFoodNotice(`Added ${item.data.name} for ${formatDate(date)}.`);
+                    haptic("success");
+                  }
+                }}
+                className="min-h-9 max-w-full flex-row items-center gap-1.5 rounded-full border border-border-strong bg-card px-3.5 py-1.5 border-continuous active:opacity-70"
+                testID={`saved-meal-add-${index}`}
+              >
+                <Symbol name="plus" size={12} weight="semibold" tintColorClassName="accent-foreground" />
+                <AppText textRole="footnote" weight="medium" className="shrink">
+                  {item.data.name}
+                </AppText>
+              </Pressable>
+            ))}
+          </View>
         ) : (
-          <ListRow
-            icon="bookmark"
-            label="No saved meals yet"
-            description="Turn on Add to Saved meals when you add food to reuse it here with one tap."
-          />
+          <View className="gap-0.5 px-1" accessible>
+            <AppText weight="medium">No saved meals yet</AppText>
+            <AppText textRole="footnote" tone="muted">
+              Turn on Add to Saved meals when you add food to reuse it here with one tap.
+            </AppText>
+          </View>
         )}
-      </ListSection>
+      </View>
 
-      <WeekChart week={week} target={settings.calories} />
+      <WeekChart week={week} target={settings.calories} today={today} />
 
-      <ListSection
-        title="Calories by day"
-        footer={`Bars show calories logged each day. The dashed line is your ${settings.calories} kcal target. Tap a day to show it.`}
-        testID="food-week-days"
-      >
-        {week.days.map((day) => (
-          <ListRow
-            key={day.day}
-            label={formatShortDate(day.day)}
-            detail={`${day.calories} kcal`}
-            selected={day.selected}
-            accessibilityHint="Shows this day"
-            onPress={() => setDate(day.day)}
-            testID={`food-day-${day.day}`}
-          />
-        ))}
-      </ListSection>
       <Button
         label="Change targets"
         icon="target"
@@ -285,93 +264,152 @@ export function FoodScreen(): JSX.Element {
 }
 
 /**
- * One total against its target. `compact` totals sit three to a row for
- * tracked nutrients; one without a target shows no bar or note.
+ * The day the screen shows, a day at a time or from the date picker. On
+ * another day, Today returns to today.
  */
-function Total({
-  label,
-  value,
-  target,
-  progress,
-  note,
-  detail,
-  tone,
-  compact,
-  testID,
-}: {
-  label: string;
-  value: string;
-  target: string;
-  progress: number | null;
-  note: string;
-  detail?: string;
-  tone: "default" | "done" | "missed";
-  compact?: boolean;
-  testID: string;
-}) {
-  const spoken = [`${label}: ${value} ${target}`, note, detail].filter(Boolean).join(". ");
+function DayStepper() {
+  const { date, today, setDate } = useConfiguredAccount();
+  const previous = addDays(date, -1);
+  const next = addDays(date, 1);
   return (
-    <View
-      className={cn("min-w-0 flex-1", compact ? "gap-1" : "gap-1.5")}
-      accessible
-      accessibilityLabel={`${spoken}.`}
-      testID={testID}
-    >
-      <AppText textRole="caption" weight="medium" tone="muted" className="uppercase">
-        {label}
-      </AppText>
-      <AppText textRole={compact ? "title" : "display"} weight="bold" numeric>
-        {value}
-      </AppText>
-      <AppText textRole={compact ? "caption" : "footnote"} tone="muted">
-        {target}
-      </AppText>
-      {progress === null ? null : (
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-        >
-          <Meter fraction={progress} tone={tone} className={compact ? "h-1.5" : "h-2"} />
-        </View>
+    <View className="mt-2 flex-row flex-wrap items-center justify-end gap-1" testID="date-bar">
+      {date === today ? null : (
+        <Button
+          label="Today"
+          tone="plain"
+          size="compact"
+          accessibilityLabel={`Back to today, ${formatDate(today)}`}
+          onPress={() => setDate(today)}
+          testID="date-today"
+        />
       )}
-      {note ? (
-        <AppText textRole={compact ? "caption" : "footnote"} weight="semibold" tone={tone}>
-          {note}
-        </AppText>
-      ) : null}
-      {detail ? (
-        <AppText textRole="caption" tone="muted">
-          {detail}
-        </AppText>
-      ) : null}
+      <IconButton
+        icon="chevron.left"
+        tone="plain"
+        size="md"
+        label={`Previous day, ${formatDate(previous)}`}
+        onPress={() => setDate(previous)}
+        testID="date-previous"
+      />
+      <DateField
+        label="Choose date"
+        showLabel={false}
+        value={date}
+        onChange={(value) => setDate(value || today)}
+        testID="date-pick"
+      />
+      <IconButton
+        icon="chevron.right"
+        tone="plain"
+        size="md"
+        label={`Next day, ${formatDate(next)}`}
+        onPress={() => setDate(next)}
+        testID="date-next"
+      />
     </View>
   );
 }
 
-function WeekChart({ week, target }: { week: ReturnType<typeof lastSevenDays>; target: number }) {
-  const bar = colour(useCSSVariable("--color-chart"));
-  const chosen = colour(useCSSVariable("--color-primary"));
-  const line = colour(useCSSVariable("--color-foreground-muted"));
-  const selection = useSelectionColors();
+/** One meal: its name, kcal and protein. Tap to edit; the more button edits or removes it. */
+function MealRow({
+  name,
+  calories,
+  protein,
+  summary,
+  extra,
+  onPress,
+  onActions,
+  onRemove,
+  index,
+}: {
+  name: string;
+  calories: number;
+  protein: number;
+  summary: string;
+  /** What the meal records beyond kcal and protein, such as "40g carbs · 250 g serving". */
+  extra: string;
+  onPress: () => void;
+  onActions: () => void;
+  onRemove: () => void;
+  index: number;
+}) {
+  const large = useLargeText();
   return (
-    <Card testID="food-week">
-      <SectionTitle>Last 7 days</SectionTitle>
+    <View className="flex-row items-center gap-1 pr-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${summary}`}
+        accessibilityHint="Edits this food"
+        accessibilityActions={[{ name: "remove", label: "Remove" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "remove") onRemove();
+        }}
+        onPress={() => {
+          haptic("selection");
+          onPress();
+        }}
+        className={cn(
+          "min-h-13 flex-1 gap-x-3 gap-y-1 py-3 pl-4 active:opacity-60",
+          large ? "flex-col" : "flex-row items-center",
+        )}
+        testID={`meal-edit-${index}`}
+      >
+        <View className={cn("min-w-0 gap-0.5", !large && "flex-1")}>
+          <AppText weight="medium">{name}</AppText>
+          {extra ? (
+            <AppText textRole="caption" tone="muted" numeric>
+              {extra}
+            </AppText>
+          ) : null}
+        </View>
+        <View className="flex-row items-baseline gap-3">
+          <AppText weight="medium" numeric className="font-mono">
+            {calories}
+          </AppText>
+          <AppText textRole="footnote" tone="muted" numeric className="min-w-10 text-right font-mono">
+            {`${protein} g`}
+          </AppText>
+        </View>
+      </Pressable>
+      <IconButton
+        icon="ellipsis"
+        tone="plain"
+        size="sm"
+        label={`More for ${name}`}
+        onPress={onActions}
+        testID={`meal-more-${index}`}
+      />
+    </View>
+  );
+}
+
+/** Calories for the last seven days against the target, drawn as a dashed line. Today's bar is faint until the day ends. */
+function WeekChart({ week, target, today }: { week: ReturnType<typeof lastSevenDays>; target: number; today: string }) {
+  const bar = useColor("--color-primary");
+  const screen = useColor("--color-screen");
+  const line = useColor("--color-done");
+  const selection = useSelectionColors();
+  const faint = bar && screen ? blendColor(bar, screen, 0.35) : bar;
+  return (
+    <View className="gap-2" testID="food-week">
+      <Eyebrow accessibilityRole="header" className="px-1">
+        Last 7 days
+      </Eyebrow>
       <SelectableChart
-        height={180}
+        height={168}
         label={weekDescription(week.days, target)}
         testID="food-week-chart"
         chart={{
           kind: "bar",
-          bars: week.days.map((day) => ({ x: day.label, y: day.calories, color: day.selected ? chosen : bar })),
+          bars: week.days.map((day) => ({ x: day.label, y: day.calories, color: day.day === today ? faint : bar })),
           target,
           showAxes: true,
-          cornerRadius: 5,
+          cornerRadius: 4,
           animate: true,
           labels: dayLabels(week.days, target),
           colors: { ...selection, target: line },
         }}
       />
-    </Card>
+    </View>
   );
 }

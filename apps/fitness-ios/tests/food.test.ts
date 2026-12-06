@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import {
+  blendColor,
   dayLabels,
   daySummary,
   editStatus,
   hasRegular,
   lastSevenDays,
   mealFromRegular,
+  mealDetails,
   mealInput,
   mealSummary,
   mealsOn,
@@ -197,6 +199,11 @@ describe("messages", () => {
       "300 kcal · 10g protein · 30g carbs",
     );
   });
+  test("leave kcal and protein out of a meal row's details", () => {
+    expect(mealDetails(meal)).toBe("");
+    expect(mealDetails({ ...meal, carbs: 30.4, fat: 2 }, ["carbs", "fibre"])).toBe("30g carbs");
+    expect(mealDetails({ ...meal, servingGrams: 250 })).toBe("250 g serving");
+  });
 });
 
 describe("day totals", () => {
@@ -292,5 +299,14 @@ describe("last seven days", () => {
     expect(text).toStartWith("Calories for the last 7 days against your 2400 kcal target: Sat 14 Nov, 0 kcal;");
     expect(text).toContain("Thu 19 Nov, 2600 kcal; Fri 20 Nov, 1030 kcal.");
     expect(text).toEndWith("1 day over target.");
+  });
+});
+
+describe("chart colours", () => {
+  test("blend a colour over the background as a solid colour", () => {
+    expect(blendColor("#141612", "#f4f4f0", 0.35)).toBe("#a6a6a2");
+    expect(blendColor("#c8f53b", "#0b0c09", 1)).toBe("#c8f53b");
+    expect(blendColor("#fff", "#000", 0)).toBe("#000000");
+    expect(blendColor("rgb(1, 2, 3)", "#000000", 0.5)).toBe("rgb(1, 2, 3)");
   });
 });

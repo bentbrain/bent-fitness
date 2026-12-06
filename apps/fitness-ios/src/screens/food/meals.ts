@@ -126,6 +126,17 @@ export function mealSummary(
   return foodSummary(meal, tracked);
 }
 
+/**
+ * What a meal's row shows under its name: the tracked nutrients, serving
+ * and nutrition source, without the kcal and protein the row shows itself.
+ */
+export function mealDetails(
+  meal: Pick<Meal, "calories" | "protein" | "nutrition" | Nutrient> & { servingGrams?: number },
+  tracked: readonly Nutrient[] = [],
+) {
+  return foodSummary(meal, tracked).split(" · ").slice(2).join(" · ");
+}
+
 /** The day's meals, in the order they were recorded. */
 export function mealsOn(records: RecordEntry[], date: string) {
   return records.flatMap((record) =>
@@ -234,4 +245,23 @@ export function weekDescription(days: { day: string; calories: number }[], targe
   const listed = days.map((day) => `${formatShortDate(day.day)}, ${day.calories} kcal`).join("; ");
   const over = days.filter((day) => day.calories > target).length;
   return `Calories for the last 7 days against your ${target} kcal target: ${listed}. ${over === 1 ? "1 day" : `${over} days`} over target.`;
+}
+
+/**
+ * A hex colour drawn at `alpha` over a solid `base` colour, as a solid hex
+ * colour, for a faint mark the native chart can draw.
+ */
+export function blendColor(color: string, base: string, alpha: number) {
+  const channels = (hex: string) => {
+    const value = hex.replace("#", "");
+    const full = value.length === 3 ? [...value].map((digit) => digit + digit).join("") : value.slice(0, 6);
+    return [0, 2, 4].map((start) => Number.parseInt(full.slice(start, start + 2), 16));
+  };
+  const top = channels(color);
+  const bottom = channels(base);
+  if ([...top, ...bottom].some(Number.isNaN)) return color;
+  return `#${top
+    .map((channel, index) => Math.round(channel * alpha + (bottom[index] ?? 0) * (1 - alpha)))
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
 }
