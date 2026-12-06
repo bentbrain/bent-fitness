@@ -79,6 +79,15 @@ describe("settleDetent", () => {
     expect(settleDetent(detents, expanded, 4, flickVelocity)).toBe(compact);
   });
 
+  test("a flick goes the way it points from where the sheet is", () => {
+    // Pulled most of the way to closed, then flicked back up.
+    expect(settleDetent(detents, compact, 410, -0.4)).toBe(compact);
+    // Raised almost to expanded, then flicked back down.
+    expect(settleDetent(detents, compact, 20, 0.4)).toBe(compact);
+    // Pulled down from expanded past compact, then flicked back up.
+    expect(settleDetent(detents, expanded, 330, -0.4)).toBe(compact);
+  });
+
   test("velocity carries the sheet past the halfway point", () => {
     // Released 140 points up from compact, still rising: it coasts on to expanded.
     expect(settleDetent(detents, compact, 160, -0.3)).toBe(expanded);

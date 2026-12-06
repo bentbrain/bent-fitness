@@ -55,10 +55,11 @@ export function projectedDistance(velocity: number): number {
 }
 
 /**
- * The detent a released drag settles on. It starts from the detent nearest
- * to where the sheet would coast to. A short, slow drag springs back, a
- * flick always moves on, and one drag moves at most one detent, so a hard
- * flick down from the tallest size stops at the next one.
+ * The detent a released drag settles on. A flick goes to the next detent
+ * the way it points from where the sheet is. Otherwise the sheet settles
+ * on the detent nearest to where it would coast, and a short drag springs
+ * back. One drag moves at most one detent, so a hard flick down from the
+ * tallest size stops at the next one.
  */
 export function settleDetent(detents: readonly number[], from: number, position: number, velocity: number): number {
   const last = detents.length - 1;
@@ -66,12 +67,27 @@ export function settleDetent(detents: readonly number[], from: number, position:
   if (start === undefined || last < 0) return Math.max(0, Math.min(from, last));
   const flicked = Math.abs(velocity) >= flickVelocity;
   if (!flicked && Math.abs(position - start) < springBackDistance) return from;
-  const coasted = position + projectedDistance(velocity);
-  let nearest = from;
-  detents.forEach((detent, index) => {
-    if (Math.abs(detent - coasted) < Math.abs((detents[nearest] ?? start) - coasted)) nearest = index;
-  });
-  if (nearest === from && flicked) nearest = from + Math.sign(velocity);
-  const step = Math.max(from - 1, Math.min(from + 1, nearest));
+  const target = flicked
+    ? nextDetent(detents, position, Math.sign(velocity))
+    : nearestDetent(detents, position + projectedDistance(velocity));
+  const step = Math.max(from - 1, Math.min(from + 1, target));
   return Math.max(0, Math.min(last, step));
+}
+
+function nearestDetent(detents: readonly number[], position: number) {
+  let nearest = 0;
+  detents.forEach((detent, index) => {
+    if (Math.abs(detent - position) < Math.abs((detents[nearest] ?? detent) - position)) nearest = index;
+  });
+  return nearest;
+}
+
+/** The first detent beyond `position` in `direction`, or the end detent when none is. */
+function nextDetent(detents: readonly number[], position: number, direction: number) {
+  if (direction > 0) {
+    const below = detents.findIndex((detent) => detent > position);
+    return below === -1 ? detents.length - 1 : below;
+  }
+  const above = detents.findLastIndex((detent) => detent < position);
+  return above === -1 ? 0 : above;
 }
