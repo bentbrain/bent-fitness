@@ -634,3 +634,31 @@ test("an account still being set up tells the watch its records have loaded", ()
     title: "Open Fitness on iPhone",
   });
 });
+
+test("the Watch gets the colour of today's session and of the workout in progress", () => {
+  const { context, removeWorkout } = setup();
+  const { state } = context;
+  expect(watchSnapshot(state, scope, null, now)).toMatchObject({ title: "Strength A", session: "a" });
+  removeWorkout();
+  expect(watchSnapshot(state, scope, null, now)).toMatchObject({ ket: "nudge", session: "a" });
+  const settings = defaultSettings(day, "UTC");
+  settings.dayPlans = { [day]: { type: "run", routine: null }, "2026-01-06": { type: "rest", routine: null } };
+  expect(watchSnapshot({ ...state, settings, records: [] }, scope, null, now)).toMatchObject({ session: "run" });
+  const rest = watchSnapshot({ ...state, settings, records: [] }, scope, null, now + 86_400_000);
+  expect(rest).toMatchObject({ ket: "rest" });
+  expect(JSON.parse(JSON.stringify(rest))).not.toHaveProperty("session");
+});
+
+test("a change of session colour alone keeps the Watch command identity", () => {
+  const { context } = setup();
+  const { state } = context;
+  const snapshotFor = createWatchSnapshot(scope);
+  const before = snapshotFor(state, null, now);
+  const [first, second, ...rest] = state.settings?.routines ?? [];
+  if (!first || !second || !state.settings) throw new Error("Missing routines");
+  const reordered: SyncState = { ...state, settings: { ...state.settings, routines: [second, first, ...rest] } };
+  const after = snapshotFor(reordered, null, now);
+  expect(before).toMatchObject({ session: "a" });
+  expect(after).toMatchObject({ session: "b" });
+  expect(after.identity).toBe(before.identity);
+});

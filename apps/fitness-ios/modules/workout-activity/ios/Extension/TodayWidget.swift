@@ -128,13 +128,7 @@ struct TodaySmall: View {
   var body: some View {
     if case .day(let day) = content {
       VStack(alignment: .leading, spacing: 0) {
-        PlanHeader(plan: day.plan, palette: palette)
-        Text(day.plan.title)
-          .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
-          .padding(.top, 4)
-        if let detail = day.plan.detail {
-          Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8)
-        }
+        PlanBlock(plan: day.plan, palette: palette, small: true)
         Spacer(minLength: 6)
         VStack(spacing: 5) {
           AmountRow(amount: day.food.calories, palette: palette)
@@ -157,14 +151,7 @@ struct TodayMedium: View {
       HStack(alignment: .top, spacing: 14) {
         link(day.links.week) {
           VStack(alignment: .leading, spacing: 0) {
-            PlanHeader(plan: day.plan, palette: palette)
-            Text(day.plan.title)
-              .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.75)
-              .padding(.top, 6)
-            if let detail = day.plan.detail {
-              Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(3).minimumScaleFactor(0.8)
-                .padding(.top, 2)
-            }
+            PlanBlock(plan: day.plan, palette: palette, small: false)
             Spacer(minLength: 0)
           }
           .multilineTextAlignment(.leading)
@@ -218,27 +205,24 @@ struct TodayRectangular: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       if case .day(let day) = content {
-        Label {
+        HStack(spacing: 5) {
+          StatusCircle(state: day.plan.planState, size: 16, tint: .primary, hidden: true)
           Text(day.plan.title).font(.headline).lineLimit(1)
-        } icon: {
-          WidgetKet(expression: KetExpression(plan: day.plan), size: 18)
         }
         .widgetAccentable()
-        Text(day.plan.summary)
-          .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+        if let line = day.plan.extraStatus ?? day.plan.detail {
+          Text(line).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+        }
         Text("\(day.food.calories.fraction) kcal · \(day.food.protein.fraction) g protein")
           .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
       } else {
-        Label {
-          Text("bent Fitness").font(.headline).lineLimit(1)
-        } icon: {
-          WidgetKet(expression: .neutral, size: 18)
-        }
-        .widgetAccentable()
+        Text("bent Fitness").font(.headline).lineLimit(1).widgetAccentable()
         Text(content.message).font(.caption).lineLimit(2).minimumScaleFactor(0.8)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(content.planLabel ?? "bent Fitness. \(content.message)")
   }
 }
 
@@ -252,19 +236,22 @@ struct TodayCircular: View {
       Gauge(value: min(calories.value, target), in: 0...target) {
         Image(systemName: "flame.fill")
       } currentValueLabel: {
-        VStack(spacing: 0) {
-          WidgetKet(expression: KetExpression(plan: day.plan), size: 14)
+        VStack(spacing: 1) {
+          StatusCircle(state: day.plan.planState, size: 16, tint: .primary, hidden: true)
           Text(calories.value.whole).monospacedDigit().minimumScaleFactor(0.5)
         }
       }
       .gaugeStyle(.accessoryCircular)
       .widgetAccentable()
-      .accessibilityLabel("\(calories.fraction) kcal")
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(day.plan.spoken). \(calories.fraction) kcal")
     } else {
       ZStack {
         AccessoryWidgetBackground()
-        WidgetKet(expression: .neutral, size: 24)
+        Image(systemName: "figure.strengthtraining.traditional").font(.title3.weight(.semibold))
       }
+      .widgetAccentable()
+      .accessibilityElement(children: .ignore)
       .accessibilityLabel(content.message)
     }
   }
@@ -275,47 +262,73 @@ struct TodayInline: View {
 
   var body: some View {
     if case .day(let day) = content {
-      let prefix = day.plan.state == "done" ? "\(day.plan.status) · " : ""
       Label {
-        Text("\(prefix)\(day.plan.title) · \(day.food.calories.value.whole) kcal")
+        Text("\(day.plan.title) · \(day.food.calories.value.whole) kcal")
       } icon: {
-        KetExpression(plan: day.plan).artwork(monochrome: true)
-          .resizable().scaledToFit().frame(width: 13, height: 13).accessibilityHidden(true)
+        InlineStatus(state: day.plan.planState)
       }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(day.plan.spoken), \(day.food.calories.value.whole) kcal")
     } else {
-      Label {
-        Text(content.shortMessage)
-      } icon: {
-        KetExpression.neutral.artwork(monochrome: true)
-          .resizable().scaledToFit().frame(width: 13, height: 13).accessibilityHidden(true)
-      }
+      Text(content.shortMessage)
     }
   }
 }
 
 // MARK: - Parts
 
-/// "Today" with the session's state, such as "Today · Planned", "Today · Done" or, on a rest day, "Today".
-struct PlanHeader: View {
+/// The session's colour bar, its name and its status circle, with the length
+/// or next session underneath. The status circle replaces the words, so the
+/// block's label says them instead.
+struct PlanBlock: View {
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let plan: TodaySnapshot.Plan
   let palette: TodayPalette
+  /// The small widget: a 17-point name, so a session's name fits one line, and two lines of detail.
+  let small: Bool
 
   var body: some View {
-    HStack(spacing: 4) {
-      WidgetKet(expression: KetExpression(plan: plan), size: 20)
-      Text(plan.state == "rest" ? "Today" : "Today · \(plan.status)")
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(plan.state == "done" ? palette.done : Color.secondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-      if plan.state == "done" {
-        Image(systemName: "checkmark.circle.fill")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(palette.done)
+    let fullColor = renderingMode == .fullColor
+    HStack(alignment: .top, spacing: 8) {
+      if let kind = plan.sessionKind {
+        SessionSwatch(kind: kind, size: .bar(nil))
           .widgetAccentable()
-          .accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(plan.title)
+            .font(small ? .headline.weight(.bold) : .title3.weight(.bold))
+            .lineLimit(2).minimumScaleFactor(0.7)
+          Spacer(minLength: 0)
+          StatusCircle(state: plan.planState, size: 20, surface: palette.card, tint: fullColor ? nil : .primary, hidden: true)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+        }
+        if let status = plan.extraStatus {
+          Text(status).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        }
+        if let detail = plan.detail {
+          Text(detail).font(.caption).foregroundStyle(.secondary)
+            .lineLimit(small ? 2 : 3).minimumScaleFactor(0.8)
+        }
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel([plan.spoken, plan.detail].compactMap { $0 }.joined(separator: ". "))
+  }
+}
+
+/// The status circle drawn as a template image, the one kind of picture an inline widget shows.
+struct InlineStatus: View {
+  let state: PlanState
+
+  var body: some View {
+    let renderer = ImageRenderer(content: StatusCircle(state: state, size: 16, tint: FitnessPalette.voltForeground, hidden: true))
+    renderer.scale = 3
+    if let image = renderer.uiImage {
+      return Image(uiImage: image).renderingMode(.template)
+    }
+    return Image(systemName: "circle")
   }
 }
 
@@ -366,7 +379,6 @@ struct MessageView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      WidgetKet(expression: .neutral, size: 24)
       Text("bent Fitness").font(.headline).lineLimit(1)
       Text(content.message).font(.caption).foregroundStyle(.secondary).lineLimit(4).minimumScaleFactor(0.8)
       Spacer(minLength: 0)
@@ -421,6 +433,13 @@ extension TodayEntry.Content {
     self == .signedOut ? "Sign in to bent Fitness" : "Open bent Fitness"
   }
 
+  /// What VoiceOver reads for the plan on the Lock Screen, or nil to read the text as shown.
+  var planLabel: String? {
+    guard case .day(let day) = self else { return nil }
+    let food = "\(day.food.calories.fraction) kcal, \(day.food.protein.fraction) g protein"
+    return [day.plan.spoken, day.plan.detail, food].compactMap { $0 }.joined(separator: ". ")
+  }
+
   /// The link to the day's place in the app, or none without a day.
   func link(_ path: KeyPath<TodaySnapshot.Links, String>) -> URL? {
     guard case .day(let day) = self else { return nil }
@@ -429,16 +448,15 @@ extension TodayEntry.Content {
 }
 
 extension TodaySnapshot.Plan {
-  /// The line under the session's name on the Lock Screen: its length or the
-  /// next session while planned or resting, otherwise its state.
-  var summary: String {
-    switch state {
-    case "planned", "rest": return detail ?? status
-    case "inProgress": return detail.map { "\(status) · \($0)" } ?? status
-    default: return status
-    }
-  }
+  /// Words the status circle doesn't say, such as an active rest day's "Activity recorded".
+  var extraStatus: String? { status == planState.label || status.isEmpty ? nil : status }
 
+  /// The session and its state in words, such as "Strength A, planned", "Rest day" or
+  /// "Rest day, activity recorded".
+  var spoken: String {
+    let state = extraStatus ?? planState.label
+    return state.lowercased() == title.lowercased() ? title : "\(title), \(state.lowercased())"
+  }
 }
 
 extension TodaySnapshot.Amount {
@@ -461,7 +479,8 @@ extension TodaySnapshot.Day {
   static let sample = TodaySnapshot.Day(
     day: "2026-01-05", start: 0, end: 0,
     plan: TodaySnapshot.Plan(
-      kind: "strength", title: "Strength A", detail: "6 exercises · about 45 min", state: "planned", status: "Planned"),
+      kind: "strength", title: "Strength A", detail: "6 exercises · about 45 min", state: "planned", status: "Planned",
+      session: "a"),
     food: TodaySnapshot.Food(
       calories: TodaySnapshot.Amount(label: "Calories", unit: "kcal", value: 1125, target: 2400, tone: "default"),
       protein: TodaySnapshot.Amount(label: "Protein", unit: "g", value: 57, target: 120, tone: "default"),

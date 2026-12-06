@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// The app's colour tokens from global.css for the widgets, the Live
 /// Activity and the Apple Watch app. Each value names its token, and
@@ -15,8 +18,23 @@ enum FitnessPalette {
   static let cardDark = rgb(0x171914) // dark --color-card
   static let trackLight = rgb(0xE2E4DC) // light --color-border
   static let trackDark = rgb(0x272A22) // dark --color-meter-track
+  static let mutedLight = rgb(0x60655A) // light --color-foreground-muted
+  static let mutedDark = rgb(0x93988C) // dark --color-foreground-muted
+  static let screenLight = rgb(0xF4F4F0) // light --color-screen
+  static let screenDark = rgb(0x0B0C09) // dark --color-screen
   static let volt = rgb(0xC8F53B) // light --color-volt
   static let voltForeground = rgb(0x141612) // light --color-volt-foreground
+  // Session colours (logbook-v2): one per session kind, shown as colour only.
+  static let sessionALight = rgb(0x2B4FF0) // light --color-session-a
+  static let sessionADark = rgb(0x7F96FF) // dark --color-session-a
+  static let sessionBLight = rgb(0xD0237A) // light --color-session-b
+  static let sessionBDark = rgb(0xFF70AE) // dark --color-session-b
+  static let sessionCLight = rgb(0x7A3FF0) // light --color-session-c
+  static let sessionCDark = rgb(0xB59BFF) // dark --color-session-c
+  static let sessionRunLight = rgb(0x0B7FA6) // light --color-session-run
+  static let sessionRunDark = rgb(0x3DD0F0) // dark --color-session-run
+  static let sessionOtherLight = rgb(0x5A6270) // light --color-session-other
+  static let sessionOtherDark = rgb(0xA4ACB9) // dark --color-session-other
   // The Apple Watch app is always dark.
   static let foregroundDark = rgb(0xF5F6F2) // dark --color-foreground
   static let cardAltDark = rgb(0x22251E) // dark --color-card-alt
@@ -24,6 +42,9 @@ enum FitnessPalette {
   static let pendingDark = rgb(0xF5B83D) // dark --color-pending
   static let dangerDark = rgb(0xFF6B6B) // dark --color-danger
   static let runFastDark = rgb(0xFF5C5C) // dark --color-run-fast
+
+  /// watchOS draws apps on black.
+  static let watchBackground = Color.black
 
   /// The heart beside a live heart rate, in Apple Health's red.
   static let heart = Color.red
@@ -33,6 +54,38 @@ enum FitnessPalette {
   static func missed(_ scheme: ColorScheme) -> Color { scheme == .dark ? missedDark : missedLight }
   static func card(_ scheme: ColorScheme) -> Color { scheme == .dark ? cardDark : cardLight }
   static func track(_ scheme: ColorScheme) -> Color { scheme == .dark ? trackDark : trackLight }
+  static func muted(_ scheme: ColorScheme) -> Color { scheme == .dark ? mutedDark : mutedLight }
+  static func screen(_ scheme: ColorScheme) -> Color { scheme == .dark ? screenDark : screenLight }
+
+  #if os(iOS)
+  /// The card colour that follows the system appearance, for backgrounds
+  /// set where the view can't read its colour scheme, such as a Live Activity's.
+  static let cardAdaptive = Color(uiColor: UIColor { traits in
+    UIColor(traits.userInterfaceStyle == .dark ? cardDark : cardLight)
+  })
+  #endif
+
+  /// A session's colour in the light or dark theme.
+  static func session(_ kind: SessionKind, _ scheme: ColorScheme) -> Color {
+    let dark = scheme == .dark
+    switch kind {
+    case .a: return dark ? sessionADark : sessionALight
+    case .b: return dark ? sessionBDark : sessionBLight
+    case .c: return dark ? sessionCDark : sessionCLight
+    case .run: return dark ? sessionRunDark : sessionRunLight
+    case .other: return dark ? sessionOtherDark : sessionOtherLight
+    }
+  }
+
+  /// A status circle's colour: muted, emphasis, done or missed, by state (logbook-v2 colour rule).
+  static func status(_ state: PlanState, _ scheme: ColorScheme) -> Color {
+    switch state.tone {
+    case .muted: return muted(scheme)
+    case .emphasis: return primary(scheme)
+    case .done: return done(scheme)
+    case .missed: return missed(scheme)
+    }
+  }
 
   private static func rgb(_ hex: UInt32) -> Color {
     Color(

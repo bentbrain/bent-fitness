@@ -8,6 +8,8 @@ struct WorkoutSnapshot: Decodable {
   let title: String
   let status: String?
   let ket: String?
+  /// The session's colour, "a", "b", "c", "run" or "other". Older iPhone builds leave it out.
+  let session: String?
   let plan: Plan?
   let workout: Workout?
   let cloudLoaded: Bool?
@@ -75,6 +77,25 @@ struct WorkoutSnapshot: Decodable {
     let value: Double
     let maximum: Double
     let step: Double
+  }
+}
+
+extension WorkoutSnapshot {
+  /// The colour of today's session or the workout in progress. Without the
+  /// app's kind, a workout or a strength plan is Other and a run is Run. A day
+  /// with nothing to start shows the app's kind only, so a rest day, even one
+  /// with activity recorded, has none.
+  var sessionKind: SessionKind? {
+    if workout != nil || plan != nil { return SessionKind.of(session: session, planKind: "strength") }
+    if running != nil { return SessionKind.of(session: session, planKind: "run") }
+    guard ket != nil, ket != "rest", let session else { return nil }
+    return SessionKind(rawValue: session)
+  }
+
+  /// Words the status circle doesn't say, such as an active rest day's "Activity recorded".
+  var extraStatus: String? {
+    guard let status, status != PlanState(dayKet: ket).label else { return nil }
+    return status
   }
 }
 

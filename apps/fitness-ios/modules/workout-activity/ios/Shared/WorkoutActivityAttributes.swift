@@ -19,10 +19,14 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
     public var timerEnd: Date?
     /// When a whole hold ends, after its get-ready and switch phases.
     public var finalEnd: Date?
+    /// The session's colour, "a", "b", "c" or "other". It changes with the
+    /// account's routines, so it travels with each update. Content from an
+    /// older build leaves it out and shows Other.
+    public var session: String?
 
     public init(
       phase: String, title: String, exercise: String, detail: String, doneTitle: String, doneDetail: String,
-      completed: Int, total: Int, timerStart: Date?, timerEnd: Date?, finalEnd: Date?
+      completed: Int, total: Int, timerStart: Date?, timerEnd: Date?, finalEnd: Date?, session: String? = nil
     ) {
       self.phase = phase
       self.title = title
@@ -35,7 +39,11 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
       self.timerStart = timerStart
       self.timerEnd = timerEnd
       self.finalEnd = finalEnd
+      self.session = session
     }
+
+    /// The session's colour. A workout is always a session, never a rest day.
+    public var sessionKind: SessionKind { SessionKind.of(session: session, planKind: "strength") ?? .other }
 
     /// The countdown's interval, when a rest or hold is running.
     public var timer: ClosedRange<Date>? {

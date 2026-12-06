@@ -1,7 +1,9 @@
 import { dayKet } from "@bent/fitness-contracts/ket";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { addDays, completedActivity, localDate } from "@bent/fitness-contracts/domain";
-import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { daySummary } from "../screens/food/meals";
 import { activeWorkout, dayInfo, isDay, nextSessionText, sessionText, workoutProgress } from "../screens/week/logic";
 import { zonedTime } from "./reminders";
@@ -38,6 +40,8 @@ export type WidgetDay = {
     state: "planned" | "done" | "inProgress" | "rest" | "missed";
     status: string;
     pebble: KetExpression;
+    /** The session's colour. Rest days and older snapshots leave it out, and the widget falls back to the plan's kind. */
+    session?: SessionKind;
   };
   food: { calories: WidgetAmount; protein: WidgetAmount; nutrients: WidgetAmount[] };
   /** The app links that open the day in the Week and Food tabs. */
@@ -72,6 +76,28 @@ export function widgetLink(url: string, scheme: string): WidgetLink | null {
   return { tab, day };
 }
 
+type DayInfo = ReturnType<typeof dayInfo>;
+
+/** `{ session }`, or nothing without one. */
+const withSession = (session: SessionKind | undefined) => (session ? { session } : {});
+
+/**
+ * The colour of a day's session on the widget, the Watch and the Live
+ * Activity: its own kind for one session, Other for several, and none on a
+ * rest day.
+ */
+export function daySession(settings: Settings, info: DayInfo): SessionKind | undefined {
+  if (info.plan.type === "rest") return undefined;
+  if (info.sessions.length > 1) return "other";
+  return sessionKindOf(settings, info.plan);
+}
+
+/** The colour of a workout's session, from its routine. */
+export function workoutSession(settings: Settings, workout: Workout): SessionKind {
+  const routine = settings.routines.find(({ id }) => id === workout.routineId);
+  return sessionKindOf(settings, { type: "strength", routine });
+}
+
 /** The plan part of a day: the session, or the workout in progress on that day. */
 function dayPlan(settings: Settings, records: RecordEntry[], day: string, today: string): WidgetDay["plan"] {
   const info = dayInfo(settings, completedActivity(records), day, today);
@@ -85,6 +111,7 @@ function dayPlan(settings: Settings, records: RecordEntry[], day: string, today:
       state: "inProgress",
       status: "In progress",
       pebble: dayKet("inProgress"),
+      session: workoutSession(settings, active.data),
     };
   }
   const { title, detail } = sessionText(info);
@@ -95,6 +122,7 @@ function dayPlan(settings: Settings, records: RecordEntry[], day: string, today:
     state: info.state,
     status: info.status,
     pebble: dayKet(info.state),
+    ...withSession(daySession(settings, info)),
   };
 }
 

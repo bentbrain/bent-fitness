@@ -663,3 +663,29 @@ test("a tab switch around a timer's end leaves one cue, whichever of iOS and the
   // Without banners allowed, the logger gives it.
   expect(bannerGivesCue(false, false, true)).toBe(false);
 });
+
+test("each Live Activity update carries the session's colour, so a change of routines reaches it", async () => {
+  const settings = defaultSettings(day, "UTC");
+  const routine = settings.routines[1];
+  if (!routine) throw new Error("Missing routine");
+  const workout = createWorkout(settings, routine, day, false, []);
+  const shown: Parameters<ActivityControls["show"]>[0][] = [];
+  const native: ActivityControls = {
+    show: (content) => {
+      shown.push(content);
+      return Promise.resolve();
+    },
+    end: () => Promise.resolve(),
+    scheduleAlert: () => undefined,
+    cancelAlert: () => undefined,
+    resetAlerts: () => undefined,
+  };
+  const sync = activitySync(native);
+  sync(activityContent(workoutId, workout, null, settings.units, now, null, "b"));
+  // The routine before it was removed: the same workout is now in slot A.
+  sync(activityContent(workoutId, workout, null, settings.units, now, null, "a"));
+  sync(activityContent(workoutId, workout, null, settings.units, now));
+  await Promise.resolve();
+  expect(shown.map((content) => content.state.session)).toEqual(["b", "a", undefined]);
+  expect(shown[2]?.state).not.toHaveProperty("session");
+});

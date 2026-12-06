@@ -1,5 +1,6 @@
 import { loadAmount, loadWording } from "@bent/fitness-contracts/domain";
 import type { Settings, Workout } from "@bent/fitness-contracts/domain";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { holdEndsAt, holdPhase, phaseTitle } from "./hold";
 import type { Hold, HoldEnd } from "./hold";
 import { currentExercise, sessionProgress } from "./session";
@@ -36,6 +37,8 @@ type ActivityState = {
    * the app is suspended and can't move the activity to the next phase.
    */
   finalEnd: number | null;
+  /** The session's colour. It follows the account's routines, so each update carries it; without it the activity shows Other. */
+  session?: SessionKind;
 };
 
 export type ActivityContent = {
@@ -87,6 +90,7 @@ export function activityContent(
   units: Units,
   now: number,
   ended: HoldEnd | null = null,
+  session: SessionKind | null = null,
 ): ActivityContent | null {
   if (workout.finishedAt) return null;
   const progress = sessionProgress(workout);
@@ -107,7 +111,7 @@ export function activityContent(
     workoutId,
     workoutName: workout.name,
     startedAt: Date.parse(workout.startedAt),
-    state,
+    state: session ? { ...state, session } : state,
     staleAt: state.finalEnd ?? state.timerEnd,
     alert,
     timers,

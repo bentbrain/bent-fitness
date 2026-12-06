@@ -264,7 +264,7 @@ function SignedIn() {
   const [showAssistant, setShowAssistant] = useState(false);
   // The Live Activity follows the workout in progress on every screen, so
   // sets handled on the Apple Watch update it too.
-  useWorkoutActivity({ records: sync.records, ready: sync.ready, loaded: sync.loaded, units: settings?.units });
+  useWorkoutActivity({ records: sync.records, ready: sync.ready, loaded: sync.loaded, settings });
   if (!sync.ready || (!settings && !sync.loaded && sync.online)) {
     if (sync.error || !sync.online)
       return (
