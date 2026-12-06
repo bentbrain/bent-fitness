@@ -566,7 +566,7 @@ function Charts({
       event.key === "ArrowRight" || event.key === "ArrowUp"
         ? Math.min(last, from + 1)
         : event.key === "ArrowLeft" || event.key === "ArrowDown"
-          ? Math.max(0, from < 0 ? last : from - 1)
+          ? Math.max(0, from - 1)
           : event.key === "Home"
             ? 0
             : event.key === "End"
@@ -1548,12 +1548,11 @@ function Axis({
   const gap = 6;
   const steps =
     track.axis === "distance" ? [1, 2, 5, 10, 20] : [5, 10, 15, 30, 60];
-  const step =
-    steps.find(
-      (candidate) =>
-        X(candidate) - X(0) >=
-        textWidth(`${Math.round(track.end)} ${unit}`) + gap,
-    ) ?? steps.at(-1)!;
+  const fits = (candidate: number) =>
+    X(candidate) - X(0) >= textWidth(`${Math.round(track.end)} ${unit}`) + gap;
+  // Past the preset steps, the step doubles until labels fit, however long the run.
+  let step = steps.find(fits) ?? steps.at(-1)!;
+  while (!fits(step) && step < track.end) step *= 2;
   const ticks: number[] = [];
   for (let value = 0; value < track.end; value += step) ticks.push(value);
   // Whole marks that would touch the end figure give way; the unit sits on the last
@@ -1768,12 +1767,12 @@ function HeartDot({ bpm }: { bpm: number }) {
 
 /**
  * The planned steps' columns: the status circle, the name, then the track and the
- * result. On narrow screens the track takes its own line under the name and
- * result; wider, it sits between them. The result column has a fixed width, so the
+ * result. In a narrow card the track takes its own line under the name and
+ * result; when the card is at least 32rem wide, it sits between them. The result column has a fixed width, so the
  * track is the same width on every row.
  */
 const stepGrid =
-  "grid grid-cols-[16px_minmax(0,1fr)_6.5rem] gap-x-3 px-4 md:grid-cols-[16px_minmax(0,11rem)_minmax(6rem,1fr)_6.5rem]";
+  "grid grid-cols-[16px_minmax(0,1fr)_6.5rem] gap-x-3 px-4 @lg:grid-cols-[16px_minmax(0,11rem)_minmax(6rem,1fr)_6.5rem]";
 
 /** The widest step-track tick label, such as "10:00", and the "faster →" label, in pixels at 10 px mono. */
 const tickLabelWidth = 32;
@@ -1822,13 +1821,13 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
     }
   }
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card pb-1">
+    <div className="@container overflow-hidden rounded-2xl border border-border bg-card pb-1">
       {all.length ? (
         <div aria-hidden="true" className={stepGrid}>
           <div
             ref={trackRef}
             className={cn(
-              "relative col-span-2 col-start-2 h-4 text-[10px] text-muted-foreground md:col-span-1 md:col-start-3",
+              "relative col-span-2 col-start-2 h-4 text-[10px] text-muted-foreground @lg:col-span-1 @lg:col-start-3",
               mono,
             )}
           >
@@ -1846,7 +1845,8 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
           </div>
         </div>
       ) : null}
-      <ol className="m-0 list-none p-0">
+      {/* Safari drops list semantics from a list without markers, so the role is restated. */}
+      <ol role="list" className="m-0 list-none p-0">
         {rows.map((row) => {
           const range = row.paceRange?.match(/^(\d+):(\d+)–(\d+):(\d+)$/);
           const rangeFast = range
@@ -1903,7 +1903,7 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
               </span>
               <span
                 aria-hidden="true"
-                className="relative col-span-2 col-start-2 row-start-2 mt-1.5 block h-5 md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0 md:self-center"
+                className="relative col-span-2 col-start-2 row-start-2 mt-1.5 block h-5 @lg:col-span-1 @lg:col-start-3 @lg:row-start-1 @lg:mt-0 @lg:self-center"
               >
                 <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
                 {rangeFast !== undefined && rangeSlow !== undefined ? (
@@ -1933,7 +1933,7 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
               </span>
               <span
                 aria-hidden="true"
-                className="col-start-3 row-start-1 text-right md:col-start-4"
+                className="col-start-3 row-start-1 text-right @lg:col-start-4"
               >
                 <span
                   className={cn(
