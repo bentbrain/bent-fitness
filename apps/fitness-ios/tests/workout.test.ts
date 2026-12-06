@@ -32,14 +32,23 @@ import type { DraftBackend } from "../src/screens/week/workout/inputs";
 import {
   applySetChange,
   currentExercise,
+  exerciseState,
   finishChange,
+  moveRest,
+  nextSetText,
   progressText,
   restAnnouncement,
+  restBeats,
   restChoices,
   restDoneShowing,
+  recordedLength,
   restNoticeSeconds,
+  selectedSet,
   sessionProgress,
+  setTrack,
+  startedRest,
   suggestedRest,
+  trackLabel,
 } from "../src/screens/week/workout/session";
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -537,6 +546,87 @@ describe("skipped sets", () => {
     expect(all.next).toBeUndefined();
     expect(all.fraction).toBe(1);
     expect(currentExercise(handleEverySet(workout))).toBe(-1);
+  });
+});
+
+describe("Logbook workout", () => {
+  test("the bar acts on the next set to handle unless another set is chosen", () => {
+    const workout = fresh();
+    expect(selectedSet(workout, null)).toEqual({ exerciseIndex: 0, setIndex: 0 });
+    const first = applySetChange(workout, 0, 0, { done: true }, { startRest: false, now: 0 });
+    expect(selectedSet(first, null)).toEqual({ exerciseIndex: 0, setIndex: 1 });
+    // A done set can be chosen again, to clear its mark.
+    expect(selectedSet(first, { exerciseIndex: 0, setIndex: 0 })).toEqual({ exerciseIndex: 0, setIndex: 0 });
+    // A choice that no longer exists falls back to the next set.
+    expect(selectedSet(first, { exerciseIndex: 99, setIndex: 0 })).toEqual({ exerciseIndex: 0, setIndex: 1 });
+    const firstExercise = workout.exercises[0]?.sets.length ?? 0;
+    let rest = first;
+    for (let si = 1; si < firstExercise; si++)
+      rest = applySetChange(rest, 0, si, { skipped: true }, { startRest: false, now: 0 });
+    expect(selectedSet(rest, null)).toEqual({ exerciseIndex: 1, setIndex: 0 });
+    expect(selectedSet(handleEverySet(workout), null)).toBeUndefined();
+  });
+
+  test("the set track has one circle per set and says how many are handled", () => {
+    const workout = fresh();
+    const done = applySetChange(workout, 0, 0, { done: true }, { startRest: false, now: 0 });
+    const skipped = applySetChange(done, 0, 1, { skipped: true }, { startRest: false, now: 0 });
+    const track = setTrack(skipped, selectedSet(skipped, null));
+    expect(track).toHaveLength(sessionProgress(workout).total);
+    expect(track.slice(0, 4)).toEqual(["done", "skipped", "inProgress", "planned"]);
+    expect(trackLabel(sessionProgress(skipped))).toBe(`2 of ${track.length} sets handled`);
+  });
+
+  test("an exercise is done or skipped once every set is handled, and in progress while current", () => {
+    const exercise = fresh().exercises[0];
+    if (!exercise) throw new Error("Missing exercise");
+    expect(exerciseState(exercise, false)).toBe("planned");
+    expect(exerciseState(exercise, true)).toBe("inProgress");
+    const skipped = { ...exercise, sets: exercise.sets.map((set) => ({ ...set, skipped: true })) };
+    expect(exerciseState(skipped, true)).toBe("skipped");
+    const done = {
+      ...skipped,
+      sets: skipped.sets.map((set, index) => ({ ...set, done: index === 0, skipped: index > 0 })),
+    };
+    expect(exerciseState(done, false)).toBe("done");
+  });
+
+  test("− 15 s and + 15 s move the rest, and a rest moved past now ends", () => {
+    expect(moveRest(60_000, 15, 0)).toBe(75_000);
+    expect(moveRest(60_000, -15, 0)).toBe(45_000);
+    expect(moveRest(10_000, -15, 0)).toBeNull();
+    // Half a second left after − 15 s keeps the rest; at or past now it ends.
+    expect(moveRest(15_500, -15, 0)).toBe(500);
+    expect(moveRest(15_000, -15, 0)).toBeNull();
+  });
+
+  test("a rest started by a save keeps its full length, however late the timer reads it", () => {
+    const workout = fresh();
+    const at = 1_000_000;
+    const done = applySetChange(workout, 0, 0, { done: true }, { startRest: true, now: at, restSeconds: null });
+    const rest = workout.exercises[0]?.prescription.rest ?? 0;
+    expect(startedRest(workout.restUntil, done.restUntil, at)).toEqual({ deadline: at + rest * 1000, seconds: rest });
+    // A save that leaves the deadline as it was starts no rest.
+    expect(startedRest(done.restUntil, done.restUntil, at + 5000)).toBeNull();
+    expect(startedRest(done.restUntil, null, at)).toBeNull();
+  });
+
+  test("a rest has a full length only when this iPhone recorded it starting", () => {
+    const start = { deadline: 90_000, seconds: 90 };
+    expect(recordedLength(start, 90_000)).toBe(90);
+    // Already running when the logger opened, or started on another device: no length, so no "of" and no bar.
+    expect(recordedLength(null, 90_000)).toBeNull();
+    expect(recordedLength(start, 120_000)).toBeNull();
+    expect(recordedLength(start, null)).toBeNull();
+  });
+
+  test("the digits beat over the last 3 seconds only", () => {
+    expect([4, 3, 2, 1, 0].map(restBeats)).toEqual([false, true, true, true, false]);
+  });
+
+  test("Rest done names the next set", () => {
+    expect(nextSetText({ name: "Hammer curl", index: 1 })).toBe("Next: Hammer curl, set 2");
+    expect(nextSetText(undefined)).toBe("Every set is handled.");
   });
 });
 

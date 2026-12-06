@@ -85,7 +85,7 @@ final class ScreenTourTests: XCTestCase {
   /// Scrolls in short steps until the element's top is in the upper part of
   /// the screen, below the navigation bar, so it and what follows it show,
   /// even with the largest text sizes.
-  private func reveal(_ element: XCUIElement) {
+  func reveal(_ element: XCUIElement) {
     let window = app.windows.firstMatch.frame
     let top = window.minY + 120
     let bottom = window.minY + window.height * 0.4
@@ -139,7 +139,7 @@ final class ScreenTourTests: XCTestCase {
   }
 
   /// Allows notifications when iOS asks, as it does for the first rest or hold.
-  private func allowNotifications() {
+  func allowNotifications() {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let allow = springboard.alerts.buttons["Allow"]
     if allow.waitForExistence(timeout: 4) { allow.tap() }
@@ -159,7 +159,7 @@ final class ScreenTourTests: XCTestCase {
     }
     sleep(2)
     // The harness seed makes today Strength A, which ends with a plank.
-    guard let hold = scrollTo(suffix: "-start-hold") else {
+    guard let hold = startHoldButton() else {
       XCTFail("Today's workout has no hold to start.")
       return
     }
@@ -328,7 +328,7 @@ final class ScreenTourTests: XCTestCase {
       capture("week-13-guide")
       dismissSheet()
     }
-    if let hold = scrollTo(suffix: "-start-hold") {
+    if let hold = startHoldButton() {
       hold.tap()
       allowNotifications()
       sleep(6)
