@@ -8,7 +8,7 @@ import {
   stepRows,
 } from "@bent/fitness-contracts/run-results";
 import type { HeartRateZone } from "@bent/fitness-contracts/run-results";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { StatusCircle } from "../../ui/StatusCircle";
@@ -355,7 +355,7 @@ export const SplitsSection = memo(function SplitsSection({
           >
             <View className={cn("flex-row items-center", large ? "gap-3" : "flex-1")}>
               <AppText weight="semibold" numeric className={cn("font-mono text-[13px] leading-4", !large && "w-10")}>
-                {row.label}
+                {large ? `${row.label} km` : row.label}
               </AppText>
               <View className="flex-1 flex-row items-center gap-2 pr-3">
                 <View
@@ -372,6 +372,11 @@ export const SplitsSection = memo(function SplitsSection({
                   className="font-mono text-[13px] leading-4"
                 >
                   {pace(row.pace)}
+                  {large ? (
+                    <AppText weight="medium" tone="muted" className="text-[11px]">
+                      {" /km"}
+                    </AppText>
+                  ) : null}
                 </AppText>
                 {row.fastest && !row.partial ? (
                   <Symbol name="bolt.fill" size={11} tintColorClassName="accent-foreground" />
@@ -417,6 +422,8 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
   // At accessibility sizes the track's labels can't fit, and each step puts
   // its pace under its name so the name keeps whole lines.
   const large = useLargeText();
+  // The track's width and the "faster" label's, so ticks that would touch the label give way.
+  const [header, setHeader] = useState({ track: 0, faster: 0 });
   const rows = stepRows(details);
   const steps = details.steps ?? [];
   if (!rows.length) return null;
@@ -428,20 +435,34 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
     <ResultSection label={runResultsCopy.steps} flush testID="run-results-steps">
       {scale && !large ? (
         <View className="px-3 pt-2.5 pb-1" {...hidden}>
-          <View className="ml-[30px] h-4">
-            {scale.ticks.map((tick) => (
-              <AppText
-                key={tick}
-                tone="muted"
-                numeric
-                className="absolute w-10 -translate-x-5 text-center font-mono text-[10px] leading-3"
-                // eslint-disable-next-line no-restricted-syntax -- each label sits at its pace on the track.
-                style={{ left: percent(scale.at(tick)) }}
-              >
-                {pace(tick)}
-              </AppText>
-            ))}
-            <AppText tone="muted" className="absolute right-0 font-mono text-[10px] leading-3">
+          <View
+            className="ml-[30px] h-4"
+            onLayout={({ nativeEvent: { layout } }) => setHeader((last) => ({ ...last, track: layout.width }))}
+          >
+            {scale.ticks
+              .filter(
+                (tick) =>
+                  header.track > 0 &&
+                  header.faster > 0 &&
+                  scale.at(tick) * header.track + tickHalfWidth + 4 <= header.track - header.faster,
+              )
+              .map((tick) => (
+                <AppText
+                  key={tick}
+                  tone="muted"
+                  numeric
+                  className="absolute w-10 -translate-x-5 text-center font-mono text-[10px] leading-3"
+                  // eslint-disable-next-line no-restricted-syntax -- each label sits at its pace on the track.
+                  style={{ left: percent(scale.at(tick)) }}
+                >
+                  {pace(tick)}
+                </AppText>
+              ))}
+            <AppText
+              tone="muted"
+              className="absolute right-0 font-mono text-[10px] leading-3"
+              onLayout={({ nativeEvent: { layout } }) => setHeader((last) => ({ ...last, faster: layout.width }))}
+            >
               {`${runResultsCopy.faster} →`}
             </AppText>
           </View>
@@ -532,6 +553,9 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
     </ResultSection>
   );
 });
+
+/** Half a step-track tick label's width: the labels are 40 points wide, centred on their pace. */
+const tickHalfWidth = 20;
 
 /** Zone 5 down to zone 1, each with its range, time and share. */
 function ZoneRow({ zone }: { zone: HeartRateZone }) {

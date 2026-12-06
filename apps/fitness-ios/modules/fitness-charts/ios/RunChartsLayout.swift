@@ -148,8 +148,12 @@ enum RunChartsLayout {
     }
     let marks = fit(unitOnEnd: false)
     guard let last = marks.last else { return ([], true) }
+    // With its unit, the last mark is wider: it still has to clear both neighbours.
     let lastWidth = textWidth("\(Int(last)) \(unit)")
-    if leftEdge(last, lastWidth) + lastWidth + gap <= x(end) - textWidth(endFigure) { return (marks, false) }
+    let lastLeft = leftEdge(last, lastWidth)
+    let previousRight = marks.dropLast().last.map { leftEdge($0, textWidth("\(Int($0))")) + textWidth("\(Int($0))") }
+    let clearsPrevious = previousRight.map { lastLeft >= $0 + gap } ?? true
+    if clearsPrevious, lastLeft + lastWidth + gap <= x(end) - textWidth(endFigure) { return (marks, false) }
     return (fit(unitOnEnd: true), true)
   }
 
