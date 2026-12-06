@@ -1165,19 +1165,31 @@ test("after a reload, a run kept only on this device opens for editing", async (
   expect((await records(page)).some((r) => r.data.kind === "run")).toBe(true);
 });
 
+/** Opens a run plan step's Edit step sheet by the step's name. */
+async function editRunStep(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: new RegExp(`^${name}, .*Edit step$`) })
+    .first()
+    .click();
+  return page.getByRole("dialog", { name: "Edit step" });
+}
+
 test("after a reload, a run plan edit builds on the change waiting on this device", async ({
   page,
 }) => {
   const status = page.locator("[data-slot=sync-state]");
   const date = "2027-03-02";
   const url = `/run?date=${date}&editPlan=true`;
-  const step = page.getByRole("group", { name: "Step 1", exact: true });
-  const seconds = step.getByLabel(/^Seconds/);
   const save = page.getByRole("button", { name: "Save run plan", exact: true });
+  const done = page.getByRole("button", { name: "Done", exact: true });
   await page.goto(url);
   await page.getByLabel("Run name", { exact: true }).fill("Synthetic tempo");
-  await step.getByLabel(/^Step name/).fill("Steady");
-  await seconds.fill("600");
+  await page.getByRole("button", { name: "Add Easy", exact: true }).click();
+  let sheet = await editRunStep(page, "Easy");
+  await sheet.getByLabel("Step name").fill("Steady");
+  await sheet.getByRole("radio", { name: "Time" }).click();
+  await sheet.getByLabel(/^Seconds/).fill("600");
+  await done.click();
   await save.click();
   await expect(status).toHaveText("Saved");
   // Fitness takes no changes, so a longer step waits on this device. The
@@ -1190,15 +1202,19 @@ test("after a reload, a run plan edit builds on the change waiting on this devic
       : route.fallback();
   });
   await page.goto(url);
-  await expect(seconds).toHaveValue("600");
-  await seconds.fill("900");
+  sheet = await editRunStep(page, "Steady");
+  await expect(sheet.getByLabel(/^Seconds/)).toHaveValue("600");
+  await sheet.getByLabel(/^Seconds/).fill("900");
+  await done.click();
   await save.click();
   await expect(status).toHaveText("Needs attention");
   await page.unroute("**/_serverFn/**");
   // The server renders the plan without the waiting change; the form opens
   // with it, and a rename keeps it.
   await page.goto(url);
-  await expect(seconds).toHaveValue("900");
+  await expect(
+    page.getByRole("button", { name: /^Steady, 15 min, No pace\. Edit step$/ }),
+  ).toBeVisible();
   await page.getByLabel("Run name", { exact: true }).fill("Synthetic renamed");
   await save.click();
   await expect(status).toHaveText("Saved", { timeout: 20000 });
@@ -1208,6 +1224,86 @@ test("after a reload, a run plan edit builds on the change waiting on this devic
   const run = settings?.dayPlans?.[date]?.run;
   expect(run?.name).toBe("Synthetic renamed");
   expect(run?.steps[0]?.target).toBe(900);
+});
+
+test("a run plan built from blocks saves each rep and opens as a repeat again", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  const date = "2027-03-09";
+  const url = `/run?date=${date}&editPlan=true`;
+  await page.goto(url);
+  await page.getByLabel("Run name", { exact: true }).fill("Synthetic reps");
+  for (const block of ["Warm up", "Repeat", "Cool down"])
+    await page
+      .getByRole("button", { name: `Add ${block}`, exact: true })
+      .click();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    "Warm up 10 min → 4 × Fast 1 min, recovery 1 min between → Cool down 5 min",
+  );
+  // The count changes every rep, and Alt with an arrow moves a step into the repeat.
+  await page.getByRole("button", { name: "Fewer reps", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Cool down, .*Edit step$/ })
+    .press("Alt+ArrowUp");
+  await expect(
+    page.getByText("Cool down, in Repeat, position 3"),
+  ).toBeAttached();
+  await page
+    .getByRole("button", { name: /^Cool down, .*Edit step$/ })
+    .press("Alt+ArrowDown");
+  // A block dragged from Add a block lands where the line shows.
+  const easy = page.getByRole("button", { name: "Add Easy", exact: true });
+  // Below the sticky overview, with the top of the plan in view too.
+  await easy.evaluate((element) =>
+    window.scrollTo({
+      top: element.getBoundingClientRect().top + window.scrollY - 300,
+      behavior: "instant",
+    }),
+  );
+  const chip = await easy.boundingBox();
+  const top = await page
+    .locator("[data-slot=run-plan-lane] [data-drop]")
+    .first()
+    .boundingBox();
+  if (!chip || !top) throw new Error("The blocks aren't on screen.");
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 40, top.y + top.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    /^Easy 1 km → Warm up 10 min → 3 × Fast 1 min/,
+  );
+  const sheet = await editRunStep(page, "Fast");
+  await expect(sheet.getByText("Changes apply to every rep.")).toBeVisible();
+  await sheet.getByLabel(/^Seconds/).fill("90");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save run plan", exact: true })
+    .click();
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  const settings = (await records(page)).flatMap((r) =>
+    r.data.kind === "settings" ? [r.data] : [],
+  )[0];
+  expect(
+    settings?.dayPlans?.[date]?.run?.steps.map(
+      (step) => `${step.name} ${step.target}`,
+    ),
+  ).toEqual([
+    "Easy 1000",
+    "Warm up 600",
+    "Fast 90",
+    "Recovery 60",
+    "Fast 90",
+    "Recovery 60",
+    "Fast 90",
+    "Cool down 300",
+  ]);
+  await page.goto(url);
+  await expect(
+    page.getByRole("group", { name: "Repeat, 3 times", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel(/^Skip the last recovery/)).toBeChecked();
 });
 
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({

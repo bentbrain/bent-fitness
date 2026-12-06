@@ -478,7 +478,7 @@ export function RunPlanEditor({
         data-slot="run-plan-step"
         data-highlight={highlight === step.id || undefined}
         data-lifted={lifted === step.id || undefined}
-        className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-card py-1.5 pr-1.5 pl-0.5 transition-[opacity,border-color] data-highlight:border-foreground data-highlight:ring-1 data-highlight:ring-foreground data-lifted:opacity-40"
+        className="flex min-w-0 scroll-mt-[calc(var(--header)+14rem)] items-center gap-1.5 rounded-md border border-border bg-card py-1.5 pr-1.5 pl-0.5 transition-[opacity,border-color] data-highlight:border-foreground data-highlight:ring-1 data-highlight:ring-foreground data-lifted:opacity-40"
       >
         <Button
           type="button"
@@ -561,7 +561,7 @@ export function RunPlanEditor({
         data-lifted={lifted === block.id || undefined}
         role="group"
         aria-label={`${runCopy.repeat}, ${runCopy.times(block.repeats)}`}
-        className="grid min-w-0 rounded-lg border-2 border-dashed border-border-strong bg-muted/60 p-1.5 data-lifted:opacity-40"
+        className="grid min-w-0 scroll-mt-[calc(var(--header)+14rem)] rounded-lg border-2 border-dashed border-border-strong bg-muted/60 p-1.5 data-lifted:opacity-40"
       >
         <div className="flex min-w-0 items-center gap-1.5 pb-1">
           <Button
