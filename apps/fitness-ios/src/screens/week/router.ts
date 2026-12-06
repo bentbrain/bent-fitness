@@ -16,7 +16,8 @@ export function daySheetRouter<Action extends NavigationAction>(
     getStateForAction(state, action, options) {
       const top = state.routes[state.index];
       const name = opens(action);
-      if (top?.name !== daySheet || !name || name === daySheet || !state.routeNames.includes(name))
+      // The sheet always sits on a page, which stays when the sheet goes.
+      if (state.index < 1 || top?.name !== daySheet || !name || name === daySheet || !state.routeNames.includes(name))
         return original.getStateForAction(state, action, options);
       const routes = state.routes.slice(0, state.index);
       return original.getStateForAction({ ...state, routes, index: routes.length - 1 }, action, options);

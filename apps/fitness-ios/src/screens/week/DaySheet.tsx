@@ -374,9 +374,20 @@ export function DaySheetScreen() {
     const removed = navigation.addListener("beforeRemove", ({ data }) => {
       if (data.action.type === "POP") haptic("selection");
     });
+    // Opening another tab, such as Progress for a result or Food from the
+    // widget, closes the sheet so it doesn't cover that tab. A root sheet
+    // like the exercise guide leaves the Week tab selected and opens over it.
+    let leaving = false;
+    const switched = navigation.getParent()?.addListener("state", ({ data }) => {
+      const tab = data.state.routes[data.state.index]?.name;
+      if (leaving || !tab || tab === "WeekTab") return;
+      leaving = true;
+      navigation.goBack();
+    });
     return () => {
       resized();
       removed();
+      switched?.();
     };
   }, [navigation]);
 

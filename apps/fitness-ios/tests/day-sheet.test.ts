@@ -57,6 +57,11 @@ describe("the Week stack with the day sheet open", () => {
     expect(names(stack("Week", "WeekDay"), navigate("WeekDay"))).toEqual(["Week", "WeekDay"]);
   });
 
+  test("a stack holding only the sheet reaches the stack unchanged", () => {
+    const { names } = router();
+    expect(names(stack("WeekDay"), navigate("Week"))).toEqual(["WeekDay"]);
+  });
+
   test("pages opened without the sheet keep the stack", () => {
     const { names } = router();
     expect(names(stack("Week", "Plan"), navigate("Run"))).toEqual(["Week", "Plan"]);
