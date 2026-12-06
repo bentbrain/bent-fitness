@@ -14,6 +14,7 @@ import { cn } from "../../ui/utils";
 import { activeWorkout } from "../week/logic";
 import { matchRange, searchGroups } from "./results";
 import type { SearchLead, SearchResult, SearchTarget } from "./results";
+import { openInProgress } from "../../navigation/progress";
 
 const leadIcons: Record<Extract<SearchLead, { icon: string }>["icon"], SFSymbol> = {
   calendar: "calendar",
@@ -48,14 +49,10 @@ function useOpen() {
         navigation.navigate("FoodTab", { screen: "Food" });
         return;
       case "progress":
-        navigation.navigate("ProgressTab", {
-          screen: "Progress",
-          params: { tab: "overview", tabRequest: crypto.randomUUID() },
-          pop: true,
-        });
+        openInProgress(navigation, "Progress", { tab: "overview", tabRequest: crypto.randomUUID() });
         return;
       case "history":
-        navigation.navigate("ProgressTab", { screen: "History", initial: false, pop: true });
+        openInProgress(navigation, "History");
         return;
     }
   };

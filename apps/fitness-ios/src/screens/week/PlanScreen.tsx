@@ -23,6 +23,7 @@ import { planAction } from "./logic";
 import { useWeekNavigation } from "./navigation";
 import { ExerciseHelp, Unavailable } from "./parts";
 import { useStartWorkout } from "./useStartWorkout";
+import { openInProgress } from "../../navigation/progress";
 
 /** A routine's plan for a day: each exercise with last time's results and the suggested load. */
 export function PlanScreen({ route }: StaticScreenProps<{ date: string; routineId?: string; sessionId?: string }>) {
@@ -69,12 +70,7 @@ export function PlanScreen({ route }: StaticScreenProps<{ date: string; routineI
                 size="compact"
                 onPress={() => {
                   setDate(date);
-                  navigation.navigate("ProgressTab", {
-                    screen: "History",
-                    params: historyResultParams(recordedId),
-                    initial: false,
-                    pop: true,
-                  });
+                  openInProgress(navigation, "History", historyResultParams(recordedId));
                 }}
                 testID="plan-view-results"
               />
