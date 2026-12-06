@@ -2460,7 +2460,24 @@ test("plan actions stay in reach and exercise guides keep session values", async
   await expect(page.locator("[data-slot=exercise-tile]")).toHaveCount(
     catalogue.length,
   );
-  await page.getByRole("link", { name: /^Supported one-arm row/ }).click();
+  const rowTile = page.getByRole("link", { name: /^Supported one-arm row/ });
+  // On phones, Tab from the tile that opened a guide reaches the guide
+  // before the header, and closing it returns focus to the tile.
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await rowTile.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(
+      page.getByRole("group", { name: "Supported one-arm row" }),
+    ).toBeVisible();
+    await page.keyboard.press("Tab");
+    const focused = page.locator(":focus");
+    await expect(focused).toHaveAccessibleName("Close guide");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/guides$/);
+    await expect(rowTile).toBeFocused();
+  }
+  await rowTile.click();
   await expect(page).toHaveURL(/\/guides\?exercise=row$/);
   // The How to opens beside the list on wide screens and in its place on phones.
   const howTo = page.getByRole("group", { name: "Supported one-arm row" });

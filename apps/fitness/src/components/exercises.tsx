@@ -743,17 +743,6 @@ export function ExercisesScreen({
         <PageHeader>
           <PageTitle ket="default">Exercises</PageTitle>
         </PageHeader>
-        {/* Below 1024px a guide takes the catalogue's place, so a report
-            on it is the only dialog. */}
-        {panel && !wide && (
-          <section
-            aria-label="How to"
-            className="rounded-xl border border-border bg-popover p-4 shadow-card motion-safe:animate-open motion-reduce:animate-fade-in sm:p-6"
-            {...own}
-          >
-            {panel}
-          </section>
-        )}
         <div
           hidden={Boolean(panel && !wide)}
           role="group"
@@ -893,6 +882,18 @@ export function ExercisesScreen({
             );
           })}
         </ul>
+        {/* Below 1024px a guide takes the catalogue's place, so a report
+            on it is the only dialog. It follows the hidden tiles, so Tab
+            from the tile that opened it reaches the guide next. */}
+        {panel && !wide && (
+          <section
+            aria-label="How to"
+            className="rounded-xl border border-border bg-popover p-4 shadow-card motion-safe:animate-open motion-reduce:animate-fade-in sm:p-6"
+            {...own}
+          >
+            {panel}
+          </section>
+        )}
       </div>
       {panel && wide && (
         <aside
