@@ -12,6 +12,7 @@ import {
   monthOf,
   relativeDay,
   shortDay,
+  stepDay,
   weekLabel,
   weekRange,
 } from "../src/date-nav";
@@ -236,6 +237,9 @@ describe("calendar", () => {
     expect(start.previous).toEqual({ date: null, label: "Previous day" });
     expect(start.next.date).toBe("0001-01-02");
     expect(dateNav("week", "0001-01-05", today).previous.date).toBeNull();
+    expect(stepDay("0001-01-01", -1)).toBeNull();
+    expect(stepDay("9999-12-31", 1)).toBeNull();
+    expect(stepDay("9999-12-24", 7)).toBe("9999-12-31");
   });
 
   test("a month from Monday, marking today and the chosen day", () => {

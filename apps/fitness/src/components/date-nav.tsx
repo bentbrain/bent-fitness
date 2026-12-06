@@ -5,7 +5,7 @@ import { Dialog } from "@ui-sdk/react/dialog";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import { Field, FieldLabel, Input } from "@bent/ui/sdk/field";
 import { cn } from "@bent/ui/utils";
-import { addDays, dateSearch } from "@bent/fitness-contracts/domain";
+import { dateSearch } from "@bent/fitness-contracts/domain";
 import {
   addMonths,
   calendarMonth,
@@ -13,7 +13,9 @@ import {
   dateNav,
   dateNavCopy,
   dateShortcuts,
+  dateStep,
   monthOf,
+  stepDay,
 } from "@bent/fitness-contracts/date-nav";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
 import { useAccount } from "./account-context";
@@ -97,9 +99,12 @@ export function DateNav({
         setReopened(true);
         show(true);
       } else if (note.part)
-        root.current
-          ?.querySelector<HTMLElement>(`[data-date-part=${note.part}]`)
-          ?.focus();
+        // A step at the end of the calendar is disabled; the date takes focus.
+        (
+          root.current?.querySelector<HTMLElement>(
+            `[data-date-part=${note.part}]`,
+          ) ?? chooserOf(root.current)
+        )?.focus();
     }
     // The live region is in the page before its words change, so screen
     // readers hear each new day.
@@ -150,7 +155,13 @@ export function DateNav({
               : "translate-y-[1.5625rem]"),
         )}
       >
-        <Step path={path} part="previous" step={nav.previous} />
+        <Step
+          path={path}
+          screen={screen}
+          part="previous"
+          step={nav.previous}
+          onLast={() => chooserOf(root.current)?.focus()}
+        />
         <Button
           data-date-part="chooser"
           className="@container grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
@@ -195,7 +206,13 @@ export function DateNav({
             )}
           </span>
         </Button>
-        <Step path={path} part="next" step={nav.next} />
+        <Step
+          path={path}
+          screen={screen}
+          part="next"
+          step={nav.next}
+          onLast={() => chooserOf(root.current)?.focus()}
+        />
       </div>
       {nav.back ? (
         <Button
@@ -246,17 +263,31 @@ export function DateNav({
   );
 }
 
-/** ‹ or ›, which can't step past either end of the calendar. */
+/**
+ * ‹ or ›, which can't step past either end of the calendar. A step onto the
+ * last day it can reach hands focus to the date first, since the step is
+ * disabled there.
+ */
 function Step({
   path,
+  screen,
   part,
   step,
+  onLast,
 }: {
   path: DatePath;
+  screen: DateScreen;
   part: "previous" | "next";
   step: { date: string | null; label: string };
+  onLast: () => void;
 }) {
   const { today } = useAccount();
+  const last =
+    step.date !== null &&
+    stepDay(
+      step.date,
+      part === "previous" ? -dateStep(screen) : dateStep(screen),
+    ) === null;
   const icon = <Icon name={part === "previous" ? "back" : "forward"} />;
   if (!step.date)
     return (
@@ -274,6 +305,7 @@ function Step({
           activeOptions={{ exact: true }}
           aria-label={step.label}
           data-date-part={part}
+          onClick={last ? onLast : undefined}
         />
       }
     >
@@ -495,10 +527,9 @@ function MonthGrid({
     }[event.key];
     if (by === undefined) return;
     event.preventDefault();
-    const next = addDays(focus, by);
-    // Past either end of the calendar, a day has no four-digit year and
-    // focus stays.
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(next)) return;
+    // Past either end of the calendar, focus stays.
+    const next = stepDay(focus, by);
+    if (!next) return;
     moved.current = true;
     if (inMonth.some((day) => day.date === next)) {
       setFocus(next);

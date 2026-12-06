@@ -5252,6 +5252,27 @@ test("the date card's steps stop at the ends of the calendar", async ({
   await expect(
     sheet.getByRole("button", { name: "Next month", exact: true }),
   ).toBeDisabled();
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
+  // A step onto the last day hands focus to the date, on a remounted card
+  // (Food) and a lasting one (Week).
+  for (const [path, from, to, name] of [
+    ["/food", "9999-12-30", "9999-12-31", /^Next day, /],
+    ["/", "9999-12-23", "9999-12-30", /^Next week, /],
+  ] as const) {
+    await page.goto(`${path}?date=${from}`);
+    await card.getByRole("link", { name }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
+    await expect(dateChooser(page)).toBeFocused();
+  }
+  // Arrow keys stop at the calendar's first day.
+  await page.goto("/food?date=0001-01-01");
+  await dateChooser(page).click();
+  const first = sheet.getByRole("button", { name: /^Monday 1 January 1/ });
+  await first.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await expect(sheet.getByRole("grid")).toHaveAccessibleName("January 1");
 });
 
 test("the date card announces the day and keeps focus after the browser's Back and Forward", async ({

@@ -262,7 +262,7 @@ function dayAt(time: number) {
   return `${String(year).padStart(4, "0")}-${String(at.getUTCMonth() + 1).padStart(2, "0")}-${String(at.getUTCDate()).padStart(2, "0")}`;
 }
 /** The day `count` days from `date`, or null outside the calendar. */
-function stepDay(date: string, count: number) {
+export function stepDay(date: string, count: number) {
   return dayAt(Date.parse(date + "T12:00:00Z") + count * 86400000);
 }
 
