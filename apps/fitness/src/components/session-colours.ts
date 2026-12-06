@@ -38,15 +38,6 @@ export const sessionEdge: Record<SessionKind, string> = {
   other: "border-session-other",
 };
 
-/** A dashed outline in the session's colour, for a block still planned. */
-export const sessionDashed: Record<SessionKind, string> = {
-  a: "border-session-a/60",
-  b: "border-session-b/60",
-  c: "border-session-c/60",
-  run: "border-session-run/60",
-  other: "border-session-other/60",
-};
-
 /** "41:05" from seconds; hours lead when there are any, as "1:02:09". */
 export function clockText(totalSeconds: number) {
   const seconds = Math.max(0, Math.round(totalSeconds));

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
-import { dailyWeights, strengthSeries, weeklySessions, weightTrend } from "@bent/fitness-contracts/progress";
+import { dailyWeights, strengthSeries, weekPlanCopy, weeklyPlan, weightTrend } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
 import { useConfiguredAccount } from "../../account/AccountProvider";
@@ -21,7 +21,7 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { TrendChart } from "./charts";
 import { historySessions } from "./history";
-import { keyLifts, progressWeeks, runPaceLift, runPaces, sessionColumns } from "./lifts";
+import { keyLifts, progressWeeks, runPaceLift, runPaces } from "./lifts";
 import type { KeyLift } from "./lifts";
 import { SessionsChart } from "./SessionsChart";
 import { Sparkline } from "./Sparkline";
@@ -221,17 +221,13 @@ function HistoryLink() {
 
 function Overview() {
   const { sync, settings, today } = useConfiguredAccount();
-  const weeks = sessionColumns(weeklySessions(settings, sync.records, today, progressWeeks), settings.startDate);
+  const weeks = weeklyPlan(settings, sync.records, today, progressWeeks);
   const lifts = keyLifts(settings, sync.records, today);
   return (
     <>
-      <Section title="Sessions per week">
+      <Section title={weekPlanCopy.title}>
         <Card className="p-3">
-          {weeks.length ? (
-            <SessionsChart weeks={weeks} />
-          ) : (
-            <AppText tone="muted">Weeks appear here from your plan start date.</AppText>
-          )}
+          {weeks.length ? <SessionsChart weeks={weeks} /> : <AppText tone="muted">{weekPlanCopy.empty}</AppText>}
         </Card>
       </Section>
       <Section title="Key lifts">

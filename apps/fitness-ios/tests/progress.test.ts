@@ -33,7 +33,7 @@ import {
   setState,
   workoutSeconds,
 } from "../src/screens/progress/history";
-import { keyLifts, kindName, runPaceLift, runPaces, sessionColumns, weekSpoken } from "../src/screens/progress/lifts";
+import { keyLifts, runPaceLift, runPaces } from "../src/screens/progress/lifts";
 import { createNotice } from "../src/screens/progress/notice";
 import {
   bodyChart,
@@ -99,21 +99,6 @@ describe("progress summary", () => {
   test("formats weights", () => {
     expect(shownWeight(80, "kg")).toBe("80.0 kg");
     expect(shownWeight(80, "lb")).toBe("176.4 lb");
-  });
-
-  test("shows weeks from the plan start or the first week with a session, with the month when it changes", () => {
-    const weeks = [
-      { monday: "2026-10-19", blocks: [] },
-      { monday: "2026-10-26", blocks: [{ kind: "a" as const, state: "done" as const }] },
-      { monday: "2026-11-02", blocks: [] },
-      { monday: "2026-11-09", blocks: [] },
-    ];
-    expect(sessionColumns(weeks, "2026-11-04").map((week) => [week.monday, week.label])).toEqual([
-      ["2026-10-26", "26 Oct"],
-      ["2026-11-02", "2 Nov"],
-      ["2026-11-09", "9"],
-    ]);
-    expect(sessionColumns(weeks.slice(2), "2026-11-11").map((week) => week.label)).toEqual(["9 Nov"]);
   });
 
   test("summarises strength by load or by reps", () => {
@@ -208,14 +193,6 @@ describe("progress summary", () => {
     const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
     const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");
     expect(runPaces([later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
-  });
-
-  test("names each session colour after its routine", () => {
-    const settings = defaultSettings("2026-10-05", "UTC");
-    expect(kindName(settings, "a")).toBe("Strength A");
-    expect(kindName(settings, "b")).toBe("Strength B");
-    expect(kindName(settings, "c")).toBe("Other");
-    expect(kindName(settings, "run")).toBe("Run");
   });
 
   test("scales charts to their range", () => {
@@ -344,21 +321,6 @@ describe("chart popovers", () => {
     expect(weightChange(-1.25, "kg")).toBe("−1.3 kg");
     expect(weightChange(0.02, "kg")).toBe("No change");
     expect(weightChange(1, "lb")).toBe("+2.2 lb");
-  });
-
-  test("each week reads as one sentence", () => {
-    const settings = defaultSettings("2026-10-05", "UTC");
-    expect(
-      weekSpoken(settings, {
-        monday: "2026-11-30",
-        blocks: [
-          { kind: "b", state: "done" },
-          { kind: "run", state: "done" },
-          { kind: "a", state: "planned" },
-        ],
-      }),
-    ).toBe("Week of 30 Nov: Strength B, Run done; Strength A planned");
-    expect(weekSpoken(settings, { monday: "2026-11-02", blocks: [] })).toBe("Week of 2 Nov: nothing done");
   });
 });
 

@@ -1058,6 +1058,17 @@ export function sessionKindOf(
   return (["a", "b", "c"] as const)[index] ?? "other";
 }
 
+const otherKindNames = { run: "Run", other: "Other" } as const;
+
+/** A session kind's name for keys and labels: the routine's name for A, B and C. */
+export function sessionKindName(settings: Settings, kind: SessionKind) {
+  if (kind === "run" || kind === "other") return otherKindNames[kind];
+  return (
+    settings.routines[["a", "b", "c"].indexOf(kind)]?.name ??
+    otherKindNames.other
+  );
+}
+
 /** A day's or session's status circle state; a workout still in progress shows as in progress, even past its day. */
 export function planStateOf(state: DayState, inProgress = false): PlanState {
   if (state === "done") return "done";
@@ -1162,6 +1173,22 @@ export function sessionFactsText(facts: SessionFacts): string {
 }
 
 /**
+ * A planned session as a ring segment's state. A workout still in progress
+ * counts as planned, even past its day.
+ */
+export function segmentState(
+  session: { plan: ScheduledSession; state: DayState },
+  day: string,
+  active?: Entity,
+): RingSegment["state"] {
+  if (session.state === "done") return "done";
+  return session.state === "missed" &&
+    !isActiveSession(active, day, session.plan)
+    ? "notRecorded"
+    : "planned";
+}
+
+/**
  * The week's totals rings: one segment per strength session and per run,
  * in the session's colour. Added sessions and results no session matched
  * count as added. A workout in progress still counts as planned.
@@ -1190,13 +1217,7 @@ export function weekRings(
         continue;
       const segment: RingSegment = {
         kind: sessionKindOf(settings, session.plan),
-        state:
-          session.state === "done"
-            ? "done"
-            : session.state === "missed" &&
-                !isActiveSession(active, day, session.plan)
-              ? "notRecorded"
-              : "planned",
+        state: segmentState(session, day, active),
         ...(session.plan.id ? { added: true } : {}),
       };
       (session.plan.type === "run" ? runs : strength).push(segment);
