@@ -255,6 +255,8 @@ export function createWatchSnapshot(scope: string, uuid = () => crypto.randomUUI
             "allFinishedWorkoutIds",
             "allFinishedWorkoutTimes",
             "pendingWorkoutIds",
+            // The session's colour changes only the swatch, never what a wrist action applies to.
+            "session",
           ].includes(key),
       ),
     );

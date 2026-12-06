@@ -15,7 +15,7 @@ struct TodayHeader: View {
       VStack(alignment: .leading, spacing: 3) {
         Text(snapshot.title).font(.headline)
         // The circle says "Done"; other words, such as an active rest day's, stay.
-        if let status = snapshot.status, status != state.label {
+        if let status = snapshot.extraStatus {
           Text(status).font(.footnote).foregroundStyle(.secondary)
         }
       }
@@ -26,12 +26,14 @@ struct TodayHeader: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(snapshot.ket == nil ? snapshot.title : "\(snapshot.title), \(state.label.lowercased())")
+    .accessibilityLabel(
+      snapshot.ket == nil
+        ? snapshot.title : "\(snapshot.title), \((snapshot.extraStatus ?? state.label).lowercased())")
     .accessibilityAddTraits(.isHeader)
   }
 }
 
-/// The workout in progress: its session's colour and name.
+/// The workout in progress: its session's colour, its name and the turning in-progress circle.
 struct WorkoutTitle: View {
   let snapshot: WorkoutSnapshot
 
@@ -39,7 +41,11 @@ struct WorkoutTitle: View {
     HStack(spacing: 6) {
       SessionSwatch(kind: snapshot.sessionKind ?? .other, size: .sm)
       Text(snapshot.title).font(.footnote.weight(.semibold)).lineLimit(1)
+      Spacer(minLength: 0)
+      StatusCircle(state: .inProgress, size: 20, surface: FitnessPalette.watchBackground, turning: true, hidden: true)
     }
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("\(snapshot.title), \(PlanState.inProgress.label.lowercased())")
   }
 }
 

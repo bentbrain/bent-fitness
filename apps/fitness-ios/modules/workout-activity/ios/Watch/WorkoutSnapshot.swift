@@ -82,22 +82,20 @@ struct WorkoutSnapshot: Decodable {
 
 extension WorkoutSnapshot {
   /// The colour of today's session or the workout in progress. Without the
-  /// app's kind, a run is Run and anything else is Other. A rest day, or a
-  /// snapshot without a day, has none.
+  /// app's kind, a workout or a strength plan is Other and a run is Run. A day
+  /// with nothing to start shows the app's kind only, so a rest day, even one
+  /// with activity recorded, has none.
   var sessionKind: SessionKind? {
-    let planKind: String
-    if workout != nil || plan != nil {
-      planKind = "strength"
-    } else if running != nil {
-      planKind = "run"
-    } else if ket == nil {
-      return nil
-    } else if ket == "rest" {
-      planKind = "rest"
-    } else {
-      planKind = "other"
-    }
-    return SessionKind.of(session: session, planKind: planKind)
+    if workout != nil || plan != nil { return SessionKind.of(session: session, planKind: "strength") }
+    if running != nil { return SessionKind.of(session: session, planKind: "run") }
+    guard ket != nil, ket != "rest", let session else { return nil }
+    return SessionKind(rawValue: session)
+  }
+
+  /// Words the status circle doesn't say, such as an active rest day's "Activity recorded".
+  var extraStatus: String? {
+    guard let status, status != PlanState(dayKet: ket).label else { return nil }
+    return status
   }
 }
 

@@ -36,6 +36,7 @@ struct StatusCircle: View {
           .stroke(color, style: StrokeStyle(lineWidth: 1.75 * unit, lineCap: .butt, dash: [2.6 * unit, 2.31 * unit]))
           .frame(width: 12.5 * unit, height: 12.5 * unit)
           .rotationEffect(.degrees(turned ? 360 : 0))
+          .animation(turned ? .linear(duration: 8).repeatForever(autoreverses: false) : nil, value: turned)
       default:
         Circle().stroke(color, lineWidth: 1.5 * unit).frame(width: 12.5 * unit, height: 12.5 * unit)
         switch state {
@@ -54,15 +55,15 @@ struct StatusCircle: View {
       }
     }
     .frame(width: size, height: size)
-    .onAppear {
-      guard turning, state == .inProgress, !reduceMotion else { return }
-      withAnimation(.linear(duration: 8).repeatForever(autoreverses: false)) { turned = true }
-    }
+    // The ring stops at once when Reduce Motion turns on, and turns again when it's off.
+    .task(id: spinning) { turned = spinning }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(state.label(added: added))
     .accessibilityAddTraits(.isImage)
     .accessibilityHidden(hidden)
   }
+
+  private var spinning: Bool { turning && state == .inProgress && !reduceMotion }
 
   private func line(_ width: CGFloat) -> StrokeStyle {
     StrokeStyle(lineWidth: width, lineCap: .round)

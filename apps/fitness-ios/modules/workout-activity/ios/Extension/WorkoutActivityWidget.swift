@@ -54,6 +54,8 @@ struct WorkoutActivityWidget: Widget {
       } compactLeading: {
         SessionSwatch(kind: view.kind, size: .md)
           .environment(\.colorScheme, .dark)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(view.attributes.workoutName)
       } compactTrailing: {
         view.compact
       } minimal: {
@@ -137,7 +139,14 @@ struct Content {
     } else {
       SessionSwatch(kind: kind, size: .md)
         .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenPhase)
     }
+  }
+
+  /// The workout and what it's doing, for the presentations that show only its colour.
+  var spokenPhase: String {
+    counting ? "\(attributes.workoutName), \(state.title)" : "\(attributes.workoutName), \(setsLabel)"
   }
 
   /// "5 of 12 sets handled", for the set track that shows it.
@@ -195,8 +204,11 @@ struct LockScreenView: View {
       }
       HStack(alignment: .center, spacing: 12) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(view.headline)
-            .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+          // Once the timer ends, its panel says so; the column keeps what comes next.
+          if !view.ended {
+            Text(view.headline)
+              .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+          }
           Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
             .lineLimit(view.finalTimer == nil ? 2 : 1)
           if let whole = view.finalTimer {

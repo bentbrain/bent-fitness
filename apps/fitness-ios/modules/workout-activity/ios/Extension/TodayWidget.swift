@@ -210,8 +210,8 @@ struct TodayRectangular: View {
           Text(day.plan.title).font(.headline).lineLimit(1)
         }
         .widgetAccentable()
-        if let detail = day.plan.detail {
-          Text(detail).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+        if let line = day.plan.extraStatus ?? day.plan.detail {
+          Text(line).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
         }
         Text("\(day.food.calories.fraction) kcal · \(day.food.protein.fraction) g protein")
           .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
@@ -237,7 +237,7 @@ struct TodayCircular: View {
         Image(systemName: "flame.fill")
       } currentValueLabel: {
         VStack(spacing: 1) {
-          StatusCircle(state: day.plan.planState, size: 12, tint: .primary, hidden: true)
+          StatusCircle(state: day.plan.planState, size: 16, tint: .primary, hidden: true)
           Text(calories.value.whole).monospacedDigit().minimumScaleFactor(0.5)
         }
       }
@@ -301,6 +301,9 @@ struct PlanBlock: View {
           StatusCircle(state: plan.planState, size: 20, surface: palette.card, tint: fullColor ? nil : .primary, hidden: true)
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
         }
+        if let status = plan.extraStatus {
+          Text(status).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        }
         if let detail = plan.detail {
           Text(detail).font(.caption).foregroundStyle(.secondary)
             .lineLimit(detailLines).minimumScaleFactor(0.8)
@@ -318,7 +321,7 @@ struct InlineStatus: View {
   let state: PlanState
 
   var body: some View {
-    let renderer = ImageRenderer(content: StatusCircle(state: state, size: 13, tint: FitnessPalette.voltForeground, hidden: true))
+    let renderer = ImageRenderer(content: StatusCircle(state: state, size: 16, tint: FitnessPalette.voltForeground, hidden: true))
     renderer.scale = 3
     if let image = renderer.uiImage {
       return Image(uiImage: image).renderingMode(.template)
@@ -443,9 +446,13 @@ extension TodayEntry.Content {
 }
 
 extension TodaySnapshot.Plan {
-  /// The session and its state in words, such as "Strength A, planned" or "Rest day".
+  /// Words the status circle doesn't say, such as an active rest day's "Activity recorded".
+  var extraStatus: String? { status == planState.label || status.isEmpty ? nil : status }
+
+  /// The session and its state in words, such as "Strength A, planned", "Rest day" or
+  /// "Rest day, activity recorded".
   var spoken: String {
-    let state = planState.label
+    let state = extraStatus ?? planState.label
     return state.lowercased() == title.lowercased() ? title : "\(title), \(state.lowercased())"
   }
 }

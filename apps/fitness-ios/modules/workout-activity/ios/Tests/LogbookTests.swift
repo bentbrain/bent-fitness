@@ -82,6 +82,17 @@ final class LogbookTests: XCTestCase {
     XCTAssertNil(signedOut.sessionKind)
   }
 
+  func testADayWithNothingToStartShowsOnlyTheAppsKind() throws {
+    let decode = { (json: String) in try JSONDecoder().decode(WorkoutSnapshot.self, from: Data(json.utf8)) }
+    let doneB = try decode(#"{"version":1,"title":"Strength B","ket":"celebrate","status":"Done","session":"b"}"#)
+    XCTAssertEqual(doneB.sessionKind, .b)
+    XCTAssertNil(doneB.extraStatus)
+    let activeRest = try decode(
+      #"{"version":1,"title":"Rest day","ket":"celebrate","status":"Activity recorded"}"#)
+    XCTAssertNil(activeRest.sessionKind)
+    XCTAssertEqual(activeRest.extraStatus, "Activity recorded")
+  }
+
   private func todayJSON(session: String) -> String {
     """
     {"version":1,"status":"signedIn","timezone":"Australia/Brisbane","days":[{"day":"2026-01-05",\

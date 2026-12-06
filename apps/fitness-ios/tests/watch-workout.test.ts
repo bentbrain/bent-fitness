@@ -648,3 +648,17 @@ test("the Watch gets the colour of today's session and of the workout in progres
   expect(rest).toMatchObject({ ket: "rest" });
   expect(JSON.parse(JSON.stringify(rest))).not.toHaveProperty("session");
 });
+
+test("a change of session colour alone keeps the Watch command identity", () => {
+  const { context } = setup();
+  const { state } = context;
+  const snapshotFor = createWatchSnapshot(scope);
+  const before = snapshotFor(state, null, now);
+  const [first, second, ...rest] = state.settings?.routines ?? [];
+  if (!first || !second || !state.settings) throw new Error("Missing routines");
+  const reordered: SyncState = { ...state, settings: { ...state.settings, routines: [second, first, ...rest] } };
+  const after = snapshotFor(reordered, null, now);
+  expect(before).toMatchObject({ session: "a" });
+  expect(after).toMatchObject({ session: "b" });
+  expect(after.identity).toBe(before.identity);
+});
