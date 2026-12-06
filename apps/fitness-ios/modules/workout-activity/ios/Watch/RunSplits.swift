@@ -51,10 +51,11 @@ struct RunSplits: Codable {
   }
 
   /// Records the latest workout totals and returns a split to announce on its own.
-  /// A split waits while a planned cue is expected within `window` seconds of it.
-  mutating func update(seconds: Double, metres: Double, plannedCueIn: Double?) -> Split? {
+  /// A split waits while a planned cue is expected within `window` seconds of it,
+  /// and for as long as `holding` is true.
+  mutating func update(seconds: Double, metres: Double, plannedCueIn: Double?, holding: Bool = false) -> Split? {
     record(seconds: seconds, metres: metres)
-    guard let due = waiting.first else { return nil }
+    guard !holding, let due = waiting.first else { return nil }
     if let plannedCueIn, seconds - due.since + max(0, plannedCueIn) <= Self.window { return nil }
     return take()
   }
@@ -123,17 +124,14 @@ struct RunSplits: Codable {
 }
 
 extension RunSplits {
-  /// Seconds until the next step change or the halfway cue, when the current pace can
-  /// estimate it. `legs` are the halfway legs so far, so the turnaround allows for detours.
+  /// Seconds until the next planned cue: `stepCueIn` from the step countdown, or the
+  /// halfway cue when the current pace can estimate it. `legs` are the halfway legs
+  /// so far, so the turnaround allows for detours.
   func plannedCueIn(
-    step: RunPlan.Step?, progress: RunProgress, halfway: HalfwayTracking?, legs: [HalfwayTracking.LegDistance] = [],
+    stepCueIn: Double?, halfway: HalfwayTracking?, legs: [HalfwayTracking.LegDistance] = [],
     seconds: Double, metres: Double
   ) -> Double? {
-    var estimates: [Double?] = []
-    if let step {
-      let remaining = progress.remaining(step, seconds: seconds, metres: metres)
-      estimates.append(step.metric == .time ? remaining : secondsToCover(remaining, seconds: seconds, metres: metres))
-    }
+    var estimates: [Double?] = [stepCueIn]
     if let halfway, !halfway.announced, !halfway.paused {
       // A turnaround reached but not yet confirmed by HealthKit's leg totals is due now.
       let turnaround = halfway.turnaroundMetres(legs: legs)

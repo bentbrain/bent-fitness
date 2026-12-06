@@ -6,24 +6,117 @@ extension RunWorkout {
     return steps[progress.index]
   }
 
-  func announceStep() {
+  var followingStep: RunPlan.Step? {
+    guard let steps = plan?.run.steps, steps.indices.contains(progress.index + 1) else { return nil }
+    return steps[progress.index + 1]
+  }
+
+  /// Seconds left in the current step: its elapsed time, or for a distance step a
+  /// projection from the runner's pace.
+  func secondsLeft(in step: RunPlan.Step) -> Double {
+    let covered = progress.covered(seconds: seconds, metres: metres)
+    return RunStepCountdown.secondsLeft(
+      step, remaining: progress.remaining(step, seconds: seconds, metres: metres),
+      stepSeconds: covered.seconds, stepMetres: covered.metres,
+      recentPace: splits.secondsToCover(RunSplits.splitMetres, seconds: seconds, metres: metres))
+  }
+
+  /// The next step while the current one is in its final seconds, when the next
+  /// step is announced.
+  var upcomingStep: RunPlan.Step? {
+    guard let step, let next = followingStep else { return nil }
+    let left = secondsLeft(in: step)
+    let elapsed = progress.covered(seconds: seconds, metres: metres).seconds
+    guard let lead = RunStepCountdown.announcementLead(elapsed: elapsed, secondsLeft: left), left <= lead else {
+      return nil
+    }
+    return next
+  }
+
+  func announceStep(haptic: WKHapticType = .notification) {
     guard let step else { return }
-    instruction(step.instruction)
+    instruction(step.instruction, haptic: haptic)
+  }
+
+  func announceNextStep() {
+    guard let followingStep else { return }
+    instruction("Next: " + followingStep.instruction)
+    if voice { countdown.spokeNextStep() }
+  }
+
+  /// Plays a cue's haptic. Cues that land together share the first one's haptic,
+  /// since starting a second haptic cuts the first one short. The step change's
+  /// `.start` always plays, even right after a countdown tap.
+  func tap(_ haptic: WKHapticType) {
+    let now = ProcessInfo.processInfo.systemUptime
+    guard haptic == .start || now - lastCueHaptic >= 0.75 else { return }
+    lastCueHaptic = now
+    WKInterfaceDevice.current().play(haptic)
+  }
+
+  /// Cues a step change with the change haptic. A step announced before the change is only felt.
+  func cueStepChange(announcedEarly: Bool) {
+    if step == nil {
+      instruction("Run steps complete.", haptic: .start)
+    } else if announcedEarly {
+      tap(.start)
+    } else {
+      announceStep(haptic: .start)
+    }
+  }
+
+  /// Plays the countdown cues for the current step's latest sample.
+  func playCountdown(_ step: RunPlan.Step) {
+    let events = countdown.update(
+      index: progress.index, elapsed: progress.covered(seconds: seconds, metres: metres).seconds,
+      secondsLeft: secondsLeft(in: step), hasNext: followingStep != nil, at: seconds)
+    for event in events {
+      switch event {
+      case .announceNext: announceNextStep()
+      case .tap: tap(.directionUp)
+      }
+    }
+  }
+
+  /// Seconds until the next spoken step cue, for kilometre splits to wait for.
+  func stepCueIn() -> Double? {
+    guard let step else { return nil }
+    return countdown.stepCueIn(
+      index: progress.index, elapsed: progress.covered(seconds: seconds, metres: metres).seconds,
+      secondsLeft: secondsLeft(in: step), hasNext: followingStep != nil)
+  }
+
+  /// Announces a kilometre split that no planned cue will carry. Splits wait through
+  /// a step's final seconds.
+  func updateSplits(legs: [HalfwayTracking.LegDistance]) {
+    let plannedCueIn = splits.plannedCueIn(
+      stepCueIn: stepCueIn(), halfway: halfway, legs: legs, seconds: seconds, metres: metres)
+    guard let split = splits.update(
+      seconds: seconds, metres: metres, plannedCueIn: plannedCueIn, holding: holdsCuesForStepChange) else { return }
+    announce(split.announcement)
+    saveCheckpoint()
+  }
+
+  /// True in a step's final seconds, when the halfway cue waits for the change.
+  var holdsCuesForStepChange: Bool {
+    guard let step else { return false }
+    return RunStepCountdown.holdsOtherCues(secondsLeft: secondsLeft(in: step))
   }
 
   /// Speaks a planned cue, followed by a kilometre split that falls close to it.
-  func instruction(_ text: String) {
+  func instruction(_ text: String, haptic: WKHapticType = .notification) {
     var announcement = text
     if let split = splits.combine(seconds: seconds, metres: metres) {
       announcement += " " + split.announcement
       saveCheckpoint()
     }
-    announce(announcement)
+    announce(announcement, haptic: haptic)
   }
 
-  func announce(_ text: String) {
+  func announce(_ text: String, haptic: WKHapticType = .notification) {
     lastInstructionSeconds = seconds
-    WKInterfaceDevice.current().play(.notification)
+    tap(haptic)
+    if voice { countdown.spoke(text, at: seconds) }
     say(text, announcement: true)
   }
 
@@ -49,6 +142,7 @@ extension RunWorkout {
   }
 
   func cancelCue() {
+    countdown.speechStopped()
     RunSpeech.shared.cancel()
     guard let scope = plan?.voiceScope else { return }
     WatchConnection.shared.cancelRunCues(scope: scope)

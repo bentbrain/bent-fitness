@@ -55,6 +55,16 @@ final class RunSplitsTests: XCTestCase {
     XCTAssertEqual(run(&splits, from: 292, to: 400, secondsPerKm: 300), [])
   }
 
+  func testHoldingKeepsASplitWaitingPastItsWindow() {
+    var splits = RunSplits()
+    _ = run(&splits, from: 0, to: 300, secondsPerKm: 300) { 310 - $0 }
+    // 1 km came at 300 seconds and has now waited longer than the window.
+    XCTAssertNil(splits.update(seconds: 330, metres: 1_100, plannedCueIn: 0, holding: true))
+    XCTAssertEqual(
+      splits.update(seconds: 331, metres: 1_103.3, plannedCueIn: nil),
+      RunSplits.Split(kilometres: 1, secondsPerKilometre: 300))
+  }
+
   func testRunEndingWhileASplitWaitsStillAnnouncesIt() {
     var splits = RunSplits()
     // A step ends at 310 seconds, so the 1 km split waits for it.
@@ -156,18 +166,31 @@ final class RunSplitsTests: XCTestCase {
     let distance = RunPlan.Step(name: "Easy", metric: .distance, target: 500, pace: nil)
     var progress = RunProgress()
     progress.beginRecording(at: Date(timeIntervalSince1970: 0))
-    let timedEstimate = splits.plannedCueIn(step: timed, progress: progress, halfway: nil, seconds: 120, metres: 400)
-    XCTAssertEqual(try XCTUnwrap(timedEstimate), 30, accuracy: 0.5)
+    let countdown = RunStepCountdown()
+    func stepCueIn(_ step: RunPlan.Step, hasNext: Bool) -> Double? {
+      let left = RunStepCountdown.secondsLeft(
+        step, remaining: progress.remaining(step, seconds: 120, metres: 400), stepSeconds: 120, stepMetres: 400,
+        recentPace: splits.secondsToCover(1000, seconds: 120, metres: 400))
+      return countdown.stepCueIn(index: 0, elapsed: 120, secondsLeft: left, hasNext: hasNext)
+    }
+    // 30 seconds remain, and the next step is announced 15 seconds before the change.
+    let timedEstimate = splits.plannedCueIn(stepCueIn: stepCueIn(timed, hasNext: true), halfway: nil, seconds: 120, metres: 400)
+    XCTAssertEqual(try XCTUnwrap(timedEstimate), 15, accuracy: 0.5)
+    // The last step's cue plays at the change.
+    let lastEstimate = splits.plannedCueIn(stepCueIn: stepCueIn(timed, hasNext: false), halfway: nil, seconds: 120, metres: 400)
+    XCTAssertEqual(try XCTUnwrap(lastEstimate), 30, accuracy: 0.5)
     // 100 m of a 500 m step remain, 30 seconds at 5 minutes per kilometre.
-    let distanceEstimate = splits.plannedCueIn(step: distance, progress: progress, halfway: nil, seconds: 120, metres: 400)
-    XCTAssertEqual(try XCTUnwrap(distanceEstimate), 30, accuracy: 0.5)
+    let distanceEstimate = splits.plannedCueIn(
+      stepCueIn: stepCueIn(distance, hasNext: true), halfway: nil, seconds: 120, metres: 400)
+    XCTAssertEqual(try XCTUnwrap(distanceEstimate), 15, accuracy: 0.5)
 
     var halfway = HalfwayTracking(goalMetres: 900, start: Date(timeIntervalSince1970: 0))
     XCTAssertTrue(halfway.confirmLeg(0))
-    // The turnaround at 450 m comes before the step ends.
-    let halfwayEstimate = splits.plannedCueIn(step: timed, progress: progress, halfway: halfway, seconds: 120, metres: 400)
+    // The turnaround at 450 m comes 15 seconds away, before the last step ends.
+    let halfwayEstimate = splits.plannedCueIn(
+      stepCueIn: stepCueIn(timed, hasNext: false), halfway: halfway, seconds: 120, metres: 400)
     XCTAssertEqual(try XCTUnwrap(halfwayEstimate), 15, accuracy: 0.5)
-    XCTAssertNil(splits.plannedCueIn(step: nil, progress: progress, halfway: nil, seconds: 120, metres: 400))
+    XCTAssertNil(splits.plannedCueIn(stepCueIn: nil, halfway: nil, seconds: 120, metres: 400))
   }
 
   func testHalfwayEstimateAllowsForDetours() throws {
@@ -186,12 +209,12 @@ final class RunSplitsTests: XCTestCase {
     ]
     XCTAssertEqual(halfway.turnaroundMetres(legs: legs), 5_050)
     let estimate = splits.plannedCueIn(
-      step: nil, progress: RunProgress(), halfway: halfway, legs: legs, seconds: 1_485, metres: 4_950)
+      stepCueIn: nil, halfway: halfway, legs: legs, seconds: 1_485, metres: 4_950)
     XCTAssertEqual(try XCTUnwrap(estimate), 30, accuracy: 0.5)
     // HealthKit's leg totals can trail the workout total: a turnaround reached but not
     // yet confirmed is due now, so a split waiting for it keeps waiting.
     let reached = splits.plannedCueIn(
-      step: nil, progress: RunProgress(), halfway: halfway, legs: legs, seconds: 1_515, metres: 5_050)
+      stepCueIn: nil, halfway: halfway, legs: legs, seconds: 1_515, metres: 5_050)
     XCTAssertEqual(reached, 0)
   }
 

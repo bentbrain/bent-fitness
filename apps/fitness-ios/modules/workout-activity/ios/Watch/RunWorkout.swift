@@ -17,6 +17,10 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   @Published private(set) var halfway: HalfwayTracking?
   @Published private(set) var routeStatus: RunRoute.Status?
   @Published private(set) var progress = RunProgress()
+  /// Times the next step's announcement and the countdown taps before each change.
+  var countdown = RunStepCountdown()
+  /// System uptime of the last cue haptic.
+  var lastCueHaptic = -Double.infinity
   /// The saved run waiting for an effort score.
   @Published var finishedRun: HKWorkout?
   @Published var voice = UserDefaults.standard.object(forKey: "runVoice") as? Bool ?? true {
@@ -144,6 +148,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       plan = run
       progress = RunProgress()
       progress.beginRecording(at: start)
+      countdown = RunStepCountdown()
       halfway = run.distanceGoalMetres.map { HalfwayTracking(goalMetres: $0, start: start) }
       seconds = 0
       lastInstructionSeconds = 0
@@ -241,6 +246,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       watchSpeech: nil
     )
     progress = saved?.progress ?? RunProgress()
+    countdown = RunStepCountdown()
     halfway = saved?.halfway
     paused = workout.state == .paused
     let recoveredAt = Date()
@@ -304,13 +310,10 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
 
   private func advanceStep(at date: Date, ending: RunProgress.StepEnding) {
     paceFeedback = nil
+    let announced = countdown.spokeNext(during: progress.index)
     progress.advance(at: date, seconds: seconds, metres: metres, ending: ending)
     saveCheckpoint()
-    if step == nil {
-      instruction("Run steps complete.")
-    } else {
-      announceStep()
-    }
+    cueStepChange(announcedEarly: announced)
   }
 
   func toggleHalfwayTracking() {
@@ -364,7 +367,8 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
     guard workoutMetres >= tracking.goalMetres / 2, current != nil else { return }
     let legs = halfwayLegs(builder)
-    if tracking.hasReachedTurnaround(workoutMetres: workoutMetres, legs: legs), session.state == .running {
+    // The halfway cue waits for a step change due in the next few seconds.
+    if !holdsCuesForStepChange, tracking.hasReachedTurnaround(workoutMetres: workoutMetres, legs: legs), session.state == .running {
       halfway?.markAnnounced()
       saveCheckpoint()
       instruction(halfwayCue)
@@ -386,18 +390,18 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     weather?.update(near: route?.firstLocation)
     if let step, progress.remaining(step, seconds: seconds, metres: metres) <= 0 {
       advanceStep(at: date, ending: .targetReached)
-    } else if seconds - lastInstructionSeconds >= 6,
-      let step, let cue = progress.paceCue(step, seconds: seconds, metres: metres) {
-      paceFeedback = cue.rawValue
-      say(cue.rawValue)
-      saveCheckpoint()
+    } else if let step {
+      // A pause stops the countdown as soon as the runner asks for it.
+      if !pauseRequested { playCountdown(step) }
+      // Pace feedback stays quiet in a step's final seconds, around the next step's cues.
+      if seconds - lastInstructionSeconds >= 6, secondsLeft(in: step) > RunStepCountdown.lead,
+        let cue = progress.paceCue(step, seconds: seconds, metres: metres) {
+        paceFeedback = cue.rawValue
+        say(cue.rawValue)
+        saveCheckpoint()
+      }
     }
-    let legs = halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? []
-    if let split = splits.update(seconds: seconds, metres: metres, plannedCueIn: splits.plannedCueIn(
-      step: step, progress: progress, halfway: halfway, legs: legs, seconds: seconds, metres: metres)) {
-      announce(split.announcement)
-      saveCheckpoint()
-    }
+    updateSplits(legs: halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? [])
   }
 
   private func saveSegments(_ builder: HKLiveWorkoutBuilder) async -> Bool {
@@ -507,6 +511,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
           route?.pause()
           altimeter?.pause()
           cancelCue()
+          countdown.pause()
         }
       case .running:
         paused = workoutSession.state == .paused
@@ -514,6 +519,8 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         if !paused {
           route?.resume(at: date)
           altimeter?.resume()
+          // Resuming samples the step at once, so a re-armed announcement has its full window.
+          updateProgress()
         }
       case .stopped, .ended:
         guard collecting, let builder else {
