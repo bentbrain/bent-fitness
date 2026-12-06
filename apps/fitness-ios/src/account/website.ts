@@ -19,8 +19,12 @@ import {
 } from "./sign-out";
 import type { Sync } from "./AccountProvider";
 
-export function openAssistantSetup(owner: string) {
-  const url = new URL("/setup-assistant", fitnessOrigin);
+/**
+ * Opens the plan proposal on the website, which asks to switch accounts
+ * when another account is signed in there.
+ */
+export function openPlanProposal(owner: string) {
+  const url = new URL("/proposal", fitnessOrigin);
   url.searchParams.set("owner", owner);
   return openBrowserAsync(url.href);
 }

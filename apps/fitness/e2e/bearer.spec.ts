@@ -131,6 +131,7 @@ test("keeps a TestFlight invitation private and serves setup availability withou
   expect(await setup.json()).toEqual({
     publicSignup: false,
     assistantSetup: false,
+    assistantEndpoint: null,
   });
   expect(setup.headers()["x-clerk-auth-status"]).toBeUndefined();
 });

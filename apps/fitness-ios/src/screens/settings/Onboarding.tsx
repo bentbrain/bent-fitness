@@ -5,7 +5,7 @@ import { displayUnits, firstPlan, planSummary, setupCopy } from "@bent/fitness-c
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { useAccount } from "../../account/AccountProvider";
-import { openAccountDeletion, openAssistantSetup, signOutAndClearAccount } from "../../account/website";
+import { openAccountDeletion, signOutAndClearAccount } from "../../account/website";
 import { signOutMessage } from "./rules";
 import { useSetupAvailability } from "../../account/setup";
 import { Button } from "../../ui/Button";
@@ -21,9 +21,9 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 
 /** Creates the account's first settings after the user chooses how to start. */
-export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistant: () => void }) {
+export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistant: (endpoint: string) => void }) {
   const { owner, sync } = useAccount();
-  const { assistantSetup } = useSetupAvailability();
+  const { assistantEndpoint } = useSetupAvailability();
   const [timezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [starter] = useState(() => defaultSettings(localDate(timezone), timezone));
   const [goal, setGoal] = useState(starter.goal);
@@ -41,7 +41,7 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
 
   const [openError, setOpenError] = useState("");
 
-  function save(assistant: boolean) {
+  function save(assistant: string | null) {
     const plan = firstPlan(timezone, goal, units);
     if (!plan) {
       setError(setupCopy.goalError);
@@ -52,7 +52,7 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
       return;
     }
     haptic("success");
-    if (assistant) onContinueWithAssistant();
+    if (assistant) onContinueWithAssistant(assistant);
   }
 
   return (
@@ -134,10 +134,16 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
 
       <View className="gap-3">
         {sync.error ? <Notice tone="danger">{sync.error}</Notice> : null}
-        <Button label={setupCopy.save} fullWidth onPress={() => save(false)} testID="set-up-plan" />
-        {assistantSetup ? (
+        <Button label={setupCopy.save} fullWidth onPress={() => save(null)} testID="set-up-plan" />
+        {assistantEndpoint ? (
           <>
-            <Button label={setupCopy.assistant} tone="secondary" fullWidth onPress={() => save(true)} />
+            <Button
+              label={setupCopy.assistant}
+              tone="secondary"
+              fullWidth
+              onPress={() => save(assistantEndpoint)}
+              testID="set-up-with-assistant"
+            />
             <AppText textRole="footnote" tone="muted" className="px-1">
               {setupCopy.assistantDescription}
             </AppText>
@@ -168,38 +174,6 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
           }}
         />
       </View>
-    </Screen>
-  );
-}
-
-export function AssistantHandoff({ onDone }: { onDone: () => void }) {
-  const { owner, sync } = useAccount();
-  const [error, setError] = useState("");
-
-  return (
-    <Screen testID="screen-assistant-setup" className="pt-8">
-      <AppText textRole="display" weight="bold" accessibilityRole="header">
-        {setupCopy.assistant}
-      </AppText>
-      <AppText>{setupCopy.assistantDescription}</AppText>
-      <AppText tone="secondary">
-        Continue on the Fitness website to choose and connect an assistant. Sign in with the same account if asked.
-      </AppText>
-      {sync.profilePending ? <Notice tone="warning">{setupCopy.sync}</Notice> : null}
-      {sync.error ? <Notice tone="danger">{sync.error}</Notice> : null}
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-      <Button
-        label="Continue on the website"
-        disabled={sync.profilePending}
-        onPress={() => {
-          setError("");
-          void openAssistantSetup(owner).catch(() => setError("Fitness could not open the website. Try again."));
-        }}
-      />
-      {sync.profilePending && !sync.saving && !sync.conflict && !sync.rejected ? (
-        <Button label="Retry sync" tone="secondary" onPress={() => void sync.retry()} />
-      ) : null}
-      <Button label="Back to week" tone="plain" onPress={onDone} />
     </Screen>
   );
 }
