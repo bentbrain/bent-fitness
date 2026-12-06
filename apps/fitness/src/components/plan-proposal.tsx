@@ -1156,6 +1156,19 @@ function ProposalRunsContainer({
   return <ProposalRuns schedule={schedule} />;
 }
 
+/** The nearest part of the page that scrolls `control`, or the window. */
+function scroller(control: HTMLElement): HTMLElement | Window {
+  for (let node = control.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      node.scrollHeight > node.clientHeight
+    )
+      return node;
+  }
+  return window;
+}
+
 /**
  * A notice on the week screen while a proposal waits for the account to
  * review it. It reads whether one waits once the week shows. It takes its
@@ -1189,7 +1202,7 @@ export function ProposalNotice() {
         rect.right > box.left &&
         rect.left < box.right
       )
-        window.scrollBy({ top: rect.bottom - box.top + 12 });
+        scroller(control).scrollBy({ top: rect.bottom - box.top + 12 });
     }
     clear(document.activeElement);
     // The browser scrolls a focused control into view after focusin, so
@@ -1223,7 +1236,7 @@ export function ProposalNotice() {
     <div
       ref={dock}
       data-slot="proposal-dock"
-      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4 lg:col-span-full"
+      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4 lg:col-start-2"
     >
       <Card
         tone="ink"

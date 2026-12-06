@@ -103,8 +103,6 @@ export function WeekScreen() {
         <WeekToolbar monday={monday} />
         <WeekList monday={monday} />
         <RotationNote />
-        {/* Last, so nothing above it moves when it appears. */}
-        <ProposalNotice />
       </div>
       <div
         key={date}
@@ -127,6 +125,8 @@ export function WeekScreen() {
         ))}
         <UnmatchedPanel day={date} />
       </div>
+      {/* Last, so nothing on the week moves when it appears. */}
+      <ProposalNotice />
     </section>
   );
 }
@@ -257,7 +257,7 @@ function WeekList({ monday }: { monday: string }) {
           return (
             <li key={day}>
               <Button
-                className="group flex min-h-12 items-center gap-3 px-gutter py-2.5 text-foreground no-underline transition-colors hover:bg-muted aria-[current=page]:bg-volt aria-[current=page]:text-volt-foreground"
+                className="group flex min-h-16 items-center gap-3 px-gutter py-2.5 text-foreground no-underline transition-colors hover:bg-muted aria-[current=page]:bg-volt aria-[current=page]:text-volt-foreground sm:min-h-12"
                 render={
                   <Link
                     to="/"
