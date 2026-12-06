@@ -21,6 +21,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   var countdown = RunStepCountdown()
   /// System uptime of the last cue haptic.
   var lastCueHaptic = -Double.infinity
+  var lastCueHapticType: WKHapticType?
   /// The saved run waiting for an effort score.
   @Published var finishedRun: HKWorkout?
   @Published var voice = UserDefaults.standard.object(forKey: "runVoice") as? Bool ?? true {
