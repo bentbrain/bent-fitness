@@ -900,7 +900,9 @@ function FoodRings({
       <span className="relative grid justify-items-center">
         <span
           className={cn(
-            "font-mono text-3xl leading-none font-semibold tabular-nums",
+            "font-mono leading-none font-semibold tabular-nums",
+            // Five digits take a size down to stay inside the protein ring.
+            Math.round(calories) >= 10_000 ? "text-2xl" : "text-3xl",
             ringText[kcal],
           )}
         >

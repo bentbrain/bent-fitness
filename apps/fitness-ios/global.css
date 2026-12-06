@@ -66,7 +66,7 @@
       --color-pending: #b77900;
       --color-done-border: #bfe6cd;
       --color-missed-border: #ffc9ad;
-      /* Food rings past their target: the first lap, the second lap's starting tone, and the third lap's pale line. */
+      /* Food rings: calories up to and over the target, protein before and after its target, and the page colour each lap fades from. */
       --color-kcal: #1288b2;
       --color-kcal-over: #e11d48;
       --color-protein: #15803d;

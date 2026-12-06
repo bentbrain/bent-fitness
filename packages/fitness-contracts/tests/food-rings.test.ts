@@ -66,7 +66,7 @@ describe("targetStatus", () => {
       state: "under",
       note: "1 kcal left",
     });
-    // On target, the ring is one full lap with no second lap's end.
+    // On target, the ring is one full lap with no round end.
     expect(
       ringLaps(targetStatus(2750.4, 2750, "calories").ratio, kcal).ends,
     ).toEqual([]);

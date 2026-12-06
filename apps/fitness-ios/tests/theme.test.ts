@@ -18,7 +18,7 @@ const webLight = webRoot.replace(/@variant dark \{[^}]*\}/, "").replace(/@media[
 function webToken(variant: "light" | "dark", name: string) {
   const find = (block: string) => new RegExp(`(?:^|\\s)--${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
   const value = variant === "dark" ? (find(webDark) ?? find(webLight)) : find(webLight);
-  // A value from @bent/design-tokens, such as var(--bent-color-done-deep-dark).
+  // A value from @bent/design-tokens, such as var(--bent-color-kcal-dark).
   const shared = /^var\((--bent-[a-z-]+)\)$/.exec(value ?? "")?.[1];
   return shared ? new RegExp(`${shared}:\\s*([^;]+);`).exec(sharedCss)?.[1]?.trim() : value;
 }

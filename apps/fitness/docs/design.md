@@ -46,7 +46,7 @@ In shadcn's naming, `X-foreground` is the colour for text on an `X` background. 
 
 ### Contrast
 
-Every text pair meets WCAG AA: 4.5:1 for text, 3:1 for icons, borders, focus outlines and chart marks.
+Text pairs meet WCAG AA, 4.5:1 for text, and icons, borders, focus outlines and chart marks meet 3:1. The Food ring colours are the exception: in light mode `kcal` and `kcal-over` fall short of 4.5:1 for the legend's small text, as the table and the note below it show.
 
 | Foreground               | Background    | Use      | Light  | Dark   |
 | ------------------------ | ------------- | -------- | ------ | ------ |

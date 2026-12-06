@@ -21,6 +21,9 @@ import type { daySummary } from "./meals";
 const size = 148;
 const centre = size / 2;
 const tracks = foodRingTracks(size);
+// The centre total and its caption fit a box this share of the ring across, so they
+// stay inside the protein ring's opening with room at the corners.
+const centreWidth = (0.8 * 2 * (tracks.inner.radius - tracks.inner.width / 2)) / size;
 
 /**
  * Milliseconds since the rings started filling. With Reduce Motion on, or
@@ -234,25 +237,37 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           />
         </Svg>
         <View className="absolute inset-0 items-center justify-center">
-          <AppText
-            textRole="display"
-            weight="bold"
-            tone={kcal}
-            numeric
-            className="font-mono"
-            maxFontSizeMultiplier={ringTextScale}
+          <View
+            className="items-center"
+            // eslint-disable-next-line no-restricted-syntax -- the width follows the ring's drawn size, which grows with the text size.
+            style={{ width: drawn * centreWidth }}
           >
-            {calories.value}
-          </AppText>
-          <AppText
-            textRole="caption"
-            weight={calories.over ? "semibold" : "regular"}
-            tone={calories.over ? kcal : "muted"}
-            maxFontSizeMultiplier={ringTextScale}
-            testID="food-rings-centre"
-          >
-            {calories.over ? `${calories.status.over} over` : `of ${calories.target}`}
-          </AppText>
+            <AppText
+              textRole="display"
+              weight="bold"
+              tone={kcal}
+              numeric
+              className="font-mono"
+              maxFontSizeMultiplier={ringTextScale}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+            >
+              {calories.value}
+            </AppText>
+            <AppText
+              textRole="caption"
+              weight={calories.over ? "semibold" : "regular"}
+              tone={calories.over ? kcal : "muted"}
+              maxFontSizeMultiplier={ringTextScale}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+              testID="food-rings-centre"
+            >
+              {calories.over ? `${calories.status.over} over` : `of ${calories.target}`}
+            </AppText>
+          </View>
         </View>
       </View>
       <View className={cn("gap-3", large ? "self-stretch" : "flex-1")}>
