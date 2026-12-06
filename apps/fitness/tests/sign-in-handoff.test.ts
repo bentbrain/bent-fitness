@@ -101,8 +101,10 @@ function signOut() {
 function otherTabSignsIn() {
   clerk.client.signedInSessions.push({ id: "sess_other" });
 }
-/** A page still waiting for Clerk. */
-const waiting = () => new AbortController().signal;
+/** A wait that hasn't run out. */
+const waiting = () => Date.now() + 60_000;
+/** Waits `ms` milliseconds. */
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let current = fakeSignIn("complete");
 let location = { pathname: "/proposal", searchStr: `?owner=${owner}` };
 mock.module("@clerk/tanstack-react-start", () => ({
@@ -156,6 +158,22 @@ describe("taking the ticket out of the address", () => {
     expect(win.location.hash).toBe("#entry-1");
   });
 
+  test("the head script notes when the page received the ticket", () => {
+    const win = page(
+      `https://fitness.bent.build/proposal?owner=${owner}#fitness_ticket=${ticket}`,
+    );
+    const before = Date.now();
+    win.eval(stripSignInTicketScript);
+    const set: unknown = Reflect.get(win, stashKey);
+    expect(set).toEqual({
+      hash: `#fitness_ticket=${ticket}`,
+      at: expect.any(Number),
+    });
+    expect(Reflect.get(Object(set), "at")).toBeGreaterThanOrEqual(before);
+    captureSignInTicket(win);
+    forgetSignInTicketForTests();
+  });
+
   test("a ticket still in the address is taken out too", () => {
     const win = page(
       `https://fitness.bent.build/account?owner=${owner}#fitness_ticket=${ticket}`,
@@ -190,8 +208,8 @@ describe("redeeming a ticket", () => {
   beforeEach(signOut);
   const redeem = (
     signIn: ReturnType<typeof fakeSignIn>["signIn"],
-    stopped = waiting(),
-  ) => redeemSignInTicket(ticket, sessions, signIn, stopped);
+    deadline = waiting(),
+  ) => redeemSignInTicket(ticket, sessions, signIn, deadline);
 
   test("signs in while nobody is signed in", async () => {
     const { signIn, calls } = fakeSignIn("complete");
@@ -216,16 +234,16 @@ describe("redeeming a ticket", () => {
     expect(calls.ticket).toEqual([]);
   });
 
-  test("ignores Clerk's answer once the page stopped waiting", async () => {
+  test("ignores Clerk's answer after the wait, even before the page's timer fires", async () => {
     for (const answer of ["complete", "needs_second_factor"] as const) {
       signOut();
-      const stop = new AbortController();
       let release = () => {};
       const { signIn, calls } = fakeSignIn(answer, {
         held: new Promise<void>((resolve) => (release = resolve)),
       });
-      const outcome = redeem(signIn, stop.signal);
-      stop.abort();
+      // No timer stops the redemption: it reads the time itself.
+      const outcome = redeem(signIn, Date.now() + 10);
+      await sleep(30);
       release();
       expect(await outcome).toBe("unavailable");
       // The ticket's session isn't made active, and the page's own sign-in
@@ -342,6 +360,43 @@ describe("the page while it signs in", () => {
     expect(container.textContent).toBe("Page");
     await loadClerk();
     expect(current.calls.ticket).toEqual([]);
+  });
+
+  test("discards a ticket received on a page that doesn't allow it", async () => {
+    current = fakeSignIn("complete");
+    // Public pages such as /privacy render without this gate, so only the
+    // capture can set their ticket aside. The gate then shows an allowed
+    // page, as after moving there within the wait.
+    location = { pathname: "/proposal", searchStr: `?owner=${owner}` };
+    await render(`/privacy#fitness_ticket=${ticket}&section=data`);
+    // The fragment loses the ticket on every page.
+    expect(window.location.hash).toBe("#section=data");
+    await loadClerk();
+    expect(current.calls.ticket).toEqual([]);
+    expect(container.textContent).toBe("Page");
+  });
+
+  test("starts the wait when the page received the ticket, not when its scripts loaded", async () => {
+    setRedeemWaitForTests(30);
+    try {
+      current = fakeSignIn("complete");
+      window.history.replaceState(
+        null,
+        "",
+        `/proposal?owner=${owner}#fitness_ticket=${ticket}`,
+      );
+      browser.eval(stripSignInTicketScript);
+      // The page's scripts take longer to load than the wait.
+      await sleep(60);
+      await render(`/proposal?owner=${owner}`);
+      expect(container.textContent).toBe(
+        `${signInHandoffCopy.unavailable}Page`,
+      );
+      await loadClerk();
+      expect(current.calls.ticket).toEqual([]);
+    } finally {
+      setRedeemWaitForTests();
+    }
   });
 
   test("shows the page, which says Clerk couldn't load, without using the ticket", async () => {
