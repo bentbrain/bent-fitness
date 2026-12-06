@@ -378,7 +378,7 @@ export function RunPlanEditor({
   const lifted = dragging && "id" in dragging ? dragging.id : undefined;
 
   function stepCard(step: RunStepDraft, group?: RunPlanRepeat) {
-    const name = step.name.trim() || "Step";
+    const name = runCopy.stepLabel(step.name);
     const target = runDraftTarget(step);
     const moves = runBlockMoves(blocks, step.id);
     const actions: AccessibilityActionInfo[] = [
@@ -510,10 +510,10 @@ export function RunPlanEditor({
         {block.steps.length > 1 && last ? (
           <View className="min-h-11 flex-row items-center justify-between gap-3 px-1">
             <AppText textRole="footnote" weight="medium" className="flex-1">
-              {runCopy.skipLast(last.name.trim() || "step")}
+              {runCopy.skipLast(last.name)}
             </AppText>
             <Switch
-              accessibilityLabel={runCopy.skipLast(last.name.trim() || "step")}
+              accessibilityLabel={runCopy.skipLast(last.name)}
               value={block.skipLastRecovery}
               onValueChange={(checked) => {
                 haptic("selection");
@@ -723,7 +723,7 @@ function StepSheet({
   const update = (patch: Partial<Omit<RunStepDraft, "id">>) =>
     step && onBlocks(updateRunBlockStep(blocks, step.id, patch));
   const moves = step ? runBlockMoves(blocks, step.id) : undefined;
-  const name = step?.name.trim() || "Step";
+  const name = runCopy.stepLabel(step?.name ?? "");
   const paceError = step ? runDraftPaceError(step) : undefined;
   const targetLabel = step?.metric === "distance" ? runCopy.metres : runCopy.seconds;
   return (

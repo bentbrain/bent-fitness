@@ -468,7 +468,7 @@ export function RunPlanEditor({
     : undefined;
 
   function stepCard(step: RunStepDraft, group?: RunPlanRepeat) {
-    const name = step.name.trim() || "Step";
+    const name = runCopy.stepLabel(step.name);
     const target = runDraftTarget(step);
     const spoken = runBlockStepSpoken(step, group);
     return (
@@ -656,7 +656,7 @@ export function RunPlanEditor({
         {block.steps.length > 1 && last && (
           <Checkbox
             className="px-1"
-            label={runCopy.skipLast(last.name.trim() || "step")}
+            label={runCopy.skipLast(last.name)}
             checked={block.skipLastRecovery}
             onCheckedChange={(checked) =>
               apply(setRunRepeatSkip(blocks, block.id, checked))
@@ -672,7 +672,7 @@ export function RunPlanEditor({
     if (editing) apply(change, runBlockPlace(change.blocks, editing));
   }
   const paceError = editingStep ? runDraftPaceError(editingStep) : undefined;
-  const sheetName = editingStep?.name.trim() || "Step";
+  const sheetName = runCopy.stepLabel(editingStep?.name ?? "");
 
   return (
     <>

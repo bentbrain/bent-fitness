@@ -567,7 +567,9 @@ export function runDraftPace(step: RunStepDraft) {
 }
 
 const stepWords = (step: RunStepDraft) =>
-  [step.name.trim() || "Step", runDraftTarget(step)].filter(Boolean).join(" ");
+  [runCopy.stepLabel(step.name), runDraftTarget(step)]
+    .filter(Boolean)
+    .join(" ");
 
 /** The plan in words: Warm up 10 min → 4 × Fast 400 m, jog recovery 90 sec between → Cool down 1 km. */
 export function runBlocksFormula(blocks: readonly RunPlanBlock[]) {
@@ -583,7 +585,7 @@ export function runBlocksFormula(blocks: readonly RunPlanBlock[]) {
         return `${block.repeats} × ${stepWords(first)}, ${stepWords(second).toLowerCase()} between`;
       const all = `${block.repeats} × (${block.steps.map(stepWords).join(" / ")})`;
       return skipsLast(block)
-        ? `${all}, no ${(last.name.trim() || "step").toLowerCase()} after the last rep`
+        ? `${all}, no ${runCopy.stepLabel(last.name).toLowerCase()} after the last rep`
         : all;
     })
     .filter(Boolean)
@@ -596,7 +598,7 @@ export function runBlockStepSpoken(
   repeat?: Pick<RunPlanRepeat, "repeats">,
 ) {
   return [
-    step.name.trim() || "Step",
+    runCopy.stepLabel(step.name),
     runDraftTarget(step),
     runDraftPace(step),
     repeat
@@ -613,7 +615,7 @@ export function runBlockPlace(blocks: readonly RunPlanBlock[], id: string) {
   if (!found) return "";
   if (found.kind === "repeat")
     return `${runCopy.repeat}, position ${found.block + 1}`;
-  const name = found.step.name.trim() || "Step";
+  const name = runCopy.stepLabel(found.step.name);
   return found.kind === "inRepeat"
     ? `${name}, in ${runCopy.repeat}, position ${found.index + 1}`
     : `${name}, position ${found.block + 1}`;

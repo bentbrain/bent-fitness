@@ -392,6 +392,9 @@ describe("editing", () => {
       error: runCopy.maxSteps,
     });
     expect(runCopy.skipLast("Jog recovery")).toBe("Skip the last jog recovery");
+    expect(runCopy.skipLast("  ")).toBe("Skip the last step");
+    expect(runCopy.stepLabel(" Fast ")).toBe("Fast");
+    expect(runCopy.stepLabel("")).toBe("Step");
   });
 
   test("duplicate and remove keep within 40 steps", () => {

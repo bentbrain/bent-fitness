@@ -141,6 +141,9 @@ export function runDistanceGoal(run: StructuredRun) {
 export const runStepCount = (run: StructuredRun) =>
   `${run.steps.length} run ${run.steps.length === 1 ? "step" : "steps"}`;
 
+/** A step's name as shown, or "Step" when it has none. */
+const stepLabel = (name: string) => name.trim() || "Step";
+
 export const runCopy = {
   easy: "Keep a conversational pace. You should be able to talk in sentences.",
   steps: "Run steps",
@@ -183,7 +186,8 @@ export const runCopy = {
   moreReps: "More reps",
   times: (count: number) => `${count} ${count === 1 ? "time" : "times"}`,
   everyRep: "Changes apply to every rep.",
-  skipLast: (name: string) => `Skip the last ${name.toLowerCase()}`,
+  stepLabel,
+  skipLast: (name: string) => `Skip the last ${stepLabel(name).toLowerCase()}`,
   maxSteps: "A run can have up to 40 steps.",
   unevenReps:
     "Some reps differ in length or pace, so they show as separate steps.",
