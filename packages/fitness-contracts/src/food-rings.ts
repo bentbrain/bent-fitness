@@ -145,7 +145,9 @@ export function ringLaps(ratio: number, maxLaps = 3): RingLaps {
 
 /**
  * The SVG path of an arc on a circle centred at (`centre`, `centre`), from
- * `from` to `to` degrees clockwise from 12 o'clock. Draw a full lap as a
+ * `from` to `to` degrees clockwise from 12 o'clock. Past half a lap it
+ * draws two arcs through the middle, so a sweep just short of a full lap
+ * never starts and ends at the same rounded point. Draw a full lap as a
  * circle instead.
  */
 export function ringArcPath(
@@ -158,7 +160,9 @@ export function ringArcPath(
     const { x, y } = ringPoint(centre, radius, angle);
     return `${x.toFixed(2)} ${y.toFixed(2)}`;
   };
-  return `M${point(from)} A${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${point(to)}`;
+  const arc = (angle: number) => `A${radius} ${radius} 0 0 1 ${point(angle)}`;
+  if (to - from <= 180) return `M${point(from)} ${arc(to)}`;
+  return `M${point(from)} ${arc((from + to) / 2)} ${arc(to)}`;
 }
 
 /** The point at `angle` degrees clockwise from 12 o'clock on the ring. */

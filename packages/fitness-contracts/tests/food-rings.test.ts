@@ -186,7 +186,28 @@ describe("ring drawing", () => {
     expect(ringArcPath(74, 68, 0, 90)).toBe(
       "M74.00 6.00 A68 68 0 0 1 142.00 74.00",
     );
-    expect(ringArcPath(74, 68, 0, 270)).toContain(" 0 1 1 ");
+    expect(ringArcPath(74, 68, 0, 270)).toBe(
+      "M74.00 6.00 A68 68 0 0 1 122.08 122.08 A68 68 0 0 1 6.00 74.00",
+    );
+  });
+
+  test("a lap just short of full still draws", () => {
+    // 8249.99 kcal against 2750 leaves the third lap a hair short of 360°.
+    const sweep = ringLaps(targetStatus(8249.99, 2750, "calories").ratio).third
+      ?.sweep;
+    expect(sweep).toBeLessThan(360);
+    const late = ringLaps(ringFillAt(3, 1699)).third?.sweep;
+    expect(late).toBeLessThan(360);
+    for (const angle of [sweep ?? 0, late ?? 0]) {
+      const path = ringArcPath(74, 68, 0, angle);
+      const points = [...path.matchAll(/(?:M|0 0 1 )(\S+ \S+)/g)].map(
+        (match) => match[1],
+      );
+      // Start and end can round to the same point, but each half joins two.
+      expect(points.length).toBe(3);
+      expect(points[1]).not.toBe(points[0]);
+      expect(points[2]).not.toBe(points[1]);
+    }
   });
 
   test("fills in 0.9 s, longer for each lap over, easing out", () => {
