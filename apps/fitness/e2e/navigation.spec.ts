@@ -1321,7 +1321,15 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await expect(
     page.getByRole("group", { name: "Repeat, 3 times", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel(/^Skip the last recovery/)).toBeChecked();
+  const skip = page.getByLabel(/^Skip the last recovery/);
+  await expect(skip).toBeChecked();
+  // A repeat that plays once plays every step, so the choice stays hidden.
+  const fewer = page.getByRole("button", { name: "Fewer reps", exact: true });
+  await fewer.click();
+  await fewer.click();
+  await expect(skip).toHaveCount(0);
+  await page.getByRole("button", { name: "More reps", exact: true }).click();
+  await expect(skip).toBeChecked();
 });
 
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({

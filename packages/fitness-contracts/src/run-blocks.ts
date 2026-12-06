@@ -1,5 +1,4 @@
 import {
-  checkRunStep,
   formatRunSummaryStats,
   maximumRunSteps,
   parseRunPlan,
@@ -27,7 +26,7 @@ import type {
  * The run plan editor's draft: steps and repeat groups in play order. A
  * repeat holds its steps once and plays them `repeats` times. With
  * `skipLastRecovery`, the final rep leaves out its last step, such as the jog
- * after the last fast rep. A saved run keeps the written-out steps, and from
+ * after the last fast rep, when the repeat plays at least twice. A saved run keeps the written-out steps, and from
  * records contract 12 the repeats over them.
  */
 export type RunPlanRepeat = {
@@ -45,9 +44,17 @@ export type RunBlockSlot = { repeat?: string; index: number };
 /** The plan after a change, or the plan unchanged with the reason. */
 export type RunBlocksChange = { blocks: RunPlanBlock[]; error?: string };
 
+/**
+ * Whether Skip the last … applies to a repeat: it has a step to leave out
+ * and plays at least twice. A repeat that plays once plays every step.
+ */
+export const runRepeatCanSkipLast = (
+  repeat: Pick<RunPlanRepeat, "repeats" | "steps">,
+) => repeat.steps.length > 1 && repeat.repeats > 1;
+
 /** Whether the repeat leaves out its last step after the final rep. */
 const skipsLast = (repeat: RunPlanRepeat) =>
-  repeat.skipLastRecovery && repeat.steps.length > 1;
+  repeat.skipLastRecovery && runRepeatCanSkipLast(repeat);
 
 /** The steps a plan plays, with each repeat written out. Every rep keeps its step's id. */
 export function expandRunBlocks(blocks: readonly RunPlanBlock[]) {
@@ -95,26 +102,26 @@ function repeatOf(
   };
 }
 
-/** How many steps a saved repeat covers in the written-out steps. */
+/**
+ * How many steps a saved repeat covers in the written-out steps. A repeat
+ * that plays once keeps Skip the last … as it was set and plays every step.
+ */
 const repeatSpan = (repeat: RunRepeat) =>
-  repeat.count * repeat.length - (repeat.skipLast ? 1 : 0);
+  repeat.count * repeat.length - (repeat.skipLast && repeat.count > 1 ? 1 : 0);
 
 /**
  * Whether a run's saved repeats match its steps: in order, without
  * overlapping, within the steps, with every rep the same as the first,
- * and leaving out a last step only after an earlier rep that plays it or,
- * for a repeat that plays once, with that step kept in `skipped`.
+ * and leaving out a last step only from a rep with more than one step.
  */
 function repeatsMatch(run: StructuredRun) {
   let next = 0;
   for (const repeat of run.repeats ?? []) {
     const end = repeat.first + repeatSpan(repeat);
-    const once = repeat.skipLast && repeat.count === 1;
     if (
       repeat.first < next ||
       end > run.steps.length ||
-      (repeat.skipLast && repeat.length < 2) ||
-      once !== (repeat.skipped !== undefined)
+      (repeat.skipLast && repeat.length < 2)
     )
       return false;
     for (let index = repeat.first; index < end; index++) {
@@ -140,10 +147,14 @@ export function runBlocks(run: StructuredRun): RunPlanBlock[] {
   for (const repeat of repeats) {
     for (; index < repeat.first; index++)
       blocks.push({ kind: "step", step: runStepDraft(run.steps[index]!) });
-    const steps = run.steps.slice(repeat.first, repeat.first + repeat.length);
-    if (repeat.skipped) steps.push(repeat.skipped);
     blocks.push(
-      repeatOf(repeat.count, steps.map(runStepDraft), repeat.skipLast),
+      repeatOf(
+        repeat.count,
+        run.steps
+          .slice(repeat.first, repeat.first + repeat.length)
+          .map(runStepDraft),
+        repeat.skipLast,
+      ),
     );
     index = repeat.first + repeatSpan(repeat);
   }
@@ -152,13 +163,8 @@ export function runBlocks(run: StructuredRun): RunPlanBlock[] {
   return blocks;
 }
 
-/**
- * Where each repeat sits in the written-out steps, as a run saves it, or
- * the number of a step it can't save.
- */
-export function runRepeats(
-  blocks: readonly RunPlanBlock[],
-): { repeats: RunRepeat[] } | { invalidStep: number } {
+/** Where each repeat sits in the written-out steps, as a run saves it. */
+export function runRepeats(blocks: readonly RunPlanBlock[]): RunRepeat[] {
   const repeats: RunRepeat[] = [];
   let first = 0;
   for (const block of blocks) {
@@ -167,23 +173,16 @@ export function runRepeats(
       continue;
     }
     if (!block.steps.length) continue;
-    const repeat: RunRepeat = {
+    const repeat = {
       first,
       length: block.steps.length,
       count: block.repeats,
-      skipLast: skipsLast(block),
+      skipLast: block.skipLastRecovery && block.steps.length > 1,
     };
-    first += repeatSpan(repeat);
-    // No rep plays the step one rep leaves out, so the repeat keeps it. It
-    // would be the step after the ones the repeat plays.
-    if (block.repeats === 1 && skipsLast(block)) {
-      const skipped = parseRunStepDraft(block.steps.at(-1)!);
-      if (!skipped.success) return { invalidStep: first + 1 };
-      repeat.skipped = skipped.data;
-    }
     repeats.push(repeat);
+    first += repeatSpan(repeat);
   }
-  return { repeats };
+  return repeats;
 }
 
 /**
@@ -198,14 +197,8 @@ export function parseRunBlocksPlan(
 ) {
   const result = parseRunPlan(name, expandRunBlocks(blocks), distance);
   if (!result.run) return result;
-  if (!withRepeats) return result;
-  const saved = runRepeats(blocks);
-  if ("invalidStep" in saved) return { error: checkRunStep(saved.invalidStep) };
-  return {
-    run: saved.repeats.length
-      ? { ...result.run, repeats: saved.repeats }
-      : result.run,
-  };
+  const repeats = withRepeats ? runRepeats(blocks) : [];
+  return { run: repeats.length ? { ...result.run, repeats } : result.run };
 }
 
 /** The editor's draft of a saved run, or an empty plan for a new one. */
@@ -321,10 +314,7 @@ function find(blocks: readonly RunPlanBlock[], id: string): Found | undefined {
   return undefined;
 }
 
-/**
- * The draft of step `id` as the editor shows it, including a step that
- * playback leaves out, such as the skipped last recovery of a repeat.
- */
+/** The draft of step `id` as the editor shows it, inside a repeat or not. */
 export function runBlockStep(blocks: readonly RunPlanBlock[], id: string) {
   const found = find(blocks, id);
   return found && found.kind !== "repeat" ? found.step : undefined;

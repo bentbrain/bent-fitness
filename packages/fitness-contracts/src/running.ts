@@ -56,10 +56,9 @@ export const runStepSchema = z
  * already written out in `steps`, which is what every reader plays: the
  * repeat starts at step `first`, each rep has `length` steps, it plays
  * `count` times, and with `skipLast` the last rep leaves out its final
- * step. A repeat that plays once and leaves out its final step keeps that
- * step in `skipped`, since no rep in `steps` plays it. The run planner
- * checks it against `steps` and opens the steps one by one when it doesn't
- * match them.
+ * step when the repeat plays more than once. The run planner checks it
+ * against `steps` and opens the steps one by one when it doesn't match
+ * them.
  */
 export const runRepeatSchema = z
   .object({
@@ -71,7 +70,6 @@ export const runRepeatSchema = z
     length: z.number().int().min(1).max(maximumRunSteps),
     count: z.number().int().min(1).max(maximumRunSteps),
     skipLast: z.boolean(),
-    skipped: runStepSchema.optional(),
   })
   .strict();
 export type RunRepeat = z.infer<typeof runRepeatSchema>;
@@ -322,10 +320,6 @@ export function parseRunStepDraft({
   });
 }
 
-/** Why step `number` of a plan can't be saved. */
-export const checkRunStep = (number: number) =>
-  `Check step ${number}. Enter a name and a positive whole-number target. For pace, enter both bounds as min:ss, faster first.`;
-
 export function parseRunPlan(
   name: string,
   steps: RunStepDraft[],
@@ -337,7 +331,7 @@ export function parseRunPlan(
     const result = parseRunStepDraft(step);
     if (!result.success)
       return {
-        error: checkRunStep(index + 1),
+        error: `Check step ${index + 1}. Enter a name and a positive whole-number target. For pace, enter both bounds as min:ss, faster first.`,
       };
     parsed.push(result.data);
   }

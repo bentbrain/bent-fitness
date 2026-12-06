@@ -39,6 +39,7 @@ import {
   runDraftPaceError,
   runDraftTarget,
   runPlanDraft,
+  runRepeatCanSkipLast,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
@@ -670,7 +671,7 @@ export function RunPlanEditor({
             />
           </div>
         ))}
-        {block.steps.length > 1 && last && (
+        {runRepeatCanSkipLast(block) && last && (
           <Checkbox
             className="px-1"
             label={runCopy.skipLast(last.name)}

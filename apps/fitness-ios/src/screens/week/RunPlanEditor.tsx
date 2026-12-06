@@ -29,6 +29,7 @@ import {
   runDraftPaceError,
   runDraftTarget,
   runPlanDraft,
+  runRepeatCanSkipLast,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
@@ -513,7 +514,7 @@ export function RunPlanEditor({
             {slotView({ repeat: block.id, index: inner + 1 })}
           </View>
         ))}
-        {block.steps.length > 1 && last ? (
+        {runRepeatCanSkipLast(block) && last ? (
           <View className="min-h-11 flex-row items-center justify-between gap-3 px-1">
             <AppText textRole="footnote" weight="medium" className="flex-1">
               {runCopy.skipLast(last.name)}
