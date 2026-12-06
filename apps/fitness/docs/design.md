@@ -94,7 +94,7 @@ Every text pair meets WCAG AA: 4.5:1 for text, and 3:1 for large text, icons, bo
 | `chart-5`                | `card`        | chart    | 5.0:1  | 8.2:1  |
 | `run-warmup`             | `muted`       | run step | 4.1:1  | 5.5:1  |
 | `run-recovery`           | `muted`       | run step | 3.6:1  | 7.3:1  |
-| `run-easy`               | `muted`       | run step | 4.3:1  | 7.7:1  |
+| `run-easy`               | `muted`       | run step | 8.5:1  | 8.1:1  |
 | `run-tempo`              | `muted`       | run step | 4.4:1  | 7.2:1  |
 | `run-fast`               | `muted`       | run step | 4.2:1  | 5.1:1  |
 | `run-other`              | `muted`       | run step | 4.9:1  | 5.7:1  |

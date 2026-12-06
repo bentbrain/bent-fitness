@@ -20,7 +20,8 @@ import { cn } from "../../ui/utils";
 import { segmentIndexAtOffset } from "./logic";
 import type { SegmentBounds } from "./logic";
 
-const zoneBackground: Record<RunEffortZone, string> = {
+/** Each run effort zone's fill, for timeline segments and dots. */
+export const zoneBackground: Record<RunEffortZone, string> = {
   warmup: "bg-run-warmup",
   recovery: "bg-run-recovery",
   easy: "bg-run-easy",

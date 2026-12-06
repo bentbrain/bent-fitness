@@ -20,6 +20,7 @@
     "./date-nav": "./src/date-nav.ts",
     "./repeating-week": "./src/repeating-week.ts",
     "./running": "./src/running.ts",
+    "./run-blocks": "./src/run-blocks.ts",
     "./logbook": "./src/logbook.ts",
     "./run-details": "./src/run-details.ts",
     "./run-results": "./src/run-results.ts",

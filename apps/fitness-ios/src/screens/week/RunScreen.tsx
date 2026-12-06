@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { WorkoutWatch } from "../../../modules/workout-activity";
@@ -17,6 +17,7 @@ import { Button } from "../../ui/Button";
 import { DateField, NumberField, TextField } from "../../ui/Form";
 import { haptic } from "../../ui/haptics";
 import { Card, Notice, Screen } from "../../ui/Layout";
+import type { ScrollHandle } from "../../ui/Layout";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { activeWorkout, editStatus, isDay, parseRun, runForm, runSummary } from "./logic";
 import type { Opened, Run } from "./logic";
@@ -45,6 +46,10 @@ export function RunScreen({
     live?.data.kind === "run" ? { id: live.id, revision: live.revision, data: live.data } : undefined,
   );
   const [checked, setChecked] = useState<"changed" | "removed">();
+  // The run plan editor holds the screen still while a block is dragged.
+  const [dragging, setDragging] = useState(false);
+  const scroll = useRef<ScrollHandle>(null);
+  const scrollY = useRef(0);
   const run = editing?.data;
   const saved = live?.data.kind === "run" ? live.data : undefined;
   const derived = editStatus(editing, live);
@@ -153,7 +158,15 @@ export function RunScreen({
   }
 
   return (
-    <Screen testID="screen-run">
+    <Screen
+      testID="screen-run"
+      scrollRef={scroll}
+      scrollEnabled={!dragging}
+      scrollEventThrottle={16}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+    >
       <View className="gap-1.5">
         <Eyebrow tone="primary">
           {run ? "Recorded run" : "Run plan"} · {formatDate(day)}
@@ -196,6 +209,10 @@ export function RunScreen({
           sessionId={datedSessionId}
           addSession={addSession}
           onClose={closePlan}
+          onDragChange={setDragging}
+          onReveal={(windowY) =>
+            scroll.current?.scrollTo({ y: Math.max(0, scrollY.current + windowY - 200), animated: true })
+          }
         />
       ) : canEdit ? (
         <Button
