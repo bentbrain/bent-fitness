@@ -670,7 +670,6 @@ export function ExercisesScreen({
   const { settings } = useAccount();
   const wide = useWide();
   const tileIds = useId();
-  const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("all");
   // A custom exercise switched to the catalogue opens the catalogue guide,
   // even on a page opened before the switch synced.
@@ -744,7 +743,19 @@ export function ExercisesScreen({
         <PageHeader>
           <PageTitle ket="default">Exercises</PageTitle>
         </PageHeader>
+        {/* Below 1024px a guide takes the catalogue's place, so a report
+            on it is the only dialog. */}
+        {panel && !wide && (
+          <section
+            aria-label="How to"
+            className="rounded-xl border border-border bg-popover p-4 shadow-card motion-safe:animate-open motion-reduce:animate-fade-in sm:p-6"
+            {...own}
+          >
+            {panel}
+          </section>
+        )}
         <div
+          hidden={Boolean(panel && !wide)}
           role="group"
           aria-label="Show exercises"
           className="flex flex-wrap gap-1.5"
@@ -783,6 +794,7 @@ export function ExercisesScreen({
           </Toggle>
         </div>
         <ul
+          hidden={Boolean(panel && !wide)}
           data-slot="exercise-grid"
           className={cn(
             exerciseGridClass,
@@ -819,8 +831,9 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
-                      // Opening a guide keeps the catalogue where it was.
-                      resetScroll={false}
+                      // Beside the catalogue, opening a guide keeps it where
+                      // it was. In its place, the guide opens at the top.
+                      resetScroll={!wide}
                       id={`${tileIds}-tile-${id}`}
                       aria-current={isOpen ? "true" : undefined}
                       aria-label={[
@@ -881,42 +894,15 @@ export function ExercisesScreen({
           })}
         </ul>
       </div>
-      {panel &&
-        (wide ? (
-          <aside
-            aria-label="How to"
-            className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
-            {...own}
-          >
-            {panel}
-          </aside>
-        ) : (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open)
-                void navigate({
-                  to: "/guides",
-                  search: {},
-                  resetScroll: false,
-                });
-            }}
-          >
-            <SheetBackdrop />
-            <SheetContent
-              // The sheet renders outside the page and names the routine,
-              // so it carries the page's privacy marks.
-              data-feedback-private
-              data-feedback-redact
-              className="motion-safe:animate-open motion-reduce:animate-fade-in"
-            >
-              <SheetTitle className="sr-only">
-                {nameFor(settings, openId)}
-              </SheetTitle>
-              <SheetBody className="pt-5">{panel}</SheetBody>
-            </SheetContent>
-          </Dialog>
-        ))}
+      {panel && wide && (
+        <aside
+          aria-label="How to"
+          className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
+          {...own}
+        >
+          {panel}
+        </aside>
+      )}
     </Page>
   );
 }
