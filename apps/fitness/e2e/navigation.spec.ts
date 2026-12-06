@@ -33,6 +33,7 @@ import { customPrescription } from "@bent/fitness-contracts/custom";
 import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
+import { hydrateOnNavigation } from "./hydration";
 import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
@@ -86,6 +87,7 @@ async function removeIllustrationReports() {
 }
 test.beforeEach(async ({ page, context }) => {
   trackWrites(context);
+  hydrateOnNavigation(context);
   await serveGuidePictures(context);
   page.setDefaultTimeout(10000);
   // The configuration and marker checks run before any lookup or change.
@@ -637,6 +639,10 @@ async function startPastWorkout(page: Page) {
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
     .click();
+  // The page is interactive once the browser has opened the account.
+  await expect(page.locator("[data-slot=sync-state]")).not.toHaveText(
+    "Loading…",
+  );
   await page
     .getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",
@@ -974,6 +980,219 @@ test("typed values recovered on this device save automatically unless they chang
   ).toBe(12);
 });
 
+test("after a reload, recovered text and a set finished while the page opens save on top of the changes waiting on this device", async ({
+  page,
+}) => {
+  const workoutId = await startPastWorkout(page);
+  const owner = await ownerId(page);
+  const key = `bent:fitness:inputs:v2:${owner}:${workoutId}`;
+  const status = page.locator("[data-slot=sync-state]");
+  // Fitness can't be reached, so the finished set waits on this device.
+  await page.route("**/_serverFn/**", (route) => route.abort());
+  await page
+    .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
+    .click();
+  await expect(status).toHaveText("Needs attention");
+  // A note typed before the tab closed, kept on this device unsaved.
+  await keepTypedValues(page, key, {
+    notes: { text: "Recovered note", base: "", units: "kg" },
+  });
+  await page.unroute("**/_serverFn/**");
+  // The workout takes input only once it shows the waiting change, so a
+  // set finished while the page opens builds on it.
+  await page.addInitScript(() => {
+    const seen = { early: false, editable: false };
+    Reflect.set(window, "__opening", seen);
+    new MutationObserver(() => {
+      const content = document.querySelector("main[data-slot=content]");
+      const first = document.querySelector(
+        'button[aria-label^="Goblet squat set 1 complete"]',
+      );
+      if (!content || !first || content.closest("[inert]")) return;
+      seen.editable = true;
+      if (first.getAttribute("aria-label") !== "Goblet squat set 1 completed")
+        seen.early = true;
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["inert", "aria-label"],
+    });
+  });
+  // The server renders the workout without the waiting change.
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Goblet squat set 2 complete", exact: true })
+    .click();
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  expect(await page.evaluate(() => Reflect.get(window, "__opening"))).toEqual({
+    early: false,
+    editable: true,
+  });
+  const saved = await workoutData(page, workoutId);
+  expect(saved.notes).toBe("Recovered note");
+  expect(saved.exercises[0]?.sets[0]?.done).toBe(true);
+  expect(saved.exercises[0]?.sets[1]?.done).toBe(true);
+  expect(await storedTypedValues(page, key)).toEqual({});
+});
+
+test("after a reload, a workout kept only on this device opens", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  await page
+    .getByRole("link", { name: "View workout plan", exact: true })
+    .click();
+  await expect(status).not.toHaveText("Loading…");
+  // Fitness can't be reached, so the new workout waits on this device.
+  await page.route("**/_serverFn/**", (route) => route.abort());
+  await page
+    .getByRole("button", {
+      name: "Log workout for Mon 5 Jan 2026",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(status).toHaveText("Needs attention");
+  await page.unroute("**/_serverFn/**");
+  await page.addInitScript(() => {
+    const seen = { unavailable: false };
+    Reflect.set(window, "__workout", seen);
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes("Workout unavailable"))
+        seen.unavailable = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  // The server renders the page without the workout.
+  await page.reload();
+  await expect(
+    page.getByRole("button", {
+      name: "Goblet squat set 1 complete",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  expect(await page.evaluate(() => Reflect.get(window, "__workout"))).toEqual({
+    unavailable: false,
+  });
+});
+
+test("after a reload, values typed for a workout survive a finished copy from another device", async ({
+  page,
+}) => {
+  const workoutId = await startPastWorkout(page);
+  const owner = await ownerId(page);
+  const key = `bent:fitness:inputs:v2:${owner}:${workoutId}`;
+  const status = page.locator("[data-slot=sync-state]");
+  // A finished set waits on this device, with a note typed before the tab
+  // closed.
+  await page.route("**/_serverFn/**", (route) => route.abort());
+  await page
+    .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
+    .click();
+  await expect(status).toHaveText("Needs attention");
+  await keepTypedValues(page, key, {
+    notes: { text: "Recovered note", base: "", units: "kg" },
+  });
+  // Meanwhile another device skipped every set and finished the workout.
+  await withDatabase(
+    (sql, t) =>
+      sql`UPDATE ${t.records} SET revision=revision+1, data=jsonb_set(data || jsonb_build_object('finishedAt', '2026-01-05T10:00:00.000Z'::text), '{exercises}', (SELECT jsonb_agg(jsonb_set(e, '{sets}', (SELECT jsonb_agg(s || '{"skipped": true}'::jsonb) FROM jsonb_array_elements(e->'sets') s))) FROM jsonb_array_elements(data->'exercises') e)) WHERE owner_id=${owner} AND id=${workoutId}`,
+  );
+  await page.unroute("**/_serverFn/**");
+  // The server renders the finished copy; the page opens from this
+  // device's unfinished one and keeps the typed note.
+  await page.reload();
+  await expect(page.getByLabel("Session notes")).toHaveValue("Recovered note");
+  // The note stays on this device, typed or with the changes waiting, while
+  // the conflict waits for a choice.
+  await page.waitForTimeout(1000);
+  expect(
+    await page.evaluate(() => JSON.stringify(Object.values(localStorage))),
+  ).toContain("Recovered note");
+});
+
+test("after a reload, a run kept only on this device opens for editing", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  await page.goto("/run?date=2026-01-06");
+  await expect(status).toHaveText("Saved");
+  // Fitness can't be reached, so the run waits on this device.
+  await page.route("**/_serverFn/**", (route) => route.abort());
+  await page.getByLabel("Duration · minutes").fill("25");
+  await page.getByLabel("Distance · km").fill("4");
+  await page.getByRole("button", { name: "Save run", exact: true }).click();
+  await expect(page).toHaveURL(/\/history\?date=2026-01-06/);
+  await expect(status).toHaveText("Needs attention");
+  await page
+    .getByRole("link", { name: "Edit Easy run on Tue 6 Jan 2026" })
+    .click();
+  await expect(page).toHaveURL(/runId=/);
+  await page.unroute("**/_serverFn/**");
+  await page.addInitScript(() => {
+    const seen = { unavailable: false };
+    Reflect.set(window, "__run", seen);
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes("Run unavailable"))
+        seen.unavailable = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  // Fitness doesn't have the run, so it opens from this device's copy.
+  await page.reload();
+  await expect(page.getByLabel("Duration · minutes")).toHaveValue("25");
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  expect(await page.evaluate(() => Reflect.get(window, "__run"))).toEqual({
+    unavailable: false,
+  });
+  expect((await records(page)).some((r) => r.data.kind === "run")).toBe(true);
+});
+
+test("after a reload, a run plan edit builds on the change waiting on this device", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  const date = "2027-03-02";
+  const url = `/run?date=${date}&editPlan=true`;
+  const step = page.getByRole("group", { name: "Step 1", exact: true });
+  const seconds = step.getByLabel(/^Seconds/);
+  const save = page.getByRole("button", { name: "Save run plan", exact: true });
+  await page.goto(url);
+  await page.getByLabel("Run name", { exact: true }).fill("Synthetic tempo");
+  await step.getByLabel(/^Step name/).fill("Steady");
+  await seconds.fill("600");
+  await save.click();
+  await expect(status).toHaveText("Saved");
+  // Fitness takes no changes, so a longer step waits on this device. The
+  // page still loads the account.
+  await page.route("**/_serverFn/**", (route) => {
+    const [, id = ""] = route.request().url().split("/_serverFn/");
+    const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
+    return name.includes('"save_createServerFn_handler"')
+      ? route.abort()
+      : route.fallback();
+  });
+  await page.goto(url);
+  await expect(seconds).toHaveValue("600");
+  await seconds.fill("900");
+  await save.click();
+  await expect(status).toHaveText("Needs attention");
+  await page.unroute("**/_serverFn/**");
+  // The server renders the plan without the waiting change; the form opens
+  // with it, and a rename keeps it.
+  await page.goto(url);
+  await expect(seconds).toHaveValue("900");
+  await page.getByLabel("Run name", { exact: true }).fill("Synthetic renamed");
+  await save.click();
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  const settings = (await records(page)).flatMap((r) =>
+    r.data.kind === "settings" ? [r.data] : [],
+  )[0];
+  const run = settings?.dayPlans?.[date]?.run;
+  expect(run?.name).toBe("Synthetic renamed");
+  expect(run?.steps[0]?.target).toBe(900);
+});
+
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({
   page,
 }) => {
@@ -1048,6 +1267,7 @@ test("history corrects, removes and restores workouts without changing the origi
     }),
   ).toBeVisible();
   await page.goto("/history");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.getByRole("button", { name: `Restore ${label}` }).click();
   await answer(page, "Restore");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
@@ -2376,6 +2596,7 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
       sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted) VALUES(${owner},${crypto.randomUUID()},1,${sql.json(later)},false)`,
   );
   await page.reload();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(squat).toContainText("+2 kg since Mon 5 Jan");
   await expect(squat).toContainText("Heaviest completed set, kg per dumbbell");
   await expect(squat.getByRole("img")).toHaveAttribute(
@@ -3975,6 +4196,35 @@ test("Fitness refuses a save queued for another account and the change stays in 
     .toContain('"date":"2026-01-05","kg":70');
 });
 
+/** Moves to `href` inside the app, as a link does, without reloading. */
+async function navigateInApp(page: Page, href: string) {
+  await page.evaluate(async (target) => {
+    const router: unknown = Reflect.get(window, "__TSR_ROUTER__");
+    const navigate: unknown =
+      router && typeof router === "object"
+        ? Reflect.get(router, "navigate")
+        : undefined;
+    if (typeof navigate !== "function") throw Error("No router on the page");
+    await Reflect.apply(navigate, router, [{ href: target }]);
+  }, href);
+}
+/**
+ * Opens `href`, by default the current page, from a page outside the app,
+ * with Clerk already open, as after a sign-in.
+ */
+async function openFromOutside(page: Page, href?: string) {
+  const target =
+    href ?? new URL(page.url()).pathname + new URL(page.url()).search;
+  await page.goto("/beta");
+  await page.waitForFunction(() => {
+    const clerk: unknown = Reflect.get(window, "Clerk");
+    return typeof clerk === "object" && clerk !== null
+      ? Reflect.get(clerk, "loaded") === true
+      : false;
+  });
+  await navigateInApp(page, target);
+}
+
 test("a load Fitness doesn't answer fails after its deadline, and the next one runs", async ({
   page,
 }) => {
@@ -3990,7 +4240,7 @@ test("a load Fitness doesn't answer fails after its deadline, and the next one r
     await stopped;
     await route.abort().catch(() => undefined);
   });
-  await page.reload();
+  await openFromOutside(page);
   await expect.poll(() => hung).toBe(1);
   await expect(page.getByRole("alert")).toContainText(
     "Fitness didn't answer in time. Your changes stay in this browser.",
@@ -4020,7 +4270,7 @@ test("the account opens, saves and retries without AbortSignal.any or AbortSigna
     failed += 1;
     await route.abort();
   });
-  await page.reload();
+  await openFromOutside(page);
   await expect(
     page.getByRole("button", { name: "Retry connection" }),
   ).toBeVisible();
@@ -4106,7 +4356,7 @@ test("a page answered by a deployment from before records contract 5 asks to be 
     stripped += reply.removed;
     return route.fulfill({ response, body: reply.text });
   });
-  await page.reload();
+  await openFromOutside(page);
   await expect(page.getByRole("alert")).toContainText(outdated);
   expect(stripped).toBeGreaterThan(0);
 });
@@ -4442,7 +4692,7 @@ test("while Fitness stores contract 4, a guide says an exercise contract 5 added
     changed += reply.changed;
     return route.fulfill({ response, body: reply.text });
   });
-  await page.goto("/guides?exercise=leg-press");
+  await openFromOutside(page, "/guides?exercise=leg-press");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
     page.getByRole("heading", { name: "Seated leg press", level: 1 }),
@@ -4456,7 +4706,7 @@ test("while Fitness stores contract 4, a guide says an exercise contract 5 added
   await expect(
     page.getByText("Add it to a routine from Repeating week."),
   ).toHaveCount(0);
-  await page.goto("/guides?exercise=face-pull");
+  await navigateInApp(page, "/guides?exercise=face-pull");
   await expect(
     page.getByText(
       "Not in your routines. This exercise isn't available in routines yet.",

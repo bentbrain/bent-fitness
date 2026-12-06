@@ -1,4 +1,4 @@
-import { redirect } from "@tanstack/react-router";
+import { accountDeletingMessage } from "../account-deleting";
 import { hasPendingDeletion } from "./account-deletion";
 import { createServerFn } from "@tanstack/react-start";
 import { requireOwner } from "./auth";
@@ -33,19 +33,12 @@ export const readiness = createServerFn({ method: "GET" }).handler(() => {
   };
 });
 
-/**
- * The signed-in owner, once `check` accepts the page's request for them.
- * The page is checked first, so a page that shows another account, or
- * none, learns nothing about this one, such as a pending deletion.
- */
-async function requireRecordOwner(check: (owner: string) => void) {
-  const owner = await requireOwner();
-  check(owner);
-  if (await hasPendingDeletion(owner))
-    throw redirect({ to: "/delete-account" });
-  return owner;
+/** Thrown for records of an account whose deletion is under way. */
+class AccountDeleting extends Error {
+  constructor() {
+    super(accountDeletingMessage);
+  }
 }
-
 /**
  * The owner's records and the records contract Fitness stores, which the
  * page uses to offer only exercises Fitness can save. Only a page that names
@@ -54,9 +47,13 @@ async function requireRecordOwner(check: (owner: string) => void) {
 export const load = createServerFn({ method: "GET" })
   .validator(pageLoad)
   .handler(async ({ data, context }) => {
-    const owner = await requireRecordOwner((signedIn) =>
-      requirePageFor(signedIn, context.pageAccount),
-    );
+    const owner = await requireOwner();
+    // The page is checked first, and the answer names its account, so a
+    // page that shows another account, or none, learns nothing about this
+    // one, such as a pending deletion.
+    requirePageFor(owner, context.pageAccount);
+    if (await hasPendingDeletion(owner))
+      return { owner, deleting: true as const };
     const served = await forPage(() =>
       loadServed(owner, pageContract(data?.contract)),
     );
@@ -65,9 +62,11 @@ export const load = createServerFn({ method: "GET" })
 export const save = createServerFn({ method: "POST" })
   .validator(pageSave)
   .handler(async ({ data }) => {
-    const owner = await requireRecordOwner((signedIn) =>
-      requireQueuedFor(signedIn, data.owner),
-    );
+    const owner = await requireOwner();
+    // A save queued for another account is refused before anything about
+    // the signed-in account is checked.
+    requireQueuedFor(owner, data.owner);
+    if (await hasPendingDeletion(owner)) throw new AccountDeleting();
     return forPage(() =>
       saveRecord(owner, data.request, pageContract(data.contract)),
     );

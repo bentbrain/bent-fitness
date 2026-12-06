@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ExercisesSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { ExercisesScreen } from "../components/exercises";
 export const Route = createFileRoute("/_app/guides")({
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_app/guides")({
       .catch(undefined)
       .parse(search.exercise),
   }),
+  pendingComponent: ExercisesSkeleton,
   component: Screen,
 });
 function Screen() {

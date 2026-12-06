@@ -32,6 +32,7 @@ import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
 import { ChartCard, spokenDetail, useDismiss } from "./chart-popover";
 import { DateBar } from "./date-bar";
+import { foodPageClass } from "./skeletons";
 import { Checkbox } from "@bent/ui/sdk/field";
 import { TextField } from "./fields";
 import { Icon } from "./icons";
@@ -203,12 +204,7 @@ export function Nutrition({
     ...recentDays.map((day) => totals(sync.records, day).calories),
   );
   return (
-    <Page
-      // From 900px the saved meals, form and log sit beside the last 7 days.
-      className="block gap-0 wrap-normal min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1fr)_320px] min-[900px]:items-start min-[900px]:gap-x-6 min-[900px]:gap-y-0 min-[900px]:*:col-start-1 min-[900px]:[&>[data-slot=food-side]]:col-start-2 min-[900px]:[&>[data-slot=food-side]]:row-[3/span_8]"
-      data-feedback-redact
-      data-feedback-private
-    >
+    <Page className={foodPageClass} data-feedback-redact data-feedback-private>
       <ScreenHead ket>Food</ScreenHead>
       <DateBar path="/food" step />
       <div

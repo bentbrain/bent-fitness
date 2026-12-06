@@ -13,6 +13,7 @@ import {
   decideProposal,
   loadRecords,
   pendingProposal,
+  pendingProposalId,
   proposalServed,
   saveRecord,
   compactAccountReceipts,
@@ -34,7 +35,7 @@ import {
 import type { CustomExercise, Settings } from "@bent/fitness-contracts/domain";
 import { catalogue } from "@bent/fitness-contracts/catalogue";
 import { customPrescription } from "@bent/fitness-contracts/custom";
-import { storedExercises } from "@bent/fitness-contracts";
+import { appContract, storedExercises } from "@bent/fitness-contracts";
 import {
   planProposalSchema,
   proposalAdditions,
@@ -585,6 +586,7 @@ test.skipIf(!configured)(
       }),
     ).toContain("use whole numbers for the Goblet squat rep range");
     expect(await pendingProposal(refused)).toBeNull();
+    expect(await pendingProposalId(refused, appContract)).toBeNull();
 
     const { failure: withoutSettings } = await connect(newcomer);
     expect(
@@ -740,6 +742,12 @@ test.skipIf(!configured)(
     // The press needs an adjustable bench, which the list includes, and each
     // session fits 45 minutes, so nothing needs a warning.
     expect(made.warnings).toEqual([]);
+    // The week's notice reads the pending proposal's id alone, for pages
+    // the minimum contract still serves.
+    expect(await pendingProposalId(profiler, 3)).toBe(made.proposal.id);
+    await expect(pendingProposalId(profiler, 2)).rejects.toThrow(
+      ReaderOutdated,
+    );
 
     // A proposal made while the profile could be saved is refused once it can't.
     setMinimumAppContractForTests(2);

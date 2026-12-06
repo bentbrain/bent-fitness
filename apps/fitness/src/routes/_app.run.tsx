@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DetailSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { RunScreen } from "../components/activity-pages";
 export const Route = createFileRoute("/_app/run")({
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/_app/run")({
     runId: z.string().uuid().optional().catch(undefined).parse(search.runId),
     editPlan: search.editPlan === true ? true : undefined,
   }),
+  pendingComponent: DetailSkeleton,
   component: Screen,
 });
 function Screen() {

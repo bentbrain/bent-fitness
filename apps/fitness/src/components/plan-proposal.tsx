@@ -1,8 +1,16 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { cva } from "class-variance-authority";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
+import { DetailSkeleton } from "./skeletons";
 import { cn } from "@bent/ui/utils";
 import { appContract } from "@bent/fitness-contracts";
 import {
@@ -32,7 +40,11 @@ import type {
   ProposalWeeklyRunItem,
   StoredPlan,
 } from "@bent/fitness-contracts/proposal";
-import { decidePlanProposal, planProposal } from "../server/proposals";
+import {
+  decidePlanProposal,
+  planProposal,
+  proposalNotice,
+} from "../server/proposals";
 import { useAccount } from "./account-context";
 import { ExerciseThumb, prescriptionText, writtenLabel } from "./exercises";
 import {
@@ -70,28 +82,54 @@ import {
 type Review = Awaited<ReturnType<typeof planProposal>>;
 const dayTypes = { strength: "Strength", run: "Run", rest: "Rest" } as const;
 
-/** Loads the pending proposal; `null` until it has loaded. */
-function usePendingProposal() {
+/** How long a proposal read may take before the page offers to try again. */
+const proposalReadMs = 15_000;
+const proposalReadFailed =
+  "Plan proposals could not load. Check your connection and try again.";
+
+/**
+ * `owner`'s pending proposal; `null` until it has loaded. An answer
+ * Fitness read for another account, as when another one signed in on this
+ * browser meanwhile, isn't shown; like a failed or unanswered read, it
+ * sets `error`, and `retry` reads again.
+ */
+function usePendingProposal(owner: string) {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
   const [loads, setLoads] = useState(0);
   useEffect(() => {
     let active = true;
+    const slow = setTimeout(() => {
+      if (active) setError(proposalReadFailed);
+    }, proposalReadMs);
     planProposal({
       data: { contract: appContract, proposalVersion: proposalPageVersion },
     })
       .then((value) => {
-        if (active) setReview(value);
+        if (!active) return;
+        if (value.owner !== owner) return setError(proposalReadFailed);
+        setError("");
+        setReview(value);
       })
       .catch(() => {
-        if (active)
-          setError("Plan proposals could not load. Reload to try again.");
-      });
+        if (active) setError(proposalReadFailed);
+      })
+      .finally(() => clearTimeout(slow));
     return () => {
       active = false;
+      clearTimeout(slow);
     };
-  }, [loads]);
-  return { review, error, reload: () => setLoads((count) => count + 1) };
+  }, [loads, owner]);
+  const reload = () => setLoads((count) => count + 1);
+  return {
+    review,
+    error,
+    reload,
+    retry: () => {
+      setError("");
+      reload();
+    },
+  };
 }
 
 /**
@@ -1118,26 +1156,99 @@ function ProposalRunsContainer({
   return <ProposalRuns schedule={schedule} />;
 }
 
-/** A notice on the week screen while a proposal waits for review. */
+/**
+ * A notice on the week screen while a proposal waits for the account to
+ * review it. It reads whether one waits once the week shows. It takes its
+ * own space after the week, so nothing above it moves when it appears, and
+ * stays in view at the bottom of the screen until the page reaches it.
+ */
 export function ProposalNotice() {
-  const { review } = usePendingProposal();
-  if (!review?.proposal) return null;
+  const { owner } = useAccount();
+  const [proposalId, setProposalId] = useState<string | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const dock = useRef<HTMLDivElement>(null);
+  // While the notice shows, the control with focus scrolls clear of it:
+  // the one focused when it appears, and each one focused after.
+  useLayoutEffect(() => {
+    const node = dock.current;
+    if (!node) return;
+    function clear(control: EventTarget | null) {
+      // The page itself, or anything holding the notice, stays put.
+      if (
+        !node ||
+        !(control instanceof HTMLElement) ||
+        node.contains(control) ||
+        control.contains(node)
+      )
+        return;
+      const box = node.getBoundingClientRect();
+      const rect = control.getBoundingClientRect();
+      if (
+        rect.bottom > box.top &&
+        rect.top < box.bottom &&
+        rect.right > box.left &&
+        rect.left < box.right
+      )
+        window.scrollBy({ top: rect.bottom - box.top + 12 });
+    }
+    clear(document.activeElement);
+    // The browser scrolls a focused control into view after focusin, so
+    // the check waits for the next frame.
+    let frame = 0;
+    function moved(event: FocusEvent) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => clear(event.target));
+    }
+    document.addEventListener("focusin", moved);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", moved);
+    };
+  }, [proposalId, hidden]);
+  useEffect(() => {
+    let active = true;
+    proposalNotice({ data: { contract: appContract } }).then(
+      (read) => {
+        if (active && read.owner === owner) setProposalId(read.proposalId);
+      },
+      // The proposal page says when proposals can't load.
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  if (!proposalId || hidden) return null;
   return (
-    <Card
-      tone="ink"
-      data-slot="proposal-notice"
-      className="flex-row flex-wrap items-center justify-between gap-3 border-l-4 border-l-volt"
+    <div
+      ref={dock}
+      data-slot="proposal-dock"
+      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4 lg:col-span-full"
     >
-      <p className="m-0 flex-[1_1_17.5rem] text-ink-muted">
-        <strong className="text-ink-foreground">
-          Your assistant proposed a new training plan.
-        </strong>{" "}
-        Your plan stays the same until you accept it.
-      </p>
-      <Button appearance="primary" render={<Link to="/proposal" />}>
-        Review plan
-      </Button>
-    </Card>
+      <Card
+        tone="ink"
+        data-slot="proposal-notice"
+        className="flex-row flex-wrap items-center justify-between gap-3 border-l-4 border-l-volt shadow-lg"
+      >
+        <p className="m-0 flex-[1_1_17.5rem] text-ink-muted">
+          <strong className="text-ink-foreground">
+            Your assistant proposed a new training plan.
+          </strong>{" "}
+          Your plan stays the same until you accept it.
+        </p>
+        <Button appearance="primary" render={<Link to="/proposal" />}>
+          Review plan
+        </Button>
+        <Button
+          appearance="ink"
+          size="icon"
+          aria-label="Hide this notice"
+          onClick={() => setHidden(true)}
+        >
+          <Icon name="close" />
+        </Button>
+      </Card>
+    </div>
   );
 }
 
@@ -1151,9 +1262,9 @@ const backLink = (
 const cardHeadingClass = "m-0 text-card-title";
 
 export function ProposalScreen() {
-  const { sync, today, settings } = useAccount();
+  const { sync, today, settings, owner } = useAccount();
   const navigate = useNavigate();
-  const { review, error: loadError, reload } = usePendingProposal();
+  const { review, error: loadError, reload, retry } = usePendingProposal(owner);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   /** Set once Fitness confirmed the decision but the new plan didn't load. */
@@ -1208,11 +1319,17 @@ export function ProposalScreen() {
         <Alert variant="missed" role="alert">
           <AlertDescription>
             <p>{loadError}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button appearance="outline" onClick={retry}>
+                Try again
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       </Page>
     );
-  if (!review) return <Page className="gap-4">{backLink}</Page>;
+  // The page keeps its skeleton until the proposal has loaded.
+  if (!review) return <DetailSkeleton />;
   const { proposal, review: check } = review;
   if (!proposal)
     return (

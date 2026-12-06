@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page, Request } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import {
   clerk,
   clerkSetup,
@@ -13,10 +13,12 @@ import {
   testDatabase,
   withTestDatabase,
 } from "./test-database";
+import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
+import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
+import { hydrateOnNavigation } from "./hydration";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
-import { storePlan } from "@bent/fitness-contracts/proposal";
 import { serveGuidePictures } from "./guide-pictures";
 
 /** Answers the app's own confirmation question in the page. */
@@ -71,6 +73,7 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page, context }) => {
   trackWrites(context);
+  hydrateOnNavigation(context);
   await serveGuidePictures(context);
   await setupClerkTestingToken({ page });
 });
@@ -162,6 +165,8 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await page.getByRole("link", { name: "Resume workout", exact: true }).click();
   await page.reload();
+  // The page is interactive once the browser has opened the account.
+  await expect(page.getByRole("status").first()).not.toHaveText("Loading…");
   await expect(
     page.getByRole("spinbutton", {
       name: /^Goblet squat set 2 weight(,|$)/,
@@ -292,11 +297,13 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   const contextA2 = await browser.newContext({
     baseURL: "http://localhost:3025",
   });
+  hydrateOnNavigation(contextA2);
   const pageA2 = await contextA2.newPage();
   await setupClerkTestingToken({ page: pageA2 });
   await pageA2.goto("/");
   await clerk.signIn({ page: pageA2, emailAddress: syntheticEmails[0] ?? "" });
   await pageA2.reload();
+  await expect(pageA2.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await pageA2
     .getByRole("link", { name: "Resume workout", exact: true })
     .click();
@@ -364,6 +371,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     .click();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await pageA2.reload();
+  await expect(pageA2.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await pageA2.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(pageA2.getByLabel("Goal", { exact: true })).toHaveValue(
     "Synthetic private cloud goal",
@@ -433,6 +441,9 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     .getByRole("link", { name: "Week", exact: true })
     .click();
   await page.reload();
+  // The week opens in place of its skeleton once the account loads.
+  await expect(page.locator("[data-skeleton]")).toHaveCount(0);
+  await expect(page.locator("[data-slot=page-description]")).toHaveCount(1);
   await expect(page.locator("[data-slot=page-description]")).toHaveText(
     "Synthetic private cloud goal",
   );
@@ -472,6 +483,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   const contextB = await browser.newContext({
     baseURL: "http://localhost:3025",
   });
+  hydrateOnNavigation(contextB);
   const pageB = await contextB.newPage();
   await setupClerkTestingToken({ page: pageB });
   await pageB.goto("/");
@@ -509,6 +521,24 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
 });
 
 /** The name of the server function `url` calls, or null. */
+/** The value a server function call sent under `key`, as serialized. */
+function sentValue(node: unknown, key: string): unknown {
+  if (!node || typeof node !== "object") return undefined;
+  const props: unknown = Reflect.get(node, "p");
+  if (props && typeof props === "object") {
+    const keys: unknown = Reflect.get(props, "k");
+    const values: unknown = Reflect.get(props, "v");
+    if (Array.isArray(keys) && Array.isArray(values)) {
+      const index = keys.indexOf(key);
+      if (index >= 0) return values[index];
+    }
+  }
+  for (const child of Object.values(node)) {
+    const found = sentValue(child, key);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 function serverFn(url: string) {
   const id = new URL(url).pathname.split("/_serverFn/")[1] ?? "";
   try {
@@ -555,6 +585,1142 @@ const weighIns = async (page: Page) =>
         record.data !== null &&
         Reflect.get(record.data, "kind") === "weight",
     );
+
+test("an account without access gets none of its saved settings in the page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await clerk.signIn({
+    page,
+    emailAddress: "fitness-denied+clerk_test@example.com",
+  });
+  const owner = await ownerId(page);
+  // Settings the account saved while it had access.
+  const goal = "Synthetic goal saved before access ended";
+  await withTestDatabase(async (sql, t) => {
+    await sql`INSERT INTO ${t.accounts}(owner_id) VALUES(${owner}) ON CONFLICT DO NOTHING`;
+    await sql`INSERT INTO ${t.records}(owner_id,id,revision,data) VALUES(${owner},${settingsId},1,${sql.json({ ...defaultSettings("2026-01-05", "UTC"), goal })}) ON CONFLICT DO NOTHING`;
+  });
+  try {
+    const html = await (await page.request.get("/")).text();
+    expect(html).not.toContain(goal);
+    await page.reload();
+    await expect(
+      page.getByText(
+        "This account needs an invitation. Contact the app owner.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    expect(await page.content()).not.toContain(goal);
+  } finally {
+    await removeAccounts([owner]);
+  }
+});
+
+test("each account sees its own proposal after the accounts switch twice on one page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[1] ?? "");
+  await clerk.signOut({ page });
+  await signInAs(page, syntheticEmails[0] ?? "");
+  // A plan proposal waits for A only.
+  const owner = await ownerId(page);
+  const plan = storePlan({
+    summary: "Upper and lower sessions.",
+    schedule: ["strength", "rest", "rest", "rest", "strength", "rest", "rest"],
+    routines: [
+      { name: "Upper", exercises: [{ id: "bench", sets: 3, min: 8, max: 12 }] },
+      { name: "Lower", exercises: [{ id: "squat", sets: 3, min: 8, max: 12 }] },
+    ],
+  });
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.proposals}(owner_id,id,plan) VALUES(${owner},${crypto.randomUUID()},${sql.json(plan)})`,
+  );
+  // A opens Food, so the week is read only after B signs in on this page.
+  await page.goto("/food");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Food" }),
+  ).toBeVisible();
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Week", exact: true })
+    .click();
+  const week = page.getByRole("heading", { level: 1, name: "Your week" });
+  await expect(week).toBeVisible();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.waitForTimeout(1000);
+  await expect(page.locator("[data-slot=proposal-notice]")).toHaveCount(0);
+  // A signs back in on the same page and sees the proposal waiting.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  await expect(week).toBeVisible();
+  await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
+});
+
+test("Settings shows the photos as they are now after a change and a trip away", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.click();
+  // Photos are named by their content, so each one differs by a byte.
+  for (const [index, name] of [
+    "synthetic-equipment-1.png",
+    "synthetic-equipment-2.png",
+  ].entries()) {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Upload equipment photo" }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.concat([
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+        Buffer.from([index]),
+      ]),
+    });
+    await expect(page.getByRole("img", { name, exact: true })).toBeVisible();
+  }
+  await page
+    .getByRole("button", {
+      name: "Remove photo synthetic-equipment-1.png",
+      exact: true,
+    })
+    .click();
+  await answer(page, "Remove");
+  const removed = page.getByRole("img", {
+    name: "synthetic-equipment-1.png",
+    exact: true,
+  });
+  await expect(removed).toHaveCount(0);
+  // Back on Settings, the removed photo never shows again.
+  await page.evaluate(() => {
+    const seen = { removed: false };
+    Reflect.set(window, "__removed", seen);
+    new MutationObserver(() => {
+      if (document.querySelector('img[alt="synthetic-equipment-1.png"]'))
+        seen.removed = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Week", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Your week" }),
+  ).toBeVisible();
+  await settings.click();
+  const kept = page.getByRole("img", {
+    name: "synthetic-equipment-2.png",
+    exact: true,
+  });
+  // Each photo loads as it nears the screen.
+  await page
+    .getByText("synthetic-equipment-2.png", { exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(kept).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => Reflect.get(window, "__removed"))).toEqual({
+    removed: false,
+  });
+  await expect(removed).toHaveCount(0);
+});
+
+test("Settings opened signed out shows the account's photos once it signs in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload equipment photo" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "synthetic-equipment-signed-in.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const photo = page.getByRole("img", {
+    name: "synthetic-equipment-signed-in.png",
+    exact: true,
+  });
+  await expect(photo).toBeVisible();
+  await clerk.signOut({ page });
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  // The account signs in on the page that loaded signed out.
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  // The photo loads as it nears the screen.
+  await page
+    .getByText("synthetic-equipment-signed-in.png", { exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(photo).toBeVisible();
+  await expect(
+    page.getByText("Equipment photos could not load.", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("equipment photos that can't load offer another try", async ({ page }) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  // The account keeps one photo.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload equipment photo" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "synthetic-equipment-retry.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const photo = page.getByRole("img", {
+    name: "synthetic-equipment-retry.png",
+    exact: true,
+  });
+  await expect(photo).toBeVisible();
+  // Its list can't load when Settings opens again.
+  await page.getByRole("link", { name: "Week", exact: true }).click();
+  await page.route("**/_serverFn/**", (route) =>
+    (serverFn(route.request().url()) ?? "").startsWith("listPhotos")
+      ? route.abort()
+      : route.continue(),
+  );
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByText("Equipment photos could not load.", { exact: true }),
+  ).toBeVisible();
+  await expect(photo).toHaveCount(0);
+  await page.unroute("**/_serverFn/**");
+  await page
+    .getByRole("button", { name: "Load photos again", exact: true })
+    .click();
+  // Trying again shows the photo once the list loads.
+  await expect(photo).toBeVisible();
+  await expect(
+    page.getByText("Equipment photos could not load.", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("a page loaded signed in reads the proposal again when the account signs back in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  const week = page.getByRole("heading", { level: 1, name: "Your week" });
+  const notice = page.locator("[data-slot=proposal-notice]");
+  await expect(week).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(notice).toHaveCount(0);
+  // The page stays the same document through the sign-out and sign-in.
+  await page.evaluate(() => Reflect.set(window, "__sameDocument", true));
+  // The week reads the proposal again when it opens, here for this account,
+  // which has no proposal yet.
+  const isProposalRead = (url: string) => {
+    const [, id = ""] = url.split("/_serverFn/");
+    const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
+    // The week reads a summary; earlier releases read the whole review.
+    return (
+      name.includes('"proposalNotice_createServerFn_handler"') ||
+      name.includes('"planProposal_createServerFn_handler"')
+    );
+  };
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  await navigation.getByRole("link", { name: "Food", exact: true }).click();
+  const read = page.waitForResponse((response) =>
+    isProposalRead(response.url()),
+  );
+  await navigation.getByRole("link", { name: "Week", exact: true }).click();
+  const answer = await read;
+  const earlier = {
+    status: answer.status(),
+    headers: answer.headers(),
+    body: await answer.body(),
+  };
+  // A read of the proposal sent as the account signs out, just before the
+  // sign-out takes effect, answers for this account too.
+  let replaying = true;
+  const replayed: Request[] = [];
+  await page.route("**/_serverFn/**", async (route) => {
+    if (!replaying || !isProposalRead(route.request().url()))
+      return route.fallback();
+    replayed.push(route.request());
+    await route.fulfill(earlier);
+  });
+  await clerk.signOut({ page });
+  await expect(page.locator("[data-slot=app-shell]")).toHaveCount(0);
+  await Promise.all(replayed.map((request) => request.response()));
+  const plan = storePlan({
+    summary: "Upper and lower sessions.",
+    schedule: ["strength", "rest", "rest", "rest", "strength", "rest", "rest"],
+    routines: [
+      { name: "Upper", exercises: [{ id: "bench", sets: 3, min: 8, max: 12 }] },
+      { name: "Lower", exercises: [{ id: "squat", sets: 3, min: 8, max: 12 }] },
+    ],
+  });
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.proposals}(owner_id,id,plan) VALUES(${owner},${crypto.randomUUID()},${sql.json(plan)})`,
+  );
+  replaying = false;
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  await expect(week).toBeVisible();
+  await expect(notice).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__sameDocument"))).toBe(
+    true,
+  );
+});
+
+/**
+ * Signs the account out in another tab. Clerk tells this page, which stays
+ * where it is and shows the signed-out page.
+ */
+async function signOutInAnotherTab(page: Page) {
+  const other = await page.context().newPage();
+  await setupClerkTestingToken({ page: other });
+  await other.goto("/beta");
+  await clerk.signOut({ page: other });
+  await other.close();
+  await expect(page.locator("[data-slot=app-shell]")).toHaveCount(0);
+}
+
+/** A plan proposal waiting for `owner`, with `summary`. */
+async function proposeTo(owner: string, summary: string) {
+  const plan = storePlan({
+    summary,
+    schedule: ["strength", "rest", "rest", "rest", "strength", "rest", "rest"],
+    routines: [
+      { name: "Upper", exercises: [{ id: "bench", sets: 3, min: 8, max: 12 }] },
+      { name: "Lower", exercises: [{ id: "squat", sets: 3, min: 8, max: 12 }] },
+    ],
+  });
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.proposals}(owner_id,id,plan) VALUES(${owner},${crypto.randomUUID()},${sql.json(plan)})`,
+  );
+}
+
+test("the week reads the proposal again for a sign-in after the page's first one ended before the week opened", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  // The page loads again, and its account read waits, so the week is still
+  // opening when the account signs out in another tab.
+  const held: Route[] = [];
+  let holding = true;
+  await page.route("**/_serverFn/**", async (route) => {
+    const [, id = ""] = route.request().url().split("/_serverFn/");
+    const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
+    if (holding && name.includes('"load_createServerFn_handler"'))
+      held.push(route);
+    else await route.fallback();
+  });
+  await page.reload();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await expect(page.locator("[data-slot=week-board]")).toHaveCount(0);
+  await page.evaluate(() => Reflect.set(window, "__sameDocument", true));
+  await signOutInAnotherTab(page);
+  holding = false;
+  await Promise.all(held.map((route) => route.abort()));
+  // A proposal arrives, and the account signs in again on this page.
+  await proposeTo(owner, "Upper and lower sessions.");
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  await expect(page.locator("[data-slot=week-board]")).toBeVisible();
+  await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__sameDocument"))).toBe(
+    true,
+  );
+});
+
+test("a proposal keeps the page's skeleton while it loads, and a read that fails offers another try", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  await proposeTo(owner, "Upper and lower sessions.");
+  // The proposal's reply waits until the test lets it, then fails.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  await page.route("**/_serverFn/**", async (route) => {
+    if (!(serverFn(route.request().url()) ?? "").startsWith("planProposal_"))
+      return route.fallback();
+    reads += 1;
+    await released;
+    await route.abort();
+  });
+  await page.goto("/proposal");
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  // The account has loaded; the proposal hasn't.
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await expect(page.locator("[data-skeleton]")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Back to week" })).toHaveCount(0);
+  release();
+  await expect(page.getByRole("alert")).toContainText(
+    "Plan proposals could not load. Check your connection and try again.",
+  );
+  await page.unroute("**/_serverFn/**");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByText("Upper and lower sessions.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the proposal review reads again for a sign-in after the page's first one", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  await proposeTo(owner, "Upper and lower sessions.");
+  await page.goto("/proposal");
+  const summary = page.locator("[data-slot=plan-summary]");
+  await expect(summary).toContainText("Upper and lower sessions.");
+  await page.evaluate(() => Reflect.set(window, "__sameDocument", true));
+  await signOutInAnotherTab(page);
+  // Another device replaces the proposal while this page is signed out.
+  await withTestDatabase(
+    (sql, t) =>
+      sql`UPDATE ${t.proposals} SET status='replaced', decided_at=now() WHERE owner_id=${owner} AND status='pending'`,
+  );
+  await proposeTo(owner, "A shorter week.");
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  await expect(summary).toContainText("A shorter week.");
+  await expect(summary).not.toContainText("Upper and lower sessions.");
+  expect(await page.evaluate(() => Reflect.get(window, "__sameDocument"))).toBe(
+    true,
+  );
+});
+
+test("an account signing in again after the page's first sign-in ended reads its records again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  // A records change holds the account's load, so Settings shows its
+  // skeleton while the header already works.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let locked = () => {};
+  const holding = new Promise<void>((resolve) => (locked = resolve));
+  const change = withTestDatabase(async (sql, t) => {
+    await sql`LOCK TABLE ${t.records} IN ACCESS EXCLUSIVE MODE`;
+    locked();
+    await released;
+  });
+  await holding;
+  let opening: Promise<unknown> = Promise.resolve();
+  try {
+    opening = page.goto("/settings");
+    await expect(page.locator("[data-skeleton]")).toBeVisible();
+    await page.waitForFunction(() =>
+      Object.keys(
+        document.querySelector("[data-slot=app-shell] > header") ?? {},
+      ).some((key) => key.startsWith("__reactFiber$")),
+    );
+    // The account signs out before its records arrive.
+    await signOutInAnotherTab(page);
+  } finally {
+    release();
+    await change;
+  }
+  await opening;
+  // Another device changes the goal, and the account signs in again here.
+  await withTestDatabase(
+    (sql, t) =>
+      sql`UPDATE ${t.records} SET revision=revision+1, data=jsonb_set(data, '{goal}', '"Changed on another device"'), updated_at=now() WHERE owner_id=${owner} AND id=${settingsId}`,
+  );
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
+  await expect(page.getByLabel("Goal", { exact: true })).toHaveValue(
+    "Changed on another device",
+  );
+});
+
+test("a page whose session changes before Clerk opens in it shows the new session's account and keeps what is typed there", async ({
+  page,
+}) => {
+  const email = syntheticEmails[0] ?? "";
+  await page.goto("/");
+  await signInAs(page, email);
+  const owner = await ownerId(page);
+  // Clerk's script waits, so the page opens with the session the server
+  // saw.
+  let releaseClerk = () => {};
+  const clerkHeld = new Promise<void>((resolve) => (releaseClerk = resolve));
+  await page.route(/\/clerk\.browser\.js/, async (route) => {
+    await clerkHeld;
+    await route.fallback();
+  });
+  const opening = page.goto("/settings");
+  const goal = page.getByLabel("Goal", { exact: true });
+  try {
+    await expect(page.locator("[data-skeleton]")).toBeVisible();
+    // In another tab the account signs out and in again, a new session for
+    // the same account, and another device changes the goal.
+    const other = await page.context().newPage();
+    await setupClerkTestingToken({ page: other });
+    await other.goto("/beta");
+    await clerk.signOut({ page: other });
+    await withTestDatabase(
+      (sql, t) =>
+        sql`UPDATE ${t.records} SET revision=revision+1, data=jsonb_set(data, '{goal}', '"Changed in the new session"'), updated_at=now() WHERE owner_id=${owner} AND id=${settingsId}`,
+    );
+    await clerk.signIn({ page: other, emailAddress: email });
+    await other.close();
+    // Settings offers nothing to type in until Clerk confirms the session,
+    // so a session change can't discard what was typed.
+    await page.waitForTimeout(1000);
+    await expect(page.locator("[data-skeleton]")).toBeVisible();
+    await expect(goal).toHaveCount(0);
+  } finally {
+    releaseClerk();
+  }
+  await opening;
+  // Clerk opens here with the new session and never shows this page signed
+  // out. The page reads the account for that session.
+  await expect(goal).toHaveValue("Changed in the new session");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  // What is typed now stays while Clerk refreshes the session, and the
+  // account's view stays the same one. Clerk here allows one session at a
+  // time, and a loaded page passes through signed out to reach another
+  // session, so the session token's refresh is the change it sees.
+  await goal.fill("A goal not saved yet");
+  await page.evaluate(() => {
+    const shell = document.querySelector("[data-slot=app-shell]");
+    if (shell) Reflect.set(shell, "__kept", true);
+  });
+  // Clerk issues the session a fresh token.
+  const refreshed = await page.evaluate(async () => {
+    const clerk: unknown = Reflect.get(window, "Clerk");
+    const session: unknown =
+      clerk && typeof clerk === "object" ? Reflect.get(clerk, "session") : null;
+    const getToken: unknown =
+      session && typeof session === "object"
+        ? Reflect.get(session, "getToken")
+        : null;
+    if (typeof getToken !== "function") return "no getToken";
+    const token: unknown = await getToken.call(session, { skipCache: true });
+    return typeof token === "string" && token.length > 0 ? "refreshed" : "none";
+  });
+  expect(refreshed).toBe("refreshed");
+  await page.waitForTimeout(1000);
+  await expect(goal).toHaveValue("A goal not saved yet");
+  expect(
+    await page.evaluate(() => {
+      const shell = document.querySelector("[data-slot=app-shell]");
+      return shell ? Reflect.get(shell, "__kept") : false;
+    }),
+  ).toBe(true);
+});
+
+test("a page shows none of an account's data until Clerk in the browser confirms who is signed in", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const owner = await ownerId(page);
+  const secret = "A goal only account A holds";
+  await withTestDatabase(
+    (sql, t) =>
+      sql`UPDATE ${t.records} SET revision=revision+1, data=jsonb_set(data, '{goal}', to_jsonb(${secret}::text)), updated_at=now() WHERE owner_id=${owner} AND id=${settingsId}`,
+  );
+  // Notes whether A's goal ever shows on the page, as text or in a field.
+  await page.addInitScript((text) => {
+    const seen = { shown: false };
+    Reflect.set(window, "__secret", seen);
+    const check = () => {
+      if (document.body?.innerText.includes(text)) seen.shown = true;
+      for (const field of document.querySelectorAll("input, textarea"))
+        if (
+          (field instanceof HTMLInputElement ||
+            field instanceof HTMLTextAreaElement) &&
+          field.value.includes(text)
+        )
+          seen.shown = true;
+    };
+    new MutationObserver(() => queueMicrotask(check)).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    setInterval(check, 50);
+  }, secret);
+  // Clerk's script waits, so the page opens with the session the server
+  // saw.
+  let releaseClerk = () => {};
+  const clerkHeld = new Promise<void>((resolve) => (releaseClerk = resolve));
+  await page.route(/\/clerk\.browser\.js/, async (route) => {
+    await clerkHeld;
+    await route.fallback();
+  });
+  const opening = page.goto("/settings");
+  try {
+    await expect(page.locator("[data-skeleton]")).toBeVisible();
+    // In another tab, A signs out and B signs in.
+    const other = await page.context().newPage();
+    await setupClerkTestingToken({ page: other });
+    await other.goto("/beta");
+    await clerk.signOut({ page: other });
+    await clerk.signIn({ page: other, emailAddress: emailB });
+    await other.close();
+    // Still waiting on Clerk, the page shows only its skeleton.
+    await page.waitForTimeout(1000);
+    await expect(page.locator("[data-skeleton]")).toBeVisible();
+    await expect(page.getByLabel("Goal", { exact: true })).toHaveCount(0);
+  } finally {
+    releaseClerk();
+  }
+  await opening;
+  // Clerk opens with B, whose plan isn't set up yet.
+  await expect(
+    page.getByRole("button", { name: "Set up my plan" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__secret"))).toEqual({
+    shown: false,
+  });
+});
+
+test("the deletion page shows none of an account's deletion until Clerk in the browser confirms who is signed in", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const owner = await ownerId(page);
+  // A's deletion is under way.
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${owner})`,
+  );
+  const deleted =
+    "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day.";
+  // A opens the deletion page from the week, once Clerk confirms A here.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/delete-account$/);
+  await expect(page.getByRole("status")).toHaveText(deleted);
+  // The server's page names neither the deletion nor the account it
+  // belongs to.
+  for (const path of ["/", "/delete-account"]) {
+    const html = await (await page.request.get(path)).text();
+    expect(html).not.toContain("were deleted");
+    expect(html).not.toMatch(/pendingOwner|recovered/);
+  }
+  // Notes whether A's deletion ever shows on the page.
+  await page.addInitScript(() => {
+    const seen = { shown: false };
+    Reflect.set(window, "__deletion", seen);
+    const check = () => {
+      if (document.body?.innerText.includes("were deleted")) seen.shown = true;
+    };
+    new MutationObserver(() => queueMicrotask(check)).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  let releaseClerk = () => {};
+  const clerkHeld = new Promise<void>((resolve) => (releaseClerk = resolve));
+  await page.route(/\/clerk\.browser\.js/, async (route) => {
+    await clerkHeld;
+    await route.fallback();
+  });
+  const opening = page.goto("/delete-account");
+  try {
+    await expect(page.getByText("Loading account…")).toBeVisible();
+    // In another tab, A signs out and B signs in.
+    const other = await page.context().newPage();
+    await setupClerkTestingToken({ page: other });
+    await other.goto("/beta");
+    await clerk.signOut({ page: other });
+    await clerk.signIn({ page: other, emailAddress: emailB });
+    await other.close();
+    await page.waitForTimeout(1000);
+    await expect(page.getByText("Loading account…")).toBeVisible();
+  } finally {
+    releaseClerk();
+  }
+  await opening;
+  // Clerk opens with B, whose account can be deleted.
+  await expect(page.getByText("Signed in as")).toContainText(emailB);
+  expect(await page.evaluate(() => Reflect.get(window, "__deletion"))).toEqual({
+    shown: false,
+  });
+});
+
+test("a deletion link from the iPhone shows its deletion signed out, and the server's page holds none of it", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  // The iPhone's deletion finished, with the receipt its link names.
+  const state = "a1".repeat(24);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.deletionReceipts}(state_digest, owner_digest) VALUES(sha256(convert_to(${state}, 'UTF8')), sha256(convert_to(${owner}, 'UTF8')))`,
+  );
+  const link = `/delete-account?${new URLSearchParams({ owner, scheme: "build.bent.fitness", state })}`;
+  const signedOut = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  });
+  try {
+    const html = await (await signedOut.request.get(link)).text();
+    expect(html).not.toContain("were deleted");
+    expect(html).not.toMatch(/pendingOwner|recovered/);
+    const handoff = await signedOut.newPage();
+    await setupClerkTestingToken({ page: handoff });
+    await handoff.goto(link);
+    await expect(handoff.getByRole("status")).toHaveText(
+      "Your Fitness account and stored data were deleted.",
+    );
+    await expect(
+      handoff.getByRole("link", {
+        name: "Return to bent Fitness and clear this iPhone",
+      }),
+    ).toHaveAttribute(
+      "href",
+      `build.bent.fitness://account-deleted?state=${state}`,
+    );
+  } finally {
+    await signedOut.close();
+  }
+});
+
+test("a deletion's result shows only to its own account, even when another signs in on the open page", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const owner = await ownerId(page);
+  const state = "b2".repeat(24);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.deletionReceipts}(state_digest, owner_digest) VALUES(sha256(convert_to(${state}, 'UTF8')), sha256(convert_to(${owner}, 'UTF8')))`,
+  );
+  const link = `/delete-account?${new URLSearchParams({ owner, scheme: "build.bent.fitness", state })}`;
+  const deleted = "Your Fitness account and stored data were deleted.";
+  await page.goto(link);
+  await expect(page.getByRole("status")).toHaveText(deleted);
+  // Signed out, the link's deletion still shows.
+  await clerk.signOut({ page });
+  const isReceiptRead = (url: string) =>
+    (serverFn(url) ?? "").startsWith("deletionReceipt_");
+  const signedOutRead = page.waitForRequest((request) =>
+    isReceiptRead(request.url()),
+  );
+  await page.goto(link);
+  await expect(page.getByRole("status")).toHaveText(deleted);
+  const receiptRead = await signedOutRead;
+  expect(await (await receiptRead.response())?.text()).toContain("complete");
+  // B signs in on that open page and is asked to switch accounts instead.
+  const answersForB: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (isReceiptRead(response.url())) answersForB.push(response.text());
+  });
+  await clerk.signIn({ page, emailAddress: emailB });
+  await expect(
+    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+  ).toBeVisible();
+  await expect(page.getByText("were deleted")).toHaveCount(0);
+  // Asked with the link while B is signed in, Fitness answers nothing of
+  // A's deletion.
+  const answerForB = await page.evaluate(
+    async ({ url, headers }) => await (await fetch(url, { headers })).text(),
+    {
+      url: receiptRead.url(),
+      headers: Object.fromEntries(
+        Object.entries(receiptRead.headers()).filter(
+          ([name]) => name !== "cookie",
+        ),
+      ),
+    },
+  );
+  expect(answerForB).not.toContain("complete");
+
+  // Opened again while Clerk loads, the page shows nothing of A's deletion.
+  await page.addInitScript(() => {
+    const seen = { shown: false };
+    Reflect.set(window, "__deletion", seen);
+    const check = () => {
+      if (document.body?.innerText.includes("were deleted")) seen.shown = true;
+    };
+    new MutationObserver(() => queueMicrotask(check)).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  let releaseClerk = () => {};
+  const clerkHeld = new Promise<void>((resolve) => (releaseClerk = resolve));
+  await page.route(/\/clerk\.browser\.js/, async (route) => {
+    await clerkHeld;
+    await route.fallback();
+  });
+  const opening = page.goto(link);
+  try {
+    await expect(page.getByText("Loading account…")).toBeVisible();
+    await page.waitForTimeout(1000);
+  } finally {
+    releaseClerk();
+  }
+  await opening;
+  await expect(
+    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__deletion"))).toEqual({
+    shown: false,
+  });
+  // Nothing the page read while B was signed in held A's deletion.
+  for (const answer of await Promise.all(answersForB))
+    expect(answer).not.toContain("complete");
+});
+
+test("a deletion page signed out and back in shows no earlier answer while it checks the account again", async ({
+  page,
+}) => {
+  const email = syntheticEmails[0] ?? "";
+  await page.goto("/");
+  await signInAs(page, email);
+  const owner = await ownerId(page);
+  await page.goto("/delete-account");
+  await expect(page.getByLabel("Type DELETE to confirm")).toBeVisible();
+  // A signs out on the open page, and A's deletion begins elsewhere.
+  await clerk.signOut({
+    page,
+    signOutOptions: { redirectUrl: "/delete-account" },
+  });
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${owner})`,
+  );
+  // A signs back in while the deletion check waits.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_serverFn/**", async (route) => {
+    if (
+      (serverFn(route.request().url()) ?? "").startsWith(
+        "pendingDeletionOwner_",
+      )
+    )
+      await released;
+    await route.fallback();
+  });
+  await clerk.signIn({ page, emailAddress: email });
+  try {
+    await expect(page.getByText("Checking your account…")).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.getByLabel("Type DELETE to confirm")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("status")).toHaveText(
+    "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day.",
+  );
+  await expect(page.getByLabel("Type DELETE to confirm")).toHaveCount(0);
+});
+
+test("records requests from a page showing one account learn nothing of another account's deletion", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const first = await ownerId(page);
+  // A's page loads its records and saves a weigh-in.
+  const loaded = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("load_"),
+  );
+  await page.reload();
+  const load = await loaded;
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await openBodyweight(page);
+  const saved = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("save_"),
+  );
+  await page.getByLabel("Date (weigh-in)", { exact: true }).fill("2026-01-05");
+  await page.getByLabel("Weight · kg", { exact: true }).fill("70");
+  await page.getByRole("button", { name: "Save weigh-in" }).click();
+  const save = await saved;
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+
+  // B signs in, and B's deletion is under way.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: emailB });
+  const later = await ownerId(page);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${later})`,
+  );
+  const replay = (request: Request) =>
+    page.evaluate(
+      async ({ url, method, headers, body }) =>
+        await (await fetch(url, { method, headers, body })).text(),
+      {
+        url: request.url(),
+        method: request.method(),
+        headers: Object.fromEntries(
+          Object.entries(request.headers()).filter(
+            ([name]) => name !== "cookie" && name !== "content-length",
+          ),
+        ),
+        body: request.postData() ?? undefined,
+      },
+    );
+  // A's records load and save name A's page, so Fitness refuses each for
+  // B before it runs. Neither answer mentions B's deletion or redirects.
+  for (const request of [load, save]) {
+    const answer = await replay(request);
+    expect(answer).toContain("signed in as a different account");
+    expect(answer).not.toContain("delete-account");
+    expect(answer).not.toContain("deleting");
+    expect(answer).not.toContain("deletion is under way");
+    expect(answer).not.toContain(first);
+  }
+  // B's own page opens B's deletion.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/delete-account$/);
+
+  // A deletion that starts while A's page is open opens A's deletion page
+  // at A's next save.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: emailA });
+  await page.goto("/");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await openBodyweight(page);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${first})`,
+  );
+  await page.getByLabel("Date (weigh-in)", { exact: true }).fill("2026-01-06");
+  await page.getByLabel("Weight · kg", { exact: true }).fill("71");
+  await page.getByRole("button", { name: "Save weigh-in" }).click();
+  await expect(page).toHaveURL(/\/delete-account$/);
+});
+
+test("a deletion check from a page showing no account yet learns nothing of another account's deletion", async ({
+  page,
+}) => {
+  const [emailA = "", emailB = ""] = syntheticEmails;
+  await page.goto("/");
+  await signInAs(page, emailA);
+  const first = await ownerId(page);
+  // A opens an assistant handoff for another account. The handoff page shows
+  // no account, and its deletion check asks about A.
+  const checked = page.waitForRequest((request) =>
+    (serverFn(request.url()) ?? "").startsWith("pendingDeletionOwner_"),
+  );
+  await page.goto("/setup-assistant?owner=user_synthetic_other");
+  const check = await checked;
+  const payload: unknown = JSON.parse(
+    new URL(check.url()).searchParams.get("payload") ?? "null",
+  );
+  expect(Reflect.get(Object(sentValue(payload, "owner")), "s")).toBe(first);
+  expect(
+    Reflect.get(Object(sentValue(payload, "pageAccount")), "s"),
+  ).not.toEqual(expect.stringContaining("user_"));
+
+  // B signs in, and B's deletion is under way.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: emailB });
+  const later = await ownerId(page);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${later})`,
+  );
+  // The check, sent again with B's session, answers about A only: it
+  // succeeds and names no account.
+  const answer = await page.evaluate(
+    async ({ url, headers }) => {
+      const reply = await fetch(url, { headers });
+      return { ok: reply.ok, text: await reply.text() };
+    },
+    {
+      url: check.url(),
+      headers: Object.fromEntries(
+        Object.entries(check.headers()).filter(([name]) => name !== "cookie"),
+      ),
+    },
+  );
+  expect(answer.ok).toBe(true);
+  expect(answer.text).not.toContain(later);
+  expect(answer.text).not.toContain("user_");
+  // B's own page still opens B's deletion.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/delete-account$/);
+});
+
+test("a deletion check that fails offers another try, not a sign-in or the deletion form", async ({
+  page,
+  browser,
+}) => {
+  const email = syntheticEmails[0] ?? "";
+  await page.goto("/");
+  await signInAs(page, email);
+  const owner = await ownerId(page);
+  const state = "c3".repeat(24);
+  await withTestDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.deletionReceipts}(state_digest, owner_digest) VALUES(sha256(convert_to(${state}, 'UTF8')), sha256(convert_to(${owner}, 'UTF8')))`,
+  );
+  // The deletion checks fail until the test lets them through.
+  let failing = true;
+  const failChecks = async (route: Route) => {
+    const name = serverFn(route.request().url()) ?? "";
+    if (
+      failing &&
+      (name.startsWith("pendingDeletionOwner_") ||
+        name.startsWith("deletionReceipt_"))
+    )
+      return route.abort();
+    return route.fallback();
+  };
+  await page.route("**/_serverFn/**", failChecks);
+  await page.goto("/delete-account");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Fitness couldn't check your account. Check your connection and try again.",
+  );
+  await expect(page.getByText("Signed in as")).toHaveCount(0);
+  failing = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Signed in as")).toContainText(email);
+
+  // Signed out, the iPhone's link offers another try, then shows its
+  // deletion.
+  failing = true;
+  const link = `/delete-account?${new URLSearchParams({ owner, scheme: "build.bent.fitness", state })}`;
+  const signedOut = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  });
+  try {
+    const handoff = await signedOut.newPage();
+    await setupClerkTestingToken({ page: handoff });
+    await handoff.route("**/_serverFn/**", failChecks);
+    await handoff.goto(link);
+    await expect(handoff.getByRole("alert")).toHaveText(
+      "Fitness couldn't check this deletion. Check your connection and try again.",
+    );
+    await expect(handoff.getByRole("button", { name: "Sign in" })).toHaveCount(
+      0,
+    );
+    failing = false;
+    await handoff.getByRole("button", { name: "Try again" }).click();
+    await expect(handoff.getByRole("status")).toHaveText(
+      "Your Fitness account and stored data were deleted.",
+    );
+  } finally {
+    await signedOut.close();
+  }
+});
+
+test("unsaved Settings changes stay while the app refreshes after a sign-in", async ({
+  page,
+}) => {
+  const email = syntheticEmails[0] ?? "";
+  await page.goto("/");
+  await signInAs(page, email);
+  await page.goto("/settings");
+  const goal = page.getByLabel("Goal", { exact: true });
+  await expect(goal).toBeVisible();
+  await signOutInAnotherTab(page);
+  // Checks of whether Fitness is ready wait from here, then fail.
+  const held: Route[] = [];
+  await page.route("**/_serverFn/**", async (route) => {
+    const [, id = ""] = route.request().url().split("/_serverFn/");
+    const name = Buffer.from(id.split("?")[0] ?? "", "base64url").toString();
+    if (name.includes('"readiness_createServerFn_handler"')) held.push(route);
+    else await route.fallback();
+  });
+  await clerk.signIn({ page, emailAddress: email });
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await goal.fill("A goal not saved yet");
+  await Promise.all(held.map((route) => route.abort()));
+  await page.waitForTimeout(1000);
+  await expect(goal).toHaveValue("A goal not saved yet");
+  await page.unroute("**/_serverFn/**");
+});
+
+test("a page one account loaded shows none of its photos once another signs in on the same page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[1] ?? "");
+  await clerk.signOut({ page });
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload equipment photo" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "synthetic-equipment-a.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const photo = page.getByRole("img", {
+    name: "synthetic-equipment-a.png",
+    exact: true,
+  });
+  await expect(photo).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Week", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Your week" }),
+  ).toBeVisible();
+  // The router keeps Settings as A loaded it. B signs in on the same page
+  // and opens it.
+  await clerk.signOut({ page });
+  await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  await page.evaluate(() => {
+    const seen = { other: false };
+    Reflect.set(window, "__otherPhoto", seen);
+    new MutationObserver(() => {
+      if (document.querySelector('img[alt="synthetic-equipment-a.png"]'))
+        seen.other = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await settings.click();
+  await expect(
+    page.getByRole("heading", { name: "Private equipment photos" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.waitForTimeout(1000);
+  expect(
+    await page.evaluate(() => Reflect.get(window, "__otherPhoto")),
+  ).toEqual({ other: false });
+  await expect(photo).toHaveCount(0);
+});
 
 test("changes one account queued aren't sent once another signs in, and send when it signs back in", async ({
   page,
@@ -605,9 +1771,9 @@ test("changes one account queued aren't sent once another signs in, and send whe
   expect(await pending()).toEqual(queued);
   await page.unroute("**/_serverFn/**");
 
-  // A signs back in, and the changes send.
+  // A signs back in on the same page, and the changes send.
   await clerk.signOut({ page });
-  await signInAs(page, syntheticEmails[0] ?? "");
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
   await expect.poll(pending).toEqual([]);
   await expect
     .poll(async () => JSON.stringify(await weighIns(page)))
@@ -1164,9 +2330,9 @@ test("a save Fitness kept while the account switched, and one queued behind it, 
   await page.unroute("**/_serverFn/**");
 
   // Back in A, the kept change settles as Fitness has it and the other
-  // saves, each once.
+  // saves, each once, on the same page.
   await clerk.signOut({ page });
-  await signInAs(page, syntheticEmails[0] ?? "");
+  await clerk.signIn({ page, emailAddress: syntheticEmails[0] ?? "" });
   await expect.poll(pending).toEqual([]);
   await expect.poll(async () => (await weighIns(page)).length).toBe(2);
   const saved = JSON.stringify(await weighIns(page));
