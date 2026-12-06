@@ -70,59 +70,76 @@ export function targetStatus(
 }
 
 /**
- * A short arc of a lap past the target, in degrees clockwise from 12
- * o'clock. `mix` is the share of the foreground colour blended into the
- * ring's deep tone: 0 where the second lap starts, up to 0.5 at the end of
- * the last lap drawn.
+ * A short arc of the second lap, in degrees clockwise from 12 o'clock.
+ * `mix` is the share of black blended into the ring's deep tone: 0 where
+ * the second lap starts, up to 0.25 where a full second lap ends.
  */
 export type RingSegment = { from: number; to: number; mix: number };
 
 export type RingLaps = {
   /** The first lap's sweep in degrees from 12 o'clock, 0 to 360. */
   first: number;
-  /** The laps past the target as short arcs, drawn in order over the first lap. */
+  /** The second lap as short arcs, drawn in order over the first lap. */
   segments: RingSegment[];
-  /** Where the last lap ends and its tone there, once the ring has gone past full. */
+  /** Where the second lap ends and its tone there, while it is the last lap. */
   cap: { angle: number; mix: number } | null;
+  /**
+   * The third lap: a thin line in the ring's pale tone along the middle of
+   * the ring, `width` of its stroke, from 12 o'clock to `sweep` degrees,
+   * with a round cap.
+   */
+  third: { sweep: number; width: number } | null;
   /** Whether the ratio runs past the laps drawn, leaving the note to carry it. */
   beyond: boolean;
 };
 
-/** The degrees each segment of an extra lap covers. */
+/** The degrees each segment of the second lap covers. */
 const segmentDegrees = 3;
 /** Each segment runs this far under the next, so no seam shows between them. */
 const segmentOverlap = 0.7;
-/** The blend toward the foreground colour at the end of the last lap. */
-const deepestMix = 0.5;
+/** The blend toward black at the end of a full second lap. */
+const deepestMix = 0.25;
+/** The third lap's line, as a share of the ring's stroke. */
+const thirdLapWidth = 1 / 3;
 
 /**
- * How a ring draws `ratio` of its target: the first lap, then each lap past
- * the target as short arcs whose tone deepens from the ring's deep tone,
- * up to `maxLaps` laps. Both apps draw these, so the rings match.
+ * How a ring draws `ratio` of its target, up to `maxLaps` laps (three at
+ * most): the first lap; the second as short arcs that start a step deeper
+ * and deepen toward a capped end; and the third as a thin pale line along
+ * the middle of the ring. Both apps draw these, so the rings match.
  */
 export function ringLaps(ratio: number, maxLaps = 3): RingLaps {
-  const shown = Math.min(Math.max(ratio, 0), maxLaps);
+  const laps = Math.min(maxLaps, 3);
+  const shown = Math.min(Math.max(ratio, 0), laps);
+  const beyond = ratio > laps;
   const first = Math.min(shown, 1) * 360;
   if (shown <= 1)
-    return { first, segments: [], cap: null, beyond: ratio > maxLaps };
-  const end = shown * 360;
-  const span = (maxLaps - 1) * 360;
-  const mixAt = (angle: number) => ((angle - 360) / span) * deepestMix;
+    return { first, segments: [], cap: null, third: null, beyond };
+  const end = Math.min(shown, 2) * 360;
+  const mixAt = (angle: number) => ((angle - 360) / 360) * deepestMix;
   const segments: RingSegment[] = [];
   for (let a = 360; a < end; a += segmentDegrees) {
     const b = Math.min(a + segmentDegrees, end);
-    const lap = 360 * Math.floor(a / 360);
     segments.push({
-      from: a - lap,
-      to: Math.min(360, b - lap + (b < end ? segmentOverlap : 0)),
+      from: a - 360,
+      to: Math.min(360, b - 360 + (b < end ? segmentOverlap : 0)),
       mix: mixAt((a + b) / 2),
     });
   }
+  if (shown <= 2)
+    return {
+      first,
+      segments,
+      cap: { angle: end - 360, mix: mixAt(end) },
+      third: null,
+      beyond,
+    };
   return {
     first,
     segments,
-    cap: { angle: end % 360 || 360, mix: mixAt(end) },
-    beyond: ratio > maxLaps,
+    cap: null,
+    third: { sweep: (shown - 2) * 360, width: thirdLapWidth },
+    beyond,
   };
 }
 

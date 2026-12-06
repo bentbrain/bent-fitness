@@ -60,8 +60,10 @@ const shared: Record<string, string> = {
   "missed-border": "missed-border",
   "missed-lap": "missed-lap",
   "missed-deep": "missed-deep",
+  "missed-pale": "missed-pale",
   "done-lap": "done-lap",
   "done-deep": "done-deep",
+  "done-pale": "done-pale",
   danger: "destructive",
   "run-warmup": "run-warmup",
   "run-recovery": "run-recovery",
@@ -150,14 +152,30 @@ describe("theme", () => {
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
 
+  /** `hex` blended `t` of the way to black, as the second lap deepens toward its cap. */
+  function deepen(hex: string, t: number) {
+    const channel = (i: number) =>
+      Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t))
+        .toString(16)
+        .padStart(2, "0");
+    return `#${channel(1)}${channel(3)}${channel(5)}`;
+  }
+
   for (const variant of variants)
     for (const kind of ["missed", "done"] as const)
       test(`${variant} ${kind} laps stand out from the lap below`, () => {
         const value = (name: string) => token(variant, name) ?? "";
-        // A ring past its target reads on the card, and each later lap starts 3:1 from the first.
-        expect(contrast(value(`${kind}-lap`), value("card"))).toBeGreaterThanOrEqual(3);
-        expect(contrast(value(`${kind}-lap`), value("screen"))).toBeGreaterThanOrEqual(3);
-        expect(contrast(value(`${kind}-deep`), value(`${kind}-lap`))).toBeGreaterThanOrEqual(3);
+        const [lap, deep, pale] = [value(`${kind}-lap`), value(`${kind}-deep`), value(`${kind}-pale`)];
+        // The first lap reads on the page, and the second lap's edges still read on the card.
+        expect(contrast(lap, value("card"))).toBeGreaterThanOrEqual(3);
+        expect(contrast(lap, value("screen"))).toBeGreaterThanOrEqual(3);
+        expect(contrast(deep, value("card"))).toBeGreaterThanOrEqual(3);
+        // The second lap starts a visible step from the first, and reaches 3:1 by its cap.
+        expect(contrast(deep, lap)).toBeGreaterThanOrEqual(variant === "light" ? 3 : 2.2);
+        expect(contrast(deepen(deep, 0.25), lap)).toBeGreaterThanOrEqual(3);
+        // The third lap's pale line stands out on the second lap all the way round.
+        expect(contrast(pale, deep)).toBeGreaterThanOrEqual(3);
+        expect(contrast(pale, deepen(deep, 0.25))).toBeGreaterThanOrEqual(3);
       });
 
   test("light and dark define the same tokens", () => {

@@ -728,15 +728,19 @@ function useFillClock(duration: number) {
   return elapsed;
 }
 
-/** A ring's first lap, and the colour later laps start from as a CSS variable. */
-type Tones = { lap: string; deep?: string };
+/**
+ * A ring's first lap as a stroke class, the second lap's starting colour as
+ * a CSS variable, and the third lap's pale line as a stroke class.
+ */
+type Tones = { lap: string; deep?: string; pale?: string };
 
 /**
  * One ring from 12 o'clock over its faint track. Past the target it laps
- * over itself: each lap starts a clear step deeper than the first and
+ * over itself: the second lap starts a clear step deeper than the first and
  * deepens toward its end, where a round cap casts a soft shadow onto the
- * lap below. Three laps at most; the legend carries anything beyond. The
- * iPhone draws the same laps.
+ * lap below. The third lap is a thin pale line along the middle of the
+ * ring. Three laps at most; the legend carries anything beyond. The iPhone
+ * draws the same laps.
  */
 function LapRing({
   r,
@@ -753,7 +757,7 @@ function LapRing({
   const laps = useMemo(() => ringLaps(ratio), [ratio]);
   const c = ringSize / 2;
   const tone = (mix: number) =>
-    `color-mix(in srgb, var(${tones.deep}), var(--color-foreground) ${(mix * 100).toFixed(1)}%)`;
+    `color-mix(in srgb, var(${tones.deep}), black ${(mix * 100).toFixed(1)}%)`;
   const cap = laps.cap ? ringPoint(c, r, laps.cap.angle) : null;
   // The shadow falls just ahead of the cap, onto the lap below.
   const ahead = laps.cap
@@ -831,6 +835,24 @@ function LapRing({
           />
         </>
       )}
+      {laps.third && laps.third.sweep >= 360 ? (
+        <circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          strokeWidth={width * laps.third.width}
+          className={tones.pale}
+        />
+      ) : laps.third ? (
+        <path
+          d={ringArcPath(c, r, 0, laps.third.sweep)}
+          fill="none"
+          strokeWidth={width * laps.third.width}
+          strokeLinecap="round"
+          className={tones.pale}
+        />
+      ) : null}
     </>
   );
 }
@@ -867,11 +889,19 @@ function FoodRings({
   );
   // Colours follow the final totals, so a ring never changes colour as it fills.
   const kcalTones: Tones = over
-    ? { lap: "stroke-missed-lap", deep: "--color-missed-deep" }
+    ? {
+        lap: "stroke-missed-lap",
+        deep: "--color-missed-deep",
+        pale: "stroke-missed-pale",
+      }
     : { lap: "stroke-emphasis" };
   const proteinTones: Tones =
     proteinStatus.state === "over"
-      ? { lap: "stroke-done-lap", deep: "--color-done-deep" }
+      ? {
+          lap: "stroke-done-lap",
+          deep: "--color-done-deep",
+          pale: "stroke-done-pale",
+        }
       : proteinStatus.state === "onTarget"
         ? { lap: "stroke-done" }
         : { lap: "stroke-emphasis/50" };

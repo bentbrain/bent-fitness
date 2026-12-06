@@ -125,48 +125,49 @@ describe("targetStatus", () => {
 
 describe("ringLaps", () => {
   test("under the target draws one lap and nothing over it", () => {
-    expect(ringLaps(0)).toEqual({
-      first: 0,
-      segments: [],
-      cap: null,
-      beyond: false,
-    });
-    expect(ringLaps(0.5)).toMatchObject({ first: 180, segments: [] });
-    expect(ringLaps(1)).toEqual({
-      first: 360,
-      segments: [],
-      cap: null,
-      beyond: false,
-    });
+    const empty = { segments: [], cap: null, third: null, beyond: false };
+    expect(ringLaps(0)).toEqual({ first: 0, ...empty });
+    expect(ringLaps(0.5)).toEqual({ first: 180, ...empty });
+    expect(ringLaps(1)).toEqual({ first: 360, ...empty });
   });
 
   test("130% laps a third of the way round from a step in shade", () => {
-    const { first, segments, cap } = ringLaps(1.3);
+    const { first, segments, cap, third } = ringLaps(1.3);
     expect(first).toBe(360);
     expect(segments.length).toBe(36);
     expect(segments[0]).toMatchObject({ from: 0, to: 3.7 });
-    expect(segments[0]?.mix).toBeCloseTo(1.5 / 720 / 2);
+    expect(segments[0]?.mix).toBeCloseTo((1.5 / 360) * 0.25);
     expect(segments.at(-1)).toMatchObject({ from: 105, to: 108 });
     expect(cap?.angle).toBeCloseTo(108);
     expect(cap?.mix).toBeCloseTo(0.075);
+    expect(third).toBe(null);
   });
 
-  test("each lap deepens toward the last", () => {
-    const { segments, cap } = ringLaps(2.5);
+  test("the second lap deepens toward its cap", () => {
+    const { segments, cap } = ringLaps(2);
     const mixes = segments.map((segment) => segment.mix);
     expect(mixes).toEqual([...mixes].sort((a, b) => a - b));
-    expect(segments.filter((s) => s.from === 0).length).toBe(2);
-    expect(cap).toEqual({ angle: 180, mix: 0.375 });
+    expect(segments.length).toBe(120);
+    expect(cap).toEqual({ angle: 360, mix: 0.25 });
+  });
+
+  test("the third lap is a thin line over a full second lap", () => {
+    const two = ringLaps(2);
+    const laps = ringLaps(2.5);
+    expect(laps.segments).toEqual(two.segments);
+    expect(laps.cap).toBe(null);
+    expect(laps.third?.sweep).toBeCloseTo(180);
+    expect(laps.third?.width).toBeCloseTo(1 / 3);
   });
 
   test("stops after three laps and leaves the rest to the note", () => {
     const three = ringLaps(3);
     expect(three.beyond).toBe(false);
-    expect(three.cap).toEqual({ angle: 360, mix: 0.5 });
+    expect(three.third?.sweep).toBe(360);
     const more = ringLaps(4.2);
     expect(more.beyond).toBe(true);
-    expect(more.segments).toEqual(three.segments);
-    expect(ringLaps(1.5, 2).cap?.mix).toBe(0.25);
+    expect(more).toEqual({ ...three, beyond: true });
+    expect(ringLaps(2.5, 2)).toMatchObject({ third: null, beyond: true });
   });
 
   test("segments never cross 12 o'clock", () => {

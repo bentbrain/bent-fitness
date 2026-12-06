@@ -71,16 +71,19 @@ function useFillClock(longest: number) {
 type Tones = {
   /** The first lap's colour. */
   lap: string | undefined;
-  /** The tone each lap past the target starts from. */
+  /** The tone the second lap starts from. */
   deep?: string | undefined;
+  /** The third lap's pale line. */
+  pale?: string | undefined;
   opacity?: number;
 };
 
 /**
  * One ring from 12 o'clock over its faint track. Past the target it laps
- * over itself: each lap starts a clear step deeper than the first and
+ * over itself: the second lap starts a clear step deeper than the first and
  * deepens toward its end, where a round cap casts a soft shadow onto the
- * lap below. Three laps at most; the legend carries anything beyond.
+ * lap below. The third lap is a thin pale line along the middle of the
+ * ring. Three laps at most; the legend carries anything beyond.
  */
 function LapRing({
   radius,
@@ -88,7 +91,6 @@ function LapRing({
   ratio,
   tones,
   track,
-  foreground,
   shadow,
 }: {
   radius: number;
@@ -96,12 +98,11 @@ function LapRing({
   ratio: number;
   tones: Tones;
   track: string | undefined;
-  foreground: string | undefined;
-  shadow: string | undefined;
+  shadow: string;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const laps = useMemo(() => ringLaps(ratio), [ratio]);
-  const tone = (share: number) => mix(tones.deep, foreground, share);
+  const tone = (share: number) => mix(tones.deep, "#000000", share);
   const cap = laps.cap ? ringPoint(centre, radius, laps.cap.angle) : null;
   // The shadow falls just ahead of the cap, onto the lap below.
   const ahead = laps.cap
@@ -153,6 +154,24 @@ function LapRing({
           <Circle cx={ahead.x} cy={ahead.y} r={stroke * 1.1} fill={`url(#shadow${id})`} mask={`url(#ring${id})`} />
           <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={tone(laps.cap.mix)} />
         </>
+      ) : null}
+      {laps.third && laps.third.sweep >= 360 ? (
+        <Circle
+          cx={centre}
+          cy={centre}
+          r={radius}
+          fill="none"
+          stroke={tones.pale}
+          strokeWidth={stroke * laps.third.width}
+        />
+      ) : laps.third ? (
+        <Path
+          d={ringArcPath(centre, radius, 0, laps.third.sweep)}
+          fill="none"
+          stroke={tones.pale}
+          strokeWidth={stroke * laps.third.width}
+          strokeLinecap="round"
+        />
       ) : null}
     </>
   );
@@ -228,11 +247,18 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
   const drawn = useRingSize(size);
   const color = {
     primary: useColor("--color-primary"),
-    missed: { lap: useColor("--color-missed-lap"), deep: useColor("--color-missed-deep") },
+    missed: {
+      lap: useColor("--color-missed-lap"),
+      deep: useColor("--color-missed-deep"),
+      pale: useColor("--color-missed-pale"),
+    },
     done: { lap: useColor("--color-done"), deep: undefined },
-    doneOver: { lap: useColor("--color-done-lap"), deep: useColor("--color-done-deep") },
+    doneOver: {
+      lap: useColor("--color-done-lap"),
+      deep: useColor("--color-done-deep"),
+      pale: useColor("--color-done-pale"),
+    },
     track: useColor("--color-border"),
-    foreground: useColor("--color-foreground"),
     shadow: "#000000",
   };
   const { calories, protein, nutrients } = summary;
@@ -247,7 +273,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
       : protein.status.state === "onTarget"
         ? color.done
         : { lap: color.primary, opacity: 0.55 };
-  const ring = { track: color.track, foreground: color.foreground, shadow: color.shadow };
+  const ring = { track: color.track, shadow: color.shadow };
   return (
     <View className={cn("gap-5", large ? "flex-col items-center" : "flex-row items-center")} testID="food-totals">
       <View

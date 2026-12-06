@@ -10,10 +10,14 @@ export const designTokens: Readonly<{
   missedLapDark: string;
   missedDeepLight: string;
   missedDeepDark: string;
+  missedPaleLight: string;
+  missedPaleDark: string;
   doneLapLight: string;
   doneLapDark: string;
   doneDeepLight: string;
   doneDeepDark: string;
+  donePaleLight: string;
+  donePaleDark: string;
   borderWidth: string;
   radius: string;
 }>;
