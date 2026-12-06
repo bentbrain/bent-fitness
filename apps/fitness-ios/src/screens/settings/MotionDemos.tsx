@@ -330,7 +330,8 @@ function RestDone({
         // eslint-disable-next-line no-restricted-syntax -- the cross-fade is an animated value.
         style={{ opacity: fade }}
       >
-        <AppText tone="done" weight="semibold" className="shrink text-lg">
+        {/* The panel keeps the timer's height, so its words scale up to 1.6 times and keep one line. */}
+        <AppText tone="done" weight="semibold" className="shrink text-lg" maxFontSizeMultiplier={1.6}>
           {finished ? "Rest done" : ""}
         </AppText>
         <AnimatedView
