@@ -5054,18 +5054,22 @@ test("discarding a draft asks again when another tab types into it", async ({
   await other.close();
 });
 
-test("the date picker keeps focus while the week changes its day", async ({
+test("the date picker keeps focus and stays in view while the week changes its day", async ({
   page,
 }) => {
+  // On a short phone screen the picker sits below the day list.
+  await page.setViewportSize({ width: 390, height: 600 });
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
   const picker = page.getByLabel("Choose date");
+  await picker.scrollIntoViewIfNeeded();
   await picker.focus();
-  await picker.fill("2026-01-06");
-  await expect(page).toHaveURL(/date=2026-01-06/);
-  await expect(picker).toBeFocused();
-  await picker.fill("2026-01-07");
-  await expect(page).toHaveURL(/date=2026-01-07/);
-  await expect(picker).toBeFocused();
+  for (const day of ["2026-01-06", "2026-01-07"]) {
+    await picker.fill(day);
+    await expect(page).toHaveURL(new RegExp(`date=${day}`));
+    await expect(picker).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(picker).toBeInViewport();
+  }
 });
 
 test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({

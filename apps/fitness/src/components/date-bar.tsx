@@ -126,9 +126,11 @@ export function DateBar({
               if (details.source === "agent") details.cancel();
               return;
             }
+            // The page keeps its place, so the picker stays in view.
             void navigate({
               to: path,
               search: dateSearch(value || today, today),
+              resetScroll: false,
             });
           }}
         />

@@ -151,9 +151,8 @@ export function WeekSkeleton() {
 }
 
 /**
- * The workout's sets beside its rest timer, as the workout lays them out:
- * its bar takes over the top bar, and on phones the timer is pinned to the
- * bottom of the screen.
+ * The workout's sets beside its rest timer, as the workout lays them out,
+ * with its bar in the top bar.
  */
 export function WorkoutSkeleton() {
   return (
@@ -168,7 +167,9 @@ export function WorkoutSkeleton() {
         <Skeleton className="order-4 h-10 w-20 lg:order-5" />
       </TakeoverBar>
       <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        <Skeleton className="rounded-xl max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:z-20 max-lg:h-18.5 lg:h-56" />
+        {/* On phones the timer is pinned to the bottom of the screen, out of
+            the page's flow, so the skeleton leaves it out. */}
+        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
         <Skeleton className="h-12" />
       </div>
       <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
