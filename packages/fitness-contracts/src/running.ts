@@ -542,10 +542,31 @@ export type CompressedBlock = {
 };
 
 /**
+ * Rep labels for a repeat starting at step `start`: the first step of each
+ * rep is "Rep 1 of 4", the last step of each rep is "After rep 1", and
+ * any step between them carries its rep's number.
+ */
+function repLabels(start: number, len: number, reps: number, consumed: number) {
+  const labels = new Map<number, string>();
+  for (let k = 0; k < consumed; k++) {
+    const rep = Math.floor(k / len) + 1;
+    const offset = k % len;
+    labels.set(
+      start + k,
+      offset === len - 1 && len > 1
+        ? `After rep ${rep}`
+        : `Rep ${rep} of ${reps}`,
+    );
+  }
+  return labels;
+}
+
+/**
  * Groups repeated steps: a run of steps repeated in turn, or N reps of a
  * run of steps where the last rep leaves out its final step, such as
- * N × A with B between. `same` decides when two steps match, which is
- * every field by default.
+ * N × A with B between. At each step it takes the grouping that covers the
+ * most steps, and the shorter pattern when two cover the same. `same`
+ * decides when two steps match, which is every field by default.
  */
 export function compressRunSteps(
   steps: readonly RunStep[],
@@ -569,12 +590,12 @@ export function compressRunSteps(
       }
 
       // Common interval pattern: N reps whose last leaves out its final
-      // step, such as N × A separated by (N - 1) × B. With N = 2, an A
-      // easier than the left-out step is a warm-up, main block and cool-down.
+      // step, such as N × A separated by (N - 1) × B. With two steps and
+      // N = 2, an A easier than B is a warm-up, main block and cool-down.
       const first = pattern[0]!;
       const last = pattern[len - 1]!;
       const tail = i + count * len;
-      const trailingPrimary =
+      const trailing =
         len >= 2 &&
         !same(first, last) &&
         tail + len - 1 <= steps.length &&
@@ -582,60 +603,27 @@ export function compressRunSteps(
           .slice(0, -1)
           .every((item, offset) => same(item, steps[tail + offset]!)) &&
         (count > 1 ||
+          len > 2 ||
           zoneIntensity[runStepZone(first, steps)] >=
             zoneIntensity[runStepZone(last, steps)]);
-      if (trailingPrimary) {
-        const totalReps = count + 1;
-        const consumed = totalReps * len - 1;
-        const indices = Array.from({ length: consumed }, (_, k) => i + k);
-        const labels = new Map<number, string>();
-        for (let k = 0; k < consumed; k++) {
-          const rep = Math.floor(k / len) + 1;
-          labels.set(
-            i + k,
-            k % len === 0 ? `Rep ${rep} of ${totalReps}` : `After rep ${rep}`,
-          );
-        }
-        matched = {
-          repeats: totalReps,
-          pattern,
-          indices,
-          trailingRecovery: false,
-          labels,
-          summary:
-            len === 2
-              ? `${totalReps} × ${shortStepLabel(first)} (${shortStepLabel(last)} between)`
-              : `${totalReps} × (${pattern.map(shortStepLabel).join(" / ")}), no ${last.name.toLowerCase()} after the last rep`,
-        };
-        break;
-      }
-
-      if (count < 2) continue;
-
-      const consumed = count * len;
-      const indices = Array.from({ length: consumed }, (_, k) => i + k);
-      const labels = new Map<number, string>();
-      for (let r = 0; r < count; r++) {
-        for (let offset = 0; offset < len; offset++) {
-          labels.set(
-            i + r * len + offset,
-            offset === 0 ? `Rep ${r + 1} of ${count}` : `After rep ${r + 1}`,
-          );
-        }
-      }
-      const summary =
-        len === 1
-          ? `${count} × ${shortStepLabel(pattern[0]!)}`
-          : `${count} × (${pattern.map(shortStepLabel).join(" / ")})`;
+      const repeats = trailing ? count + 1 : count;
+      if (repeats < 2) continue;
+      const consumed = trailing ? repeats * len - 1 : repeats * len;
+      if (matched && consumed <= matched.indices.length) continue;
       matched = {
-        repeats: count,
+        repeats,
         pattern,
-        indices,
-        trailingRecovery: true,
-        labels,
-        summary,
+        indices: Array.from({ length: consumed }, (_, k) => i + k),
+        trailingRecovery: !trailing,
+        labels: repLabels(i, len, repeats, consumed),
+        summary: !trailing
+          ? len === 1
+            ? `${repeats} × ${shortStepLabel(first)}`
+            : `${repeats} × (${pattern.map(shortStepLabel).join(" / ")})`
+          : len === 2
+            ? `${repeats} × ${shortStepLabel(first)} (${shortStepLabel(last)} between)`
+            : `${repeats} × (${pattern.map(shortStepLabel).join(" / ")}), no ${last.name.toLowerCase()} after the last rep`,
       };
-      break;
     }
 
     if (matched) {

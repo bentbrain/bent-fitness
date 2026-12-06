@@ -31,7 +31,12 @@ import {
   updateRunBlockStep,
 } from "../src/run-blocks";
 import type { RunPlanBlock, RunPlanRepeat } from "../src/run-blocks";
-import { parseRunPlan, runCopy, structuredRunSchema } from "../src/running";
+import {
+  parseRunPlan,
+  runCopy,
+  runTimeline,
+  structuredRunSchema,
+} from "../src/running";
 import type { RunStep } from "../src/running";
 
 const warm: RunStep = {
@@ -141,6 +146,40 @@ describe("blocks and the stored step list", () => {
     expect(names(runBlocks(skipped))).toEqual(["3×[Fast,Jog recovery,Walk]"]);
     expect(repeatAt(runBlocks(skipped), 0).skipLastRecovery).toBe(true);
     expect(saved(runBlocks(skipped))).toEqual(skipped);
+  });
+
+  test("a repeat reopens whole when its steps repeat inside a rep", () => {
+    const [repeat] = addRunBlock([], "repeat").blocks;
+    const doubled = duplicateRunBlockStep(
+      [repeat!],
+      stepId([repeat!], 0, 0),
+    ).blocks;
+    const reopened = runBlocks(saved(doubled));
+    expect(names(reopened)).toEqual(["4×[Fast,Fast,Recovery]"]);
+    expect(repeatAt(reopened, 0).skipLastRecovery).toBe(true);
+
+    const easy: RunStep = { name: "Easy", metric: "distance", target: 1000 };
+    const climb = [jog, easy, fast, jog, easy];
+    expect(names(runBlocks(climb))).toEqual(["2×[Jog recovery,Easy,Fast]"]);
+    expect(repeatAt(runBlocks(climb), 0).skipLastRecovery).toBe(true);
+    expect(saved(runBlocks(climb))).toEqual(climb);
+  });
+
+  test("each step in a rep carries that rep's number", () => {
+    const tempo: RunStep = { name: "Tempo", metric: "time", target: 300 };
+    const run = structuredRunSchema.parse({
+      name: "Run",
+      steps: [fast, tempo, jog, fast, tempo],
+    });
+    expect(
+      runTimeline(run).segments.map((segment) => segment.repeatLabel),
+    ).toEqual([
+      "Rep 1 of 2",
+      "Rep 1 of 2",
+      "After rep 1",
+      "Rep 2 of 2",
+      "Rep 2 of 2",
+    ]);
   });
 
   test("a step that playback leaves out can still be found and edited", () => {
