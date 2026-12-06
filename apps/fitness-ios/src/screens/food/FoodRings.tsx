@@ -73,7 +73,7 @@ type Tones = {
   lap: string | undefined;
   /** The tone the second lap starts from. */
   deep?: string | undefined;
-  /** The third lap's pale line. */
+  /** The third lap's pale line and the second lap's tip. */
   pale?: string | undefined;
   opacity?: number;
 };
@@ -81,8 +81,8 @@ type Tones = {
 /**
  * One ring from 12 o'clock over its faint track. Past the target it laps
  * over itself: the second lap starts a clear step deeper than the first and
- * deepens toward its end, where a round cap casts a soft shadow onto the
- * lap below. The third lap is a thin pale line along the middle of the
+ * deepens toward its end, where a pale round tip casts a soft shadow onto
+ * the lap below. The third lap is a thin pale line along the middle of the
  * ring. Three laps at most; the legend carries anything beyond.
  */
 function LapRing({
@@ -104,7 +104,7 @@ function LapRing({
   const laps = useMemo(() => ringLaps(ratio), [ratio]);
   const tone = (share: number) => mix(tones.deep, "#000000", share);
   const cap = laps.cap ? ringPoint(centre, radius, laps.cap.angle) : null;
-  // The shadow falls just ahead of the cap, onto the lap below.
+  // The shadow falls just ahead of the tip, onto the lap below.
   const ahead = laps.cap
     ? ringPoint(centre, radius, laps.cap.angle + ((stroke * 0.55) / radius) * (180 / Math.PI))
     : null;
@@ -152,7 +152,7 @@ function LapRing({
             </Mask>
           </Defs>
           <Circle cx={ahead.x} cy={ahead.y} r={stroke * 1.1} fill={`url(#shadow${id})`} mask={`url(#ring${id})`} />
-          <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={tone(laps.cap.mix)} />
+          <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={tones.pale} />
         </>
       ) : null}
       {laps.third && laps.third.sweep >= 360 ? (

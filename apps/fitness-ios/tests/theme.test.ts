@@ -170,12 +170,18 @@ describe("theme", () => {
         expect(contrast(lap, value("card"))).toBeGreaterThanOrEqual(3);
         expect(contrast(lap, value("screen"))).toBeGreaterThanOrEqual(3);
         expect(contrast(deep, value("card"))).toBeGreaterThanOrEqual(3);
-        // The second lap starts a visible step from the first, and reaches 3:1 by its cap.
+        // The second lap starts a visible step from the first, and reaches 3:1 by its end.
         expect(contrast(deep, lap)).toBeGreaterThanOrEqual(variant === "light" ? 3 : 2.2);
         expect(contrast(deepen(deep, 0.25), lap)).toBeGreaterThanOrEqual(3);
         // The third lap's pale line stands out on the second lap all the way round.
         expect(contrast(pale, deep)).toBeGreaterThanOrEqual(3);
         expect(contrast(pale, deepen(deep, 0.25))).toBeGreaterThanOrEqual(3);
+        // The same pale tone ends the second lap as its tip, so the checks above cover the
+        // tip on its own lap. It stands out from the first lap where its shadow falls (at
+        // least 40% black just ahead of the tip); in dark mode the bright first lap leaves
+        // the unshaded edge at 1.6:1 to 1.8:1.
+        expect(contrast(pale, deepen(lap, 0.4))).toBeGreaterThanOrEqual(3);
+        expect(contrast(pale, lap)).toBeGreaterThanOrEqual(variant === "light" ? 3 : 1.6);
       });
 
   test("light and dark define the same tokens", () => {

@@ -81,8 +81,12 @@ export type RingLaps = {
   first: number;
   /** The second lap as short arcs, drawn in order over the first lap. */
   segments: RingSegment[];
-  /** Where the second lap ends and its tone there, while it is the last lap. */
-  cap: { angle: number; mix: number } | null;
+  /**
+   * The tip of the second lap while it is the last lap: a full-width circle
+   * in the ring's pale tone at `angle`, so the lap's end stands out from the
+   * first lap beneath it. A third lap's pale line takes over that role.
+   */
+  cap: { angle: number; tone: "pale" } | null;
   /**
    * The third lap: a thin line in the ring's pale tone along the middle of
    * the ring, `width` of its stroke, from 12 o'clock to `sweep` degrees,
@@ -105,7 +109,7 @@ const thirdLapWidth = 1 / 3;
 /**
  * How a ring draws `ratio` of its target, up to `maxLaps` laps (three at
  * most): the first lap; the second as short arcs that start a step deeper
- * and deepen toward a capped end; and the third as a thin pale line along
+ * and deepen toward a pale tip; and the third as a thin pale line along
  * the middle of the ring. Both apps draw these, so the rings match.
  */
 export function ringLaps(ratio: number, maxLaps = 3): RingLaps {
@@ -130,7 +134,7 @@ export function ringLaps(ratio: number, maxLaps = 3): RingLaps {
     return {
       first,
       segments,
-      cap: { angle: end - 360, mix: mixAt(end) },
+      cap: { angle: end - 360, tone: "pale" },
       third: null,
       beyond,
     };

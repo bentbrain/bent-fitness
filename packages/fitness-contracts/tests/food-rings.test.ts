@@ -139,16 +139,17 @@ describe("ringLaps", () => {
     expect(segments[0]?.mix).toBeCloseTo((1.5 / 360) * 0.25);
     expect(segments.at(-1)).toMatchObject({ from: 105, to: 108 });
     expect(cap?.angle).toBeCloseTo(108);
-    expect(cap?.mix).toBeCloseTo(0.075);
+    expect(cap?.tone).toBe("pale");
     expect(third).toBe(null);
   });
 
-  test("the second lap deepens toward its cap", () => {
+  test("the second lap deepens toward a pale tip", () => {
     const { segments, cap } = ringLaps(2);
     const mixes = segments.map((segment) => segment.mix);
     expect(mixes).toEqual([...mixes].sort((a, b) => a - b));
     expect(segments.length).toBe(120);
-    expect(cap).toEqual({ angle: 360, mix: 0.25 });
+    expect(mixes.at(-1)).toBeCloseTo((358.5 / 360) * 0.25);
+    expect(cap).toEqual({ angle: 360, tone: "pale" });
   });
 
   test("the third lap is a thin line over a full second lap", () => {

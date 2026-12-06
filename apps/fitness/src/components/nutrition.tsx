@@ -730,15 +730,16 @@ function useFillClock(duration: number) {
 
 /**
  * A ring's first lap as a stroke class, the second lap's starting colour as
- * a CSS variable, and the third lap's pale line as a stroke class.
+ * a CSS variable, the third lap's pale line as a stroke class, and the
+ * second lap's tip in the same pale tone as a fill class.
  */
-type Tones = { lap: string; deep?: string; pale?: string };
+type Tones = { lap: string; deep?: string; pale?: string; tip?: string };
 
 /**
  * One ring from 12 o'clock over its faint track. Past the target it laps
  * over itself: the second lap starts a clear step deeper than the first and
- * deepens toward its end, where a round cap casts a soft shadow onto the
- * lap below. The third lap is a thin pale line along the middle of the
+ * deepens toward its end, where a pale round tip casts a soft shadow onto
+ * the lap below. The third lap is a thin pale line along the middle of the
  * ring. Three laps at most; the legend carries anything beyond. The iPhone
  * draws the same laps.
  */
@@ -759,7 +760,7 @@ function LapRing({
   const tone = (mix: number) =>
     `color-mix(in srgb, var(${tones.deep}), black ${(mix * 100).toFixed(1)}%)`;
   const cap = laps.cap ? ringPoint(c, r, laps.cap.angle) : null;
-  // The shadow falls just ahead of the cap, onto the lap below.
+  // The shadow falls just ahead of the tip, onto the lap below.
   const ahead = laps.cap
     ? ringPoint(c, r, laps.cap.angle + ((width * 0.55) / r) * (180 / Math.PI))
     : null;
@@ -826,13 +827,7 @@ function LapRing({
             fill={`url(#shadow${id})`}
             mask={`url(#ring${id})`}
           />
-          <circle
-            cx={cap.x}
-            cy={cap.y}
-            r={width / 2}
-            // eslint-disable-next-line fitness/no-inline-style -- The cap's tone is where the last lap ends, known only at runtime.
-            style={{ fill: tone(laps.cap.mix) }}
-          />
+          <circle cx={cap.x} cy={cap.y} r={width / 2} className={tones.tip} />
         </>
       )}
       {laps.third && laps.third.sweep >= 360 ? (
@@ -893,6 +888,7 @@ function FoodRings({
         lap: "stroke-missed-lap",
         deep: "--color-missed-deep",
         pale: "stroke-missed-pale",
+        tip: "fill-missed-pale",
       }
     : { lap: "stroke-emphasis" };
   const proteinTones: Tones =
@@ -901,6 +897,7 @@ function FoodRings({
           lap: "stroke-done-lap",
           deep: "--color-done-deep",
           pale: "stroke-done-pale",
+          tip: "fill-done-pale",
         }
       : proteinStatus.state === "onTarget"
         ? { lap: "stroke-done" }
