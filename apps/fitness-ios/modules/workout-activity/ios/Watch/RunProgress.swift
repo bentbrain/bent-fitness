@@ -135,6 +135,11 @@ struct RunProgress: Codable {
     return max(0, Double(step.target) - max(0, progress))
   }
 
+  /// The time and distance covered in the current step.
+  func covered(seconds: Double, metres: Double) -> (seconds: Double, metres: Double) {
+    (max(0, seconds - startSeconds), max(0, metres - startMetres))
+  }
+
   func averagePace(seconds: Double, metres: Double) -> Double? {
     let time = seconds - startSeconds
     let distance = metres - startMetres
