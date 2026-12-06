@@ -57,8 +57,8 @@ final class RunSplitsTests: XCTestCase {
 
   func testHoldingKeepsASplitWaitingPastItsWindow() {
     var splits = RunSplits()
-    _ = run(&splits, from: 0, to: 298, secondsPerKm: 300) { 310 - $0 }
-    // 1 km came at 300 seconds and has waited longer than the window.
+    _ = run(&splits, from: 0, to: 300, secondsPerKm: 300) { 310 - $0 }
+    // 1 km came at 300 seconds and has now waited longer than the window.
     XCTAssertNil(splits.update(seconds: 330, metres: 1_100, plannedCueIn: 0, holding: true))
     XCTAssertEqual(
       splits.update(seconds: 331, metres: 1_103.3, plannedCueIn: nil),

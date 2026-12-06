@@ -19,6 +19,8 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   @Published private(set) var progress = RunProgress()
   /// Times the next step's announcement and the countdown taps before each change.
   var countdown = RunStepCountdown()
+  /// System uptime of the last cue haptic.
+  var lastCueHaptic = -Double.infinity
   /// The saved run waiting for an effort score.
   @Published var finishedRun: HKWorkout?
   @Published var voice = UserDefaults.standard.object(forKey: "runVoice") as? Bool ?? true {
@@ -308,7 +310,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
 
   private func advanceStep(at date: Date, ending: RunProgress.StepEnding) {
     paceFeedback = nil
-    let announced = countdown.announcedNext(during: progress.index)
+    let announced = countdown.spokeNext(during: progress.index)
     progress.advance(at: date, seconds: seconds, metres: metres, ending: ending)
     saveCheckpoint()
     cueStepChange(announcedEarly: announced)
@@ -386,7 +388,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     seconds = max(seconds, elapsed)
     updateHalfway(builder, workoutMetres: workoutMetres)
     weather?.update(near: route?.firstLocation)
-    let index = progress.index
     if let step, progress.remaining(step, seconds: seconds, metres: metres) <= 0 {
       advanceStep(at: date, ending: .targetReached)
     } else if let step {
@@ -400,7 +401,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         saveCheckpoint()
       }
     }
-    updateSplits(legs: halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? [], afterChange: progress.index != index)
+    updateSplits(legs: halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? [])
   }
 
   private func saveSegments(_ builder: HKLiveWorkoutBuilder) async -> Bool {
