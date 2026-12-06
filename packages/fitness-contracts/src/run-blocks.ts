@@ -1,7 +1,7 @@
 import {
-  compressRunSteps,
   formatRunSummaryStats,
   maximumRunSteps,
+  parseRunPlan,
   parseRunStepDraft,
   runCopy,
   runFasterFirst,
@@ -11,9 +11,11 @@ import {
   runStepTarget,
   runStepZone,
   runTimelineFromDraft,
+  sameRunStep,
 } from "./running";
 import type {
   RunEffortZone,
+  RunRepeat,
   RunStep,
   RunStepDraft,
   RunTimeline,
@@ -24,7 +26,8 @@ import type {
  * The run plan editor's draft: steps and repeat groups in play order. A
  * repeat holds its steps once and plays them `repeats` times. With
  * `skipLastRecovery`, the final rep leaves out its last step, such as the jog
- * after the last fast rep. Storage keeps the written-out step list.
+ * after the last fast rep. A saved run keeps the written-out steps, and from
+ * records contract 12 the repeats over them.
  */
 export type RunPlanRepeat = {
   kind: "repeat";
@@ -91,36 +94,102 @@ function repeatOf(
   };
 }
 
-/** Groups a saved plan's steps into blocks, finding repeats as the run timeline does. */
-export function runBlocks(steps: readonly RunStep[]): RunPlanBlock[] {
-  return compressRunSteps(steps).map((block): RunPlanBlock => {
-    const pattern = block.pattern.map(runStepDraft);
-    if (block.repeats < 2)
-      return { kind: "step", step: pattern[0] ?? runStepDraft(steps[0]!) };
-    return repeatOf(
-      block.repeats,
-      pattern,
-      block.trailingRecovery === false && pattern.length > 1,
-    );
-  });
-}
-
-const sameShape = (a: RunStep, b: RunStep) =>
-  a.name === b.name && a.metric === b.metric;
+/** How many steps a saved repeat covers in the written-out steps. */
+const repeatSpan = (repeat: RunRepeat) =>
+  repeat.count * repeat.length - (repeat.skipLast ? 1 : 0);
 
 /**
- * Whether a saved plan has reps that differ slightly, such as one rep with
- * another pace. They open as separate steps rather than a repeat.
+ * Whether a run's saved repeats match its steps: in order, without
+ * overlapping, within the steps, with every rep the same as the first,
+ * and leaving out a last step only after an earlier rep that plays it.
  */
-export function runRepsDiffer(steps: readonly RunStep[]) {
-  const grouped = (blocks: ReturnType<typeof compressRunSteps>) =>
-    new Set(
-      blocks.flatMap((block) => (block.repeats > 1 ? block.indices : [])),
+function repeatsMatch(run: StructuredRun) {
+  let next = 0;
+  for (const repeat of run.repeats ?? []) {
+    const end = repeat.first + repeatSpan(repeat);
+    if (
+      repeat.first < next ||
+      end > run.steps.length ||
+      (repeat.skipLast && (repeat.length < 2 || repeat.count < 2))
+    )
+      return false;
+    for (let index = repeat.first; index < end; index++) {
+      const step = run.steps[index]!;
+      const model =
+        run.steps[repeat.first + ((index - repeat.first) % repeat.length)]!;
+      if (!sameRunStep(step, model)) return false;
+    }
+    next = end;
+  }
+  return true;
+}
+
+/**
+ * A saved run's blocks: its repeats as it was saved, and every other step
+ * on its own. A run saved without repeats, or whose repeats don't match its
+ * steps, opens with each step on its own.
+ */
+export function runBlocks(run: StructuredRun): RunPlanBlock[] {
+  const repeats = repeatsMatch(run) ? (run.repeats ?? []) : [];
+  const blocks: RunPlanBlock[] = [];
+  let index = 0;
+  for (const repeat of repeats) {
+    for (; index < repeat.first; index++)
+      blocks.push({ kind: "step", step: runStepDraft(run.steps[index]!) });
+    blocks.push(
+      repeatOf(
+        repeat.count,
+        run.steps
+          .slice(repeat.first, repeat.first + repeat.length)
+          .map(runStepDraft),
+        repeat.skipLast,
+      ),
     );
-  const exact = grouped(compressRunSteps(steps));
-  return [...grouped(compressRunSteps(steps, sameShape))].some(
-    (index) => !exact.has(index),
-  );
+    index = repeat.first + repeatSpan(repeat);
+  }
+  for (; index < run.steps.length; index++)
+    blocks.push({ kind: "step", step: runStepDraft(run.steps[index]!) });
+  return blocks;
+}
+
+/** Where each repeat sits in the written-out steps, as a run saves it. */
+export function runRepeats(blocks: readonly RunPlanBlock[]): RunRepeat[] {
+  const repeats: RunRepeat[] = [];
+  let first = 0;
+  for (const block of blocks) {
+    if (block.kind === "step") {
+      first++;
+      continue;
+    }
+    if (!block.steps.length) continue;
+    // One rep that leaves out its last step plays the steps before it.
+    const once = block.repeats === 1 && skipsLast(block);
+    const repeat = {
+      first,
+      length: block.steps.length - (once ? 1 : 0),
+      count: block.repeats,
+      skipLast: skipsLast(block) && !once,
+    };
+    repeats.push(repeat);
+    first += repeatSpan(repeat);
+  }
+  return repeats;
+}
+
+/**
+ * The run a plan saves, or why it can't. With `withRepeats`, for a
+ * Fitness that stores records contract 12, it keeps the plan's repeats.
+ */
+export function parseRunBlocksPlan(
+  name: string,
+  blocks: readonly RunPlanBlock[],
+  distance: string,
+  withRepeats: boolean,
+) {
+  const result = parseRunPlan(name, expandRunBlocks(blocks), distance);
+  if (!result.run) return result;
+  const repeats = withRepeats ? runRepeats(blocks) : [];
+  return { run: repeats.length ? { ...result.run, repeats } : result.run };
 }
 
 /** The editor's draft of a saved run, or an empty plan for a new one. */
@@ -131,8 +200,7 @@ export function runPlanDraft(run?: StructuredRun) {
       run?.distanceGoalMetres === undefined
         ? ""
         : String(run.distanceGoalMetres / 1000),
-    blocks: run ? runBlocks(run.steps) : [],
-    repsDiffer: run ? runRepsDiffer(run.steps) : false,
+    blocks: run ? runBlocks(run) : [],
   };
 }
 

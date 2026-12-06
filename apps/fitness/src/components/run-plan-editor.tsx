@@ -7,8 +7,8 @@ import { cn } from "@bent/ui/utils";
 import { sameData, settingsId } from "@bent/fitness-contracts/domain";
 import {
   maximumRunSteps,
-  parseRunPlan,
   runCopy,
+  runRepeatsContract,
   runWeekday,
 } from "@bent/fitness-contracts/running";
 import type {
@@ -19,11 +19,11 @@ import type {
 import {
   addRunBlock,
   duplicateRunBlockStep,
-  expandRunBlocks,
   moveRunBlock,
   moveRunStepIntoRepeat,
   moveRunStepOutOfRepeat,
   nudgeRunBlockStep,
+  parseRunBlocksPlan,
   placeRunBlock,
   removeRunBlockStep,
   runBlockMoves,
@@ -702,10 +702,11 @@ export function RunPlanEditor({
         )}
         onSubmit={(event) => {
           event.preventDefault();
-          const result = parseRunPlan(
+          const result = parseRunBlocksPlan(
             draft.name,
-            expandRunBlocks(blocks),
+            blocks,
             draft.distance,
+            sync.storedContract >= runRepeatsContract,
           );
           if (result.run) save(result.run);
           else {
@@ -780,11 +781,6 @@ export function RunPlanEditor({
                   className="m-0 line-clamp-3 text-meta leading-normal wrap-anywhere text-secondary-foreground"
                 >
                   {preview.formula}
-                </p>
-              )}
-              {draft.repsDiffer && (
-                <p className="m-0 text-meta text-muted-foreground">
-                  {runCopy.unevenReps}
                 </p>
               )}
             </section>

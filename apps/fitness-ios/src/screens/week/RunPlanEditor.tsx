@@ -4,16 +4,16 @@ import { AccessibilityInfo, Animated, Modal, PanResponder, Pressable, ScrollView
 import type { AccessibilityActionEvent, AccessibilityActionInfo, ViewInstance } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { sameData, settingsId } from "@bent/fitness-contracts/domain";
-import { maximumRunSteps, parseRunPlan, runCopy, runWeekday } from "@bent/fitness-contracts/running";
+import { maximumRunSteps, runCopy, runRepeatsContract, runWeekday } from "@bent/fitness-contracts/running";
 import type { RunEffortZone, RunStepDraft, StructuredRun } from "@bent/fitness-contracts/running";
 import {
   addRunBlock,
   duplicateRunBlockStep,
-  expandRunBlocks,
   moveRunBlock,
   moveRunStepIntoRepeat,
   moveRunStepOutOfRepeat,
   nudgeRunBlockStep,
+  parseRunBlocksPlan,
   placeRunBlock,
   removeRunBlockStep,
   runBlockMoves,
@@ -584,11 +584,6 @@ export function RunPlanEditor({
               {preview.formula}
             </AppText>
           ) : null}
-          {draft.repsDiffer ? (
-            <AppText textRole="caption" tone="muted">
-              {runCopy.unevenReps}
-            </AppText>
-          ) : null}
         </View>
         <View className="gap-2">
           <Eyebrow accessibilityRole="header" className="px-1">
@@ -655,7 +650,12 @@ export function RunPlanEditor({
           label={runCopy.save}
           disabled={Boolean(dragging)}
           onPress={() => {
-            const result = parseRunPlan(draft.name, expandRunBlocks(blocks), draft.distance);
+            const result = parseRunBlocksPlan(
+              draft.name,
+              blocks,
+              draft.distance,
+              sync.storedContract >= runRepeatsContract,
+            );
             if (result.run) save(result.run);
             else {
               setError(result.error);

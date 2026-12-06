@@ -8,7 +8,7 @@ Send an OAuth access token as `Authorization: Bearer <token>`. The token must na
 
 ## Contract version
 
-Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 11. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
+Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 12. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
 
 - `highest`: the highest version the deployment understands.
 - `minimum`: the minimum it serves now, the version the database stores and at least 4.
@@ -26,6 +26,12 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 4       | Exercises an assistant wrote for the account (`customExercises`) and those switched to the catalogue (`exerciseLinks`) in settings |
 | 5       | Routines, dated plans, links and workouts that use the 20 barbell, machine, cable and bodyweight exercises in the catalogue        |
 | 6       | Named runs with ordered time or distance steps and optional pace ranges, either recurring or dated                                 |
+| 7       | Additional planned sessions on a date and their linked results                                                                     |
+| 8       | Nutrition sources and confidence on meals, and serving weights on saved meals                                                      |
+| 9       | Whether Apple Watch speaks run cues (`watchSpeech` in settings)                                                                    |
+| 10      | Photo requests that name their account                                                                                             |
+| 11      | Run details from Apple Health (`details` on a run) and `GET /api/app/run-details/<id>`                                             |
+| 12      | Repeats the run planner made (`repeats` on a structured run), over steps that still list every rep                                 |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. Fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 

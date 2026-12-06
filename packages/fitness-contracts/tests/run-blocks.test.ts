@@ -24,20 +24,16 @@ import {
   runBlocksInvalidStep,
   runDraftPace,
   runDraftPaceError,
+  parseRunBlocksPlan,
   runPlanDraft,
-  runRepsDiffer,
+  runRepeats,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
 } from "../src/run-blocks";
 import type { RunPlanBlock, RunPlanRepeat } from "../src/run-blocks";
-import {
-  parseRunPlan,
-  runCopy,
-  runTimeline,
-  structuredRunSchema,
-} from "../src/running";
-import type { RunStep } from "../src/running";
+import { parseRunPlan, runCopy, structuredRunSchema } from "../src/running";
+import type { RunRepeat, RunStep } from "../src/running";
 
 const warm: RunStep = {
   name: "Warm up",
@@ -60,6 +56,26 @@ const cool: RunStep = {
 };
 /** Warm up 10 min, 4 × Fast 400 m with a 90 sec jog between, Cool down 1 km. */
 const sample = [warm, fast, jog, fast, jog, fast, jog, fast, cool];
+const sampleRepeats: RunRepeat[] = [
+  { first: 1, length: 2, count: 4, skipLast: true },
+];
+
+/** The blocks a run saved with these steps and repeats opens as. */
+function opened(steps: RunStep[], repeats?: RunRepeat[]) {
+  return runBlocks(
+    structuredRunSchema.parse({
+      name: "Run",
+      steps,
+      ...(repeats ? { repeats } : {}),
+    }),
+  );
+}
+/** A plan saved with its repeats, then opened again. */
+function reopened(blocks: RunPlanBlock[]) {
+  const result = parseRunBlocksPlan("Run", blocks, "", true);
+  if (!result.run) throw new Error(result.error);
+  return runBlocks(structuredRunSchema.parse(result.run));
+}
 
 /** The saved steps a draft plan writes. */
 function saved(blocks: RunPlanBlock[]) {
@@ -83,9 +99,9 @@ const names = (blocks: RunPlanBlock[]) =>
       : `${block.repeats}×[${block.steps.map((step) => step.name).join(",")}]`,
   );
 
-describe("blocks and the stored step list", () => {
-  test("the sample groups into a repeat with the last jog skipped", () => {
-    const blocks = runBlocks(sample);
+describe("blocks and the saved run", () => {
+  test("a run saved with repeats opens with them", () => {
+    const blocks = opened(sample, sampleRepeats);
     expect(names(blocks)).toEqual([
       "Warm up",
       "4×[Fast,Jog recovery]",
@@ -94,92 +110,100 @@ describe("blocks and the stored step list", () => {
     expect(repeatAt(blocks, 1).skipLastRecovery).toBe(true);
     expect(runBlocksStepCount(blocks)).toBe(9);
     expect(saved(blocks)).toEqual(sample);
+    expect(runRepeats(blocks)).toEqual(sampleRepeats);
   });
 
-  test("saved plans round-trip through blocks unchanged", () => {
-    const plans: RunStep[][] = [
-      sample,
-      [warm],
-      [warm, fast, fast, fast, cool],
-      [warm, fast, jog, fast, jog, cool],
-      [fast, jog, fast, jog],
+  test("every plan the editor builds opens again exactly as it was saved", () => {
+    const [repeat] = addRunBlock([], "repeat").blocks;
+    const id = (repeat as RunPlanRepeat).id;
+    const plans: RunPlanBlock[][] = [
+      opened(sample, sampleRepeats),
+      // Two default repeats in a row stay two repeats.
       [
-        warm,
-        fast,
-        jog,
-        { ...jog, name: "Walk" },
-        fast,
-        jog,
-        { ...jog, name: "Walk" },
+        ...addRunBlock([], "repeat").blocks,
+        ...addRunBlock([], "repeat").blocks,
       ],
-      [warm, fast, jog, fast],
-      [jog, fast, jog],
-      [warm, cool, warm, cool, warm],
-      Array.from({ length: 40 }, () => jog),
+      // A repeat whose steps repeat inside a rep.
+      duplicateRunBlockStep([repeat!], stepId([repeat!], 0, 0)).blocks,
+      // A repeat that starts and ends with the same step, the last one skipped.
+      addRunBlock([repeat!], "fast", { repeat: id, index: 2 }).blocks,
+      // Easy between Fast and Recovery, and a repeat played in full.
+      addRunBlock(setRunRepeatSkip([repeat!], id, false).blocks, "easy", {
+        repeat: id,
+        index: 1,
+      }).blocks,
+      opened([warm, fast, fast, cool]),
     ];
-    for (const steps of plans) {
-      const run = structuredRunSchema.parse({ name: "Run", steps });
-      expect(saved(runBlocks(run.steps))).toEqual(run.steps);
+    for (const blocks of plans) {
+      const again = reopened(blocks);
+      expect(names(again)).toEqual(names(blocks));
+      expect(
+        again.map((block) => block.kind === "repeat" && block.skipLastRecovery),
+      ).toEqual(
+        blocks.map(
+          (block) => block.kind === "repeat" && block.skipLastRecovery,
+        ),
+      );
+      expect(saved(again)).toEqual(saved(blocks));
     }
   });
 
-  test("repeats of three or more steps reopen as the same repeat", () => {
+  test("one rep that leaves out its last step saves the steps it plays", () => {
     const [repeat] = addRunBlock([], "repeat").blocks;
-    const id = (repeat as RunPlanRepeat).id;
-    const withEasy = addRunBlock([repeat!], "easy", { repeat: id, index: 1 });
-    const reopened = runBlocks(saved(withEasy.blocks));
-    expect(names(reopened)).toEqual(["4×[Fast,Easy,Recovery]"]);
-    expect(repeatAt(reopened, 0).skipLastRecovery).toBe(true);
-    expect(saved(reopened)).toEqual(saved(withEasy.blocks));
-
-    const walk = { ...jog, name: "Walk" };
-    const four = [
-      warm,
-      ...Array.from({ length: 3 }, () => [fast, jog, cool, walk]).flat(),
-    ];
-    expect(names(runBlocks(four))).toEqual([
-      "Warm up",
-      "3×[Fast,Jog recovery,Cool down,Walk]",
-    ]);
-    expect(repeatAt(runBlocks(four), 1).skipLastRecovery).toBe(false);
-    const skipped = [fast, jog, walk, fast, jog, walk, fast, jog];
-    expect(names(runBlocks(skipped))).toEqual(["3×[Fast,Jog recovery,Walk]"]);
-    expect(repeatAt(runBlocks(skipped), 0).skipLastRecovery).toBe(true);
-    expect(saved(runBlocks(skipped))).toEqual(skipped);
-  });
-
-  test("a repeat reopens whole when its steps repeat inside a rep", () => {
-    const [repeat] = addRunBlock([], "repeat").blocks;
-    const doubled = duplicateRunBlockStep(
+    const once = setRunRepeatCount(
       [repeat!],
-      stepId([repeat!], 0, 0),
+      (repeat as RunPlanRepeat).id,
+      1,
     ).blocks;
-    const reopened = runBlocks(saved(doubled));
-    expect(names(reopened)).toEqual(["4×[Fast,Fast,Recovery]"]);
-    expect(repeatAt(reopened, 0).skipLastRecovery).toBe(true);
-
-    const easy: RunStep = { name: "Easy", metric: "distance", target: 1000 };
-    const climb = [jog, easy, fast, jog, easy];
-    expect(names(runBlocks(climb))).toEqual(["2×[Jog recovery,Easy,Fast]"]);
-    expect(repeatAt(runBlocks(climb), 0).skipLastRecovery).toBe(true);
-    expect(saved(runBlocks(climb))).toEqual(climb);
+    expect(runRepeats(once)).toEqual([
+      { first: 0, length: 1, count: 1, skipLast: false },
+    ]);
+    expect(names(reopened(once))).toEqual(["1×[Fast]"]);
   });
 
-  test("each step in a rep carries that rep's number", () => {
-    const tempo: RunStep = { name: "Tempo", metric: "time", target: 300 };
-    const run = structuredRunSchema.parse({
-      name: "Run",
-      steps: [fast, tempo, jog, fast, tempo],
+  test("a run saved without repeats opens with each step on its own", () => {
+    const blocks = opened(sample);
+    expect(names(blocks)).toEqual(sample.map((step) => step.name));
+    expect(runRepeats(blocks)).toEqual([]);
+    expect(saved(blocks)).toEqual(sample);
+  });
+
+  test("repeats that don't match the steps open each step on its own", () => {
+    const mismatched: RunRepeat[][] = [
+      // Steps changed elsewhere, so the reps differ.
+      [{ first: 1, length: 2, count: 4, skipLast: false }],
+      // Past the last step.
+      [{ first: 5, length: 2, count: 4, skipLast: true }],
+      // Overlapping, or out of order.
+      [
+        { first: 1, length: 2, count: 2, skipLast: false },
+        { first: 3, length: 2, count: 2, skipLast: false },
+        { first: 1, length: 1, count: 1, skipLast: false },
+      ],
+      // Leaving out the only step of a rep, or the last step of one rep.
+      [{ first: 0, length: 1, count: 1, skipLast: true }],
+      [{ first: 1, length: 2, count: 1, skipLast: true }],
+    ];
+    for (const repeats of mismatched)
+      expect(names(opened(sample, repeats))).toEqual(
+        sample.map((step) => step.name),
+      );
+  });
+
+  test("a plan saves its repeats only for a Fitness that stores contract 12", () => {
+    const blocks = opened(sample, sampleRepeats);
+    expect(parseRunBlocksPlan("Run", blocks, "", false)).toEqual({
+      run: { name: "Run", steps: sample },
     });
-    expect(
-      runTimeline(run).segments.map((segment) => segment.repeatLabel),
-    ).toEqual([
-      "Rep 1 of 2",
-      "Rep 1 of 2",
-      "After rep 1",
-      "Rep 2 of 2",
-      "Rep 2 of 2",
-    ]);
+    expect(parseRunBlocksPlan("Run", blocks, "", true)).toEqual({
+      run: { name: "Run", steps: sample, repeats: sampleRepeats },
+    });
+    expect(parseRunBlocksPlan("Run", opened(sample), "", true)).toEqual({
+      run: { name: "Run", steps: sample },
+    });
+    expect(parseRunBlocksPlan("", blocks, "", true)).toEqual({
+      error: "Enter a run name.",
+    });
   });
 
   test("a step that playback leaves out can still be found and edited", () => {
@@ -195,48 +219,18 @@ describe("blocks and the stored step list", () => {
     ).toBeUndefined();
   });
 
-  test("a repeat of one step, or of a step pair played in full, keeps every step", () => {
-    const blocks = runBlocks([fast, fast, fast]);
-    expect(names(blocks)).toEqual(["3×[Fast]"]);
-    const pairs = runBlocks([fast, jog, fast, jog]);
-    expect(names(pairs)).toEqual(["2×[Fast,Jog recovery]"]);
-    expect(repeatAt(pairs, 0).skipLastRecovery).toBe(false);
-  });
-
-  test("reps that differ slightly stay separate steps, and the plan says why", () => {
-    const uneven = [
-      warm,
-      fast,
-      jog,
-      { ...fast, pace: { fast: 235, slow: 250 } },
-      jog,
-      fast,
-      cool,
-    ];
-    expect(runRepsDiffer(uneven)).toBe(true);
-    expect(runRepsDiffer(sample)).toBe(false);
-    expect(runRepsDiffer([warm, fast, cool])).toBe(false);
-    expect(
-      runPlanDraft(structuredRunSchema.parse({ name: "Run", steps: uneven }))
-        .repsDiffer,
-    ).toBe(true);
-  });
-
   test("a new plan starts empty and keeps its run distance", () => {
-    expect(runPlanDraft()).toEqual({
-      name: "",
-      distance: "",
-      blocks: [],
-      repsDiffer: false,
-    });
+    expect(runPlanDraft()).toEqual({ name: "", distance: "", blocks: [] });
     const draft = runPlanDraft(
       structuredRunSchema.parse({
         name: "Run",
         distanceGoalMetres: 5200,
         steps: sample,
+        repeats: sampleRepeats,
       }),
     );
     expect(draft.distance).toBe("5.2");
+    expect(names(draft.blocks)[1]).toBe("4×[Fast,Jog recovery]");
     expect(
       parseRunPlan(draft.name, expandRunBlocks(draft.blocks)).run,
     ).toBeDefined();
@@ -265,7 +259,7 @@ describe("Add a block", () => {
   });
 
   test("appends, drops into place and refuses a 41st step", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     blocks = addRunBlock(blocks, "easy").blocks;
     expect(names(blocks).at(-1)).toBe("Easy");
     const repeat = repeatAt(blocks, 1);
@@ -279,7 +273,7 @@ describe("Add a block", () => {
     expect(
       addRunBlock(blocks, "repeat", { repeat: repeat.id, index: 0 }).blocks,
     ).toBe(blocks);
-    const full = runBlocks(Array.from({ length: 40 }, () => jog));
+    const full = opened(Array.from({ length: 40 }, () => jog));
     expect(addRunBlock(full, "fast")).toEqual({
       blocks: full,
       error: runCopy.maxSteps,
@@ -289,7 +283,7 @@ describe("Add a block", () => {
 
 describe("moving steps", () => {
   test("drags a step into a repeat, within it and back out", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     const coolId = stepId(blocks, 2);
     const repeatId = repeatAt(blocks, 1).id;
     blocks = placeRunBlock(blocks, coolId, {
@@ -330,21 +324,27 @@ describe("moving steps", () => {
   });
 
   test("a repeat left empty goes away", () => {
-    let blocks = runBlocks([warm, fast, fast, cool]);
+    let blocks = opened(
+      [warm, fast, fast, cool],
+      [{ first: 1, length: 1, count: 2, skipLast: false }],
+    );
     const repeatId = repeatAt(blocks, 1).id;
     blocks = placeRunBlock(blocks, stepId(blocks, 1), { index: 3 }).blocks;
     expect(names(blocks)).toEqual(["Warm up", "Cool down", "Fast"]);
     expect(
       blocks.some((block) => block.kind === "repeat" && block.id === repeatId),
     ).toBe(false);
-    const single = runBlocks([warm, fast, fast]);
+    const single = opened(
+      [warm, fast, fast],
+      [{ first: 1, length: 1, count: 2, skipLast: false }],
+    );
     expect(names(removeRunBlockStep(single, stepId(single, 1)))).toEqual([
       "Warm up",
     ]);
   });
 
   test("Move step up and down pass a repeat's edge into and out of it", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     const warmId = stepId(blocks, 0);
     blocks = moveRunBlock(blocks, warmId, 1).blocks;
     expect(names(blocks)).toEqual([
@@ -385,7 +385,7 @@ describe("moving steps", () => {
   });
 
   test("Move into repeat and Move out of repeat need no drag", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     const warmId = stepId(blocks, 0);
     const coolId = stepId(blocks, 2);
     const fastId = stepId(blocks, 1, 0);
@@ -423,17 +423,20 @@ describe("moving steps", () => {
   });
 
   test("moving a step into a repeat refuses more than 40 steps", () => {
-    const blocks = runBlocks([
-      ...Array.from({ length: 34 }, (_, index) => ({
-        ...warm,
-        name: `Easy ${index}`,
-      })),
-      fast,
-      jog,
-      fast,
-      jog,
-      fast,
-    ]);
+    const blocks = opened(
+      [
+        ...Array.from({ length: 34 }, (_, index) => ({
+          ...warm,
+          name: `Easy ${index}`,
+        })),
+        fast,
+        jog,
+        fast,
+        jog,
+        fast,
+      ],
+      [{ first: 34, length: 2, count: 3, skipLast: true }],
+    );
     const id = stepId(blocks, 33);
     expect(runBlocksStepCount(blocks)).toBe(39);
     expect(moveRunBlock(blocks, id, 1)).toEqual({
@@ -445,7 +448,7 @@ describe("moving steps", () => {
 
 describe("editing", () => {
   test("a step in a repeat changes every rep", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     blocks = updateRunBlockStep(blocks, stepId(blocks, 1, 0), {
       target: "800",
     });
@@ -457,7 +460,7 @@ describe("editing", () => {
   });
 
   test("the repeat count and Skip the last … rewrite the reps", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     const id = repeatAt(blocks, 1).id;
     blocks = setRunRepeatCount(blocks, id, 5).blocks;
     expect(runBlocksStepCount(blocks)).toBe(11);
@@ -476,12 +479,12 @@ describe("editing", () => {
   });
 
   test("duplicate and remove keep within 40 steps", () => {
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     blocks = duplicateRunBlockStep(blocks, stepId(blocks, 1, 1)).blocks;
     expect(names(blocks)[1]).toBe("4×[Fast,Jog recovery,Jog recovery]");
     blocks = removeRunBlockStep(blocks, stepId(blocks, 1, 2));
     expect(saved(blocks)).toEqual(sample);
-    const full = runBlocks(Array.from({ length: 40 }, () => jog));
+    const full = opened(Array.from({ length: 40 }, () => jog));
     expect(duplicateRunBlockStep(full, stepId(full, 0)).error).toBe(
       runCopy.maxSteps,
     );
@@ -502,7 +505,7 @@ describe("editing", () => {
     expect(nudgeRunStepTarget("distance", 1000, 1)).toBe(1100);
     expect(nudgeRunStepTarget("distance", 50000, 1)).toBe(50000);
     expect(nudgeRunStepTarget("distance", 0, 1)).toBe(50);
-    let blocks = runBlocks(sample);
+    let blocks = opened(sample, sampleRepeats);
     blocks = nudgeRunBlockStep(blocks, stepId(blocks, 1, 0), 1);
     expect(saved(blocks)[1]?.target).toBe(450);
   });
@@ -510,7 +513,7 @@ describe("editing", () => {
 
 describe("the overview", () => {
   test("says the plan in words and maps each segment back to its card", () => {
-    const blocks = runBlocks(sample);
+    const blocks = opened(sample, sampleRepeats);
     const preview = runBlocksPreview("Track 400s", blocks, "");
     expect(preview.formula).toBe(
       "Warm up 10 min → 4 × Fast 400 m, jog recovery 90 sec between → Cool down 1 km",
@@ -521,9 +524,17 @@ describe("the overview", () => {
     expect(preview.owners[8]).toBe(stepId(blocks, 2));
     expect(preview.zones.get(stepId(blocks, 1, 1))).toBe("recovery");
     expect(
-      runBlocksFormula(runBlocks([fast, jog, warm, fast, jog, warm])),
+      runBlocksFormula(
+        opened(
+          [fast, jog, warm, fast, jog, warm],
+          [{ first: 0, length: 3, count: 2, skipLast: false }],
+        ),
+      ),
     ).toBe("2 × (Fast 400 m / Jog recovery 90 sec / Warm up 10 min)");
-    const three = runBlocks([fast, jog, warm, fast, jog, warm]);
+    const three = opened(
+      [fast, jog, warm, fast, jog, warm],
+      [{ first: 0, length: 3, count: 2, skipLast: false }],
+    );
     expect(
       runBlocksFormula(
         setRunRepeatSkip(three, repeatAt(three, 0).id, true).blocks,
@@ -534,7 +545,7 @@ describe("the overview", () => {
   });
 
   test("reads a card as VoiceOver says it", () => {
-    const blocks = runBlocks(sample);
+    const blocks = opened(sample, sampleRepeats);
     const repeat = repeatAt(blocks, 1);
     expect(runBlockStepSpoken(repeat.steps[0]!, repeat)).toBe(
       "Fast, 400 m, 4:00–4:15 /km, in Repeat, 4 times",
@@ -553,7 +564,7 @@ describe("the overview", () => {
       stats: "0 steps",
       owners: [],
     });
-    const plan = runBlocks(sample);
+    const plan = opened(sample, sampleRepeats);
     const blocks = updateRunBlockStep(plan, stepId(plan, 0), { target: "" });
     const preview = runBlocksPreview("", blocks, "");
     expect(preview.timeline?.segments).toHaveLength(8);
@@ -563,7 +574,7 @@ describe("the overview", () => {
 });
 
 test("the sheet points out a pace band typed the wrong way round, and save finds the step to fix", () => {
-  const blocks = runBlocks(sample);
+  const blocks = opened(sample, sampleRepeats);
   const fastId = stepId(blocks, 1, 0);
   const backwards = updateRunBlockStep(blocks, fastId, {
     fast: "4:15",

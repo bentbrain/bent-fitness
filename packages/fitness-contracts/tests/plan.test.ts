@@ -501,7 +501,7 @@ describe("plan check", () => {
 
 describe("app contract", () => {
   test("reads the declared contract and treats a missing one as 1", () => {
-    expect(appContract).toBe(11);
+    expect(appContract).toBe(12);
     expect(requestContract(null)).toBe(1);
     expect(requestContract("2")).toBe(2);
     expect(requestContract("two")).toBe(1);
@@ -564,6 +564,44 @@ describe("app contract", () => {
         ],
       }),
     ).toBe(3);
+  });
+  test("needs contract 12 for a run saved with its repeats", () => {
+    const settings = base();
+    const run = {
+      name: "Track 400s",
+      steps: [
+        { name: "Fast", metric: "distance" as const, target: 400 },
+        { name: "Jog", metric: "time" as const, target: 90 },
+        { name: "Fast", metric: "distance" as const, target: 400 },
+      ],
+    };
+    const repeated = {
+      ...run,
+      repeats: [{ first: 0, length: 2, count: 2, skipLast: true }],
+    };
+    expect(requiredContract({ ...settings, weeklyRuns: { Monday: run } })).toBe(
+      6,
+    );
+    expect(
+      requiredContract({ ...settings, weeklyRuns: { Monday: repeated } }),
+    ).toBe(12);
+    expect(
+      requiredContract({
+        ...settings,
+        dayPlans: {
+          "2026-12-01": { type: "run", routine: null, run: repeated },
+        },
+      }),
+    ).toBe(12);
+    expect(
+      requiredContract({
+        ...settings,
+        watchSpeech: false,
+        extraSessions: {
+          "2026-12-01": [{ id: "run-2", type: "run", run: repeated }],
+        },
+      }),
+    ).toBe(12);
   });
   test("needs contract 5 for the catalogue exercises it adds", () => {
     // Every entry after the original ten names the contract that adds it.

@@ -395,6 +395,24 @@ describe.skipIf(!configured)("app API", () => {
       expect((await body(squat)).error).toContain("can't read yet");
       setMinimumAppContractForTests(5);
       expect((await body(await save(lifts, 4, "5"))).status).toBe("saved");
+      // Builds before 12 read a run's steps and would drop its repeats.
+      const fast = { name: "Fast", metric: "distance", target: 400 };
+      const repeated = {
+        ...lifts,
+        weeklyRuns: {
+          Monday: {
+            name: "Track 400s",
+            steps: [fast, { name: "Jog", metric: "time", target: 90 }, fast],
+            repeats: [{ first: 0, length: 2, count: 2, skipLast: true }],
+          },
+        },
+      };
+      setMinimumAppContractForTests(11);
+      const early = await save(repeated, 5, "11");
+      expect(early.status).toBe(422);
+      expect((await body(early)).error).toContain("can't read yet");
+      setMinimumAppContractForTests(12);
+      expect((await body(await save(repeated, 5, "12"))).status).toBe("saved");
     } finally {
       setMinimumAppContractForTests();
     }

@@ -1313,6 +1313,10 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
     "Fast 90",
     "Cool down 300",
   ]);
+  // Fitness stores contract 12, so the plan keeps its repeat.
+  expect(settings?.dayPlans?.[date]?.run?.repeats).toEqual([
+    { first: 2, length: 2, count: 3, skipLast: true },
+  ]);
   await page.goto(url);
   await expect(
     page.getByRole("group", { name: "Repeat, 3 times", exact: true }),

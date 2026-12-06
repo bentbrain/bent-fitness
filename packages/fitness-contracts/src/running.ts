@@ -3,6 +3,8 @@ import { z } from "zod";
 export const runningContract = 6;
 /** Records contract 9 adds `watchSpeech` to settings. */
 export const watchSpeechContract = 9;
+/** Records contract 12 adds `repeats` to structured runs. */
+export const runRepeatsContract = 12;
 
 /**
  * Whether Apple Watch speaks a run cue that iPhone can't play through
@@ -49,6 +51,28 @@ export const runStepSchema = z
     runFasterFirst,
   );
 
+/**
+ * A repeat in a saved run, as the run planner built it. Its reps are
+ * already written out in `steps`, which is what every reader plays: the
+ * repeat starts at step `first`, each rep has `length` steps, it plays
+ * `count` times, and with `skipLast` the last rep leaves out its final
+ * step. The run planner checks it against `steps` and opens the steps one
+ * by one when it doesn't match them.
+ */
+export const runRepeatSchema = z
+  .object({
+    first: z
+      .number()
+      .int()
+      .min(0)
+      .max(maximumRunSteps - 1),
+    length: z.number().int().min(1).max(maximumRunSteps),
+    count: z.number().int().min(1).max(maximumRunSteps),
+    skipLast: z.boolean(),
+  })
+  .strict();
+export type RunRepeat = z.infer<typeof runRepeatSchema>;
+
 export const structuredRunSchema = z
   .object({
     name: z
@@ -71,6 +95,14 @@ export const structuredRunSchema = z
       .min(1)
       .max(maximumRunSteps)
       .describe("Steps in execution order, including each repeat"),
+    repeats: z
+      .array(runRepeatSchema)
+      .min(1)
+      .max(maximumRunSteps)
+      .optional()
+      .describe(
+        "Records contract 12: repeats the run planner made over `steps`, which already lists every rep. Leave it out when planning steps.",
+      ),
   })
   .strict();
 
@@ -189,8 +221,6 @@ export const runCopy = {
   stepLabel,
   skipLast: (name: string) => `Skip the last ${stepLabel(name).toLowerCase()}`,
   maxSteps: "A run can have up to 40 steps.",
-  unevenReps:
-    "Some reps differ in length or pace, so they show as separate steps.",
   moveCancelled: "Move cancelled.",
   added: (name: string) => `${name} added`,
   move: (name: string) => `Move ${name}`,
@@ -421,7 +451,8 @@ function distanceMetres(km: string) {
     : undefined;
 }
 
-function sameRunStep(a: RunStep, b: RunStep) {
+/** Whether two steps match in every field. */
+export function sameRunStep(a: RunStep, b: RunStep) {
   return (
     a.name === b.name &&
     a.metric === b.metric &&
@@ -530,8 +561,7 @@ function shortStepLabel(step: RunStep) {
   return `${step.name} ${runStepTarget(step)}`;
 }
 
-/** A run of steps that `compressRunSteps` found repeating. */
-export type CompressedBlock = {
+type CompressedBlock = {
   repeats: number;
   pattern: RunStep[];
   indices: number[];
@@ -541,89 +571,85 @@ export type CompressedBlock = {
   summary: string;
 };
 
-/**
- * Rep labels for a repeat starting at step `start`: the first step of each
- * rep is "Rep 1 of 4", the last step of each rep is "After rep 1", and
- * any step between them carries its rep's number.
- */
-function repLabels(start: number, len: number, reps: number, consumed: number) {
-  const labels = new Map<number, string>();
-  for (let k = 0; k < consumed; k++) {
-    const rep = Math.floor(k / len) + 1;
-    const offset = k % len;
-    labels.set(
-      start + k,
-      offset === len - 1 && len > 1
-        ? `After rep ${rep}`
-        : `Rep ${rep} of ${reps}`,
-    );
-  }
-  return labels;
-}
-
-/**
- * Groups repeated steps: a run of steps repeated in turn, or N reps of a
- * run of steps where the last rep leaves out its final step, such as
- * N × A with B between. At each step it takes the grouping that covers the
- * most steps, and the shorter pattern when two cover the same. `same`
- * decides when two steps match, which is every field by default.
- */
-export function compressRunSteps(
-  steps: readonly RunStep[],
-  same: (a: RunStep, b: RunStep) => boolean = sameRunStep,
-): CompressedBlock[] {
+function compressRunSteps(steps: readonly RunStep[]): CompressedBlock[] {
   const blocks: CompressedBlock[] = [];
   let i = 0;
   while (i < steps.length) {
     let matched: CompressedBlock | null = null;
-    // A repeat needs at least one full rep and one more without its last step.
-    for (let len = 1; i + len * 2 - 1 <= steps.length; len++) {
+    for (let len = 1; len <= 3; len++) {
       const pattern = steps.slice(i, i + len);
+      if (pattern.length < len) continue;
       let count = 1;
       while (
         i + (count + 1) * len <= steps.length &&
         pattern.every((item, offset) =>
-          same(item, steps[i + count * len + offset]!),
+          sameRunStep(item, steps[i + count * len + offset]!),
         )
       ) {
         count++;
       }
 
-      // Common interval pattern: N reps whose last leaves out its final
-      // step, such as N × A separated by (N - 1) × B. With two steps and
-      // N = 2, an A easier than B is a warm-up, main block and cool-down.
-      const first = pattern[0]!;
-      const last = pattern[len - 1]!;
-      const tail = i + count * len;
-      const trailing =
-        len >= 2 &&
-        !same(first, last) &&
-        tail + len - 1 <= steps.length &&
-        pattern
-          .slice(0, -1)
-          .every((item, offset) => same(item, steps[tail + offset]!)) &&
+      // Common interval pattern: N × A separated by (N - 1) × B (no trailing B),
+      // including N = 2 (A → B → A) unless A is easier than B. An easier A
+      // around a harder B is a warm-up, main block and cool-down.
+      const trailingPrimary =
+        len === 2 &&
+        !sameRunStep(pattern[0]!, pattern[1]!) &&
+        i + count * 2 < steps.length &&
+        sameRunStep(pattern[0]!, steps[i + count * 2]!) &&
         (count > 1 ||
-          len > 2 ||
-          zoneIntensity[runStepZone(first, steps)] >=
-            zoneIntensity[runStepZone(last, steps)]);
-      const repeats = trailing ? count + 1 : count;
-      if (repeats < 2) continue;
-      const consumed = trailing ? repeats * len - 1 : repeats * len;
-      if (matched && consumed <= matched.indices.length) continue;
+          zoneIntensity[runStepZone(pattern[0]!, steps)] >=
+            zoneIntensity[runStepZone(pattern[1]!, steps)]);
+      if (trailingPrimary) {
+        const totalReps = count + 1;
+        const consumed = count * 2 + 1;
+        const indices = Array.from({ length: consumed }, (_, k) => i + k);
+        const labels = new Map<number, string>();
+        for (let r = 0; r < totalReps; r++) {
+          labels.set(i + r * 2, `Rep ${r + 1} of ${totalReps}`);
+          if (r < count) {
+            labels.set(i + r * 2 + 1, `After rep ${r + 1}`);
+          }
+        }
+        const a = pattern[0]!;
+        const b = pattern[1]!;
+        matched = {
+          repeats: totalReps,
+          pattern,
+          indices,
+          trailingRecovery: false,
+          labels,
+          summary: `${totalReps} × ${shortStepLabel(a)} (${shortStepLabel(b)} between)`,
+        };
+        break;
+      }
+
+      if (count < 2) continue;
+
+      const consumed = count * len;
+      const indices = Array.from({ length: consumed }, (_, k) => i + k);
+      const labels = new Map<number, string>();
+      for (let r = 0; r < count; r++) {
+        for (let offset = 0; offset < len; offset++) {
+          labels.set(
+            i + r * len + offset,
+            offset === 0 ? `Rep ${r + 1} of ${count}` : `After rep ${r + 1}`,
+          );
+        }
+      }
+      const summary =
+        len === 1
+          ? `${count} × ${shortStepLabel(pattern[0]!)}`
+          : `${count} × (${pattern.map(shortStepLabel).join(" / ")})`;
       matched = {
-        repeats,
+        repeats: count,
         pattern,
-        indices: Array.from({ length: consumed }, (_, k) => i + k),
-        trailingRecovery: !trailing,
-        labels: repLabels(i, len, repeats, consumed),
-        summary: !trailing
-          ? len === 1
-            ? `${repeats} × ${shortStepLabel(first)}`
-            : `${repeats} × (${pattern.map(shortStepLabel).join(" / ")})`
-          : len === 2
-            ? `${repeats} × ${shortStepLabel(first)} (${shortStepLabel(last)} between)`
-            : `${repeats} × (${pattern.map(shortStepLabel).join(" / ")}), no ${last.name.toLowerCase()} after the last rep`,
+        indices,
+        trailingRecovery: true,
+        labels,
+        summary,
       };
+      break;
     }
 
     if (matched) {
