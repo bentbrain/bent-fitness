@@ -264,7 +264,7 @@ export function SessionsChart({ weeks }: { weeks: WeekPlan[] }) {
         ))}
       </View>
       {openDay ? (
-        <AppText weight="semibold" className="text-[13px] leading-[18px]" {...hidden} testID="progress-day-detail">
+        <AppText weight="semibold" className="text-[13px] leading-[18px]" testID="progress-day-detail">
           {dayPlanDetail(openDay)}
         </AppText>
       ) : null}
