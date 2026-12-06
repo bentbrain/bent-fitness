@@ -13,10 +13,11 @@ import UIKit
 /// `{ shown }`, so the screen can leave the map out when there's no single
 /// matching workout or no route to read.
 ///
-/// The map is a still image: MapKit renders the tiles with a snapshotter,
-/// and the route and markers are drawn over them here. It's drawn again
-/// when the size, colours or appearance change. The scrubbed point is a
-/// layer over the image, so it moves without drawing the map again.
+/// The map is a still image of the route and its markers, drawn here with
+/// no base map: fetching map tiles would tell Apple Maps where the run was.
+/// It's drawn again when the size, colours or appearance change. The
+/// scrubbed point is a layer over the image, so it moves without drawing
+/// the route again.
 final class RunRouteMapView: ExpoView {
   private let image = UIImageView()
   private let halo = CAShapeLayer()
@@ -37,7 +38,6 @@ final class RunRouteMapView: ExpoView {
   private var projected: [CGPoint] = []
   private var distances: [Double] = []
   private var task: Task<Void, Never>?
-  private var snapshotter: MKMapSnapshotter?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -57,7 +57,6 @@ final class RunRouteMapView: ExpoView {
 
   deinit {
     task?.cancel()
-    snapshotter?.cancel()
   }
 
   override func layoutSubviews() {
@@ -126,31 +125,17 @@ final class RunRouteMapView: ExpoView {
     let look = Look(size: bounds.size, scale: scale, style: style, colors: colors, paceRange: paceRange)
     if look == drawn { return }
     drawn = look
-    snapshotter?.cancel()
     let coordinates = locations.map(\.coordinate)
     let frame = Self.frame(for: coordinates, in: bounds.size, inset: 28)
-    let options = MKMapSnapshotter.Options()
-    options.mapRect = frame.rect
-    options.size = bounds.size
-    options.scale = scale
-    options.traitCollection = UITraitCollection(userInterfaceStyle: style)
-    options.pointOfInterestFilter = .excludingAll
-    options.showsBuildings = false
-    let snapshotter = MKMapSnapshotter(options: options)
-    self.snapshotter = snapshotter
     let distances = RunRoutePace.cumulative(
       locations.indices.map { $0 == 0 ? 0 : locations[$0].distance(from: locations[$0 - 1]) })
     let paces = RunRoutePace.paces(
       metres: distances, seconds: locations.map { $0.timestamp.timeIntervalSince(locations[0].timestamp) })
     let points = coordinates.map { frame.point(for: $0) }
-    snapshotter.start { [weak self] snapshot, _ in
-      guard let self, self.drawn == look else { return }
-      // Without tiles, as offline, the route still shows on the card.
-      self.image.image = Self.draw(points, paces: paces, over: snapshot?.image, look: look)
-      self.projected = points
-      self.distances = distances
-      self.placeScrub()
-    }
+    image.image = Self.draw(points, paces: paces, look: look)
+    projected = points
+    self.distances = distances
+    placeScrub()
   }
 
   /// Moves the scrubbed point along the route by distance, without animation so it keeps up with the finger.
@@ -189,7 +174,7 @@ final class RunRouteMapView: ExpoView {
       height: (ys.max() ?? 0) - (ys.min() ?? 0))
     let usable = CGSize(width: max(size.width - inset * 2, 1), height: max(size.height - inset * 2, 1))
     // Map points for each screen point, at least 4 (about 230 m across the card), so a
-    // route that barely moves still shows its streets.
+    // route that barely moves still draws at a readable size.
     let scale = max(bounds.width / usable.width, bounds.height / usable.height, 4)
     let width = size.width * scale
     let height = size.height * scale
@@ -198,8 +183,8 @@ final class RunRouteMapView: ExpoView {
       scale: scale)
   }
 
-  /// The tiles, if any, with the route coloured by pace over a casing, and its start and finish markers.
-  private static func draw(_ points: [CGPoint], paces: [Double?], over tiles: UIImage?, look: Look) -> UIImage {
+  /// The route coloured by pace over a casing, with its start and finish markers.
+  private static func draw(_ points: [CGPoint], paces: [Double?], look: Look) -> UIImage {
     let format = UIGraphicsImageRendererFormat()
     format.scale = look.scale
     let colors = look.colors
@@ -207,7 +192,6 @@ final class RunRouteMapView: ExpoView {
     let casing = colors.casing.flatMap(UIColor.init(hex:)) ?? .systemBackground
     let ramp = [colors.slow, colors.mid, colors.fast].map { $0.flatMap(UIColor.init(hex:)) ?? .systemTeal }
     return UIGraphicsImageRenderer(size: look.size, format: format).image { context in
-      tiles?.draw(in: CGRect(origin: .zero, size: look.size))
       guard let first = points.first, let last = points.last else { return }
       let cg = context.cgContext
       cg.setLineCap(.round)
