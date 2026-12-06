@@ -13,6 +13,7 @@ import {
 } from "@bent/fitness-contracts/onboarding";
 import type { AssistantClient } from "@bent/fitness-contracts/onboarding";
 import { useAccount } from "../../account/AccountProvider";
+import { useSetupAvailability } from "../../account/setup";
 import { openPlanProposal } from "../../account/website";
 import { Button } from "../../ui/Button";
 import { Field, Segmented } from "../../ui/Form";
@@ -33,9 +34,13 @@ export function AssistantSetupScreen({ route }: StaticScreenProps<{ endpoint: st
  * Assistant setup in the same steps, order and words as the website's
  * page. The plan proposal opens on the website. Onboarding shows it with
  * its title and a way back to the week, since it has no navigation bar.
+ * The screen checks the website again as it opens; until it answers, or
+ * when it can't be reached, it shows the connector URL it was opened with.
  */
-export function AssistantSetup({ endpoint, onDone }: { endpoint: string | null; onDone?: () => void }) {
+export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string | null; onDone?: () => void }) {
   const { owner, sync } = useAccount();
+  const current = useSetupAvailability();
+  const endpoint = current.answered ? current.assistantEndpoint : opened;
   const [client, setClient] = useState<AssistantClient>("claude");
   // Which copy button last ran, and what happened.
   const [status, setStatus] = useState<{ target: "connector" | "prompt"; text: string } | null>(null);
