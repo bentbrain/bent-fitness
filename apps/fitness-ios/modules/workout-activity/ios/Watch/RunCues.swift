@@ -45,11 +45,12 @@ extension RunWorkout {
   }
 
   /// Plays a cue's haptic. Cues that land together share the first one's haptic,
-  /// since starting a second haptic cuts the first one short. The step change's
-  /// `.start` always plays, even right after a countdown tap.
+  /// since starting a second haptic cuts the first one short. Countdown taps and
+  /// the step change's `.start` always play: the countdown can tap less than a
+  /// second apart when a distance step's projection shifts.
   func tap(_ haptic: WKHapticType) {
     let now = ProcessInfo.processInfo.systemUptime
-    guard haptic == .start || now - lastCueHaptic >= 0.75 else { return }
+    guard haptic == .start || haptic == .directionUp || now - lastCueHaptic >= 0.75 else { return }
     lastCueHaptic = now
     WKInterfaceDevice.current().play(haptic)
   }
