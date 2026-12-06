@@ -160,6 +160,8 @@ struct SetTrack: View {
   let total: Int
   let fill: Color
   let track: Color
+  /// Above 24 sets the bar shows the count beside it, unless the surface shows it elsewhere.
+  var count = true
 
   var body: some View {
     Group {
@@ -183,7 +185,9 @@ struct SetTrack: View {
             }
           }
           .frame(height: 5)
-          Text("\(completed)/\(total)").font(.caption2.weight(.semibold)).monospacedDigit().fixedSize()
+          if count {
+            Text("\(completed)/\(total)").font(.caption2.weight(.semibold)).monospacedDigit().fixedSize()
+          }
         }
       }
     }
@@ -203,76 +207,87 @@ struct LockScreenView: View {
         SessionSwatch(kind: view.kind, size: .sm)
         Text(view.attributes.workoutName).font(.footnote.weight(.semibold)).lineLimit(1)
         Spacer(minLength: 4)
+        if view.state.total > 24 {
+          Text("\(view.state.completed)/\(view.state.total)").font(.footnote.weight(.semibold)).monospacedDigit()
+            .accessibilityHidden(true)
+        }
         Text(view.attributes.startedAt, style: .timer)
           .font(.footnote).monospacedDigit().foregroundStyle(FitnessPalette.muted(scheme))
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: 64, alignment: .trailing)
       }
-      // The exercise beside the running timer; once it ends, the Done panel in its place.
-      if view.ended {
-        TimerPanel(view: view)
-      } else if view.counting {
+      if view.counting {
+        // A running rest or hold: the exercise, what comes next and the whole hold beside the timer,
+        // so the card stays within the Lock Screen's height at larger text sizes.
         HStack(alignment: .center, spacing: 12) {
-          headline.frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .leading, spacing: 2) {
+            headline
+            subline(lines: view.finalTimer == nil ? 2 : 1)
+            holdEnds
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
           TimerPanel(view: view)
         }
+      } else if view.ended {
+        // Once a rest or hold ends, the Done circle beside the done title and what comes next,
+        // which keep nearly the card's full width.
+        HStack(alignment: .top, spacing: 10) {
+          StatusCircle(state: .done, size: 24, surface: FitnessPalette.card(scheme), hidden: true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(view.state.doneTitle).font(.headline).lineLimit(1)
+              .foregroundStyle(FitnessPalette.done(scheme))
+            subline(lines: 2)
+          }
+        }
+        .accessibilityElement(children: .combine)
       } else {
         headline
-      }
-      // What comes next has the card's full width.
-      Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
-        .lineLimit(view.finalTimer == nil ? 2 : 1)
-        .fixedSize(horizontal: false, vertical: true)
-      if let whole = view.finalTimer {
-        HStack(spacing: 4) {
-          Text("Hold ends in")
-          Text(timerInterval: whole, countsDown: true).monospacedDigit()
-        }
-        .font(.caption).foregroundStyle(FitnessPalette.muted(scheme))
+        subline(lines: 2)
       }
       SetTrack(completed: view.state.completed, total: view.state.total, fill: FitnessPalette.primary(scheme),
-               track: FitnessPalette.track(scheme))
+               track: FitnessPalette.track(scheme), count: false)
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 12)
+    .padding(.vertical, 10)
   }
 
   private var headline: some View {
     Text(view.headline)
       .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
   }
+
+  private func subline(lines: Int) -> some View {
+    Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
+      .lineLimit(lines).minimumScaleFactor(0.8)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private var holdEnds: some View {
+    if let whole = view.finalTimer {
+      HStack(spacing: 4) {
+        Text("Hold ends in")
+        Text(timerInterval: whole, countsDown: true).monospacedDigit()
+      }
+      .font(.caption).foregroundStyle(FitnessPalette.muted(scheme)).lineLimit(1)
+    }
+  }
 }
 
-/// A running rest or hold in volt on ink. When it ends, the panel turns
-/// done-soft with a Done circle and the done title.
+/// A running rest or hold in volt on ink.
 struct TimerPanel: View {
   let view: Content
-  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    if view.ended {
-      HStack(spacing: 8) {
-        StatusCircle(state: .done, size: 24, surface: FitnessPalette.doneSoft(scheme), hidden: true)
-        Text(view.state.doneTitle).font(.headline).lineLimit(1)
-          .foregroundStyle(FitnessPalette.done(scheme))
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, 12)
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .background(FitnessPalette.doneSoft(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .accessibilityElement(children: .combine)
-    } else {
-      VStack(spacing: 0) {
-        Text(view.state.title).font(.caption2.weight(.semibold)).textCase(.uppercase).lineLimit(1)
-          .foregroundStyle(FitnessPalette.volt.opacity(0.8))
-        view.countdown(font: .system(size: 34, weight: .heavy))
-          .foregroundStyle(FitnessPalette.volt)
-          .lineLimit(1).minimumScaleFactor(0.6)
-      }
-      .padding(.horizontal, 8)
-      .frame(width: 116, height: 62)
-      .background(FitnessPalette.voltForeground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-      .accessibilityElement(children: .combine)
+    VStack(spacing: 0) {
+      Text(view.state.title).font(.caption2.weight(.semibold)).textCase(.uppercase).lineLimit(1)
+        .foregroundStyle(FitnessPalette.volt.opacity(0.8))
+      view.countdown(font: .system(size: 34, weight: .heavy))
+        .foregroundStyle(FitnessPalette.volt)
+        .lineLimit(1).minimumScaleFactor(0.6)
     }
+    .padding(.horizontal, 8)
+    .frame(width: 116, height: 62)
+    .background(FitnessPalette.voltForeground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .accessibilityElement(children: .combine)
   }
 }

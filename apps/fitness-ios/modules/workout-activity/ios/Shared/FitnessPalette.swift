@@ -20,8 +20,6 @@ enum FitnessPalette {
   static let trackDark = rgb(0x272A22) // dark --color-meter-track
   static let mutedLight = rgb(0x60655A) // light --color-foreground-muted
   static let mutedDark = rgb(0x93988C) // dark --color-foreground-muted
-  static let doneSoftLight = rgb(0xE8F7EE) // light --color-done-soft
-  static let doneSoftDark = rgb(0x0F2E1A) // dark --color-done-soft
   static let screenLight = rgb(0xF4F4F0) // light --color-screen
   static let screenDark = rgb(0x0B0C09) // dark --color-screen
   static let volt = rgb(0xC8F53B) // light --color-volt
@@ -57,7 +55,6 @@ enum FitnessPalette {
   static func card(_ scheme: ColorScheme) -> Color { scheme == .dark ? cardDark : cardLight }
   static func track(_ scheme: ColorScheme) -> Color { scheme == .dark ? trackDark : trackLight }
   static func muted(_ scheme: ColorScheme) -> Color { scheme == .dark ? mutedDark : mutedLight }
-  static func doneSoft(_ scheme: ColorScheme) -> Color { scheme == .dark ? doneSoftDark : doneSoftLight }
   static func screen(_ scheme: ColorScheme) -> Color { scheme == .dark ? screenDark : screenLight }
 
   #if os(iOS)
