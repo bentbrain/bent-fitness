@@ -94,3 +94,17 @@ export function ringLabel(
   if (missed) parts.push(`${missed} not recorded`);
   return `${title}: ${parts.join(", ")}`;
 }
+
+/** The letter on each session kind's mark, so a session reads without its colour. */
+const sessionMarks: Record<SessionKind, string> = {
+  a: "A",
+  b: "B",
+  c: "C",
+  run: "R",
+  other: "O",
+};
+
+/** The letter a session kind's mark shows: A, B or C for the routines, R for a run and O for anything else. */
+export function sessionMark(kind: SessionKind): string {
+  return sessionMarks[kind];
+}

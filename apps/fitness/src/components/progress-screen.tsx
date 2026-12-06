@@ -7,7 +7,6 @@ import {
   formatDate,
   formatShortDate,
   loadTypeWording,
-  mondayOf,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
@@ -16,13 +15,11 @@ import {
   dailyWeights,
   resultKindOf,
   strengthSeries,
-  weeklySessions,
+  weekPlanCopy,
+  weeklyPlan,
   weightTrend,
 } from "@bent/fitness-contracts/progress";
-import type {
-  StrengthSeries,
-  WeekSessions,
-} from "@bent/fitness-contracts/progress";
+import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { useAccount } from "./account-context";
 import { pointText, strengthDetail, weighInDetail } from "./chart-details";
 import { ChartPopover } from "./chart-popover";
@@ -32,16 +29,11 @@ import type { ChartDetail } from "./chart-popover";
 import { progressColumnsClass } from "./skeletons";
 import { cn } from "@bent/ui/utils";
 import { withPlaces } from "./history";
-import {
-  clockText,
-  clockWords,
-  sessionDashed,
-  sessionFill,
-  sessionText,
-} from "./session-colours";
+import { clockText, clockWords, sessionText } from "./session-colours";
 import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
 import { MeasureNote, emptyClass, mutedTextClass } from "./ui/screen-parts";
 import { SessionSwatch } from "@/components/ui/session-swatch";
+import { SessionsPerWeek } from "./sessions-per-week";
 import { StatusCircle } from "@/components/ui/status-circle";
 
 /** The Progress views: the overview, strength by exercise and runs. */
@@ -314,120 +306,6 @@ function Eyebrow({ id, children }: { id: string; children: string }) {
 
 /** A card the overview's charts and lists sit on. */
 const panelClass = "rounded-xl border border-border bg-card shadow-card";
-
-/** The session names the legend shows, from the account's routines. */
-function kindNames(settings: Settings): Record<SessionKind, string> {
-  return {
-    a: settings.routines[0]?.name ?? "Strength A",
-    b: settings.routines[1]?.name ?? "Strength B",
-    c: settings.routines[2]?.name ?? "Strength C",
-    run: "Run",
-    other: "Other",
-  };
-}
-
-/** "12 Oct", then the day alone until the month changes. */
-function weekLabels(weeks: WeekSessions[]) {
-  return weeks.map((week, index) => {
-    const [, day, month] = formatShortDate(week.monday).split(" ");
-    const previous = weeks[index - 1];
-    return index === 0 ||
-      (previous && previous.monday.slice(5, 7) !== week.monday.slice(5, 7))
-      ? `${day} ${month}`
-      : (day ?? "");
-  });
-}
-
-/**
- * Sessions per week, stacked in session colours with done blocks first
- * and this week's planned sessions dashed on top.
- */
-function SessionsPerWeek({ weeks }: { weeks: WeekSessions[] }) {
-  const { settings } = useAccount();
-  const names = kindNames(settings);
-  const labels = weekLabels(weeks);
-  const shown = new Set(
-    weeks.flatMap((week) => week.blocks.map((b) => b.kind)),
-  );
-  const planned = weeks.some((week) =>
-    week.blocks.some((block) => block.state === "planned"),
-  );
-  const order: SessionKind[] = ["a", "b", "c", "run", "other"];
-  return (
-    <div className={cn(panelClass, "p-3 sm:p-4")}>
-      <ol
-        data-slot="sessions-per-week"
-        className="m-0 flex min-h-30 list-none items-end gap-1.5 p-0 sm:gap-2"
-      >
-        {weeks.map((week, index) => {
-          const counts = new Map<string, number>();
-          for (const block of week.blocks) {
-            const key = `${block.state}:${block.kind}`;
-            counts.set(key, (counts.get(key) ?? 0) + 1);
-          }
-          const said = [...counts].map(([key, count]) => {
-            const [state, kind] = key.split(":") as [string, SessionKind];
-            return `${count} ${names[kind]} ${state === "done" ? "done" : "planned"}`;
-          });
-          return (
-            <li
-              key={week.monday}
-              className="flex min-w-0 flex-1 flex-col gap-1.5"
-            >
-              <span className="sr-only">
-                {`Week of ${formatShortDate(week.monday)}: ${said.length ? said.join(", ") : "no sessions"}`}
-              </span>
-              <span
-                className="flex flex-col-reverse gap-0.5"
-                aria-hidden="true"
-              >
-                {week.blocks.map((block, at) => (
-                  <i
-                    key={at}
-                    className={cn(
-                      "block h-5 rounded-md sm:h-7",
-                      block.state === "done"
-                        ? sessionFill[block.kind]
-                        : cn(
-                            "border-2 border-dashed",
-                            sessionDashed[block.kind],
-                          ),
-                    )}
-                  />
-                ))}
-              </span>
-              <span
-                className="text-center text-[0.625rem] font-semibold whitespace-nowrap text-muted-foreground"
-                aria-hidden="true"
-              >
-                {labels[index]}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <ul
-        className="m-0 mt-3 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.6875rem] font-semibold text-muted-foreground"
-        aria-label="Key"
-      >
-        {order
-          .filter((kind) => shown.has(kind))
-          .map((kind) => (
-            <li key={kind} className="flex items-center gap-1.5">
-              <SessionSwatch kind={kind} />
-              {names[kind]}
-            </li>
-          ))}
-        {planned && (
-          <li className="flex items-center gap-1.5">
-            <i className="size-2.5 rounded-[3px] border border-dashed border-muted-foreground" />
-            Planned
-          </li>
-        )}
-      </ul>
-    </div>
-  );
-}
 
 /** A tiny line in the session's colour, with the latest point marked. */
 function MiniSpark({
@@ -715,16 +593,12 @@ function seriesKind(
 
 /** How far back the overview's key lifts and run pace look. */
 const keyWeeks = 8;
+/** How many weeks the sessions per week grid shows. */
+const progressWeeks = 8;
 
 export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const { sync, settings, today } = useAccount();
-  const start = mondayOf(settings.startDate);
-  const weeks = weeklySessions(settings, sync.records, today, 8);
-  // Weeks before the plan started show only once something was done.
-  const firstShown = weeks.findIndex(
-    (week) => week.monday >= start || week.blocks.length > 0,
-  );
-  const shownWeeks = firstShown < 0 ? [] : weeks.slice(firstShown);
+  const weeks = weeklyPlan(settings, sync.records, today, progressWeeks);
   const series = strengthSeries(sync.records, settings.exerciseLinks);
   const results = trainingRecords(sync.records).flatMap((record) =>
     (record.data.kind === "workout" && record.data.finishedAt) ||
@@ -781,12 +655,12 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
         <div className={progressColumnsClass}>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="sessions-per-week">
-              <Eyebrow id="sessions-per-week">Sessions per week</Eyebrow>
-              {shownWeeks.length ? (
-                <SessionsPerWeek weeks={shownWeeks} />
+              <Eyebrow id="sessions-per-week">{weekPlanCopy.title}</Eyebrow>
+              {weeks.length ? (
+                <SessionsPerWeek weeks={weeks} />
               ) : (
                 <p className={cn(mutedTextClass, "mb-0")}>
-                  Weeks appear here from your plan start date.
+                  {weekPlanCopy.empty}
                 </p>
               )}
             </section>

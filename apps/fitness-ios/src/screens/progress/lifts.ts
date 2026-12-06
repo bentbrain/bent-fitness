@@ -1,8 +1,8 @@
-import { addDays, displayLoad, formatShortDate, mondayOf, trainingRecords } from "@bent/fitness-contracts/domain";
+import { addDays, displayLoad, mondayOf, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { resultKindOf, strengthSeries } from "@bent/fitness-contracts/progress";
-import type { StrengthSeries, WeekSessions } from "@bent/fitness-contracts/progress";
+import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
 
 type Units = Settings["units"];
@@ -144,43 +144,4 @@ export function runPaceLift(records: RecordEntry[], today: string): KeyLift | nu
 export function keyLifts(settings: Settings, records: RecordEntry[], today: string): KeyLift[] {
   const pace = runPaceLift(records, today);
   return [...strengthLifts(settings, records, today).slice(0, 3), ...(pace ? [pace] : [])];
-}
-
-const kindNames: Record<Exclude<SessionKind, "a" | "b" | "c">, string> = { run: "Run", other: "Other" };
-
-/** A session colour's name for legends: the routine's name for A, B and C. */
-export function kindName(settings: Settings, kind: SessionKind) {
-  if (kind === "run" || kind === "other") return kindNames[kind];
-  return settings.routines[["a", "b", "c"].indexOf(kind)]?.name ?? "Other";
-}
-
-/**
- * The weeks the chart shows, from the plan start or the first week with a
- * session, and each week's label: the date, with the month when it changes.
- */
-export function sessionColumns(weeks: WeekSessions[], startDate: string) {
-  const start = mondayOf(startDate);
-  const shown = weeks.filter((_, index) =>
-    weeks.slice(0, index + 1).some((earlier) => earlier.monday >= start || earlier.blocks.length),
-  );
-  let month = "";
-  return shown.map((week) => {
-    const [, day = "", name = ""] = formatShortDate(week.monday).split(" ");
-    const label = name === month ? day : `${day} ${name}`;
-    month = name;
-    return { ...week, label };
-  });
-}
-
-/** A week's column as words, such as "Week of 30 Nov: Strength B, Run done; Strength A planned". */
-export function weekSpoken(settings: Settings, week: WeekSessions) {
-  const names = (state: "done" | "planned") =>
-    week.blocks.filter((block) => block.state === state).map((block) => kindName(settings, block.kind));
-  const done = names("done");
-  const planned = names("planned");
-  const parts = [
-    done.length ? `${done.join(", ")} done` : "nothing done",
-    planned.length ? `${planned.join(", ")} planned` : undefined,
-  ].filter(Boolean);
-  return `Week of ${formatShortDate(week.monday).slice(4)}: ${parts.join("; ")}`;
 }

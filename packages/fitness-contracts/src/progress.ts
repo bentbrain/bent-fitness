@@ -1,6 +1,7 @@
 import {
   addDays,
   completedActivity,
+  formatShortDate,
   loadTypeOf,
   mondayOf,
   scheduledSessionsFromStart,
@@ -17,8 +18,17 @@ import type {
   Workout,
 } from "./domain";
 import type { LoadType } from "./catalogue";
-import type { SessionKind } from "./logbook";
-import { dayInfo, sessionKindOf, weekDays } from "./week";
+import { planStateLabel, planStateLabels, ringLabel } from "./logbook";
+import type { RingSegment, SessionKind } from "./logbook";
+import { runWeekday } from "./running";
+import {
+  dayInfo,
+  planProgress,
+  segmentState,
+  sessionKindOf,
+  unmatchedResults,
+  weekDays,
+} from "./week";
 
 export type WeekSessionCount = {
   done: number;
@@ -110,64 +120,252 @@ export function resultKindOf(
     : "other";
 }
 
-/** One block in a week's stack: a session done, or still planned this week. */
-export type WeekSessionBlock = {
+/** One session in a week of the plan: planned, added or recorded on its own. */
+export type WeekPlanSession = {
   kind: SessionKind;
-  state: "done" | "planned";
+  /** The session's name, such as "Strength A" or "Easy run". */
+  name: string;
+  state: RingSegment["state"];
+  /** Added to the day, or recorded without a planned session to complete. */
+  added: boolean;
 };
-export type WeekSessions = { monday: string; blocks: WeekSessionBlock[] };
+export type WeekPlanDay = { date: string; sessions: WeekPlanSession[] };
+export type WeekPlanTotals = {
+  /** Sessions the plan set for the week; added sessions count apart. */
+  planned: number;
+  /** Planned sessions done. */
+  done: number;
+  /** Sessions whose day passed without a result, added ones included. */
+  notRecorded: number;
+  /** Sessions still to do from today, added ones included. */
+  toGo: number;
+  added: number;
+  addedDone: number;
+};
+export type WeekPlan = {
+  monday: string;
+  /** Whether this is the week with today in it. */
+  current: boolean;
+  days: WeekPlanDay[];
+  totals: WeekPlanTotals;
+  /** Every planned session is done. A week with nothing planned is never met. */
+  met: boolean;
+};
 
 /**
- * Each week's sessions as blocks in their session colour, oldest week
- * first. Done sessions come first in the order they were recorded, using
- * corrected results, so a removed workout does not count. Sessions still
- * planned from today to the end of the current week follow them.
+ * Each week's sessions by day, Monday to Sunday, oldest week first. Each
+ * day follows the plan in force on it, from the plan's start date, with
+ * its added sessions after the planned ones and then any results no
+ * session matched. A result never completes a different day's session, so
+ * a missed session stays not recorded when the training happened on
+ * another day. A workout still in progress counts as planned. The weeks
+ * start at the plan's start date, or earlier at the first week with a
+ * session.
  */
-export function weeklySessions(
+export function weeklyPlan(
   settings: Settings,
   records: RecordEntry[],
   today: string,
   weeks: number,
-): WeekSessions[] {
-  const current = mondayOf(today);
-  const done = new Map<string, { date: string; kind: SessionKind }[]>();
-  for (const record of trainingRecords(records)) {
-    const data = record.data;
-    if (data.kind !== "run" && !(data.kind === "workout" && data.finishedAt))
-      continue;
-    const monday = mondayOf(data.date);
-    const list = done.get(monday) ?? [];
-    list.push({ date: data.date, kind: resultKindOf(settings, data) });
-    done.set(monday, list);
-  }
+): WeekPlan[] {
   const activity = completedActivity(records);
-  return Array.from({ length: weeks }, (_, index) => {
+  const results = new Map(
+    trainingRecords(records).map(({ id, data }) => [id, data]),
+  );
+  const active = records.find(
+    (record) => record.data.kind === "workout" && !record.data.finishedAt,
+  )?.data;
+  const current = mondayOf(today);
+  const start = mondayOf(settings.startDate);
+  const all = Array.from({ length: weeks }, (_, index): WeekPlan => {
     const monday = addDays(current, (index - weeks + 1) * 7);
-    const blocks: WeekSessionBlock[] = (done.get(monday) ?? [])
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map(({ kind }) => ({ kind, state: "done" }));
-    if (monday === current)
-      for (const day of weekDays(monday)) {
-        if (day < today) continue;
-        const info = dayInfo(
-          settings,
-          activity,
-          day,
-          today,
-          scheduledSessionsFromStart(settings, day),
-        );
-        for (const session of info.sessions)
-          if (
-            session.state === "planned" &&
-            (session.plan.type === "strength" || session.plan.type === "run")
-          )
-            blocks.push({
-              kind: sessionKindOf(settings, session.plan),
-              state: "planned",
-            });
+    const days = weekDays(monday).map((date): WeekPlanDay => {
+      const info = dayInfo(
+        settings,
+        activity,
+        date,
+        today,
+        scheduledSessionsFromStart(settings, date),
+      );
+      const sessions: WeekPlanSession[] = [];
+      for (const session of info.sessions)
+        if (session.plan.type === "strength" || session.plan.type === "run")
+          sessions.push({
+            kind: sessionKindOf(settings, session.plan),
+            name: session.name,
+            state: segmentState(session, date, active),
+            added: Boolean(session.plan.id),
+          });
+      const extra = info.sessions.length
+        ? unmatchedResults(info)
+        : (info.done?.sessions ?? []);
+      for (const { recordId, type } of extra) {
+        const data = results.get(recordId);
+        const result =
+          data?.kind === "workout" || data?.kind === "run" ? data : undefined;
+        sessions.push({
+          kind: result
+            ? resultKindOf(settings, result)
+            : type === "run"
+              ? "run"
+              : "other",
+          name: result?.kind === "workout" ? result.name : "Run",
+          state: "done",
+          added: true,
+        });
       }
-    return { monday, blocks };
+      return { date, sessions };
+    });
+    const sessions = days.flatMap((day) => day.sessions);
+    const planned = sessions.filter((session) => !session.added);
+    const added = sessions.filter((session) => session.added);
+    const totals: WeekPlanTotals = {
+      planned: planned.length,
+      done: planned.filter(({ state }) => state === "done").length,
+      notRecorded: sessions.filter(({ state }) => state === "notRecorded")
+        .length,
+      toGo: sessions.filter(({ state }) => state === "planned").length,
+      added: added.length,
+      addedDone: added.filter(({ state }) => state === "done").length,
+    };
+    const progress = planProgress({
+      done: totals.done + totals.addedDone,
+      planned: totals.planned,
+      plannedDone: totals.done,
+    });
+    return {
+      monday,
+      current: monday === current,
+      days,
+      totals,
+      met: totals.planned > 0 && Boolean(progress?.met),
+    };
   });
+  const first = all.findIndex(
+    (week) =>
+      week.monday >= start || week.days.some((day) => day.sessions.length),
+  );
+  return first < 0 ? [] : all.slice(first);
+}
+
+/** Words the sessions per week chart shares. */
+export const weekPlanCopy = {
+  title: "Sessions per week",
+  thisWeek: "This week",
+  done: "Done",
+  added: "Added",
+  today: "Today",
+  planMet: "Plan met",
+  empty: "Weeks appear here from your plan start date.",
+  rowHint: "Opens this week on Week.",
+};
+
+/** The first letter of each day, for the grid's column headers on a phone. */
+export const weekPlanDayLetters = ["M", "T", "W", "T", "F", "S", "S"] as const;
+
+/** A week's row label: "This week", or its Monday as "23 Nov". */
+export function weekPlanRowLabel(week: Pick<WeekPlan, "monday" | "current">) {
+  return week.current
+    ? weekPlanCopy.thisWeek
+    : formatShortDate(week.monday).slice(4);
+}
+
+/** A week's title in sentences: "This week" or "Week of 23 Nov". */
+export function weekPlanTitle(week: Pick<WeekPlan, "monday" | "current">) {
+  return week.current
+    ? weekPlanCopy.thisWeek
+    : `Week of ${weekPlanRowLabel(week)}`;
+}
+
+/** The day Week opens on for a week's row: today in this week, otherwise its Monday. */
+export function weekPlanDate(
+  week: Pick<WeekPlan, "monday" | "current">,
+  today: string,
+) {
+  return week.current ? today : week.monday;
+}
+
+/**
+ * The count in a week's Done column: planned sessions done of planned,
+ * such as "4/5", and the added sessions done apart, such as "+1".
+ */
+export function weekPlanCount(week: WeekPlan) {
+  const { done, planned, addedDone } = week.totals;
+  return {
+    count: `${done}/${planned}`,
+    ...(addedDone ? { added: `+${addedDone}` } : {}),
+  };
+}
+
+/** The Done column in words, such as "5 of 5 planned done, 1 added, plan met". */
+export function weekPlanCountLabel(week: WeekPlan) {
+  const { done, planned, addedDone } = week.totals;
+  return [
+    `${done} of ${planned} planned done`,
+    addedDone ? `${addedDone} added` : undefined,
+    week.met ? weekPlanCopy.planMet.toLowerCase() : undefined,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * A week as one sentence, such as "This week: 2 of 5 planned done,
+ * 1 not recorded, 2 to go", in the totals ring's words.
+ */
+export function weekPlanLabel(week: WeekPlan) {
+  const segments: RingSegment[] = week.days.flatMap((day) => day.sessions);
+  return [
+    ringLabel(weekPlanTitle(week), segments),
+    week.totals.toGo ? `${week.totals.toGo} to go` : undefined,
+    week.met ? weekPlanCopy.planMet.toLowerCase() : undefined,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** A day's sessions in words, such as "Strength B, done; Run, added, done", or "Rest day". */
+export function dayPlanLabel(day: WeekPlanDay) {
+  if (!day.sessions.length) return planStateLabels.rest;
+  return day.sessions
+    .map(
+      ({ name, state, added }) =>
+        `${name}, ${planStateLabel(state, added).toLowerCase()}`,
+    )
+    .join("; ");
+}
+
+/** A day's sessions with its date, such as "Wed 25 Nov: Strength B, done; Run, added, done". */
+export function dayPlanDetail(day: WeekPlanDay) {
+  return `${formatShortDate(day.date)}: ${dayPlanLabel(day)}`;
+}
+
+/**
+ * A week's training days in words, such as "Monday: Strength A, done.
+ * Tuesday: Run, done." Rest days with nothing recorded are left out.
+ */
+export function weekPlanDays(week: WeekPlan) {
+  return week.days
+    .flatMap((day) =>
+      day.sessions.length
+        ? [`${runWeekday(day.date)}: ${dayPlanLabel(day)}.`]
+        : [],
+    )
+    .join(" ");
+}
+
+/**
+ * This week's headline: planned sessions done of planned, with the
+ * sessions not recorded and still to go beside it.
+ */
+export function weekPlanHeadline(week: WeekPlan) {
+  const { done, planned, notRecorded, toGo } = week.totals;
+  return {
+    done: String(done),
+    of: planned ? `of ${planned} done` : "done",
+    ...(notRecorded ? { notRecorded: `${notRecorded} not recorded` } : {}),
+    ...(toGo ? { toGo: `${toGo} to go` } : {}),
+  };
 }
 
 /** One completed session's best set for an exercise. */

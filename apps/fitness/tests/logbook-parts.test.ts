@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { planStates } from "@bent/fitness-contracts/logbook";
+import { SessionMark } from "../src/components/ui/session-mark";
 import { SessionSwatch } from "../src/components/ui/session-swatch";
 import { StatusCircle } from "../src/components/ui/status-circle";
 import { ringArcs, TotalsRing } from "../src/components/ui/totals-ring";
@@ -86,4 +87,28 @@ test("ring arcs start at 12 o'clock and keep a gap in a dense week", () => {
   const [length = 0] = (arcs[0]?.dasharray ?? "").split(" ").map(Number);
   expect(length).toBeGreaterThan(0);
   expect(ringArcs(1, 44, 5).arcs[0]?.dasharray.endsWith(" 0")).toBe(true);
+});
+
+test("a session mark carries its letter, and its state as a shape", () => {
+  const done = render(
+    createElement(SessionMark, { kind: "run", state: "done" }),
+  );
+  expect(done).toContain(">R<");
+  expect(done).toContain("bg-session-run");
+  expect(done).toContain('aria-hidden="true"');
+  const planned = render(
+    createElement(SessionMark, { kind: "a", state: "planned" }),
+  );
+  expect(planned).toContain("border-dashed");
+  expect(planned).not.toContain("bg-session-a ");
+  const missed = render(
+    createElement(SessionMark, {
+      kind: "b",
+      state: "notRecorded",
+      badge: "+1",
+    }),
+  );
+  expect(missed).toContain("line-through");
+  expect(missed).toContain("border-missed");
+  expect(missed).toContain(">+1<");
 });
