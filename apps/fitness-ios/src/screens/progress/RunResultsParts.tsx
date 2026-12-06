@@ -636,6 +636,8 @@ export const ZonesSection = memo(function ZonesSection({
 }) {
   if (!details.heartRate && !details.series.some((point) => point.hr !== undefined)) return null;
   const zones = heartRateZones(details, age);
+  // With an age set, no zones means no heart-rate samples to place in them: nothing to add.
+  if (!zones && age) return null;
   return (
     <ResultSection label={runResultsCopy.zones} testID="run-results-zones">
       {zones ? (
