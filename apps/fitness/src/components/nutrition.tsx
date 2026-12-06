@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { designTokens } from "@bent/design-tokens";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import { Meter as MeterBar } from "@bent/ui/sdk/meter";
@@ -28,6 +30,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import {
+  foodRingTracks,
   ringArcPath,
   ringFillAt,
   ringFillDuration,
@@ -205,8 +208,6 @@ export function Nutrition({
     calories: targetStatus(total.calories, settings.calories, "calories"),
     protein: targetStatus(total.protein, settings.protein, "protein"),
   };
-  const over = dayStatus.calories.state === "over";
-  const reached = dayStatus.protein.state !== "under";
   const recentDays = Array.from({ length: 7 }, (_, i) => addDays(date, i - 6));
   const highest = Math.max(
     settings.calories,
@@ -251,7 +252,7 @@ export function Nutrition({
                 <i
                   className={cn(
                     "h-1.5 w-4 rounded-full",
-                    over ? "bg-missed" : "bg-emphasis",
+                    ringMark[kcalColour(dayStatus.calories)],
                   )}
                 />
                 kcal
@@ -259,7 +260,7 @@ export function Nutrition({
               <span
                 className={cn(
                   "font-mono text-lg font-semibold tabular-nums",
-                  over && "text-missed-soft-foreground",
+                  ringText[kcalColour(dayStatus.calories)],
                 )}
               >
                 {Math.round(total.calories)}{" "}
@@ -271,9 +272,7 @@ export function Nutrition({
                 data-slot="food-calories-note"
                 className={cn(
                   "text-xs font-semibold",
-                  over
-                    ? "text-missed-soft-foreground"
-                    : "text-muted-foreground",
+                  ringText[kcalColour(dayStatus.calories)],
                 )}
               >
                 {dayStatus.calories.note}
@@ -292,7 +291,7 @@ export function Nutrition({
                 <i
                   className={cn(
                     "h-1.5 w-4 rounded-full",
-                    reached ? "bg-done" : "bg-emphasis/50",
+                    ringMark[proteinColour(dayStatus.protein)],
                   )}
                 />
                 Protein · g
@@ -300,7 +299,7 @@ export function Nutrition({
               <span
                 className={cn(
                   "font-mono text-lg font-semibold tabular-nums",
-                  reached && "text-done-soft-foreground",
+                  ringText[proteinColour(dayStatus.protein)],
                 )}
               >
                 {Math.round(total.protein)}{" "}
@@ -312,9 +311,7 @@ export function Nutrition({
                 data-slot="food-protein-note"
                 className={cn(
                   "text-xs font-semibold",
-                  reached
-                    ? "text-done-soft-foreground"
-                    : "text-muted-foreground",
+                  ringText[proteinColour(dayStatus.protein)],
                 )}
               >
                 {dayStatus.protein.note}
@@ -728,147 +725,135 @@ function useFillClock(duration: number) {
   return elapsed;
 }
 
-/**
- * A ring's first lap as a stroke class, the second lap's starting colour as
- * a CSS variable, the third lap's pale line as a stroke class, and the pale
- * tone as a CSS variable, which lightens the second lap's tip.
- */
-type Tones = { lap: string; deep?: string; pale?: string; paleTone?: string };
+/** A Food ring's colour, named as its design token. */
+type RingColour = "kcal" | "kcalOver" | "protein" | "proteinReached";
+
+/** A ring piece's light and dark colours, which the theme chooses between. */
+function themed(light: string | undefined, dark: string | undefined) {
+  return { "--ring-light": light, "--ring-dark": dark } as CSSProperties;
+}
+
+const ringStroke = "stroke-(--ring-light) dark:stroke-(--ring-dark)";
+const ringFill = "fill-(--ring-light) dark:fill-(--ring-dark)";
 
 /**
- * One ring from 12 o'clock over its faint track. Past the target it laps
- * over itself: the second lap starts a clear step deeper than the first and
- * deepens toward its end, where a slightly lighter round tip casts a soft
- * shadow onto the lap below. The third lap is a thin pale line along the middle of the
- * ring. Three laps at most; the legend carries anything beyond. The iPhone
- * draws the same laps.
+ * One ring from 12 o'clock over its faint track. Each lap fades from a pale
+ * start to full colour at its round end, and laps blend where they overlap:
+ * multiplied in light mode and screened in dark mode. The colours come from
+ * `ringLaps` for both themes, so the iPhone draws the same ones. Four laps at
+ * most; the legend carries anything beyond.
  */
 function LapRing({
-  r,
+  radius,
   width,
   ratio,
-  tones,
+  colour,
 }: {
-  r: number;
+  radius: number;
   width: number;
   ratio: number;
-  tones: Tones;
+  colour: RingColour;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const laps = useMemo(() => ringLaps(ratio), [ratio]);
+  const laps = useMemo(
+    () => ({
+      light: ringLaps(ratio, {
+        colour: designTokens[`${colour}Light`],
+        fade: designTokens.ringFadeLight,
+        mode: "light",
+      }),
+      dark: ringLaps(ratio, {
+        colour: designTokens[`${colour}Dark`],
+        fade: designTokens.ringFadeDark,
+        mode: "dark",
+      }),
+    }),
+    [ratio, colour],
+  );
   const c = ringSize / 2;
-  const tone = (mix: number) =>
-    `color-mix(in srgb, var(${tones.deep}), black ${(mix * 100).toFixed(1)}%)`;
-  const cap = laps.cap ? ringPoint(c, r, laps.cap.angle) : null;
-  // The shadow falls just ahead of the tip, onto the lap below.
-  const ahead = laps.cap
-    ? ringPoint(c, r, laps.cap.angle + ((width * 0.55) / r) * (180 / Math.PI))
-    : null;
+  const { light, dark } = laps;
+  const start = light.start && ringPoint(c, radius, light.start.angle);
   return (
     <>
       <circle
         cx={c}
         cy={c}
-        r={r}
+        r={radius}
         fill="none"
         strokeWidth={width}
         className="stroke-muted"
       />
-      {laps.first >= 360 ? (
+      {light.start && start && (
         <circle
-          cx={c}
-          cy={c}
-          r={r}
-          fill="none"
-          strokeWidth={width}
-          className={tones.lap}
+          cx={start.x}
+          cy={start.y}
+          r={width / 2}
+          className={ringFill}
+          // eslint-disable-next-line fitness/no-inline-style -- Each piece's colour depends on the day's total, known only at runtime.
+          style={themed(light.start.colour, dark.start?.colour)}
         />
-      ) : laps.first > 0 ? (
-        <path
-          d={ringArcPath(c, r, 0, laps.first)}
-          fill="none"
-          strokeWidth={width}
-          strokeLinecap="round"
-          className={tones.lap}
-        />
-      ) : null}
-      {laps.segments.map((segment, index) => (
+      )}
+      {light.arcs.map((arc, index) => (
         <path
           key={index}
-          d={ringArcPath(c, r, segment.from, segment.to)}
+          d={ringArcPath(c, radius, arc.from, arc.to)}
           fill="none"
           strokeWidth={width}
-          // eslint-disable-next-line fitness/no-inline-style -- Each short arc blends its own tone, known only at runtime.
-          style={{ stroke: tone(segment.mix) }}
+          className={ringStroke}
+          // eslint-disable-next-line fitness/no-inline-style -- Each piece's colour depends on the day's total, known only at runtime.
+          style={themed(arc.colour, dark.arcs[index]?.colour)}
         />
       ))}
-      {laps.cap && cap && ahead && (
-        <>
-          <defs>
-            <radialGradient id={`shadow${id}`}>
-              <stop offset="0" stopColor="#000" stopOpacity="0.6" />
-              <stop offset="1" stopColor="#000" stopOpacity="0" />
-            </radialGradient>
-            <mask id={`ring${id}`}>
-              <circle
-                cx={c}
-                cy={c}
-                r={r}
-                fill="none"
-                stroke="#fff"
-                strokeWidth={width}
-              />
-            </mask>
-          </defs>
+      {light.ends.map((end, index) => {
+        const { x, y } = ringPoint(c, radius, end.angle);
+        return (
           <circle
-            cx={ahead.x}
-            cy={ahead.y}
-            r={width * 1.1}
-            fill={`url(#shadow${id})`}
-            mask={`url(#ring${id})`}
-          />
-          <circle
-            cx={cap.x}
-            cy={cap.y}
+            key={index}
+            cx={x}
+            cy={y}
             r={width / 2}
-            // eslint-disable-next-line fitness/no-inline-style -- The tip lightens the tone where the lap ends, known only at runtime.
-            style={{
-              fill: `color-mix(in srgb, ${tone(laps.cap.mix)}, var(${tones.paleTone}) ${(laps.cap.lift * 100).toFixed(1)}%)`,
-            }}
+            className={ringFill}
+            // eslint-disable-next-line fitness/no-inline-style -- Each piece's colour depends on the day's total, known only at runtime.
+            style={themed(end.colour, dark.ends[index]?.colour)}
           />
-        </>
-      )}
-      {laps.third && laps.third.sweep >= 360 ? (
-        <circle
-          cx={c}
-          cy={c}
-          r={r}
-          fill="none"
-          strokeWidth={width * laps.third.width}
-          className={tones.pale}
-        />
-      ) : laps.third ? (
-        <path
-          d={ringArcPath(c, r, 0, laps.third.sweep)}
-          fill="none"
-          strokeWidth={width * laps.third.width}
-          strokeLinecap="round"
-          className={tones.pale}
-        />
-      ) : null}
+        );
+      })}
     </>
   );
 }
 
 const ringSize = 180;
+const ringTracks = foodRingTracks(ringSize);
+
+/** Text and marks in each ring's colour. */
+const ringText: Record<RingColour, string> = {
+  kcal: "text-kcal",
+  kcalOver: "text-kcal-over",
+  protein: "text-protein",
+  proteinReached: "text-protein-reached",
+};
+const ringMark: Record<RingColour, string> = {
+  kcal: "bg-kcal",
+  kcalOver: "bg-kcal-over",
+  protein: "bg-protein",
+  proteinReached: "bg-protein-reached",
+};
+
+/** The calorie ring's colour: blue up to the target, rose once over it. */
+function kcalColour(status: TargetStatus): RingColour {
+  return status.state === "over" ? "kcalOver" : "kcal";
+}
+
+/** The protein ring's colour: green, a brighter green in dark mode once reached. */
+function proteinColour(status: TargetStatus): RingColour {
+  return status.state === "under" ? "protein" : "proteinReached";
+}
 
 /**
  * Calories (outer ring) and protein (inner ring) against the day's
  * targets, with the calories in the middle. Past a target a ring laps over
- * itself; the centre and the legend say how far. Kcal over is a caution in
- * the missed colour; protein that reaches its target is done green. The
- * meters beside it carry the values for screen readers, so the rings are
- * hidden from them.
+ * itself; the centre and the legend say how far. Calories are blue up to the
+ * target and rose once over it; protein is green. The meters beside it carry
+ * the values for screen readers, so the rings are hidden from them.
  */
 function FoodRings({
   calories,
@@ -881,8 +866,6 @@ function FoodRings({
   calorieStatus: TargetStatus;
   proteinStatus: TargetStatus;
 }) {
-  const outer = { r: 82, width: 14 };
-  const inner = { r: 62, width: 10 };
   const over = calorieStatus.state === "over";
   const elapsed = useFillClock(
     Math.max(
@@ -891,25 +874,7 @@ function FoodRings({
     ),
   );
   // Colours follow the final totals, so a ring never changes colour as it fills.
-  const kcalTones: Tones = over
-    ? {
-        lap: "stroke-missed-lap",
-        deep: "--color-missed-deep",
-        pale: "stroke-missed-pale",
-        paleTone: "--color-missed-pale",
-      }
-    : { lap: "stroke-emphasis" };
-  const proteinTones: Tones =
-    proteinStatus.state === "over"
-      ? {
-          lap: "stroke-done-lap",
-          deep: "--color-done-deep",
-          pale: "stroke-done-pale",
-          paleTone: "--color-done-pale",
-        }
-      : proteinStatus.state === "onTarget"
-        ? { lap: "stroke-done" }
-        : { lap: "stroke-emphasis/50" };
+  const kcal = kcalColour(calorieStatus);
   return (
     <div
       data-slot="food-rings"
@@ -922,21 +887,21 @@ function FoodRings({
         focusable="false"
       >
         <LapRing
-          {...outer}
+          {...ringTracks.outer}
           ratio={ringFillAt(calorieStatus.ratio, elapsed)}
-          tones={kcalTones}
+          colour={kcal}
         />
         <LapRing
-          {...inner}
+          {...ringTracks.inner}
           ratio={ringFillAt(proteinStatus.ratio, elapsed)}
-          tones={proteinTones}
+          colour={proteinColour(proteinStatus)}
         />
       </svg>
       <span className="relative grid justify-items-center">
         <span
           className={cn(
             "font-mono text-3xl leading-none font-semibold tabular-nums",
-            over && "text-missed-soft-foreground",
+            ringText[kcal],
           )}
         >
           {Math.round(calories)}
@@ -946,7 +911,7 @@ function FoodRings({
           className={cn(
             "mt-1 text-[0.6875rem]",
             over
-              ? "font-semibold text-missed-soft-foreground"
+              ? cn("font-semibold", ringText[kcal])
               : "text-muted-foreground",
           )}
         >

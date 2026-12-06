@@ -1,7 +1,15 @@
-import { ringArcPath, ringFillAt, ringFillDuration, ringLaps, ringPoint } from "@bent/fitness-contracts/food-rings";
-import { useEffect, useId, useMemo, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
-import Svg, { Circle, Defs, Mask, Path, RadialGradient, Stop } from "react-native-svg";
+import {
+  foodRingTracks,
+  ringArcPath,
+  ringFillAt,
+  ringFillDuration,
+  ringLaps,
+  ringPoint,
+} from "@bent/fitness-contracts/food-rings";
+import type { TargetStatus } from "@bent/fitness-contracts/food-rings";
+import { useEffect, useMemo, useState } from "react";
+import { AccessibilityInfo, useColorScheme, View } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useColor } from "../../ui/charts";
 import { AppText } from "../../ui/Text";
 import type { TextTone } from "../../ui/Text";
@@ -12,26 +20,7 @@ import type { daySummary } from "./meals";
 
 const size = 148;
 const centre = size / 2;
-const outerStroke = 12;
-const innerStroke = 10;
-const outerRadius = (size - outerStroke) / 2;
-// A 5 point gap separates the two rings.
-const innerRadius = outerRadius - outerStroke / 2 - 5 - innerStroke / 2;
-
-/** Blends two #rrggbb colours, `t` of the way from `a` to `b`. */
-function mix(a: string | undefined, b: string | undefined, t: number) {
-  const channels = (hex: string | undefined) =>
-    hex && /^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null;
-  const [x, y] = [channels(a), channels(b)];
-  if (!x || !y) return a;
-  return `#${x
-    .map((v, i) =>
-      Math.round(v + ((y[i] ?? v) - v) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
+const tracks = foodRingTracks(size);
 
 /**
  * Milliseconds since the rings started filling. With Reduce Motion on, or
@@ -68,111 +57,72 @@ function useFillClock(longest: number) {
   return elapsed;
 }
 
-type Tones = {
-  /** The first lap's colour. */
-  lap: string | undefined;
-  /** The tone the second lap starts from. */
-  deep?: string | undefined;
-  /** The third lap's pale line, which also lightens the second lap's tip. */
-  pale?: string | undefined;
-  opacity?: number;
+/** A Food ring's colour, as a text tone, a mark class and its colour token. */
+type RingColour = "kcal" | "kcalOver" | "protein" | "proteinReached";
+
+const ringMark: Record<RingColour, string> = {
+  kcal: "bg-kcal",
+  kcalOver: "bg-kcal-over",
+  protein: "bg-protein",
+  proteinReached: "bg-protein-reached",
 };
 
+/** The calorie ring's colour: blue up to the target, rose once over it. */
+function kcalColour(status: TargetStatus): RingColour {
+  return status.state === "over" ? "kcalOver" : "kcal";
+}
+
+/** The protein ring's colour: green, a brighter green in dark mode once reached. */
+function proteinColour(status: TargetStatus): RingColour {
+  return status.state === "under" ? "protein" : "proteinReached";
+}
+
 /**
- * One ring from 12 o'clock over its faint track. Past the target it laps
- * over itself: the second lap starts a clear step deeper than the first and
- * deepens toward its end, where a slightly lighter round tip casts a soft
- * shadow onto the lap below. The third lap is a thin pale line along the middle of the
- * ring. Three laps at most; the legend carries anything beyond.
+ * One ring from 12 o'clock over its faint track. Each lap fades from a pale
+ * start to full colour at its round end, and laps blend where they overlap:
+ * multiplied in light mode and screened in dark mode. The colours come from
+ * `ringLaps`, so the website draws the same ones. Four laps at most; the
+ * legend carries anything beyond.
  */
 function LapRing({
   radius,
-  stroke,
+  width,
   ratio,
-  tones,
+  colour,
+  fade,
+  dark,
   track,
-  shadow,
 }: {
   radius: number;
-  stroke: number;
+  width: number;
   ratio: number;
-  tones: Tones;
+  colour: string | undefined;
+  fade: string | undefined;
+  dark: boolean;
   track: string | undefined;
-  shadow: string;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const laps = useMemo(() => ringLaps(ratio), [ratio]);
-  const tone = (share: number) => mix(tones.deep, "#000000", share);
-  const cap = laps.cap ? ringPoint(centre, radius, laps.cap.angle) : null;
-  // The shadow falls just ahead of the tip, onto the lap below.
-  const ahead = laps.cap
-    ? ringPoint(centre, radius, laps.cap.angle + ((stroke * 0.55) / radius) * (180 / Math.PI))
-    : null;
+  const laps = useMemo(
+    () => (colour && fade ? ringLaps(ratio, { colour, fade, mode: dark ? "dark" : "light" }) : null),
+    [ratio, colour, fade, dark],
+  );
+  const start = laps?.start ? ringPoint(centre, radius, laps.start.angle) : null;
   return (
     <>
-      <Circle cx={centre} cy={centre} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
-      {laps.first >= 360 ? (
-        <Circle
-          cx={centre}
-          cy={centre}
-          r={radius}
-          fill="none"
-          stroke={tones.lap}
-          strokeOpacity={tones.opacity ?? 1}
-          strokeWidth={stroke}
-        />
-      ) : laps.first > 0 ? (
-        <Path
-          d={ringArcPath(centre, radius, 0, laps.first)}
-          fill="none"
-          stroke={tones.lap}
-          strokeOpacity={tones.opacity ?? 1}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-        />
-      ) : null}
-      {laps.segments.map((segment, index) => (
+      <Circle cx={centre} cy={centre} r={radius} fill="none" stroke={track} strokeWidth={width} />
+      {laps?.start && start ? <Circle cx={start.x} cy={start.y} r={width / 2} fill={laps.start.colour} /> : null}
+      {laps?.arcs.map((arc, index) => (
         <Path
           key={index}
-          d={ringArcPath(centre, radius, segment.from, segment.to)}
+          d={ringArcPath(centre, radius, arc.from, arc.to)}
           fill="none"
-          stroke={tone(segment.mix)}
-          strokeWidth={stroke}
+          stroke={arc.colour}
+          strokeWidth={width}
         />
       ))}
-      {laps.cap && cap && ahead ? (
-        <>
-          <Defs>
-            <RadialGradient id={`shadow${id}`}>
-              <Stop offset="0" stopColor={shadow} stopOpacity={0.6} />
-              <Stop offset="1" stopColor={shadow} stopOpacity={0} />
-            </RadialGradient>
-            <Mask id={`ring${id}`}>
-              <Circle cx={centre} cy={centre} r={radius} fill="none" stroke="#ffffff" strokeWidth={stroke} />
-            </Mask>
-          </Defs>
-          <Circle cx={ahead.x} cy={ahead.y} r={stroke * 1.1} fill={`url(#shadow${id})`} mask={`url(#ring${id})`} />
-          <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={mix(tone(laps.cap.mix), tones.pale, laps.cap.lift)} />
-        </>
-      ) : null}
-      {laps.third && laps.third.sweep >= 360 ? (
-        <Circle
-          cx={centre}
-          cy={centre}
-          r={radius}
-          fill="none"
-          stroke={tones.pale}
-          strokeWidth={stroke * laps.third.width}
-        />
-      ) : laps.third ? (
-        <Path
-          d={ringArcPath(centre, radius, 0, laps.third.sweep)}
-          fill="none"
-          stroke={tones.pale}
-          strokeWidth={stroke * laps.third.width}
-          strokeLinecap="round"
-        />
-      ) : null}
+      {laps?.ends.map((end, index) => {
+        const { x, y } = ringPoint(centre, radius, end.angle);
+        return <Circle key={index} cx={x} cy={y} r={width / 2} fill={end.colour} />;
+      })}
     </>
   );
 }
@@ -237,43 +187,30 @@ function Entry({
  * The day's kcal (outer ring) and protein (inner ring) against their
  * targets, with the kcal in the centre and a legend beside. Past a target a
  * ring laps over itself, and each legend entry says how far over it is.
- * Kcal over the target is a caution in the missed colour; protein that
- * reaches its target is good, in the done colour. Under the target both
- * rings stay neutral. The rings fill once when the screen opens, or draw
- * complete with Reduce Motion. Tracked nutrients follow in the legend.
+ * Kcal is blue up to the target and rose once over it; protein is green.
+ * The rings fill once when the screen opens, or draw complete with Reduce
+ * Motion. Tracked nutrients follow in the legend.
  */
 export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> }) {
   const large = useLargeText();
   const drawn = useRingSize(size);
+  const dark = useColorScheme() === "dark";
   const color = {
-    primary: useColor("--color-primary"),
-    missed: {
-      lap: useColor("--color-missed-lap"),
-      deep: useColor("--color-missed-deep"),
-      pale: useColor("--color-missed-pale"),
-    },
-    done: { lap: useColor("--color-done"), deep: undefined },
-    doneOver: {
-      lap: useColor("--color-done-lap"),
-      deep: useColor("--color-done-deep"),
-      pale: useColor("--color-done-pale"),
-    },
+    kcal: useColor("--color-kcal"),
+    kcalOver: useColor("--color-kcal-over"),
+    protein: useColor("--color-protein"),
+    proteinReached: useColor("--color-protein-reached"),
+    fade: useColor("--color-ring-fade"),
     track: useColor("--color-border"),
-    shadow: "#000000",
   };
   const { calories, protein, nutrients } = summary;
   const elapsed = useFillClock(
     Math.max(ringFillDuration(calories.status.ratio), ringFillDuration(protein.status.ratio)),
   );
   // Colours follow the final totals, so a ring never changes colour as it fills.
-  const kcalTones: Tones = calories.status.state === "over" ? color.missed : { lap: color.primary };
-  const proteinTones: Tones =
-    protein.status.state === "over"
-      ? color.doneOver
-      : protein.status.state === "onTarget"
-        ? color.done
-        : { lap: color.primary, opacity: 0.55 };
-  const ring = { track: color.track, shadow: color.shadow };
+  const kcal = kcalColour(calories.status);
+  const proteinTone = proteinColour(protein.status);
+  const ring = { fade: color.fade, dark, track: color.track };
   return (
     <View className={cn("gap-5", large ? "flex-col items-center" : "flex-row items-center")} testID="food-totals">
       <View
@@ -284,17 +221,15 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
       >
         <Svg width={drawn} height={drawn} viewBox={`0 0 ${size} ${size}`}>
           <LapRing
-            radius={outerRadius}
-            stroke={outerStroke}
+            {...tracks.outer}
             ratio={ringFillAt(calories.status.ratio, elapsed)}
-            tones={kcalTones}
+            colour={color[kcal]}
             {...ring}
           />
           <LapRing
-            radius={innerRadius}
-            stroke={innerStroke}
+            {...tracks.inner}
             ratio={ringFillAt(protein.status.ratio, elapsed)}
-            tones={proteinTones}
+            colour={color[proteinTone]}
             {...ring}
           />
         </Svg>
@@ -302,7 +237,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           <AppText
             textRole="display"
             weight="bold"
-            tone={calories.over ? "missed" : "default"}
+            tone={kcal}
             numeric
             className="font-mono"
             maxFontSizeMultiplier={ringTextScale}
@@ -312,7 +247,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           <AppText
             textRole="caption"
             weight={calories.over ? "semibold" : "regular"}
-            tone={calories.over ? "missed" : "muted"}
+            tone={calories.over ? kcal : "muted"}
             maxFontSizeMultiplier={ringTextScale}
             testID="food-rings-centre"
           >
@@ -326,9 +261,9 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           value={calories.value}
           target={calories.target}
           spoken={`Calories: ${calories.value} of ${calories.target} kcal. ${calories.note}.`}
-          mark={calories.over ? "bg-missed" : "bg-primary"}
-          tone={calories.over ? "missed" : "default"}
-          note={{ text: calories.note, tone: calories.over ? "missed" : "muted" }}
+          mark={ringMark[kcal]}
+          tone={kcal}
+          note={{ text: calories.note, tone: kcal }}
           testID="food-calories"
         />
         <Entry
@@ -336,9 +271,9 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           value={protein.value}
           target={protein.target}
           spoken={`Protein: ${protein.value} of ${protein.target} g. ${protein.note}.`}
-          mark={protein.reached ? "bg-done" : "bg-primary/55"}
-          tone={protein.reached ? "done" : "default"}
-          note={{ text: protein.note, tone: protein.reached ? "done" : "muted" }}
+          mark={ringMark[proteinTone]}
+          tone={proteinTone}
+          note={{ text: protein.note, tone: proteinTone }}
           testID="food-protein"
         />
         {nutrients.length ? (

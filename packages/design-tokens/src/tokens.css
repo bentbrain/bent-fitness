@@ -7,19 +7,17 @@
   --bent-color-background-dark: #000;
   --bent-color-foreground-light: #111;
   --bent-color-foreground-dark: #fff;
-  /* Food rings past their target: the first lap, the second lap's starting tone, and the third lap's pale line. */
-  --bent-color-missed-lap-light: #d9480f;
-  --bent-color-missed-lap-dark: #ff8a4c;
-  --bent-color-missed-deep-light: #561b04;
-  --bent-color-missed-deep-dark: #bf4300;
-  --bent-color-missed-pale-light: #ffd9c4;
-  --bent-color-missed-pale-dark: #ffd9c4;
-  --bent-color-done-lap-light: #1a9148;
-  --bent-color-done-lap-dark: #30d158;
-  --bent-color-done-deep-light: #0a3a1c;
-  --bent-color-done-deep-dark: #1c8236;
-  --bent-color-done-pale-light: #c6f0d2;
-  --bent-color-done-pale-dark: #c6f0d2;
+  /* Food rings: calories under and on target, calories over, protein under, protein reached, and the page colour each lap fades from. */
+  --bent-color-kcal-light: #1288b2;
+  --bent-color-kcal-dark: #38bdf8;
+  --bent-color-kcal-over-light: #e11d48;
+  --bent-color-kcal-over-dark: #fb7185;
+  --bent-color-protein-light: #15803d;
+  --bent-color-protein-dark: #30d183;
+  --bent-color-protein-reached-light: #15803d;
+  --bent-color-protein-reached-dark: #30d158;
+  --bent-color-ring-fade-light: #f4f4f0;
+  --bent-color-ring-fade-dark: #0b0c09;
   --bent-border-width: 1px;
   --bent-radius: 0px;
 }

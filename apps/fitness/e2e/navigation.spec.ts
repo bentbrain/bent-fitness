@@ -2555,7 +2555,7 @@ test("food rings lap past the target and say how far over", async ({
     "aria-valuetext",
     /^6000 of \d+ kcal\. \d+ kcal over · \d+(\.\d)?× target\.$/,
   );
-  // Past the target each ring laps over itself in short arcs, ending in a cap.
+  // Each ring draws as short arcs that fade along each lap and blend where laps overlap.
   await expect.poll(() => rings.locator("path").count()).toBeGreaterThan(100);
 });
 

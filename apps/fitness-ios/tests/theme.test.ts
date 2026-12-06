@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { ringLaps } from "@bent/fitness-contracts/food-rings";
 
 const css = await Bun.file(new URL("../global.css", import.meta.url)).text();
 const webCss = await Bun.file(new URL("../../fitness/src/styles.css", import.meta.url)).text();
@@ -59,12 +58,11 @@ const shared: Record<string, string> = {
   "on-missed": "missed-foreground",
   "missed-soft": "missed-soft",
   "missed-border": "missed-border",
-  "missed-lap": "missed-lap",
-  "missed-deep": "missed-deep",
-  "missed-pale": "missed-pale",
-  "done-lap": "done-lap",
-  "done-deep": "done-deep",
-  "done-pale": "done-pale",
+  kcal: "kcal",
+  "kcal-over": "kcal-over",
+  protein: "protein",
+  "protein-reached": "protein-reached",
+  "ring-fade": "ring-fade",
   danger: "destructive",
   "run-warmup": "run-warmup",
   "run-recovery": "run-recovery",
@@ -153,53 +151,26 @@ describe("theme", () => {
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
 
-  /** `hex` blended `t` of the way to black, as the second lap deepens toward its cap. */
-  function deepen(hex: string, t: number) {
-    const channel = (i: number) =>
-      Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t))
-        .toString(16)
-        .padStart(2, "0");
-    return `#${channel(1)}${channel(3)}${channel(5)}`;
-  }
-
-  /** `hex` blended `t` of the way to `toward`, as the second lap's tip lightens toward the pale tone. */
-  function blend(hex: string, toward: string, t: number) {
-    const channel = (i: number) => {
-      const [from, to] = [parseInt(hex.slice(i, i + 2), 16), parseInt(toward.slice(i, i + 2), 16)];
-      return Math.round(from + (to - from) * t)
-        .toString(16)
-        .padStart(2, "0");
-    };
-    return `#${channel(1)}${channel(3)}${channel(5)}`;
-  }
-
+  // Food ring colours as Liam chose them. The rings, legend marks and centre total
+  // meet 3:1 for graphics and large text. The legend's amounts and notes are small
+  // text, which the app holds to 4.5:1; the pairs listed here fall short of that and
+  // wait on Liam's decision, so the test fails if any other pair falls short too.
+  const ringTextBelowAa = new Set(["light kcal screen", "light kcal card", "light kcal-over screen"]);
   for (const variant of variants)
-    for (const kind of ["missed", "done"] as const)
-      test(`${variant} ${kind} laps stand out from the lap below`, () => {
+    for (const ring of ["kcal", "kcal-over", "protein", "protein-reached"] as const)
+      test(`${variant} ${ring} ring reads on the page`, () => {
         const value = (name: string) => token(variant, name) ?? "";
-        const [lap, deep, pale] = [value(`${kind}-lap`), value(`${kind}-deep`), value(`${kind}-pale`)];
-        // The first lap reads on the page, and the second lap's edges still read on the card.
-        expect(contrast(lap, value("card"))).toBeGreaterThanOrEqual(3);
-        expect(contrast(lap, value("screen"))).toBeGreaterThanOrEqual(3);
-        expect(contrast(deep, value("card"))).toBeGreaterThanOrEqual(3);
-        // The second lap starts a visible step from the first, and reaches 3:1 by its end.
-        expect(contrast(deep, lap)).toBeGreaterThanOrEqual(variant === "light" ? 3 : 2.2);
-        expect(contrast(deepen(deep, 0.25), lap)).toBeGreaterThanOrEqual(3);
-        // The third lap's pale line stands out on the second lap all the way round.
-        expect(contrast(pale, deep)).toBeGreaterThanOrEqual(3);
-        expect(contrast(pale, deepen(deep, 0.25))).toBeGreaterThanOrEqual(3);
-        // The second lap's tip is a small step lighter than the lap where it ends, from
-        // just past the target to a full second lap: a highlight, not a bright dot.
-        for (const ratio of [1.01, 2]) {
-          const cap = ringLaps(ratio).cap;
-          if (!cap) throw new Error(`no tip at ${ratio}`);
-          const end = deepen(deep, cap.mix);
-          const tip = blend(end, pale, cap.lift);
-          expect(contrast(tip, "#000000")).toBeGreaterThan(contrast(end, "#000000"));
-          expect(contrast(tip, end)).toBeGreaterThanOrEqual(1.2);
-          expect(contrast(tip, end)).toBeLessThanOrEqual(2);
+        for (const surface of ["screen", "card"] as const) {
+          const ratio = contrast(value(ring), value(surface));
+          expect(ratio).toBeGreaterThanOrEqual(3);
+          expect(ratio >= 4.5).toBe(!ringTextBelowAa.has(`${variant} ${ring} ${surface}`));
         }
       });
+
+  for (const variant of variants)
+    test(`${variant} rings fade toward the page colour`, () => {
+      expect(token(variant, "ring-fade")).toBe(token(variant, "screen"));
+    });
 
   test("light and dark define the same tokens", () => {
     const names = (variant: "light" | "dark") =>

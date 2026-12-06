@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  foodRingTracks,
   ringArcPath,
   ringFillAt,
   ringFillDuration,
@@ -7,6 +8,13 @@ import {
   ringPoint,
   targetStatus,
 } from "../src/food-rings";
+
+// Liam's ring colours on the page, in light and dark mode.
+const light = { fade: "#f4f4f0", mode: "light" } as const;
+const dark = { fade: "#0b0c09", mode: "dark" } as const;
+const kcal = { colour: "#1288b2", ...light };
+const kcalOver = { colour: "#e11d48", ...light };
+const kcalOverDark = { colour: "#fb7185", ...dark };
 
 describe("targetStatus", () => {
   test("calories under, on and over the target", () => {
@@ -58,9 +66,10 @@ describe("targetStatus", () => {
       state: "under",
       note: "1 kcal left",
     });
-    expect(ringLaps(targetStatus(2750.4, 2750, "calories").ratio).cap).toBe(
-      null,
-    );
+    // On target, the ring is one full lap with no second lap's end.
+    expect(
+      ringLaps(targetStatus(2750.4, 2750, "calories").ratio, kcal).ends,
+    ).toEqual([]);
   });
 
   test("a fractional protein target compares the difference in whole grams", () => {
@@ -76,8 +85,8 @@ describe("targetStatus", () => {
       note: "Target reached, 1 g over",
     });
     expect(
-      ringLaps(targetStatus(141.49, 140.75, "protein").ratio).cap,
-    ).not.toBe(null);
+      ringLaps(targetStatus(141.49, 140.75, "protein").ratio, kcal).ends,
+    ).toHaveLength(1);
     expect(targetStatus(141.2, 140.9, "protein")).toMatchObject({
       ratio: 1,
       state: "onTarget",
@@ -124,60 +133,95 @@ describe("targetStatus", () => {
 });
 
 describe("ringLaps", () => {
-  test("under the target draws one lap and nothing over it", () => {
-    const empty = { segments: [], cap: null, third: null, beyond: false };
-    expect(ringLaps(0)).toEqual({ first: 0, ...empty });
-    expect(ringLaps(0.5)).toEqual({ first: 180, ...empty });
-    expect(ringLaps(1)).toEqual({ first: 360, ...empty });
+  // Expected colours come from the ring playground with the chosen settings.
+  test("nothing eaten draws only the track", () => {
+    expect(ringLaps(0, kcal)).toEqual({
+      start: null,
+      arcs: [],
+      ends: [],
+      beyond: false,
+    });
   });
 
-  test("130% laps a third of the way round from a step in shade", () => {
-    const { first, segments, cap, third } = ringLaps(1.3);
-    expect(first).toBe(360);
-    expect(segments.length).toBe(36);
-    expect(segments[0]).toMatchObject({ from: 0, to: 3.7 });
-    expect(segments[0]?.mix).toBeCloseTo((1.5 / 360) * 0.25);
-    expect(segments.at(-1)).toMatchObject({ from: 105, to: 108 });
-    expect(cap?.angle).toBeCloseTo(108);
-    expect(cap?.mix).toBeCloseTo(0.075);
-    expect(cap?.lift).toBe(0.2);
-    expect(third).toBe(null);
+  test("under the target, the lap fades from a pale start to its colour", () => {
+    const { start, arcs, ends } = ringLaps(0.5, kcal);
+    // 73% of the way from the colour to the page.
+    expect(start).toEqual({ angle: 0, colour: "#b7d7df" });
+    expect(arcs.length).toBe(120);
+    expect(arcs[0]).toEqual({ from: 0, to: 2.1, colour: "#b7d7df" });
+    expect(arcs.at(-1)).toEqual({ from: 178.5, to: 180, colour: "#1489b3" });
+    expect(ends).toEqual([{ angle: 180, colour: "#1288b2" }]);
   });
 
-  test("the second lap deepens toward a slightly lighter tip", () => {
-    const { segments, cap } = ringLaps(2);
-    const mixes = segments.map((segment) => segment.mix);
-    expect(mixes).toEqual([...mixes].sort((a, b) => a - b));
-    expect(segments.length).toBe(120);
-    expect(mixes.at(-1)).toBeCloseTo((358.5 / 360) * 0.25);
-    expect(cap).toEqual({ angle: 360, mix: 0.25, lift: 0.2 });
+  test("on the target, one full lap with no ends", () => {
+    const { start, arcs, ends } = ringLaps(1, kcal);
+    expect(start).toBe(null);
+    expect(ends).toEqual([]);
+    expect(arcs.length).toBe(240);
+    expect(arcs.at(-1)?.to).toBe(360);
   });
 
-  test("the third lap is a thin line over a full second lap", () => {
-    const two = ringLaps(2);
-    const laps = ringLaps(2.5);
-    expect(laps.segments).toEqual(two.segments);
-    expect(laps.cap).toBe(null);
-    expect(laps.third?.sweep).toBeCloseTo(180);
-    expect(laps.third?.width).toBeCloseTo(1 / 3);
+  test("laps multiply where they overlap in light mode", () => {
+    const { start, arcs, ends } = ringLaps(1.3, kcalOver);
+    expect(start).toBe(null);
+    expect(arcs[0]?.colour).toBe("#e08895");
+    // Under the second lap at 90°, and past its end at 150°.
+    expect(arcs[60]).toEqual({ from: 90, to: 92.1, colour: "#d73f59" });
+    expect(arcs[100]?.colour).toBe("#eeabb7");
+    expect(arcs.at(-1)?.colour).toBe("#e11e49");
+    expect(ends.length).toBe(1);
+    expect(ends[0]?.angle).toBeCloseTo(108);
+    expect(ends[0]?.colour).toBe("#d21536");
   });
 
-  test("stops after three laps and leaves the rest to the note", () => {
-    const three = ringLaps(3);
-    expect(three.beyond).toBe(false);
-    expect(three.third?.sweep).toBe(360);
-    const more = ringLaps(4.2);
-    expect(more.beyond).toBe(true);
-    expect(more).toEqual({ ...three, beyond: true });
-    expect(ringLaps(2.5, 2)).toMatchObject({ third: null, beyond: true });
+  test("laps screen where they overlap in dark mode", () => {
+    const { arcs, ends } = ringLaps(1.3, kcalOverDark);
+    expect(arcs[0]?.colour).toBe("#81484e");
+    expect(arcs[60]?.colour).toBe("#cf707e");
+    expect(arcs[100]?.colour).toBe("#5c2e33");
+    expect(ends[0]?.colour).toBe("#fc889b");
   });
 
-  test("segments never cross 12 o'clock", () => {
-    for (const segment of ringLaps(2.99).segments) {
-      expect(segment.from).toBeGreaterThanOrEqual(0);
-      expect(segment.to).toBeLessThanOrEqual(360);
-      expect(segment.to).toBeGreaterThan(segment.from);
-    }
+  test("draws four laps at most and leaves the rest to the note", () => {
+    const most = ringLaps(3.8, kcalOver);
+    expect(most.beyond).toBe(false);
+    expect(most.ends.length).toBe(1);
+    expect(most.ends[0]?.angle).toBeCloseTo(288);
+    expect(most.ends[0]?.colour).toBe("#a80209");
+    const four = ringLaps(4, kcalOver);
+    expect(four.ends).toEqual([]);
+    expect(ringLaps(5.1, kcalOver)).toEqual({ ...four, beyond: true });
+    expect(ringLaps(2.5, kcalOver, 2)).toMatchObject({
+      ends: [],
+      beyond: true,
+    });
+  });
+
+  test("arcs run in order, never cross 12 o'clock, and overlap the next", () => {
+    const { arcs } = ringLaps(2.7, kcalOver);
+    arcs.forEach((arc, index) => {
+      expect(arc.from).toBeCloseTo(index * 1.5);
+      expect(arc.to).toBeGreaterThan(arc.from);
+      expect(arc.to).toBeLessThanOrEqual(360);
+    });
+  });
+});
+
+describe("foodRingTracks", () => {
+  test("the calorie ring is 17 wide in a 200 box, protein 0.85 of it inside a gap", () => {
+    const { outer, inner } = foodRingTracks(200);
+    expect(outer).toEqual({ radius: 87.5, width: 17 });
+    // The gap is 0.35 of 17, which is more than 4.
+    expect(inner.radius).toBeCloseTo(87.5 - 17 - 5.95);
+    expect(inner.width).toBeCloseTo(14.45);
+  });
+
+  test("scales to each app's ring size", () => {
+    const { outer, inner } = foodRingTracks(180);
+    expect(outer.radius).toBeCloseTo(78.75);
+    expect(outer.width).toBeCloseTo(15.3);
+    expect(inner.radius).toBeCloseTo(58.095);
+    expect(inner.width).toBeCloseTo(13.005);
   });
 });
 
@@ -193,35 +237,16 @@ describe("ring drawing", () => {
     );
   });
 
-  test("a lap just short of full still draws", () => {
-    // 8249.99 kcal against 2750 leaves the third lap a hair short of 360°.
-    const sweep = ringLaps(targetStatus(8249.99, 2750, "calories").ratio).third
-      ?.sweep;
-    expect(sweep).toBeLessThan(360);
-    const late = ringLaps(ringFillAt(3, 1699)).third?.sweep;
-    expect(late).toBeLessThan(360);
-    for (const angle of [sweep ?? 0, late ?? 0]) {
-      const path = ringArcPath(74, 68, 0, angle);
-      const points = [...path.matchAll(/(?:M|0 0 1 )(\S+ \S+)/g)].map(
-        (match) => match[1],
-      );
-      // Start and end can round to the same point, but each half joins two.
-      expect(points.length).toBe(3);
-      expect(points[1]).not.toBe(points[0]);
-      expect(points[2]).not.toBe(points[1]);
-    }
-  });
-
   test("fills in 0.9 s, longer for each lap over, easing out", () => {
     expect(ringFillDuration(0.4)).toBe(900);
     expect(ringFillDuration(2)).toBe(1300);
-    expect(ringFillDuration(9)).toBe(1700);
+    expect(ringFillDuration(9)).toBe(2100);
     expect(ringFillAt(1.3, 0)).toBe(0);
     expect(ringFillAt(1.3, 10_000)).toBe(1.3);
     expect(ringFillAt(1, 450)).toBeCloseTo(0.875);
-    // Past three laps the fill eases toward the three laps it draws.
-    expect(ringFillAt(9, 850)).toBeCloseTo(ringFillAt(3, 850));
-    expect(ringFillAt(9, 1699)).toBeLessThan(3);
-    expect(ringFillAt(9, 1700)).toBe(9);
+    // Past four laps the fill eases toward the four laps it draws.
+    expect(ringFillAt(9, 850)).toBeCloseTo(ringFillAt(4, 850));
+    expect(ringFillAt(9, 2099)).toBeLessThan(4);
+    expect(ringFillAt(9, 2100)).toBe(9);
   });
 });
