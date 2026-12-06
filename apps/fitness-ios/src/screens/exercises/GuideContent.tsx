@@ -389,7 +389,7 @@ function Recording({ id, prescription }: { id: string; prescription?: Exercise }
             disabled={!addition.addable}
             onPress={() => {
               haptic("selection");
-              navigation.navigate("Tabs", { screen: "SettingsTab", params: { screen: "PlanSettings" } });
+              navigation.navigate("Tabs", { screen: "WeekTab", params: { screen: "PlanSettings" } });
             }}
             className="min-h-11 flex-row items-center gap-2 active:opacity-60"
             testID="exercise-open-plan"

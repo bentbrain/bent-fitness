@@ -7,6 +7,7 @@ import { Symbol } from "./Symbol";
 import type { SFSymbol } from "./Symbol";
 import { AppText } from "./Text";
 import { Eyebrow } from "./Text";
+import { useLargeText } from "./textSize";
 import { cn } from "./utils";
 
 /**
@@ -70,6 +71,8 @@ export type ListRowProps = {
   tone?: "default" | "primary" | "danger";
   disabled?: boolean;
   testID?: string;
+  /** The row's words for screen readers, when the label and detail don't say everything it shows. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 };
 
@@ -88,8 +91,12 @@ export function ListRow({
   tone = "default",
   disabled,
   testID,
+  accessibilityLabel,
   accessibilityHint,
 }: ListRowProps) {
+  // At accessibility text sizes the detail takes its own line under the label and the
+  // leading icon steps aside, so the label has the row's width and words stay whole.
+  const large = useLargeText();
   const content = (
     <View
       className={cn(
@@ -99,7 +106,7 @@ export function ListRow({
       )}
     >
       {icon ? (
-        iconTile ? (
+        large ? null : iconTile ? (
           <View className={cn("size-8 items-center justify-center rounded-lg border-continuous", iconTile)}>
             <Symbol
               name={icon}
@@ -135,8 +142,9 @@ export function ListRow({
             {description}
           </AppText>
         ) : null}
+        {detail && large ? <AppText tone="muted">{detail}</AppText> : null}
       </View>
-      {detail ? (
+      {detail && !large ? (
         <AppText textRole="body" tone="muted" numberOfLines={1} className="max-w-[45%] text-right">
           {detail}
         </AppText>
@@ -159,7 +167,7 @@ export function ListRow({
       data-slot="list-row"
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[label, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={accessibilityLabel ?? [label, detail].filter(Boolean).join(", ")}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: Boolean(disabled), selected: Boolean(selected) }}
       disabled={disabled}

@@ -15,6 +15,8 @@ import { Notice } from "../ui/Layout";
 import { Symbol } from "../ui/Symbol";
 import type { SFSymbol } from "../ui/Symbol";
 import { AppText } from "../ui/Text";
+import { useLargeText } from "../ui/textSize";
+import { cn } from "../ui/utils";
 
 const jobs: { icon: SFSymbol; title: string; body: string }[] = [
   { icon: "calendar", title: "Week", body: "See what's planned each day and start the next session." },
@@ -35,6 +37,7 @@ const jobs: { icon: SFSymbol; title: string; body: string }[] = [
 /** The first screen: what the app does, and sign-in. */
 export function SignInScreen({ message }: { message?: string }) {
   const { publicSignup } = useSetupAvailability();
+  const large = useLargeText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function signIn() {
@@ -50,27 +53,43 @@ export function SignInScreen({ message }: { message?: string }) {
   }
   return (
     <SafeAreaView className="flex-1 bg-screen" testID="screen-sign-in">
-      <ScrollView contentContainerClassName="grow gap-8 px-6 pt-12 pb-6">
-        <View className="gap-2">
-          <Ket motion size={148} />
-          <AppText textRole="headline" weight="heavy" tone="primary">
-            bent/fitness
+      <ScrollView contentContainerClassName="grow gap-8 px-5 pt-10 pb-6">
+        <View className="gap-4">
+          <AppText textRole="headline" weight="heavy">
+            bent
+            <AppText textRole="headline" weight="heavy" tone="muted">
+              /
+            </AppText>
+            fitness
           </AppText>
-          <AppText textRole="display" weight="heavy" accessibilityRole="header">
-            Train, eat and track in one place.
-          </AppText>
+          {/* At accessibility text sizes Ket sits above the title, so its words keep whole lines. */}
+          <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
+            <Ket motion size={68} />
+            <AppText
+              textRole="display"
+              weight="heavy"
+              accessibilityRole="header"
+              className="flex-1"
+              maxFontSizeMultiplier={1.6}
+            >
+              Train, eat and track in one place.
+            </AppText>
+          </View>
         </View>
-        <View className="gap-5">
-          {jobs.map((job) => (
-            <View key={job.title} className="flex-row gap-4">
-              <View className="size-10 items-center justify-center rounded-xl bg-primary-soft">
-                <Symbol name={job.icon} size={20} tintColorClassName="accent-primary" />
-              </View>
-              <View className="flex-1 gap-0.5">
-                <AppText weight="semibold">{job.title}</AppText>
-                <AppText textRole="footnote" tone="muted">
-                  {job.body}
-                </AppText>
+        <View className="overflow-hidden rounded-group border border-border bg-grouped-card border-continuous">
+          {jobs.map((job, index) => (
+            <View key={job.title}>
+              {index > 0 ? <View className="ml-13 h-px bg-separator" /> : null}
+              <View className="flex-row gap-3 px-4 py-3" accessible accessibilityLabel={`${job.title}. ${job.body}`}>
+                <View className="size-6 items-center pt-0.5">
+                  <Symbol name={job.icon} size={18} tintColorClassName="accent-foreground" />
+                </View>
+                <View className="flex-1 gap-0.5">
+                  <AppText weight="semibold">{job.title}</AppText>
+                  <AppText textRole="footnote" tone="muted">
+                    {job.body}
+                  </AppText>
+                </View>
               </View>
             </View>
           ))}

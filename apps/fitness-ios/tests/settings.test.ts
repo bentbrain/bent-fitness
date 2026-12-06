@@ -21,7 +21,9 @@ import {
   photoName,
   photoTypeOf,
   queuedNotice,
+  dumbbellRange,
   rotationPreview,
+  routineRest,
   saveStatus,
   settingsRevision,
   signOutMessage,
@@ -280,5 +282,20 @@ describe("account copy", () => {
     expect(summary.runs).toBe("2 easy runs");
     expect(summary.food).toBe("2400 kcal · 120 g protein");
     expect(summary.introduction).toContain("The first 2 weeks use up to two sets per exercise.");
+  });
+});
+
+describe("routine facts", () => {
+  const routine = (rest: number) => ({
+    ...newRoutine("00000000-0000-4000-8000-00000000000a"),
+    exercises: newRoutine("00000000-0000-4000-8000-00000000000a").exercises.map((exercise) => ({ ...exercise, rest })),
+  });
+
+  test("routine rest and dumbbell range read as short facts", () => {
+    expect(routineRest(routine(90))).toBe("1:30");
+    expect(routineRest(routine(120))).toBe("2:00");
+    expect(dumbbellRange([2, 24, 10], "kg")).toBe("2–24 kg");
+    expect(dumbbellRange([10], "kg")).toBe("10 kg");
+    expect(dumbbellRange([], "kg")).toBe("");
   });
 });

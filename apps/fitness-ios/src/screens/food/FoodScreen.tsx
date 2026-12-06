@@ -256,7 +256,7 @@ export function FoodScreen(): JSX.Element {
         icon="target"
         tone="plain"
         size="compact"
-        onPress={() => navigation.navigate("SettingsTab", { screen: "Profile" })}
+        onPress={() => navigation.navigate("Profile")}
         testID="food-change-targets"
       />
     </TabScreen>

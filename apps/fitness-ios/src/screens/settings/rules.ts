@@ -137,11 +137,27 @@ export function saveStatus(notice: string, sync: { error: string; pending: numbe
 export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 export const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
+/** The longest rest between sets in a routine, in m:ss. */
+export function routineRest(routine: Routine) {
+  const seconds = Math.max(0, ...routine.exercises.map((exercise) => exercise.rest));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Dumbbell sizes as a range, such as "2–24 kg", or one size. */
+export function dumbbellRange(values: number[], units: Settings["units"]) {
+  if (!values.length) return "";
+  const low = displayLoad(Math.min(...values), units);
+  const high = displayLoad(Math.max(...values), units);
+  return low === high ? `${low} ${units}` : `${low}–${high} ${units}`;
+}
+
 export type PreviewDay = {
   day: string;
   weekday: string;
   type: "strength" | "run" | "rest";
   title: string;
+  /** The strength day's routine. */
+  routine?: Routine;
   run?: StructuredRun;
 };
 
@@ -164,6 +180,7 @@ export function rotationPreview(draft: Settings, today: string): { label: string
             : plan.type === "run"
               ? (plan.run?.name ?? "Run")
               : "Rest",
+        ...(plan.type === "strength" && plan.routine ? { routine: plan.routine } : {}),
         ...(plan.type === "run" && plan.run ? { run: plan.run } : {}),
       };
     }),

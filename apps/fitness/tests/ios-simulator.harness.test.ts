@@ -12,7 +12,9 @@ import { applySchema } from "./apply-schema";
  * It runs only when FITNESS_IOS_SIM_PORT is set, until `POST /__stop`.
  * `GET /__state` lists the records the account holds and how many
  * imports and enrollments the harness received. `POST /__reset` starts
- * the next flow from an empty account and zero counts. `POST /__seed`
+ * the next flow from an empty account and zero counts, and
+ * `POST /__reset?settings=none` from one without settings, which opens on
+ * onboarding. `POST /__seed`
  * fills the account with three weeks of synthetic training, food and
  * weigh-ins for screenshots. Start it with
  * `apps/fitness-ios/scripts/flows.mjs`.
@@ -162,12 +164,13 @@ async function seed() {
   }
 }
 
-async function prepare() {
+async function prepare(withSettings = true) {
   await isolated.create();
   await applySchema(isolated.pool());
   fake.reset();
   devices.setEnrollmentBudget(1000, 1000);
   devices.setSharedEnrollmentLimit(100_000);
+  if (!withSettings) return;
   const today = new Date().toISOString().slice(0, 10);
   await saveRecord(syntheticOwner.id, {
     operationId: crypto.randomUUID(),
@@ -348,7 +351,8 @@ test.skipIf(!configured)(
         }
         if (request.method === "POST" && path === "/__reset") {
           await isolated.drop();
-          await prepare();
+          // `?settings=none` leaves the account without settings, so the app opens on onboarding.
+          await prepare(url.searchParams.get("settings") !== "none");
           grants.clear();
           refreshTokens.clear();
           for (const key of Object.keys(requests)) delete requests[key];
