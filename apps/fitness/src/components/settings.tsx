@@ -1717,6 +1717,21 @@ function SettingsMenu() {
     // every group in it and mark the first in menu order.
     const inView = new Set<string>();
     let observer: IntersectionObserver | undefined;
+    // At the end of the page the last groups can't reach the band, so the
+    // last group showing is marked there.
+    function mark() {
+      const end =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 2;
+      const last = end
+        ? groups.findLast(
+            (group) => group.getBoundingClientRect().top < window.innerHeight,
+          )
+        : undefined;
+      const first = settingsSections.find(({ id }) => inView.has(id));
+      const next = last?.id ?? first?.id;
+      if (next) setCurrent(next);
+    }
     // The band is the viewport's second fifth down. Percentages here would
     // be of the viewport's width, so it's measured in pixels, again on resize.
     function observe() {
@@ -1728,8 +1743,7 @@ function SettingsMenu() {
           for (const entry of entries)
             if (entry.isIntersecting) inView.add(entry.target.id);
             else inView.delete(entry.target.id);
-          const first = settingsSections.find(({ id }) => inView.has(id));
-          if (first) setCurrent(first.id);
+          mark();
         },
         {
           rootMargin: `-${Math.round(height * 0.2)}px 0px -${Math.round(height * 0.6)}px 0px`,
@@ -1739,8 +1753,10 @@ function SettingsMenu() {
     }
     observe();
     window.addEventListener("resize", observe);
+    window.addEventListener("scroll", mark, { passive: true });
     return () => {
       window.removeEventListener("resize", observe);
+      window.removeEventListener("scroll", mark);
       observer?.disconnect();
     };
   }, []);
