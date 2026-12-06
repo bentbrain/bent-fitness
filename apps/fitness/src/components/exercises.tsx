@@ -606,7 +606,8 @@ function HowToPanel({
   const routines = settings.routines.filter((item) =>
     item.exercises.some((exercise) => exercise.id === id),
   );
-  const routine = routines.find((item) => item.id === routineId) ?? routines[0];
+  const filtered = routines.find((item) => item.id === routineId);
+  const routine = filtered ?? routines[0];
   const measured =
     routine?.exercises.find((exercise) => exercise.id === id) ??
     libraryExercises(settings).find((exercise) => exercise.id === id);
@@ -647,7 +648,15 @@ function HowToPanel({
         </Button>
       </div>
       {custom && <CatalogueLinkOffer id={id} />}
-      <ExerciseDetail id={id} headingLevel={3} />
+      <ExerciseDetail
+        id={id}
+        // Under a routine's filter, recording and Last time follow that
+        // routine's prescription.
+        prescription={filtered?.exercises.find(
+          (exercise) => exercise.id === id,
+        )}
+        headingLevel={3}
+      />
     </div>
   );
 }
@@ -701,6 +710,17 @@ export function ExercisesScreen({
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
+  // Opening a guide beside the catalogue narrows it, so the open tile
+  // scrolls back into view if it moved out.
+  useEffect(() => {
+    if (!openId || !wide) return;
+    const frame = requestAnimationFrame(() =>
+      document
+        .getElementById(`${tileIds}-tile-${openId}`)
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [openId, wide, tileIds]);
   // Closing a guide returns focus to its tile, when the closed panel or
   // sheet took focus with it.
   const shownGuide = useRef(openId);
@@ -801,7 +821,7 @@ export function ExercisesScreen({
               <li key={id} data-slot="exercise-tile" className="flex min-w-0">
                 <Button
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
+                    "flex w-full min-w-0 scroll-mt-[calc(var(--header)+1rem)] items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
                     isOpen
                       ? "border-emphasis ring-1 ring-emphasis"
                       : "border-border",
@@ -885,7 +905,12 @@ export function ExercisesScreen({
           <Dialog
             open
             onOpenChange={(open) => {
-              if (!open) void navigate({ to: "/guides", search: {} });
+              if (!open)
+                void navigate({
+                  to: "/guides",
+                  search: {},
+                  resetScroll: false,
+                });
             }}
           >
             <SheetBackdrop />
