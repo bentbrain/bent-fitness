@@ -24,7 +24,8 @@ import { Navigation } from "./navigation/Navigation";
 import { signOutMessage } from "./screens/settings/rules";
 import { clearPickerCopies } from "./screens/settings/pickerFiles";
 import { clearExports } from "./screens/settings/share";
-import { AssistantHandoff, Onboarding } from "./screens/settings/Onboarding";
+import { AssistantSetup } from "./screens/settings/AssistantSetup";
+import { Onboarding } from "./screens/settings/Onboarding";
 import { PendingDeletions, SignInScreen } from "./screens/SignInScreen";
 import { HealthOutsideAccount } from "./screens/health/HealthOutsideAccount";
 import { Button } from "./ui/Button";
@@ -261,7 +262,8 @@ function SignOutUnfinished() {
 
 function SignedIn() {
   const { owner, sync, settings } = useAccount();
-  const [showAssistant, setShowAssistant] = useState(false);
+  // The connector URL, once onboarding chose to continue with an assistant.
+  const [assistantEndpoint, setAssistantEndpoint] = useState<string | null>(null);
   // The Live Activity follows the workout in progress on every screen, so
   // sets handled on the Apple Watch update it too.
   useWorkoutActivity({ records: sync.records, ready: sync.ready, loaded: sync.loaded, settings });
@@ -294,7 +296,8 @@ function SignedIn() {
   }
   // Without saved settings, onboarding sets up the plan. Offline, its save
   // waits in the queue like any other change.
-  if (!settings) return <Onboarding onContinueWithAssistant={() => setShowAssistant(true)} />;
-  if (showAssistant) return <AssistantHandoff onDone={() => setShowAssistant(false)} />;
+  if (!settings) return <Onboarding onContinueWithAssistant={setAssistantEndpoint} />;
+  if (assistantEndpoint)
+    return <AssistantSetup endpoint={assistantEndpoint} onDone={() => setAssistantEndpoint(null)} />;
   return <Navigation />;
 }

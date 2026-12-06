@@ -6,7 +6,7 @@ import {
   targetsScopeEnabled,
 } from "./config";
 
-import { chatGptSetup, claudeSetup } from "../assistant-clients";
+import { chatGptSetup, claudeSetup } from "@bent/fitness-contracts/onboarding";
 
 /**
  * `/llms.txt`: how an AI assistant connects to Fitness and, when sign-in

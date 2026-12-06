@@ -1,9 +1,13 @@
 import { createFileRoute, Link, useLoaderData } from "@tanstack/react-router";
 import { DetailSkeleton } from "../components/skeletons";
 import { Button } from "@bent/ui/sdk/button";
-import { setupCopy } from "@bent/fitness-contracts/onboarding";
+import {
+  assistantClients,
+  assistantSetupCopy,
+  setupCopy,
+} from "@bent/fitness-contracts/onboarding";
+import type { AssistantClient } from "@bent/fitness-contracts/onboarding";
 import { useState } from "react";
-import { chatGptSetup, claudeSetup } from "../assistant-clients";
 import { useAccount } from "../components/account-context";
 import { ChoiceField } from "../components/fields";
 import { Page } from "../components/ui/page";
@@ -18,30 +22,22 @@ export const Route = createFileRoute("/_app/setup-assistant")({
   component: AssistantSetup,
 });
 
-const clients = [
-  { value: "claude", label: "Claude", instructions: claudeSetup },
-  { value: "chatgpt", label: "ChatGPT", instructions: chatGptSetup },
-  { value: "other", label: "Other MCP client", instructions: null },
-];
-
 function AssistantSetup() {
   const { assistantEndpoint } = useLoaderData({ from: "__root__" });
   const { sync } = useAccount();
-  const [client, setClient] = useState("claude");
+  const [client, setClient] = useState<AssistantClient>("claude");
   const [status, setStatus] = useState("");
-  const selected = clients.find((item) => item.value === client);
+  const selected = assistantClients.find((item) => item.value === client);
+  const { connect, conversation, review } = assistantSetupCopy;
 
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setStatus("Copied.");
+      setStatus(assistantSetupCopy.copied);
     } catch {
-      setStatus("Select the text and copy it.");
+      setStatus(assistantSetupCopy.copyFailed);
     }
   }
-
-  const prompt =
-    "Help me set up my training in Fitness. Read my profile first. Ask me about my goal, experience, available days, session length, equipment and any movements I choose to avoid. Propose a repeating week and routines, and give me the link to review the plan in Fitness.";
 
   return (
     <Page className="mb-4 block rounded-lg border border-border bg-card p-6 shadow-card">
@@ -51,28 +47,27 @@ function AssistantSetup() {
           <p className="mb-4">{setupCopy.assistantDescription}</p>
 
           <ChoiceField
-            label="AI assistant"
+            label={assistantSetupCopy.client}
             value={client}
-            items={clients}
+            items={assistantClients}
             onValueChange={(value) => {
-              if (value) setClient(value);
+              const next = assistantClients.find(
+                (item) => item.value === value,
+              );
+              if (next) setClient(next.value);
             }}
           />
           <ol className="my-4 grid list-decimal gap-4 ps-6">
             <li>
-              <h2 className="m-0">Connect Fitness</h2>
-              <p className="mb-4">
-                Add the Fitness URL as a remote MCP connector. Sign in with your
-                Fitness account and review the access requested before you
-                approve it.
-              </p>
+              <h2 className="m-0">{connect.title}</h2>
+              <p className="mb-4">{connect.body}</p>
               {selected?.instructions && (
                 <p className="mb-4">
                   <a
                     href={selected.instructions}
                     className={textLinkVariants()}
                   >
-                    Connector instructions for {selected.label}
+                    {connect.instructions(selected.label)}
                   </a>
                 </p>
               )}
@@ -83,49 +78,41 @@ function AssistantSetup() {
                 appearance="outline"
                 onClick={() => void copy(assistantEndpoint)}
               >
-                Copy connector URL
+                {connect.copy}
               </Button>
               <p className="mb-3.5 text-[0.875rem] text-muted-foreground">
-                Plan access lets the assistant read your planning profile,
-                including any limitation notes you have shared with Fitness, and
-                propose a plan.
+                {connect.access}
               </p>
             </li>
             <li>
-              <h2 className="m-0">Start the conversation</h2>
+              <h2 className="m-0">{conversation.title}</h2>
               {sync.profilePending ? (
                 <p className="mb-4" role="status">
                   {setupCopy.sync}
                 </p>
               ) : (
                 <>
-                  <p className="mb-4">
-                    Paste this prompt in your assistant after connecting. Share
-                    only the details you want your assistant to use.
-                  </p>
+                  <p className="mb-4">{conversation.body}</p>
                   <blockquote className="mx-0 mb-4 border-s-2 border-current ps-3">
-                    {prompt}
+                    {conversation.prompt}
                   </blockquote>
                   <Button
                     appearance="outline"
-                    onClick={() => void copy(prompt)}
+                    onClick={() => void copy(conversation.prompt)}
                   >
-                    Copy setup prompt
+                    {conversation.copy}
                   </Button>
                 </>
               )}
             </li>
             <li>
-              <h2 className="m-0">Review your plan</h2>
-              <p className="mb-4">
-                Open the proposal after your assistant sends it. Your current
-                plan stays in place until you accept a proposal.
-              </p>
+              <h2 className="m-0">{review.title}</h2>
+              <p className="mb-4">{review.body}</p>
               <Button
                 appearance="primary"
                 render={<Link to="/proposal" search={{}} />}
               >
-                Review plan proposal
+                {review.action}
               </Button>
             </li>
           </ol>
@@ -134,13 +121,10 @@ function AssistantSetup() {
           </p>
         </>
       ) : (
-        <p className="mb-4">
-          Assistant setup is currently unavailable. You can edit your profile
-          and training week in Settings.
-        </p>
+        <p className="mb-4">{assistantSetupCopy.unavailable}</p>
       )}
       <Button className={plainLinkClass} render={<Link to="/" search={{}} />}>
-        Back to week
+        {assistantSetupCopy.back}
       </Button>
     </Page>
   );

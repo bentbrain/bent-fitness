@@ -11,7 +11,7 @@ import type { ThemePreference } from "@bent/fitness-contracts/appearance";
 import { nextRoutineKind } from "@bent/fitness-contracts/repeating-week";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { fitnessOrigin, sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
-import { openAccountDeletion, openAssistantSetup, signOutAndClearAccount } from "../../account/website";
+import { openAccountDeletion, signOutAndClearAccount } from "../../account/website";
 import { useSetupAvailability } from "../../account/setup";
 import { appearance, useAppearance } from "../../data/appearance";
 import { useReminderSettings } from "../../data/reminders";
@@ -86,7 +86,7 @@ export function SettingsScreen() {
   function chooseTheme(next: ThemePreference) {
     if (!appearance.set(next)) haptic("error");
   }
-  const { assistantSetup } = useSetupAvailability();
+  const { assistantEndpoint } = useSetupAvailability();
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
 
@@ -254,16 +254,13 @@ export function SettingsScreen() {
           navigates
           onPress={() => navigation.navigate("PlanSettings")}
         />
-        {assistantSetup ? (
+        {assistantEndpoint ? (
           <ListRow
             label={setupCopy.assistant}
-            disabled={sync.profilePending}
             description={sync.profilePending ? setupCopy.sync : undefined}
             navigates
-            onPress={() => {
-              setError("");
-              void openAssistantSetup(owner).catch(() => setError("Fitness could not open the website. Try again."));
-            }}
+            onPress={() => navigation.navigate("AssistantSetup", { endpoint: assistantEndpoint })}
+            testID="open-assistant-setup"
           />
         ) : null}
       </ListSection>
