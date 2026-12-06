@@ -253,6 +253,12 @@ export function DaySheet({
     onClose();
   };
 
+  // VoiceOver's Close action and escape gesture.
+  const dismiss = () => {
+    haptic("selection");
+    close();
+  };
+
   const toggle = () => {
     haptic("selection");
     resize(!expanded);
@@ -296,7 +302,7 @@ export function DaySheet({
       pointerEvents={open ? "box-none" : "none"}
       accessibilityElementsHidden={!open}
       importantForAccessibility={open ? "auto" : "no-hide-descendants"}
-      onAccessibilityEscape={close}
+      onAccessibilityEscape={dismiss}
       accessibilityLabel={day === today ? `Today, ${formatDate(day)}` : formatDate(day)}
       testID="day-panel"
     >
@@ -310,7 +316,7 @@ export function DaySheet({
             expanded
               ? { name: "collapse", label: sheetCopy.collapse, run: toggle }
               : { name: "expand", label: sheetCopy.expand, run: toggle },
-            { name: "close", label: sheetCopy.close, run: close },
+            { name: "close", label: sheetCopy.close, run: dismiss },
           ]}
           testID="day-sheet-handle"
         />

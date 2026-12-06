@@ -3,6 +3,7 @@ import {
   dragPosition,
   flickVelocity,
   projectedDistance,
+  releaseVelocity,
   rubberBand,
   settleDetent,
   springBackDistance,
@@ -106,5 +107,17 @@ describe("projectedDistance", () => {
     expect(projectedDistance(1)).toBeGreaterThan(0);
     expect(projectedDistance(-1)).toBeLessThan(0);
     expect(projectedDistance(0)).toBe(0);
+  });
+});
+
+describe("releaseVelocity", () => {
+  test("keeps the speed of a finger that lifts while moving", () => {
+    expect(releaseVelocity(0.5, 16)).toBe(0.5);
+  });
+
+  test("drops the speed of a finger that stopped before lifting", () => {
+    expect(releaseVelocity(0.5, 200)).toBe(0);
+    // A short pull held still springs back instead of closing the sheet.
+    expect(settleDetent(detents, compact, 308, releaseVelocity(0.5, 200))).toBe(compact);
   });
 });

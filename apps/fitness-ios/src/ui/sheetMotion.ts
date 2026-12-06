@@ -14,6 +14,9 @@ export const flickVelocity = 0.35;
 /** How quickly a released sheet would slow down, as UIKit's fast scroll deceleration. */
 const deceleration = 0.99;
 
+/** A finger still for longer than this before lifting has no speed left. */
+const staleVelocityAfter = 50;
+
 /** UIKit's rubber-band constant. */
 const rubberBandConstant = 0.55;
 
@@ -36,6 +39,14 @@ export function dragPosition(start: number, distance: number, min: number, max: 
   if (position < min) return min - rubberBand(min - position, dimension);
   if (position > max) return max + rubberBand(position - max, dimension);
   return position;
+}
+
+/**
+ * The speed to settle with. PanResponder keeps the speed of the last move,
+ * so a finger that stopped before lifting would otherwise still flick.
+ */
+export function releaseVelocity(velocity: number, sinceLastMove: number): number {
+  return sinceLastMove > staleVelocityAfter ? 0 : velocity;
 }
 
 /** How much further a sheet released at `velocity` would travel before it stopped. */
