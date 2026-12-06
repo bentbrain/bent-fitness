@@ -286,7 +286,12 @@ function useOpenMotion() {
 function CompactTitle({ title }: { title: string }) {
   return (
     <View className="flex-row items-center gap-1.5">
-      <AppText weight="semibold" numberOfLines={1} className="shrink text-[17px] leading-[22px]">
+      <AppText
+        weight="semibold"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        className="shrink text-[17px] leading-[22px]"
+      >
         {title}
       </AppText>
       <StatusCircle state="done" size={16} surface="screen" hidden />
