@@ -477,9 +477,9 @@ export function Nutrition({
                         <strong className="truncate text-sm font-semibold">
                           {r.data.name}
                         </strong>
-                        {tracked.length > 0 && (
-                          <small className="truncate text-xs text-muted-foreground">
-                            {foodSummary(r.data, tracked)}
+                        {mealDetails(r.data, tracked) && (
+                          <small className="text-xs wrap-anywhere text-muted-foreground">
+                            {mealDetails(r.data, tracked)}
                           </small>
                         )}
                       </span>
@@ -854,6 +854,14 @@ function DayStrip({
       </div>
     </div>
   );
+}
+
+/**
+ * What a logged meal holds beyond the kcal and protein its row shows: its
+ * tracked nutrients, serving size and nutrition source.
+ */
+function mealDetails(...[meal, tracked]: Parameters<typeof foodSummary>) {
+  return foodSummary(meal, tracked).split(" · ").slice(2).join(" · ");
 }
 
 /**

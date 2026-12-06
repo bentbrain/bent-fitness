@@ -160,6 +160,12 @@ export function History() {
   // The session the person chose, for the date the page opened on. An
   // empty id closes the detail on phones.
   const [chosen, setChosen] = useState<{ date: string; id: string }>();
+  // Following a link to another session shows that session.
+  const [linked, setLinked] = useState(target);
+  if (linked !== target) {
+    setLinked(target);
+    setChosen(undefined);
+  }
   const corrections = correctionsByWorkout(sync.records);
   const originals = new Map<string, WorkoutEntry>();
   for (const record of sync.records)

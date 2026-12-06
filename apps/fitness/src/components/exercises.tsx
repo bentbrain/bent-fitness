@@ -592,12 +592,21 @@ type Filter = "all" | "none" | { routine: string };
  * One exercise's How to: the routine it's in, its name, the picture and
  * the written guide. A side panel from 1024px, a sheet on phones.
  */
-function HowToPanel({ id, custom }: { id: string; custom: boolean }) {
+function HowToPanel({
+  id,
+  custom,
+  routineId,
+}: {
+  id: string;
+  custom: boolean;
+  /** The routine the catalogue is filtered to, whose prescription shows. */
+  routineId?: string;
+}) {
   const { settings } = useAccount();
   const routines = settings.routines.filter((item) =>
     item.exercises.some((exercise) => exercise.id === id),
   );
-  const routine = routines[0];
+  const routine = routines.find((item) => item.id === routineId) ?? routines[0];
   const measured =
     routine?.exercises.find((exercise) => exercise.id === id) ??
     libraryExercises(settings).find((exercise) => exercise.id === id);
@@ -632,7 +641,7 @@ function HowToPanel({ id, custom }: { id: string; custom: boolean }) {
         <Button
           className={sheetCloseClass}
           aria-label="Close guide"
-          render={<Link to="/guides" search={{}} />}
+          render={<Link to="/guides" search={{}} resetScroll={false} />}
         >
           <Icon name="close" size={16} />
         </Button>
@@ -685,7 +694,12 @@ export function ExercisesScreen({
   const filterClass =
     "flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-xs font-semibold text-foreground ring-1 ring-border-strong transition-colors hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:ring-primary";
   const panel = openId && (
-    <HowToPanel key={openId} id={openId} custom={Boolean(custom)} />
+    <HowToPanel
+      key={openId}
+      id={openId}
+      custom={Boolean(custom)}
+      routineId={typeof filter === "object" ? filter.routine : undefined}
+    />
   );
   // Closing a guide returns focus to its tile, when the closed panel or
   // sheet took focus with it.
@@ -796,6 +810,8 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
+                      // Opening a guide keeps the catalogue where it was.
+                      resetScroll={false}
                       id={`${tileIds}-tile-${id}`}
                       aria-current={isOpen ? "true" : undefined}
                       aria-label={[

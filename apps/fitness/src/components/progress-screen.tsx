@@ -845,12 +845,14 @@ function RunsView({
       <p className={emptyClass}>Record a run to see your pace and distance.</p>
     );
   const newestFirst = [...runs].reverse();
-  // Each link names its run in full, so runs on one day stay apart.
-  const labels = withPlaces(
-    newestFirst.map(
-      (run) =>
-        `Easy run on ${formatDate(run.date)}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
-    ),
+  // Runs on one day carry their place before the distance and time, so no
+  // run's name begins another's.
+  const days = withPlaces(
+    newestFirst.map((run) => `Easy run on ${formatDate(run.date)}`),
+  );
+  const labels = newestFirst.map(
+    (run, index) =>
+      `${days[index]}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
   );
   return (
     <div className="grid max-w-3xl gap-6">
@@ -866,7 +868,7 @@ function RunsView({
             return (
               <li key={run.id}>
                 <Button
-                  className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-foreground no-underline transition-colors hover:bg-muted"
+                  className="flex min-h-12 w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-foreground no-underline transition-colors hover:bg-muted sm:gap-3"
                   render={
                     <Link
                       to="/history"
@@ -876,7 +878,7 @@ function RunsView({
                     />
                   }
                 >
-                  <span className="w-20 flex-none">
+                  <span className="w-18 flex-none sm:w-20">
                     <span className="text-[0.6875rem] font-semibold text-muted-foreground uppercase">
                       {weekday}
                     </span>{" "}
@@ -888,10 +890,10 @@ function RunsView({
                   <span className="min-w-0 flex-1 truncate font-semibold">
                     Easy run
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {km} km
                   </span>
-                  <span className="hidden w-14 font-mono text-xs text-muted-foreground tabular-nums sm:block">
+                  <span className="w-12 flex-none text-right font-mono text-xs text-muted-foreground tabular-nums sm:w-14">
                     {clockText(run.minutes * 60)}
                   </span>
                   <StatusCircle state="done" hidden />
