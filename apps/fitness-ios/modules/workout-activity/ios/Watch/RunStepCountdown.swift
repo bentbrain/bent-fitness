@@ -1,0 +1,138 @@
+import Foundation
+
+/// Times the cues around each step change.
+///
+/// - The next step is announced `lead` seconds before the current step ends, so the
+///   runner knows its target as it starts. A step shorter than `lead` seconds twice
+///   over moves the announcement to its halfway point, and a step shorter than
+///   `shortestStep` seconds leaves the next step's announcement for the change.
+/// - The announcement starts at least `latest` seconds before the change. When the
+///   runner reaches that point first, after a pause or a jump in pace, the next step
+///   is announced in full at the change instead.
+/// - Taps count down the final `taps` seconds of every step, including the last, and
+///   never in the first second of a step, where they would run into the change tap.
+/// - A pause re-arms the announcement: it plays again on resuming while at least
+///   `latest` seconds remain, and otherwise at the change.
+///
+/// Time steps count down by their elapsed time. Distance steps project the time
+/// left from the step's own pace once it is measured, then the pace of recent
+/// kilometres, and otherwise from `fallbackPace`.
+struct RunStepCountdown: Equatable {
+  enum Event: Equatable {
+    /// Announce the next step now.
+    case announceNext
+    /// Tap with this many seconds left.
+    case tap(Int)
+  }
+
+  /// Seconds before the change that the next step is announced.
+  static let lead = 15.0
+  /// The latest the announcement may start, in seconds before the change.
+  static let latest = 8.0
+  /// The shortest step, in seconds, that announces the next step before it ends.
+  static let shortestStep = 20.0
+  /// Seconds left at each countdown tap.
+  static let taps = [3, 2, 1]
+  /// Seconds into a step before a countdown tap can play.
+  static let firstTapAfter = 1.0
+  /// Seconds before the change when other cues wait for it, so they don't play over the countdown.
+  static let holdOtherCues = 4.0
+  /// The pace, in seconds per kilometre, that projects a distance step while the
+  /// runner's own pace is unknown: 15 seconds is then about 42 metres.
+  static let fallbackPace = 360.0
+  /// The step's own pace counts once it covers this many seconds and metres.
+  static let paceSeconds = 15.0
+  static let paceMetres = 50.0
+  /// Paces outside this range, in seconds per kilometre, come from a poor GPS signal.
+  static let plausiblePace = 120.0...900.0
+
+  /// The step these cues belong to.
+  private(set) var index = 0
+  /// True once the next step has been announced during this one.
+  private(set) var announcedNext = false
+  private var lowestTap: Int?
+  private var lastSecondsLeft: Double?
+
+  /// Seconds left in a step. `stepSeconds` and `stepMetres` are what the runner
+  /// has covered in it so far; `recentPace` is the pace of recent kilometres.
+  static func secondsLeft(
+    _ step: RunPlan.Step, remaining: Double, stepSeconds: Double, stepMetres: Double, recentPace: Double?
+  ) -> Double {
+    guard step.metric == .distance else { return max(0, remaining) }
+    return max(0, remaining) * pace(stepSeconds: stepSeconds, stepMetres: stepMetres, recentPace: recentPace) / 1000
+  }
+
+  /// Seconds per kilometre used to project a distance step.
+  static func pace(stepSeconds: Double, stepMetres: Double, recentPace: Double?) -> Double {
+    if stepSeconds >= paceSeconds, stepMetres >= paceMetres {
+      let own = stepSeconds * 1000 / stepMetres
+      if plausiblePace.contains(own) { return own }
+    }
+    if let recentPace, plausiblePace.contains(recentPace) { return recentPace }
+    return fallbackPace
+  }
+
+  /// Seconds before the change that this step announces the next one, or nil when
+  /// the step is too short. `elapsed` and `secondsLeft` together give its length.
+  static func announcementLead(elapsed: Double, secondsLeft: Double) -> Double? {
+    let length = max(0, elapsed) + max(0, secondsLeft)
+    guard length >= shortestStep else { return nil }
+    return min(lead, length / 2)
+  }
+
+  /// Records the latest sample of step `index`, which has `elapsed` seconds behind
+  /// it and `secondsLeft` ahead, and returns the cues to play now. Call it only
+  /// while the run is moving.
+  mutating func update(index: Int, elapsed: Double, secondsLeft: Double, hasNext: Bool) -> [Event] {
+    if index != self.index { self = RunStepCountdown(index: index) }
+    var events: [Event] = []
+    if hasNext, !announcedNext, secondsLeft >= Self.latest,
+      let lead = Self.announcementLead(elapsed: elapsed, secondsLeft: secondsLeft), secondsLeft <= lead {
+      announcedNext = true
+      events.append(.announceNext)
+    }
+    // One tap per sample, for the lowest second crossed since the last one.
+    if let last = lastSecondsLeft, elapsed >= Self.firstTapAfter,
+      let tap = Self.taps.filter({ last > Double($0) && secondsLeft <= Double($0) && $0 < (lowestTap ?? .max) }).min() {
+      lowestTap = tap
+      events.append(.tap(tap))
+    }
+    lastSecondsLeft = secondsLeft
+    return events
+  }
+
+  /// Re-arms the announcement after a pause, since it may have been cut off.
+  mutating func pause() {
+    announcedNext = false
+  }
+
+  /// True when step `index` has announced the step that follows it.
+  func announcedNext(during index: Int) -> Bool {
+    announcedNext && self.index == index
+  }
+
+  /// True in the final seconds of a step, when other cues wait for the change.
+  static func holdsOtherCues(secondsLeft: Double) -> Bool {
+    secondsLeft <= holdOtherCues
+  }
+
+  /// Seconds until the next spoken step cue: the next step's early announcement, or
+  /// the full cue at the change when it plays there. Zero while other cues wait for
+  /// the change, and nil when nothing is spoken before the step after this one.
+  func stepCueIn(index: Int, elapsed: Double, secondsLeft: Double, hasNext: Bool) -> Double? {
+    if Self.holdsOtherCues(secondsLeft: secondsLeft) { return 0 }
+    // The last step ends with "Run steps complete."
+    guard hasNext else { return secondsLeft }
+    if announcedNext(during: index) { return nil }
+    if secondsLeft >= Self.latest, let lead = Self.announcementLead(elapsed: elapsed, secondsLeft: secondsLeft) {
+      return max(0, secondsLeft - lead)
+    }
+    return secondsLeft
+  }
+
+  private init(index: Int) {
+    self.index = index
+  }
+
+  init() {}
+}
