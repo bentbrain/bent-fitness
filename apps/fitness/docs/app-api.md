@@ -40,16 +40,16 @@ A request without the header counts as version 1. An older build gets `426` aski
 
 ## Errors
 
-| Reply                    | Cause                                                                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `400 invalid_request`    | The body isn't JSON or fails validation, or a photo request from contract 10 or later doesn't name its account; `error` names the problem |
-| `401 unauthorized`       | The token is missing, unknown, expired or for another audience. Sign in again                                                             |
-| `403 client_not_allowed` | The token's OAuth application isn't in `FITNESS_DEVICE_CLIENT_IDS`                                                                        |
-| `403 insufficient_scope` | The token lacks a scope the route needs                                                                                                   |
-| `403 not_invited`        | The account's verified primary email isn't on the invitation list                                                                         |
-| `409 other_account`      | A photo upload or removal names another account in `X-Fitness-Made-In`, or a photo read names another account in `owner`; nothing changes |
-| `413 payload_too_large`  | A record change over 4.5 MB, a photo request body over 3 MB or a report over 8 KB                                                         |
-| `422 invalid_request`    | A record, photo or report rule refused the change; `error` is safe to show                                                                |
-| `426`                    | The app is older than Fitness serves. Update it; queued changes stay on the phone                                                         |
-| `503 server_error`       | Photo storage isn't available for an upload or export; `error` is safe to show                                                            |
-| `503 auth_unavailable`   | Clerk didn't answer within 10 seconds, or account services aren't configured. Try again shortly                                           |
+| Reply                    | Cause                                                                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 invalid_request`    | The body isn't JSON or fails validation, or a photo read, upload or removal from contract 10 or later doesn't name its account; `error` names the problem |
+| `401 unauthorized`       | The token is missing, unknown, expired or for another audience. Sign in again                                                                             |
+| `403 client_not_allowed` | The token's OAuth application isn't in `FITNESS_DEVICE_CLIENT_IDS`                                                                                        |
+| `403 insufficient_scope` | The token lacks a scope the route needs                                                                                                                   |
+| `403 not_invited`        | The account's verified primary email isn't on the invitation list                                                                                         |
+| `409 other_account`      | A photo upload or removal names another account in `X-Fitness-Made-In`, or a photo read names another account in `owner`; nothing changes                 |
+| `413 payload_too_large`  | A record change over 4.5 MB, a photo request body over 3 MB or a report over 8 KB                                                                         |
+| `422 invalid_request`    | A record, photo or report rule refused the change; `error` is safe to show                                                                                |
+| `426`                    | The app is older than Fitness serves. Update it; queued changes stay on the phone                                                                         |
+| `503 server_error`       | Photo storage isn't available for an upload or export; `error` is safe to show                                                                            |
+| `503 auth_unavailable`   | Clerk didn't answer within 10 seconds, or account services aren't configured. Try again shortly                                                           |
