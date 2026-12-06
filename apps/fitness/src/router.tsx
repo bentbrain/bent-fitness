@@ -1,6 +1,9 @@
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { captureSignInTicket } from "./sign-in-handoff";
 export function getRouter() {
+  // The router never sees a sign-in ticket from the iPhone app.
+  if (typeof window !== "undefined") captureSignInTicket(window);
   return createRouter({
     routeTree,
     scrollRestoration: true,

@@ -16,6 +16,7 @@ import {
   recordBodyLimit,
 } from "@bent/fitness-contracts/domain";
 import { IllustrationReport } from "@bent/fitness-contracts/reports";
+import { SignInTicketRequest } from "@bent/fitness-contracts/sign-in-handoff";
 import { z } from "zod";
 import { hasPendingDeletion } from "./account-deletion";
 import { eligibleEmail, verifyBearer } from "./auth";
@@ -41,6 +42,12 @@ import {
   photoSave,
 } from "./photo-store";
 import { PhotosUnavailable } from "./photo-objects";
+import {
+  issueSignInTicket,
+  recordTicketIssued,
+  recordTicketRequest,
+  revokeSignInTicket,
+} from "./sign-in-tickets";
 import {
   StoreRuleError,
   loadRunDetails,
@@ -68,6 +75,7 @@ const limits = {
   record: recordBodyLimit,
   photo: 3 * 1024 * 1024,
   report: 8 * 1024,
+  ticket: 1024,
 };
 /** The time authentication may take in all, Clerk lookups included. */
 const timing = { authMs: 10_000 };
@@ -88,11 +96,20 @@ function until<T>(call: () => Promise<T>, deadline: number): Promise<T> {
   return Promise.race([call(), timeout]).finally(() => clearTimeout(timer));
 }
 
-function json(value: unknown, status = 200, headers: HeadersInit = {}) {
+function json(
+  value: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   return Response.json(value, { status, headers: { ...noStore, ...headers } });
 }
-function failure(error: string, code: ApiErrorCode, status: number) {
-  const headers: HeadersInit =
+function failure(
+  error: string,
+  code: ApiErrorCode,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  const headers: Record<string, string> =
     status === 401
       ? { "WWW-Authenticate": `Bearer error="invalid_token"` }
       : status === 403 && code === "insufficient_scope"
@@ -100,7 +117,7 @@ function failure(error: string, code: ApiErrorCode, status: number) {
             "WWW-Authenticate": `Bearer error="insufficient_scope", scope="${fitnessScopes.read} ${fitnessScopes.write}"`,
           }
         : {};
-  return json({ error, code }, status, headers);
+  return json({ error, code }, status, { ...headers, ...extra });
 }
 const unavailable = () =>
   failure(
@@ -131,7 +148,7 @@ async function authenticateApp(
   request: Request,
   needs: Need[],
 ): Promise<
-  | { ok: true; owner: string; reader: number }
+  | { ok: true; owner: string; reader: number; clientId: string }
   | { ok: false; response: Response }
 > {
   const refuse = (response: Response) => ({ ok: false as const, response });
@@ -156,7 +173,8 @@ async function authenticateApp(
         401,
       ),
     );
-  if (!bearer.clientId || !deviceClientIds().has(bearer.clientId))
+  const clientId = bearer.clientId;
+  if (!clientId || !deviceClientIds().has(clientId))
     return refuse(
       failure(
         "Only the bent Fitness app can use this endpoint.",
@@ -191,7 +209,7 @@ async function authenticateApp(
     return refuse(contractFailure(error) ?? serverError(error));
   }
   if (reader < minimum) return refuse(outdated());
-  return { ok: true, owner: bearer.userId, reader };
+  return { ok: true, owner: bearer.userId, reader, clientId };
 }
 
 /** A JSON body up to `limit` bytes, parsed with `schema`. */
@@ -425,4 +443,66 @@ export async function handleExport(request: Request) {
   if (!auth.ok) return auth.response;
   // The export checks the build's contract against the one it reads.
   return guarded(() => exportResponse(auth.owner, auth.reader));
+}
+
+/**
+ * `POST /api/app/sign-in-ticket`: a single-use ticket that signs the
+ * caller's own account in on the website page `target` names, for
+ * `signInTicketSeconds`. Only the iPhone app's own OAuth client can ask,
+ * with both Fitness scopes, and each request is recorded before Clerk is
+ * asked. The ticket is never logged or stored.
+ */
+export async function handleSignInTicket(request: Request) {
+  const auth = await authenticateApp(request, ["read", "write"]);
+  if (!auth.ok) return auth.response;
+  const body = await readJson(request, limits.ticket, SignInTicketRequest);
+  if (!body.ok) return body.response;
+  return guarded(async () => {
+    const recorded = await recordTicketRequest(
+      auth.owner,
+      body.value.target,
+      auth.clientId,
+    );
+    if (!recorded.ok)
+      return recorded.reason === "deleting"
+        ? deletionInProgress()
+        : failure(
+            "Too many sign-in requests. Try again shortly.",
+            "rate_limited",
+            429,
+            { "Retry-After": String(recorded.retryAfter) },
+          );
+    let issued: Awaited<ReturnType<typeof issueSignInTicket>>;
+    try {
+      issued = await issueSignInTicket(auth.owner);
+    } catch (error) {
+      console.error("fitness.sign_in_ticket.failed", {
+        name: error instanceof Error ? error.name : typeof error,
+      });
+      return unavailable();
+    }
+    // A ticket is handed out only once its request is confirmed against the
+    // account's deletion; otherwise Clerk revokes it.
+    let kept: boolean | null;
+    try {
+      kept = await recordTicketIssued(auth.owner, recorded.id, issued.id);
+    } catch (error) {
+      console.error("fitness.sign_in_ticket.unrecorded", {
+        name: error instanceof Error ? error.name : typeof error,
+      });
+      kept = null;
+    }
+    if (kept !== true) {
+      await revokeSignInTicket(issued.id).catch((error: unknown) => {
+        console.error("fitness.sign_in_ticket.revoke_failed", {
+          name: error instanceof Error ? error.name : typeof error,
+        });
+      });
+      // false: the account's deletion began while Clerk issued the ticket.
+      return kept === false ? deletionInProgress() : unavailable();
+    }
+    return json({ ticket: issued.ticket, expiresAt: issued.expiresAt }, 200, {
+      "Referrer-Policy": "no-referrer",
+    });
+  });
 }

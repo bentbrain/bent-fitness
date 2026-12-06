@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
+import { isSignInHandoffPath } from "@bent/fitness-contracts/sign-in-handoff";
 import {
   AccountSwitched,
   accountHeader,
@@ -21,9 +22,13 @@ import {
   Unreachable,
   untilLocked,
 } from "./account-guard";
-const privateHeaders = createMiddleware().server(async ({ next }) => {
+const privateHeaders = createMiddleware().server(async ({ next, request }) => {
   setResponseHeader("Cache-Control", "private, no-store");
   setResponseHeader("X-Content-Type-Options", "nosniff");
+  // The iPhone app opens these pages with a sign-in ticket in the fragment,
+  // which no request or Referer carries. The page sends no Referer anyway.
+  if (isSignInHandoffPath(routePath(new URL(request.url).pathname)))
+    setResponseHeader("Referrer-Policy", "no-referrer");
   return next();
 });
 const clerk = clerkMiddleware();

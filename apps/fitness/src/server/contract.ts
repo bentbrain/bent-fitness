@@ -245,7 +245,8 @@ const statusRow = z.object({
  * stored contract `FOR SHARE`, which needs UPDATE on one of its columns,
  * locking the account `FOR UPDATE` after adding it, and reading and writing
  * the records, receipts, plan proposals, Apple Health samples and run
- * details, and storing, reading and removing equipment photos. A grant of
+ * details, recording sign-in ticket requests, and storing, reading and
+ * removing equipment photos. A grant of
  * UPDATE on the contract's `singleton` column alone is enough, so the role
  * needn't be able to change the stored contract.
  */
@@ -262,6 +263,9 @@ async function loadsAndSavesGranted(sql: TransactionSql) {
     ["fitness_health_samples", ["SELECT", "INSERT", "UPDATE"]],
     ["fitness_run_details", all],
     ["fitness_illustration_reports", ["SELECT", "INSERT", "UPDATE"]],
+    // Sign-in ticket requests are counted, recorded and removed with the
+    // account.
+    ["fitness_sign_in_handoffs", all],
     // Uploads add photo rows and removing a photo deletes its row.
     ["fitness_photos", ["SELECT", "INSERT", "DELETE"]],
     // Uploads reserve their objects, removing a photo or erasing an

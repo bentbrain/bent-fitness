@@ -16,6 +16,7 @@ export const fitnessTables = [
   "fitness_device_sequences",
   "fitness_custom_exercise_demand",
   "fitness_illustration_reports",
+  "fitness_sign_in_handoffs",
   "fitness_account_deletions",
   "fitness_pending_clerk_deletions",
   "fitness_account_deletion_receipts",

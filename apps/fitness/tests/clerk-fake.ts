@@ -144,6 +144,17 @@ function createFake() {
     pageSize: 100,
     clock: () => Date.now(),
     requests: [] as { request: Request; options: Record<string, unknown> }[],
+    /** Sign-in tickets Clerk issued, with the parameters they were asked for. */
+    signInTokens: [] as {
+      id: string;
+      token: string;
+      params: { userId: string; expiresInSeconds?: number };
+      revoked: boolean;
+    }[],
+    /** Makes sign-in ticket requests fail, or issue a ticket for another user. */
+    signInTokenFailure: null as "fail" | "other-user" | null,
+    /** Runs while Clerk issues a sign-in ticket, before it answers. */
+    whileIssuing: null as (() => Promise<void>) | null,
     listCalls: 0,
     sequence: 0,
     reset() {
@@ -167,6 +178,9 @@ function createFake() {
       fake.verifyGateway = false;
       fake.pageSize = 100;
       fake.requests = [];
+      fake.signInTokens = [];
+      fake.signInTokenFailure = null;
+      fake.whileIssuing = null;
       fake.listCalls = 0;
       fake.sequence = 0;
       fake.clock = () => Date.now();
@@ -285,6 +299,40 @@ function createFake() {
             },
           ],
         };
+      },
+    },
+    signInTokens: {
+      async createSignInToken(params: {
+        userId: string;
+        expiresInSeconds?: number;
+      }) {
+        if (fake.signInTokenFailure === "fail") throw apiError(500);
+        await fake.whileIssuing?.();
+        const issued = {
+          id: `sit_synthetic${++fake.sequence}`,
+          token: `synthetic-ticket-${crypto.randomUUID()}`,
+          params,
+          revoked: false,
+        };
+        fake.signInTokens.push(issued);
+        return {
+          id: issued.id,
+          userId:
+            fake.signInTokenFailure === "other-user"
+              ? "user_someoneelse"
+              : params.userId,
+          token: issued.token,
+          status: "pending",
+          url: "",
+          createdAt: fake.clock(),
+          updatedAt: fake.clock(),
+        };
+      },
+      async revokeSignInToken(id: string) {
+        const issued = fake.signInTokens.find((t) => t.id === id);
+        if (!issued) throw apiError(404, "resource_not_found");
+        issued.revoked = true;
+        return { id };
       },
     },
     apiKeys: {

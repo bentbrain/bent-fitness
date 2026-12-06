@@ -11,6 +11,8 @@ import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
 import { resultSchema } from "@bent/fitness-contracts/domain";
 import type { Mutation, SaveResult } from "@bent/fitness-contracts/domain";
 import { IllustrationReportReply } from "@bent/fitness-contracts/reports";
+import { SignInTicketReply } from "@bent/fitness-contracts/sign-in-handoff";
+import type { SignInHandoffPath } from "@bent/fitness-contracts/sign-in-handoff";
 import { storedRunDetailsSchema } from "@bent/fitness-contracts/run-details";
 import type { StoredRunDetails } from "@bent/fitness-contracts/run-details";
 import type { IllustrationReport } from "@bent/fitness-contracts/reports";
@@ -195,6 +197,18 @@ export function createApi(
         "/api/app/illustration-reports",
         json(report),
         async (response) => IllustrationReportReply.parse(await response.json()),
+        generation,
+      );
+    },
+    /**
+     * A single-use ticket that signs this account in on the website page
+     * `target`, under the sign-in `generation` only.
+     */
+    async signInTicket(target: SignInHandoffPath, generation: number) {
+      return read(
+        "/api/app/sign-in-ticket",
+        json({ target }),
+        async (response) => SignInTicketReply.parse(await response.json()),
         generation,
       );
     },

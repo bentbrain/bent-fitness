@@ -39,6 +39,10 @@ const { setMinimumAppContractForTests } =
   await import("../src/server/contract");
 const { forgetContractForTests, storeContractForTests } =
   await import("./stored-contract");
+const { setTicketLimitsForTests } =
+  await import("../src/server/sign-in-tickets");
+const { SignInTicketReply } =
+  await import("@bent/fitness-contracts/sign-in-handoff");
 
 /** An app request that names this build's records contract unless it names one. */
 function bearer(token: string, init: RequestInit = {}, path = "/") {
@@ -90,6 +94,9 @@ const png = Buffer.from([
 
 async function clean() {
   const sql = database();
+  await sql`DELETE FROM fitness_sign_in_handoffs WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_pending_clerk_deletions WHERE owner_id=${owner}`;
+  await sql`DELETE FROM fitness_account_deletions WHERE owner_digest=sha256(convert_to(${owner}, 'UTF8'))`;
   await sql`DELETE FROM fitness_photos WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_pending_photo_deletions WHERE owner_id=${owner}`;
   await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
@@ -781,5 +788,221 @@ describe.skipIf(!configured)("app API", () => {
     expect(exported.photos).toEqual([
       expect.objectContaining({ name: "Bench", base64: png }),
     ]);
+  });
+});
+
+describe.skipIf(!configured)("sign-in tickets", () => {
+  const path = "/api/app/sign-in-ticket";
+  const ask = (target: unknown, init: RequestInit = {}, value = token()) =>
+    api.handleSignInTicket(bearer(value, json({ target }, init), path));
+  const handoffs = async () => [
+    ...(await database()`SELECT owner_id, target, client_id, token_id FROM fitness_sign_in_handoffs WHERE owner_id=${owner} ORDER BY created_at`),
+  ];
+  /** Everything Fitness logged while `work` ran. */
+  async function logged(work: () => Promise<unknown>) {
+    const lines: string[] = [];
+    const original = {
+      error: console.error,
+      info: console.info,
+      log: console.log,
+      warn: console.warn,
+    };
+    for (const name of ["error", "info", "log", "warn"] as const)
+      console[name] = (...args: unknown[]) => {
+        lines.push(JSON.stringify(args));
+      };
+    try {
+      await work();
+    } finally {
+      Object.assign(console, original);
+    }
+    return lines.join("\n");
+  }
+
+  test("issues a single-use ticket that works for 60 seconds for the caller's own account", async () => {
+    const before = Date.now();
+    const response = await ask("/proposal");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const reply = SignInTicketReply.parse(await response.json());
+    expect(fake.signInTokens).toHaveLength(1);
+    const [issued] = fake.signInTokens;
+    expect(issued?.params).toEqual({ userId: owner, expiresInSeconds: 60 });
+    expect(reply.ticket).toBe(issued?.token ?? "");
+    expect(reply.expiresAt).toBeGreaterThanOrEqual(before + 60_000);
+    expect(reply.expiresAt).toBeLessThanOrEqual(Date.now() + 60_000);
+    // The request is recorded with the ticket's ID, never the ticket.
+    expect(await handoffs()).toEqual([
+      {
+        owner_id: owner,
+        target: "/proposal",
+        client_id: iosClient,
+        token_id: issued?.id ?? "",
+      },
+    ]);
+    const stored =
+      await database()`SELECT row_to_json(h)::text AS row FROM fitness_sign_in_handoffs h WHERE owner_id=${owner}`;
+    expect(String(stored[0]?.row)).not.toContain(reply.ticket);
+  });
+
+  test("issues a fresh ticket for each page the app opens", async () => {
+    for (const target of [
+      "/proposal",
+      "/account",
+      "/delete-account",
+      "/setup-assistant",
+    ]) {
+      const response = await ask(target);
+      expect(response.status).toBe(200);
+    }
+    const tickets = new Set(fake.signInTokens.map((t) => t.token));
+    expect(tickets.size).toBe(4);
+    expect((await handoffs()).map((row) => row.target)).toEqual([
+      "/proposal",
+      "/account",
+      "/delete-account",
+      "/setup-assistant",
+    ]);
+  });
+
+  test("refuses a page outside the list, a redirect and extra fields", async () => {
+    for (const sent of [
+      { target: "/settings" },
+      { target: "https://evil.example/account" },
+      { target: "//evil.example/account" },
+      { target: "/account", redirect: "https://evil.example" },
+      {},
+    ]) {
+      const response = await api.handleSignInTicket(
+        bearer(token(), json(sent), path),
+      );
+      expect(response.status).toBe(400);
+      expect((await body(response)).code).toBe("invalid_request");
+    }
+    expect(fake.signInTokens).toEqual([]);
+    expect(await handoffs()).toEqual([]);
+  });
+
+  test("refuses browser sessions, other clients, missing scopes and other accounts' tokens", async () => {
+    fake.browserUser = owner;
+    const cookieOnly = await api.handleSignInTicket(
+      new Request("http://127.0.0.1:3025" + path, {
+        ...json({ target: "/account" }),
+        headers: {
+          "content-type": "application/json",
+          "X-Fitness-Contract": String(appContract),
+          cookie: "__session=synthetic",
+        },
+      }),
+    );
+    expect(cookieOnly.status).toBe(401);
+    const otherClient = await ask(
+      "/account",
+      {},
+      token({ clientId: "client_assistant" }),
+    );
+    expect(otherClient.status).toBe(403);
+    expect((await body(otherClient)).code).toBe("client_not_allowed");
+    const readOnly = await ask(
+      "/account",
+      {},
+      token({ scopes: ["fitness:read"] }),
+    );
+    expect(readOnly.status).toBe(403);
+    expect((await body(readOnly)).code).toBe("insufficient_scope");
+    fake.users.set("user_uninvited", {
+      email: "someone@example.com",
+      verified: true,
+    });
+    const uninvited = await ask(
+      "/account",
+      {},
+      token({ userId: "user_uninvited" }),
+    );
+    expect(uninvited.status).toBe(403);
+    expect((await body(uninvited)).code).toBe("not_invited");
+    const expired = await ask("/account", {}, token({ expired: true }));
+    expect(expired.status).toBe(401);
+    expect(fake.signInTokens).toEqual([]);
+    expect(await handoffs()).toEqual([]);
+  });
+
+  test("limits each account's requests, counting before Clerk is asked", async () => {
+    setTicketLimitsForTests({ perWindow: 2 });
+    try {
+      expect((await ask("/account")).status).toBe(200);
+      fake.signInTokenFailure = "fail";
+      expect((await ask("/account")).status).toBe(503);
+      fake.signInTokenFailure = null;
+      const limited = await ask("/account");
+      expect(limited.status).toBe(429);
+      expect((await body(limited)).code).toBe("rate_limited");
+      const wait = Number(limited.headers.get("retry-after"));
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(600);
+      // The refused request never reached Clerk and isn't recorded.
+      expect(fake.signInTokens).toHaveLength(1);
+      expect((await handoffs()).map((row) => row.token_id === null)).toEqual([
+        false,
+        true,
+      ]);
+    } finally {
+      setTicketLimitsForTests();
+    }
+  });
+
+  test("never logs the ticket, and replies 503 when Clerk can't issue one", async () => {
+    let ticket = "";
+    const success = await logged(async () => {
+      const response = await ask("/account");
+      ticket = SignInTicketReply.parse(await response.json()).ticket;
+    });
+    expect(ticket).not.toBe("");
+    expect(success).not.toContain(ticket);
+    fake.signInTokenFailure = "fail";
+    const failed = await logged(async () => {
+      const response = await ask("/account");
+      expect(response.status).toBe(503);
+      expect((await body(response)).code).toBe("auth_unavailable");
+    });
+    expect(failed).toContain("fitness.sign_in_ticket.failed");
+  });
+
+  test("refuses a ticket Clerk issued for another account, and revokes it", async () => {
+    fake.signInTokenFailure = "other-user";
+    const response = await ask("/account");
+    expect(response.status).toBe(503);
+    expect(fake.signInTokens.map((t) => t.revoked)).toEqual([true]);
+  });
+
+  test("refuses while the account's deletion is under way", async () => {
+    await database()`INSERT INTO fitness_pending_clerk_deletions(owner_id) VALUES(${owner}) ON CONFLICT DO NOTHING`;
+    const response = await ask("/delete-account");
+    expect(response.status).toBe(403);
+    expect(fake.signInTokens).toEqual([]);
+    await clean();
+    // Erasure leaves this marker for good.
+    await database()`INSERT INTO fitness_account_deletions(owner_digest) VALUES(sha256(convert_to(${owner}, 'UTF8')))`;
+    expect((await ask("/delete-account")).status).toBe(403);
+    expect(fake.signInTokens).toEqual([]);
+    expect(await handoffs()).toEqual([]);
+  });
+
+  test("revokes and withholds a ticket when deletion starts while Clerk issues it", async () => {
+    // Erasure, as account deletion runs it: under the account's lock, it
+    // leaves its marker and removes the account's sign-in requests.
+    fake.whileIssuing = async () => {
+      await database().begin(async (sql) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${owner}, 171141942))`;
+        await sql`INSERT INTO fitness_account_deletions(owner_digest) VALUES(sha256(convert_to(${owner}, 'UTF8'))) ON CONFLICT DO NOTHING`;
+        await sql`DELETE FROM fitness_sign_in_handoffs WHERE owner_id=${owner}`;
+      });
+    };
+    const response = await ask("/proposal");
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain("synthetic-ticket");
+    expect(fake.signInTokens.map((t) => t.revoked)).toEqual([true]);
+    expect(await handoffs()).toEqual([]);
   });
 });

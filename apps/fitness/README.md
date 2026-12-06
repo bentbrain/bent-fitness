@@ -121,7 +121,7 @@ GRANT SELECT ON fitness_account_deletions, fitness_pending_clerk_deletions TO fi
 GRANT SELECT, INSERT, DELETE ON fitness_photos TO fitness_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_records, fitness_operations,
   fitness_plan_proposals, fitness_run_details,
-  fitness_pending_photo_deletions TO fitness_runtime;
+  fitness_pending_photo_deletions, fitness_sign_in_handoffs TO fitness_runtime;
 GRANT SELECT, INSERT ON fitness_photo_bucket TO fitness_runtime;
 ```
 

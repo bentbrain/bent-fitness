@@ -1,5 +1,4 @@
 import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
-import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { cva } from "class-variance-authority";
@@ -10,8 +9,8 @@ import { appearanceCopy, themeChoices } from "@bent/fitness-contracts/appearance
 import type { ThemePreference } from "@bent/fitness-contracts/appearance";
 import { nextRoutineKind } from "@bent/fitness-contracts/repeating-week";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
-import { fitnessOrigin, sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
-import { openAccountDeletion, signOutAndClearAccount } from "../../account/website";
+import { sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
+import { openAccountDeletion, openManageAccount, signOutAndClearAccount } from "../../account/website";
 import { useSetupAvailability } from "../../account/setup";
 import { appearance, useAppearance } from "../../data/appearance";
 import { useReminderSettings } from "../../data/reminders";
@@ -335,7 +334,10 @@ export function SettingsScreen() {
         <ListRow
           label="Manage account"
           icon="person.crop.circle"
-          onPress={() => void openBrowserAsync(`${fitnessOrigin}/account`)}
+          onPress={() => {
+            setError("");
+            void openManageAccount(owner).catch(() => setError("Fitness could not open the website. Try again."));
+          }}
           testID="manage-account"
         />
         <ListRow label="Sign out" icon="rectangle.portrait.and.arrow.right" onPress={signOut} testID="sign-out" />

@@ -17,6 +17,7 @@ import {
 import { AccountLocked } from "../components/account-locked";
 import { FeedbackToolbar } from "../components/feedback-toolbar";
 import { isPublicPage } from "../public-pages";
+import { SignInHandoff, stripSignInTicketScript } from "../sign-in-handoff";
 import {
   PublicPage,
   PublicText,
@@ -68,6 +69,9 @@ export const Route = createRootRoute({
       },
       { name: "apple-mobile-web-app-capable", content: "yes" },
     ],
+    // Takes a sign-in ticket from the iPhone app out of the address before
+    // any other script can read it: see sign-in-handoff.
+    scripts: [{ children: stripSignInTicketScript }],
     links: [
       { rel: "stylesheet", href: css },
       { rel: "manifest", href: "/manifest.webmanifest" },
@@ -137,6 +141,9 @@ function Root() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const search = useRouterState({
+    select: (state) => state.location.searchStr,
+  });
   // A locked page shows no private screen again, even one browser history
   // returns to: see account-guard.
   const locked = useSyncExternalStore(
@@ -188,7 +195,13 @@ function Root() {
                 },
               }}
             >
-              {locked ? <AccountLocked /> : <Outlet />}
+              {locked ? (
+                <AccountLocked />
+              ) : (
+                <SignInHandoff path={pathname} search={search}>
+                  <Outlet />
+                </SignInHandoff>
+              )}
             </ClerkProvider>
           ) : (
             <PublicPage>

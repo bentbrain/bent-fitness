@@ -3,8 +3,9 @@ import { getRandomBytes } from "expo-crypto";
 import { openAuthSessionAsync, openBrowserAsync } from "expo-web-browser";
 import { Alert } from "react-native";
 import { cleanupRequests, deletionHandoffs } from "../data/storage";
-import { fitnessOrigin, session } from "./AccountProvider";
+import { api, fitnessOrigin, session } from "./AccountProvider";
 import { runDeletionHandoff } from "./deletion-handoff";
+import { signedInPage } from "./signed-in-page";
 import type { DeletionHandoff } from "./deletion-handoff";
 import { deviceCleanup } from "./device-cleanup";
 import {
@@ -20,13 +21,40 @@ import {
 import type { Sync } from "./AccountProvider";
 
 /**
- * Opens the plan proposal on the website, which asks to switch accounts
- * when another account is signed in there.
+ * `url`, signed in as `owner` with a ticket the app asks for now, or as it
+ * is when none comes. See signed-in-page.
  */
-export function openPlanProposal(owner: string) {
+function signedIn(url: URL, owner: string) {
+  return signedInPage(url, owner, {
+    signedIn: () => {
+      const current = session.getState();
+      return current.status === "signedIn" && current.owner
+        ? { owner: current.owner, generation: session.generation() }
+        : null;
+    },
+    current: (generation) => session.generation() === generation,
+    requestTicket: (target, generation) => api.signInTicket(target, generation),
+  });
+}
+
+/**
+ * Opens the plan proposal on the website, signed in as `owner`. The website
+ * asks to switch accounts when another account is signed in there.
+ */
+export async function openPlanProposal(owner: string) {
   const url = new URL("/proposal", fitnessOrigin);
   url.searchParams.set("owner", owner);
-  return openBrowserAsync(url.href);
+  return openBrowserAsync(await signedIn(url, owner));
+}
+
+/**
+ * Opens Manage account on the website, signed in as `owner`. The website
+ * asks to switch accounts when another account is signed in there.
+ */
+export async function openManageAccount(owner: string) {
+  const url = new URL("/account", fitnessOrigin);
+  url.searchParams.set("owner", owner);
+  return openBrowserAsync(await signedIn(url, owner));
 }
 
 const cleanup = deviceCleanup(session);
@@ -117,7 +145,7 @@ export async function openAccountDeletion(owner: string, sync?: Sync) {
     confirm: async ({ state }) => {
       const url = new URL("/delete-account", fitnessOrigin);
       url.search = new URLSearchParams({ owner, scheme, state }).toString();
-      const result = await openAuthSessionAsync(url.href, redirect);
+      const result = await openAuthSessionAsync(await signedIn(url, owner), redirect);
       if (result.type !== "success") return false;
       const callback = new URL(result.url);
       return (

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page, Request, Route } from "@playwright/test";
+import type { Browser, Page, Request, Route } from "@playwright/test";
 import {
   clerk,
   clerkSetup,
@@ -19,6 +19,7 @@ import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
+import { signInHandoffCopy } from "@bent/fitness-contracts/sign-in-handoff";
 import { serveGuidePictures } from "./guide-pictures";
 
 /** Answers the app's own confirmation question in the page. */
@@ -2884,4 +2885,149 @@ test("a deletion page left on one account locks, and deletes neither account, wh
   await page.unroute(/\/v1\/client/);
   await page.reload();
   await clerk.signOut({ page });
+});
+
+test.describe("signing in from the iPhone app", () => {
+  /** The synthetic account's Clerk user ID. */
+  async function userId(email: string) {
+    const response = await fetch(
+      "https://api.clerk.com/v1/users?email_address=" +
+        encodeURIComponent(email),
+      {
+        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
+      },
+    );
+    if (!response.ok) throw new Error("Could not load the synthetic user.");
+    const [user] = z
+      .array(z.object({ id: z.string() }))
+      .parse(await response.json());
+    if (!user) throw new Error("The synthetic user is missing.");
+    return user.id;
+  }
+  /** A single-use ticket from Clerk's Backend API, as Fitness asks for one. */
+  async function ticketFor(user: string, seconds = 60) {
+    const response = await fetch("https://api.clerk.com/v1/sign_in_tokens", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ user_id: user, expires_in_seconds: seconds }),
+    });
+    if (!response.ok) throw new Error("Clerk issued no sign-in ticket.");
+    return z.object({ token: z.string() }).parse(await response.json()).token;
+  }
+  /** A new browser with no account signed in. */
+  async function freshPage(browser: Browser) {
+    const context = await browser.newContext({
+      baseURL: "http://localhost:3025",
+    });
+    hydrateOnNavigation(context);
+    const page = await context.newPage();
+    await setupClerkTestingToken({ page });
+    return { page, close: () => context.close() };
+  }
+  const opened = (owner: string, ticket: string, path = "/account") =>
+    `${path}?owner=${owner}#${new URLSearchParams({ fitness_ticket: ticket })}`;
+  const manageAccount = (page: Page) =>
+    page.getByRole("link", { name: "Delete account" });
+
+  test("opens a page signed in once, then asks to sign in when the ticket is used", async ({
+    browser,
+  }) => {
+    const owner = await userId(syntheticEmails[0] ?? "");
+    const ticket = await ticketFor(owner);
+    const first = await freshPage(browser);
+    try {
+      await first.page.goto(opened(owner, ticket));
+      await expect(manageAccount(first.page)).toBeVisible();
+      expect(new URL(first.page.url()).hash).toBe("");
+      expect(await ownerId(first.page)).toBe(owner);
+    } finally {
+      await first.close();
+    }
+    const second = await freshPage(browser);
+    try {
+      await second.page.goto(opened(owner, ticket));
+      await expect(
+        second.page.getByText(signInHandoffCopy.expired),
+      ).toBeVisible();
+      await expect(
+        second.page.getByRole("button", { name: "Sign in" }),
+      ).toBeVisible();
+    } finally {
+      await second.close();
+    }
+  });
+
+  test("asks to sign in when the ticket has expired", async ({ browser }) => {
+    const owner = await userId(syntheticEmails[0] ?? "");
+    const ticket = await ticketFor(owner, 1);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const { page, close } = await freshPage(browser);
+    try {
+      await page.goto(opened(owner, ticket));
+      await expect(page.getByText(signInHandoffCopy.expired)).toBeVisible();
+      await expect(manageAccount(page)).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  });
+
+  test("keeps another signed-in account and asks to switch, leaving the ticket unused", async ({
+    browser,
+  }) => {
+    const owner = await userId(syntheticEmails[0] ?? "");
+    const other = await userId(syntheticEmails[1] ?? "");
+    const ticket = await ticketFor(owner);
+    const signedIn = await freshPage(browser);
+    try {
+      await signedIn.page.goto("/");
+      await clerk.signIn({
+        page: signedIn.page,
+        emailAddress: syntheticEmails[1] ?? "",
+      });
+      await signedIn.page.goto(opened(owner, ticket));
+      await expect(
+        signedIn.page.getByRole("heading", { name: "Switch Fitness accounts" }),
+      ).toBeVisible();
+      expect(await ownerId(signedIn.page)).toBe(other);
+    } finally {
+      await signedIn.close();
+    }
+    // The ticket still works, so the page never used it.
+    const fresh = await freshPage(browser);
+    try {
+      await fresh.page.goto(opened(owner, ticket));
+      await expect(manageAccount(fresh.page)).toBeVisible();
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  test("never uses a ticket on a page outside the list", async ({
+    browser,
+  }) => {
+    const owner = await userId(syntheticEmails[0] ?? "");
+    const ticket = await ticketFor(owner);
+    const outside = await freshPage(browser);
+    try {
+      await outside.page.goto(opened(owner, ticket, "/settings"));
+      await expect(
+        outside.page.getByRole("heading", {
+          name: "Track strength sessions, runs, food and bodyweight.",
+        }),
+      ).toBeVisible();
+      expect(new URL(outside.page.url()).hash).toBe("");
+    } finally {
+      await outside.close();
+    }
+    const fresh = await freshPage(browser);
+    try {
+      await fresh.page.goto(opened(owner, ticket));
+      await expect(manageAccount(fresh.page)).toBeVisible();
+    } finally {
+      await fresh.close();
+    }
+  });
 });

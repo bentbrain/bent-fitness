@@ -380,6 +380,11 @@ test.skipIf(!configured)(
       // Uploads add photo rows, and removing a photo deletes its row.
       expect(await reply()).toEqual(refused);
       await admin.unsafe(`GRANT INSERT, DELETE ON fitness_photos TO ${role}`);
+      // Sign-in ticket requests are recorded and removed with the account.
+      expect(await reply()).toEqual(refused);
+      await admin.unsafe(
+        `GRANT INSERT, UPDATE, DELETE ON fitness_sign_in_handoffs TO ${role}`,
+      );
       expect(await reply()).toMatchObject({
         status: 200,
         body: { highest: appContract, minimum: 4 },

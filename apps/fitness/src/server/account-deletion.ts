@@ -23,6 +23,7 @@ async function eraseFitnessData(owner: string, state?: string) {
     await sql`SELECT set_config('fitness.photo_objects', 'removed', true)`;
     await sql`INSERT INTO ${relation(sql, "fitness_account_deletions")}(owner_digest) VALUES(sha256(convert_to(${owner}, 'UTF8'))) ON CONFLICT DO NOTHING`;
     await sql`DELETE FROM ${relation(sql, "fitness_illustration_reports")} WHERE owner_id=${owner}`;
+    await sql`DELETE FROM ${relation(sql, "fitness_sign_in_handoffs")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_device_sequences")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_device_enrollments")} WHERE owner_id=${owner}`;
     await sql`DELETE FROM ${relation(sql, "fitness_device_issuance_leases")} WHERE owner_id=${owner}`;

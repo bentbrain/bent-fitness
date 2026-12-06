@@ -54,6 +54,7 @@ const tables = [
   "fitness_device_sequences",
   "fitness_plan_proposals",
   "fitness_illustration_reports",
+  "fitness_sign_in_handoffs",
 ];
 
 beforeAll(async () => {
@@ -82,6 +83,7 @@ async function seed(owner: string, sql = isolated.pool()) {
   await sql`INSERT INTO fitness_device_sequences(owner_id, installation_id, max_seen) VALUES(${owner}, ${id}, 1)`;
   await sql`INSERT INTO fitness_plan_proposals(owner_id, id, plan) VALUES(${owner}, ${id}, '{}'::jsonb)`;
   await sql`INSERT INTO fitness_illustration_reports(owner_id, exercise, revision, reason) VALUES(${owner}, 'squat', '0000000000', 'labels')`;
+  await sql`INSERT INTO fitness_sign_in_handoffs(owner_id, target, client_id, token_id) VALUES(${owner}, '/account', 'client_synthetic_ios', 'sit_synthetic')`;
 }
 
 async function expectStoredRows(
@@ -548,7 +550,7 @@ test.skipIf(!configured)(
       await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_pending_clerk_deletions TO ${admin(role)}`;
       await admin`GRANT SELECT, DELETE ON fitness_photos, fitness_health_samples, fitness_device_enrollments,
       fitness_device_sequences, fitness_device_issuance_leases TO ${admin(role)}`;
-      await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_illustration_reports, fitness_pending_photo_deletions TO ${admin(role)}`;
+      await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_illustration_reports, fitness_pending_photo_deletions, fitness_sign_in_handoffs TO ${admin(role)}`;
       await admin`GRANT SELECT, INSERT ON fitness_photo_bucket TO ${admin(role)}`;
       await admin`GRANT INSERT ON fitness_photos TO ${admin(role)}`;
       setDatabaseForTests(runtime);
@@ -636,7 +638,7 @@ test.skipIf(!configured)(
       await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_pending_clerk_deletions TO ${admin(role)}`;
       await admin`GRANT SELECT, DELETE ON fitness_photos, fitness_health_samples, fitness_device_enrollments,
       fitness_device_sequences, fitness_device_issuance_leases TO ${admin(role)}`;
-      await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_illustration_reports, fitness_pending_photo_deletions TO ${admin(role)}`;
+      await admin`GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_illustration_reports, fitness_pending_photo_deletions, fitness_sign_in_handoffs TO ${admin(role)}`;
       await admin`GRANT SELECT, INSERT ON fitness_photo_bucket TO ${admin(role)}`;
       await admin`GRANT INSERT ON fitness_photos TO ${admin(role)}`;
       setDatabaseForTests(runtime);

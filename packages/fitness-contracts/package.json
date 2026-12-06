@@ -25,7 +25,8 @@
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
     "./ket-assets/*": "./assets/ket/*",
-    "./reports": "./src/reports.ts"
+    "./reports": "./src/reports.ts",
+    "./sign-in-handoff": "./src/sign-in-handoff.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

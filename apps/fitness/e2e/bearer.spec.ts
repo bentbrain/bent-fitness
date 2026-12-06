@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { appContract } from "@bent/fitness-contracts";
+import {
+  signInHandoffCopy,
+  signInHandoffPaths,
+} from "@bent/fitness-contracts/sign-in-handoff";
 
 // This server has synthetic Clerk keys and reaches no Clerk service. The
 // session middleware marks each response it handles with x-clerk-auth-status
@@ -150,5 +155,99 @@ test("reports the records contract without a session handshake", async ({
   expect(response.status()).toBe(503);
   expect(await response.json()).toEqual({
     error: "Fitness can't read its records contract. Try again shortly.",
+  });
+});
+
+test.describe("signing in from the iPhone app", () => {
+  const path = "/api/app/sign-in-ticket";
+  const contract = { "X-Fitness-Contract": String(appContract) };
+
+  test("issues tickets only for the app's own bearer token, never a browser session", async ({
+    request,
+  }) => {
+    for (const headers of [
+      { ...contract, ...browser },
+      { ...contract, Cookie: cookie },
+      contract,
+    ]) {
+      const response = await request.post(path, {
+        headers,
+        data: { target: "/account" },
+        maxRedirects: 0,
+      });
+      expect(response.status()).toBe(401);
+      expect(response.headers()["x-clerk-auth-status"]).toBeUndefined();
+      expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+      expect(await response.json()).toMatchObject({ code: "unauthorized" });
+    }
+    // This server reaches no Clerk service, so a bearer can't be checked.
+    const bearer = await request.post(path, {
+      headers: { ...contract, Authorization: "Bearer oat_synthetic" },
+      data: { target: "/account" },
+    });
+    expect(bearer.status()).toBe(503);
+    expect(await bearer.json()).toMatchObject({ code: "auth_unavailable" });
+  });
+
+  test("answers a cross-site preflight without allowing it", async ({
+    request,
+  }) => {
+    const response = await request.fetch(path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://evil.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization, content-type",
+      },
+    });
+    expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+    expect(response.headers()["access-control-allow-headers"]).toBeUndefined();
+  });
+
+  test("sends no Referer from the pages the app opens", async ({ request }) => {
+    for (const page of signInHandoffPaths) {
+      const response = await request.get(`${page}?owner=user_synthetic`, {
+        maxRedirects: 0,
+      });
+      expect({ page, policy: response.headers()["referrer-policy"] }).toEqual({
+        page,
+        policy: "no-referrer",
+      });
+    }
+  });
+
+  test("takes a ticket out of the address before any script or request reads it", async ({
+    page,
+  }) => {
+    // Clerk's session check sends this server's page loads to a sign-in
+    // service it can't reach, so this runs on a page without a session.
+    const ticket = "synthetic-ticket-0123456789abcdef";
+    const sent: string[] = [];
+    page.on("request", (request) =>
+      sent.push(`${request.url()} ${JSON.stringify(request.headers())}`),
+    );
+    // The feedback toolbar's script is the first script from elsewhere to
+    // run. Here it records the address it sees.
+    await page.route(/\/embed\.js$/, (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: "window.__toolbarSaw = location.href;",
+      }),
+    );
+    await page.goto(`/privacy#fitness_ticket=${ticket}&section=data`);
+    // The rest of the fragment comes back once the page starts.
+    await expect
+      .poll(() => page.evaluate(() => location.hash))
+      .toBe("#section=data");
+    const toolbarSaw = await page.evaluate(() =>
+      String(Reflect.get(window, "__toolbarSaw")),
+    );
+    expect(toolbarSaw).toContain("/privacy");
+    expect(toolbarSaw).not.toContain(ticket);
+    expect(await page.evaluate(() => "__fitnessSignInHandoff" in window)).toBe(
+      false,
+    );
+    expect(sent.join("\n")).not.toContain(ticket);
+    await expect(page.getByText(signInHandoffCopy.unavailable)).toHaveCount(0);
   });
 });

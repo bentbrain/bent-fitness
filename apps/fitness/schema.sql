@@ -488,6 +488,21 @@ CREATE TABLE IF NOT EXISTS {{schema}}.fitness_illustration_reports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS fitness_illustration_report_open ON {{schema}}.fitness_illustration_reports(owner_id, exercise, revision) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS fitness_illustration_report_status ON {{schema}}.fitness_illustration_reports(status, exercise, revision);
+-- Each sign-in ticket the iPhone app asked for, so the website pages it
+-- opens arrive signed in. A row is written before Clerk is asked, so it
+-- counts toward the account's limit whatever Clerk answers. token_id is the
+-- ID Clerk gave the ticket, never the ticket itself; it stays null when
+-- Clerk issued none. Each request removes the account's rows older than 30
+-- days, and account erasure removes them all.
+CREATE TABLE IF NOT EXISTS {{schema}}.fitness_sign_in_handoffs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id text NOT NULL,
+  target text NOT NULL CHECK (target IN ('/proposal','/account','/delete-account','/setup-assistant')),
+  client_id text NOT NULL CHECK (char_length(client_id) BETWEEN 1 AND 128),
+  token_id text CHECK (token_id IS NULL OR token_id ~ '^[A-Za-z0-9_]{1,128}$'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS fitness_sign_in_handoff_owner ON {{schema}}.fitness_sign_in_handoffs(owner_id, created_at);
 
 -- Keep a digest after erasure so a save authorised before deletion cannot
 -- recreate the account. New sign-ups get a different Clerk user ID.
