@@ -44,6 +44,8 @@ extension ScreenTourTests {
     // Settings opens from the header, so the tab bar has room for every tab and needs no More tab.
     XCTAssertFalse(app.tabBars.buttons["Settings"].exists, "Settings is still a tab.")
     XCTAssertFalse(app.tabBars.buttons["More"].exists, "The tab bar shows a More tab.")
+    XCTAssertTrue(app.tabBars.buttons["Search"].exists, "Search is missing beside the tab bar.")
+    capture("settings-00-tab-bar")
     openSettings()
     capture("settings-01-top")
     for (index, section) in ["routines", "planning-profile", "your-equipment", "open-about"].enumerated() {
