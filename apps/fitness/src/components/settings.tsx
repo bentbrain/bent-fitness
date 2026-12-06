@@ -1704,62 +1704,9 @@ const settingsSections = [
 ];
 
 /**
- * The section menu beside Settings from 1024px. The group in view is volt,
- * and choosing one scrolls to it.
+ * The section menu beside Settings from 1024px: a link to each group.
  */
 function SettingsMenu() {
-  const [current, setCurrent] = useState(settingsSections[0]?.id);
-  useEffect(() => {
-    const groups = settingsSections
-      .map(({ id }) => document.getElementById(id))
-      .filter((group) => group !== null);
-    // Each callback lists only the groups that crossed the band, so keep
-    // every group in it and mark the first in menu order.
-    const inView = new Set<string>();
-    let observer: IntersectionObserver | undefined;
-    // At the end of the page the last groups can't reach the band, so the
-    // last group showing is marked there.
-    function mark() {
-      const end =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 2;
-      const last = end
-        ? groups.findLast(
-            (group) => group.getBoundingClientRect().top < window.innerHeight,
-          )
-        : undefined;
-      const first = settingsSections.find(({ id }) => inView.has(id));
-      const next = last?.id ?? first?.id;
-      if (next) setCurrent(next);
-    }
-    // The band is the viewport's second fifth down. Percentages here would
-    // be of the viewport's width, so it's measured in pixels, again on resize.
-    function observe() {
-      observer?.disconnect();
-      inView.clear();
-      const height = window.innerHeight;
-      observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries)
-            if (entry.isIntersecting) inView.add(entry.target.id);
-            else inView.delete(entry.target.id);
-          mark();
-        },
-        {
-          rootMargin: `-${Math.round(height * 0.2)}px 0px -${Math.round(height * 0.6)}px 0px`,
-        },
-      );
-      for (const group of groups) observer.observe(group);
-    }
-    observe();
-    window.addEventListener("resize", observe);
-    window.addEventListener("scroll", mark, { passive: true });
-    return () => {
-      window.removeEventListener("resize", observe);
-      window.removeEventListener("scroll", mark);
-      observer?.disconnect();
-    };
-  }, []);
   return (
     <nav
       aria-label="Settings sections"
@@ -1770,7 +1717,6 @@ function SettingsMenu() {
           <li key={id}>
             <a
               href={`#${id}`}
-              aria-current={current === id ? "true" : undefined}
               onClick={(event) => {
                 // Scroll here, so the unsaved-changes check doesn't take the
                 // jump for leaving Settings.
@@ -1780,9 +1726,8 @@ function SettingsMenu() {
                 group.scrollIntoView();
                 group.tabIndex = -1;
                 group.focus({ preventScroll: true });
-                setCurrent(id);
               }}
-              className="block rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-primary-foreground"
+              className="block rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground focus-visible:text-foreground"
             >
               {title}
             </a>
