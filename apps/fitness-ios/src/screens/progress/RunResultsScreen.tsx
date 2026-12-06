@@ -317,7 +317,7 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const maxHeartRate = estimatedMaxHeartRate(settings?.age);
   const zoneStarts = useMemo(() => zoneStartsFor(maxHeartRate), [maxHeartRate]);
   const onScrub = useCallback((index: number | null) => setSelected(index), []);
-  const addAge = useCallback(() => tabs.navigate("SettingsTab", { screen: "Profile", initial: false }), [tabs]);
+  const addAge = useCallback(() => tabs.navigate("Profile"), [tabs]);
 
   const plan = run?.planSessionId && settings ? plannedSession(settings, run.date, run.planSessionId) : undefined;
   const title = plan ? sessionName(plan) : runResultsCopy.run;
