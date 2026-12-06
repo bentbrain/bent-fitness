@@ -34,50 +34,34 @@ const owner = "user_a";
 
 /**
  * A synthetic Clerk sign-in that answers a ticket with `answer`. A completed
- * sign-in adds its session to the browser's, as Clerk does. `whileChecking`
- * runs while Clerk checks the ticket and `whileActivating` while its session
- * becomes active; they stand for whatever else happens in the browser, such
- * as another tab signing in. The ticket's answer waits for `held`.
+ * sign-in adds its session to the browser's, as Clerk does. The ticket's
+ * answer waits for `held`.
  */
 function fakeSignIn(
   answer: "complete" | "needs_second_factor" | { error: unknown } | "throws",
-  {
-    whileChecking = () => {},
-    whileActivating = () => {},
-    held = Promise.resolve(),
-  }: {
-    whileChecking?: () => void;
-    whileActivating?: () => void;
-    held?: Promise<void>;
-  } = {},
+  { held = Promise.resolve() }: { held?: Promise<void> } = {},
 ) {
   const calls = { ticket: [] as string[], finalize: 0, reset: 0 };
   const signIn = {
     status: null as string | null,
-    createdSessionId: null as string | null,
     async ticket({ ticket: value }: { ticket: string }) {
       calls.ticket.push(value);
       await held;
       if (answer === "throws") throw new TypeError("Failed to fetch");
       if (typeof answer === "object") return { error: answer.error };
       signIn.status = answer;
-      if (answer === "complete") {
-        signIn.createdSessionId = "sess_ticket";
+      if (answer === "complete")
         clerk.client.signedInSessions.push({ id: "sess_ticket" });
-      }
-      whileChecking();
       return { error: null };
     },
     async finalize() {
       calls.finalize++;
-      whileActivating();
-      clerk.user = { id: owner, session: "sess_ticket" };
+      clerk.user = { id: owner };
       return { error: null };
     },
     async reset() {
       calls.reset++;
       signIn.status = null;
-      signIn.createdSessionId = null;
       return { error: null };
     },
   };
@@ -93,20 +77,8 @@ const refusal = (status: number) =>
 const clerk = {
   loaded: false,
   status: "loading",
-  user: null as { id: string; session: string } | null,
+  user: null as { id: string } | null,
   client: { signedInSessions: [] as { id: string }[] },
-  /** Sessions signed out one at a time. */
-  ended: [] as string[],
-  /** Makes signing out one session fail. */
-  endFails: false,
-  async signOut({ sessionId }: { sessionId: string; redirectUrl?: string }) {
-    if (clerk.endFails) throw new TypeError("Failed to fetch");
-    clerk.ended.push(sessionId);
-    clerk.client.signedInSessions = clerk.client.signedInSessions.filter(
-      (session) => session.id !== sessionId,
-    );
-    if (clerk.user?.session === sessionId) clerk.user = null;
-  },
   listeners: new Set<() => void>(),
   addListener(listener: () => void) {
     clerk.listeners.add(listener);
@@ -119,14 +91,11 @@ const clerk = {
 const sessions = {
   active: () => clerk.user?.id ?? null,
   signedIn: () => clerk.client.signedInSessions,
-  end: (sessionId: string) => clerk.signOut({ sessionId }),
 };
 /** Clears this browser's sessions. */
 function signOut() {
   clerk.user = null;
   clerk.client.signedInSessions = [];
-  clerk.ended = [];
-  clerk.endFails = false;
 }
 /** Another account signing in, in another tab. */
 function otherTabSignsIn() {
@@ -228,13 +197,12 @@ describe("redeeming a ticket", () => {
     const { signIn, calls } = fakeSignIn("complete");
     expect(await redeem(signIn)).toBe("signedIn");
     expect(calls).toEqual({ ticket: [ticket], finalize: 1, reset: 0 });
-    expect(clerk.ended).toEqual([]);
   });
 
   test("never signs in over an account already signed in", async () => {
     for (const signedIn of [owner, "user_b"]) {
       signOut();
-      clerk.user = { id: signedIn, session: "sess_other" };
+      clerk.user = { id: signedIn };
       const { signIn, calls } = fakeSignIn("complete");
       expect(await redeem(signIn)).toBe("skipped");
       expect(calls.ticket).toEqual([]);
@@ -248,63 +216,22 @@ describe("redeeming a ticket", () => {
     expect(calls.ticket).toEqual([]);
   });
 
-  test("keeps an account that signs in while the ticket is checked", async () => {
-    for (const whileChecking of [
-      otherTabSignsIn,
-      () => {
-        clerk.user = { id: "user_b", session: "sess_other" };
-      },
-    ]) {
-      signOut();
-      const { signIn, calls } = fakeSignIn("complete", { whileChecking });
-      expect(await redeem(signIn)).toBe("skipped");
-      // The ticket's session ends and never becomes active.
-      expect(calls.finalize).toBe(0);
-      expect(clerk.ended).toEqual(["sess_ticket"]);
-      expect(calls.reset).toBe(1);
-    }
-  });
-
-  test("keeps an account that signs in while the ticket's session becomes active", async () => {
-    const { signIn, calls } = fakeSignIn("complete", {
-      whileActivating: otherTabSignsIn,
-    });
-    expect(await redeem(signIn)).toBe("skipped");
-    expect(calls.finalize).toBe(1);
-    expect(clerk.ended).toEqual(["sess_ticket"]);
-    expect(clerk.user).toBeNull();
-    expect(clerk.client.signedInSessions).toEqual([{ id: "sess_other" }]);
-  });
-
-  test("reports a ticket session it couldn't end as unavailable", async () => {
-    clerk.endFails = true;
-    const { signIn } = fakeSignIn("complete", {
-      whileActivating: otherTabSignsIn,
-    });
-    expect(await redeem(signIn)).toBe("unavailable");
-  });
-
-  test("ends the ticket's session when Clerk answers after the page stopped waiting", async () => {
-    for (const late of ["checked", "activated"] as const) {
+  test("ignores Clerk's answer once the page stopped waiting", async () => {
+    for (const answer of ["complete", "needs_second_factor"] as const) {
       signOut();
       const stop = new AbortController();
-      let answer = () => {};
-      const { signIn, calls } = fakeSignIn("complete", {
-        held:
-          late === "checked"
-            ? new Promise<void>((resolve) => (answer = resolve))
-            : undefined,
-        whileActivating: () => late === "activated" && stop.abort(),
+      let release = () => {};
+      const { signIn, calls } = fakeSignIn(answer, {
+        held: new Promise<void>((resolve) => (release = resolve)),
       });
       const outcome = redeem(signIn, stop.signal);
-      if (late === "checked") {
-        stop.abort();
-        answer();
-      }
+      stop.abort();
+      release();
       expect(await outcome).toBe("unavailable");
-      expect(calls.finalize).toBe(late === "checked" ? 0 : 1);
-      expect(clerk.ended).toEqual(["sess_ticket"]);
-      expect(clerk.client.signedInSessions).toEqual([]);
+      // The ticket's session isn't made active, and the page's own sign-in
+      // isn't reset.
+      expect(calls).toEqual({ ticket: [ticket], finalize: 0, reset: 0 });
+      expect(clerk.user).toBeNull();
     }
   });
 
@@ -399,7 +326,7 @@ describe("the page while it signs in", () => {
 
   test("sets the ticket aside while another account is signed in", async () => {
     current = fakeSignIn("complete");
-    clerk.user = { id: "user_b", session: "sess_other" };
+    clerk.user = { id: "user_b" };
     await render(`/proposal?owner=${owner}#fitness_ticket=${ticket}`);
     await loadClerk();
     expect(current.calls.ticket).toEqual([]);
@@ -454,13 +381,17 @@ describe("the page while it signs in", () => {
       expect(container.textContent).toBe(
         `${signInHandoffCopy.unavailable}Page`,
       );
-      // Clerk answers late; the ticket's session ends.
+      // Clerk answers late, and the answer is ignored.
       await act(async () => {
         answer();
         await settle();
       });
-      expect(current.calls.finalize).toBe(0);
-      expect(clerk.ended).toEqual(["sess_ticket"]);
+      expect(current.calls).toEqual({
+        ticket: [ticket],
+        finalize: 0,
+        reset: 0,
+      });
+      expect(clerk.user).toBeNull();
       expect(container.textContent).toBe(
         `${signInHandoffCopy.unavailable}Page`,
       );

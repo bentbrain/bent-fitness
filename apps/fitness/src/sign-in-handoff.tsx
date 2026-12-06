@@ -72,7 +72,6 @@ export type HandoffOutcome = "signedIn" | "skipped" | SignInHandoffFailure;
 export type TicketSignIn = {
   ticket(params: { ticket: string }): Promise<{ error: unknown }>;
   readonly status: string | null;
-  readonly createdSessionId: string | null;
   finalize(): Promise<{ error: unknown }>;
   reset(): Promise<{ error: unknown }>;
 };
@@ -87,9 +86,7 @@ export type BrowserSessions = {
   /** The active account, or null. */
   active(): string | null;
   /** Every signed-in session, active or not. */
-  signedIn(): readonly { id: string }[];
-  /** Ends one session and leaves the others signed in. */
-  end(sessionId: string): Promise<unknown>;
+  signedIn(): readonly unknown[];
 };
 
 /** How long the page waits for Clerk before it shows its usual sign-in. */
@@ -101,15 +98,15 @@ export function setRedeemWaitForTests(ms = 15_000) {
 
 /**
  * Signs in with `ticket`, only while no account is signed in in this
- * browser: a ticket never replaces or adds to a signed-in account. The
- * browser is checked again once Clerk accepts the ticket and once its
- * session is active, so an account that signed in meanwhile, in another
- * tab, stays and the ticket's session ends. Once `stopped` aborts, because
- * the page stopped waiting, the ticket's session never stays: it ends
- * whenever Clerk answers. Clerk refusing the ticket reads as `expired`. An
- * account that needs its second factor reads as `verify`, and the
- * unfinished sign-in is cleared so the page's own sign-in starts afresh.
- * Anything else that stops the sign-in reads as `unavailable`.
+ * browser: a ticket never replaces or adds to a signed-in account. When
+ * Clerk answers the ticket only after `stopped` aborts, because the page
+ * stopped waiting and shows its own sign-in, the answer is ignored: the
+ * ticket's session isn't made active and the page's sign-in is left alone.
+ * Clerk refusing
+ * the ticket reads as `expired`. An account that needs its second factor
+ * reads as `verify`, and the unfinished sign-in is cleared so the page's
+ * own sign-in starts afresh. Anything else that stops the sign-in reads as
+ * `unavailable`.
  */
 export async function redeemSignInTicket(
   ticket: string,
@@ -119,43 +116,18 @@ export async function redeemSignInTicket(
 ): Promise<HandoffOutcome> {
   if (browser.active() !== null || browser.signedIn().length > 0)
     return "skipped";
-  /** Whether a session other than `own` is signed in. */
-  const others = (own: string) =>
-    browser.signedIn().some((session) => session.id !== own);
-  /** Ends the ticket's session, reporting whether it is gone. */
-  const withdraw = async (own: string) => {
-    await browser.end(own).catch(() => undefined);
-    await signIn.reset().catch(() => undefined);
-    return !browser.signedIn().some((session) => session.id === own);
-  };
   try {
     const attempt = await signIn.ticket({ ticket });
+    if (stopped.aborted) return "unavailable";
     if (attempt.error)
       return refused(attempt.error) ? "expired" : "unavailable";
-    const own = signIn.createdSessionId;
-    if (signIn.status !== "complete" || own === null) {
+    if (signIn.status !== "complete") {
       const second = signIn.status === "needs_second_factor";
       await signIn.reset();
       return second ? "verify" : "unavailable";
     }
-    if (stopped.aborted) {
-      await withdraw(own);
-      return "unavailable";
-    }
-    // The ticket's session isn't active yet, so any active account is
-    // another one.
-    if (browser.active() !== null || others(own))
-      return (await withdraw(own)) ? "skipped" : "unavailable";
     const done = await signIn.finalize();
-    if (done.error) return "unavailable";
-    // Activating the session refreshes Clerk's view of this browser, which
-    // shows any account another tab signed in meanwhile.
-    if (stopped.aborted) {
-      await withdraw(own);
-      return "unavailable";
-    }
-    if (others(own)) return (await withdraw(own)) ? "skipped" : "unavailable";
-    return "signedIn";
+    return done.error ? "unavailable" : "signedIn";
   } catch (error) {
     return refused(error) ? "expired" : "unavailable";
   }
@@ -220,13 +192,9 @@ export function SignInHandoff({
     const browser: BrowserSessions = {
       active: () => clerk.user?.id ?? null,
       signedIn: () => clerk.client?.signedInSessions ?? [],
-      // Ending the active session reloads the page, which then shows
-      // whichever account is still signed in.
-      end: (sessionId) =>
-        clerk.signOut({ sessionId, redirectUrl: path + search }),
     };
-    // A stalled request shows the page's own sign-in, and the ticket's
-    // session, if Clerk ever answers, ends.
+    // A stalled request shows the page's own sign-in; a late answer from
+    // Clerk is then ignored.
     const stop = new AbortController();
     const timer = setTimeout(() => {
       stop.abort();
@@ -242,7 +210,7 @@ export function SignInHandoff({
         if (!stop.signal.aborted) finish(outcome);
       },
     );
-  }, [ticket, opened, check, clerk, signIn, path, search]);
+  }, [ticket, opened, check, clerk, signIn]);
 
   if (opened && (ticket !== null || redeeming))
     return (
