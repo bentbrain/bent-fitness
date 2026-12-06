@@ -6,8 +6,6 @@ type WorkoutActivityContent = {
   workoutId: string;
   workoutName: string;
   startedAt: number;
-  /** The session's colour. The activity shows Other without it. */
-  session?: "a" | "b" | "c" | "run" | "other";
   state: {
     phase: "lift" | "rest" | "ready" | "hold";
     title: string;
@@ -20,6 +18,8 @@ type WorkoutActivityContent = {
     timerStart: number | null;
     timerEnd: number | null;
     finalEnd: number | null;
+    /** The session's colour. The activity shows Other without it. */
+    session?: "a" | "b" | "c" | "run" | "other";
   };
   staleAt: number | null;
 };

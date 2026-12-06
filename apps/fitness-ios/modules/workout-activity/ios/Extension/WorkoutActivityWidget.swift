@@ -71,7 +71,7 @@ struct Content {
   let attributes: WorkoutActivityAttributes
   let state: WorkoutActivityAttributes.ContentState
   let isStale: Bool
-  var kind: SessionKind { attributes.sessionKind }
+  var kind: SessionKind { state.sessionKind }
 
   init(attributes: WorkoutActivityAttributes, state: WorkoutActivityAttributes.ContentState, isStale: Bool) {
     self.attributes = attributes
@@ -170,18 +170,24 @@ struct SetTrack: View {
               .widgetAccentable(index < completed)
           }
         }
+        .frame(height: 5)
       } else {
-        GeometryReader { proxy in
-          ZStack(alignment: .leading) {
-            Capsule().fill(track)
-            Capsule().fill(fill)
-              .frame(width: proxy.size.width * min(1, Double(completed) / Double(max(total, 1))))
-              .widgetAccentable()
+        // Too many sets for one segment each: a bar, with the count beside it.
+        HStack(spacing: 8) {
+          GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+              Capsule().fill(track)
+              Capsule().fill(fill)
+                .frame(width: proxy.size.width * min(1, Double(completed) / Double(max(total, 1))))
+                .widgetAccentable()
+            }
           }
+          .frame(height: 5)
+          Text("\(completed)/\(total)").font(.caption2.weight(.semibold)).monospacedDigit().fixedSize()
         }
       }
     }
-    .frame(height: 5)
+    .frame(minHeight: 5)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(completed) of \(total) sets handled")
   }
@@ -192,7 +198,7 @@ struct LockScreenView: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
         SessionSwatch(kind: view.kind, size: .sm)
         Text(view.attributes.workoutName).font(.footnote.weight(.semibold)).lineLimit(1)
@@ -202,33 +208,38 @@ struct LockScreenView: View {
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: 64, alignment: .trailing)
       }
-      HStack(alignment: .center, spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          // Once the timer ends, its panel says so; the column keeps what comes next.
-          if !view.ended {
-            Text(view.headline)
-              .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-          }
-          Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
-            .lineLimit(view.finalTimer == nil ? 2 : 1)
-          if let whole = view.finalTimer {
-            HStack(spacing: 4) {
-              Text("Hold ends in")
-              Text(timerInterval: whole, countsDown: true).monospacedDigit()
-            }
-            .font(.caption).foregroundStyle(FitnessPalette.muted(scheme))
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        if view.counting || view.ended {
+      // The exercise beside the running timer; once it ends, the Done panel in its place.
+      if view.ended {
+        TimerPanel(view: view)
+      } else if view.counting {
+        HStack(alignment: .center, spacing: 12) {
+          headline.frame(maxWidth: .infinity, alignment: .leading)
           TimerPanel(view: view)
         }
+      } else {
+        headline
+      }
+      // What comes next has the card's full width.
+      Text(view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
+        .lineLimit(view.finalTimer == nil ? 2 : 1)
+        .fixedSize(horizontal: false, vertical: true)
+      if let whole = view.finalTimer {
+        HStack(spacing: 4) {
+          Text("Hold ends in")
+          Text(timerInterval: whole, countsDown: true).monospacedDigit()
+        }
+        .font(.caption).foregroundStyle(FitnessPalette.muted(scheme))
       }
       SetTrack(completed: view.state.completed, total: view.state.total, fill: FitnessPalette.primary(scheme),
                track: FitnessPalette.track(scheme))
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
+  }
+
+  private var headline: some View {
+    Text(view.headline)
+      .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
   }
 }
 
@@ -239,28 +250,29 @@ struct TimerPanel: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    Group {
-      if view.ended {
-        VStack(spacing: 4) {
-          StatusCircle(state: .done, size: 24, surface: FitnessPalette.doneSoft(scheme), hidden: true)
-          Text(view.state.doneTitle).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            .foregroundStyle(FitnessPalette.done(scheme))
-        }
-      } else {
-        VStack(spacing: 0) {
-          Text(view.state.title).font(.caption2.weight(.semibold)).textCase(.uppercase).lineLimit(1)
-            .foregroundStyle(FitnessPalette.volt.opacity(0.8))
-          view.countdown(font: .system(size: 36, weight: .heavy))
-            .foregroundStyle(FitnessPalette.volt)
-            .lineLimit(1).minimumScaleFactor(0.6)
-        }
+    if view.ended {
+      HStack(spacing: 8) {
+        StatusCircle(state: .done, size: 24, surface: FitnessPalette.doneSoft(scheme), hidden: true)
+        Text(view.state.doneTitle).font(.headline).lineLimit(1)
+          .foregroundStyle(FitnessPalette.done(scheme))
+        Spacer(minLength: 0)
       }
+      .padding(.horizontal, 12)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .background(FitnessPalette.doneSoft(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .accessibilityElement(children: .combine)
+    } else {
+      VStack(spacing: 0) {
+        Text(view.state.title).font(.caption2.weight(.semibold)).textCase(.uppercase).lineLimit(1)
+          .foregroundStyle(FitnessPalette.volt.opacity(0.8))
+        view.countdown(font: .system(size: 34, weight: .heavy))
+          .foregroundStyle(FitnessPalette.volt)
+          .lineLimit(1).minimumScaleFactor(0.6)
+      }
+      .padding(.horizontal, 8)
+      .frame(width: 116, height: 62)
+      .background(FitnessPalette.voltForeground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .accessibilityElement(children: .combine)
     }
-    .padding(.horizontal, 8)
-    .frame(width: 116, height: 72)
-    .background(
-      view.ended ? FitnessPalette.doneSoft(scheme) : FitnessPalette.voltForeground,
-      in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .accessibilityElement(children: .combine)
   }
 }

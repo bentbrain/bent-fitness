@@ -8,7 +8,6 @@ struct ActivityContentRecord: Record {
   @Field var workoutId: String = ""
   @Field var workoutName: String = ""
   @Field var startedAt: Double = 0
-  @Field var session: String?
   @Field var state: ActivityStateRecord = ActivityStateRecord()
   @Field var staleAt: Double?
 }
@@ -25,12 +24,13 @@ struct ActivityStateRecord: Record {
   @Field var timerStart: Double?
   @Field var timerEnd: Double?
   @Field var finalEnd: Double?
+  @Field var session: String?
 
   var content: WorkoutActivityAttributes.ContentState {
     WorkoutActivityAttributes.ContentState(
       phase: phase, title: title, exercise: exercise, detail: detail, doneTitle: doneTitle, doneDetail: doneDetail,
       completed: completed, total: total, timerStart: timerStart.map(date), timerEnd: timerEnd.map(date),
-      finalEnd: finalEnd.map(date))
+      finalEnd: finalEnd.map(date), session: session)
   }
 }
 
@@ -71,8 +71,7 @@ public final class WorkoutActivityModule: Module {
       }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
       let attributes = WorkoutActivityAttributes(
-        workoutId: record.workoutId, workoutName: record.workoutName, startedAt: date(record.startedAt),
-        session: record.session)
+        workoutId: record.workoutId, workoutName: record.workoutName, startedAt: date(record.startedAt))
       _ = try Activity.request(attributes: attributes, content: state, pushType: nil)
     }
 

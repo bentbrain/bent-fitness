@@ -664,7 +664,7 @@ test("a tab switch around a timer's end leaves one cue, whichever of iOS and the
   expect(bannerGivesCue(false, false, true)).toBe(false);
 });
 
-test("the Live Activity carries the session's colour when it has one", async () => {
+test("each Live Activity update carries the session's colour, so a change of routines reaches it", async () => {
   const settings = defaultSettings(day, "UTC");
   const routine = settings.routines[1];
   if (!routine) throw new Error("Missing routine");
@@ -682,8 +682,10 @@ test("the Live Activity carries the session's colour when it has one", async () 
   };
   const sync = activitySync(native);
   sync(activityContent(workoutId, workout, null, settings.units, now, null, "b"));
-  sync(activityContent("015b773b-464e-440f-8337-af9c40020009", workout, null, settings.units, now));
+  // The routine before it was removed: the same workout is now in slot A.
+  sync(activityContent(workoutId, workout, null, settings.units, now, null, "a"));
+  sync(activityContent(workoutId, workout, null, settings.units, now));
   await Promise.resolve();
-  expect(shown.map((content) => content.session)).toEqual(["b", undefined]);
-  expect(shown[1]).not.toHaveProperty("session");
+  expect(shown.map((content) => content.state.session)).toEqual(["b", "a", undefined]);
+  expect(shown[2]?.state).not.toHaveProperty("session");
 });

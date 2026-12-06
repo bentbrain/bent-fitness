@@ -128,7 +128,7 @@ struct TodaySmall: View {
   var body: some View {
     if case .day(let day) = content {
       VStack(alignment: .leading, spacing: 0) {
-        PlanBlock(plan: day.plan, palette: palette, detailLines: 2)
+        PlanBlock(plan: day.plan, palette: palette, small: true)
         Spacer(minLength: 6)
         VStack(spacing: 5) {
           AmountRow(amount: day.food.calories, palette: palette)
@@ -151,7 +151,7 @@ struct TodayMedium: View {
       HStack(alignment: .top, spacing: 14) {
         link(day.links.week) {
           VStack(alignment: .leading, spacing: 0) {
-            PlanBlock(plan: day.plan, palette: palette, detailLines: 3)
+            PlanBlock(plan: day.plan, palette: palette, small: false)
             Spacer(minLength: 0)
           }
           .multilineTextAlignment(.leading)
@@ -284,7 +284,8 @@ struct PlanBlock: View {
   @Environment(\.widgetRenderingMode) private var renderingMode
   let plan: TodaySnapshot.Plan
   let palette: TodayPalette
-  let detailLines: Int
+  /// The small widget: a 17-point name, so a session's name fits one line, and two lines of detail.
+  let small: Bool
 
   var body: some View {
     let fullColor = renderingMode == .fullColor
@@ -296,7 +297,8 @@ struct PlanBlock: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(plan.title)
-            .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
+            .font(small ? .headline.weight(.bold) : .title3.weight(.bold))
+            .lineLimit(2).minimumScaleFactor(0.7)
           Spacer(minLength: 0)
           StatusCircle(state: plan.planState, size: 20, surface: palette.card, tint: fullColor ? nil : .primary, hidden: true)
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
@@ -306,7 +308,7 @@ struct PlanBlock: View {
         }
         if let detail = plan.detail {
           Text(detail).font(.caption).foregroundStyle(.secondary)
-            .lineLimit(detailLines).minimumScaleFactor(0.8)
+            .lineLimit(small ? 2 : 3).minimumScaleFactor(0.8)
         }
       }
     }

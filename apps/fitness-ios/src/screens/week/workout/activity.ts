@@ -37,14 +37,14 @@ type ActivityState = {
    * the app is suspended and can't move the activity to the next phase.
    */
   finalEnd: number | null;
+  /** The session's colour. It follows the account's routines, so each update carries it; without it the activity shows Other. */
+  session?: SessionKind;
 };
 
 export type ActivityContent = {
   workoutId: string;
   workoutName: string;
   startedAt: number;
-  /** The session's colour. Activities show Other without it. */
-  session?: SessionKind;
   state: ActivityState;
   /** When the content goes out of date: the end of the running rest or of the whole hold. */
   staleAt: number | null;
@@ -111,8 +111,7 @@ export function activityContent(
     workoutId,
     workoutName: workout.name,
     startedAt: Date.parse(workout.startedAt),
-    ...(session ? { session } : {}),
-    state,
+    state: session ? { ...state, session } : state,
     staleAt: state.finalEnd ?? state.timerEnd,
     alert,
     timers,
@@ -289,12 +288,10 @@ export function activitySync(controls: ActivityControls, now: () => number = Dat
       const previous = shown;
       shown = content;
       if (content) {
-        const { workoutId, workoutName, startedAt, session, state, staleAt } = content;
-        void controls
-          .show({ workoutId, workoutName, startedAt, ...(session ? { session } : {}), state, staleAt })
-          .catch(() => {
-            if (shown === content) shown = null;
-          });
+        const { workoutId, workoutName, startedAt, state, staleAt } = content;
+        void controls.show({ workoutId, workoutName, startedAt, state, staleAt }).catch(() => {
+          if (shown === content) shown = null;
+        });
       } else if (previous) void controls.end(previous.workoutId).catch(ignore);
     }
     const next = content?.alert ?? null;
