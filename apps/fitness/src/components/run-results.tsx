@@ -224,7 +224,7 @@ export function RunResults({ runId }: { runId: string }) {
 
 function Message({ children }: { children: ReactNode }) {
   return (
-    <section className="grid gap-4">
+    <section className="grid grid-cols-1 gap-4">
       <BackLink />
       <p className="m-0 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
         {children}
@@ -249,10 +249,10 @@ function BackLink({ runId }: { runId?: string }) {
 /** The page while its details load, in the page's own layout. */
 export function RunResultsSkeleton() {
   return (
-    <section data-skeleton aria-busy="true" className="grid gap-6">
+    <section data-skeleton aria-busy="true" className="grid grid-cols-1 gap-6">
       <span className="sr-only">Loading run details</span>
       <Skeleton className="h-5 w-24" />
-      <div className="grid gap-4 border-b-4 border-border pb-6">
+      <div className="grid grid-cols-1 gap-4 border-b-4 border-border pb-6">
         <Skeleton className="h-4 w-36" />
         <Skeleton className="h-10 w-64 max-w-full md:h-[52px]" />
         <div className="flex gap-8">
@@ -262,7 +262,7 @@ export function RunResultsSkeleton() {
         </div>
       </div>
       <Skeleton className="h-[420px] w-full rounded-2xl" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <Skeleton className="h-64 w-full rounded-2xl" />
         <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
@@ -294,8 +294,8 @@ function ResultsBody({
   const zones = useMemo(() => heartRateZones(details, age), [details, age]);
   const pace = distanceKm > 0 ? details.movingSeconds / distanceKm : undefined;
   return (
-    <article className="grid gap-8 motion-safe:animate-open motion-reduce:animate-fade-in">
-      <header className="grid gap-3 border-b-4 border-session-run pb-6">
+    <article className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in">
+      <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
         <BackLink runId={runId} />
         <p
           className={cn(
@@ -319,7 +319,10 @@ function ResultsBody({
         <HeaderFacts details={details} distanceKm={distanceKm} pace={pace} />
       </header>
       {track ? (
-        <section aria-labelledby={`${runId}-charts`} className="grid gap-2">
+        <section
+          aria-labelledby={`${runId}-charts`}
+          className="grid grid-cols-1 gap-2"
+        >
           <h2 id={`${runId}-charts`} className="sr-only">
             {runResultsCopy.paceAndHeartRate}
           </h2>
@@ -335,7 +338,7 @@ function ResultsBody({
           </p>
         </section>
       ) : null}
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_420px]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         {steps.length ? (
           <section aria-labelledby={`${runId}-steps`}>
             <h2 id={`${runId}-steps`} className="sr-only">
@@ -714,7 +717,7 @@ function Charts({
     });
 
   return (
-    <div className="grid gap-3 rounded-2xl border border-border bg-card p-3 md:p-5">
+    <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-3 md:p-5">
       <dl
         aria-live="polite"
         className="m-0 grid grid-cols-3 gap-x-3 gap-y-2 rounded-xl bg-muted/70 p-2.5 md:grid-cols-6 md:gap-4 md:px-4 md:py-3"
@@ -787,7 +790,7 @@ function Charts({
         }}
         onPointerMove={onPointer}
         onKeyDown={onKey}
-        className="relative grid cursor-crosshair touch-none gap-4 rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:gap-6"
+        className="relative grid cursor-crosshair touch-none grid-cols-1 gap-4 rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:gap-6"
       >
         {plots.map((chart) => (
           <div key={chart.key}>{chart.node}</div>
@@ -1552,6 +1555,7 @@ function Splits({
 }) {
   const colour = (pace: number) =>
     range ? paceColour(pace, range) : "var(--session-run)";
+  const showElevation = rows.some((row) => row.elevationChange !== undefined);
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card px-4 py-3">
       <table className="w-full border-collapse">
@@ -1563,9 +1567,11 @@ function Splits({
             <th scope="col" className="pb-1.5 text-left font-bold">
               Pace /km
             </th>
-            <th scope="col" className="pr-3 pb-1.5 text-right font-bold">
-              Elev
-            </th>
+            {showElevation ? (
+              <th scope="col" className="pr-3 pb-1.5 text-right font-bold">
+                Elev
+              </th>
+            ) : null}
             <th scope="col" className="pb-1.5 text-right font-bold">
               BPM
             </th>
@@ -1620,16 +1626,18 @@ function Splits({
                   ) : null}
                 </span>
               </td>
-              <td
-                className={cn(
-                  "py-2 pr-3 text-right text-xs whitespace-nowrap text-muted-foreground",
-                  mono,
-                )}
-              >
-                {row.elevationChange === undefined
-                  ? "–"
-                  : `${row.elevationChange >= 0 ? "+" : "−"}${Math.abs(Math.round(row.elevationChange))} m`}
-              </td>
+              {showElevation ? (
+                <td
+                  className={cn(
+                    "py-2 pr-3 text-right text-xs whitespace-nowrap text-muted-foreground",
+                    mono,
+                  )}
+                >
+                  {row.elevationChange === undefined
+                    ? "–"
+                    : `${row.elevationChange >= 0 ? "+" : "−"}${Math.abs(Math.round(row.elevationChange))} m`}
+                </td>
+              ) : null}
               <td className="py-2 text-right">
                 {row.heartRate ? (
                   <span
@@ -1670,6 +1678,10 @@ function HeartDot({ bpm }: { bpm: number }) {
   );
 }
 
+/** The widest step-track tick label, such as "10:00", and the "faster →" label, in pixels at 10 px mono. */
+const tickLabelWidth = 32;
+const fasterLabelWidth = 56;
+
 function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
   const paces = rows.flatMap((row) =>
     row.pace === undefined ? [] : [row.pace],
@@ -1696,6 +1708,22 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
     pace += tickStep
   )
     scaleTicks.push(pace);
+  // Ticks that would touch each other or the "faster" label give way, measured on the track.
+  const [trackRef, trackWidth] = useWidth<HTMLDivElement>(0);
+  const shownTicks: number[] = [];
+  let lastRight = -Infinity;
+  for (const pace of scaleTicks) {
+    const centre = (XP(pace) / 100) * trackWidth;
+    const left = centre - tickLabelWidth / 2;
+    if (
+      trackWidth > 0 &&
+      left >= lastRight + 6 &&
+      centre + tickLabelWidth / 2 + 6 <= trackWidth - fasterLabelWidth
+    ) {
+      shownTicks.push(pace);
+      lastRight = left + tickLabelWidth;
+    }
+  }
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card pb-1">
       <table className="w-full border-collapse">
@@ -1706,13 +1734,14 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
             <th className="pt-3 pr-5 pb-1 font-normal">
               {all.length ? (
                 <div
+                  ref={trackRef}
                   aria-hidden="true"
                   className={cn(
                     "relative h-4 text-[10px] text-muted-foreground",
                     mono,
                   )}
                 >
-                  {scaleTicks.map((pace) => (
+                  {shownTicks.map((pace) => (
                     <span
                       key={pace}
                       className="absolute -translate-x-1/2"
