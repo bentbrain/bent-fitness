@@ -19,7 +19,7 @@ import { Pressable, View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { useTabNavigation } from "../../navigation/hooks";
 import { MarkBadge, SessionMark, TodayRing } from "../../ui/SessionMark";
-import { StatusCircle } from "../../ui/StatusCircle";
+import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
 import { cn } from "../../ui/utils";
@@ -59,7 +59,7 @@ function Headline({ week }: { week: WeekPlan }) {
         ) : null}
         {week.met ? (
           <View className="flex-row items-center gap-1">
-            <StatusCircle state="done" size={16} hidden />
+            <Symbol name="checkmark.circle.fill" size={14} tintColorClassName="accent-done" />
             <AppText weight="semibold" tone="done" className="text-xs leading-4">
               {weekPlanCopy.planMet}
             </AppText>
@@ -147,7 +147,7 @@ function WeekCount({ week }: { week: WeekPlan }) {
         >
           {count.count}
         </AppText>
-        {week.met ? <StatusCircle state="done" size={16} hidden /> : null}
+        {week.met ? <Symbol name="checkmark.circle.fill" size={14} tintColorClassName="accent-done" /> : null}
       </View>
       {count.added ? (
         <AppText
