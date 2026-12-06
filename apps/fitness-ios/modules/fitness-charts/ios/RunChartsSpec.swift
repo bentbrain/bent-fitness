@@ -5,6 +5,10 @@ import UIKit
 struct RunChartPoint: Record {
   /// Kilometres, or minutes for a run without distance.
   @Field var x: Double = 0
+  /// Moving seconds since the start.
+  @Field var t: Double = 0
+  /// Metres run, when the run has a distance.
+  @Field var m: Double?
   /// Seconds a kilometre.
   @Field var pace: Double?
   @Field var hr: Double?
@@ -84,9 +88,9 @@ struct RunChartHeights: Record {
   @Field var header: Double = 20
   @Field var gap: Double = 16
   @Field var axis: Double = 22
-  /// Room for the main axis on the left and the second one on the right.
+  /// Room for the main axis on the left, and a margin on the right (wider for the overlaid layout's second axis).
   @Field var left: Double = 34
-  @Field var right: Double = 30
+  @Field var right: Double = 8
   /// How much larger the chart text draws than its base size, for Larger Text.
   @Field var textScale: Double = 1
 }

@@ -23,7 +23,7 @@ import { paceRampColour, splitBarShares, stepTrackScale } from "./runColours";
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
 
 /** Zone 1 to zone 5's colours, as classes. */
-export const zoneClass = ["bg-run-warmup", "bg-run-recovery", "bg-run-easy", "bg-run-tempo", "bg-run-fast"] as const;
+const zoneClass = ["bg-run-warmup", "bg-run-recovery", "bg-run-easy", "bg-run-tempo", "bg-run-fast"] as const;
 
 const pace = (seconds: number) => runPace(Math.round(seconds));
 

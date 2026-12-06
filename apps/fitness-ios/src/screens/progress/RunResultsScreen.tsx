@@ -514,7 +514,6 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
                   distanceKm={distanceKm}
                   zoneStarts={zoneStarts}
                   maxHeartRate={maxHeartRate}
-                  selected={selected}
                   onScrub={onScrub}
                 />
               ) : null}

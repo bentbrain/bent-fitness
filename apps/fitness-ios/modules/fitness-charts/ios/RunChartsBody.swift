@@ -365,7 +365,7 @@ struct RunChartsBody: View {
       .position(x: alignment == .trailing ? x - 30 : x + 30, y: y)
   }
 
-  /// The axes' labels, the average pills, the band names and the inline elevation range.
+  /// The axes' labels, the average pills and, overlaid, the inline elevation range.
   @ViewBuilder private func labels(_ panel: RunChartPanel, width: CGFloat) -> some View {
     let plot = panel.plot
     let height = plot.height
@@ -387,7 +387,6 @@ struct RunChartsBody: View {
         if let average = spec.paceAverage, let y = averageY {
           pill(paceText(average), at: CGPoint(x: plot.minX - pillWidth / 2 - 3, y: y), width: pillWidth)
         }
-        bandLabels(plot: plot)
         if panel.kind == .both {
           let hr = RunChartsLayout.heartRate(spec)
           let hrAverageY = spec.heartRateAverage.map { hr.y($0, height: height) }
@@ -409,8 +408,6 @@ struct RunChartsBody: View {
               .frame(width: plot.width - 12, alignment: .leading)
               .position(x: plot.midX, y: height - 9)
           }
-        } else {
-          elevationLabels(plot: plot, rightEdge: rightEdge)
         }
       case .heartRate:
         let scale = RunChartsLayout.heartRate(spec)
@@ -425,7 +422,6 @@ struct RunChartsBody: View {
         if let average = spec.heartRateAverage, let y = averageY {
           pill("\(Int(average.rounded()))", at: CGPoint(x: plot.minX - pillWidth / 2 - 3, y: y), width: pillWidth)
         }
-        elevationLabels(plot: plot, rightEdge: rightEdge)
       case .cadence:
         let scale = RunChartsLayout.cadence(spec)
         let averageY = spec.cadenceAverage.map { scale.y($0, height: height) }
@@ -452,31 +448,6 @@ struct RunChartsBody: View {
       .position(x: plot.midX, y: y)
       .zIndex(-1)
   }
-
-  private func bandLabels(plot: CGRect) -> some View {
-    ForEach(Array(spec.bands.enumerated()), id: \.offset) { _, band in
-      if let label = band.label, band.fast != nil, spec.end > 0 {
-        let x = plot.minX + plot.width * CGFloat((band.from + band.to) / 2 / spec.end)
-        Text(label.uppercased())
-          .font(.system(size: sized(9), weight: .bold))
-          .tracking(1)
-          .foregroundStyle(muted)
-          .lineLimit(1)
-          .fixedSize()
-          .position(x: x, y: 9)
-      }
-    }
-  }
-
-  @ViewBuilder private func elevationLabels(plot: CGRect, rightEdge: CGFloat) -> some View {
-    if let elevation = RunChartsLayout.elevation(spec) {
-      let top = elevation.scale.y(elevation.high, height: plot.height)
-      label("\(Int(elevation.high.rounded())) m", x: rightEdge, y: top, alignment: .leading, opacity: 0.75)
-      label("\(Int(elevation.low.rounded())) m", x: rightEdge, y: plot.height - 6, alignment: .leading, opacity: 0.75)
-    }
-  }
-
-  // MARK: Titles and the x axis
 
   private func key(_ glyph: some View, _ title: String) -> some View {
     HStack(spacing: 6) {
@@ -525,22 +496,11 @@ struct RunChartsBody: View {
       .lineLimit(1)
       .layoutPriority(1)
       Spacer(minLength: 4)
-      HStack(spacing: 12) {
-        switch kind {
-        case .pace:
-          key(areaGlyph(paceColor), copy.paceKey)
-          if hasElevation { key(elevationGlyph, copy.elevation) }
-        case .heartRate:
-          key(heartRateGlyph, copy.heartRateKey)
-          if hasElevation { key(elevationGlyph, copy.elevation) }
-        case .both:
-          key(areaGlyph(paceColor), copy.bothPaceKey)
-          key(heartRateGlyph, copy.bothHeartRateKey)
-        case .cadence:
-          key(areaGlyph(cadenceColor), copy.cadenceKey)
-        }
+      if let point = selectedPoint {
+        reading(kind, point)
+      } else {
+        keys(kind, hasElevation: hasElevation)
       }
-      .minimumScaleFactor(0.75)
     }
     .accessibilityHidden(true)
   }
@@ -576,8 +536,84 @@ struct RunChartsBody: View {
         .fixedSize()
         .frame(width: 80, alignment: .trailing)
         .position(x: x(end) - 40, y: 11)
+      if let point = selectedPoint {
+        let cursor = cursorText(point)
+        // Monospaced, so the width follows the character count; the pill stays over the plot.
+        let pillWidth = CGFloat(cursor.count) * sized(6.1) + 12
+        let middle = min(max(x(point.x), plot.minX + pillWidth / 2), plot.maxX - pillWidth / 2)
+        Text(cursor)
+          .font(mono(10, .semibold))
+          .foregroundStyle(card)
+          .lineLimit(1)
+          .fixedSize()
+          .frame(width: pillWidth, height: 16)
+          .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(text))
+          .position(x: middle, y: 11)
+      }
     }
     .frame(width: width, height: CGFloat(heights.axis), alignment: .topLeading)
     .accessibilityHidden(true)
+  }
+}
+
+/// The header keys and the selected moment's readings.
+extension RunChartsBody {
+  /// What a chart's key says it plots, with nothing selected.
+  private func keys(_ kind: RunChartPanel.Kind, hasElevation: Bool) -> some View {
+    let copy = spec.text
+    return HStack(spacing: 12) {
+      switch kind {
+      case .pace:
+        key(areaGlyph(paceColor), copy.paceKey)
+        if hasElevation { key(elevationGlyph, copy.elevation) }
+      case .heartRate:
+        key(heartRateGlyph, copy.heartRateKey)
+        if hasElevation { key(elevationGlyph, copy.elevation) }
+      case .both:
+        key(areaGlyph(paceColor), copy.bothPaceKey)
+        key(heartRateGlyph, copy.bothHeartRateKey)
+      case .cadence:
+        key(areaGlyph(cadenceColor), copy.cadenceKey)
+      }
+    }
+    .minimumScaleFactor(0.75)
+  }
+
+  /// The selected moment's value for a chart, in its header where the key was.
+  private func reading(_ kind: RunChartPanel.Kind, _ point: RunChartPoint) -> some View {
+    let pace = point.pace.map { paceText($0) + " /km" }
+    let elevation = point.el.map { "\(Int($0.rounded())) m" }
+    let heartRate = point.hr.map { "\(Int($0.rounded())) bpm" }
+    return HStack(spacing: 6) {
+      switch kind {
+      case .pace:
+        readingText([pace ?? "–", elevation].compactMap { $0 }.joined(separator: " · "))
+      case .heartRate, .both:
+        if kind == .both { readingText(pace ?? "–") }
+        if let hr = point.hr {
+          Circle().fill(zoneColor(hr)).frame(width: sized(8), height: sized(8))
+        }
+        readingText(heartRate ?? "–")
+      case .cadence:
+        readingText(point.cad.map { "\(Int($0.rounded())) spm" } ?? "–")
+      }
+    }
+    .minimumScaleFactor(0.75)
+  }
+
+  private func readingText(_ value: String) -> some View {
+    Text(value).font(mono(12, .semibold)).foregroundStyle(text).lineLimit(1)
+  }
+
+  /// The selected moment's distance and moving time, as the cursor pill on the x axis.
+  private func cursorText(_ point: RunChartPoint) -> String {
+    let seconds = Int(point.t.rounded())
+    let time =
+      seconds >= 3600
+      ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+      : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    guard spec.axis == "distance" else { return time }
+    let km = point.m.map { $0 / 1000 } ?? point.x
+    return String(format: "%.2f %@ · %@", km, spec.text.kilometres, time)
   }
 }
