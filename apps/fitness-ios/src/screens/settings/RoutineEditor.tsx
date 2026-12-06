@@ -10,6 +10,8 @@ import { Card } from "../../ui/Layout";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
+import { useLargeText } from "../../ui/textSize";
+import { cn } from "../../ui/utils";
 import { ExerciseThumb, prescriptionText } from "../shared/exercise";
 import { InputField, NumberInput } from "./parts";
 import { addExercise, exerciseChoices, move } from "./rules";
@@ -41,6 +43,7 @@ export function RoutineEditor({
   kind: SessionKind;
 }) {
   const ri = index;
+  const large = useLargeText();
   const summary = `${routine.name} · ${routine.exercises.length} exercises`;
 
   function chooseExercise() {
@@ -76,8 +79,9 @@ export function RoutineEditor({
         testID={`routine-toggle-${ri}`}
       >
         <SessionSwatch kind={kind} />
-        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-          <AppText weight="semibold" numberOfLines={1} className="shrink">
+        {/* At accessibility text sizes the name wraps and the count sits under it. */}
+        <View className={cn("min-w-0 flex-1 flex-row items-center gap-2", large && "flex-col items-start gap-0.5")}>
+          <AppText weight="semibold" numberOfLines={large ? undefined : 1} className="shrink">
             {routine.name || `Routine ${ri + 1}`}
           </AppText>
           <View
