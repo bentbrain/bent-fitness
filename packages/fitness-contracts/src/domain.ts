@@ -1,4 +1,5 @@
 import { runWeekday, structuredRunSchema, weeklyRunsSchema } from "./running";
+import { runDetailsSummarySchema } from "./run-details";
 import { z } from "zod";
 import {
   catalogue,
@@ -470,6 +471,11 @@ export const runSchema = z
     minutes: finite.positive().max(1440),
     distanceKm: finite.max(500),
     notes: z.string().max(2000),
+    /**
+     * Records contract 11: a summary of the run details Fitness stores for
+     * this run, which `GET /api/app/run-details/:id` serves.
+     */
+    details: runDetailsSummarySchema.optional(),
   })
   .strict()
   .refine(
@@ -519,6 +525,20 @@ function canonical(value: unknown): unknown {
 /** Compares record data regardless of property order. */
 export function sameData(a: unknown, b: unknown) {
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+/**
+ * A record's contents as a person edits them. Fitness updates a run's
+ * `details` summary from Apple Health without a new revision, so an editor
+ * compares a run without it.
+ */
+function edited(data: unknown) {
+  if (!data || typeof data !== "object" || !("kind" in data)) return data;
+  if (data.kind !== "run" || !("details" in data)) return data;
+  return { ...data, details: undefined };
+}
+/** Compares the contents a person edits, regardless of property order. */
+export function sameEditedData(a: unknown, b: unknown) {
+  return sameData(edited(a), edited(b));
 }
 export const mutationSchema = z
   .object({

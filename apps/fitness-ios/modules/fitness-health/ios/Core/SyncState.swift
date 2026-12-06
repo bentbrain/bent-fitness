@@ -74,6 +74,18 @@ public struct RunSummary: Codable, Sendable, Equatable {
 
 /// Everything the sync engine keeps between runs for one account and
 /// origin. It holds sample UUIDs, anchors and counts, never Health values.
+/// Sending run details, once a reply says Fitness stores them. Runs sent
+/// before then are sent again with their details, oldest first.
+public struct RunDetailsProgress: Codable, Sendable, Equatable {
+  /// Runs starting before this were sent again with their details. Nil
+  /// until the first is, which starts from the cutoff.
+  public var through: Date?
+  /// Every run since the cutoff has been sent with its details.
+  public var resent: Bool?
+
+  public init() {}
+}
+
 public struct SyncState: Codable, Sendable, Equatable {
   public var version = 1
   /// The selected cutoff: samples starting before it are not sent.
@@ -103,6 +115,8 @@ public struct SyncState: Codable, Sendable, Equatable {
   /// a distance, by sample UUID. Each is removed once Fitness has it; runs
   /// that wait later need their own choice.
   public var approvedWithoutDistance: Set<String> = []
+  /// Present once a reply says Fitness stores run details.
+  public var runDetails: RunDetailsProgress?
 
   /// The runs waiting for distance access that the user has not chosen to
   /// send yet, by sample UUID, sorted. The status screen shows these, and

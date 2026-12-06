@@ -120,7 +120,8 @@ GRANT SELECT, INSERT, UPDATE ON fitness_accounts, fitness_health_samples,
 GRANT SELECT ON fitness_account_deletions, fitness_pending_clerk_deletions TO fitness_runtime;
 GRANT SELECT, INSERT, DELETE ON fitness_photos TO fitness_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON fitness_records, fitness_operations,
-  fitness_plan_proposals, fitness_pending_photo_deletions TO fitness_runtime;
+  fitness_plan_proposals, fitness_run_details,
+  fitness_pending_photo_deletions TO fitness_runtime;
 GRANT SELECT, INSERT ON fitness_photo_bucket TO fitness_runtime;
 ```
 
@@ -166,6 +167,7 @@ The write guard in `schema.sql` refuses changes from code that declares an older
 - `fitness_operations`: a receipt for each save, which keeps a repeated save from applying twice.
 - `fitness_plan_proposals`: the plans assistants propose, which name exercises from the catalogue the contract covers.
 - `fitness_health_samples`: which record and revision each Apple Health sample became, written with those records.
+- `fitness_run_details`: what Apple Health recorded during each run, by Apple Health sample. The run the sample is linked to carries its summary.
 
 While the stored contract is 4 the guard refuses nothing, so applying `schema.sql` leaves a deployed contract 4 website saving as before. A deployment that receives `FC001` treats it as a stored contract newer than it understands: the iPhone records API and device imports answer `426` asking to update the app, pages ask to reload, account deletion asks to reload and deletes nothing, and assistants and other Apple Health importers are asked to try again.
 

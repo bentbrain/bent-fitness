@@ -5,7 +5,7 @@ import {
   formatShortDate,
   nextSession,
   runSchema,
-  sameData,
+  sameEditedData,
   scheduled,
   sessionMinutes,
 } from "@bent/fitness-contracts/domain";
@@ -134,7 +134,7 @@ export function editStatus(
 ): EditStatus {
   if (!opened) return "current";
   if (!current?.data) return "removed";
-  return current.revision === opened.revision && sameData(current.data, opened.data) ? "current" : "changed";
+  return current.revision === opened.revision && sameEditedData(current.data, opened.data) ? "current" : "changed";
 }
 
 /** A typed number. Empty text is not a number. */

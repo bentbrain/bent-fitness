@@ -5,12 +5,6 @@ import HealthKit
 final class HealthKitSource: HealthSource, @unchecked Sendable {
   let store: HKHealthStore
 
-  static let bodyMass = HKQuantityType(.bodyMass)
-  static let distance = HKQuantityType(.distanceWalkingRunning)
-  static let workouts = HKObjectType.workoutType()
-  /// The types the app reads. It never writes to Health.
-  static let readTypes: Set<HKObjectType> = [bodyMass, workouts, distance]
-
   init(store: HKHealthStore) { self.store = store }
 
   private struct AnchoredResult: @unchecked Sendable {
@@ -20,7 +14,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   }
 
   static func type(_ kind: SampleKind) -> HKSampleType {
-    kind == .weight ? bodyMass : workouts
+    kind == .weight ? HealthTypes.bodyMass : HealthTypes.workouts
   }
 
   private static func predicate(_ kind: SampleKind, start: Date, end: Date?) -> NSPredicate {
@@ -78,8 +72,8 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   func distanceAccess() async throws -> DistanceAccess {
     let answer: DistanceStartAnswer
     do {
-      if let starts = try await authorizedStarts([Self.distance]) {
-        answer = .answered(starts[Self.distance])
+      if let starts = try await authorizedStarts(.distanceHistory) {
+        answer = .answered(starts[HealthTypes.distance])
       } else {
         answer = .unavailable
       }
@@ -92,20 +86,20 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   /// The earliest date Health lets the app read, per type, when the user
   /// shared limited history. Empty where Health reports no such window.
   func limitedHistoryStarts() async -> [SampleKind: Date] {
-    guard let dates = try? await authorizedStarts([Self.bodyMass, Self.workouts]) else { return [:] }
+    guard let dates = try? await authorizedStarts(.history) else { return [:] }
     var result: [SampleKind: Date] = [:]
-    if let weight = dates[Self.bodyMass] { result[.weight] = weight }
-    if let runs = dates[Self.workouts] { result[.run] = runs }
+    if let weight = dates[HealthTypes.bodyMass] { result[.weight] = weight }
+    if let runs = dates[HealthTypes.workouts] { result[.run] = runs }
     return result
   }
 
   /// Health's limited-history start per type, from iOS 27. Nil before
   /// iOS 27, where Health has no limited history; throws when the lookup fails.
-  private func authorizedStarts(_ types: Set<HKObjectType>) async throws -> [HKObjectType: Date]? {
+  private func authorizedStarts(_ check: HealthTypes.Check) async throws -> [HKObjectType: Date]? {
     #if compiler(>=6.4)
       if #available(iOS 27.0, *) {
         return try await withCheckedThrowingContinuation { continuation in
-          store.getEarliestAuthorizedSampleDate(for: types) { dates, error in
+          store.getEarliestAuthorizedSampleDate(for: check.types) { dates, error in
             if let dates {
               continuation.resume(returning: dates)
             } else {
@@ -123,7 +117,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     try await query(Self.type(kind), Self.predicate(kind, start: start, end: nil), limit: 1).first?.startDate
   }
 
-  private func query(_ type: HKSampleType, _ predicate: NSPredicate, limit: Int = HKObjectQueryNoLimit)
+  func query(_ type: HKSampleType, _ predicate: NSPredicate, limit: Int = HKObjectQueryNoLimit)
     async throws -> [HKSample]
   {
     try await withCheckedThrowingContinuation { continuation in
@@ -144,7 +138,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   private func convert(_ samples: [HKSample]) async throws -> [HealthSample] {
     var converted: [HealthSample] = []
     for sample in samples {
-      if let quantity = sample as? HKQuantitySample, quantity.quantityType == Self.bodyMass {
+      if let quantity = sample as? HKQuantitySample, quantity.quantityType == HealthTypes.bodyMass {
         converted.append(
           .weight(
             id: quantity.uuid, date: quantity.startDate,
@@ -167,9 +161,9 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   private func distance(of workout: HKWorkout) async -> RunDistance {
     let km = HKUnit.meterUnit(with: .kilo)
     return await Distance.resolve(
-      statistics: workout.statistics(for: Self.distance)?.sumQuantity()?.doubleValue(for: km),
+      statistics: workout.statistics(for: HealthTypes.distance)?.sumQuantity()?.doubleValue(for: km),
       associated: { [self] in
-        let samples = try await query(Self.distance, HKQuery.predicateForObjects(from: workout))
+        let samples = try await query(HealthTypes.distance, HKQuery.predicateForObjects(from: workout))
         let total = samples.compactMap { ($0 as? HKQuantitySample)?.quantity.doubleValue(for: km) }.reduce(0, +)
         return samples.isEmpty ? nil : total
       },

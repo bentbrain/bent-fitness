@@ -11,7 +11,7 @@ export const Route = createFileRoute("/privacy")({
       {
         name: "description",
         content:
-          "What the bent Fitness iPhone app reads and keeps, including Apple Health weigh-ins and runs, where it sends data and how to disconnect, sign out or delete it.",
+          "What the bent Fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data and how to disconnect, sign out or delete it.",
       },
     ],
   }),
@@ -82,12 +82,32 @@ function Privacy() {
           Running workouts: each run's start and end time, duration and
           distance.
         </li>
+        <li>
+          Run details: heart rate, steps, active energy, running power, stride
+          length, ground contact time, vertical oscillation, the effort score
+          you gave the run, its weather, height climbed and descended, its
+          pauses and planned steps, and the altitude along its GPS route.
+        </li>
       </ul>
       <p className={text}>
-        The app asks Apple Health for read access to body mass, workouts and
-        walking and running distance, which it uses to find a run's distance.
-        You choose what to share on the Health permission screen and can change
-        it at any time.
+        The app asks Apple Health for read access to body mass, workouts,
+        walking and running distance, heart rate, steps, active energy, running
+        power, stride length, ground contact time, vertical oscillation, workout
+        effort and workout routes. You choose what to share on the Health
+        permission screen and can change it at any time. A run syncs with the
+        details you share.
+      </p>
+      <p className={text}>
+        Once your Fitness account stores run details, the app sends each run
+        with a summary of the details you allow Apple Health to share, for the
+        run breakdown on the website and in the app: moving and total time,
+        kilometre splits, each planned step's result, average and maximum heart
+        rate, cadence, active energy, height climbed and descended, running
+        power and form, weather, your effort score, and up to 120 points of
+        distance, heart rate, cadence and elevation over the run. Elevation is
+        sent as height above the run's lowest point. The app reads a run's GPS
+        route on the iPhone for its altitude only and never sends the route's
+        locations.
       </p>
       <p className={text}>
         During a strength workout, Fitness on Apple Watch records the workout in
@@ -100,10 +120,9 @@ function Privacy() {
         During a structured run, Fitness on Apple Watch reads running distance
         to track steps and give pace feedback. With your permission, it saves
         the workout and completed steps to Apple Health. If you grant location
-        access, the Watch saves the GPS route to Apple Health too. The route and
-        step details stay in Apple Health. If you connect Apple Health sync in
-        Settings, Fitness imports the run's dates, duration and distance to your
-        account.
+        access, the Watch saves the GPS route to Apple Health too. The route
+        stays in Apple Health. If you connect Apple Health sync in Settings,
+        Fitness imports the run with the summary described above.
       </p>
 
       <h2 className={heading}>Where it goes</h2>
@@ -125,8 +144,8 @@ function Privacy() {
       <p className={text}>
         When you connect Apple Health in the app's Settings, the app uses your
         sign-in, which includes approval for iPhone sync, to get a device key
-        from Fitness. That key can import weigh-ins and runs into your account
-        and do nothing else:
+        from Fitness. That key can import weigh-ins, runs and run details into
+        your account and do nothing else:
       </p>
       <ul className={list}>
         <li>
@@ -155,10 +174,11 @@ function Privacy() {
         each Health sample it has synced, it keeps the sample's time, the entry
         it became or matched, and for runs the distance and duration, so a later
         sync never adds the same sample twice. Entries stay until you change or
-        remove them in Fitness. When the app connects, Fitness records a digest
-        of the one-time sign-in token so the token cannot be used again. Once a
-        record is more than two days old and its device key can no longer
-        import, Fitness deletes it the next time any iPhone connects.
+        remove them in Fitness, and removing a run removes its details. When the
+        app connects, Fitness records a digest of the one-time sign-in token so
+        the token cannot be used again. Once a record is more than two days old
+        and its device key can no longer import, Fitness deletes it the next
+        time any iPhone connects.
       </p>
       <p className={text}>
         Fitness keeps equipment photos in private Cloudflare R2 storage that

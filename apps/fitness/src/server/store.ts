@@ -35,6 +35,15 @@ import type {
   StoredPlan,
 } from "@bent/fitness-contracts/proposal";
 import { customMovementSchema } from "@bent/fitness-contracts/custom";
+import {
+  mergeRunDetails,
+  runDetailsContract,
+  runDetailsSchema,
+  runDetailsSummarySchema,
+  type RunDetails,
+  type RunDetailsSummary,
+  type StoredRunDetails,
+} from "@bent/fitness-contracts/run-details";
 import type { CustomMovement } from "@bent/fitness-contracts/custom";
 import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import {
@@ -412,6 +421,21 @@ export type HealthChange = AccountChange & {
    * no longer its installation's active key.
    */
   holdDeviceKey(key: DeviceKeyClaims): Promise<boolean>;
+  /**
+   * Stores what Health recorded during the run of this sample, as sent,
+   * merged into the details stored for it by `mergeRunDetails`. Fitness
+   * stores details from records contract 11.
+   */
+  storeRunDetails(sample: string, details: unknown): Promise<void>;
+  /** Removes the details of samples no longer linked to a live run. */
+  dropUnlinkedRunDetails(): Promise<void>;
+  /**
+   * Sets each of these runs' details summary from the details of the
+   * sample it is linked to, keeping the run's revision, so owner and
+   * assistant revisions of the run stay current. Returns the runs it
+   * changed.
+   */
+  refreshRunSummaries(records: Iterable<RecordEntry>): Promise<RecordEntry[]>;
 };
 type AgentWriter = { connectionId: string; read: boolean };
 export const connectionEntryUnavailable =
@@ -422,6 +446,7 @@ function accountChange(
   sql: TransactionSql,
   owner: string,
   agent?: AgentWriter,
+  { keepRunDetails = false } = {},
 ): AccountChange {
   return {
     proposals: planProposals(sql, owner),
@@ -475,7 +500,9 @@ function accountChange(
               : connectionEntryUnavailable,
           );
       }
-      const outcome = await saveWithin(sql, owner, request);
+      const outcome = await saveWithin(sql, owner, request, undefined, {
+        keepRunDetails,
+      });
       if (outcome.status === "conflict")
         throw new BatchConflict(outcome.current);
       if (
@@ -523,7 +550,10 @@ function linkOf(row: unknown): HealthLink {
 export function healthChange(sql: TransactionSql, owner: string): HealthChange {
   const columns = sql`sample, record_id, to_char(record_date, 'YYYY-MM-DD') AS record_date, matched, record_revision, distance_km, minutes, plan_session_id`;
   return {
-    ...accountChange(sql, owner),
+    // Details stay with their sample while an import retires or relinks
+    // runs. The import removes details left without a live run once its
+    // links are written.
+    ...accountChange(sql, owner, undefined, { keepRunDetails: true }),
     async links(samples) {
       if (!samples.length) return new Map();
       const rows =
@@ -560,6 +590,59 @@ export function healthChange(sql: TransactionSql, owner: string): HealthChange {
       const rows =
         await sql`SELECT 1 FROM ${relation(sql, "fitness_device_enrollments")} WHERE ${activeKeyRow(sql, key)} FOR SHARE`;
       return rows.length === 1;
+    },
+    async storeRunDetails(sample, details) {
+      const table = relation(sql, "fitness_run_details");
+      const [row] =
+        await sql`SELECT details FROM ${table} WHERE owner_id=${owner} AND sample=${sample}`;
+      // Details that don't fit the contract, even merged, are left out,
+      // and the run still syncs.
+      const merged = mergeRunDetails(
+        row ? runDetailsSchema.parse(row.details) : undefined,
+        details,
+      );
+      if (!merged) return;
+      await sql`
+        INSERT INTO ${table} AS stored (owner_id, sample, version, details)
+        VALUES (${owner}, ${sample}, ${detailsVersion(sample, merged)}, ${sql.json(merged)})
+        ON CONFLICT (owner_id, sample) DO UPDATE
+          SET details = EXCLUDED.details, version = EXCLUDED.version, updated_at = now()
+          WHERE stored.details IS DISTINCT FROM EXCLUDED.details`;
+    },
+    async dropUnlinkedRunDetails() {
+      await sql`
+        DELETE FROM ${relation(sql, "fitness_run_details")} d
+        WHERE d.owner_id=${owner} AND NOT EXISTS (
+          SELECT 1 FROM ${relation(sql, "fitness_health_samples")} s
+          JOIN ${relation(sql, "fitness_records")} r
+            ON r.owner_id = s.owner_id AND r.id = s.record_id AND NOT r.deleted
+          WHERE s.owner_id = d.owner_id AND s.sample = d.sample)`;
+    },
+    async refreshRunSummaries(records) {
+      const runs = [...records].filter((r) => r.data.kind === "run");
+      if (!runs.length) return [];
+      const ids = runs.map((r) => r.id);
+      const summaries = new Map(
+        (await linkedRunDetails(sql, owner, "summary", ids)).map((row) => {
+          const summary = summaryRow.parse(row);
+          return [summary.record_id, summaryOf(summary)] as const;
+        }),
+      );
+      const changed: RecordEntry[] = [];
+      for (const record of runs) {
+        if (record.data.kind !== "run") continue;
+        const summary = summaries.get(record.id) ?? null;
+        if (sameSummary(summary, record.data.details)) continue;
+        const [row] = await sql`
+          UPDATE ${relation(sql, "fitness_records")}
+          SET data = CASE WHEN ${summary === null}
+            THEN data - 'details'
+            ELSE jsonb_set(data, '{details}', ${sql.json(summary ?? {})}) END
+          WHERE owner_id=${owner} AND id=${record.id} AND deleted=false
+          RETURNING id,revision,data,updated_at`;
+        if (row) changed.push(entry(row));
+      }
+      return changed;
     },
     async relink(links) {
       for (const l of links)
@@ -1618,7 +1701,7 @@ async function saveWithin(
   owner: string,
   request: Mutation,
   reader?: number,
-  { queued = false } = {},
+  { queued = false, keepRunDetails = false } = {},
 ): Promise<SaveResult> {
   // The shared lock holds the minimum until this transaction commits.
   const { minimum } = await storedContract(sql);
@@ -1702,6 +1785,10 @@ async function saveWithin(
   if (current?.data.kind === "workout" && current.data.finishedAt)
     throw new StoreRuleError("Completed workouts keep their original results.");
   let data = request.data;
+  // A run's details summary always describes the run details Fitness
+  // stores, so a save that leaves it out or sends an older one keeps it.
+  if (data?.kind === "run")
+    data = await withRunDetailsSummary(sql, owner, request.id, data, minimum);
   // Once Fitness keeps a workout or run as unplanned, changes a device
   // queued while it still named the session stay unplanned, even if the
   // session comes back. Neither app links unplanned activity to a session
@@ -1819,10 +1906,127 @@ async function saveWithin(
         "Record training on today or an earlier date. Future plans are for previewing.",
       );
   }
+  // A run's details go with it.
+  if (
+    data === null &&
+    current?.data.kind === "run" &&
+    minimum >= runDetailsContract &&
+    !keepRunDetails
+  )
+    await sql`
+      DELETE FROM ${relation(sql, "fitness_run_details")} d
+      USING ${relation(sql, "fitness_health_samples")} s
+      WHERE d.owner_id=${owner} AND s.owner_id=${owner}
+        AND s.sample = d.sample AND s.record_id=${request.id}`;
   const nextRevision = revision + 1;
   const [saved] =
     await sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted) VALUES(${owner},${request.id},${nextRevision},${sql.json(data)},${data === null}) ON CONFLICT(owner_id,id) DO UPDATE SET revision=EXCLUDED.revision,data=EXCLUDED.data,deleted=EXCLUDED.deleted,mcp_connection=NULL,updated_at=now() RETURNING id,revision,data,updated_at`;
   await sql`INSERT INTO ${t.operations}(owner_id,id,fingerprint,result) VALUES(${owner},${request.operationId},${fingerprint},${sql.json(savedReceipt(nextRevision, data === null))})`;
   return { status: "saved", record: data ? entry(saved) : null, first: true };
+}
+/**
+ * The run with the summary of the details Fitness stores for the sample
+ * linked to it, or with no summary when it stores none. Details exist from
+ * records contract 11.
+ */
+async function withRunDetailsSummary(
+  sql: TransactionSql,
+  owner: string,
+  id: string,
+  run: RunData,
+  minimum: number,
+): Promise<RunData> {
+  const kept: RunData = { ...run };
+  delete kept.details;
+  if (minimum < runDetailsContract) return kept;
+  const [row] = await linkedRunDetails(sql, owner, "summary", [id]);
+  return row ? { ...kept, details: summaryOf(summaryRow.parse(row)) } : kept;
+}
+type RunData = Extract<Entity, { kind: "run" }>;
+/**
+ * Details stored for samples linked to live runs, one row per run: the
+ * newest details when more than one sample links to it.
+ */
+export function linkedRunDetails(
+  sql: TransactionSql,
+  owner: string,
+  read: "summary" | "details",
+  runIds?: string[],
+) {
+  const columns =
+    read === "details"
+      ? sql`d.details`
+      : sql`d.details->'movingSeconds' AS moving_seconds,
+          d.details->'heartRate'->'average' AS average_heart_rate,
+          d.details->'ascentMetres' AS ascent_metres`;
+  return sql`
+    SELECT DISTINCT ON (s.record_id) s.record_id, d.version, ${columns}
+    FROM ${relation(sql, "fitness_health_samples")} s
+    JOIN ${relation(sql, "fitness_run_details")} d
+      ON d.owner_id = s.owner_id AND d.sample = s.sample
+    JOIN ${relation(sql, "fitness_records")} r
+      ON r.owner_id = s.owner_id AND r.id = s.record_id AND NOT r.deleted
+    WHERE s.owner_id=${owner} ${runIds === undefined ? sql`` : sql`AND s.record_id IN ${sql(runIds)}`}
+    ORDER BY s.record_id, d.updated_at DESC`;
+}
+const summaryRow = z.object({
+  record_id: z.string(),
+  version: z.coerce.number(),
+  moving_seconds: z.number(),
+  average_heart_rate: z.number().nullable(),
+  ascent_metres: z.number().nullable(),
+});
+function summaryOf(row: z.infer<typeof summaryRow>): RunDetailsSummary {
+  return runDetailsSummarySchema.parse({
+    version: row.version,
+    movingSeconds: row.moving_seconds,
+    ...(row.average_heart_rate === null
+      ? {}
+      : { averageHeartRate: row.average_heart_rate }),
+    ...(row.ascent_metres === null ? {} : { ascentMetres: row.ascent_metres }),
+  });
+}
+function sameSummary(
+  a: RunDetailsSummary | null,
+  b: RunDetailsSummary | undefined,
+) {
+  if (!a || !b) return !a && !b;
+  return (
+    a.version === b.version &&
+    a.movingSeconds === b.movingSeconds &&
+    a.averageHeartRate === b.averageHeartRate &&
+    a.ascentMetres === b.ascentMetres
+  );
+}
+/** 48 bits of a digest of a sample and its details. */
+function detailsVersion(sample: string, details: RunDetails) {
+  const digest = createHash("sha256")
+    .update(sample + "\n" + JSON.stringify(details))
+    .digest("hex");
+  return Number.parseInt(digest.slice(0, 12), 16) || 1;
+}
+export const storedRunDetailsRow = z.object({
+  record_id: z.string(),
+  version: z.coerce.number(),
+  details: runDetailsSchema,
+});
+/**
+ * One run's details, or null when Fitness stores none for a run the owner
+ * has. `reader` is the contract the client was built with.
+ */
+export async function loadRunDetails(
+  owner: string,
+  runId: string,
+  reader: number,
+): Promise<StoredRunDetails | null> {
+  return transaction(async (sql) => {
+    const { minimum } = await storedContract(sql);
+    requireReader(reader, minimum);
+    if (minimum < runDetailsContract) return null;
+    const [row] = await linkedRunDetails(sql, owner, "details", [runId]);
+    if (!row) return null;
+    const stored = storedRunDetailsRow.parse(row);
+    return { runId, version: stored.version, details: stored.details };
+  });
 }
 const receiptStatus = z.object({ status: z.enum(["saved", "conflict"]) });

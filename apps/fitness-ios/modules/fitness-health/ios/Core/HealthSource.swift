@@ -31,6 +31,12 @@ public protocol HealthSource: Sendable {
   /// distance for. Health does not say whether read access was denied, so a
   /// run's missing distance is ambiguous unless this covers its start.
   func distanceAccess() async throws -> DistanceAccess
+  /// What Health recorded during run `id`, or nil when it has nothing
+  /// readable beyond the workout itself.
+  func runDetails(_ id: UUID) async throws -> RunDetails?
+  /// Whether the app has asked for the Health types run details read.
+  /// Health does not say what was granted, only whether it was asked.
+  func runDetailAccessAsked() async throws -> Bool
 }
 
 /// What Health answered when asked for the earliest date it lets the app
@@ -96,5 +102,17 @@ public enum Distance {
     }
     if let total, total > 0 { return .km(total) }
     return .none
+  }
+}
+
+extension HealthSource {
+  /// Whether the status screen offers **Allow run details**: Fitness has
+  /// said it stores run details, the first sync's Health step is done, and
+  /// the app hasn't asked yet for the Health types run details read, as on
+  /// an iPhone connected before run details. A check Health refuses, such
+  /// as while the iPhone is locked, offers nothing.
+  public func offersRunDetailAccess(for state: SyncState) async -> Bool {
+    guard state.runDetails != nil, !state.awaitingHealthStep else { return false }
+    return (try? await runDetailAccessAsked()) == false
   }
 }

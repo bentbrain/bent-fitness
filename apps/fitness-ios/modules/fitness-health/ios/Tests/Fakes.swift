@@ -36,6 +36,9 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
     var lookupsFail = false
     var distanceStart = DistanceStartAnswer.answered(.distantPast)
     var queries = 0
+    var details: [UUID: RunDetails] = [:]
+    var detailReads = 0
+    var detailAccessAsked = true
   }
   private let store = Locked(Store())
 
@@ -57,6 +60,14 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
       store.deletions.append(Deletion(id: id, kind: kind, sequence: store.sequence))
     }
   }
+  /// Changes a sample Health already holds, as a later distance reading
+  /// does, without a new anchor.
+  func replace(_ sample: HealthSample) {
+    store.with { store in
+      guard let index = store.entries.firstIndex(where: { $0.sample.id == sample.id }) else { return }
+      store.entries[index].sample = sample
+    }
+  }
   /// Hides samples, as HealthKit does when read access is off.
   func hide(_ ids: Set<UUID>) { store.with { $0.hidden = ids } }
   func failNext(_ count: Int) { store.with { $0.failures = count } }
@@ -65,6 +76,26 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
   /// Health's answer for the earliest date the app can read distance from.
   /// By default every date is covered, so a run with no distance has none.
   func distanceStart(_ answer: DistanceStartAnswer) { store.with { $0.distanceStart = answer } }
+
+  /// What Health recorded during run `id`.
+  func details(_ id: UUID, _ details: RunDetails) { store.with { $0.details[id] = details } }
+  var detailReads: Int { store.get.detailReads }
+
+  func runDetails(_ id: UUID) async throws -> RunDetails? {
+    try begin()
+    return store.with { store in
+      store.detailReads += 1
+      return store.details[id]
+    }
+  }
+
+  /// Whether the app has asked for the types run details read.
+  func detailAccessAsked(_ asked: Bool) { store.with { $0.detailAccessAsked = asked } }
+
+  func runDetailAccessAsked() async throws -> Bool {
+    try begin()
+    return store.get.detailAccessAsked
+  }
 
   func distanceAccess() async throws -> DistanceAccess {
     try begin()
@@ -150,6 +181,7 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
     var maxSamples = Int.max
     var today: String?
     var onRequest: (@Sendable (Int) -> Void)?
+    var runDetails = false
   }
   private let state = Locked(State())
 
@@ -164,6 +196,8 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
   /// Fitness's "today" in the account timezone; later samples are `future`.
   func today(_ day: String?) { state.with { $0.today = day } }
   func onRequest(_ body: (@Sendable (Int) -> Void)?) { state.with { $0.onRequest = body } }
+  /// Replies say Fitness stores run details, as from records contract 11.
+  func storeRunDetails(_ stores: Bool) { state.with { $0.runDetails = stores } }
 
   func send(_ request: URLRequest) async -> HTTPReply? {
     let script: Script? = state.with { $0.scripts.isEmpty ? nil : $0.scripts.removeFirst() }
@@ -214,7 +248,8 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
         }
         outcomes.append(["ref": ref, "type": kind.rawValue, "result": code.result.rawValue, "code": code.rawValue])
       }
-      let reply: [String: Any] = ["kind": "device", "accountTimezone": state.timezone, "outcomes": outcomes]
+      var reply: [String: Any] = ["kind": "device", "accountTimezone": state.timezone, "outcomes": outcomes]
+      if state.runDetails { reply["runDetails"] = true }
       return HTTPReply(status: 200, body: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data())
     }
   }

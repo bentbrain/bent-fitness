@@ -23,7 +23,8 @@ BEGIN
     IF to_regclass('{{schema}}.fitness_records') IS NOT NULL
       OR to_regclass('{{schema}}.fitness_operations') IS NOT NULL
       OR to_regclass('{{schema}}.fitness_plan_proposals') IS NOT NULL
-      OR to_regclass('{{schema}}.fitness_health_samples') IS NOT NULL THEN
+      OR to_regclass('{{schema}}.fitness_health_samples') IS NOT NULL
+      OR to_regclass('{{schema}}.fitness_run_details') IS NOT NULL THEN
       RAISE EXCEPTION 'fitness_records_contract is missing. Restore the table together with the records, then apply schema.sql again.';
     END IF;
     CREATE TABLE {{schema}}.fitness_records_contract (
@@ -295,6 +296,21 @@ CREATE TABLE IF NOT EXISTS {{schema}}.fitness_health_samples (
 );
 ALTER TABLE {{schema}}.fitness_health_samples ADD COLUMN IF NOT EXISTS plan_session_id uuid;
 CREATE INDEX IF NOT EXISTS fitness_health_sample_record ON {{schema}}.fitness_health_samples(owner_id, record_id);
+-- Records contract 11: what Apple Health recorded during each run, as
+-- runDetailsSchema in @bent/fitness-contracts/run-details describes it,
+-- by Apple Health sample, so the details follow the sample's link in
+-- fitness_health_samples to the run it became or matched. They are kept
+-- apart from the run's record so loading records stays small. version is
+-- 48 bits of a digest of the sample and its details, and the run record's
+-- details summary carries it. A sample's details go when its run is removed.
+CREATE TABLE IF NOT EXISTS {{schema}}.fitness_run_details (
+  owner_id text NOT NULL REFERENCES {{schema}}.fitness_accounts(owner_id),
+  sample text NOT NULL,
+  version bigint NOT NULL CHECK (version > 0 AND version <= 281474976710656),
+  details jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, sample)
+);
 -- Each enrollment attempt for an iPhone sync device, keyed by the ID Clerk
 -- verified for its one-time OAuth token and by the SHA-256 digest of the
 -- token, so a token issues at most one device key. The attempt ID is also a claim on the key it creates. key_state is
@@ -593,7 +609,7 @@ DO $guard$
 DECLARE
   guarded text;
 BEGIN
-  FOREACH guarded IN ARRAY ARRAY['fitness_records', 'fitness_operations', 'fitness_plan_proposals', 'fitness_health_samples'] LOOP
+  FOREACH guarded IN ARRAY ARRAY['fitness_records', 'fitness_operations', 'fitness_plan_proposals', 'fitness_health_samples', 'fitness_run_details'] LOOP
     EXECUTE format(
       'CREATE OR REPLACE TRIGGER fitness_require_contract BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON {{schema}}.%I FOR EACH STATEMENT EXECUTE FUNCTION {{schema}}.fitness_require_contract()',
       guarded

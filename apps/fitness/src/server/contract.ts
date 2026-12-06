@@ -244,8 +244,8 @@ const statusRow = z.object({
  * need, checked without taking a lock: using Fitness's schema, reading the
  * stored contract `FOR SHARE`, which needs UPDATE on one of its columns,
  * locking the account `FOR UPDATE` after adding it, and reading and writing
- * the records, receipts, plan proposals and Apple Health samples, and
- * storing, reading and removing equipment photos. A grant of
+ * the records, receipts, plan proposals, Apple Health samples and run
+ * details, and storing, reading and removing equipment photos. A grant of
  * UPDATE on the contract's `singleton` column alone is enough, so the role
  * needn't be able to change the stored contract.
  */
@@ -260,6 +260,7 @@ async function loadsAndSavesGranted(sql: TransactionSql) {
     ["fitness_operations", all],
     ["fitness_plan_proposals", all],
     ["fitness_health_samples", ["SELECT", "INSERT", "UPDATE"]],
+    ["fitness_run_details", all],
     ["fitness_illustration_reports", ["SELECT", "INSERT", "UPDATE"]],
     // Uploads add photo rows and removing a photo deletes its row.
     ["fitness_photos", ["SELECT", "INSERT", "DELETE"]],
@@ -281,8 +282,8 @@ async function loadsAndSavesGranted(sql: TransactionSql) {
 }
 /**
  * The schema can group demand, keep Health session tags, track MCP entry
- * ownership, find receipts to compact by index and keep photos in the
- * photo bucket.
+ * ownership, find receipts to compact by index, keep photos in the photo
+ * bucket and store run details.
  */
 async function schemaReady(sql: TransactionSql) {
   const proposals = relationName(sql, "fitness_plan_proposals");
@@ -305,7 +306,8 @@ async function schemaReady(sql: TransactionSql) {
         AND tgname = 'fitness_custom_exercise_demand_movement'
         AND tgenabled = 'A' AND tgnargs = 1
     ) AND ${healthSessionTagColumn(sql)} AND ${proposalDetailsColumn(sql)}
-      AND ${receiptIndexes(sql)} AND ${photoObjectColumns(sql)} AS ready`;
+      AND ${receiptIndexes(sql)} AND ${photoObjectColumns(sql)}
+      AND pg_catalog.to_regclass(${relationName(sql, "fitness_run_details")}) IS NOT NULL AS ready`;
   return row?.ready === true;
 }
 

@@ -32,6 +32,11 @@ export type SyncStatus = {
   awaitingHealthStep?: boolean;
   /** Runs waiting because the app cannot tell whether it may read distance. */
   runsAwaitingDistanceAccess?: number;
+  /**
+   * The app hasn't asked for the Health types run details read, so the
+   * status screen offers to allow them.
+   */
+  runDetailAccessNeeded?: boolean;
   /** The runs the status screen offers to send without a distance, by sample UUID. */
   distanceWaitingRuns?: string[];
   /** After `sendRunsWithoutDistance`: whether the runs shown were approved, or had changed. */

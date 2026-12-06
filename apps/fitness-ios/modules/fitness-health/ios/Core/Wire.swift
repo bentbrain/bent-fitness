@@ -105,8 +105,10 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
     public let duration: Double
     public let distance: Quantity?
     public let planSessionId: String?
+    /// What Health recorded during the run, sent once Fitness stores it.
+    public let details: RunDetails?
 
-    private enum CodingKeys: String, CodingKey { case ref, name, start, end, duration, distance, planSessionId }
+    private enum CodingKeys: String, CodingKey { case ref, name, start, end, duration, distance, planSessionId, details }
 
     public func encode(to encoder: Encoder) throws {
       var container = encoder.container(keyedBy: CodingKeys.self)
@@ -118,6 +120,7 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
       // A run without a distance leaves the key out.
       try container.encodeIfPresent(distance, forKey: .distance)
       try container.encodeIfPresent(planSessionId, forKey: .planSessionId)
+      try container.encodeIfPresent(details, forKey: .details)
     }
   }
 
@@ -147,8 +150,11 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
 
   /// Builds a request from samples in the order given. Weigh-ins are sent in
   /// kg, runs as `Running` with their duration in seconds and any distance in
-  /// km. A run whose distance is unknown cannot be sent.
-  public init(samples: [HealthSample], timestamps: Timestamps, expectedTimezone: String?) throws {
+  /// km, with any details given for them. A run whose distance is unknown
+  /// cannot be sent.
+  public init(
+    samples: [HealthSample], timestamps: Timestamps, expectedTimezone: String?, details: [UUID: RunDetails] = [:]
+  ) throws {
     var points: [WeightPoint] = []
     var workouts: [Workout] = []
     var submitted: [Submitted] = []
@@ -167,7 +173,7 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
           Workout(
             ref: Refs.make(.run, id), name: "Running", start: timestamps.string(start),
             end: timestamps.string(end), duration: seconds, distance: quantity,
-            planSessionId: planSessionId?.uuidString.lowercased()))
+            planSessionId: planSessionId?.uuidString.lowercased(), details: details[id]))
       }
       submitted.append(Submitted(ref: sample.ref, kind: sample.kind))
     }
@@ -226,6 +232,9 @@ public struct DeviceReply: Codable, Sendable, Equatable {
   public let kind: String
   public let accountTimezone: String
   public let outcomes: [DeviceOutcome]
+  /// Fitness stores run details, so runs are sent with them, including runs
+  /// sent before. Fitness releases before records contract 11 leave it out.
+  public let runDetails: Bool?
 
   /// Decodes a reply and checks it: the device kind, each code with its
   /// result, and exactly one outcome per submitted (ref, type).

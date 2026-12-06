@@ -61,6 +61,11 @@ type HealthRun = {
   minutes: number;
   distanceKm: number;
   planSessionId?: string;
+  /**
+   * Device requests only: what Health recorded during the run, as sent.
+   * Fitness checks them once merged with the details it stores.
+   */
+  details?: unknown;
 };
 type HealthSkip = {
   type: "weight" | "run";
@@ -483,6 +488,9 @@ export function readDeviceExport(
       ...(workout.planSessionId
         ? { planSessionId: workout.planSessionId.toLowerCase() }
         : {}),
+      ...(workout.details === undefined || workout.details === null
+        ? {}
+        : { details: workout.details }),
     });
     entries.push({ ...entry, skip: null, duplicate: false });
   }

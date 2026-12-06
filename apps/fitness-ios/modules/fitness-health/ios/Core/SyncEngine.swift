@@ -68,6 +68,12 @@ public struct SyncLimits: Sendable {
   public var unreadableRetention: TimeInterval = 30 * 86_400
   /// Timezone rewinds allowed in one run.
   public var rewinds = 3
+  /// Runs per request while runs carry their details, which keeps a
+  /// request well under Fitness's size limit.
+  public var detailedRuns = 25
+  /// How far back Sync now sends runs again with their details, for what
+  /// Health adds after a run is saved, such as its effort score.
+  public var recentDetails: TimeInterval = 3 * 86_400
 
   public init() {}
 }
@@ -190,6 +196,12 @@ public struct SyncEngine: Sendable {
           try await incremental(kind, &state, counts: &counts)
         }
         try await recheckDeferred(&state, counts: &counts)
+        // Sync now with nothing new to send still learns whether Fitness
+        // stores run details.
+        if force && counts.isEmpty { try await probeRunDetails(&state) }
+        let caughtUp = state.runDetails?.resent == true
+        try await resendRunDetails(&state)
+        if force && caughtUp { try await resendRecentRunDetails(&state) }
       }
     } catch let stop as RunStop {
       if stop != .fenced, var latest = try? storage.load() {
@@ -232,7 +244,7 @@ public struct SyncEngine: Sendable {
   /// change or a disconnect either comes first and stops the write, or waits
   /// for it. The write also happens inside the write fence, so an expiry
   /// either waits for it or prevents it.
-  private func commit(_ state: SyncState) async throws {
+  func commit(_ state: SyncState) async throws {
     try await fence()
     let written: Bool
     do {
@@ -251,7 +263,7 @@ public struct SyncEngine: Sendable {
     if !written { throw RunStop.fenced }
   }
 
-  private func read<T: Sendable>(_ body: () async throws -> T) async throws -> T {
+  func read<T: Sendable>(_ body: () async throws -> T) async throws -> T {
     try await fence()
     do {
       return try await body()
@@ -301,27 +313,39 @@ public struct SyncEngine: Sendable {
   /// Sends samples in order and returns one outcome per sample. A request
   /// that is too large is split in order, earliest samples first, and
   /// succeeds only when every part does.
+  ///
+  /// With `details`, each run carries what Health recorded during it, and a
+  /// request holds at most `limits.detailedRuns` runs. The reply says
+  /// whether Fitness stores run details.
   func upload(
-    _ samples: [HealthSample], expectedTimezone: String?
-  ) async throws -> (outcomes: [DeviceOutcome], timezone: String?) {
-    guard !samples.isEmpty else { return ([], nil) }
+    _ samples: [HealthSample], expectedTimezone: String?, details: Bool = false, probe: Bool = false
+  ) async throws -> Uploaded {
+    guard !samples.isEmpty || probe else { return Uploaded(outcomes: [], timezone: nil, runDetails: false) }
+    let runs = samples.filter { $0.kind == .run }
+    if details, runs.count > limits.detailedRuns, samples.count > 1 {
+      return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)
+    }
+    var recorded: [UUID: RunDetails] = [:]
+    if details {
+      for run in runs {
+        if let found = try await read({ try await source.runDetails(run.id) }) { recorded[run.id] = found }
+      }
+    }
     let request: ImportRequest
     do {
       request = try ImportRequest(
-        samples: samples, timestamps: Timestamps(timeZone: deviceTimeZone), expectedTimezone: expectedTimezone)
+        samples: samples, timestamps: Timestamps(timeZone: deviceTimeZone), expectedTimezone: expectedTimezone,
+        details: recorded)
     } catch {
       throw RunStop.retry(after: nil, reason: "distance_unknown")
     }
     try await fence()
     switch await api.importSamples(request, key: session.key) {
     case let .accepted(reply):
-      return (reply.outcomes, reply.accountTimezone)
+      return Uploaded(outcomes: reply.outcomes, timezone: reply.accountTimezone, runDetails: reply.runDetails == true)
     case .split:
       guard samples.count > 1 else { throw UploadFailure.needsCorrection("A single sample is too large to send.") }
-      let half = samples.count / 2
-      let first = try await upload(Array(samples[..<half]), expectedTimezone: expectedTimezone)
-      let second = try await upload(Array(samples[half...]), expectedTimezone: expectedTimezone)
-      return (first.outcomes + second.outcomes, second.timezone ?? first.timezone)
+      return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)
     case let .timezoneChanged(timezone):
       throw UploadFailure.timezoneChanged(timezone)
     case let .needsCorrection(message):
@@ -343,7 +367,7 @@ public struct SyncEngine: Sendable {
   }
 
   /// Applies outcomes: counts by type and code, and `future` skips deferred.
-  private func apply(
+  func apply(
     _ outcomes: [DeviceOutcome], sent: [HealthSample], to state: inout SyncState, counts: inout [String: Int]
   ) {
     let byRef = Dictionary(sent.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
@@ -517,8 +541,10 @@ public struct SyncEngine: Sendable {
     _ samples: [HealthSample], days: [String], _ state: inout SyncState, counts: inout [String: Int]
   ) async throws {
     guard let progress = state.backfill else { return }
-    let result = try await upload(samples, expectedTimezone: progress.timezone)
+    let result = try await upload(
+      samples, expectedTimezone: progress.timezone, details: state.runDetails != nil)
     apply(result.outcomes, sent: samples, to: &state, counts: &counts)
+    noteRunDetails(result, in: &state)
     if let timezone = result.timezone { state.accountTimezone = timezone }
     if let last = days.last { state.backfill?.through = last }
     try await commit(state)
@@ -547,8 +573,9 @@ public struct SyncEngine: Sendable {
       }
       var next = state
       do {
-        let result = try await upload(send, expectedTimezone: nil)
+        let result = try await upload(send, expectedTimezone: nil, details: next.runDetails != nil)
         apply(result.outcomes, sent: send, to: &next, counts: &counts)
+        noteRunDetails(result, in: &next)
         if let timezone = result.timezone { next.accountTimezone = timezone }
       } catch let UploadFailure.needsCorrection(message) {
         state.paused[kind] = message
@@ -614,8 +641,9 @@ public struct SyncEngine: Sendable {
         let chunk = Array(rest.prefix(limits.pageSize))
         rest = rest.dropFirst(chunk.count)
         do {
-          let result = try await upload(chunk, expectedTimezone: nil)
+          let result = try await upload(chunk, expectedTimezone: nil, details: next.runDetails != nil)
           apply(result.outcomes, sent: chunk, to: &next, counts: &counts)
+          noteRunDetails(result, in: &next)
           if let timezone = result.timezone { next.accountTimezone = timezone }
         } catch let UploadFailure.needsCorrection(message) {
           next.paused[kind] = message
