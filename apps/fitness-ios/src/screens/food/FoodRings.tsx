@@ -244,7 +244,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
             <AppText
               textRole="display"
               weight="bold"
-              tone={centreTotalIsLarge(calories.value) ? kcal : ringText[kcal]}
+              tone={centreTotalIsLarge(calories.value, drawn) ? kcal : ringText[kcal]}
               numeric
               className="font-mono"
               maxFontSizeMultiplier={ringTextScale}

@@ -14,9 +14,12 @@ const largeText = 18.67;
 
 /**
  * Whether the centre total is still large text once it shrinks to fit the
- * centre. The centre and its text grow together with the text size, so the
- * base size decides. Totals of up to six digits stay large.
+ * centre of a ring drawn `drawn` points across. Unshrunk, the total is at
+ * least 32 points even at the smallest text size, so only the fitted size
+ * can fall below large text. At the default text size, totals of up to six
+ * digits stay large; the ring grows with the text size, so longer totals
+ * stay large at larger sizes.
  */
-export function centreTotalIsLarge(total: number) {
-  return (ringSize * centreWidth) / (String(total).length * digitWidth) >= largeText;
+export function centreTotalIsLarge(total: number, drawn: number) {
+  return (drawn * centreWidth) / (String(total).length * digitWidth) >= largeText;
 }

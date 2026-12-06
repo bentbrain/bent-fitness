@@ -317,11 +317,13 @@ describe("chart colours", () => {
 });
 
 describe("Food ring centre", () => {
-  test("the total stays large text until it has seven digits", () => {
+  test("the total stays large text while it fits the centre at 18.67 points", () => {
     // Large text may use the ring's colour at 3:1; smaller text needs the darker shade.
-    expect(centreTotalIsLarge(0)).toBe(true);
-    expect(centreTotalIsLarge(2750)).toBe(true);
-    expect(centreTotalIsLarge(999_999)).toBe(true);
-    expect(centreTotalIsLarge(1_000_000)).toBe(false);
+    expect(centreTotalIsLarge(0, 148)).toBe(true);
+    expect(centreTotalIsLarge(2750, 148)).toBe(true);
+    expect(centreTotalIsLarge(999_999, 148)).toBe(true);
+    expect(centreTotalIsLarge(1_000_000, 148)).toBe(false);
+    // At twice the text size the ring and its centre are twice as wide.
+    expect(centreTotalIsLarge(1_000_000, 296)).toBe(true);
   });
 });
