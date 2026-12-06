@@ -92,10 +92,13 @@ function Header({
  */
 function DateNavSkeleton({
   part = false,
+  week = false,
   className,
 }: {
   /** Marks the card with data-part rather than data-slot, inside a page header. */
   part?: boolean;
+  /** Reserves Week's line for the chosen day. */
+  week?: boolean;
   className?: string;
 }) {
   return (
@@ -106,7 +109,12 @@ function DateNavSkeleton({
         className,
       )}
     >
-      <div className="flex min-w-0 translate-y-[1.5625rem] items-center gap-1">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-1",
+          week ? "translate-y-[2.13125rem]" : "translate-y-[1.5625rem]",
+        )}
+      >
         <Skeleton className="size-11 rounded-full" />
         <p className="m-0 grid min-h-11 min-w-0 flex-1 justify-items-center px-2 py-1">
           <strong className="text-card-title leading-6 font-bold">
@@ -116,6 +124,7 @@ function DateNavSkeleton({
             <TextSkeleton>Monday 1 January</TextSkeleton>
             <span className="size-3.5" />
           </span>
+          {week && <span className="text-meta">{"\u00a0"}</span>}
         </p>
         <Skeleton className="size-11 rounded-full" />
       </div>
@@ -152,7 +161,7 @@ export function WeekSkeleton() {
           </h1>
         </div>
         <div className="px-gutter pb-3">
-          <DateNavSkeleton />
+          <DateNavSkeleton week />
         </div>
         <div
           data-slot="week-totals"

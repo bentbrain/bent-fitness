@@ -147,7 +147,8 @@ export function dateStep(screen: DateScreen) {
 
 /**
  * Everything the date card shows and says for the chosen `date`. On Week,
- * a chosen day other than today is named as well as its week. `back` is
+ * a chosen day other than today is named on a line of its own under its
+ * week, as `chosen`; elsewhere and on today `chosen` is null. `back` is
  * null on today, when there's nowhere to go back to.
  */
 export function dateNav(screen: DateScreen, date: string, today: string) {
@@ -159,7 +160,6 @@ export function dateNav(screen: DateScreen, date: string, today: string) {
     const monday = mondayOf(date);
     const week = weekLabel(monday, today);
     const range = weekRange(monday, today);
-    const chosen = away ? `${shortDay(date, today)} chosen` : "";
     const spoken = [
       week.title === range ? range : `${week.title.toLowerCase()}, ${range}`,
       away ? `${longDay(date, today)} chosen` : "",
@@ -169,7 +169,8 @@ export function dateNav(screen: DateScreen, date: string, today: string) {
     return {
       away,
       title: week.title,
-      detail: [week.detail, chosen].filter(Boolean).join(" · "),
+      detail: week.detail,
+      chosen: away ? `${shortDay(date, today)} chosen` : null,
       chooseLabel: `${dateNavCopy.chooseDate}. Showing ${spoken}.`,
       announcement: spoken.charAt(0).toUpperCase() + spoken.slice(1),
       previous: {
@@ -191,6 +192,7 @@ export function dateNav(screen: DateScreen, date: string, today: string) {
     away,
     title: day.title,
     detail: day.detail,
+    chosen: null,
     chooseLabel: `${dateNavCopy.chooseDate}. Showing ${spoken}.`,
     announcement: spoken.charAt(0).toUpperCase() + spoken.slice(1),
     previous: {
@@ -239,14 +241,30 @@ export function dateShortcuts(screen: DateScreen, date: string, today: string) {
   }));
 }
 
+/*
+ * The calendar reaches the dates a URL can carry: four-digit years, from
+ * 1 January 0000 to 31 December 9999.
+ */
+/** The ISO day at a UTC time, or null outside the calendar. */
+function dayAt(time: number) {
+  const at = new Date(time);
+  const year = at.getUTCFullYear();
+  if (year < 0 || year > 9999) return null;
+  return `${String(year).padStart(4, "0")}-${String(at.getUTCMonth() + 1).padStart(2, "0")}-${String(at.getUTCDate()).padStart(2, "0")}`;
+}
+
 /** The first day of the month containing `date`. */
 export function monthOf(date: string) {
   return date.slice(0, 8) + "01";
 }
-/** The first day of the month `count` months from the one containing `date`. */
+/**
+ * The first day of the month `count` months from the one containing `date`,
+ * or null past either end of the calendar.
+ */
 export function addMonths(date: string, count: number) {
   const { year, month } = parts(date);
   const index = year * 12 + month + count;
+  if (index < 0 || index > 9999 * 12 + 11) return null;
   const y = Math.floor(index / 12);
   const m = index - y * 12 + 1;
   return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
@@ -256,7 +274,8 @@ export function addMonths(date: string, count: number) {
  * The calendar sheet's month: its title, the weekday initials and its
  * weeks from Monday, each day marked as in the month, chosen or today. On
  * Week the chosen day's week is marked too. Rows after the month's last
- * day are left out.
+ * day are left out. At the ends of the calendar, `previous` or `next` is
+ * null and the cells past the end have no date.
  */
 export function calendarMonth(
   screen: DateScreen,
@@ -265,21 +284,38 @@ export function calendarMonth(
   today: string,
 ) {
   const first = monthOf(month);
-  const { year, month: index } = parts(first);
-  const start = mondayOf(first);
+  const { year, month: index, weekday } = parts(first);
+  // Count from the Monday on or before the 1st in days, since a date before
+  // year 0000 has no four-digit name to step from.
+  const start =
+    Date.parse(first + "T12:00:00Z") - ((weekday + 6) % 7) * 86400000;
   const chosenMonday = mondayOf(date);
   const weeks = [];
   for (let row = 0; row < 6; row++) {
-    const monday = addDays(start, row * 7);
-    if (row > 3 && parts(monday).month !== index) break;
+    const at = start + row * 7 * 86400000;
+    if (row > 3 && new Date(at).getUTCMonth() !== index) break;
+    const monday = dayAt(at);
     weeks.push({
+      key: monday ?? `${first}-${row}`,
       monday,
       chosenWeek: screen === "week" && monday === chosenMonday,
       days: Array.from({ length: 7 }, (_, i) => {
-        const day = addDays(monday, i);
+        const day = dayAt(at + i * 86400000);
+        // Past either end of the calendar, a cell stays empty.
+        if (!day)
+          return {
+            date: null,
+            key: `${first}-${row}-${i}`,
+            day: null,
+            inMonth: false,
+            chosen: false,
+            today: false,
+            label: "",
+          };
         const isToday = day === today;
         return {
           date: day,
+          key: day,
           day: parts(day).day,
           inMonth: parts(day).month === index,
           chosen: day === date,

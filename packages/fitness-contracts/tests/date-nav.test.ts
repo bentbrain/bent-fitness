@@ -110,6 +110,7 @@ describe("dateNav", () => {
       away: true,
       title: "Fri 4 Dec",
       detail: "2 days ago",
+      chosen: null,
       chooseLabel: "Choose date. Showing Friday 4 December, 2 days ago.",
       announcement: "Friday 4 December, 2 days ago",
       back: {
@@ -125,13 +126,15 @@ describe("dateNav", () => {
       title: "This week",
       detail: "30 Nov – 6 Dec",
       chooseLabel: "Choose date. Showing this week, 30 Nov – 6 Dec.",
+      chosen: null,
       back: null,
     });
     const nav = dateNav("week", "2026-11-25", today);
     expect(nav).toMatchObject({
       away: true,
       title: "Last week",
-      detail: "23 – 29 Nov · Wed 25 Nov chosen",
+      detail: "23 – 29 Nov",
+      chosen: "Wed 25 Nov chosen",
       chooseLabel:
         "Choose date. Showing last week, 23 – 29 Nov, Wednesday 25 November chosen.",
       announcement: "Last week, 23 – 29 Nov, Wednesday 25 November chosen",
@@ -144,7 +147,8 @@ describe("dateNav", () => {
     // Another day this week still offers the way back.
     expect(dateNav("week", "2026-12-02", today)).toMatchObject({
       title: "This week",
-      detail: "30 Nov – 6 Dec · Wed 2 Dec chosen",
+      detail: "30 Nov – 6 Dec",
+      chosen: "Wed 2 Dec chosen",
       back: { text: "Back to today · Sun 6 Dec" },
     });
   });
@@ -152,7 +156,8 @@ describe("dateNav", () => {
   test("a far week leads with its range", () => {
     expect(dateNav("week", "2026-11-11", today)).toMatchObject({
       title: "9 – 15 Nov",
-      detail: "3 weeks ago · Wed 11 Nov chosen",
+      detail: "3 weeks ago",
+      chosen: "Wed 11 Nov chosen",
       chooseLabel:
         "Choose date. Showing 9 – 15 Nov, Wednesday 11 November chosen.",
     });
@@ -188,6 +193,38 @@ describe("calendar", () => {
     expect(addMonths("2026-12-06", 1)).toBe("2027-01-01");
     expect(addMonths("2026-01-31", -1)).toBe("2025-12-01");
     expect(addMonths("2026-05-15", -17)).toBe("2024-12-01");
+  });
+
+  test("paging stops at the ends of the calendar", () => {
+    expect(addMonths("9999-12-31", 1)).toBeNull();
+    expect(addMonths("9999-06-01", 12)).toBeNull();
+    expect(addMonths("9998-12-01", 12)).toBe("9999-12-01");
+    expect(addMonths("0000-01-01", -1)).toBeNull();
+    expect(addMonths("0000-11-01", -12)).toBeNull();
+    expect(addMonths("0001-01-01", -12)).toBe("0000-01-01");
+
+    const last = calendarMonth("food", "9999-12-01", "9999-12-31", today);
+    expect(last.title).toBe("December 9999");
+    expect(last.next).toBeNull();
+    expect(last.previous).toBe("9999-11-01");
+    const lastDays = last.weeks.flatMap((week) => week.days);
+    expect(lastDays.filter((d) => d.date).at(-1)?.date).toBe("9999-12-31");
+    expect(lastDays.at(-1)).toMatchObject({ date: null, label: "" });
+
+    const first = calendarMonth("week", "0000-01-01", "0000-01-01", today);
+    expect(first.previous).toBeNull();
+    expect(first.weeks[0]?.monday).toBeNull();
+    const firstDays = first.weeks.flatMap((week) => week.days);
+    expect(firstDays.filter((d) => d.date)[0]).toMatchObject({
+      date: "0000-01-01",
+      day: 1,
+      inMonth: true,
+      chosen: true,
+    });
+    expect(
+      firstDays.every((d) => d.date === null || /^\d{4}-/.test(d.date)),
+    ).toBe(true);
+    expect(new Set(firstDays.map((d) => d.key)).size).toBe(firstDays.length);
   });
 
   test("a month from Monday, marking today and the chosen day", () => {
