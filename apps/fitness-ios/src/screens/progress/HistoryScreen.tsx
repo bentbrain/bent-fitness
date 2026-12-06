@@ -2,124 +2,203 @@ import { useTabNavigation } from "../../navigation/hooks";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Alert, Pressable, View } from "react-native";
-import { formatDate, setResult } from "@bent/fitness-contracts/domain";
-import type { Settings } from "@bent/fitness-contracts/domain";
+import { Pressable, View } from "react-native";
+import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
+import { planStateLabel } from "@bent/fitness-contracts/logbook";
+import { resultKindOf } from "@bent/fitness-contracts/progress";
+import { sessionFactsText } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
-import { Badge, Card, EmptyState, Notice, Screen } from "../../ui/Layout";
+import { EmptyState, Notice } from "../../ui/Layout";
 import type { ScrollHandle } from "../../ui/Layout";
-import { ListRow, ListSection } from "../../ui/List";
+import { SessionSwatch } from "../../ui/SessionSwatch";
+import { StatusCircle } from "../../ui/StatusCircle";
 import { Symbol } from "../../ui/Symbol";
-import { AppText } from "../../ui/Text";
+import { TabScreen } from "../../ui/TabScreen";
+import { AppText, Eyebrow } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
+import { useLargeText } from "../../ui/textSize";
+import { cn } from "../../ui/utils";
+import { SessionFactsLine } from "../week/SessionFactsLine";
+import { confirm } from "./confirm";
 import {
   correctionsByWorkout,
-  finishedOriginals,
-  groupByDate,
-  groupFor,
+  groupByMonth,
+  historyFacts,
   historySessions,
-  removalFor,
   removedWorkouts,
-  sessionLabel,
+  sessionAdded,
 } from "./history";
-import type { CorrectionEntry, RunEntry, WorkoutEntry } from "./history";
+import type { CorrectionEntry, SessionEntry } from "./history";
 import { historyNotice } from "./notice";
-import { runText } from "../../logic/format";
 
-/** Asks before a change, with a destructive action button. */
-function confirm(title: string, message: string, action: string, onConfirm: () => void, destructive = true) {
-  haptic("warning");
-  Alert.alert(title, message, [
-    { text: "Cancel", style: "cancel" },
-    { text: action, style: destructive ? "destructive" : "default", onPress: onConfirm },
-  ]);
-}
-
-function RunCard({ run }: { run: RunEntry }) {
-  const navigation = useTabNavigation<"ProgressTab">();
-  const { sync } = useConfiguredAccount();
-  const label = sessionLabel(run);
+/** The weekday and date, as the Week list shows them. */
+function DateCell({ date, onVolt }: { date: string; onVolt: boolean }) {
+  const large = useLargeText();
+  const [weekday = "", number = ""] = formatShortDate(date).split(" ");
   return (
-    <Card testID={`history-run-${run.id}`}>
-      <View className="flex-row items-center gap-2">
-        <Symbol name="figure.run" size={18} tintColorClassName="accent-done" />
-        <AppText textRole="headline" weight="semibold" accessibilityRole="header" className="flex-1">
-          Easy run
-        </AppText>
-      </View>
-      <AppText tone="secondary">{runText(run.data)}</AppText>
-      {run.data.notes ? <AppText textRole="footnote">{run.data.notes}</AppText> : null}
-      <View className="flex-row flex-wrap gap-2">
-        <Button
-          label="Edit run"
-          tone="secondary"
-          size="compact"
-          icon="pencil"
-          accessibilityLabel={`Edit ${label}`}
-          onPress={() =>
-            navigation.navigate("WeekTab", { screen: "Run", params: { date: run.data.date, runId: run.id } })
-          }
-        />
-        <Button
-          label="Remove run"
-          tone="plain"
-          size="compact"
-          accessibilityLabel={`Remove ${label}`}
-          onPress={() =>
-            confirm("Remove run?", `Remove the ${label}?`, "Remove", () => {
-              if (sync.put(null, run.id, run.revision)) {
-                haptic("success");
-                historyNotice.set(`Removed the ${label}.`);
-              }
-            })
-          }
-        />
-      </View>
-    </Card>
+    <View className={cn("flex-row items-center gap-1.5", !large && "w-[58px]")}>
+      <AppText
+        weight="semibold"
+        tone={onVolt ? "onVolt" : "muted"}
+        className={cn("text-[11px] leading-4 uppercase", !large && "w-8")}
+      >
+        {weekday}
+      </AppText>
+      <AppText
+        weight="semibold"
+        numeric
+        tone={onVolt ? "onVolt" : "default"}
+        className="font-mono text-[15px] leading-5"
+      >
+        {number}
+      </AppText>
+    </View>
   );
 }
 
-function WorkoutCard({
-  workout,
-  original,
-  correction,
-  units,
-  open,
-  onToggle,
-  onRemove,
-  onRestore,
+/**
+ * One past session: its date, colour, name, a pencil once corrected, its
+ * sets or distance, and its status circle. The row reads as one sentence,
+ * such as "Thu 3 Dec 2026, Strength A, added, done, 10 of 12 sets".
+ */
+function SessionRow({
+  session,
+  added,
+  corrected,
+  selected,
+  onLayout,
 }: {
-  workout: WorkoutEntry;
-  original: WorkoutEntry | undefined;
-  correction: CorrectionEntry | undefined;
-  units: Settings["units"];
-  open: boolean;
-  onToggle: () => void;
-  onRemove: (original: WorkoutEntry) => void;
-  onRestore: (correction: CorrectionEntry, label: string) => void;
+  session: SessionEntry;
+  added: boolean;
+  corrected: boolean;
+  selected: boolean;
+  onLayout?: (y: number) => void;
 }) {
   const navigation = useTabNavigation<"ProgressTab">();
-  const label = sessionLabel(workout);
-  const data = workout.data;
+  const { settings } = useConfiguredAccount();
+  const large = useLargeText();
+  const data = session.data;
+  const kind = resultKindOf(settings, data);
+  const facts = historyFacts(data);
+  const name = data.kind === "run" ? "Easy run" : data.name;
+  const label = [
+    formatDate(data.date),
+    name,
+    planStateLabel("done", added).toLowerCase(),
+    corrected ? "corrected" : undefined,
+    sessionFactsText(facts),
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
-    <Card testID={`history-workout-${workout.id}`}>
+    <Pressable
+      testID={`history-${data.kind}-${session.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
+      onPress={() => {
+        haptic("selection");
+        navigation.navigate("HistoryDetail", { recordId: session.id });
+      }}
+      className={cn(
+        "min-h-14 flex-row items-center gap-3 border-t border-border px-3.5 py-3 active:opacity-70",
+        selected && "bg-volt",
+        large && "flex-col items-stretch",
+      )}
+    >
+      <DateCell date={data.date} onVolt={selected} />
+      <View className={cn("flex-row items-center gap-3", !large && "flex-1")}>
+        <SessionSwatch kind={kind} />
+        <AppText
+          weight="semibold"
+          tone={selected ? "onVolt" : "default"}
+          numberOfLines={large ? undefined : 1}
+          className={cn("text-[15px] leading-5", large ? "flex-1" : "shrink")}
+        >
+          {name}
+        </AppText>
+        {corrected ? (
+          <Symbol
+            name="pencil"
+            size={14}
+            tintColorClassName={selected ? "accent-volt-foreground" : "accent-foreground-muted"}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        ) : null}
+        {large ? null : (
+          <>
+            <View className="flex-1" />
+            <SessionFactsLine facts={facts} kind={kind} onVolt={selected} className="justify-end" />
+          </>
+        )}
+        <StatusCircle state="done" added={added} surface={selected ? "volt" : "card"} hidden />
+      </View>
+      {/* At accessibility text sizes the facts take their own line under the name. */}
+      {large ? <SessionFactsLine facts={facts} kind={kind} onVolt={selected} /> : null}
+    </Pressable>
+  );
+}
+
+/** Removed workouts, each with Restore. One removed workout shows Restore on the row itself. */
+function RemovedRows({ onRestore }: { onRestore: (correction: CorrectionEntry, name: string) => void }) {
+  const { sync } = useConfiguredAccount();
+  const [open, setOpen] = useState(false);
+  const removed = removedWorkouts(sync.records);
+  if (!removed.length) return null;
+  const single = removed.length === 1 ? removed[0] : undefined;
+  const restoreButton = (correction: CorrectionEntry, name: string) => (
+    <Button
+      label="Restore"
+      tone="bare"
+      size="compact"
+      icon="clock.arrow.circlepath"
+      accessibilityLabel={`Restore ${name}`}
+      onPress={() => onRestore(correction, name)}
+      testID={`history-restore-${correction.id}`}
+    />
+  );
+  const summary = (
+    <View className="flex-row items-center gap-3">
+      <Symbol name="xmark" size={14} tintColorClassName="accent-foreground-muted" />
+      <AppText tone="muted" className="shrink text-[15px] leading-5">
+        Removed workouts
+      </AppText>
+      <AppText tone="muted" numeric className="font-mono text-[13px] leading-4">
+        {removed.length}
+      </AppText>
+      <View className="flex-1" />
+    </View>
+  );
+  if (single) {
+    const name = `${single.original.data.name} on ${formatDate(single.original.data.date)}`;
+    return (
+      <View
+        className="min-h-12 flex-row items-center gap-3 border-t border-border px-3.5 py-2"
+        testID="history-removed"
+      >
+        <View className="flex-1" accessible accessibilityLabel={`Removed workouts: ${name}`}>
+          {summary}
+        </View>
+        {restoreButton(single.correction, name)}
+      </View>
+    );
+  }
+  return (
+    <View testID="history-removed">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${data.name}${correction ? ", corrected" : ""}`}
-        accessibilityHint={open ? "Hides the results" : "Shows the results"}
+        accessibilityLabel={`Removed workouts, ${removed.length}`}
         accessibilityState={{ expanded: open }}
         onPress={() => {
           haptic("selection");
-          onToggle();
+          setOpen((value) => !value);
         }}
-        className="flex-row items-center gap-2 active:opacity-70"
+        className="min-h-12 flex-row items-center gap-3 border-t border-border px-3.5 py-3 active:opacity-70"
       >
-        <Symbol name="dumbbell" size={18} tintColorClassName="accent-primary" />
-        <AppText textRole="headline" weight="semibold" className="flex-1">
-          {data.name}
-        </AppText>
-        {correction ? <Badge label="Corrected" tone="primary" /> : null}
+        <View className="flex-1">{summary}</View>
         <Symbol
           name={open ? "chevron.up" : "chevron.down"}
           size={13}
@@ -127,120 +206,78 @@ function WorkoutCard({
           tintColorClassName="accent-chevron"
         />
       </Pressable>
-      {open ? (
-        <>
-          {data.exercises.map((exercise, index) => (
-            <View key={index} className="gap-0.5">
-              <AppText weight="semibold">{exercise.prescription.name}</AppText>
-              <AppText textRole="footnote" tone="secondary">
-                {exercise.sets.map((set) => setResult(set, exercise.prescription, units)).join(" · ")}
-              </AppText>
-            </View>
-          ))}
-          {data.notes ? <AppText textRole="footnote">{data.notes}</AppText> : null}
-          {correction ? (
-            <AppText textRole="footnote" tone="muted">
-              Correction note: {correction.data.reason}
-            </AppText>
-          ) : null}
-          {original ? (
-            <View className="flex-row flex-wrap gap-2">
-              <Button
-                label="Correct results"
-                tone="secondary"
-                size="compact"
-                icon="pencil"
-                accessibilityLabel={`Correct ${label}`}
-                testID={`history-correct-${workout.id}`}
-                onPress={() => {
-                  historyNotice.set("");
-                  navigation.navigate("HistoryCorrection", { workoutId: workout.id });
-                }}
-              />
-              {correction ? (
-                <Button
-                  label="Restore original"
-                  tone="plain"
-                  size="compact"
-                  accessibilityLabel={`Restore original results for ${label}`}
-                  onPress={() => onRestore(correction, label)}
-                />
-              ) : null}
-              <Button
-                label="Remove workout"
-                tone="plain"
-                size="compact"
-                accessibilityLabel={`Remove ${label}`}
-                onPress={() => onRemove(original)}
-              />
-            </View>
-          ) : null}
-        </>
-      ) : null}
-    </Card>
+      {open
+        ? removed.map(({ correction, original }) => {
+            const name = `${original.data.name} on ${formatDate(original.data.date)}`;
+            return (
+              <View
+                key={correction.id}
+                className="min-h-12 flex-row items-center gap-3 border-t border-border py-2 pr-3.5 pl-10"
+              >
+                <View className="flex-1 flex-row items-center gap-3" accessible accessibilityLabel={name}>
+                  <DateCell date={original.data.date} onVolt={false} />
+                  <AppText tone="muted" className="shrink text-[15px] leading-5">
+                    {original.data.name}
+                  </AppText>
+                </View>
+                {restoreButton(correction, name)}
+              </View>
+            );
+          })
+        : null}
+    </View>
   );
 }
 
+/**
+ * Past workouts and runs by month, newest first, each opening its results.
+ * A pencil marks a corrected workout. Removed workouts sit at the end with
+ * Restore.
+ */
 export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; focusRequest?: string } | undefined>) {
   const { recordId, focusRequest } = route.params ?? {};
   const { sync, settings, date, today } = useConfiguredAccount();
   const scroll = useRef<ScrollHandle>(null);
   const scrolledFor = useRef<string | null>(null);
-  const anchor = useRef<{ key?: string; group?: number; item?: number }>({});
+  const anchor = useRef<{ key?: string; card?: number; group?: number; item?: number }>({});
   const headerHeight = useHeaderHeight();
   const notice = useSyncExternalStore(historyNotice.subscribe, historyNotice.get);
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => () => historyNotice.set(""), []);
 
   const corrections = correctionsByWorkout(sync.records);
-  const originals = finishedOriginals(sync.records);
   const sessions = historySessions(sync.records);
-  const groups = groupByDate(sessions);
+  const groups = groupByMonth(sessions, today);
+  const activity = completedActivity(sync.records);
   const completedWorkout = notice?.workoutId;
   const visibleNotice =
     completedWorkout === undefined ||
     sessions.some((session) => session.data.kind === "workout" && session.id === completedWorkout);
-  const removed = removedWorkouts(sync.records);
-  // A chosen day other than today, such as from "View results", scrolls into view.
-  const selected = sessions.find(({ id }) => id === recordId);
-  const target = selected?.data.date ?? (date === today ? undefined : groupFor(groups, date));
-  const key = selected ? (focusRequest ?? selected.id) : target;
+  // A result chosen elsewhere, or a day other than today, scrolls into view and shows as selected.
+  const chosen =
+    sessions.find(({ id }) => id === recordId) ??
+    (date === today ? undefined : sessions.find((session) => session.data.date <= date));
+  const key = chosen ? (focusRequest ?? `${chosen.id}:${date}`) : undefined;
 
-  function focusLayout(kind: "group" | "item", y: number) {
+  function focusLayout(part: "card" | "group" | "item", y: number) {
     if (!key || scrolledFor.current === key) return;
     if (anchor.current.key !== key) anchor.current = { key };
-    anchor.current[kind] = y;
-    const { group, item } = anchor.current;
-    if (group === undefined || (selected && item === undefined)) return;
+    anchor.current[part] = y;
+    const { card, group, item } = anchor.current;
+    if (card === undefined || group === undefined || item === undefined) return;
     scrolledFor.current = key;
-    scroll.current?.scrollTo({ y: Math.max(0, group + (item ?? 0) - headerHeight - 8), animated: true });
+    scroll.current?.scrollTo({ y: Math.max(0, card + group + item - headerHeight - 8), animated: true });
   }
 
-  function remove(workout: WorkoutEntry) {
-    const name = `${workout.data.name} on ${formatDate(workout.data.date)}`;
-    confirm(
-      "Remove workout?",
-      `Remove ${name} from History and weight suggestions? You can restore it from Removed workouts.`,
-      "Remove",
-      () => {
-        const change = removalFor(workout, corrections.get(workout.id));
-        if (sync.put(change.data, change.id, change.revision)) {
-          haptic("success");
-          historyNotice.set(`Removed ${name}.`);
-        }
-      },
-    );
-  }
   function restore(correction: CorrectionEntry, name: string) {
     confirm(
-      "Restore original results?",
-      `Restore the original recorded results for ${name}? Your correction will be removed.`,
+      "Restore workout?",
+      `Restore ${name} to History and weight suggestions?`,
       "Restore",
       () => {
         if (sync.put(null, correction.id, correction.revision)) {
           haptic("success");
-          historyNotice.set(`Restored the original results for ${name}.`);
+          historyNotice.set(`Restored ${name}.`);
         }
       },
       false,
@@ -254,9 +291,17 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
       setRefreshing(false);
     }
   }
+  const removed = removedWorkouts(sync.records).length;
 
   return (
-    <Screen scrollRef={scroll} testID="screen-history" onRefresh={() => void refresh()} refreshing={refreshing}>
+    <TabScreen
+      title="History"
+      scrollRef={scroll}
+      testID="screen-history"
+      className="gap-4"
+      onRefresh={() => void refresh()}
+      refreshing={refreshing}
+    >
       {notice && visibleNotice ? (
         <Notice
           key={completedWorkout}
@@ -267,93 +312,45 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
           {notice.message}
         </Notice>
       ) : null}
-      {!groups.length ? (
+      {!groups.length && !removed ? (
         <EmptyState
           icon="list.bullet.rectangle"
           title="No sessions yet"
           body="Your completed workouts and runs will appear here."
         />
-      ) : null}
-      {groups.map((group) => (
+      ) : (
         <View
-          key={`${group.date}:${group.date === target ? (key ?? "") : ""}`}
-          className="gap-2"
-          onLayout={(event) => {
-            if (group.date === target) focusLayout("group", event.nativeEvent.layout.y);
-          }}
+          key={key ?? "history"}
+          className="overflow-hidden rounded-card border border-border bg-card border-continuous"
+          onLayout={(event) => focusLayout("card", event.nativeEvent.layout.y)}
+          testID="history-list"
         >
-          <AppText
-            textRole="footnote"
-            weight="medium"
-            tone="muted"
-            accessibilityRole="header"
-            className="px-4 uppercase"
-          >
-            {formatDate(group.date)}
-          </AppText>
-          {group.sessions.map((session) => {
-            const card =
-              session.data.kind === "run" ? (
-                <RunCard run={{ ...session, data: session.data }} />
-              ) : (
-                <WorkoutCard
-                  workout={{ ...session, data: session.data }}
-                  original={originals.get(session.id)}
-                  correction={corrections.get(session.id)}
-                  units={settings.units}
-                  open={toggled[session.id] ?? (selected ? session.id === selected.id : session.data.date === date)}
-                  onToggle={() =>
-                    setToggled((value) => ({
-                      ...value,
-                      [session.id]: !(
-                        value[session.id] ?? (selected ? session.id === selected.id : session.data.date === date)
-                      ),
-                    }))
-                  }
-                  onRemove={remove}
-                  onRestore={restore}
-                />
-              );
+          {groups.map((group, index) => {
+            const holdsChosen = group.sessions.some((session) => session.id === chosen?.id);
             return (
               <View
-                key={session.id}
-                onLayout={
-                  session.id === selected?.id ? (event) => focusLayout("item", event.nativeEvent.layout.y) : undefined
-                }
+                key={group.month}
+                onLayout={holdsChosen ? (event) => focusLayout("group", event.nativeEvent.layout.y) : undefined}
               >
-                {card}
+                <View className={cn("bg-card-alt px-4 py-1.5", index > 0 && "border-t border-border")}>
+                  <Eyebrow accessibilityRole="header">{group.label}</Eyebrow>
+                </View>
+                {group.sessions.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    added={sessionAdded(settings, activity, session, today)}
+                    corrected={Boolean(corrections.get(session.id)?.data.replacement)}
+                    selected={session.id === chosen?.id}
+                    onLayout={session.id === chosen?.id ? (y) => focusLayout("item", y) : undefined}
+                  />
+                ))}
               </View>
             );
           })}
+          <RemovedRows onRestore={restore} />
         </View>
-      ))}
-      {removed.length > 0 ? (
-        <ListSection
-          title="Removed workouts"
-          footer="These workouts are hidden from History, your schedule and weight suggestions. Your account export keeps the original results."
-          testID="history-removed"
-        >
-          {removed.map(({ correction, original }) => {
-            const name = `${original.data.name} on ${formatDate(original.data.date)}`;
-            return (
-              <ListRow
-                key={correction.id}
-                label={original.data.name}
-                description={formatDate(original.data.date)}
-                trailing={
-                  <Button
-                    label="Restore"
-                    tone="tinted"
-                    size="compact"
-                    accessibilityLabel={`Restore ${name}`}
-                    onPress={() => restore(correction, name)}
-                  />
-                }
-              />
-            );
-          })}
-        </ListSection>
-      ) : null}
-    </Screen>
+      )}
+    </TabScreen>
   );
 }

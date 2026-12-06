@@ -58,7 +58,7 @@ export function WorkoutScreen({ route }: StaticScreenProps<{ workoutId: string }
   }
   function openHistory(date: string) {
     setDate(date);
-    navigation.navigate("ProgressTab", { screen: "History" });
+    navigation.navigate("ProgressTab", { screen: "History", pop: true });
   }
 
   if (!entry || entry.data.kind !== "workout")

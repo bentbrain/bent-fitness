@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { exercises } from "@bent/fitness-contracts/domain";
+import { completedActivity, exercises } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 import { dailyWeights } from "@bent/fitness-contracts/progress";
-import type { StrengthSeries, WeekSummary } from "@bent/fitness-contracts/progress";
+import type { StrengthSeries } from "@bent/fitness-contracts/progress";
+import { defaultSettings } from "@bent/fitness-contracts/domain";
 import {
   applyText,
   changeSet,
@@ -17,37 +18,34 @@ import {
   correctionText,
   correctionsByWorkout,
   editStatus,
-  groupFor,
   finishedOriginals,
-  groupByDate,
+  groupByMonth,
+  historyFacts,
   historyResultParams,
   historySessions,
   openCorrection,
   otherCorrection,
   removalFor,
   removedWorkouts,
+  sessionAdded,
   sessionLabel,
+  setState,
+  workoutSeconds,
 } from "../src/screens/progress/history";
+import { keyLifts, kindName, runPaceLift, runPaces, sessionColumns, weekSpoken } from "../src/screens/progress/lifts";
 import { createNotice } from "../src/screens/progress/notice";
 import {
   bodyChart,
   chartScale,
-  countSpoken,
-  countText,
   daysBetween,
   parseWeighIn,
   pointText,
-  recentSessions,
   replacedWeighIn,
-  sessionDetail,
-  shownWeeks,
   shownWeight,
   strengthChange,
   strengthLabels,
   strengthSummary,
   trendText,
-  weekBarLabels,
-  weekBars,
   weighInLabels,
   weighInOn,
   weightChange,
@@ -97,28 +95,24 @@ const run = (date: string): Entity => ({ kind: "run", date, minutes: 30, distanc
 const weight = (date: string, kg: number): Entity => ({ kind: "weight", date, kg });
 
 describe("progress summary", () => {
-  test("formats counts and weights", () => {
-    expect(countText({ done: 2, planned: 3 })).toBe("2/3");
-    expect(countText({ done: 1, planned: 0 })).toBe("1 done");
-    expect(countSpoken({ done: 1, planned: 3 }, "run")).toBe("1 of 3 runs done");
-    expect(countSpoken({ done: 1, planned: 0 }, "strength session")).toBe("1 strength session done");
+  test("formats weights", () => {
     expect(shownWeight(80, "kg")).toBe("80.0 kg");
     expect(shownWeight(80, "lb")).toBe("176.4 lb");
   });
 
-  test("shows weeks from the plan start or with sessions", () => {
-    const weeks: WeekSummary[] = [
-      { monday: "2026-11-02", strength: { done: 0, planned: 0 }, runs: { done: 0, planned: 0 } },
-      { monday: "2026-11-09", strength: { done: 1, planned: 0 }, runs: { done: 0, planned: 0 } },
-      { monday: "2026-11-16", strength: { done: 0, planned: 3 }, runs: { done: 0, planned: 2 } },
+  test("shows weeks from the plan start or the first week with a session, with the month when it changes", () => {
+    const weeks = [
+      { monday: "2026-10-19", blocks: [] },
+      { monday: "2026-10-26", blocks: [{ kind: "a" as const, state: "done" as const }] },
+      { monday: "2026-11-02", blocks: [] },
+      { monday: "2026-11-09", blocks: [] },
     ];
-    expect(shownWeeks(weeks, "2026-11-18").map((w) => w.monday)).toEqual(["2026-11-09", "2026-11-16"]);
-    const bars = weekBars(weeks.slice(2));
-    expect(bars).toEqual([
-      { x: "16 Nov", y: 0, part: "strength" },
-      { x: "16 Nov", y: 0, part: "runs" },
-      { x: "16 Nov", y: 5, part: "open" },
+    expect(sessionColumns(weeks, "2026-11-04").map((week) => [week.monday, week.label])).toEqual([
+      ["2026-10-26", "26 Oct"],
+      ["2026-11-02", "2 Nov"],
+      ["2026-11-09", "9"],
     ]);
+    expect(sessionColumns(weeks.slice(2), "2026-11-11").map((week) => week.label)).toEqual(["9 Nov"]);
   });
 
   test("summarises strength by load or by reps", () => {
@@ -174,17 +168,53 @@ describe("progress summary", () => {
     expect(trendText({ change: 0, comparedCount: 7 }, "kg")).toBe("±0.0 kg compared with the 7 weigh-ins before.");
   });
 
-  test("lists recent sessions with corrections applied", () => {
+  test("key lifts show the latest best set, the change over 8 weeks and the run pace", () => {
+    const settings = defaultSettings("2026-10-05", "UTC");
+    const routine = settings.routines[1];
+    if (!routine) throw new Error("Missing routine");
     const records = [
-      entry(1, workout("2026-11-02")),
-      entry(2, run("2026-11-04")),
-      entry(3, workout("2026-11-05", 10, false)),
-      entry(4, { kind: "workoutCorrection", workoutId: id(1), replacement: null, reason: "Removed from history" }),
+      entry(1, { ...workout("2026-09-01", 4), routineId: routine.id }),
+      entry(2, { ...workout("2026-11-02", 10), routineId: routine.id }),
+      entry(3, { ...workout("2026-11-20", 16), routineId: routine.id }),
+      entry(4, { kind: "run", date: "2026-11-03", minutes: 32, distanceKm: 5, notes: "" }),
+      entry(5, { kind: "run", date: "2026-11-25", minutes: 30, distanceKm: 5, notes: "" }),
     ];
-    const recent = recentSessions(records, 5);
-    expect(recent.map((s) => s.id)).toEqual([id(2)]);
-    expect(sessionDetail(recent[0] ?? { id: "", data: workout("2026-11-02") })).toBe("30 min · 5 km");
-    expect(sessionDetail({ id: id(1), data: workout("2026-11-02") })).toBe("3 sets done");
+    const lifts = keyLifts(settings, records, "2026-11-27");
+    // The September session is outside the 8 weeks.
+    expect(lifts[0]).toMatchObject({
+      name: squat.name,
+      kind: "b",
+      value: "16 kg",
+      change: { text: "↑6", better: true },
+      values: [10, 16],
+      spoken: `${squat.name}, 16 kilograms, up 6 kilograms in 8 weeks`,
+    });
+    // Faster is better, and the sparkline draws faster higher.
+    expect(lifts[1]).toEqual({
+      key: "run-pace",
+      name: "Easy run pace",
+      kind: "run",
+      value: "6:00 /km",
+      change: { text: "↓0:24", better: true },
+      values: [-384, -360],
+      spoken: "Easy run pace, 6:00 per kilometre, down 0:24 per kilometre in 8 weeks",
+    });
+    expect(runPaceLift([entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
+  });
+
+  test("runs on the same day follow the order they were last saved", () => {
+    const run = (minutes: number) => ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "" }) as const;
+    const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
+    const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");
+    expect(runPaces([later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
+  });
+
+  test("names each session colour after its routine", () => {
+    const settings = defaultSettings("2026-10-05", "UTC");
+    expect(kindName(settings, "a")).toBe("Strength A");
+    expect(kindName(settings, "b")).toBe("Strength B");
+    expect(kindName(settings, "c")).toBe("Other");
+    expect(kindName(settings, "run")).toBe("Run");
   });
 
   test("scales charts to their range", () => {
@@ -315,17 +345,19 @@ describe("chart popovers", () => {
     expect(weightChange(1, "lb")).toBe("+2.2 lb");
   });
 
-  test("each week shows its sessions, in the order of the bars", () => {
-    const weeks: WeekSummary[] = [
-      { monday: "2026-11-02", strength: { planned: 3, done: 2 }, runs: { planned: 2, done: 2 } },
-      { monday: "2026-11-09", strength: { planned: 0, done: 1 }, runs: { planned: 0, done: 0 } },
-    ];
-    expect(weekBarLabels(weeks)).toEqual([
-      { title: "Week of 2 Nov", detail: "Strength 2/3\nRuns 2/2\n1 planned, not recorded" },
-      { title: "Week of 9 Nov", detail: "Strength 1 done\nRuns 0 done" },
-    ]);
-    // One label for each bar position.
-    expect(new Set(weekBars(weeks).map((bar) => bar.x)).size).toBe(weekBarLabels(weeks).length);
+  test("each week reads as one sentence", () => {
+    const settings = defaultSettings("2026-10-05", "UTC");
+    expect(
+      weekSpoken(settings, {
+        monday: "2026-11-30",
+        blocks: [
+          { kind: "b", state: "done" },
+          { kind: "run", state: "done" },
+          { kind: "a", state: "planned" },
+        ],
+      }),
+    ).toBe("Week of 30 Nov: Strength B, Run done; Strength A planned");
+    expect(weekSpoken(settings, { monday: "2026-11-02", blocks: [] })).toBe("Week of 2 Nov: nothing done");
   });
 });
 
@@ -361,15 +393,53 @@ describe("history", () => {
     const sessions = historySessions(records);
     expect(sessions.map((s) => s.id)).toEqual([id(22), id(21), id(20)]);
     expect(sessions.find((s) => s.id === id(20))?.data.date).toBe("2026-11-01");
-    expect(groupByDate(sessions).map((g) => [g.date, g.sessions.length])).toEqual([
-      ["2026-11-03", 1],
-      ["2026-11-02", 1],
-      ["2026-11-01", 1],
-    ]);
-    expect(groupFor(groupByDate(sessions), "2026-11-02")).toBe("2026-11-02");
-    expect(groupFor(groupByDate(sessions), "2026-11-10")).toBe("2026-11-03");
-    expect(groupFor(groupByDate(sessions), "2026-10-01")).toBeUndefined();
+    expect(groupByMonth(sessions, "2026-12-01").map((g) => [g.label, g.sessions.length])).toEqual([["November", 3]]);
+    expect(
+      groupByMonth([...sessions, entry(30, run("2025-12-30")) as never], "2026-12-01").map((g) => g.label),
+    ).toEqual(["November", "December 2025"]);
     expect(sessions[0] && sessionLabel(sessions[0])).toBe("Easy run on Tue 3 Nov 2026");
+  });
+
+  test("rows show sets or distance, and mark added sessions", () => {
+    const partial = workout("2026-11-02");
+    const [first] = partial.exercises;
+    if (!first) throw new Error("Missing exercise");
+    const sets = first.sets.map((set, index) =>
+      index === 0 ? { ...set, done: false, skipped: true } : index === 1 ? { ...set, done: false } : set,
+    );
+    expect(historyFacts({ ...partial, exercises: [{ ...first, sets }] })).toEqual({
+      kind: "sets",
+      done: sets.length - 2,
+      total: sets.length,
+    });
+    expect(sets.map(setState).slice(0, 3)).toEqual(["skipped", "notRecorded", "done"]);
+    expect(historyFacts({ kind: "run", date: "2026-11-03", minutes: 31.5, distanceKm: 5.234, notes: "" })).toEqual({
+      kind: "run",
+      km: 5.23,
+      seconds: 1890,
+    });
+    expect(workoutSeconds(partial)).toBe(3600);
+    expect(workoutSeconds({ ...partial, finishedAt: null })).toBeUndefined();
+  });
+
+  test("a session is added unless it fills a planned slot, as Week shows it", () => {
+    // Plan from Monday 23 Nov 2026: runs on Tuesday and Saturday, nothing on Thursday.
+    const plan = defaultSettings("2026-11-23", "UTC");
+    const run = (n: number, date: string, unplanned?: boolean) =>
+      entry(n, { kind: "run", date, minutes: 30, distanceKm: 5, notes: "", ...(unplanned ? { unplanned } : {}) });
+    const planned = run(400, "2026-12-01");
+    const restDay = run(401, "2026-12-03");
+    const extra = run(402, "2026-12-01");
+    const sessions = [planned, restDay, extra];
+    const activity = completedActivity(sessions);
+    const added = (session: RecordEntry) => {
+      const found = historySessions(sessions).find(({ id }) => id === session.id);
+      if (!found) throw new Error("Missing session");
+      return sessionAdded(plan, activity, found, "2026-12-04");
+    };
+    expect(added(planned)).toBe(false);
+    expect(added(restDay)).toBe(true);
+    expect(added(extra)).toBe(true);
   });
 
   test("lists removed workouts and builds removals", () => {

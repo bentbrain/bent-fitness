@@ -1,21 +1,11 @@
-import {
-  displayLoad,
-  formatShortDate,
-  loadTypeWording,
-  mondayOf,
-  toKg,
-  trainingRecords,
-  weightSchema,
-} from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
-import type { StrengthPoint, StrengthSeries, WeekSummary } from "@bent/fitness-contracts/progress";
-import { runText } from "../../logic/format";
+import { displayLoad, formatShortDate, loadTypeWording, toKg, weightSchema } from "@bent/fitness-contracts/domain";
+import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import type { StrengthPoint, StrengthSeries } from "@bent/fitness-contracts/progress";
 import { editStatus } from "../food/meals";
 import type { Opened } from "../food/meals";
 import type { PointLabel } from "../../ui/chartSelection";
 
 type Units = Settings["units"];
-type Count = WeekSummary["strength"];
 
 /** A weight rounded to one decimal place, such as "80.4". */
 export function roundedWeight(kg: number, units: Units) {
@@ -25,45 +15,6 @@ export function roundedWeight(kg: number, units: Units) {
 /** A weight with its unit, such as "80.4 kg". */
 export function shownWeight(kg: number, units: Units) {
   return `${roundedWeight(kg, units)} ${units}`;
-}
-
-/** "3/4" for a planned week, "2 done" when nothing was planned. */
-export function countText(count: Count) {
-  return count.planned ? `${count.done}/${count.planned}` : `${count.done} done`;
-}
-
-/** A week's sessions in words, for VoiceOver. */
-export function countSpoken(count: Count, noun: "strength session" | "run") {
-  const plural = (n: number) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-  return count.planned ? `${count.done} of ${plural(count.planned)} done` : `${plural(count.done)} done`;
-}
-
-/** The weeks the Progress screen shows: from the plan start, or any with sessions. */
-export function shownWeeks(weeks: WeekSummary[], startDate: string) {
-  const start = mondayOf(startDate);
-  return weeks.filter((week) => week.monday >= start || week.strength.done > 0 || week.runs.done > 0);
-}
-
-/** "18 Nov", the label for the week starting on that Monday. */
-export const weekLabel = (monday: string) => formatShortDate(monday).slice(4);
-
-export type WeekBar = { x: string; y: number; part: "strength" | "runs" | "open" };
-
-/**
- * Stacked bars for each week, oldest first: completed strength sessions,
- * completed runs, then planned sessions not recorded.
- */
-export function weekBars(weeks: WeekSummary[]): WeekBar[] {
-  return weeks.flatMap((week) => {
-    const x = weekLabel(week.monday);
-    const open =
-      Math.max(0, week.strength.planned - week.strength.done) + Math.max(0, week.runs.planned - week.runs.done);
-    return [
-      { x, y: week.strength.done, part: "strength" as const },
-      { x, y: week.runs.done, part: "runs" as const },
-      { x, y: open, part: "open" as const },
-    ];
-  });
 }
 
 /** One set result as the strength cards show it. */
@@ -128,17 +79,6 @@ export function weighInLabels(points: { date: string; kg: number }[], units: Uni
   });
 }
 
-/** The popover for each week of the sessions chart, oldest first, as `weekBars` orders them. */
-export function weekBarLabels(weeks: WeekSummary[]): PointLabel[] {
-  return weeks.map((week) => {
-    const open =
-      Math.max(0, week.strength.planned - week.strength.done) + Math.max(0, week.runs.planned - week.runs.done);
-    const lines = [`Strength ${countText(week.strength)}`, `Runs ${countText(week.runs)}`];
-    if (open) lines.push(`${open} planned, not recorded`);
-    return { title: `Week of ${weekLabel(week.monday)}`, detail: lines.join("\n") };
-  });
-}
-
 /** What a strength card measures, how it changed and the values it charts. */
 export function strengthSummary(series: StrengthSeries, units: Units) {
   const first = series.points[0];
@@ -179,30 +119,6 @@ export function trendText(trend: { change: number | null; comparedCount: number 
   if (trend.change === null) return "Record more than 7 weigh-ins to compare averages.";
   const sign = trend.change > 0 ? "+" : trend.change < 0 ? "−" : "±";
   return `${sign}${shownWeight(Math.abs(trend.change), units)} compared with the ${trend.comparedCount} weigh-in${trend.comparedCount === 1 ? "" : "s"} before.`;
-}
-
-export type Session = { id: string; data: Workout | Extract<RecordEntry["data"], { kind: "run" }> };
-
-/** Completed workouts and runs with corrections applied, newest first. */
-export function recentSessions(records: RecordEntry[], limit: number): Session[] {
-  return trainingRecords(records)
-    .flatMap((record): Session[] =>
-      (record.data.kind === "workout" && record.data.finishedAt) || record.data.kind === "run"
-        ? [{ id: record.id, data: record.data }]
-        : [],
-    )
-    .sort((a, b) => b.data.date.localeCompare(a.data.date))
-    .slice(0, limit);
-}
-
-/** "Easy run" or the workout name. */
-export const sessionName = (session: Session) => (session.data.kind === "run" ? "Easy run" : session.data.name);
-
-/** "30 min · 5 km" for a run, "12 sets done" for a workout. */
-export function sessionDetail(session: Session) {
-  if (session.data.kind === "run") return runText(session.data);
-  const sets = session.data.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
-  return `${sets} sets done`;
 }
 
 /**

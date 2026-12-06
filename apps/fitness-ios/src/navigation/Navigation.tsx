@@ -19,6 +19,7 @@ import { useCSSVariable } from "uniwind";
 import { exerciseScreens } from "../screens/exercises";
 import { foodScreens } from "../screens/food";
 import { progressScreens } from "../screens/progress";
+import { searchScreens } from "../screens/search";
 import { settingsScreens } from "../screens/settings";
 import { weekScreens } from "../screens/week";
 import { rootScreens } from "../screens/root";
@@ -43,6 +44,7 @@ const ExercisesStack = createNativeStackNavigator({ screenOptions, screens: exer
 const FoodStack = createNativeStackNavigator({ screenOptions, screens: foodScreens });
 const ProgressStack = createNativeStackNavigator({ screenOptions, screens: progressScreens });
 const SettingsStack = createNativeStackNavigator({ screenOptions, screens: settingsScreens });
+const SearchStack = createNativeStackNavigator({ screenOptions, screens: searchScreens });
 
 const Tabs = createNativeBottomTabNavigator({
   screenOptions: { headerShown: false },
@@ -80,6 +82,17 @@ const Tabs = createNativeBottomTabNavigator({
       options: {
         title: "Settings",
         tabBarIcon: ({ focused }) => ({ type: "sfSymbol", name: focused ? "gearshape.fill" : "gearshape" }),
+      },
+    },
+    // The system search tab: a separate button beside the tab bar that opens
+    // with its search field focused.
+    SearchTab: {
+      screen: SearchStack,
+      options: {
+        title: "Search",
+        tabBarRole: "search",
+        tabBarSearchAutoFocus: true,
+        tabBarIcon: { type: "sfSymbol", name: "magnifyingglass" },
       },
     },
   },

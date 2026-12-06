@@ -1,5 +1,8 @@
 import { formatDate, sameData, trainingRecords } from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
+import type { DayActivity, Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
+import type { PlanState } from "@bent/fitness-contracts/logbook";
+import { dayInfo } from "@bent/fitness-contracts/week";
+import type { SessionFacts } from "@bent/fitness-contracts/week";
 
 type Run = Extract<Entity, { kind: "run" }>;
 type Correction = Extract<Entity, { kind: "workoutCorrection" }>;
@@ -41,17 +44,6 @@ export function historySessions(records: RecordEntry[]): SessionEntry[] {
       return [];
     })
     .sort((a, b) => b.data.date.localeCompare(a.data.date) || b.updatedAt.localeCompare(a.updatedAt));
-}
-
-/** Sessions grouped under their date, keeping the newest-first order. */
-export function groupByDate(sessions: SessionEntry[]) {
-  const groups: { date: string; sessions: SessionEntry[] }[] = [];
-  for (const session of sessions) {
-    const last = groups.at(-1);
-    if (last?.date === session.data.date) last.sessions.push(session);
-    else groups.push({ date: session.data.date, sessions: [session] });
-  }
-  return groups;
 }
 
 /** Workouts hidden from History by a correction, with the correction that hides them. */
@@ -145,7 +137,72 @@ export function correctionText(saved: Correction | undefined) {
   return saved.replacement ? `${formatDate(saved.replacement.date)} · ${saved.reason}` : "removed from History";
 }
 
-/** The group History scrolls to for a chosen day: that day, or the nearest earlier one. */
-export function groupFor(groups: { date: string }[], date: string) {
-  return groups.find((group) => group.date <= date)?.date;
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "December", or "December 2025" outside the current year. */
+function monthLabel(date: string, today: string) {
+  const name = months[Number(date.slice(5, 7)) - 1] ?? "";
+  return date.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${date.slice(0, 4)}`;
+}
+
+/** Sessions under their month, keeping the newest-first order. */
+export function groupByMonth(sessions: SessionEntry[], today: string) {
+  const groups: { month: string; label: string; sessions: SessionEntry[] }[] = [];
+  for (const session of sessions) {
+    const month = session.data.date.slice(0, 7);
+    const last = groups.at(-1);
+    if (last?.month === month) last.sessions.push(session);
+    else groups.push({ month, label: monthLabel(session.data.date, today), sessions: [session] });
+  }
+  return groups;
+}
+
+/**
+ * Whether a session was added to the plan or recorded outside it. It matches
+ * the result to the day's sessions as Week does: a result in a planned slot
+ * is added only when that session was added, and an unmatched one always is.
+ */
+export function sessionAdded(
+  settings: Settings,
+  activity: Map<string, DayActivity>,
+  session: SessionEntry,
+  today: string,
+) {
+  const info = dayInfo(settings, activity, session.data.date, today);
+  const matched = info.sessions.find(({ resultId }) => resultId === session.id);
+  return matched ? Boolean(matched.plan.id) : true;
+}
+
+/** What a History row shows beside the name: sets handled, or distance and time. */
+export function historyFacts(data: SessionEntry["data"]): SessionFacts {
+  if (data.kind === "run")
+    return { kind: "run", km: Math.round(data.distanceKm * 100) / 100, seconds: Math.round(data.minutes * 60) };
+  const sets = data.exercises.flatMap((exercise) => exercise.sets);
+  return { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length };
+}
+
+/** A workout's length from start to finish in seconds, when both are known. */
+export function workoutSeconds(data: Workout) {
+  if (!data.finishedAt) return undefined;
+  const seconds = Math.round((Date.parse(data.finishedAt) - Date.parse(data.startedAt)) / 1000);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** A set's status circle: done, skipped, or not recorded when the workout finished without it. */
+export function setState(set: Workout["exercises"][number]["sets"][number]): PlanState {
+  if (set.done) return "done";
+  return set.skipped ? "skipped" : "notRecorded";
 }

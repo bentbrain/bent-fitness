@@ -497,17 +497,17 @@ final class ScreenTourTests: XCTestCase {
 
     openTab("Progress")
     capture("11-progress")
-    captureChart("progress-week-chart", "11-progress-weeks-popover")
+    tap("progress-tab-bodyweight")
     captureChart("progress-weight-chart", "11-progress-weight-popover")
-    app.swipeUp()
+    tap("progress-tab-strength")
     capture("12-progress-strength")
     captureChart("progress-strength-chart-", "12-progress-strength-popover")
-    app.swipeDown()
+    tap("progress-tab-overview")
     if tap("progress-open-history") {
       capture("13-history")
       back()
     }
-    if tap("progress-open-body") {
+    if tap("progress-bodyweight") {
       capture("14-bodyweight")
       captureChart("body-trend", "14-bodyweight-popover")
       back()
