@@ -211,12 +211,16 @@ describe("day totals", () => {
     const summary = daySummary(records, day, targets);
     expect(summary.calories).toMatchObject({ value: 1030, target: 2400, over: false, note: "1370 kcal left" });
     expect(summary.calories.progress).toBeCloseTo(1030.4 / 2400);
-    expect(summary.protein).toMatchObject({ value: 61, target: 150, reached: false, note: "89g to go" });
+    expect(summary.protein).toMatchObject({ value: 61, target: 150, reached: false, note: "89 g to go" });
   });
   test("show calories over and protein reached", () => {
     const summary = daySummary(records, "2026-11-19", { calories: 2400, protein: 30 });
     expect(summary.calories).toMatchObject({ over: true, note: "200 kcal over", progress: 1 });
-    expect(summary.protein).toMatchObject({ reached: true, note: "Protein target reached", progress: 1 });
+    expect(summary.protein).toMatchObject({ reached: true, note: "Target reached", progress: 1 });
+    const over = daySummary(records, "2026-11-19", { calories: 1000, protein: 12 });
+    expect(over.calories.note).toBe("1600 kcal over · 2.6× target");
+    expect(over.calories.status).toMatchObject({ state: "over", over: 1600, ratio: 2.6 });
+    expect(over.protein).toMatchObject({ reached: true, note: "Target reached, 18 g over · 2.5× target" });
   });
   test("show tracked nutrients against their targets", () => {
     const day2 = "2026-11-22";

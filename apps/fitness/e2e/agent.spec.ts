@@ -311,7 +311,7 @@ test("an agent reads a chart's points and shows one to the person", async ({
   ]);
   await expect(
     page.getByRole("meter", { name: "Calories toward the daily target" }),
-  ).toHaveAttribute("aria-valuetext", "0 of 2400 kcal");
+  ).toHaveAttribute("aria-valuetext", "0 of 2400 kcal. 2400 kcal left.");
 });
 
 test("an agent reaches every control by its name, or its region and name", async ({

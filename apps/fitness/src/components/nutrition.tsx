@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import { Meter as MeterBar } from "@bent/ui/sdk/meter";
@@ -23,11 +23,19 @@ import {
   nutrientTotals,
   regularSchema,
   retainedNutrition,
-  roundedTargetRemaining,
   totals,
   trackedNutrients,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
+import {
+  ringArcPath,
+  ringFillAt,
+  ringFillDuration,
+  ringLaps,
+  ringPoint,
+  targetStatus,
+} from "@bent/fitness-contracts/food-rings";
+import type { TargetStatus } from "@bent/fitness-contracts/food-rings";
 import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
@@ -193,10 +201,12 @@ export function Nutrition({
     record.data.kind === "regular" ? [{ ...record, data: record.data }] : [],
   );
   const labels = savedMealLabels(regulars, formatDate(date));
-  const left = {
-    calories: roundedTargetRemaining(settings.calories, total.calories),
-    protein: roundedTargetRemaining(settings.protein, total.protein),
+  const dayStatus = {
+    calories: targetStatus(total.calories, settings.calories, "calories"),
+    protein: targetStatus(total.protein, settings.protein, "protein"),
   };
+  const over = dayStatus.calories.state === "over";
+  const reached = dayStatus.protein.state !== "under";
   const recentDays = Array.from({ length: 7 }, (_, i) => addDays(date, i - 6));
   const highest = Math.max(
     settings.calories,
@@ -224,8 +234,8 @@ export function Nutrition({
           <FoodRings
             calories={total.calories}
             calorieTarget={settings.calories}
-            protein={total.protein}
-            proteinTarget={settings.protein}
+            calorieStatus={dayStatus.calories}
+            proteinStatus={dayStatus.protein}
           />
           <div className="grid gap-3">
             <Meter
@@ -234,14 +244,14 @@ export function Nutrition({
               value={total.calories}
               max={settings.calories}
               getValueLabel={() =>
-                `${Math.round(total.calories)} of ${settings.calories} kcal`
+                `${Math.round(total.calories)} of ${settings.calories} kcal. ${dayStatus.calories.note}.`
               }
             >
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <i
                   className={cn(
                     "h-1.5 w-4 rounded-full",
-                    left.calories < 0 ? "bg-missed" : "bg-emphasis",
+                    over ? "bg-missed" : "bg-emphasis",
                   )}
                 />
                 kcal
@@ -249,13 +259,24 @@ export function Nutrition({
               <span
                 className={cn(
                   "font-mono text-lg font-semibold tabular-nums",
-                  left.calories < 0 && "text-missed-soft-foreground",
+                  over && "text-missed-soft-foreground",
                 )}
               >
                 {Math.round(total.calories)}{" "}
                 <span className="text-sm font-normal text-muted-foreground">
                   / {settings.calories}
                 </span>
+              </span>
+              <span
+                data-slot="food-calories-note"
+                className={cn(
+                  "text-xs font-semibold",
+                  over
+                    ? "text-missed-soft-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {dayStatus.calories.note}
               </span>
             </Meter>
             <Meter
@@ -264,18 +285,39 @@ export function Nutrition({
               value={total.protein}
               max={settings.protein}
               getValueLabel={() =>
-                `${Math.round(total.protein)}g of ${settings.protein}g`
+                `${Math.round(total.protein)}g of ${settings.protein}g. ${dayStatus.protein.note}.`
               }
             >
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <i className="h-1.5 w-4 rounded-full bg-emphasis/50" />
+                <i
+                  className={cn(
+                    "h-1.5 w-4 rounded-full",
+                    reached ? "bg-done" : "bg-emphasis/50",
+                  )}
+                />
                 Protein · g
               </span>
-              <span className="font-mono text-lg font-semibold tabular-nums">
+              <span
+                className={cn(
+                  "font-mono text-lg font-semibold tabular-nums",
+                  reached && "text-done-soft-foreground",
+                )}
+              >
                 {Math.round(total.protein)}{" "}
                 <span className="text-sm font-normal text-muted-foreground">
                   / {settings.protein}
                 </span>
+              </span>
+              <span
+                data-slot="food-protein-note"
+                className={cn(
+                  "text-xs font-semibold",
+                  reached
+                    ? "text-done-soft-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {dayStatus.protein.note}
               </span>
             </Meter>
           </div>
@@ -654,31 +696,185 @@ export function Nutrition({
 const eyebrowClass =
   "mt-0 mb-2 text-eyebrow tracking-wider text-muted-foreground uppercase";
 
+/** Whether the Food rings have filled once since the page loaded. */
+let ringsFilled = false;
+
+/**
+ * Milliseconds since the Food rings started filling, or Infinity once they
+ * have. They fill once a page load, and draw complete with reduced motion.
+ */
+function useFillClock(duration: number) {
+  const [elapsed, setElapsed] = useState(ringsFilled ? Infinity : 0);
+  useEffect(() => {
+    if (ringsFilled) return;
+    ringsFilled = true;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setElapsed(Infinity);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      if (now - start >= duration) return setElapsed(Infinity);
+      setElapsed(now - start);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      setElapsed(Infinity);
+    };
+  }, [duration]);
+  return elapsed;
+}
+
+/** A ring's first lap, and the colour later laps start from as a CSS variable. */
+type Tones = { lap: string; deep?: string };
+
+/**
+ * One ring from 12 o'clock over its faint track. Past the target it laps
+ * over itself: each lap starts a clear step deeper than the first and
+ * deepens toward its end, where a round cap casts a soft shadow onto the
+ * lap below. Three laps at most; the legend carries anything beyond. The
+ * iPhone draws the same laps.
+ */
+function LapRing({
+  r,
+  width,
+  ratio,
+  tones,
+}: {
+  r: number;
+  width: number;
+  ratio: number;
+  tones: Tones;
+}) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const laps = useMemo(() => ringLaps(ratio), [ratio]);
+  const c = ringSize / 2;
+  const tone = (mix: number) =>
+    `color-mix(in srgb, var(${tones.deep}), var(--color-foreground) ${(mix * 100).toFixed(1)}%)`;
+  const cap = laps.cap ? ringPoint(c, r, laps.cap.angle) : null;
+  // The shadow falls just ahead of the cap, onto the lap below.
+  const ahead = laps.cap
+    ? ringPoint(c, r, laps.cap.angle + ((width * 0.55) / r) * (180 / Math.PI))
+    : null;
+  return (
+    <>
+      <circle
+        cx={c}
+        cy={c}
+        r={r}
+        fill="none"
+        strokeWidth={width}
+        className="stroke-muted"
+      />
+      {laps.first >= 360 ? (
+        <circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          strokeWidth={width}
+          className={tones.lap}
+        />
+      ) : laps.first > 0 ? (
+        <path
+          d={ringArcPath(c, r, 0, laps.first)}
+          fill="none"
+          strokeWidth={width}
+          strokeLinecap="round"
+          className={tones.lap}
+        />
+      ) : null}
+      {laps.segments.map((segment, index) => (
+        <path
+          key={index}
+          d={ringArcPath(c, r, segment.from, segment.to)}
+          fill="none"
+          strokeWidth={width}
+          // eslint-disable-next-line fitness/no-inline-style -- Each short arc blends its own tone, known only at runtime.
+          style={{ stroke: tone(segment.mix) }}
+        />
+      ))}
+      {laps.cap && cap && ahead && (
+        <>
+          <defs>
+            <radialGradient id={`shadow${id}`}>
+              <stop offset="0" stopColor="#000" stopOpacity="0.6" />
+              <stop offset="1" stopColor="#000" stopOpacity="0" />
+            </radialGradient>
+            <mask id={`ring${id}`}>
+              <circle
+                cx={c}
+                cy={c}
+                r={r}
+                fill="none"
+                stroke="#fff"
+                strokeWidth={width}
+              />
+            </mask>
+          </defs>
+          <circle
+            cx={ahead.x}
+            cy={ahead.y}
+            r={width * 1.1}
+            fill={`url(#shadow${id})`}
+            mask={`url(#ring${id})`}
+          />
+          <circle
+            cx={cap.x}
+            cy={cap.y}
+            r={width / 2}
+            // eslint-disable-next-line fitness/no-inline-style -- The cap's tone is where the last lap ends, known only at runtime.
+            style={{ fill: tone(laps.cap.mix) }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+const ringSize = 180;
+
 /**
  * Calories (outer ring) and protein (inner ring) against the day's
- * targets, with the calories in the middle. The meters beside it carry the
- * values for screen readers, so the rings are hidden from them.
+ * targets, with the calories in the middle. Past a target a ring laps over
+ * itself; the centre and the legend say how far. Kcal over is a caution in
+ * the missed colour; protein that reaches its target is done green. The
+ * meters beside it carry the values for screen readers, so the rings are
+ * hidden from them.
  */
 function FoodRings({
   calories,
   calorieTarget,
-  protein,
-  proteinTarget,
+  calorieStatus,
+  proteinStatus,
 }: {
   calories: number;
   calorieTarget: number;
-  protein: number;
-  proteinTarget: number;
+  calorieStatus: TargetStatus;
+  proteinStatus: TargetStatus;
 }) {
-  const size = 180;
   const outer = { r: 82, width: 14 };
   const inner = { r: 62, width: 10 };
-  const arc = (r: number, share: number) => {
-    const length = 2 * Math.PI * r;
-    const shown = Math.min(1, Math.max(0, share));
-    return { strokeDasharray: `${shown * length} ${length}` };
-  };
-  const over = calories > calorieTarget;
+  const over = calorieStatus.state === "over";
+  const elapsed = useFillClock(
+    Math.max(
+      ringFillDuration(calorieStatus.ratio),
+      ringFillDuration(proteinStatus.ratio),
+    ),
+  );
+  // Colours follow the final totals, so a ring never changes colour as it fills.
+  const kcalTones: Tones = over
+    ? { lap: "stroke-missed-lap", deep: "--color-missed-deep" }
+    : { lap: "stroke-emphasis" };
+  const proteinTones: Tones =
+    proteinStatus.state === "over"
+      ? { lap: "stroke-done-lap", deep: "--color-done-deep" }
+      : proteinStatus.state === "onTarget"
+        ? { lap: "stroke-done" }
+        : { lap: "stroke-emphasis/50" };
   return (
     <div
       data-slot="food-rings"
@@ -686,50 +882,20 @@ function FoodRings({
       aria-hidden="true"
     >
       <svg
-        viewBox={`0 0 ${size} ${size}`}
-        className="absolute inset-0 size-full -rotate-90"
+        viewBox={`0 0 ${ringSize} ${ringSize}`}
+        className="absolute inset-0 size-full"
         focusable="false"
       >
-        {[outer, inner].map(({ r, width }) => (
-          <circle
-            key={r}
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            strokeWidth={width}
-            className="stroke-muted"
-          />
-        ))}
-        {calories > 0 && (
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={outer.r}
-            fill="none"
-            strokeWidth={outer.width}
-            strokeLinecap="round"
-            className={cn(
-              over ? "stroke-missed" : "stroke-emphasis",
-              "motion-safe:transition-[stroke-dasharray] motion-safe:duration-500",
-            )}
-            // eslint-disable-next-line fitness/no-inline-style -- The arc's length is the day's calories, known only at runtime.
-            style={arc(outer.r, calories / calorieTarget)}
-          />
-        )}
-        {protein > 0 && (
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={inner.r}
-            fill="none"
-            strokeWidth={inner.width}
-            strokeLinecap="round"
-            className="stroke-emphasis/50 motion-safe:transition-[stroke-dasharray] motion-safe:duration-500"
-            // eslint-disable-next-line fitness/no-inline-style -- The arc's length is the day's protein, known only at runtime.
-            style={arc(inner.r, protein / proteinTarget)}
-          />
-        )}
+        <LapRing
+          {...outer}
+          ratio={ringFillAt(calorieStatus.ratio, elapsed)}
+          tones={kcalTones}
+        />
+        <LapRing
+          {...inner}
+          ratio={ringFillAt(proteinStatus.ratio, elapsed)}
+          tones={proteinTones}
+        />
       </svg>
       <span className="relative grid justify-items-center">
         <span
@@ -740,8 +906,16 @@ function FoodRings({
         >
           {Math.round(calories)}
         </span>
-        <span className="mt-1 text-[0.6875rem] text-muted-foreground">
-          of {calorieTarget}
+        <span
+          data-slot="food-rings-centre"
+          className={cn(
+            "mt-1 text-[0.6875rem]",
+            over
+              ? "font-semibold text-missed-soft-foreground"
+              : "text-muted-foreground",
+          )}
+        >
+          {over ? `${calorieStatus.over} over` : `of ${calorieTarget}`}
         </span>
       </span>
     </div>

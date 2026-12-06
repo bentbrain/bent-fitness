@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 const css = await Bun.file(new URL("../global.css", import.meta.url)).text();
 const webCss = await Bun.file(new URL("../../fitness/src/styles.css", import.meta.url)).text();
+const sharedCss = await Bun.file(new URL("../../../packages/design-tokens/src/tokens.css", import.meta.url)).text();
 
 /** The value a colour token has in the light or dark block of global.css. */
 function token(variant: "light" | "dark", name: string) {
@@ -16,7 +17,10 @@ const webLight = webRoot.replace(/@variant dark \{[^}]*\}/, "").replace(/@media[
 
 function webToken(variant: "light" | "dark", name: string) {
   const find = (block: string) => new RegExp(`(?:^|\\s)--${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
-  return variant === "dark" ? (find(webDark) ?? find(webLight)) : find(webLight);
+  const value = variant === "dark" ? (find(webDark) ?? find(webLight)) : find(webLight);
+  // A value from @bent/design-tokens, such as var(--bent-color-done-deep-dark).
+  const shared = /^var\((--bent-[a-z-]+)\)$/.exec(value ?? "")?.[1];
+  return shared ? new RegExp(`${shared}:\\s*([^;]+);`).exec(sharedCss)?.[1]?.trim() : value;
 }
 
 /** iPhone token → website token with the same role. */
@@ -54,6 +58,10 @@ const shared: Record<string, string> = {
   "on-missed": "missed-foreground",
   "missed-soft": "missed-soft",
   "missed-border": "missed-border",
+  "missed-lap": "missed-lap",
+  "missed-deep": "missed-deep",
+  "done-lap": "done-lap",
+  "done-deep": "done-deep",
   danger: "destructive",
   "run-warmup": "run-warmup",
   "run-recovery": "run-recovery",
@@ -140,6 +148,16 @@ describe("theme", () => {
           contrast(value(`session-${session}-soft-foreground`), value(`session-${session}-soft`)),
         ).toBeGreaterThanOrEqual(4.5);
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
+      });
+
+  for (const variant of variants)
+    for (const kind of ["missed", "done"] as const)
+      test(`${variant} ${kind} laps stand out from the lap below`, () => {
+        const value = (name: string) => token(variant, name) ?? "";
+        // A ring past its target reads on the card, and each later lap starts 3:1 from the first.
+        expect(contrast(value(`${kind}-lap`), value("card"))).toBeGreaterThanOrEqual(3);
+        expect(contrast(value(`${kind}-lap`), value("screen"))).toBeGreaterThanOrEqual(3);
+        expect(contrast(value(`${kind}-deep`), value(`${kind}-lap`))).toBeGreaterThanOrEqual(3);
       });
 
   test("light and dark define the same tokens", () => {

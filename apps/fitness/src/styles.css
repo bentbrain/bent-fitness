@@ -78,6 +78,11 @@
   --missed-soft: #fff1e9;
   --missed-soft-foreground: #b13a0a;
   --missed-border: #ffc9ad;
+  /* Food rings past their target: the first lap, then the tone each later lap starts from. */
+  --missed-lap: var(--bent-color-missed-lap-light);
+  --missed-deep: var(--bent-color-missed-deep-light);
+  --done-lap: var(--bent-color-done-lap-light);
+  --done-deep: var(--bent-color-done-deep-light);
   --pending: #b77900;
   --run-warmup: #64748b;
   --run-recovery: #0284c7;
@@ -178,6 +183,10 @@
     --missed-soft: #3a1a0a;
     --missed-soft-foreground: #ff9f6b;
     --missed-border: #6b3214;
+    --missed-lap: var(--bent-color-missed-lap-dark);
+    --missed-deep: var(--bent-color-missed-deep-dark);
+    --done-lap: var(--bent-color-done-lap-dark);
+    --done-deep: var(--bent-color-done-deep-dark);
     --pending: #f5b83d;
     --run-warmup: #8e9aaf;
     --run-recovery: #38bdf8;
@@ -289,6 +298,10 @@
   --color-missed-soft: var(--missed-soft);
   --color-missed-soft-foreground: var(--missed-soft-foreground);
   --color-missed-border: var(--missed-border);
+  --color-missed-lap: var(--missed-lap);
+  --color-missed-deep: var(--missed-deep);
+  --color-done-lap: var(--done-lap);
+  --color-done-deep: var(--done-deep);
   --color-pending: var(--pending);
   --color-run-warmup: var(--run-warmup);
   --color-run-recovery: var(--run-recovery);

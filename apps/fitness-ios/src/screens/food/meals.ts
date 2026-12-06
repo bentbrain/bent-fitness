@@ -15,12 +15,12 @@ import {
   nutrientTotals,
   regularSchema,
   retainedNutrition,
-  roundedTargetRemaining,
   sameData,
   totals,
   trackedNutrients,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Nutrient, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import { targetStatus } from "@bent/fitness-contracts/food-rings";
 
 export type Meal = Extract<Entity, { kind: "meal" }>;
 export type Regular = Extract<Entity, { kind: "regular" }>;
@@ -166,24 +166,26 @@ export function daySummary(
 ) {
   const total = totals(records, date);
   const eaten = nutrientTotals(records, date);
-  const left = {
-    calories: roundedTargetRemaining(settings.calories, total.calories),
-    protein: roundedTargetRemaining(settings.protein, total.protein),
+  const status = {
+    calories: targetStatus(total.calories, settings.calories, "calories"),
+    protein: targetStatus(total.protein, settings.protein, "protein"),
   };
   return {
     calories: {
       value: Math.round(total.calories),
       target: settings.calories,
       progress: progress(total.calories, settings.calories),
-      over: left.calories < 0,
-      note: left.calories >= 0 ? `${left.calories} kcal left` : `${-left.calories} kcal over`,
+      status: status.calories,
+      over: status.calories.state === "over",
+      note: status.calories.note,
     },
     protein: {
       value: Math.round(total.protein),
       target: settings.protein,
       progress: progress(total.protein, settings.protein),
-      reached: left.protein <= 0,
-      note: left.protein > 0 ? `${left.protein}g to go` : "Protein target reached",
+      status: status.protein,
+      reached: status.protein.state !== "under",
+      note: status.protein.note,
     },
     nutrients: trackedNutrients(settings).map((nutrient) => {
       const target = settings.nutrients?.[nutrient]?.target ?? null;

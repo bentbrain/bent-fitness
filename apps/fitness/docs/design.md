@@ -37,6 +37,7 @@ Status colours keep their meaning on both platforms: done is green, missed is or
 | `meter-track`, `meter-fill`                                                             | `meter-track`, `meter-fill`                                                | Progress bars: volt on an ink track                                                      |
 | `done`, `done-foreground`, `done-soft`, `done-soft-foreground`, `done-border`           | `done`, `on-done`, `done-soft`, `done-foreground`, `done-border`           | Completed                                                                                |
 | `missed`, `missed-foreground`, `missed-soft`, `missed-soft-foreground`, `missed-border` | `missed`, `on-missed`, `missed-soft`, `missed-foreground`, `missed-border` | Missed                                                                                   |
+| `missed-lap`, `missed-deep`, `done-lap`, `done-deep`                                    | `missed-lap`, `missed-deep`, `done-lap`, `done-deep`                       | Food rings past their target: the first lap, and the tone later laps start from          |
 | `pending`                                                                               | `pending`                                                                  | Saving or offline                                                                        |
 | `destructive`                                                                           | `danger`                                                                   | Deleting and errors                                                                      |
 | `run-warmup` … `run-other`                                                              | `run-warmup` … `run-other`                                                 | Run step zones                                                                           |
@@ -76,6 +77,10 @@ Every text pair meets WCAG AA: 4.5:1 for text, 3:1 for icons, borders, focus out
 | `meter-fill`             | `card`        | meter    | 1.3:1  | 14.0:1 |
 | `done`                   | `card`        | status   | 5.0:1  | 8.8:1  |
 | `missed`                 | `card`        | status   | 4.3:1  | 7.6:1  |
+| `missed-lap`             | `card`        | ring     | 4.3:1  | 3.6:1  |
+| `missed-deep`            | `missed-lap`  | ring lap | 3.1:1  | 3.1:1  |
+| `done-lap`               | `card`        | ring     | 4.1:1  | 3.8:1  |
+| `done-deep`              | `done-lap`    | ring lap | 3.2:1  | 3.1:1  |
 | `chart-4`                | `card`        | chart    | 4.1:1  | 8.3:1  |
 | `chart-5`                | `card`        | chart    | 5.0:1  | 8.2:1  |
 | `run-warmup`             | `muted`       | run step | 4.1:1  | 5.5:1  |
@@ -84,6 +89,8 @@ Every text pair meets WCAG AA: 4.5:1 for text, 3:1 for icons, borders, focus out
 | `run-tempo`              | `muted`       | run step | 4.4:1  | 7.2:1  |
 | `run-fast`               | `muted`       | run step | 4.2:1  | 5.1:1  |
 | `run-other`              | `muted`       | run step | 4.9:1  | 5.7:1  |
+
+A Food ring past its target draws its first lap in `missed-lap` or `done-lap`, and each later lap starts from `missed-deep` or `done-deep` at 3:1 against it, then blends toward `foreground` as it goes round. Later laps get darker in light mode and lighter in dark mode. The first lap's dark-mode tone is deeper than `missed` and `done`, which leaves room for a lighter lap to reach 3:1. These tones stay inside the rings.
 
 White icons on the orange `missed` fill reach 4.3:1. Use that fill for icons and marks, and put missed text on `missed-soft`. A light-mode meter's fill sits on its ink track rather than the card, at 14.4:1. For the same reason, use `chart-2` (volt) on an ink surface in light mode. In dark mode the volt fill stands out from the card at 14.0:1.
 

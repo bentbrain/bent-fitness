@@ -66,6 +66,11 @@
       --color-pending: #b77900;
       --color-done-border: #bfe6cd;
       --color-missed-border: #ffc9ad;
+      /* Food rings past their target: the first lap, then the tone each later lap starts from. */
+      --color-missed-lap: #d9480f;
+      --color-missed-deep: #561b04;
+      --color-done-lap: #1a9148;
+      --color-done-deep: #0a3a1c;
       /* Session kinds: one colour each, on every screen (logbook-v2). */
       --color-session-a: #2b4ff0;
       --color-session-a-foreground: #ffffff;
@@ -148,6 +153,11 @@
       --color-pending: #f5b83d;
       --color-done-border: #1d5b33;
       --color-missed-border: #6b3214;
+      /* Food rings past their target: in dark, each later lap is lighter. */
+      --color-missed-lap: #c74500;
+      --color-missed-deep: #ffc09e;
+      --color-done-lap: #1e8637;
+      --color-done-deep: #8ee6a4;
       /* Session kinds: one colour each, on every screen (logbook-v2). */
       --color-session-a: #7f96ff;
       --color-session-a-foreground: #141612;

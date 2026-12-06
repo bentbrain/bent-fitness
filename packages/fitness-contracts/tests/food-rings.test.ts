@@ -1,0 +1,155 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ringArcPath,
+  ringFillAt,
+  ringFillDuration,
+  ringLaps,
+  ringPoint,
+  targetStatus,
+} from "../src/food-rings";
+
+describe("targetStatus", () => {
+  test("calories under, on and over the target", () => {
+    expect(targetStatus(1840, 2750, "calories")).toEqual({
+      ratio: 1840 / 2750,
+      state: "under",
+      left: 910,
+      over: 0,
+      note: "910 kcal left",
+    });
+    expect(targetStatus(2750, 2750, "calories")).toMatchObject({
+      state: "onTarget",
+      left: 0,
+      over: 0,
+      note: "On target",
+    });
+    expect(targetStatus(3575, 2750, "calories")).toMatchObject({
+      ratio: 1.3,
+      state: "over",
+      over: 825,
+      note: "825 kcal over",
+    });
+  });
+
+  test("compare whole kcal, so one kcal over is over", () => {
+    expect(targetStatus(2750.4, 2750, "calories").state).toBe("onTarget");
+    expect(targetStatus(2749.6, 2750, "calories").state).toBe("onTarget");
+    expect(targetStatus(2751, 2750, "calories")).toMatchObject({
+      state: "over",
+      note: "1 kcal over",
+    });
+    expect(targetStatus(2749, 2750, "calories").note).toBe("1 kcal left");
+  });
+
+  test("protein to go, reached and over", () => {
+    expect(targetStatus(92, 140, "protein")).toMatchObject({
+      state: "under",
+      note: "48 g to go",
+    });
+    expect(targetStatus(140, 140, "protein")).toMatchObject({
+      state: "onTarget",
+      note: "Target reached",
+    });
+    expect(targetStatus(182, 140, "protein")).toMatchObject({
+      state: "over",
+      over: 42,
+      note: "Target reached, 42 g over",
+    });
+  });
+
+  test("from twice the target the note gives the multiple", () => {
+    expect(targetStatus(5499, 2750, "calories").note).toBe("2749 kcal over");
+    expect(targetStatus(5500, 2750, "calories").note).toBe(
+      "2750 kcal over · 2× target",
+    );
+    expect(targetStatus(6875, 2750, "calories").note).toBe(
+      "4125 kcal over · 2.5× target",
+    );
+    expect(targetStatus(350, 140, "protein").note).toBe(
+      "Target reached, 210 g over · 2.5× target",
+    );
+  });
+
+  test("an empty day and a missing target", () => {
+    expect(targetStatus(0, 2750, "calories")).toMatchObject({
+      ratio: 0,
+      note: "2750 kcal left",
+    });
+    expect(targetStatus(100, 0, "protein").ratio).toBe(0);
+  });
+});
+
+describe("ringLaps", () => {
+  test("under the target draws one lap and nothing over it", () => {
+    expect(ringLaps(0)).toEqual({
+      first: 0,
+      segments: [],
+      cap: null,
+      beyond: false,
+    });
+    expect(ringLaps(0.5)).toMatchObject({ first: 180, segments: [] });
+    expect(ringLaps(1)).toEqual({
+      first: 360,
+      segments: [],
+      cap: null,
+      beyond: false,
+    });
+  });
+
+  test("130% laps a third of the way round from a step in shade", () => {
+    const { first, segments, cap } = ringLaps(1.3);
+    expect(first).toBe(360);
+    expect(segments.length).toBe(36);
+    expect(segments[0]).toMatchObject({ from: 0, to: 3.7 });
+    expect(segments[0]?.mix).toBeCloseTo(1.5 / 720 / 2);
+    expect(segments.at(-1)).toMatchObject({ from: 105, to: 108 });
+    expect(cap?.angle).toBeCloseTo(108);
+    expect(cap?.mix).toBeCloseTo(0.075);
+  });
+
+  test("each lap deepens toward the last", () => {
+    const { segments, cap } = ringLaps(2.5);
+    const mixes = segments.map((segment) => segment.mix);
+    expect(mixes).toEqual([...mixes].sort((a, b) => a - b));
+    expect(segments.filter((s) => s.from === 0).length).toBe(2);
+    expect(cap).toEqual({ angle: 180, mix: 0.375 });
+  });
+
+  test("stops after three laps and leaves the rest to the note", () => {
+    const three = ringLaps(3);
+    expect(three.beyond).toBe(false);
+    expect(three.cap).toEqual({ angle: 360, mix: 0.5 });
+    const more = ringLaps(4.2);
+    expect(more.beyond).toBe(true);
+    expect(more.segments).toEqual(three.segments);
+    expect(ringLaps(1.5, 2).cap?.mix).toBe(0.25);
+  });
+
+  test("segments never cross 12 o'clock", () => {
+    for (const segment of ringLaps(2.99).segments) {
+      expect(segment.from).toBeGreaterThanOrEqual(0);
+      expect(segment.to).toBeLessThanOrEqual(360);
+      expect(segment.to).toBeGreaterThan(segment.from);
+    }
+  });
+});
+
+describe("ring drawing", () => {
+  test("arcs run clockwise from 12 o'clock", () => {
+    expect(ringPoint(74, 68, 0)).toEqual({ x: 74, y: 6 });
+    expect(ringPoint(74, 68, 90).x).toBeCloseTo(142);
+    expect(ringArcPath(74, 68, 0, 90)).toBe(
+      "M74.00 6.00 A68 68 0 0 1 142.00 74.00",
+    );
+    expect(ringArcPath(74, 68, 0, 270)).toContain(" 0 1 1 ");
+  });
+
+  test("fills in 0.9 s, longer for each lap over, easing out", () => {
+    expect(ringFillDuration(0.4)).toBe(900);
+    expect(ringFillDuration(2)).toBe(1300);
+    expect(ringFillDuration(9)).toBe(1700);
+    expect(ringFillAt(1.3, 0)).toBe(0);
+    expect(ringFillAt(1.3, 10_000)).toBe(1.3);
+    expect(ringFillAt(1, 450)).toBeCloseTo(0.875);
+  });
+});

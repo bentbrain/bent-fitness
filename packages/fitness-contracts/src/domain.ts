@@ -1393,7 +1393,7 @@ export function nutrientList(list: readonly Nutrient[]) {
  * floating-point noise, such as 10.1 + 10.2 + 9.7 = 29.999999999999996, so
  * a difference under a millionth of a gram counts as on target.
  */
-export function targetStatus(grams: number, target: number) {
+export function nutrientStatus(grams: number, target: number) {
   const difference = grams - target;
   if (Math.abs(difference) < 1e-6) return "on";
   return difference < 0 ? "under" : "over";
@@ -1403,7 +1403,7 @@ export function nutrientNote(
   grams: number,
   target: number,
 ) {
-  const status = targetStatus(grams, target);
+  const status = nutrientStatus(grams, target);
   // Rounds only the amount shown.
   const amount = (value: number) =>
     value < 0.5 ? "<1g" : `${Math.round(value)}g`;
@@ -1425,7 +1425,7 @@ export function nutrientTone(
   grams: number,
   target: number,
 ): "default" | "done" | "missed" {
-  const status = targetStatus(grams, target);
+  const status = nutrientStatus(grams, target);
   if (nutrientInfo[nutrient].aim === "most")
     return status === "over" ? "missed" : "default";
   return status === "under" ? "default" : "done";
