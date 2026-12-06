@@ -4,6 +4,7 @@ import { Button } from "@bent/ui/sdk/button";
 import {
   addDays,
   displayLoad,
+  formatDate,
   formatShortDate,
   loadTypeWording,
   mondayOf,
@@ -30,8 +31,10 @@ import { PageRegion } from "./page-region";
 import type { ChartDetail } from "./chart-popover";
 import { progressColumnsClass } from "./skeletons";
 import { cn } from "@bent/ui/utils";
+import { withPlaces } from "./history";
 import {
   clockText,
+  clockWords,
   sessionDashed,
   sessionFill,
   sessionText,
@@ -724,13 +727,20 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const results = trainingRecords(sync.records).flatMap((record) =>
     (record.data.kind === "workout" && record.data.finishedAt) ||
     record.data.kind === "run"
-      ? [{ id: record.id, data: record.data }]
+      ? [{ id: record.id, data: record.data, updatedAt: record.updatedAt }]
       : [],
   );
   const workouts = new Map(results.map(({ id, data }) => [id, data]));
+  // Oldest first. Runs on the same day keep the order History shows them
+  // in, the one saved last being the latest.
   const runs = results
-    .flatMap(({ id, data }) => (data.kind === "run" ? [{ id, ...data }] : []))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .flatMap(({ id, data, updatedAt }) =>
+      data.kind === "run" ? [{ id, updatedAt, ...data }] : [],
+    )
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt),
+    );
   const since = addDays(today, -7 * keyWeeks);
   // Key lifts follow the routines' order, then any others.
   const order = settings.routines.flatMap((routine) =>
@@ -767,7 +777,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
       </PageHeader>
       {view === "overview" && (
         <div className={progressColumnsClass}>
-          <div className="grid min-w-0 gap-6">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="sessions-per-week">
               <Eyebrow id="sessions-per-week">Sessions per week</Eyebrow>
               {shownWeeks.length ? (
@@ -783,7 +793,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
               <BodyweightCard />
             </section>
           </div>
-          <div className="grid min-w-0 gap-6">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="key-lifts">
               <Eyebrow id="key-lifts">{`Key lifts · ${keyWeeks} weeks`}</Eyebrow>
               <KeyLifts lifts={pace ? [...lifts, pace] : lifts} />
@@ -832,6 +842,14 @@ function RunsView({
     return (
       <p className={emptyClass}>Record a run to see your pace and distance.</p>
     );
+  const newestFirst = [...runs].reverse();
+  // Each link names its run in full, so runs on one day stay apart.
+  const labels = withPlaces(
+    newestFirst.map(
+      (run) =>
+        `Easy run on ${formatDate(run.date)}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
+    ),
+  );
   return (
     <div className="grid max-w-3xl gap-6">
       {pace && <KeyLifts lifts={[pace]} />}
@@ -840,7 +858,7 @@ function RunsView({
           data-slot="run-list"
           className={cn(panelClass, "m-0 list-none divide-y divide-border p-0")}
         >
-          {[...runs].reverse().map((run) => {
+          {newestFirst.map((run, index) => {
             const km = Math.round(run.distanceKm * 100) / 100;
             const [weekday, day, month] = formatShortDate(run.date).split(" ");
             return (
@@ -848,7 +866,12 @@ function RunsView({
                 <Button
                   className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-foreground no-underline transition-colors hover:bg-muted"
                   render={
-                    <Link to="/history" search={{}} hash={`result-${run.id}`} />
+                    <Link
+                      to="/history"
+                      search={{}}
+                      hash={`result-${run.id}`}
+                      aria-label={labels[index]}
+                    />
                   }
                 >
                   <span className="w-20 flex-none">

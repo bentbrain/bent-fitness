@@ -649,7 +649,7 @@ function SessionDetail({
     <section
       data-slot="history-detail"
       aria-labelledby={heading}
-      className="min-w-0 overflow-hidden border-border bg-background motion-safe:animate-open motion-reduce:animate-fade-in max-lg:border-t lg:rounded-xl lg:border lg:shadow-card"
+      className="min-w-0 overflow-hidden border-border bg-background motion-safe:animate-open motion-reduce:animate-fade-in max-lg:border-t lg:sticky lg:top-[calc(var(--header)+1rem)] lg:max-h-[calc(100dvh-var(--header)-2rem)] lg:overflow-y-auto lg:rounded-xl lg:border lg:shadow-card"
     >
       <header
         className={cn(

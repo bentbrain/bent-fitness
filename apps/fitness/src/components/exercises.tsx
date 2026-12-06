@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
@@ -687,6 +687,20 @@ export function ExercisesScreen({
   const panel = openId && (
     <HowToPanel key={openId} id={openId} custom={Boolean(custom)} />
   );
+  // Closing a guide returns focus to its tile, when the closed panel or
+  // sheet took focus with it.
+  const shownGuide = useRef(openId);
+  useEffect(() => {
+    const closed = shownGuide.current;
+    shownGuide.current = openId;
+    if (!closed || openId) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body)
+        return;
+      document.getElementById(`${tileIds}-tile-${closed}`)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openId, tileIds]);
   // A written exercise's name and id belong to the account, so feedback
   // captures leave its guide out.
   const own = custom
@@ -759,8 +773,15 @@ export function ExercisesScreen({
             const routines = settings.routines.filter((routine) =>
               routine.exercises.some((e) => e.id === id),
             );
+            // Under a routine's filter, the tile shows that routine's
+            // prescription.
+            const filtered =
+              typeof filter === "object"
+                ? routines.find((routine) => routine.id === filter.routine)
+                : undefined;
             const planned =
-              routines[0]?.exercises.find((e) => e.id === id) ?? base;
+              (filtered ?? routines[0])?.exercises.find((e) => e.id === id) ??
+              base;
             const isOpen = id === openId;
             return (
               <li key={id} data-slot="exercise-tile" className="flex min-w-0">
@@ -775,6 +796,7 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
+                      id={`${tileIds}-tile-${id}`}
                       aria-current={isOpen ? "true" : undefined}
                       aria-label={[
                         base.name,

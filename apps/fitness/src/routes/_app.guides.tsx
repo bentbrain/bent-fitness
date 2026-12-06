@@ -18,5 +18,7 @@ export const Route = createFileRoute("/_app/guides")({
 });
 function Screen() {
   const { exercise } = Route.useSearch();
-  return <ExercisesScreen key={exercise ?? ""} exercise={exercise} />;
+  // The screen stays mounted between guides, so the catalogue keeps its
+  // filter and scroll; the How to panel remounts for each exercise.
+  return <ExercisesScreen exercise={exercise} />;
 }

@@ -205,7 +205,7 @@ test("the skeleton gives way to the page without moving it", async ({
   loads.length = 0;
   await page.goto("/progress");
   await expect(
-    page.locator("[aria-labelledby=consistency]").first(),
+    page.locator("[aria-labelledby=sessions-per-week]").first(),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await visit();
@@ -289,16 +289,16 @@ test("the Food skeleton gives way to the page without moving it", async ({
     new MutationObserver(() => {
       if (
         asked ||
-        !document.querySelector("[data-skeleton] [data-slot=food-side]")
+        !document.querySelector("[data-skeleton] [data-part=food-side]")
       )
         return;
       asked = true;
       requestAnimationFrame(() => {
         const parts: Record<string, number[]> = {};
         for (const [part, selector] of [
-          ["heading", "[data-slot=page-head]"],
-          ["date bar", "[data-slot=page-head] + div"],
-          ["totals", "[data-slot=page-head] + div + div"],
+          ["heading", "[data-slot=page-header]"],
+          ["date bar", "[data-part=date-bar]"],
+          ["totals", "[data-part=food-totals]"],
         ]) {
           const box = document
             .querySelector(`[data-skeleton] ${selector}`)
@@ -320,7 +320,7 @@ test("the Food skeleton gives way to the page without moving it", async ({
   const opened = await page.evaluate(() =>
     Object.fromEntries(
       [
-        ["heading", "[data-slot=page-head]"],
+        ["heading", "[data-slot=page-header]"],
         ["date bar", "[data-slot=date-bar]"],
         ["totals", "[data-slot=food-totals]"],
       ].map(([part, selector]) => {
@@ -870,17 +870,16 @@ test("History hydrates the state a finished workout leaves and a link to its res
   await page.reload();
   await expect(completion).toBeVisible();
   const result = await page
-    .locator('[id^="result-"]', { hasText: "Mon 5 Jan 2026" })
+    .locator('[id^="result-"][aria-label^="Mon 5 Jan 2026,"]')
     .getAttribute("id");
   if (!result) throw Error("Missing the workout's result");
   // A link to a result on another day opens it; the server never sees the
   // address's fragment.
   await page.goto(`/history?date=2026-01-12#${result}`);
-  await expect(
-    page.locator(".bent-disclosure-trigger[data-open]", {
-      hasText: "Mon 5 Jan 2026",
-    }),
-  ).toBeVisible();
+  await expect(page.locator(`#${result}`)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await page.waitForTimeout(1000);
   expect(errors).toEqual([]);
 });

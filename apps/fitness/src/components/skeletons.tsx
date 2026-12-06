@@ -48,6 +48,21 @@ function Cards({ count, className }: { count: number; className: string }) {
   );
 }
 
+/**
+ * Text that stands in for words that will show, in their place and size:
+ * each line is a skeleton bar.
+ */
+function TextSkeleton({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="animate-pulse rounded-md bg-secondary box-decoration-clone text-transparent select-none"
+    >
+      {children}
+    </span>
+  );
+}
+
 /** A section's eyebrow, at its size. */
 function EyebrowSkeleton({ className }: { className?: string }) {
   return <Skeleton className={cn("mb-2 h-3.5 w-24", className)} />;
@@ -197,7 +212,7 @@ export const foodPageClass =
 
 /** Progress's overview: sessions and bodyweight, with key lifts beside them from 1024px. */
 export const progressColumnsClass =
-  "grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]";
+  "grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]";
 
 /** History's list, with the selected session beside it from 1024px. */
 export const historyColumnsClass =
@@ -211,14 +226,38 @@ export function FoodSkeleton() {
   return (
     <SkeletonPage className={foodPageClass}>
       <Opening />
-      <Header title="Food" className="lg:col-span-full">
-        <Skeleton className="size-10 rounded-full" />
-        <Skeleton className="h-10 w-24" />
-        <Skeleton className="size-10 rounded-full" />
-        <Skeleton className="h-11 w-36 rounded-full" />
-      </Header>
+      <PageHeader className="lg:col-span-full">
+        <PageTitle ket="default">Food</PageTitle>
+        <PageActions className="sm:justify-end">
+          {/* The date bar's own layout, which takes two rows on narrow screens. */}
+          <div
+            data-part="date-bar"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <Skeleton className="size-10 rounded-full" />
+            <p className="m-0 mr-auto grid min-w-0 grid-cols-1 leading-tight">
+              <strong className="text-card-title font-bold">
+                <TextSkeleton>Today</TextSkeleton>
+              </strong>
+              <span className="text-meta">
+                <TextSkeleton>Mon 1 Jan</TextSkeleton>
+              </span>
+            </p>
+            <Skeleton className="size-10 rounded-full" />
+            <div className="flex flex-auto items-center justify-end gap-2 max-[419px]:basis-full sm:flex-none">
+              <span className="sr-only text-meta lg:not-sr-only">
+                <TextSkeleton>Choose date</TextSkeleton>
+              </span>
+              <Skeleton className="h-11 w-36 flex-auto rounded-full sm:flex-none" />
+            </div>
+          </div>
+        </PageActions>
+      </PageHeader>
       <div className="grid min-w-0 gap-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div
+          data-part="food-totals"
+          className="flex flex-wrap items-center gap-x-6 gap-y-4"
+        >
           <Skeleton className="size-40 rounded-full lg:size-[11.25rem]" />
           <div className="grid gap-3">
             <Skeleton className="h-11 w-28" />
@@ -231,7 +270,7 @@ export function FoodSkeleton() {
           <Skeleton className="h-28 w-full rounded-xl" />
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div data-part="food-side" className="flex min-w-0 flex-col gap-6">
         <div className="lg:order-first">
           <EyebrowSkeleton />
           <Skeleton className="h-36 w-full rounded-xl lg:h-48" />
@@ -254,7 +293,7 @@ export function ProgressSkeleton() {
         <Skeleton className="h-11 w-72 max-sm:w-full" />
       </Header>
       <div className={progressColumnsClass}>
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div>
             <EyebrowSkeleton className="w-32" />
             <Skeleton className="h-52 w-full rounded-xl sm:h-64" />
@@ -264,7 +303,7 @@ export function ProgressSkeleton() {
             <Skeleton className="h-36 w-full rounded-xl" />
           </div>
         </div>
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div>
             <EyebrowSkeleton className="w-32" />
             <Skeleton className="h-64 w-full rounded-xl" />

@@ -561,6 +561,10 @@ export function Nutrition({
                   >
                     <Icon name="plus" size={14} className="mt-px" />
                     <span className="wrap-anywhere">{r.data.name}</span>
+                    {/* Calories tell meals with the same name apart. */}
+                    <span className="font-mono font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                      {Math.round(r.data.calories)} kcal
+                    </span>
                   </Button>
                 </li>
               ))}
