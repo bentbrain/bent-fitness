@@ -224,7 +224,7 @@ function Privacy() {
         <li>
           Weigh-ins and runs already imported stay in Fitness after you
           disconnect. Remove them in Fitness from Progress → Bodyweight and
-          Progress → Sessions. Settings → Export account data and photos
+          Progress → History. Settings → Export account data and photos
           downloads everything your account holds.
         </li>
         <li>

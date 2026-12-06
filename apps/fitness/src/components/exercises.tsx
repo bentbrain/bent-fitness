@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Button } from "@bent/ui/sdk/button";
+import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
   lastExercise,
   loadTag,
@@ -36,9 +36,12 @@ import { Icon } from "./icons";
 import { Dialog } from "@ui-sdk/react/dialog";
 import { cn } from "@bent/ui/utils";
 import { IllustrationReport } from "./illustration-report";
-import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
-import { Page, PageHeader, PageTitle, backLinkClass } from "./ui/page";
+import { Page, PageHeader, PageTitle } from "./ui/page";
+import { SessionSwatch } from "@/components/ui/session-swatch";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
+import { useWide } from "./use-wide";
+import { exerciseGridClass } from "./skeletons";
 import {
   SheetBackdrop,
   SheetBody,
@@ -128,50 +131,33 @@ export function ExerciseThumb({
 }
 
 /** A guide's subheadings, such as Set up and Move. */
-const guideHeading = "m-0 text-card-title";
-const guideText = "m-0 text-secondary-foreground";
-const noteClass = "m-0 text-sm text-muted-foreground";
+const guideHeading =
+  "m-0 text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase";
+const guideText = "m-0 text-sm/relaxed";
+const noteClass = "m-0 text-xs text-muted-foreground";
 /**
- * The guide's text column: 12px between paragraphs, 24px before each
- * heading, 8px after one and after the video link, 20px before the facts.
+ * The guide's text column: 4px from each heading to its text, 16px before
+ * the next heading.
  */
-const copyClass =
-  "grid min-w-0 content-start gap-3 [&>:is(h2,h3)]:mt-3 [&>:is(h2,h3)+*]:-mt-1 [&>[data-slot=fact-list]]:mt-2 [&>a+p]:-mt-1";
+const copyClass = "grid min-w-0 content-start gap-4 [&>div]:grid [&>div]:gap-1";
 
-/**
- * The picture beside the text from 1024px on the Exercises page, or from
- * 640px in a sheet. A guide without a picture keeps to a readable width.
- */
-function detailClass(pictured: boolean, headingLevel: 2 | 3) {
-  return cn(
-    "grid min-w-0 gap-5",
-    !pictured
-      ? "max-w-prose"
-      : headingLevel === 2
-        ? "lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-8"
-        : "sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-6",
-  );
-}
+/** The picture above the text, then the text. */
+const detailClass = "grid min-w-0 gap-5";
 
-/** A tutorial or demonstration link: an ink card with a volt play mark. */
+/** A tutorial or demonstration link: underlined, with an external mark. */
 const videoLinkClass =
-  "relative flex min-h-12 w-fit max-w-full items-center gap-3 rounded-md bg-ink py-2 pr-4.5 pl-2.5 text-ink-foreground no-underline transition-colors hover:bg-ink-hover";
+  "grid w-fit max-w-full gap-0.5 text-sm font-semibold text-foreground no-underline";
 
 function VideoLinkLabel({ title, credit }: { title: string; credit: string }) {
   return (
     <>
-      <span className="grid size-8 flex-none place-items-center rounded-full bg-volt text-volt-foreground">
-        <Icon name="play" size={14} />
+      <span className="inline-flex items-center gap-1.5 underline underline-offset-4">
+        {title}
+        <Icon name="external" size={16} />
+        <span className="sr-only"> (opens YouTube)</span>
       </span>
-      <span className="grid min-w-0 gap-0.5">
-        <span className="text-[0.9375rem] leading-snug font-semibold wrap-anywhere">
-          {title}
-          <span className="sr-only"> · </span>
-          <span aria-hidden>{"\u00a0↗"}</span>
-        </span>
-        <span className="text-meta leading-snug text-balance wrap-anywhere text-ink-muted">
-          {credit}
-        </span>
+      <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
+        {credit}
       </span>
     </>
   );
@@ -195,7 +181,7 @@ function RecordingFacts({
   const inPlan = settings.routines.flatMap((routine) =>
     routine.exercises
       .filter((exercise) => exercise.id === id)
-      .map((exercise) => ({ routine: routine.name, exercise })),
+      .map((exercise) => ({ routine, exercise })),
   );
   const measured = prescription ?? inPlan[0]?.exercise ?? fallback;
   const previous = lastExercise(
@@ -206,35 +192,42 @@ function RecordingFacts({
   );
   if (!measured) return null;
   return (
-    <div
-      data-slot="fact-list"
-      className="grid gap-3 rounded-md border border-accent-border bg-accent p-4 text-accent-foreground [&>:is(h2,h3)+*]:-mt-1"
-    >
+    <div data-slot="fact-list">
       <Heading className={guideHeading}>How to record it</Heading>
-      <p className="m-0">{recordingNotes(measured)}</p>
+      <p className={guideText}>{recordingNotes(measured)}</p>
       {inPlan.length ? (
-        <ul className="m-0 grid list-disc gap-1 pl-4.5">
+        <ul className="m-0 mt-1 grid list-none gap-1 p-0 text-sm">
           {inPlan.map(({ routine, exercise }) => (
-            <li key={routine}>
-              <strong>{routine}</strong> · {prescriptionText(exercise)}
+            <li key={routine.id} className="flex items-baseline gap-2">
+              <SessionSwatch
+                kind={sessionKindOf(settings, { type: "strength", routine })}
+                size="xs"
+                className="translate-y-[-1px]"
+              />
+              <span>
+                <strong className="font-semibold">{routine.name}</strong> ·{" "}
+                {prescriptionText(exercise)}
+              </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="m-0 text-sm text-muted-foreground">
+        <p className={noteClass}>
           Not in your routines.{" "}
           {routineAddition(measured.id, sync.storedContract).text}
         </p>
       )}
-      <p className="m-0 text-sm font-medium">
+      <p className="m-0 mt-1 text-sm text-muted-foreground">
         Last time:{" "}
-        {previous
-          ? previous.sets
-              .map((set) =>
-                setResult(set, previous.prescription, settings.units),
-              )
-              .join(" · ")
-          : "Not recorded yet"}
+        <span className="font-mono text-xs text-foreground">
+          {previous
+            ? previous.sets
+                .map((set) =>
+                  setResult(set, previous.prescription, settings.units),
+                )
+                .join(" · ")
+            : "Not recorded yet"}
+        </span>
       </p>
     </div>
   );
@@ -255,16 +248,22 @@ function GuideText({
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <>
-      <Heading className={guideHeading}>Set up</Heading>
-      <p className={guideText}>{setup}</p>
-      <Heading className={guideHeading}>Move</Heading>
-      <ol className="m-0 grid list-decimal gap-2 pl-5.5 text-secondary-foreground marker:font-bold marker:text-emphasis">
-        {steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-      <Heading className={guideHeading}>Watch for</Heading>
-      <p className={guideText}>{avoid}</p>
+      <div>
+        <Heading className={guideHeading}>Set up</Heading>
+        <p className={guideText}>{setup}</p>
+      </div>
+      <div>
+        <Heading className={guideHeading}>Move</Heading>
+        <ol className="m-0 grid list-decimal gap-1 pl-5 text-sm/relaxed marker:font-bold marker:text-muted-foreground">
+          {steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <Heading className={guideHeading}>Watch for</Heading>
+        <p className={guideText}>{avoid}</p>
+      </div>
     </>
   );
 }
@@ -337,19 +336,23 @@ function WrittenDetail({
     <div
       data-slot="exercise-detail"
       data-text=""
-      className={detailClass(false, headingLevel)}
+      className={detailClass}
       data-feedback-id="guide-written"
       data-feedback-private
       data-feedback-redact
     >
       <div data-slot="exercise-copy" className={copyClass}>
-        {/* The Exercises page names it in the eyebrow; the sheet has none. */}
-        {headingLevel === 3 && (
-          <p className="m-0 flex items-center gap-1.5 text-meta font-semibold text-emphasis">
-            <Icon name="info" size={16} />
-            {writtenLabel}
-          </p>
-        )}
+        <p className="m-0 flex items-center gap-1.5 text-meta font-semibold text-emphasis">
+          <Icon name="info" size={16} />
+          {writtenLabel}
+        </p>
+        <GuideText {...custom} headingLevel={headingLevel} />
+        <RecordingFacts
+          id={custom.id}
+          fallback={libraryExercises(settings).find((e) => e.id === custom.id)}
+          prescription={prescription}
+          headingLevel={headingLevel}
+        />
         <Button
           className={videoLinkClass}
           render={
@@ -369,13 +372,6 @@ function WrittenDetail({
           Search results open on YouTube. Start light and stop if a movement
           hurts.
         </p>
-        <RecordingFacts
-          id={custom.id}
-          fallback={libraryExercises(settings).find((e) => e.id === custom.id)}
-          prescription={prescription}
-          headingLevel={headingLevel}
-        />
-        <GuideText {...custom} headingLevel={headingLevel} />
       </div>
     </div>
   );
@@ -428,7 +424,7 @@ function ExerciseDetail({
     <div
       data-slot="exercise-detail"
       data-text={image ? undefined : ""}
-      className={detailClass(Boolean(image), headingLevel)}
+      className={detailClass}
       data-feedback-id={`guide-${id}`}
       data-feedback-private
       data-feedback-redact
@@ -439,11 +435,11 @@ function ExerciseDetail({
           className="m-0 grid min-w-0 content-start justify-items-start gap-2"
         >
           <Button
-            className="group grid max-w-130 gap-2 rounded-lg text-sm font-semibold text-emphasis no-underline"
+            className="group grid w-full gap-2 rounded-xl text-xs font-semibold text-foreground no-underline"
             render={<a href={image} target="_blank" rel="noreferrer" />}
           >
             <img
-              className="h-auto w-full rounded-lg border border-border bg-white transition-shadow group-hover:shadow-lift"
+              className="h-auto w-full rounded-xl border border-border bg-white transition-shadow group-hover:shadow-lift"
               src={image}
               alt={guide.illustrationAlt}
               width={1024}
@@ -467,6 +463,13 @@ function ExerciseDetail({
         </figure>
       )}
       <div data-slot="exercise-copy" className={copyClass}>
+        <GuideText {...guide} headingLevel={headingLevel} />
+        <RecordingFacts
+          id={id}
+          fallback={libraryExercises(settings).find((e) => e.id === id)}
+          prescription={prescription}
+          headingLevel={headingLevel}
+        />
         <Button
           className={videoLinkClass}
           render={
@@ -482,13 +485,6 @@ function ExerciseDetail({
         <p className={noteClass}>
           Tutorial opens on YouTube. Start light and stop if a movement hurts.
         </p>
-        <RecordingFacts
-          id={id}
-          fallback={libraryExercises(settings).find((e) => e.id === id)}
-          prescription={prescription}
-          headingLevel={headingLevel}
-        />
-        <GuideText {...guide} headingLevel={headingLevel} />
       </div>
     </div>
   );
@@ -575,49 +571,113 @@ export function ExerciseHelp({
   );
 }
 
-/** The exercise library, or one exercise when `exercise` is set. */
+/** "2 × 8–12 each side", or "2 × 30–45 s" for a timed hold. */
+/**
+ * An exercise's short facts, as the iPhone app words them: "2 × 8–12 each
+ * side" from a routine's prescription, "Reps" for one in no routine, or
+ * "Timed hold".
+ */
+function shortFacts(exercise: Exercise, planned: boolean) {
+  const side = exercise.side ? " each side" : "";
+  if (exercise.mode === "seconds") return `Timed hold${side}`;
+  return planned
+    ? `${exercise.sets} × ${exercise.min}–${exercise.max}${side}`
+    : `Reps${side}`;
+}
+
+/** Which exercises the catalogue shows: all, one routine's or none of them. */
+type Filter = "all" | "none" | { routine: string };
+
+/**
+ * One exercise's How to: the routine it's in, its name, the picture and
+ * the written guide. A side panel from 1024px, a sheet on phones.
+ */
+function HowToPanel({
+  id,
+  custom,
+  routineId,
+}: {
+  id: string;
+  custom: boolean;
+  /** The routine the catalogue is filtered to, whose prescription shows. */
+  routineId?: string;
+}) {
+  const { settings } = useAccount();
+  const routines = settings.routines.filter((item) =>
+    item.exercises.some((exercise) => exercise.id === id),
+  );
+  const filtered = routines.find((item) => item.id === routineId);
+  const routine = filtered ?? routines[0];
+  const measured =
+    routine?.exercises.find((exercise) => exercise.id === id) ??
+    libraryExercises(settings).find((exercise) => exercise.id === id);
+  const heading = useId();
+  return (
+    <div className="grid gap-5" aria-labelledby={heading} role="group">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          {measured && (
+            <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground">
+              {routine && (
+                <SessionSwatch
+                  kind={sessionKindOf(settings, { type: "strength", routine })}
+                  size="xs"
+                />
+              )}
+              {[
+                routines.map((item) => item.name).join(", "),
+                shortFacts(measured, Boolean(routine)),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+          <h2
+            id={heading}
+            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight"
+          >
+            {nameFor(settings, id)}
+          </h2>
+        </div>
+        <Button
+          className={sheetCloseClass}
+          aria-label="Close guide"
+          render={<Link to="/guides" search={{}} resetScroll={false} />}
+        >
+          <Icon name="close" size={16} />
+        </Button>
+      </div>
+      {custom && <CatalogueLinkOffer id={id} />}
+      <ExerciseDetail
+        id={id}
+        // Under a routine's filter, recording and Last time follow that
+        // routine's prescription.
+        prescription={filtered?.exercises.find(
+          (exercise) => exercise.id === id,
+        )}
+        headingLevel={3}
+      />
+    </div>
+  );
+}
+
+/** The exercise library, with one exercise's How to open when `exercise` is set. */
 export function ExercisesScreen({
   exercise: requested,
 }: {
   exercise?: string;
 }) {
   const { settings } = useAccount();
+  const wide = useWide();
+  const tileIds = useId();
+  const [filter, setFilter] = useState<Filter>("all");
   // A custom exercise switched to the catalogue opens the catalogue guide,
   // even on a page opened before the switch synced.
   const exercise = requested && guideExerciseId(settings, requested);
   const selected = exercise ? guideFor(exercise) : undefined;
   const custom =
     exercise && !selected ? customExerciseFor(settings, exercise) : undefined;
-  if (selected ?? custom) {
-    const id = selected?.id ?? custom?.id ?? "";
-    // A written exercise's name and id belong to the account, so feedback
-    // captures leave the whole page out.
-    const own = custom
-      ? {
-          "data-feedback-private": true,
-          "data-feedback-redact": true,
-        }
-      : {};
-    return (
-      <Page className="gap-6" {...own}>
-        <div className="grid gap-2">
-          <Button
-            className={backLinkClass}
-            render={<Link to="/guides" search={{}} />}
-          >
-            <Icon name="back" size={16} /> All exercises
-          </Button>
-          <PageHeader>
-            <PageTitle eyebrow={custom ? writtenLabel : undefined}>
-              {nameFor(settings, id)}
-            </PageTitle>
-          </PageHeader>
-        </div>
-        {custom && <CatalogueLinkOffer id={id} />}
-        <ExerciseDetail id={id} />
-      </Page>
-    );
-  }
+  const openId = selected?.id ?? custom?.id;
   const library = libraryExercises(settings);
   const order = [
     ...new Set([
@@ -627,63 +687,223 @@ export function ExercisesScreen({
       ...library.map((item) => item.id),
     ]),
   ];
+  const shown = order.filter((id) => {
+    if (filter === "all") return true;
+    const inRoutines = settings.routines.some((routine) =>
+      routine.exercises.some((e) => e.id === id),
+    );
+    if (filter === "none") return !inRoutines;
+    return settings.routines.some(
+      (routine) =>
+        routine.id === filter.routine &&
+        routine.exercises.some((e) => e.id === id),
+    );
+  });
+  const filterClass =
+    "flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-xs font-semibold text-foreground ring-1 ring-border-strong transition-colors hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:ring-primary";
+  const panel = openId && (
+    <HowToPanel
+      key={openId}
+      id={openId}
+      custom={Boolean(custom)}
+      routineId={typeof filter === "object" ? filter.routine : undefined}
+    />
+  );
+  // Closing a guide returns focus to its tile, when the closed panel or
+  // sheet took focus with it.
+  const shownGuide = useRef(openId);
+  useEffect(() => {
+    const closed = shownGuide.current;
+    shownGuide.current = openId;
+    if (!closed || openId) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body)
+        return;
+      document.getElementById(`${tileIds}-tile-${closed}`)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openId, tileIds]);
+  // A written exercise's name and id belong to the account, so feedback
+  // captures leave its guide out.
+  const own = custom
+    ? { "data-feedback-private": true, "data-feedback-redact": true }
+    : {};
   return (
-    <Page data-feedback-private data-feedback-redact>
-      <PageHeader>
-        <PageTitle ket="default">Exercises</PageTitle>
-      </PageHeader>
-      <ul
-        data-slot="exercise-grid"
-        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 p-0 lg:grid-cols-[repeat(auto-fill,minmax(13.75rem,1fr))] lg:gap-4"
-      >
-        {order.map((id) => {
-          const base = library.find((item) => item.id === id);
-          if (!base) return null;
-          const written = !guideFor(id) && customExerciseFor(settings, id);
-          const routines = settings.routines
-            .filter((routine) => routine.exercises.some((e) => e.id === id))
-            .map((routine) => routine.name);
-          return (
-            <li key={id} data-slot="exercise-tile" className="flex min-w-0">
-              <Button
-                className="grid w-full grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-border bg-card wrap-anywhere text-card-foreground no-underline shadow-card transition-[box-shadow,border-color] hover:border-ink hover:shadow-lift hover:ring-3 hover:ring-volt dark:hover:border-volt"
-                render={<Link to="/guides" search={{ exercise: id }} />}
-              >
-                <ExerciseThumb
-                  id={id}
-                  className="aspect-512/206 w-full rounded-none border-0 border-b [&_img]:object-center"
-                />
-                <span className="grid content-start gap-2 px-3.5 pt-3 pb-3.5">
-                  <strong className="leading-snug font-semibold">
-                    {base.name}
-                  </strong>
-                  <span className="flex flex-wrap gap-1.5">
+    <Page
+      className={cn(
+        "gap-6",
+        wide &&
+          openId &&
+          "lg:grid-cols-[minmax(0,1fr)_minmax(0,27.5rem)] lg:items-start",
+      )}
+      data-feedback-private
+      data-feedback-redact
+    >
+      <div className="grid min-w-0 content-start gap-6">
+        <PageHeader>
+          <PageTitle ket="default">Exercises</PageTitle>
+        </PageHeader>
+        <div
+          hidden={Boolean(panel && !wide)}
+          role="group"
+          aria-label="Show exercises"
+          className="flex flex-wrap gap-1.5"
+        >
+          <Toggle
+            className={filterClass}
+            pressed={filter === "all"}
+            onPressedChange={(pressed) => pressed && setFilter("all")}
+          >
+            All
+          </Toggle>
+          {settings.routines.map((routine) => (
+            <Toggle
+              key={routine.id}
+              className={filterClass}
+              pressed={
+                typeof filter === "object" && filter.routine === routine.id
+              }
+              onPressedChange={(pressed) =>
+                setFilter(pressed ? { routine: routine.id } : "all")
+              }
+            >
+              <SessionSwatch
+                kind={sessionKindOf(settings, { type: "strength", routine })}
+                size="xs"
+              />
+              {routine.name}
+            </Toggle>
+          ))}
+          <Toggle
+            className={filterClass}
+            pressed={filter === "none"}
+            onPressedChange={(pressed) => setFilter(pressed ? "none" : "all")}
+          >
+            Not in your routines
+          </Toggle>
+        </div>
+        <ul
+          hidden={Boolean(panel && !wide)}
+          data-slot="exercise-grid"
+          className={cn(
+            exerciseGridClass,
+            !(wide && openId) && "xl:grid-cols-3",
+          )}
+        >
+          {shown.map((id) => {
+            const base = library.find((item) => item.id === id);
+            if (!base) return null;
+            const written = !guideFor(id) && customExerciseFor(settings, id);
+            const routines = settings.routines.filter((routine) =>
+              routine.exercises.some((e) => e.id === id),
+            );
+            // Under a routine's filter, the tile shows that routine's
+            // prescription.
+            const filtered =
+              typeof filter === "object"
+                ? routines.find((routine) => routine.id === filter.routine)
+                : undefined;
+            const planned =
+              (filtered ?? routines[0])?.exercises.find((e) => e.id === id) ??
+              base;
+            const isOpen = id === openId;
+            return (
+              <li key={id} data-slot="exercise-tile" className="flex min-w-0">
+                <Button
+                  className={cn(
+                    "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
+                    isOpen
+                      ? "border-emphasis ring-1 ring-emphasis"
+                      : "border-border",
+                  )}
+                  render={
+                    <Link
+                      to="/guides"
+                      search={{ exercise: id }}
+                      // Beside the catalogue, opening a guide keeps it where
+                      // it was. In its place, the guide opens at the top.
+                      resetScroll={!wide}
+                      id={`${tileIds}-tile-${id}`}
+                      aria-current={isOpen ? "true" : undefined}
+                      aria-label={[
+                        base.name,
+                        shortFacts(planned, routines.length > 0),
+                        written ? writtenLabel : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                      aria-describedby={
+                        routines.length ? `${tileIds}-${id}` : undefined
+                      }
+                    />
+                  }
+                >
+                  <ExerciseThumb
+                    id={id}
+                    className="aspect-square w-14 rounded-lg"
+                  />
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <strong className="line-clamp-2 text-sm font-semibold wrap-break-word">
+                      {base.name}
+                    </strong>
+                    <span className="text-xs text-muted-foreground">
+                      {shortFacts(planned, routines.length > 0)}
+                    </span>
                     {written && (
-                      <Badge variant="accent" className="whitespace-normal">
+                      <span className="text-xs font-semibold text-emphasis">
                         {writtenLabel}
-                      </Badge>
+                      </span>
                     )}
-                    <Badge variant="secondary">
-                      {base.mode === "seconds" ? "Timed hold" : "Reps"}
-                    </Badge>
-                    {base.side && <Badge variant="secondary">Each side</Badge>}
-                    {base.mode === "reps" && (
-                      <Badge variant="secondary">
-                        {loadWording(base, "kg").tag}
-                      </Badge>
+                    {routines.length > 0 && (
+                      // The routines describe the tile rather than name it, so
+                      // its name never holds a routine filter's name.
+                      <span
+                        id={`${tileIds}-${id}`}
+                        className="mt-1 flex gap-1"
+                        title={`In ${routines.map((r) => r.name).join(" and ")}`}
+                      >
+                        <span className="sr-only">
+                          {`In ${routines.map((r) => r.name).join(" and ")}`}
+                        </span>
+                        {routines.map((routine) => (
+                          <SessionSwatch
+                            key={routine.id}
+                            kind={sessionKindOf(settings, {
+                              type: "strength",
+                              routine,
+                            })}
+                          />
+                        ))}
+                      </span>
                     )}
                   </span>
-                  <small className="text-meta text-muted-foreground">
-                    {routines.length
-                      ? `In ${routines.join(", ")}`
-                      : "Not in your routines"}
-                  </small>
-                </span>
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+        {/* Below 1024px a guide takes the catalogue's place, so a report
+            on it is the only dialog. It follows the hidden tiles, so Tab
+            from the tile that opened it reaches the guide next. */}
+        {panel && !wide && (
+          <section
+            aria-label="How to"
+            className="rounded-xl border border-border bg-popover p-4 shadow-card motion-safe:animate-open motion-reduce:animate-fade-in sm:p-6"
+            {...own}
+          >
+            {panel}
+          </section>
+        )}
+      </div>
+      {panel && wide && (
+        <aside
+          aria-label="How to"
+          className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
+          {...own}
+        >
+          {panel}
+        </aside>
+      )}
     </Page>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
-import { Meter } from "@bent/ui/sdk/meter";
+import { Meter as MeterBar } from "@bent/ui/sdk/meter";
+import { Meter } from "@ui-sdk/react/meter";
 import {
   addDays,
   dateSearch,
@@ -47,20 +48,17 @@ import type { Opened } from "./record-edit";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
-import { Page } from "./ui/page";
+import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
 import {
-  MeasureNote,
-  ScreenHead,
-  SectionLabel,
   emptyClass,
   mutedTextClass,
   recordButtonClass,
   recordListClass,
   recordRowClass,
   recordTextClass,
-  surfaceClass,
 } from "./ui/screen-parts";
 type Meal = Extract<Entity, { kind: "meal" }>;
+
 export function Nutrition({
   sync,
   date,
@@ -71,6 +69,7 @@ export function Nutrition({
   settings: Settings;
 }) {
   const { today } = useAccount();
+  const described = useId();
   const [error, setError] = useState("");
   const total = totals(sync.records, date);
   const tracked = trackedNutrients(settings);
@@ -204,402 +203,550 @@ export function Nutrition({
     ...recentDays.map((day) => totals(sync.records, day).calories),
   );
   return (
-    <Page className={foodPageClass} data-feedback-redact data-feedback-private>
-      <ScreenHead ket>Food</ScreenHead>
-      <DateBar path="/food" step />
-      <div
-        data-slot="food-totals"
-        className="mb-3 grid grid-cols-2 gap-2.5"
-        aria-label={`Totals for ${formatDate(date)}`}
-      >
-        <div className={dayTotal.tile}>
-          <strong className={dayTotal.value}>
-            {Math.round(total.calories)}
-          </strong>
-          <span className={dayTotal.label}>of {settings.calories} kcal</span>
-          <Meter
-            className={dayTotal.meter}
-            aria-label="Calories toward the daily target"
-            tone={left.calories < 0 ? "missed" : "default"}
-            value={total.calories}
-            max={settings.calories}
-            getValueLabel={() =>
-              `${Math.round(total.calories)} of ${settings.calories} kcal`
-            }
-          />
-          <small className={dayTotal.note}>
-            {left.calories >= 0
-              ? `${left.calories} kcal left`
-              : `${-left.calories} kcal over`}
-          </small>
-        </div>
-        <div className={dayTotal.tile}>
-          <strong className={dayTotal.value}>
-            {Math.round(total.protein)}g
-          </strong>
-          <span className={dayTotal.label}>of {settings.protein}g protein</span>
-          <Meter
-            className={dayTotal.meter}
-            aria-label="Protein toward the daily target"
-            tone={left.protein > 0 ? "default" : "done"}
-            value={total.protein}
-            max={settings.protein}
-            getValueLabel={() =>
-              `${Math.round(total.protein)}g of ${settings.protein}g`
-            }
-          />
-          <small className={dayTotal.note}>
-            {left.protein > 0
-              ? `${left.protein}g to go`
-              : "Protein target reached"}
-          </small>
-        </div>
-      </div>
-      {tracked.length > 0 && (
+    <Page
+      // From 1024px the last 7 days and saved meals sit beside the day.
+      className={foodPageClass}
+      data-feedback-redact
+      data-feedback-private
+    >
+      <PageHeader className="lg:col-span-full">
+        <PageTitle ket="default">Food</PageTitle>
+        <PageActions className="sm:justify-end">
+          <DateBar path="/food" step />
+        </PageActions>
+      </PageHeader>
+      <div className="grid min-w-0 gap-6">
         <div
           data-slot="food-totals"
-          className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(100px,1fr))] gap-2"
-          aria-label={`${nutrientList(tracked)} for ${formatDate(date)}`}
+          className="flex flex-wrap items-center gap-x-6 gap-y-4"
+          aria-label={`Totals for ${formatDate(date)}`}
         >
-          {tracked.map((nutrient) => {
-            const { label } = nutrientInfo[nutrient];
-            const target = settings.nutrients?.[nutrient]?.target ?? null;
-            const grams = eaten[nutrient].grams;
-            const coverage = nutrientCoverage(eaten[nutrient], eaten.meals);
-            return (
-              <div className={nutrientTotal.tile} key={nutrient}>
-                <strong className={nutrientTotal.value}>
-                  {Math.round(grams)}g
-                </strong>
-                <span className={nutrientTotal.label}>
-                  {target === null
-                    ? label.toLowerCase()
-                    : `of ${target}g ${label.toLowerCase()}`}
-                </span>
-                {target !== null && (
-                  <Meter
-                    className={nutrientTotal.meter}
-                    aria-label={`${label} toward the daily target`}
-                    tone={nutrientTone(nutrient, grams, target)}
-                    value={grams}
-                    max={target}
-                    getValueLabel={() => `${Math.round(grams)}g of ${target}g`}
-                  />
-                )}
-                {target !== null && (
-                  <small className={nutrientTotal.note}>
-                    {nutrientNote(nutrient, grams, target)}
-                  </small>
-                )}
-                {coverage && (
-                  <small
-                    className={cn(
-                      nutrientTotal.note,
-                      "font-normal text-secondary-foreground",
-                    )}
-                  >
-                    {coverage}
-                  </small>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <p
-        role="status"
-        className="mt-0 mb-2 text-[0.875rem] text-done-soft-foreground empty:mb-0"
-      >
-        {notice}
-      </p>
-      <SectionLabel className="mt-6">Saved meals</SectionLabel>
-      {regulars.length ? (
-        <ul className="-mx-gutter mt-0 mb-1 flex [scrollbar-width:none] list-none items-start gap-2 overflow-x-auto px-gutter pt-0.5 pb-2 min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0">
-          {regulars.map((r) => (
-            // Saved meal cards hold up to 18rem and wrap long names.
-            <li key={r.id} className="max-w-[min(18rem,100%)] flex-none">
-              <Button
-                className={cn(
-                  surfaceClass,
-                  "grid min-h-16 min-w-[156px] gap-0.5 rounded-md px-3.5 py-2.5 text-left text-foreground transition-[border-color,background-color] duration-150 hover:border-accent-border hover:bg-accent",
-                )}
-                aria-label={labels.get(r.id)?.add}
-                onClick={() => {
-                  if (sync.put(mealFromSaved(r.data, date)))
-                    setNotice(`Added ${r.data.name} for ${formatDate(date)}.`);
-                }}
-              >
-                <strong className="flex items-start gap-1.5 font-[650] wrap-anywhere">
-                  <Icon
-                    name="plus"
-                    size={14}
-                    // Centred on the name's first line.
-                    className="size-[18px] rounded-full bg-emphasis p-0.5 text-emphasis-foreground supports-[margin-top:1lh]:mt-[calc((1lh-18px)/2)]"
-                  />
-                  {r.data.name}
-                </strong>
-                <small className="text-[0.75rem] wrap-anywhere text-muted-foreground">
-                  {foodSummary(r.data, tracked)}
-                </small>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={mutedTextClass}>
-          Tick Save as a regular meal when you add food to reuse it here with
-          one tap.
-        </p>
-      )}
-      <form
-        ref={form}
-        data-slot="food-form"
-        className={cn(
-          surfaceClass,
-          // The first field, the meal's name, takes the whole row.
-          "mt-4 mb-2 grid grid-cols-2 gap-3 p-4.5 [&>:nth-child(2)]:col-span-full",
-          editing && "border-emphasis shadow-none ring-3 ring-accent",
-        )}
-        key={`${editing?.id ?? "new"}:${formVersion}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(e.currentTarget, opened.current);
-        }}
-      >
-        <SectionLabel className="col-span-full m-0">
-          {editing ? "Edit food" : "Add food"}
-        </SectionLabel>
-        <TextField
-          label="Meal or snack"
-          ref={nameInput}
-          name="name"
-          required
-          maxLength={160}
-          placeholder="e.g. Yoghurt and berries"
-          defaultValue={shown?.name ?? ""}
-        />
-        <TextField
-          label="Calories · kcal"
-          defaultValue={shown?.calories ?? ""}
-          name="calories"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          max="10000"
-          step="any"
-          required
-        />
-        <TextField
-          label="Protein · g"
-          defaultValue={shown?.protein ?? ""}
-          name="protein"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          max="500"
-          step="any"
-          required
-        />
-        {fields.length > 0 && (
-          <div className="col-span-full grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-3">
-            {fields.map((nutrient) => (
-              <TextField
-                key={nutrient}
-                label={`${nutrientInfo[nutrient].label} · g, optional`}
-                defaultValue={shown?.[nutrient] ?? ""}
-                name={nutrient}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                max={nutrientInfo[nutrient].mealMax}
-                step="any"
-              />
-            ))}
-          </div>
-        )}
-        <Checkbox
-          className="col-span-full"
-          name="regular"
-          label="Save as a regular meal"
-        />
-        {status && (
-          <EditConflict
-            status={status}
-            noun="food"
-            current={
-              saved
-                ? `${saved.name} · ${foodSummary(saved, tracked)}`
-                : undefined
-            }
-            onKeepMine={() => {
-              const next = savedVersion();
-              if (!next) return;
-              open(next, false);
-              if (form.current) save(form.current, next);
-            }}
-            onUseCurrent={() => open(savedVersion())}
-            onSaveAsNew={() => {
-              if (form.current) save(form.current, undefined, opened.current);
-            }}
+          <FoodRings
+            calories={total.calories}
+            calorieTarget={settings.calories}
+            protein={total.protein}
+            proteinTarget={settings.protein}
           />
-        )}
-        <div className="col-span-full flex flex-wrap gap-2">
-          <Button
-            appearance="primary"
-            type="submit"
-            className="flex-[1_1_160px]"
-            disabled={Boolean(status)}
-          >
-            {editing ? "Save food changes" : "Add food"}
-          </Button>
-          {editing && (
-            <Button appearance="outline" onClick={() => open(undefined)}>
-              Cancel edit
-            </Button>
+          <div className="grid gap-3">
+            <Meter
+              className="grid gap-0.5"
+              aria-label="Calories toward the daily target"
+              value={total.calories}
+              max={settings.calories}
+              getValueLabel={() =>
+                `${Math.round(total.calories)} of ${settings.calories} kcal`
+              }
+            >
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <i
+                  className={cn(
+                    "h-1.5 w-4 rounded-full",
+                    left.calories < 0 ? "bg-missed" : "bg-emphasis",
+                  )}
+                />
+                kcal
+              </span>
+              <span
+                className={cn(
+                  "font-mono text-lg font-semibold tabular-nums",
+                  left.calories < 0 && "text-missed-soft-foreground",
+                )}
+              >
+                {Math.round(total.calories)}{" "}
+                <span className="text-sm font-normal text-muted-foreground">
+                  / {settings.calories}
+                </span>
+              </span>
+            </Meter>
+            <Meter
+              className="grid gap-0.5"
+              aria-label="Protein toward the daily target"
+              value={total.protein}
+              max={settings.protein}
+              getValueLabel={() =>
+                `${Math.round(total.protein)}g of ${settings.protein}g`
+              }
+            >
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <i className="h-1.5 w-4 rounded-full bg-emphasis/50" />
+                Protein · g
+              </span>
+              <span className="font-mono text-lg font-semibold tabular-nums">
+                {Math.round(total.protein)}{" "}
+                <span className="text-sm font-normal text-muted-foreground">
+                  / {settings.protein}
+                </span>
+              </span>
+            </Meter>
+          </div>
+          {tracked.length > 0 && (
+            <dl
+              className="m-0 grid min-w-0 flex-1 basis-56 grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-3"
+              aria-label={`${nutrientList(tracked)} for ${formatDate(date)}`}
+            >
+              {tracked.map((nutrient) => {
+                const { label } = nutrientInfo[nutrient];
+                const target = settings.nutrients?.[nutrient]?.target ?? null;
+                const grams = eaten[nutrient].grams;
+                const coverage = nutrientCoverage(eaten[nutrient], eaten.meals);
+                return (
+                  <div className="grid content-start gap-1" key={nutrient}>
+                    <dt className="text-xs text-muted-foreground">
+                      {label} · g
+                    </dt>
+                    <dd className="m-0 grid gap-1">
+                      <span className="font-mono text-base font-semibold tabular-nums">
+                        {Math.round(grams)}
+                        {target !== null && (
+                          <span className="text-sm font-normal text-muted-foreground">
+                            {" "}
+                            / {target}
+                          </span>
+                        )}
+                      </span>
+                      {target !== null && (
+                        <MeterBar
+                          className="[--bent-meter-height:4px]"
+                          aria-label={`${label} toward the daily target`}
+                          tone={nutrientTone(nutrient, grams, target)}
+                          value={grams}
+                          max={target}
+                          getValueLabel={() =>
+                            `${Math.round(grams)}g of ${target}g`
+                          }
+                        />
+                      )}
+                      {target !== null && (
+                        <small className="text-[0.6875rem] text-muted-foreground">
+                          {nutrientNote(nutrient, grams, target)}
+                        </small>
+                      )}
+                      {coverage && (
+                        <small className="text-[0.6875rem] text-secondary-foreground">
+                          {coverage}
+                        </small>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
           )}
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="col-span-full mt-0 mb-4 text-missed-soft-foreground"
-          >
-            {error}
-          </p>
-        )}
-      </form>
-      <SectionLabel className="mt-6">Logged on {formatDate(date)}</SectionLabel>
-      {meals.length ? (
-        <ul data-slot="entries" className={recordListClass}>
-          {meals.map(
-            (r, index) =>
-              r.data.kind === "meal" && (
-                <li data-slot="list-row" className={recordRowClass} key={r.id}>
-                  <div className={recordTextClass}>
-                    <strong>{r.data.name}</strong>
-                    <p>{foodSummary(r.data, tracked)}</p>
-                  </div>
+        <p
+          role="status"
+          className="m-0 text-sm text-done-soft-foreground empty:hidden"
+        >
+          {notice}
+        </p>
+        <form
+          ref={form}
+          data-slot="food-form"
+          className={cn(
+            "grid grid-cols-2 gap-3 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-[minmax(0,1fr)_8rem_8rem]",
+            editing && "border-emphasis shadow-none ring-3 ring-accent",
+          )}
+          key={`${editing?.id ?? "new"}:${formVersion}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(e.currentTarget, opened.current);
+          }}
+        >
+          {editing && (
+            <h2 className="col-span-full m-0 text-card-title">Edit food</h2>
+          )}
+          <div className="col-span-full sm:col-span-1">
+            <TextField
+              label="Meal or snack"
+              ref={nameInput}
+              name="name"
+              required
+              maxLength={160}
+              placeholder="e.g. “2 eggs on toast”"
+              defaultValue={shown?.name ?? ""}
+            />
+          </div>
+          <TextField
+            label="Calories · kcal"
+            defaultValue={shown?.calories ?? ""}
+            name="calories"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="10000"
+            step="any"
+            required
+          />
+          <TextField
+            label="Protein · g"
+            defaultValue={shown?.protein ?? ""}
+            name="protein"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="500"
+            step="any"
+            required
+          />
+          {fields.length > 0 && (
+            <div className="col-span-full grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-3">
+              {fields.map((nutrient) => (
+                <TextField
+                  key={nutrient}
+                  label={`${nutrientInfo[nutrient].label} · g, optional`}
+                  defaultValue={shown?.[nutrient] ?? ""}
+                  name={nutrient}
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max={nutrientInfo[nutrient].mealMax}
+                  step="any"
+                />
+              ))}
+            </div>
+          )}
+          {status && (
+            <EditConflict
+              status={status}
+              noun="food"
+              current={
+                saved
+                  ? `${saved.name} · ${foodSummary(saved, tracked)}`
+                  : undefined
+              }
+              onKeepMine={() => {
+                const next = savedVersion();
+                if (!next) return;
+                open(next, false);
+                if (form.current) save(form.current, next);
+              }}
+              onUseCurrent={() => open(savedVersion())}
+              onSaveAsNew={() => {
+                if (form.current) save(form.current, undefined, opened.current);
+              }}
+            />
+          )}
+          <div className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Checkbox
+              className="mr-auto"
+              name="regular"
+              label="Save as a regular meal"
+            />
+            {editing && (
+              <Button appearance="outline" onClick={() => open(undefined)}>
+                Cancel edit
+              </Button>
+            )}
+            <Button
+              appearance="primary"
+              type="submit"
+              className="rounded-xl px-5 font-bold whitespace-nowrap motion-safe:transition-transform motion-safe:active:scale-95 max-sm:flex-1"
+              disabled={Boolean(status)}
+            >
+              <Icon name={editing ? "check" : "plus"} size={16} />
+              {editing ? "Save food changes" : "Add food"}
+            </Button>
+          </div>
+          {error && (
+            <p
+              role="alert"
+              className="col-span-full m-0 text-missed-soft-foreground"
+            >
+              {error}
+            </p>
+          )}
+        </form>
+        <section aria-labelledby={`${described}-logged`}>
+          <h2 id={`${described}-logged`} className={eyebrowClass}>
+            {date === today ? "Today" : formatDate(date)}
+          </h2>
+          {meals.length ? (
+            <ul
+              data-slot="entries"
+              className="m-0 list-none divide-y divide-border overflow-hidden rounded-xl border border-border bg-card p-0 shadow-card"
+            >
+              {meals.map(
+                (r, index) =>
+                  r.data.kind === "meal" && (
+                    <li
+                      data-slot="list-row"
+                      className="flex min-h-13 items-center gap-3 py-1.5 pr-1.5 pl-3.5"
+                      key={r.id}
+                    >
+                      <span className="grid min-w-0 flex-1">
+                        <strong className="truncate text-sm font-semibold">
+                          {r.data.name}
+                        </strong>
+                        {mealDetails(r.data, tracked) && (
+                          <small className="text-xs wrap-anywhere text-muted-foreground">
+                            {mealDetails(r.data, tracked)}
+                          </small>
+                        )}
+                      </span>
+                      <span className="font-mono text-sm tabular-nums">
+                        {Math.round(r.data.calories)}
+                        <span className="sr-only"> kcal</span>
+                      </span>
+                      <span className="w-12 text-right font-mono text-xs text-muted-foreground tabular-nums">
+                        {Math.round(r.data.protein)} g
+                        <span className="sr-only"> protein</span>
+                      </span>
+                      <Button
+                        appearance="ghost"
+                        size="icon"
+                        className="size-9 text-muted-foreground"
+                        aria-label={`Edit ${r.data.name}`}
+                        onClick={() =>
+                          r.data.kind === "meal" &&
+                          open({ id: r.id, revision: r.revision, data: r.data })
+                        }
+                      >
+                        <Icon name="pencil" size={16} />
+                      </Button>
+                      <ConfirmButton
+                        appearance="ghost"
+                        size="icon"
+                        className="size-9 text-muted-foreground"
+                        aria-label={`Remove ${r.data.name}`}
+                        question={{
+                          title: `Remove ${r.data.name}?`,
+                          confirm: "Remove",
+                        }}
+                        // Its calories and day tell same-name entries apart.
+                        agentConfirm={`Removes ${entryWords(meals, index)} from ${formatDate(date)}`}
+                        target={seenTarget(r)}
+                        onConfirm={(source) => {
+                          if (!removeSeen(sync, r) && source === "agent")
+                            throw new Error(
+                              "The entry wasn't removed. The save status at the top of the page shows why.",
+                            );
+                        }}
+                      >
+                        <Icon name="close" size={16} />
+                      </ConfirmButton>
+                    </li>
+                  ),
+              )}
+            </ul>
+          ) : (
+            <p className={cn(emptyClass, "mb-0")}>
+              No food recorded for this date. Add a meal or choose a regular
+              meal.
+            </p>
+          )}
+        </section>
+      </div>
+      <aside
+        data-slot="food-side"
+        className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-[calc(var(--header)+1.5rem)]"
+      >
+        <section aria-labelledby={`${described}-saved`}>
+          <h2 id={`${described}-saved`} className={eyebrowClass}>
+            Saved meals
+          </h2>
+          {regulars.length ? (
+            <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {regulars.map((r) => (
+                <li key={r.id} className="max-w-full">
                   <Button
-                    appearance="outline"
-                    className={recordButtonClass}
-                    aria-label={`Edit ${r.data.name}`}
-                    onClick={() =>
-                      r.data.kind === "meal" &&
-                      open({ id: r.id, revision: r.revision, data: r.data })
-                    }
-                  >
-                    Edit
-                  </Button>
-                  <ConfirmButton
-                    appearance="ghost"
-                    className={recordButtonClass}
-                    aria-label={`Remove ${r.data.name}`}
-                    question={{
-                      title: `Remove ${r.data.name}?`,
-                      confirm: "Remove",
-                    }}
-                    // Its calories and day tell same-name entries apart.
-                    agentConfirm={`Removes ${entryWords(meals, index)} from ${formatDate(date)}`}
-                    target={seenTarget(r)}
-                    onConfirm={(source) => {
-                      if (!removeSeen(sync, r) && source === "agent")
-                        throw new Error(
-                          "The entry wasn't removed. The save status at the top of the page shows why.",
+                    className="flex min-h-9 max-w-full items-start gap-1 rounded-lg bg-card px-2.5 py-1.5 text-left text-xs font-semibold text-foreground ring-1 ring-border-strong transition-colors hover:bg-muted"
+                    aria-label={labels.get(r.id)?.add}
+                    title={foodSummary(r.data, tracked)}
+                    onClick={() => {
+                      if (sync.put(mealFromSaved(r.data, date)))
+                        setNotice(
+                          `Added ${r.data.name} for ${formatDate(date)}.`,
                         );
                     }}
                   >
-                    Remove
-                  </ConfirmButton>
+                    <Icon name="plus" size={14} className="mt-px" />
+                    <span className="wrap-anywhere">{r.data.name}</span>
+                    {/* Calories tell meals with the same name apart. */}
+                    <span className="font-mono font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                      {Math.round(r.data.calories)} kcal
+                    </span>
+                  </Button>
                 </li>
-              ),
+              ))}
+            </ul>
+          ) : (
+            <p className={cn(mutedTextClass, "mb-0")}>
+              Tick Save as a regular meal when you add food to reuse it here
+              with one tap.
+            </p>
           )}
-        </ul>
-      ) : (
-        <p className={emptyClass}>
-          No food recorded for this date. Add a meal or choose a regular meal.
-        </p>
-      )}
-      <aside data-slot="food-side" className="mt-2 min-[900px]:mt-0">
-        <SectionLabel className="mt-5 min-[900px]:mt-0">
-          Last 7 days
-        </SectionLabel>
-        <DayStrip
-          days={recentDays}
-          date={date}
-          today={today}
-          highest={highest}
-          target={settings.calories}
-          records={sync.records}
-        />
-        <MeasureNote>
-          Bars show calories logged each day. The dashed line is your{" "}
-          {settings.calories} kcal target. Hover over or focus a day to see its
-          calories, protein and what is left.{" "}
+          {regulars.length > 0 && (
+            <Disclosure
+              className="mt-3 text-xs text-muted-foreground"
+              summary="Manage saved meals"
+            >
+              <p className="mt-2 mb-2 text-xs text-muted-foreground">
+                Food you already logged stays on its day.
+              </p>
+              <ul data-slot="saved-list" className={recordListClass}>
+                {regulars.map((r) => (
+                  <li
+                    data-slot="saved-row"
+                    className={recordRowClass}
+                    key={r.id}
+                  >
+                    <div className={recordTextClass}>
+                      <strong>{r.data.name}</strong>
+                      <p>{foodSummary(r.data, tracked)}</p>
+                    </div>
+                    <ConfirmButton
+                      appearance="ghost"
+                      className={recordButtonClass}
+                      aria-label={labels.get(r.id)?.remove}
+                      question={{
+                        title: `Remove ${r.data.name}?`,
+                        description:
+                          "Food you already logged stays on its day.",
+                        confirm: "Remove",
+                      }}
+                      // The control's own words, which tell same-name meals apart.
+                      agentConfirm={`Removes the ${(labels.get(r.id)?.remove ?? `Remove saved meal ${r.data.name}`).replace(/^Remove /, "")}`}
+                      target={seenTarget(r)}
+                      onConfirm={(source) => {
+                        if (!removeSeen(sync, r) && source === "agent")
+                          throw new Error(
+                            "The saved meal wasn't removed. The save status at the top of the page shows why.",
+                          );
+                      }}
+                    >
+                      Remove
+                    </ConfirmButton>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          )}
+        </section>
+        <section
+          aria-labelledby={`${described}-week`}
+          // The week leads the side column on wide screens.
+          className="lg:order-first"
+        >
+          <h2 id={`${described}-week`} className={eyebrowClass}>
+            Last 7 days
+          </h2>
+          <DayStrip
+            days={recentDays}
+            date={date}
+            today={today}
+            highest={highest}
+            target={settings.calories}
+            records={sync.records}
+          />
           <Button
-            className="underline"
+            className="text-xs font-semibold text-foreground underline underline-offset-2"
             render={<Link to="/settings" search={{}} />}
           >
             Change targets
           </Button>
-        </MeasureNote>
-        {regulars.length > 0 && (
-          <Disclosure className="mb-3" summary="Manage saved meals">
-            <ul data-slot="saved-list" className={recordListClass}>
-              {regulars.map((r) => (
-                <li data-slot="saved-row" className={recordRowClass} key={r.id}>
-                  <div className={recordTextClass}>
-                    <strong>{r.data.name}</strong>
-                    <p>{foodSummary(r.data, tracked)}</p>
-                  </div>
-                  <ConfirmButton
-                    appearance="ghost"
-                    className={recordButtonClass}
-                    aria-label={labels.get(r.id)?.remove}
-                    question={{
-                      title: `Remove ${r.data.name}?`,
-                      description: "Food you already logged stays on its day.",
-                      confirm: "Remove",
-                    }}
-                    // The control's own words, which tell same-name meals apart.
-                    agentConfirm={`Removes the ${(labels.get(r.id)?.remove ?? `Remove saved meal ${r.data.name}`).replace(/^Remove /, "")}`}
-                    target={seenTarget(r)}
-                    onConfirm={(source) => {
-                      if (!removeSeen(sync, r) && source === "agent")
-                        throw new Error(
-                          "The saved meal wasn't removed. The save status at the top of the page shows why.",
-                        );
-                    }}
-                  >
-                    Remove
-                  </ConfirmButton>
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
-        )}
+        </section>
       </aside>
     </Page>
   );
 }
 
-/** A day's total against its target: calories and protein. */
-const dayTotal = {
-  tile: cn(surfaceClass, "grid p-4"),
-  value:
-    "text-[1.875rem] leading-[1.1] font-[750] tracking-[-0.02em] tabular-nums",
-  label: "text-[0.875rem] text-secondary-foreground",
-  meter: "mt-3 mb-2",
-  note: "text-[0.8125rem] font-semibold text-muted-foreground",
-};
+/** A section's name above its list or chart. */
+const eyebrowClass =
+  "mt-0 mb-2 text-eyebrow tracking-wider text-muted-foreground uppercase";
 
-/** A tracked nutrient's total, in a smaller tile. */
-const nutrientTotal = {
-  tile: cn(surfaceClass, "grid p-3"),
-  value:
-    "text-[1.375rem] leading-[1.1] font-[750] tracking-[-0.02em] tabular-nums",
-  label: "text-[0.8125rem] text-secondary-foreground",
-  meter: "mt-2 mb-1.5 [--bent-meter-height:6px]",
-  note: "text-[0.75rem] font-semibold text-muted-foreground",
-};
+/**
+ * Calories (outer ring) and protein (inner ring) against the day's
+ * targets, with the calories in the middle. The meters beside it carry the
+ * values for screen readers, so the rings are hidden from them.
+ */
+function FoodRings({
+  calories,
+  calorieTarget,
+  protein,
+  proteinTarget,
+}: {
+  calories: number;
+  calorieTarget: number;
+  protein: number;
+  proteinTarget: number;
+}) {
+  const size = 180;
+  const outer = { r: 82, width: 14 };
+  const inner = { r: 62, width: 10 };
+  const arc = (r: number, share: number) => {
+    const length = 2 * Math.PI * r;
+    const shown = Math.min(1, Math.max(0, share));
+    return { strokeDasharray: `${shown * length} ${length}` };
+  };
+  const over = calories > calorieTarget;
+  return (
+    <div
+      data-slot="food-rings"
+      className="relative grid size-40 flex-none place-items-center lg:size-[11.25rem]"
+      aria-hidden="true"
+    >
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className="absolute inset-0 size-full -rotate-90"
+        focusable="false"
+      >
+        {[outer, inner].map(({ r, width }) => (
+          <circle
+            key={r}
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            strokeWidth={width}
+            className="stroke-muted"
+          />
+        ))}
+        {calories > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={outer.r}
+            fill="none"
+            strokeWidth={outer.width}
+            strokeLinecap="round"
+            className={cn(
+              over ? "stroke-missed" : "stroke-emphasis",
+              "motion-safe:transition-[stroke-dasharray] motion-safe:duration-500",
+            )}
+            // eslint-disable-next-line fitness/no-inline-style -- The arc's length is the day's calories, known only at runtime.
+            style={arc(outer.r, calories / calorieTarget)}
+          />
+        )}
+        {protein > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={inner.r}
+            fill="none"
+            strokeWidth={inner.width}
+            strokeLinecap="round"
+            className="stroke-emphasis/50 motion-safe:transition-[stroke-dasharray] motion-safe:duration-500"
+            // eslint-disable-next-line fitness/no-inline-style -- The arc's length is the day's protein, known only at runtime.
+            style={arc(inner.r, protein / proteinTarget)}
+          />
+        )}
+      </svg>
+      <span className="relative grid justify-items-center">
+        <span
+          className={cn(
+            "font-mono text-3xl leading-none font-semibold tabular-nums",
+            over && "text-missed-soft-foreground",
+          )}
+        >
+          {Math.round(calories)}
+        </span>
+        <span className="mt-1 text-[0.6875rem] text-muted-foreground">
+          of {calorieTarget}
+        </span>
+      </span>
+    </div>
+  );
+}
 
 /**
  * Calories for each of the last seven days against the target. Each day
@@ -639,10 +786,7 @@ function DayStrip({
     >
       <ol
         data-slot="day-strip"
-        className={cn(
-          surfaceClass,
-          "m-0 mb-2 grid list-none grid-cols-7 items-end gap-1.5 px-3.5 pt-4 pb-3",
-        )}
+        className="m-0 mb-2 grid list-none grid-cols-7 items-end gap-2 p-0"
         aria-label="Calories for the last 7 days"
       >
         {days.map((day, index) => {
@@ -656,7 +800,7 @@ function DayStrip({
               onBlur={() => setActive(null)}
             >
               <Button
-                className="group grid justify-items-center gap-1.5 text-[0.6875rem] font-semibold text-muted-foreground no-underline aria-[current=page]:font-[750] aria-[current=page]:text-emphasis aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-3"
+                className="group grid w-full justify-items-center gap-1.5 text-[0.625rem] font-semibold text-muted-foreground no-underline aria-[current=page]:font-bold aria-[current=page]:text-foreground"
                 render={
                   <Link
                     to="/food"
@@ -670,17 +814,21 @@ function DayStrip({
               >
                 <span
                   data-slot="bar"
-                  className="relative h-[84px] w-full group-aria-[current=page]:rounded-[6px] group-aria-[current=page]:outline-2 group-aria-[current=page]:outline-offset-3 group-aria-[current=page]:outline-emphasis"
+                  className="relative h-28 w-full group-aria-[current=page]:rounded-md group-aria-[current=page]:outline-2 group-aria-[current=page]:outline-offset-2 group-aria-[current=page]:outline-emphasis lg:h-40"
                 >
                   <span
                     data-slot="fill"
-                    className="absolute inset-x-[15%] bottom-0 rounded-t-[6px] rounded-b-[3px] bg-chart-1 group-hover:bg-emphasis group-aria-[current=page]:bg-emphasis"
+                    className={cn(
+                      "absolute inset-x-0 bottom-0 rounded-t-md transition-opacity group-hover:opacity-80",
+                      // Today's bar is faint: the day isn't over.
+                      day === today ? "bg-emphasis/35" : "bg-emphasis",
+                    )}
                     // eslint-disable-next-line fitness/no-inline-style -- The bar's height is the day's calories, known only at runtime.
                     style={{ height: `${(value / highest) * 100}%` }}
                   />
                   <i
                     data-slot="target"
-                    className="absolute inset-x-0 border-t-2 border-dashed border-secondary-foreground ring-1 ring-card"
+                    className="absolute -inset-x-1 border-t-2 border-dashed border-done"
                     // eslint-disable-next-line fitness/no-inline-style -- The target line's height is the target, known only at runtime.
                     style={{
                       bottom: `${(target / highest) * 100}%`,
@@ -706,6 +854,14 @@ function DayStrip({
       </div>
     </div>
   );
+}
+
+/**
+ * What a logged meal holds beyond the kcal and protein its row shows: its
+ * tracked nutrients, serving size and nutrition source.
+ */
+function mealDetails(...[meal, tracked]: Parameters<typeof foodSummary>) {
+  return foodSummary(meal, tracked).split(" · ").slice(2).join(" · ");
 }
 
 /**

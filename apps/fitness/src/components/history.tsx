@@ -1,21 +1,23 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useBlocker, useLocation } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@bent/ui/sdk/button";
+import { Button } from "@bent/ui/sdk/button";
 import { TextField } from "./fields";
 import {
   correctionReplacement,
   formatDate,
+  formatShortDate,
+  regularSessionId,
   setResult,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
+import { resultKindOf } from "@bent/fitness-contracts/progress";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 import { useAccount } from "./account-context";
 import { useAgentCheck } from "./agent-hooks";
 import { ConfirmButton, confirmLeave } from "./confirm";
 import { ExerciseList, InputNotices, NotesField } from "./workout";
 import { useWorkoutInputs } from "./workout-inputs";
-import { ProgressTabs } from "./progress-screen";
 import {
   correctionStatus,
   EditConflict,
@@ -24,14 +26,25 @@ import {
   seenTarget,
 } from "./record-edit";
 import type { OpenedCorrection } from "./record-edit";
-import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
 
 import { workoutCompletedTitle } from "@bent/fitness-contracts/ket";
-import { Ket } from "./ket";
-import { Badge } from "./ui/badge";
+import { Icon } from "./icons";
+import { PageRegion } from "./page-region";
+import {
+  clockText,
+  clockWords,
+  sessionEdge,
+  sessionFill,
+  sessionSoftText,
+} from "./session-colours";
 import { cardVariants } from "./ui/card";
-import { Page } from "./ui/page";
+import { Page, PageHeader, PageTitle } from "./ui/page";
+import { SessionSwatch } from "@/components/ui/session-swatch";
+import { StatusCircle } from "@/components/ui/status-circle";
+import { textLinkVariants } from "./ui/text-link";
+import { useWide } from "./use-wide";
+import { historyColumnsClass } from "./skeletons";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -42,28 +55,9 @@ declare module "@tanstack/react-router" {
 type WorkoutEntry = RecordEntry & { data: Workout };
 const correctionSaveLabel = "Save correction";
 
-/** One session's card: a flat surface whose rows set their own spacing. */
-const entryClass = cn(cardVariants(), "mb-2 block p-0 sm:p-0");
-/** A session's title row, on a run's heading and a workout's trigger. */
-const entryTitleClass =
-  "m-0 flex min-h-14 flex-wrap items-center gap-2 px-4 py-3.5 text-[0.9375rem] font-[650]";
-/**
- * A workout's card: its trigger is the title row, with a chevron at the end
- * in place of the disclosure marker, and a line under it while open.
- */
-const workoutEntryClass = cn(
-  entryClass,
-  "[&>.bent-disclosure-trigger]:rounded-lg [&>.bent-disclosure-trigger:focus-visible]:-outline-offset-3",
-  "[&>.bent-disclosure-trigger]:m-0 [&>.bent-disclosure-trigger]:min-h-14 [&>.bent-disclosure-trigger]:flex-wrap [&>.bent-disclosure-trigger]:gap-2 [&>.bent-disclosure-trigger]:px-4 [&>.bent-disclosure-trigger]:py-3.5 [&>.bent-disclosure-trigger]:text-[0.9375rem] [&>.bent-disclosure-trigger]:font-[650]",
-  "[&>.bent-disclosure-trigger::after]:ml-auto [&>.bent-disclosure-trigger::after]:size-2 [&>.bent-disclosure-trigger::after]:[transform:rotate(45deg)_translate(-2px,-2px)] [&>.bent-disclosure-trigger::after]:border-r-2 [&>.bent-disclosure-trigger::after]:border-b-2 [&>.bent-disclosure-trigger::after]:border-muted-foreground [&>.bent-disclosure-trigger::after]:transition-transform [&>.bent-disclosure-trigger::after]:duration-150 [&>.bent-disclosure-trigger::after]:ease-[ease] [&>.bent-disclosure-trigger::after]:content-[''] [&>.bent-disclosure-trigger::before]:hidden",
-  "[&>.bent-disclosure-trigger[data-open]]:rounded-b-none [&>.bent-disclosure-trigger[data-open]]:border-b [&>.bent-disclosure-trigger[data-open]]:border-border [&>.bent-disclosure-trigger[data-open]::after]:[transform:rotate(225deg)_translate(-2px,-2px)]",
-);
 /** The buttons under a session, and under the correction form. */
 const actionsClass = "flex flex-wrap items-center gap-2 pt-1 pb-3.5";
 const actionClass = "min-h-[38px] px-3.5 py-1.5 text-[0.875rem] leading-tight";
-const mutedClass = "mt-0 mb-3.5 text-sm/normal text-muted-foreground";
-const sectionLabelClass =
-  "mt-6 mb-2.5 text-base/[1.3] font-bold tracking-[-0.01em] text-foreground";
 
 function correctionConflictMessage(status: "changed" | "removed") {
   return status === "changed"
@@ -83,20 +77,101 @@ function correctionsByWorkout(records: RecordEntry[]) {
   return corrections;
 }
 
+type Session = RecordEntry & {
+  data: Extract<RecordEntry["data"], { kind: "workout" | "run" }>;
+};
+
+/** Whether a session was added to the week rather than planned. */
+function addedSession(data: Session["data"]) {
+  if (data.kind === "run")
+    return Boolean(
+      data.unplanned ||
+      (data.planSessionId && data.planSessionId !== regularSessionId),
+    );
+  return Boolean(data.planSessionId && data.planSessionId !== regularSessionId);
+}
+
+/** The sets a workout handled: done, out of every set. */
+function setCounts(workout: Workout) {
+  const sets = workout.exercises.flatMap((exercise) => exercise.sets);
+  return { done: sets.filter((set) => set.done).length, total: sets.length };
+}
+
+/** A workout's length from start to finish, in seconds. */
+function workoutSeconds(workout: Workout) {
+  if (!workout.finishedAt) return undefined;
+  const seconds =
+    (Date.parse(workout.finishedAt) - Date.parse(workout.startedAt)) / 1000;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "December", with the year when it isn't this year's. */
+function monthTitle(date: string, today: string) {
+  const name = months[Number(date.slice(5, 7)) - 1] ?? "";
+  return date.slice(0, 4) === today.slice(0, 4)
+    ? name
+    : `${name} ${date.slice(0, 4)}`;
+}
+
+/** The facts a row and the detail header show, as numbers and as words. */
+function sessionFactsOf(data: Session["data"]) {
+  if (data.kind === "run") {
+    const km = Math.round(data.distanceKm * 100) / 100;
+    return {
+      sets: undefined,
+      text: `${km} km`,
+      words: `${km} km in ${clockWords(data.minutes * 60)}`,
+      seconds: data.minutes * 60,
+    };
+  }
+  const sets = setCounts(data);
+  return {
+    sets,
+    text: `${sets.done}/${sets.total}`,
+    words: `${sets.done} of ${sets.total} sets done`,
+    seconds: workoutSeconds(data),
+  };
+}
+
 export function History() {
-  const { sync, settings, date } = useAccount();
+  const { sync, date, today } = useAccount();
+  const wide = useWide();
   const completedWorkout = useLocation({
     select: (location) => location.state.fitnessCompletedWorkout,
   });
   const target = useLocation({ select: (location) => location.hash });
   const [correcting, setCorrecting] = useState<string>();
   const [notice, setNotice] = useState("");
+  // The session the person chose, for the date the page opened on. An
+  // empty id closes the detail on phones.
+  const [chosen, setChosen] = useState<{ date: string; id: string }>();
+  // Following a link to another session shows that session.
+  const [linked, setLinked] = useState(target);
+  if (linked !== target) {
+    setLinked(target);
+    setChosen(undefined);
+  }
   const corrections = correctionsByWorkout(sync.records);
   const originals = new Map<string, WorkoutEntry>();
   for (const record of sync.records)
     if (record.data.kind === "workout" && record.data.finishedAt)
       originals.set(record.id, { ...record, data: record.data });
-  const sessions = trainingRecords(sync.records)
+  const sessions: Session[] = trainingRecords(sync.records)
     .flatMap((record) =>
       (record.data.kind === "workout" && record.data.finishedAt) ||
       record.data.kind === "run"
@@ -111,6 +186,23 @@ export function History() {
   const focusedResult = sessions.find(
     ({ id }) => `result-${id}` === target,
   )?.id;
+  const completed = sessions.find(
+    (session) =>
+      session.data.kind === "workout" && session.id === completedWorkout,
+  )?.id;
+  // A linked session opens first, then a workout just finished, then the
+  // first session on the date the page shows. Wide screens always show one.
+  const preferred =
+    focusedResult ??
+    completed ??
+    sessions.find((session) => session.data.date === date)?.id ??
+    (wide ? sessions[0]?.id : undefined);
+  const selectedId =
+    chosen?.date === date && sessions.some(({ id }) => id === chosen.id)
+      ? chosen.id
+      : chosen?.date === date && chosen.id === "" && !wide
+        ? ""
+        : preferred;
   useEffect(() => {
     if (!focusedResult || correcting) return;
     const element = document.getElementById(`result-${focusedResult}`);
@@ -159,8 +251,8 @@ export function History() {
     description: `Remove ${label} from History and weight suggestions? You can restore it from Removed workouts.`,
     confirm: "Remove",
   });
-  // Sessions that read the same show their place among them, on the card
-  // and in every question, so each one names a single session.
+  // Sessions that read the same show their place among them, in every
+  // label and question, so each one names a single session.
   const sessionLabels = withPlaces(
     sessions.map(
       (record) =>
@@ -214,244 +306,553 @@ export function History() {
       setNotice(`Restored the original results for ${name}.`);
     else failed(source);
   }
+  const selectedIndex = sessions.findIndex(({ id }) => id === selectedId);
+  const selected = sessions[selectedIndex];
+  const detail = selected && (
+    <SessionDetail
+      key={selected.id}
+      record={selected}
+      label={sessionLabels[selectedIndex] ?? ""}
+      approval={sessionApprovals[selectedIndex] ?? ""}
+      runApproval={runWords(sessions, selectedIndex)}
+      correction={corrections.get(selected.id)}
+      original={originals.get(selected.id)}
+      onCorrect={() => {
+        setNotice("");
+        setCorrecting(selected.id);
+      }}
+      onRemoveRun={(source) => {
+        const label = sessionLabels[selectedIndex] ?? "";
+        if (removeSeen(sync, selected)) setNotice(`Removed the ${label}.`);
+        else failed(source);
+      }}
+      onRemove={(entry, source) => remove(entry, source)}
+      onRestore={(correction, source) =>
+        restore(correction, sessionLabels[selectedIndex] ?? "", source)
+      }
+      restoreQuestion={restoreQuestion}
+      removeQuestion={removeQuestion}
+    />
+  );
+  const removedRow = (
+    { correction }: (typeof removed)[number],
+    index: number,
+  ) => {
+    const label = removedLabels[index] ?? "";
+    const approval = removedApprovals[index] ?? label;
+    return (
+      <li
+        data-slot="removed-row"
+        className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
+        key={correction.id}
+      >
+        <span className="min-w-0 flex-1 pl-7 wrap-anywhere">{label}</span>
+        <ConfirmButton
+          className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-foreground hover:bg-muted"
+          aria-label={`Restore ${label}`}
+          question={restoreQuestion(label)}
+          agentConfirm={`Restores the original results for ${approval}`}
+          target={seenTarget(correction)}
+          onConfirm={(source) => restore(correction, label, source)}
+        >
+          <Icon name="history" size={14} />
+          Restore
+        </ConfirmButton>
+      </li>
+    );
+  };
+  // Rows grouped by month, newest first.
+  const groups: { month: string; rows: number[] }[] = [];
+  sessions.forEach((session, index) => {
+    const month = monthTitle(session.data.date, today);
+    const last = groups.at(-1);
+    if (last?.month === month) last.rows.push(index);
+    else groups.push({ month, rows: [index] });
+  });
+  const celebrating = !notice && completed !== undefined;
   return (
-    <Page className="block" data-feedback-private data-feedback-redact>
-      <header data-slot="page-head" className="mt-1 mb-5">
-        <h1 className="mt-0 mb-1">History</h1>
-      </header>
-      <ProgressTabs />
-      {!notice &&
-        completedWorkout !== undefined &&
-        sessions.some(
-          (session) =>
-            session.data.kind === "workout" && session.id === completedWorkout,
-        ) && (
-          <p
-            key={completedWorkout}
-            className="mt-0 mb-4 inline-flex items-center gap-2.5 rounded-md bg-done-soft px-3 py-2 font-[650] text-done-soft-foreground"
-            role="status"
-          >
-            <Ket expression="celebrate" motion size={68} />
-            {workoutCompletedTitle}
-          </p>
-        )}
-      <p className="mt-0 mb-4" role="status">
-        {notice}
-      </p>
-      {!sessions.length && (
-        <p className="mt-0 mb-4 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
-          Your completed workouts and runs will appear here.
-        </p>
-      )}
-      {sessions.map((record, index) => {
-        const label = sessionLabels[index] ?? "";
-        const approval = sessionApprovals[index] ?? label;
-        if (record.data.kind === "run")
-          return (
-            <article
-              data-slot="history-entry"
-              className={entryClass}
-              key={record.id}
-              id={`result-${record.id}`}
-              tabIndex={-1}
+    <Page className="gap-6" data-feedback-private data-feedback-redact>
+      <PageHeader>
+        <PageTitle
+          ket={celebrating ? "celebrate" : "default"}
+          description={
+            // A span keeps the description's paragraph valid; the region
+            // still reads as navigation.
+            <PageRegion
+              aria-label="Breadcrumb"
+              className="flex items-center gap-1 text-meta"
+              render={<span />}
             >
-              <h2 className={entryTitleClass}>
-                {formatDate(record.data.date)} · Easy run
+              <Button
+                className={cn(textLinkVariants(), "text-muted-foreground")}
+                render={<Link to="/progress" search={{}} />}
+              >
+                Progress
+              </Button>
+              <Icon
+                name="forward"
+                size={12}
+                className="text-muted-foreground"
+              />
+              <span aria-current="page" className="text-muted-foreground">
+                History
+              </span>
+            </PageRegion>
+          }
+        >
+          History
+        </PageTitle>
+      </PageHeader>
+      <p
+        role="status"
+        className="m-0 text-sm font-semibold text-done-soft-foreground empty:hidden"
+      >
+        {celebrating ? workoutCompletedTitle : notice}
+      </p>
+      <div className={historyColumnsClass}>
+        <div
+          data-slot="history-list"
+          className="overflow-hidden rounded-xl border border-border bg-card shadow-card"
+        >
+          {!sessions.length && (
+            <p className="m-0 p-4.5 text-muted-foreground">
+              Your completed workouts and runs will appear here.
+            </p>
+          )}
+          {groups.map((group) => (
+            <section key={group.month} aria-label={group.month}>
+              <h2 className="m-0 border-b border-border bg-muted/60 px-4 py-1.5 text-eyebrow text-muted-foreground uppercase">
+                {group.month}
               </h2>
-              <p className="mx-4 -mt-1.5 mb-3.5 text-sm/normal text-secondary-foreground">
-                {record.data.minutes} min · {record.data.distanceKm} km
-              </p>
-              {record.data.notes && (
-                <p className="mx-4 mt-0 mb-4">{record.data.notes}</p>
-              )}
-              <div className={cn(actionsClass, "mx-4 mb-3.5")}>
-                {record.data.details ? (
-                  <Button
-                    className={cn(
-                      buttonVariants({ appearance: "outline" }),
-                      actionClass,
-                    )}
-                    render={
-                      <Link
-                        to="/run-results/$id"
-                        params={{ id: record.id }}
-                        aria-label={`View results for the ${label}`}
+              <ul className="m-0 list-none divide-y divide-border p-0">
+                {group.rows.map((index) => {
+                  const record = sessions[index];
+                  if (!record) return null;
+                  const isSelected = record.id === selectedId;
+                  return (
+                    <li
+                      key={record.id}
+                      data-slot="history-entry"
+                      className="border-b border-border last:border-b-0"
+                    >
+                      <HistoryRow
+                        record={record}
+                        place={
+                          sessionLabels[index]?.match(
+                            / \(\d+ of \d+\)$/,
+                          )?.[0] ?? ""
+                        }
+                        corrected={corrections.has(record.id)}
+                        selected={isSelected}
+                        phone={!wide}
+                        onSelect={() =>
+                          setChosen({
+                            date,
+                            id: isSelected && !wide ? "" : record.id,
+                          })
+                        }
                       />
-                    }
-                  >
-                    {runResultsCopy.viewResults}
-                  </Button>
-                ) : null}
+                      {!wide && isSelected && detail}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {removed.length > 0 && (
+            <ul
+              data-slot="removed-workouts"
+              aria-label="Removed workouts"
+              className="m-0 list-none border-t border-border p-0"
+            >
+              <li className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground">
+                <Icon name="close" size={16} />
+                Removed workouts
+                <span className="font-mono text-xs">{removed.length}</span>
+              </li>
+              {removed.map((item, index) => removedRow(item, index))}
+            </ul>
+          )}
+        </div>
+        {wide && detail}
+      </div>
+    </Page>
+  );
+}
+
+/** One History row: the date, session, facts and status circle. */
+function HistoryRow({
+  record,
+  place,
+  corrected,
+  selected,
+  phone,
+  onSelect,
+}: {
+  record: Session;
+  /** " (2 of 3)" for sessions that read the same. */
+  place: string;
+  corrected: boolean;
+  selected: boolean;
+  /** Phones draw the circle at 20px, wide screens at 16px. */
+  phone: boolean;
+  onSelect: () => void;
+}) {
+  const { settings } = useAccount();
+  const { data } = record;
+  const kind = resultKindOf(settings, data);
+  const name = data.kind === "run" ? "Easy run" : data.name;
+  const added = addedSession(data);
+  const facts = sessionFactsOf(data);
+  const [weekday, day] = formatShortDate(data.date).split(" ");
+  const label = [
+    `${formatDate(data.date)}, ${name}${place}`,
+    `${added ? "added, " : ""}done`,
+    facts.words,
+    corrected ? "corrected" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <Button
+      id={`result-${record.id}`}
+      aria-label={label}
+      aria-expanded={selected}
+      className={cn(
+        "flex min-h-13 w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors sm:gap-3",
+        selected
+          ? "bg-primary text-primary-foreground"
+          : "text-foreground hover:bg-muted",
+      )}
+      onClick={onSelect}
+    >
+      <span className="flex w-14 flex-none items-baseline gap-1.5">
+        <span
+          className={cn(
+            "w-7 text-[0.6875rem] font-semibold uppercase",
+            selected ? "opacity-70" : "text-muted-foreground",
+          )}
+        >
+          {weekday}
+        </span>
+        <span className="font-mono font-semibold tabular-nums">{day}</span>
+      </span>
+      <SessionSwatch kind={kind} />
+      <span className="min-w-0 flex-1 truncate font-semibold">
+        {name}
+        {place}
+      </span>
+      {corrected && (
+        <Icon
+          name="pencil"
+          size={16}
+          className={selected ? "opacity-70" : "text-muted-foreground"}
+        />
+      )}
+      <span className="flex w-20 flex-none items-center gap-1.5 sm:w-24">
+        {facts.sets && (
+          <span className="h-1.5 w-8 flex-none overflow-hidden rounded-full bg-muted sm:w-10">
+            <span
+              className={cn("block h-full", sessionFill[kind])}
+              // eslint-disable-next-line fitness/no-inline-style -- The bar's length is the share of sets done, known only at runtime.
+              style={{
+                width: `${facts.sets.total ? (facts.sets.done / facts.sets.total) * 100 : 0}%`,
+              }}
+            />
+          </span>
+        )}
+        <span
+          className={cn(
+            "font-mono text-[0.6875rem] tabular-nums",
+            selected ? "opacity-70" : "text-muted-foreground",
+          )}
+        >
+          {facts.text}
+        </span>
+      </span>
+      <span
+        className={cn(
+          "hidden w-12 flex-none font-mono text-[0.6875rem] tabular-nums sm:block",
+          selected ? "opacity-70" : "text-muted-foreground",
+        )}
+      >
+        {facts.seconds === undefined ? "" : clockText(facts.seconds)}
+      </span>
+      <StatusCircle
+        state="done"
+        added={added}
+        size={phone ? 20 : 16}
+        surface={selected ? "volt" : "card"}
+        hidden
+      />
+    </Button>
+  );
+}
+
+/** The selected session: its header, actions and every set as a circle. */
+function SessionDetail({
+  record,
+  label,
+  approval,
+  runApproval,
+  correction,
+  original,
+  onCorrect,
+  onRemove,
+  onRemoveRun,
+  onRestore,
+  restoreQuestion,
+  removeQuestion,
+}: {
+  record: Session;
+  label: string;
+  approval: string;
+  runApproval: string;
+  correction: CorrectionEntry | undefined;
+  original: WorkoutEntry | undefined;
+  onCorrect: () => void;
+  onRemove: (entry: WorkoutEntry, source: string | undefined) => void;
+  onRemoveRun: (source: string | undefined) => void;
+  onRestore: (correction: CorrectionEntry, source: string | undefined) => void;
+  restoreQuestion: (name: string) => {
+    title: string;
+    description: string;
+    confirm: string;
+  };
+  removeQuestion: (name: string) => {
+    title: string;
+    description: string;
+    confirm: string;
+  };
+}) {
+  const { settings } = useAccount();
+  const { data } = record;
+  const kind = resultKindOf(settings, data);
+  const name = data.kind === "run" ? "Easy run" : data.name;
+  const added = addedSession(data);
+  const facts = sessionFactsOf(data);
+  const heading = useId();
+  const actionClass = "min-h-10 rounded-lg px-4 text-sm";
+  return (
+    <section
+      data-slot="history-detail"
+      aria-labelledby={heading}
+      className="min-w-0 overflow-hidden border-border bg-background motion-safe:animate-open motion-reduce:animate-fade-in max-lg:border-t lg:sticky lg:top-[calc(var(--header)+1rem)] lg:max-h-[calc(100dvh-var(--header)-2rem)] lg:overflow-y-auto lg:rounded-xl lg:border lg:shadow-card"
+    >
+      <header
+        className={cn(
+          "border-b-4 px-4 pt-5 pb-5 lg:px-8 lg:pt-6",
+          sessionEdge[kind],
+        )}
+      >
+        <p className="m-0 text-meta text-muted-foreground">
+          {formatShortDate(data.date)}
+          {added ? " · added" : ""}
+        </p>
+        <div className="mt-2 flex items-center gap-3 lg:gap-4">
+          <h2
+            id={heading}
+            className="m-0 text-[1.875rem] leading-none font-bold tracking-tight wrap-anywhere lg:text-[2.75rem]"
+          >
+            {name}
+          </h2>
+          <StatusCircle state="done" added={added} size={24} surface="page" />
+        </div>
+        <dl className="mt-4 mb-0 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          {facts.seconds !== undefined && (
+            <div className="flex items-center gap-1.5">
+              <dt>
+                <Icon
+                  name="timer"
+                  size={16}
+                  className="text-muted-foreground"
+                />
+                <span className="sr-only">Duration</span>
+              </dt>
+              <dd className="m-0 font-mono tabular-nums">
+                <span aria-hidden="true">{clockText(facts.seconds)}</span>
+                <span className="sr-only">{clockWords(facts.seconds)}</span>
+              </dd>
+            </div>
+          )}
+          {data.kind === "run" ? (
+            <div className="flex items-center gap-1.5">
+              <dt>
+                <Icon name="run" size={16} className="text-muted-foreground" />
+                <span className="sr-only">Distance</span>
+              </dt>
+              <dd className="m-0 font-mono tabular-nums">{facts.text}</dd>
+            </div>
+          ) : (
+            facts.sets && (
+              <div className="flex items-center gap-1.5">
+                <dt>
+                  <Icon
+                    name="layers"
+                    size={16}
+                    className="text-muted-foreground"
+                  />
+                  <span className="sr-only">Sets</span>
+                </dt>
+                <dd className="m-0 font-mono tabular-nums">
+                  <span aria-hidden="true">{facts.text}</span>
+                  <span className="sr-only">{facts.words}</span>
+                </dd>
+              </div>
+            )
+          )}
+        </dl>
+        <div className="mt-5 flex flex-wrap gap-2">
+          {data.kind === "run" ? (
+            <>
+              {data.details ? (
                 <Button
-                  className={cn(
-                    buttonVariants({ appearance: "outline" }),
-                    actionClass,
-                  )}
+                  appearance="outline"
+                  className={actionClass}
                   render={
                     <Link
-                      to="/run"
-                      search={{ runId: record.id }}
-                      aria-label={`Edit ${label}`}
+                      to="/run-results/$id"
+                      params={{ id: record.id }}
+                      aria-label={`View results for the ${label}`}
                     />
                   }
                 >
-                  Edit run
+                  {runResultsCopy.viewResults}
                 </Button>
-                <ConfirmButton
-                  appearance="ghost"
+              ) : null}
+              <Button
+                appearance="outline"
+                className={actionClass}
+                render={
+                  <Link
+                    to="/run"
+                    search={{ runId: record.id }}
+                    aria-label={`Edit ${label}`}
+                  />
+                }
+              >
+                <Icon name="pencil" size={16} />
+                Edit run
+              </Button>
+              <ConfirmButton
+                appearance="outline"
+                className={cn(actionClass, "text-destructive")}
+                aria-label={`Remove ${label}`}
+                question={{
+                  title: "Remove run?",
+                  description: `Remove the ${label}?`,
+                  confirm: "Remove",
+                }}
+                // Its time and distance tell runs on the same day apart.
+                agentConfirm={`Removes the ${runApproval}`}
+                target={seenTarget(record)}
+                onConfirm={onRemoveRun}
+              >
+                Remove
+              </ConfirmButton>
+            </>
+          ) : (
+            original && (
+              <>
+                <Button
+                  appearance="outline"
                   className={actionClass}
-                  aria-label={`Remove ${label}`}
-                  question={{
-                    title: "Remove run?",
-                    description: `Remove the ${label}?`,
-                    confirm: "Remove",
-                  }}
-                  // Its time and distance tell runs on the same day apart.
-                  agentConfirm={`Removes the ${runWords(sessions, index)}`}
-                  target={seenTarget(record)}
-                  onConfirm={(source) => {
-                    if (removeSeen(sync, record))
-                      setNotice(`Removed the ${label}.`);
-                    else failed(source);
-                  }}
+                  aria-label={`Correct ${label}`}
+                  onClick={onCorrect}
                 >
-                  Remove run
-                </ConfirmButton>
-              </div>
-            </article>
-          );
-        const workout = record.data;
-        const correction = corrections.get(record.id);
-        const originalEntry = originals.get(record.id);
-        return (
-          // The wrapper carries the hook: UI SDK names the disclosure's own slot.
-          <div
-            data-slot="history-entry"
-            // The day the page shows opens, as it does when the date changes.
-            key={`${record.id}:${workout.date === date || focusedResult === record.id}`}
-          >
-            <Disclosure
-              className={workoutEntryClass}
-              id={`result-${record.id}`}
-              tabIndex={-1}
-              defaultOpen={workout.date === date || focusedResult === record.id}
-              summary={
-                <>
-                  {formatDate(workout.date)} · {workout.name}
-                  {label.match(/ \(\d+ of \d+\)$/)?.[0]}
-                  {correction && (
-                    <Badge
-                      variant="accent"
-                      className="ml-2 border-0 px-[9px] py-[3px] text-[0.75rem] text-emphasis"
-                    >
-                      Corrected
-                    </Badge>
-                  )}
-                </>
-              }
-            >
-              {workout.exercises.map((exercise, i) => (
-                <div
-                  className="mx-4 py-2.5 not-first:border-t not-first:border-border last:mb-3.5"
-                  key={i}
-                >
-                  <strong className="text-[0.9375rem] font-[650]">
-                    {exercise.prescription.name}
-                  </strong>
-                  <p className="mx-0 mt-0.5 mb-0 text-[0.8125rem] text-muted-foreground tabular-nums">
-                    {exercise.sets
-                      .map((set) =>
-                        setResult(set, exercise.prescription, settings.units),
-                      )
-                      .join(" · ")}
-                  </p>
-                </div>
-              ))}
-              {workout.notes && (
-                <p className="mx-4 mt-0 mb-4 last:mb-3.5">{workout.notes}</p>
-              )}
-              {correction && (
-                <p className={cn(mutedClass, "mx-4")}>
-                  Correction note: {correction.data.reason}
-                </p>
-              )}
-              {originalEntry && (
-                <div className={cn(actionsClass, "mx-4 mb-3.5")}>
-                  <Button
+                  <Icon name="pencil" size={16} />
+                  Correct workout
+                </Button>
+                {correction && (
+                  <ConfirmButton
                     appearance="outline"
                     className={actionClass}
-                    aria-label={`Correct ${label}`}
-                    onClick={() => {
-                      setNotice("");
-                      setCorrecting(record.id);
-                    }}
+                    aria-label={`Restore original results for ${label}`}
+                    question={restoreQuestion(label)}
+                    agentConfirm={`Restores the original results for ${approval} and removes your correction`}
+                    target={seenTarget(correction)}
+                    onConfirm={(source) => onRestore(correction, source)}
                   >
-                    Correct results
-                  </Button>
-                  {correction && (
-                    <ConfirmButton
-                      appearance="ghost"
-                      className={actionClass}
-                      aria-label={`Restore original results for ${label}`}
-                      question={restoreQuestion(label)}
-                      agentConfirm={`Restores the original results for ${approval} and removes your correction`}
-                      target={seenTarget(correction)}
-                      onConfirm={(source) => restore(correction, label, source)}
-                    >
-                      Restore original
-                    </ConfirmButton>
-                  )}
-                  <ConfirmButton
-                    appearance="ghost"
-                    className={actionClass}
-                    aria-label={`Remove ${label}`}
-                    question={removeQuestion(label)}
-                    agentConfirm={`Removes ${approval} from History and weight suggestions`}
-                    target={`${originalEntry.id}:${correction ? seenTarget(correction) : ""}`}
-                    onConfirm={(source) => remove(originalEntry, source)}
-                  >
-                    Remove workout
+                    <Icon name="history" size={16} />
+                    Restore original
                   </ConfirmButton>
-                </div>
-              )}
-            </Disclosure>
-          </div>
-        );
-      })}
-      {removed.length > 0 && (
-        <>
-          <h2 className={sectionLabelClass}>Removed workouts</h2>
-          <p className={mutedClass}>
-            These workouts are hidden from History, your schedule and weight
-            suggestions. Your account export keeps the original results.
-          </p>
-          {removed.map(({ correction }, index) => {
-            const label = removedLabels[index] ?? "";
-            const approval = removedApprovals[index] ?? label;
-            return (
-              <div
-                data-slot="list-row"
-                className="flex min-h-15 items-center gap-1.5 py-2 [[data-slot=list-row]+&]:border-t [[data-slot=list-row]+&]:border-border"
-                key={correction.id}
-              >
-                <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+                )}
                 <ConfirmButton
-                  appearance="ghost"
-                  className="min-h-9 px-3 py-1.5 text-[0.875rem] leading-tight"
-                  aria-label={`Restore ${label}`}
-                  question={restoreQuestion(label)}
-                  agentConfirm={`Restores the original results for ${approval}`}
-                  target={seenTarget(correction)}
-                  onConfirm={(source) => restore(correction, label, source)}
+                  appearance="outline"
+                  className={cn(actionClass, "text-destructive")}
+                  aria-label={`Remove ${label}`}
+                  question={removeQuestion(label)}
+                  agentConfirm={`Removes ${approval} from History and weight suggestions`}
+                  target={`${original.id}:${correction ? seenTarget(correction) : ""}`}
+                  onConfirm={(source) => onRemove(original, source)}
                 >
-                  Restore
+                  Remove
                 </ConfirmButton>
-              </div>
-            );
-          })}
-        </>
-      )}
-    </Page>
+              </>
+            )
+          )}
+        </div>
+      </header>
+      <div className="px-4 py-4 lg:px-8 lg:py-5">
+        {data.kind === "workout" && (
+          <ol className="m-0 list-none p-0">
+            {data.exercises.map((exercise, i) => (
+              <li
+                key={i}
+                data-slot="history-exercise"
+                className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 border-b border-border py-3"
+              >
+                <span
+                  className={cn(
+                    "font-mono text-xs font-semibold tabular-nums",
+                    sessionSoftText[kind],
+                  )}
+                  aria-hidden="true"
+                >
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <strong className="text-[0.9375rem] font-semibold wrap-break-word">
+                  {exercise.prescription.name}
+                </strong>
+                <ul className="col-start-2 m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0">
+                  {exercise.sets.map((set, j) => (
+                    <li key={j} className="flex items-center gap-2">
+                      <StatusCircle
+                        state={set.done ? "done" : "skipped"}
+                        surface="page"
+                        label={`Set ${j + 1}, ${set.done ? "done" : "skipped"}`}
+                      />
+                      <span
+                        className={cn(
+                          "font-mono text-xs tabular-nums",
+                          !set.done && "text-muted-foreground",
+                        )}
+                      >
+                        {set.done
+                          ? setResult(
+                              set,
+                              exercise.prescription,
+                              settings.units,
+                            )
+                          : "—"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        )}
+        {data.notes && (
+          <p className="mt-4 mb-0 max-w-prose wrap-anywhere">{data.notes}</p>
+        )}
+        {correction && (
+          <p className="mt-3 mb-0 text-sm text-muted-foreground">
+            Correction note: {correction.data.reason}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 

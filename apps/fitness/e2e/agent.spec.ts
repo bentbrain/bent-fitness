@@ -135,7 +135,7 @@ test("an agent finds every control by name on each screen", async ({
     ["/guides", ["Goblet squat"]],
     [
       "/guides?exercise=squat",
-      ["All exercises", "Report a problem with this illustration"],
+      ["Close guide", "Report a problem with this illustration"],
     ],
     [
       "/food",
@@ -146,8 +146,8 @@ test("an agent finds every control by name on each screen", async ({
         "Calories toward the daily target",
       ],
     ],
-    ["/progress", ["Sessions", "Bodyweight"]],
-    ["/history", ["Overview"]],
+    ["/progress", ["Overview", "Strength", "Runs", "Bodyweight", "History"]],
+    ["/history", ["Progress"]],
     ["/body", ["Save weigh-in"]],
     ["/run", ["Save run"]],
     [
@@ -532,9 +532,7 @@ test("an agent reaches every control by its name, or its region and name", async
   expect(moved.ok, moved.error?.message).toBe(true);
   await expect(page).toHaveURL(/\/(\?|$)/);
   await settled("/progress");
-  const sessions = await act(page, [
-    { ref: "Page sections > Sessions", action: "press" },
-  ]);
+  const sessions = await act(page, [{ ref: "History", action: "press" }]);
   expect(sessions.ok, sessions.error?.message).toBe(true);
   await expect(page).toHaveURL(/\/history/);
   const settings = await act(page, [
@@ -1154,7 +1152,7 @@ test("an agent fills in and submits the food form", async ({ page }) => {
   expect(result.ok, result.error?.message).toBe(true);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
-    page.locator("[data-slot=page] > [data-slot=entries] [data-slot=list-row]"),
+    page.locator("[data-slot=entries] [data-slot=list-row]"),
   ).toContainText("Agent porridge");
   await expect(
     page.getByRole("button", { name: /^Add saved meal \d+: Agent porridge/ }),
@@ -1674,7 +1672,7 @@ test("an assistant's approval doesn't carry over to a changed record", async ({
   await other.getByRole("button", { name: "Save food changes" }).click();
   await expect(other.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(page.locator("[data-slot=entries]")).toContainText(
-    "14g protein",
+    "14 g protein",
   );
   await ask.getByRole("button", { name: "Allow" }).click();
   const changed = await meal;
