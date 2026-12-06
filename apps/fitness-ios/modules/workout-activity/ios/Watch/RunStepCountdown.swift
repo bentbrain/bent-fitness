@@ -14,6 +14,8 @@ import Foundation
 ///   never in the first second of a step, where they would run into the change tap.
 /// - A pause re-arms the announcement: it plays again on resuming while at least
 ///   `latest` seconds remain, and otherwise at the change.
+/// - The change stays silent only when the announcement was spoken and not cut
+///   off. With Voice off, or after cancelled speech, the change speaks the step.
 ///
 /// Time steps count down by their elapsed time. Distance steps project the time
 /// left from the step's own pace once it is measured, then the pace of recent
@@ -51,8 +53,10 @@ struct RunStepCountdown: Equatable {
 
   /// The step these cues belong to.
   private(set) var index = 0
-  /// True once the next step has been announced during this one.
+  /// True once the next step has been announced during this one, with or without speech.
   private(set) var announcedNext = false
+  /// True while that announcement's speech stands: spoken and not cancelled.
+  private var spokeNext = false
   private var lowestTap: Int?
   private var lastSecondsLeft: Double?
   /// The run time when the announcements spoken so far should finish.
@@ -113,15 +117,26 @@ struct RunStepCountdown: Equatable {
     return events
   }
 
-  /// Re-arms the announcement after a pause, since it may have been cut off. Pausing stops speech.
-  mutating func pause() {
-    announcedNext = false
+  /// Records that the next step's announcement was spoken.
+  mutating func spokeNextStep() {
+    spokeNext = announcedNext
+  }
+
+  /// Records that speech stopped, so nothing queued or spoken still stands.
+  mutating func speechStopped() {
+    spokeNext = false
     speechEnds = 0
   }
 
-  /// True when step `index` has announced the step that follows it.
-  func announcedNext(during index: Int) -> Bool {
-    announcedNext && self.index == index
+  /// Re-arms the announcement after a pause, which also stops speech.
+  mutating func pause() {
+    announcedNext = false
+    speechStopped()
+  }
+
+  /// True when step `index` has spoken the step that follows it, so the change stays silent.
+  func spokeNext(during index: Int) -> Bool {
+    spokeNext && self.index == index
   }
 
   /// True in the final seconds of a step, when other cues wait for the change.
@@ -136,7 +151,7 @@ struct RunStepCountdown: Equatable {
     if Self.holdsOtherCues(secondsLeft: secondsLeft) { return 0 }
     // The last step ends with "Run steps complete."
     guard hasNext else { return secondsLeft }
-    if announcedNext(during: index) { return nil }
+    if spokeNext(during: index) { return nil }
     if secondsLeft >= Self.latest, let lead = Self.announcementLead(elapsed: elapsed, secondsLeft: secondsLeft) {
       return max(0, secondsLeft - lead)
     }

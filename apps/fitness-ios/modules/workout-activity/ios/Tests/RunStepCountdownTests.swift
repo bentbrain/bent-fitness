@@ -19,7 +19,7 @@ final class RunStepCountdownTests: XCTestCase {
       let elapsed = time - stepStart
       let left = lengths[index] - elapsed
       if left <= 0 {
-        let announced = countdown.announcedNext(during: index)
+        let announced = countdown.spokeNext(during: index)
         index += 1
         stepStart = time
         if index == lengths.count {
@@ -36,7 +36,9 @@ final class RunStepCountdownTests: XCTestCase {
       let hasNext = index + 1 < lengths.count
       for event in countdown.update(index: index, elapsed: elapsed, secondsLeft: left, hasNext: hasNext, at: time) {
         switch event {
-        case .announceNext: cues.append("\(at(time)): Next: Step \(index + 2)")
+        case .announceNext:
+          countdown.spokeNextStep()
+          cues.append("\(at(time)): Next: Step \(index + 2)")
         case .tap(let seconds): cues.append("\(at(time)): \(seconds)")
         }
       }
@@ -116,12 +118,30 @@ final class RunStepCountdownTests: XCTestCase {
     XCTAssertEqual(countdown.update(index: 0, elapsed: 51.5, secondsLeft: 8.5, hasNext: true, at: 51.5), [.announceNext])
   }
 
+  func testAnAnnouncementWithoutSpeechLeavesTheStepToSpeakAtTheChange() {
+    // With Voice off, the announcement only taps, so turning Voice on before the change speaks the step there.
+    var countdown = RunStepCountdown()
+    XCTAssertEqual(countdown.update(index: 0, elapsed: 45, secondsLeft: 15, hasNext: true, at: 45), [.announceNext])
+    XCTAssertFalse(countdown.spokeNext(during: 0))
+    XCTAssertEqual(countdown.stepCueIn(index: 0, elapsed: 50, secondsLeft: 10, hasNext: true), 0)
+    // It isn't announced twice.
+    XCTAssertEqual(countdown.update(index: 0, elapsed: 46, secondsLeft: 14, hasNext: true, at: 46), [])
+    // Spoken, then cut off by turning Voice off: the change speaks the step again.
+    var spoken = RunStepCountdown()
+    _ = spoken.update(index: 0, elapsed: 45, secondsLeft: 15, hasNext: true, at: 45)
+    spoken.spokeNextStep()
+    XCTAssertTrue(spoken.spokeNext(during: 0))
+    spoken.speechStopped()
+    XCTAssertFalse(spoken.spokeNext(during: 0))
+    XCTAssertEqual(spoken.update(index: 0, elapsed: 47, secondsLeft: 13, hasNext: true, at: 47), [])
+  }
+
   func testAProjectionThatSkipsPastTheAnnouncementLeavesItForTheChange() {
     var countdown = RunStepCountdown()
     XCTAssertEqual(countdown.update(index: 0, elapsed: 60, secondsLeft: 20, hasNext: true, at: 60), [])
     // The runner sped up, and 5 seconds now remain.
     XCTAssertEqual(countdown.update(index: 0, elapsed: 61, secondsLeft: 5, hasNext: true, at: 61), [])
-    XCTAssertFalse(countdown.announcedNext(during: 0))
+    XCTAssertFalse(countdown.announcedNext)
     XCTAssertEqual(countdown.stepCueIn(index: 0, elapsed: 61, secondsLeft: 5, hasNext: true), 5)
   }
 
@@ -139,10 +159,12 @@ final class RunStepCountdownTests: XCTestCase {
     var countdown = RunStepCountdown()
     _ = countdown.update(index: 0, elapsed: 40, secondsLeft: 20, hasNext: true, at: 40)
     XCTAssertEqual(countdown.update(index: 0, elapsed: 46, secondsLeft: 14, hasNext: true, at: 46), [.announceNext])
-    XCTAssertTrue(countdown.announcedNext(during: 0))
-    XCTAssertFalse(countdown.announcedNext(during: 1))
+    countdown.spokeNextStep()
+    XCTAssertTrue(countdown.spokeNext(during: 0))
+    XCTAssertFalse(countdown.spokeNext(during: 1))
     XCTAssertEqual(countdown.update(index: 1, elapsed: 0.5, secondsLeft: 59.5, hasNext: true, at: 0.5), [])
-    XCTAssertFalse(countdown.announcedNext(during: 0))
+    XCTAssertFalse(countdown.spokeNext(during: 0))
+    XCTAssertFalse(countdown.announcedNext)
     XCTAssertEqual(countdown.index, 1)
   }
 
@@ -182,6 +204,7 @@ final class RunStepCountdownTests: XCTestCase {
     XCTAssertEqual(countdown.stepCueIn(index: 0, elapsed: 30, secondsLeft: 30, hasNext: false), 30)
     // Once announced, nothing is spoken at the change.
     _ = countdown.update(index: 0, elapsed: 45, secondsLeft: 15, hasNext: true, at: 45)
+    countdown.spokeNextStep()
     XCTAssertNil(countdown.stepCueIn(index: 0, elapsed: 46, secondsLeft: 14, hasNext: true))
     // Other cues wait through the countdown.
     XCTAssertEqual(countdown.stepCueIn(index: 0, elapsed: 56, secondsLeft: 4, hasNext: true), 0)
@@ -212,7 +235,7 @@ final class RunStepCountdownTests: XCTestCase {
           stepSeconds: covered.seconds, stepMetres: covered.metres, recentPace: nil)
         let hasNext = progress.index + 1 < steps.count
         if left <= 0 {
-          let announced = countdown.announcedNext(during: progress.index)
+          let announced = countdown.spokeNext(during: progress.index)
           progress.advance(at: date, seconds: seconds, metres: metres, ending: .targetReached)
           if progress.index == steps.count {
             spoken.append(cue("Run steps complete.", &splits, seconds, metres))
@@ -222,6 +245,7 @@ final class RunStepCountdownTests: XCTestCase {
         } else if countdown.update(
           index: progress.index, elapsed: covered.seconds, secondsLeft: left, hasNext: hasNext, at: seconds
         ).contains(.announceNext) {
+          countdown.spokeNextStep()
           spoken.append(cue("Next: " + steps[progress.index + 1].instruction, &splits, seconds, metres))
         }
       }
