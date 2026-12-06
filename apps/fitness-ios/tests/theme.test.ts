@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ringLaps } from "@bent/fitness-contracts/food-rings";
 
 const css = await Bun.file(new URL("../global.css", import.meta.url)).text();
 const webCss = await Bun.file(new URL("../../fitness/src/styles.css", import.meta.url)).text();
@@ -161,6 +162,17 @@ describe("theme", () => {
     return `#${channel(1)}${channel(3)}${channel(5)}`;
   }
 
+  /** `hex` blended `t` of the way to `toward`, as the second lap's tip lightens toward the pale tone. */
+  function blend(hex: string, toward: string, t: number) {
+    const channel = (i: number) => {
+      const [from, to] = [parseInt(hex.slice(i, i + 2), 16), parseInt(toward.slice(i, i + 2), 16)];
+      return Math.round(from + (to - from) * t)
+        .toString(16)
+        .padStart(2, "0");
+    };
+    return `#${channel(1)}${channel(3)}${channel(5)}`;
+  }
+
   for (const variant of variants)
     for (const kind of ["missed", "done"] as const)
       test(`${variant} ${kind} laps stand out from the lap below`, () => {
@@ -176,12 +188,17 @@ describe("theme", () => {
         // The third lap's pale line stands out on the second lap all the way round.
         expect(contrast(pale, deep)).toBeGreaterThanOrEqual(3);
         expect(contrast(pale, deepen(deep, 0.25))).toBeGreaterThanOrEqual(3);
-        // The same pale tone ends the second lap as its tip, so the checks above cover the
-        // tip on its own lap. It stands out from the first lap where its shadow falls (at
-        // least 40% black just ahead of the tip); in dark mode the bright first lap leaves
-        // the unshaded edge at 1.6:1 to 1.8:1.
-        expect(contrast(pale, deepen(lap, 0.4))).toBeGreaterThanOrEqual(3);
-        expect(contrast(pale, lap)).toBeGreaterThanOrEqual(variant === "light" ? 3 : 1.6);
+        // The second lap's tip is a small step lighter than the lap where it ends, from
+        // just past the target to a full second lap: a highlight, not a bright dot.
+        for (const ratio of [1.01, 2]) {
+          const cap = ringLaps(ratio).cap;
+          if (!cap) throw new Error(`no tip at ${ratio}`);
+          const end = deepen(deep, cap.mix);
+          const tip = blend(end, pale, cap.lift);
+          expect(contrast(tip, "#000000")).toBeGreaterThan(contrast(end, "#000000"));
+          expect(contrast(tip, end)).toBeGreaterThanOrEqual(1.2);
+          expect(contrast(tip, end)).toBeLessThanOrEqual(2);
+        }
       });
 
   test("light and dark define the same tokens", () => {

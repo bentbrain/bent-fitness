@@ -73,7 +73,7 @@ type Tones = {
   lap: string | undefined;
   /** The tone the second lap starts from. */
   deep?: string | undefined;
-  /** The third lap's pale line and the second lap's tip. */
+  /** The third lap's pale line, which also lightens the second lap's tip. */
   pale?: string | undefined;
   opacity?: number;
 };
@@ -81,8 +81,8 @@ type Tones = {
 /**
  * One ring from 12 o'clock over its faint track. Past the target it laps
  * over itself: the second lap starts a clear step deeper than the first and
- * deepens toward its end, where a pale round tip casts a soft shadow onto
- * the lap below. The third lap is a thin pale line along the middle of the
+ * deepens toward its end, where a slightly lighter round tip casts a soft
+ * shadow onto the lap below. The third lap is a thin pale line along the middle of the
  * ring. Three laps at most; the legend carries anything beyond.
  */
 function LapRing({
@@ -152,7 +152,7 @@ function LapRing({
             </Mask>
           </Defs>
           <Circle cx={ahead.x} cy={ahead.y} r={stroke * 1.1} fill={`url(#shadow${id})`} mask={`url(#ring${id})`} />
-          <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={tones.pale} />
+          <Circle cx={cap.x} cy={cap.y} r={stroke / 2} fill={mix(tone(laps.cap.mix), tones.pale, laps.cap.lift)} />
         </>
       ) : null}
       {laps.third && laps.third.sweep >= 360 ? (

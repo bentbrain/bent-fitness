@@ -80,11 +80,11 @@ Every text pair meets WCAG AA: 4.5:1 for text, 3:1 for icons, borders, focus out
 | `missed-lap`             | `card`        | ring     | 4.3:1  | 7.6:1  |
 | `missed-deep`            | `missed-lap`  | ring lap | 3.1:1  | 2.2:1  |
 | `missed-pale`            | `missed-deep` | ring lap | 10.3:1 | 4.0:1  |
-| `missed-pale`            | `missed-lap`  | ring tip | 3.3:1  | 1.8:1  |
+| `missed-deep` tip        | lap end       | ring tip | 1.7:1  | 1.3:1  |
 | `done-lap`               | `card`        | ring     | 4.0:1  | 8.8:1  |
 | `done-deep`              | `done-lap`    | ring lap | 3.2:1  | 2.4:1  |
 | `done-pale`              | `done-deep`   | ring lap | 10.3:1 | 3.9:1  |
-| `done-pale`              | `done-lap`    | ring tip | 3.2:1  | 1.6:1  |
+| `done-deep` tip          | lap end       | ring tip | 1.7:1  | 1.4:1  |
 | `chart-4`                | `card`        | chart    | 4.1:1  | 8.3:1  |
 | `chart-5`                | `card`        | chart    | 5.0:1  | 8.2:1  |
 | `run-warmup`             | `muted`       | run step | 4.1:1  | 5.5:1  |
@@ -94,7 +94,7 @@ Every text pair meets WCAG AA: 4.5:1 for text, 3:1 for icons, borders, focus out
 | `run-fast`               | `muted`       | run step | 4.2:1  | 5.1:1  |
 | `run-other`              | `muted`       | run step | 4.9:1  | 5.7:1  |
 
-A Food ring past its target draws its first lap in `missed-lap` or `done-lap`, which match `missed` and `done` in dark mode. The second lap starts from `missed-deep` or `done-deep` and blends a quarter of the way to black over a full lap, reaching at least 3.4:1 against the first lap at the end of that lap. In dark mode the first lap is bright, so the second lap starts at 2.2:1 for calories and 2.4:1 for protein; even white reaches only 2.3:1 against `missed`. The third lap is a line a third of the ring's width in `missed-pale` or `done-pale`, at least 3.9:1 against the second lap. While the second lap is the last one, its end is a full-width round tip in the same pale tone, with a soft shadow falling ahead of it onto the first lap. In light mode the tip reaches 3.2:1 against the first lap. In dark mode it reaches 1.6:1 to 1.8:1 against the bright first lap, and at least 4.2:1 where the shadow darkens that lap. These tones stay inside the rings.
+A Food ring past its target draws its first lap in `missed-lap` or `done-lap`, which match `missed` and `done` in dark mode. The second lap starts from `missed-deep` or `done-deep` and blends a quarter of the way to black over a full lap, reaching at least 3.4:1 against the first lap at the end of that lap. In dark mode the first lap is bright, so the second lap starts at 2.2:1 for calories and 2.4:1 for protein; even white reaches only 2.3:1 against `missed`. The third lap is a line a third of the ring's width in `missed-pale` or `done-pale`, at least 3.9:1 against the second lap. While the second lap is the last one, it ends in a full-width round tip: the lap's end tone blended a fifth of the way toward `missed-pale` or `done-pale`. The tip is a subtle highlight, 1.7:1 to 1.8:1 lighter than the lap's end in light mode and 1.3:1 to 1.5:1 in dark mode, and 1.7:1 to 2.4:1 against the first lap. A soft shadow falls ahead of the tip onto the first lap, 40% black just ahead of it and fading to nothing. These tones stay inside the rings.
 
 White icons on the orange `missed` fill reach 4.3:1. Use that fill for icons and marks, and put missed text on `missed-soft`. A light-mode meter's fill sits on its ink track rather than the card, at 14.4:1. For the same reason, use `chart-2` (volt) on an ink surface in light mode. In dark mode the volt fill stands out from the card at 14.0:1.
 
