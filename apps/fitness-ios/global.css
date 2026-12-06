@@ -66,9 +66,11 @@
       --color-pending: #b77900;
       --color-done-border: #bfe6cd;
       --color-missed-border: #ffc9ad;
-      /* Food rings: calories up to and over the target, protein before and after its target, and the page colour each lap fades from. */
+      /* Food rings: calories up to and over the target and their small-text shades, protein before and after its target, and the page colour each lap fades from. */
       --color-kcal: #1288b2;
       --color-kcal-over: #e11d48;
+      --color-kcal-text: #0e6e91;
+      --color-kcal-over-text: #be123c;
       --color-protein: #15803d;
       --color-protein-reached: #15803d;
       --color-ring-fade: #f4f4f0;
@@ -156,6 +158,8 @@
       --color-missed-border: #6b3214;
       --color-kcal: #38bdf8;
       --color-kcal-over: #fb7185;
+      --color-kcal-text: #38bdf8;
+      --color-kcal-over-text: #fb7185;
       --color-protein: #30d183;
       --color-protein-reached: #30d158;
       --color-ring-fade: #0b0c09;

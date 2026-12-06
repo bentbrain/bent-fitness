@@ -63,6 +63,14 @@ function useFillClock(longest: number) {
 /** A Food ring's colour, as a text tone, a mark class and its colour token. */
 type RingColour = "kcal" | "kcalOver" | "protein" | "proteinReached";
 
+/** Small text in a shade of each ring's colour that meets 4.5:1; large text keeps the ring's colour. */
+const ringText: Record<RingColour, TextTone> = {
+  kcal: "kcalText",
+  kcalOver: "kcalOverText",
+  protein: "protein",
+  proteinReached: "proteinReached",
+};
+
 const ringMark: Record<RingColour, string> = {
   kcal: "bg-kcal",
   kcalOver: "bg-kcal-over",
@@ -258,7 +266,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
             <AppText
               textRole="caption"
               weight={calories.over ? "semibold" : "regular"}
-              tone={calories.over ? kcal : "muted"}
+              tone={calories.over ? ringText[kcal] : "muted"}
               maxFontSizeMultiplier={ringTextScale}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -277,8 +285,8 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           target={calories.target}
           spoken={`Calories: ${calories.value} of ${calories.target} kcal. ${calories.note}.`}
           mark={ringMark[kcal]}
-          tone={kcal}
-          note={{ text: calories.note, tone: kcal }}
+          tone={ringText[kcal]}
+          note={{ text: calories.note, tone: ringText[kcal] }}
           testID="food-calories"
         />
         <Entry
@@ -287,8 +295,8 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
           target={protein.target}
           spoken={`Protein: ${protein.value} of ${protein.target} g. ${protein.note}.`}
           mark={ringMark[proteinTone]}
-          tone={proteinTone}
-          note={{ text: protein.note, tone: proteinTone }}
+          tone={ringText[proteinTone]}
+          note={{ text: protein.note, tone: ringText[proteinTone] }}
           testID="food-protein"
         />
         {nutrients.length ? (

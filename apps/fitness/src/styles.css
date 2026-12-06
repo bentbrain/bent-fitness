@@ -78,9 +78,11 @@
   --missed-soft: #fff1e9;
   --missed-soft-foreground: #b13a0a;
   --missed-border: #ffc9ad;
-  /* Food rings: calories up to and over the target, protein before and after its target, and the page colour each lap fades from. */
+  /* Food rings: calories up to and over the target and their small-text shades, protein before and after its target, and the page colour each lap fades from. */
   --kcal: var(--bent-color-kcal-light);
   --kcal-over: var(--bent-color-kcal-over-light);
+  --kcal-text: var(--bent-color-kcal-text-light);
+  --kcal-over-text: var(--bent-color-kcal-over-text-light);
   --protein: var(--bent-color-protein-light);
   --protein-reached: var(--bent-color-protein-reached-light);
   --ring-fade: var(--bent-color-ring-fade-light);
@@ -186,6 +188,8 @@
     --missed-border: #6b3214;
     --kcal: var(--bent-color-kcal-dark);
     --kcal-over: var(--bent-color-kcal-over-dark);
+    --kcal-text: var(--bent-color-kcal-text-dark);
+    --kcal-over-text: var(--bent-color-kcal-over-text-dark);
     --protein: var(--bent-color-protein-dark);
     --protein-reached: var(--bent-color-protein-reached-dark);
     --ring-fade: var(--bent-color-ring-fade-dark);
@@ -302,6 +306,8 @@
   --color-missed-border: var(--missed-border);
   --color-kcal: var(--kcal);
   --color-kcal-over: var(--kcal-over);
+  --color-kcal-text: var(--kcal-text);
+  --color-kcal-over-text: var(--kcal-over-text);
   --color-protein: var(--protein);
   --color-protein-reached: var(--protein-reached);
   --color-ring-fade: var(--ring-fade);

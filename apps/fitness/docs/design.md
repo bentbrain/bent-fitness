@@ -38,6 +38,7 @@ Status colours keep their meaning on both platforms: done is green, missed is or
 | `done`, `done-foreground`, `done-soft`, `done-soft-foreground`, `done-border`           | `done`, `on-done`, `done-soft`, `done-foreground`, `done-border`           | Completed                                                                                |
 | `missed`, `missed-foreground`, `missed-soft`, `missed-soft-foreground`, `missed-border` | `missed`, `on-missed`, `missed-soft`, `missed-foreground`, `missed-border` | Missed                                                                                   |
 | `kcal`, `kcal-over`, `protein`, `protein-reached`, `ring-fade`                          | `kcal`, `kcal-over`, `protein`, `protein-reached`, `ring-fade`             | Food rings for each state, and the page colour their laps fade from                      |
+| `kcal-text`, `kcal-over-text`                                                           | `kcal-text`, `kcal-over-text`                                              | Small text in the calorie ring's colour                                                  |
 | `pending`                                                                               | `pending`                                                                  | Saving or offline                                                                        |
 | `destructive`                                                                           | `danger`                                                                   | Deleting and errors                                                                      |
 | `run-warmup` … `run-other`                                                              | `run-warmup` … `run-other`                                                 | Run step zones                                                                           |
@@ -46,7 +47,7 @@ In shadcn's naming, `X-foreground` is the colour for text on an `X` background. 
 
 ### Contrast
 
-Text pairs meet WCAG AA, 4.5:1 for text, and icons, borders, focus outlines and chart marks meet 3:1. The Food ring colours are the exception: in light mode `kcal` and `kcal-over` fall short of 4.5:1 for the legend's small text, as the table and the note below it show.
+Every text pair meets WCAG AA: 4.5:1 for text, and 3:1 for large text, icons, borders, focus outlines and chart marks.
 
 | Foreground               | Background    | Use      | Light  | Dark   |
 | ------------------------ | ------------- | -------- | ------ | ------ |
@@ -81,6 +82,10 @@ Text pairs meet WCAG AA, 4.5:1 for text, and icons, borders, focus outlines and 
 | `kcal`                   | `card`        | ring     | 4.0:1  | 8.3:1  |
 | `kcal-over`              | `background`  | ring     | 4.3:1  | 7.3:1  |
 | `kcal-over`              | `card`        | ring     | 4.7:1  | 6.6:1  |
+| `kcal-text`              | `background`  | text     | 5.2:1  | 9.2:1  |
+| `kcal-text`              | `card`        | text     | 5.7:1  | 8.3:1  |
+| `kcal-over-text`         | `background`  | text     | 5.7:1  | 7.3:1  |
+| `kcal-over-text`         | `card`        | text     | 6.3:1  | 6.6:1  |
 | `protein`                | `background`  | ring     | 4.5:1  | 9.9:1  |
 | `protein`                | `card`        | ring     | 5.0:1  | 8.9:1  |
 | `protein-reached`        | `background`  | ring     | 4.5:1  | 9.7:1  |
@@ -94,7 +99,7 @@ Text pairs meet WCAG AA, 4.5:1 for text, and icons, borders, focus outlines and 
 | `run-fast`               | `muted`       | run step | 4.2:1  | 5.1:1  |
 | `run-other`              | `muted`       | run step | 4.9:1  | 5.7:1  |
 
-The Food rings draw calories in `kcal` up to the target and `kcal-over` once over it, and protein in `protein`, then `protein-reached` once reached. Each lap fades from a pale start, 73% of the way from its colour to `ring-fade` (the page colour), to full colour at its round end, along the curve `fraction ** 2.73`. Where laps overlap, their colours multiply in light mode and screen in dark mode. A ring draws four laps at most. `ringLaps` in `@bent/fitness-contracts` works out every arc's colour, so both apps draw the same colours. The legend's dot, amount and note and the centre total use the ring's colour. In light mode `kcal` reaches 3.7:1 on the page and 4.0:1 on a card, and `kcal-over` 4.3:1 on the page. These meet 3:1 for the rings and the large centre total, and fall short of the 4.5:1 that the legend's small text needs.
+The Food rings draw calories in `kcal` up to the target and `kcal-over` once over it, and protein in `protein`, then `protein-reached` once reached. Each lap fades from a pale start, 73% of the way from its colour to `ring-fade` (the page colour), to full colour at its round end, along the curve `fraction ** 2.73`. Where laps overlap, their colours multiply in light mode and screen in dark mode. A ring draws four laps at most. `ringLaps` in `@bent/fitness-contracts` works out every arc's colour, so both apps draw the same colours. The legend's dot and the large centre total use the ring's colour, which meets 3:1. The legend's amount and note and the centre caption are small text: calories use `kcal-text` or `kcal-over-text`, darker shades in light mode that reach 5.2:1 and 5.7:1 on the page, and protein keeps its ring colour, which reaches 4.5:1.
 
 White icons on the orange `missed` fill reach 4.3:1. Use that fill for icons and marks, and put missed text on `missed-soft`. A light-mode meter's fill sits on its ink track rather than the card, at 14.4:1. For the same reason, use `chart-2` (volt) on an ink surface in light mode. In dark mode the volt fill stands out from the card at 14.0:1.
 

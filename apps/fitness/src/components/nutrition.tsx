@@ -824,13 +824,21 @@ function LapRing({
 const ringSize = 180;
 const ringTracks = foodRingTracks(ringSize);
 
-/** Text and marks in each ring's colour. */
-const ringText: Record<RingColour, string> = {
+/** Large text, such as the centre total, in each ring's colour, which meets 3:1. */
+const ringLargeText: Record<RingColour, string> = {
   kcal: "text-kcal",
   kcalOver: "text-kcal-over",
   protein: "text-protein",
   proteinReached: "text-protein-reached",
 };
+/** Small text in a shade of each ring's colour that meets 4.5:1. */
+const ringText: Record<RingColour, string> = {
+  kcal: "text-kcal-text",
+  kcalOver: "text-kcal-over-text",
+  protein: "text-protein",
+  proteinReached: "text-protein-reached",
+};
+/** Legend marks in each ring's colour. */
 const ringMark: Record<RingColour, string> = {
   kcal: "bg-kcal",
   kcalOver: "bg-kcal-over",
@@ -903,7 +911,7 @@ function FoodRings({
             "font-mono leading-none font-semibold tabular-nums",
             // Five digits take a size down to stay inside the protein ring.
             Math.round(calories) >= 10_000 ? "text-2xl" : "text-3xl",
-            ringText[kcal],
+            ringLargeText[kcal],
           )}
         >
           {Math.round(calories)}

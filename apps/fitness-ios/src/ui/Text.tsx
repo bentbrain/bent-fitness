@@ -42,6 +42,8 @@ const textVariants = cva("", {
       missed: "text-missed-foreground",
       kcal: "text-kcal",
       kcalOver: "text-kcal-over",
+      kcalText: "text-kcal-text",
+      kcalOverText: "text-kcal-over-text",
       protein: "text-protein",
       proteinReached: "text-protein-reached",
       danger: "text-danger-foreground",

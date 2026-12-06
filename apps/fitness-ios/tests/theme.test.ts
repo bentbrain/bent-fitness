@@ -60,6 +60,8 @@ const shared: Record<string, string> = {
   "missed-border": "missed-border",
   kcal: "kcal",
   "kcal-over": "kcal-over",
+  "kcal-text": "kcal-text",
+  "kcal-over-text": "kcal-over-text",
   protein: "protein",
   "protein-reached": "protein-reached",
   "ring-fade": "ring-fade",
@@ -151,21 +153,19 @@ describe("theme", () => {
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
 
-  // Food ring colours as Liam chose them. The rings, legend marks and centre total
-  // meet 3:1 for graphics and large text. The legend's amounts and notes are small
-  // text, which the app holds to 4.5:1; the pairs listed here fall short of that and
-  // wait on Liam's decision, so the test fails if any other pair falls short too.
-  const ringTextBelowAa = new Set(["light kcal screen", "light kcal card", "light kcal-over screen"]);
+  // The Food rings, legend marks and centre total use the ring colours, which meet 3:1
+  // for graphics and large text. The legend's amounts, notes and the centre caption are
+  // small text in colours that meet 4.5:1.
   for (const variant of variants)
-    for (const ring of ["kcal", "kcal-over", "protein", "protein-reached"] as const)
-      test(`${variant} ${ring} ring reads on the page`, () => {
-        const value = (name: string) => token(variant, name) ?? "";
-        for (const surface of ["screen", "card"] as const) {
-          const ratio = contrast(value(ring), value(surface));
-          expect(ratio).toBeGreaterThanOrEqual(3);
-          expect(ratio >= 4.5).toBe(!ringTextBelowAa.has(`${variant} ${ring} ${surface}`));
-        }
-      });
+    test(`${variant} Food ring colours read on the page`, () => {
+      const value = (name: string) => token(variant, name) ?? "";
+      for (const surface of ["screen", "card"] as const) {
+        for (const ring of ["kcal", "kcal-over", "protein", "protein-reached"])
+          expect(contrast(value(ring), value(surface))).toBeGreaterThanOrEqual(3);
+        for (const text of ["kcal-text", "kcal-over-text", "protein", "protein-reached"])
+          expect(contrast(value(text), value(surface))).toBeGreaterThanOrEqual(4.5);
+      }
+    });
 
   for (const variant of variants)
     test(`${variant} rings fade toward the page colour`, () => {

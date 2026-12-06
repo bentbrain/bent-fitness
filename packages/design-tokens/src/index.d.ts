@@ -10,6 +10,10 @@ export const designTokens: Readonly<{
   kcalDark: string;
   kcalOverLight: string;
   kcalOverDark: string;
+  kcalTextLight: string;
+  kcalTextDark: string;
+  kcalOverTextLight: string;
+  kcalOverTextDark: string;
   proteinLight: string;
   proteinDark: string;
   proteinReachedLight: string;

@@ -153,6 +153,24 @@ describe("ringLaps", () => {
     expect(ends).toEqual([{ angle: 180, colour: "#1288b2" }]);
   });
 
+  test("a single lap at or under the target draws in both themes for both rings", () => {
+    const rings = [
+      { colour: "#1288b2", ...light },
+      { colour: "#15803d", ...light },
+      { colour: "#38bdf8", ...dark },
+      { colour: "#30d183", ...dark },
+    ];
+    for (const ring of rings)
+      for (const ratio of [0.004, 0.669, 1]) {
+        // Filled, as the rings draw with Reduce Motion or once the fill ends.
+        const { arcs, ends } = ringLaps(ringFillAt(ratio, Infinity), ring);
+        expect(arcs.length).toBeGreaterThan(0);
+        expect(arcs.at(-1)?.to).toBeCloseTo(ratio * 360);
+        expect(ends.length).toBe(ratio < 1 ? 1 : 0);
+        for (const arc of arcs) expect(arc.colour).toMatch(/^#[0-9a-f]{6}$/);
+      }
+  });
+
   test("on the target, one full lap with no ends", () => {
     const { start, arcs, ends } = ringLaps(1, kcal);
     expect(start).toBe(null);
