@@ -86,13 +86,50 @@ function Header({
   );
 }
 
+/**
+ * The date card in its own boxes, as it shows today: the steps, the date
+ * centred across both rows and Back to today's reserved row.
+ */
+function DateNavSkeleton({
+  part = false,
+  className,
+}: {
+  /** Marks the card with data-part rather than data-slot, inside a page header. */
+  part?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      {...(part ? { "data-part": "date-nav" } : { "data-slot": "date-nav" })}
+      className={cn(
+        "grid grid-cols-1 grid-rows-[auto_auto] gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
+        className,
+      )}
+    >
+      <div className="col-start-1 row-span-2 row-start-1 flex min-w-0 items-center gap-1 self-center">
+        <Skeleton className="size-11 rounded-full" />
+        <p className="m-0 grid min-h-11 min-w-0 flex-1 justify-items-center px-2 py-1">
+          <strong className="text-card-title leading-6 font-bold">
+            <TextSkeleton>Today</TextSkeleton>
+          </strong>
+          <span className="text-meta">
+            <TextSkeleton>Monday 1 January</TextSkeleton>
+          </span>
+        </p>
+        <Skeleton className="size-11 rounded-full" />
+      </div>
+      <span className="col-start-1 row-start-2 min-h-11" />
+    </div>
+  );
+}
+
 const ringItemClass = "flex flex-col items-center gap-1 sm:flex-row sm:gap-2.5";
 const ringNameClass =
   "text-xs font-medium text-secondary-foreground max-sm:mt-0.5";
 
 /**
  * The week in the week page's own boxes: the title row, the totals, the day
- * list and, beside it from 1024px, the day with its date bar. Each opens
+ * list and, beside it from 1024px, the day. Each opens
  * where the skeleton showed it.
  */
 export function WeekSkeleton() {
@@ -112,6 +149,9 @@ export function WeekSkeleton() {
           <h1 className="m-0 text-[1.625rem] leading-none font-extrabold tracking-[-0.03em]">
             {weekCopy.title}
           </h1>
+        </div>
+        <div className="px-gutter pb-3">
+          <DateNavSkeleton />
         </div>
         <div
           data-slot="week-totals"
@@ -154,12 +194,6 @@ export function WeekSkeleton() {
         data-slot="week-main"
         className="grid min-w-0 content-start gap-5 pb-8"
       >
-        <div className="px-gutter pt-5 lg:pt-6">
-          <div data-slot="date-bar" className="flex items-center gap-2">
-            <Skeleton className="mr-auto h-11 w-28" />
-            <Skeleton className="h-11 w-48" />
-          </div>
-        </div>
         <div className="grid gap-5 px-gutter">
           <Skeleton className="h-14 w-3/4 lg:h-16" />
           <Skeleton className="h-5 w-40" />
@@ -229,28 +263,7 @@ export function FoodSkeleton() {
       <PageHeader className="lg:col-span-full">
         <PageTitle ket="default">Food</PageTitle>
         <PageActions className="sm:justify-end">
-          {/* The date bar's own layout, which takes two rows on narrow screens. */}
-          <div
-            data-part="date-bar"
-            className="flex flex-wrap items-center gap-2"
-          >
-            <Skeleton className="size-10 rounded-full" />
-            <p className="m-0 mr-auto grid min-w-0 grid-cols-1 leading-tight">
-              <strong className="text-card-title font-bold">
-                <TextSkeleton>Today</TextSkeleton>
-              </strong>
-              <span className="text-meta">
-                <TextSkeleton>Mon 1 Jan</TextSkeleton>
-              </span>
-            </p>
-            <Skeleton className="size-10 rounded-full" />
-            <div className="flex flex-auto items-center justify-end gap-2 max-[419px]:basis-full sm:flex-none">
-              <span className="sr-only text-meta lg:not-sr-only">
-                <TextSkeleton>Choose date</TextSkeleton>
-              </span>
-              <Skeleton className="h-11 w-36 flex-auto rounded-full sm:flex-none" />
-            </div>
-          </div>
+          <DateNavSkeleton part className="w-full sm:w-88" />
         </PageActions>
       </PageHeader>
       <div className="grid min-w-0 gap-6">
@@ -338,7 +351,7 @@ export function BodySkeleton() {
   return (
     <ScreenSkeleton title="Bodyweight">
       <Skeleton className="h-11 w-full" />
-      <Skeleton className="h-11 w-full" />
+      <DateNavSkeleton />
       <Skeleton className="h-56 w-full" />
     </ScreenSkeleton>
   );

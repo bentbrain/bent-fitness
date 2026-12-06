@@ -10,7 +10,7 @@ import { Card, Notice, Screen } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
-import { DateBar } from "../shared/DateBar";
+import { DateNav } from "../shared/DateNav";
 import { TrendChart } from "./charts";
 import {
   bodyChart,
@@ -125,7 +125,7 @@ function Bodyweight() {
 
   return (
     <Screen testID="screen-body" onRefresh={() => void refresh()} refreshing={refreshing}>
-      <DateBar step />
+      <DateNav screen="body" />
 
       <Card testID="body-chart">
         <AppText textRole="caption" weight="medium" tone="muted" className="uppercase">

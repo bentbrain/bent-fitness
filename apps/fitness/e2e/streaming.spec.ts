@@ -158,7 +158,7 @@ test("the skeleton gives way to the page without moving it", async ({
         for (const [part, selector] of [
           ["heading", "[data-slot=page-title]"],
           ["week totals", "[data-slot=week-totals]"],
-          ["date bar", "[data-slot=date-bar]"],
+          ["date card", "[data-slot=date-nav]"],
           ["week main", "[data-slot=week-main]"],
         ]) {
           const box = document
@@ -297,7 +297,7 @@ test("the Food skeleton gives way to the page without moving it", async ({
         const parts: Record<string, number[]> = {};
         for (const [part, selector] of [
           ["heading", "[data-slot=page-header]"],
-          ["date bar", "[data-part=date-bar]"],
+          ["date card", "[data-part=date-nav]"],
           ["totals", "[data-part=food-totals]"],
         ]) {
           const box = document
@@ -321,7 +321,7 @@ test("the Food skeleton gives way to the page without moving it", async ({
     Object.fromEntries(
       [
         ["heading", "[data-slot=page-header]"],
-        ["date bar", "[data-slot=date-bar]"],
+        ["date card", "[data-slot=date-nav]"],
         ["totals", "[data-slot=food-totals]"],
       ].map(([part, selector]) => {
         const box = document
@@ -331,8 +331,8 @@ test("the Food skeleton gives way to the page without moving it", async ({
       }),
     ),
   );
-  expect(Object.keys(skeleton)).toEqual(["heading", "date bar", "totals"]);
-  for (const part of ["heading", "date bar", "totals"]) {
+  expect(Object.keys(skeleton)).toEqual(["heading", "date card", "totals"]);
+  for (const part of ["heading", "date card", "totals"]) {
     const [top = -1, height = -1] = skeleton[part] ?? [];
     const [openedTop = 0, openedHeight = 0] = opened[part] ?? [];
     expect(Math.abs(top - openedTop), `${part} top`).toBeLessThan(1);
@@ -372,7 +372,7 @@ test("a proposal check that answers late still shows the proposal without moving
   const positions = () =>
     page.evaluate(() =>
       [
-        "[data-slot=date-bar]",
+        "[data-slot=date-nav]",
         "[data-slot=week-board]",
         "[data-slot=week-main]",
         "[data-slot=week-totals]",
@@ -684,7 +684,7 @@ async function addProposal(page: Page) {
 }
 
 /**
- * Checks the week's heading, date bar and board opened where the skeleton
+ * Checks the week's heading, date card and board opened where the skeleton
  * drew them, the day's column starts where the skeleton's did, and nothing
  * shifted while the page loaded.
  */
@@ -695,14 +695,14 @@ async function expectWeekWhereSkeletonWas(page: Page) {
       shift: z.number(),
     })
     .parse(await page.evaluate(() => Reflect.get(window, "__streaming")));
-  // The heading, totals and date bar open where the skeleton showed them,
+  // The heading, totals and date card open where the skeleton showed them,
   // and the day's column starts where the skeleton's did.
   const opened = await page.evaluate(() =>
     Object.fromEntries(
       [
         ["heading", "[data-slot=page-title]"],
         ["week totals", "[data-slot=week-totals]"],
-        ["date bar", "[data-slot=date-bar]"],
+        ["date card", "[data-slot=date-nav]"],
         ["week main", "[data-slot=week-main]"],
       ].map(([part, selector]) => {
         const box = document
@@ -715,13 +715,13 @@ async function expectWeekWhereSkeletonWas(page: Page) {
   expect(Object.keys(seen.skeleton)).toEqual([
     "heading",
     "week totals",
-    "date bar",
+    "date card",
     "week main",
   ]);
   for (const [part, sameHeight] of [
     ["heading", true],
     ["week totals", true],
-    ["date bar", true],
+    ["date card", true],
     ["week main", false],
   ] as const) {
     const [top = -1, height = -1] = seen.skeleton[part] ?? [];

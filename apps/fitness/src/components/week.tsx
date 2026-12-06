@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import {
-  addDays,
   completedActivity,
   dateSearch,
   effectivePrescription,
@@ -50,7 +49,7 @@ import {
 import { useAccount } from "./account-context";
 import { ProposalNotice } from "./plan-proposal";
 import { RunTimelineBar } from "./run-plan";
-import { DateBar } from "./date-bar";
+import { DateNav } from "./date-nav";
 import { ExerciseHelp, prescriptionText } from "./exercises";
 import { Icon } from "./icons";
 import { Ket } from "./ket";
@@ -103,6 +102,9 @@ export function WeekScreen() {
             {weekCopy.title}
           </h1>
         </div>
+        <div className="px-gutter pb-3">
+          <DateNav path="/" screen="week" />
+        </div>
         <WeekTotals monday={monday} records={sync.records} />
         <WeekToolbar monday={monday} />
         <WeekList monday={monday} />
@@ -112,11 +114,6 @@ export function WeekScreen() {
         data-slot="week-main"
         className="grid min-w-0 content-start gap-0 pb-8"
       >
-        {/* The date bar stays mounted, so it keeps focus as the day
-            changes. */}
-        <div className="px-gutter pt-5 lg:pt-6">
-          <DateBar path="/" />
-        </div>
         <div
           key={date}
           className={cn(
@@ -145,13 +142,8 @@ export function WeekScreen() {
   );
 }
 
-const stepClass = cn(
-  buttonVariants({ appearance: "ghost", size: "icon" }),
-  "size-9 text-foreground",
-);
-
 /**
- * The days of the week as one list, with steps to the weeks either side.
+ * The days of the week as one list.
  * Each row reads as one sentence, such as "Wed 7 Jan 2026: Strength B, Not
  * recorded", so the circles and swatches inside are hidden.
  */
@@ -163,38 +155,6 @@ function WeekList({ monday }: { monday: string }) {
   )?.data;
   return (
     <nav data-slot="week-board" aria-label="Training week">
-      <div className="absolute top-0 right-0 flex h-18 items-center gap-0.5 pr-[calc(var(--spacing-gutter)-0.5rem)] lg:h-20">
-        <Button
-          className={stepClass}
-          render={
-            <Link
-              to="/"
-              search={dateSearch(addDays(date, -7), today)}
-              activeOptions={{ exact: true }}
-            />
-          }
-        >
-          <Icon name="back" size={18} />
-          <span className="sr-only">{weekCopy.previousWeek}</span>
-        </Button>
-        <p className="m-0 text-[0.9375rem] font-semibold whitespace-nowrap tabular-nums">
-          {formatShortDate(monday).replace(/^\S+ /, "")} –{" "}
-          {formatShortDate(addDays(monday, 6)).replace(/^\S+ /, "")}
-        </p>
-        <Button
-          className={stepClass}
-          render={
-            <Link
-              to="/"
-              search={dateSearch(addDays(date, 7), today)}
-              activeOptions={{ exact: true }}
-            />
-          }
-        >
-          <span className="sr-only">{weekCopy.nextWeek}</span>
-          <Icon name="forward" size={18} />
-        </Button>
-      </div>
       <ol className="m-0 list-none divide-y divide-border border-y border-border p-0">
         {weekDays(monday).map((day) => {
           const info = dayInfo(settings, activity, day, today);
