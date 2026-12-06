@@ -7,10 +7,6 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
-  appearanceCopy,
-  themeChoices,
-} from "@bent/fitness-contracts/appearance";
-import {
   Link,
   Outlet,
   useLoaderData,
@@ -24,12 +20,7 @@ import { AccountContext, useAccount } from "./account-context";
 import { sessionCheckFailed, useSessionCheck } from "./session-check";
 import { pendingDeletionOwner } from "../server/account-functions";
 import { accountDeletingMessage } from "../account-deleting";
-import {
-  UserButton,
-  SignInButton,
-  SignUpButton,
-  useAuth,
-} from "@clerk/tanstack-react-start";
+import { UserButton, useAuth } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { AgentBridge } from "./agent";
 import { ConfirmDialog } from "./confirm";
@@ -46,31 +37,21 @@ import { AccountLocked } from "./account-locked";
 import { releaseForAccount } from "../account-release";
 import { useSync } from "../sync";
 import type { Sync, Transport } from "../sync";
-import { ChoiceField, download } from "./fields";
-import { useChangeThemePreference, useThemePreference } from "../theme";
+import { download } from "./fields";
 import { Nutrition } from "./nutrition";
 import { Bodyweight } from "./bodyweight";
 import { SettingsEditor } from "./settings";
 import { AccountHandoffMismatch } from "./account-handoff";
 import { Onboarding } from "./onboarding";
-import { setupCopy } from "@bent/fitness-contracts/onboarding";
+import { Welcome } from "./landing";
 import { History } from "./history";
 import { Icon } from "./icons";
-import { Ket } from "./ket";
 import { PageRegion } from "./page-region";
 import { RouteSkeleton } from "./skeletons";
 import type { IconName } from "./icons";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
 import { Alert, AlertDescription } from "./ui/alert";
-import {
-  ActionRow,
-  deleteAccountClass,
-  PublicPage,
-  PublicText,
-  PublicTitle,
-  Wordmark,
-} from "./ui/public-page";
 import {
   Card,
   CardContent,
@@ -152,92 +133,6 @@ export function AuthenticatedApp() {
     <Welcome afterSignIn={returnPath} />
   );
 }
-function Welcome({ afterSignIn }: { afterSignIn: string }) {
-  const { assistantEndpoint, betaOpen, publicSignup } = useLoaderData({
-    from: "__root__",
-  });
-  // Sign-in opens once Clerk has loaded in the browser. The iPhone beta
-  // needs no sign-in, so its link works throughout.
-  const check = useSessionCheck();
-  const signIn = check !== "confirmed";
-  return (
-    <PublicPage>
-      <Ket motion size={148} />
-      <Wordmark />
-      <PublicTitle>
-        Track strength sessions, runs, food and bodyweight.
-      </PublicTitle>
-      {check === "failed" && (
-        <Alert variant="missed" role="alert">
-          <AlertDescription>
-            <p>{sessionCheckFailed}</p>
-          </AlertDescription>
-        </Alert>
-      )}
-      <ActionRow>
-        {publicSignup && (
-          <SignUpButton mode="modal" forceRedirectUrl={afterSignIn}>
-            <Button appearance="primary" inert={signIn}>
-              Create account
-            </Button>
-          </SignUpButton>
-        )}
-        <SignInButton mode="modal" forceRedirectUrl={afterSignIn}>
-          <Button
-            appearance={publicSignup ? "outline" : "primary"}
-            inert={signIn}
-          >
-            Sign in
-          </Button>
-        </SignInButton>
-        {betaOpen && (
-          <Button appearance="outline" render={<Link to="/beta" />}>
-            Join the iPhone beta
-          </Button>
-        )}
-      </ActionRow>
-      <PublicText className="text-[0.875rem]">
-        {publicSignup
-          ? "Your training and nutrition stay private."
-          : "Access is by invitation."}
-      </PublicText>
-      <ul className="my-2 grid list-none grid-cols-2 gap-2.5 p-0">
-        <li className={jobClass}>
-          <strong className={jobTitleClass}>Week</strong>
-          See what is planned each day and start the next session.
-        </li>
-        <li className={jobClass}>
-          <strong className={jobTitleClass}>Exercises</strong>
-          Setup, form cues, illustrations and a YouTube tutorial for each
-          included dumbbell exercise.
-        </li>
-        <li className={jobClass}>
-          <strong className={jobTitleClass}>Food</strong>
-          Daily calories and protein, optional carbs, fat and fibre, and saved
-          meals you add in one tap.
-        </li>
-        <li className={jobClass}>
-          <strong className={jobTitleClass}>Progress</strong>
-          Sessions by week, strength by exercise and your bodyweight trend.
-        </li>
-        {assistantEndpoint && (
-          <li className={cn(jobClass, "col-span-full")}>
-            <strong className={jobTitleClass}>Your AI assistant</strong>
-            Set up a training plan with Claude, ChatGPT or another assistant
-            that supports MCP connectors.
-          </li>
-        )}
-      </ul>
-      <PublicText className="text-[0.8125rem]">
-        Add this website to your home screen from your browser's share menu.
-      </PublicText>
-    </PublicPage>
-  );
-}
-/** A job on the landing page's list: what one part of the app does. */
-const jobClass =
-  "grid gap-1 rounded-lg border border-border bg-card p-4 text-[0.875rem] text-secondary-foreground shadow-card";
-const jobTitleClass = "text-base text-foreground";
 const navigationItems = [
   {
     to: "/",
@@ -563,70 +458,16 @@ export function BodyScreen() {
 }
 export function SettingsScreen() {
   const { sync, settings } = useAccount();
-  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
   const revision =
     sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
   return (
-    <>
-      <SettingsEditor
-        key={sync.editorReset}
-        section="profile"
-        revision={revision}
-        settings={settings}
-        sync={sync}
-      />
-      <AppearanceSetting />
-      <ActionRow className="my-4">
-        {assistantEndpoint && (
-          <Button
-            appearance="outline"
-            render={<Link to="/setup-assistant" search={{}} />}
-          >
-            {setupCopy.assistant}
-          </Button>
-        )}
-        {betaOpen && (
-          <Button appearance="outline" render={<Link to="/beta" />}>
-            Join the iPhone beta
-          </Button>
-        )}
-        <Button
-          className={deleteAccountClass}
-          appearance="outline"
-          render={<Link to="/delete-account" />}
-        >
-          Delete account
-        </Button>
-      </ActionRow>
-    </>
-  );
-}
-
-/** Light, dark or the device's choice, kept in this browser. */
-function AppearanceSetting() {
-  const theme = useThemePreference();
-  const changeTheme = useChangeThemePreference();
-  return (
-    <section aria-labelledby="appearance-heading" className="mt-8 grid gap-3">
-      <div>
-        <h2 id="appearance-heading" className="m-0 text-section-title">
-          {appearanceCopy.title}
-        </h2>
-        <p className="m-0 text-meta text-muted-foreground">
-          {appearanceCopy.note("in this browser")}
-        </p>
-      </div>
-      <ChoiceField
-        label={appearanceCopy.label}
-        items={themeChoices}
-        value={theme}
-        onValueChange={(value) => {
-          if (value !== "system" && value !== "light" && value !== "dark")
-            return;
-          changeTheme(value);
-        }}
-      />
-    </section>
+    <SettingsEditor
+      key={sync.editorReset}
+      section="profile"
+      revision={revision}
+      settings={settings}
+      sync={sync}
+    />
   );
 }
 export function ScheduleScreen() {

@@ -215,19 +215,96 @@ export function ExercisesSkeleton() {
   );
 }
 
-export function SettingsSkeleton() {
+/** A Settings group: its small label, then a card of rows. */
+function GroupSkeleton({ rows }: { rows: number }) {
   return (
-    <ScreenSkeleton title="Settings" ket>
-      <Cards count={4} className="h-32 w-full" />
-    </ScreenSkeleton>
+    <div className="grid gap-2">
+      <Skeleton className="h-3.5 w-24" />
+      <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-card">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex min-h-13 items-center gap-3 px-4">
+            <Skeleton className="h-4 w-36 max-w-[60%]" />
+            <Skeleton className="ms-auto h-4 w-14" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
+/** The repeating week's seven day cells. */
+function WeekCellsSkeleton() {
+  return (
+    <div className="grid grid-cols-7 gap-1.5">
+      {Array.from({ length: 7 }, (_, index) => (
+        <Skeleton key={index} className="h-14 rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Settings in its own layout: the section menu beside the groups from
+ * 1024px, and the groups in two columns from 1280px.
+ */
+export function SettingsSkeleton() {
+  return (
+    <SkeletonPage className="gap-6">
+      <Opening />
+      <PageHeader>
+        <PageTitle ket="default">Settings</PageTitle>
+      </PageHeader>
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start">
+        <div className="hidden gap-2 lg:grid">
+          {Array.from({ length: 8 }, (_, index) => (
+            <Skeleton key={index} className="h-9 w-full rounded-lg" />
+          ))}
+        </div>
+        <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:items-start">
+          <div className="grid min-w-0 gap-6">
+            <div className="grid gap-2">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-28 w-full rounded-xl" />
+            </div>
+            <div className="grid gap-2">
+              <Skeleton className="h-3.5 w-16" />
+              <div className="grid gap-3 rounded-xl border border-border bg-card p-3.5 shadow-card">
+                <WeekCellsSkeleton />
+              </div>
+            </div>
+            <GroupSkeleton rows={3} />
+          </div>
+          <div className="grid min-w-0 gap-6">
+            <GroupSkeleton rows={5} />
+            <GroupSkeleton rows={5} />
+          </div>
+        </div>
+      </div>
+    </SkeletonPage>
+  );
+}
+
+/** Repeating week in its own layout: the plan, the days and the routines. */
 export function ScheduleSkeleton() {
   return (
-    <ScreenSkeleton title="Repeating week">
-      <Cards count={7} className="h-16 w-full" />
-    </ScreenSkeleton>
+    <SkeletonPage className="gap-6">
+      <Opening />
+      <PageHeader>
+        <div className="grid gap-2">
+          <Skeleton className="h-5 w-24" />
+          <PageTitle>Repeating week</PageTitle>
+        </div>
+      </PageHeader>
+      <GroupSkeleton rows={2} />
+      <div className="grid gap-2">
+        <Skeleton className="h-3.5 w-16" />
+        <div className="grid gap-4 rounded-xl border border-border bg-card p-3.5 shadow-card">
+          <WeekCellsSkeleton />
+          <Cards count={3} className="h-9 w-full rounded-xl" />
+        </div>
+      </div>
+      <GroupSkeleton rows={3} />
+    </SkeletonPage>
   );
 }
 

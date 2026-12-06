@@ -5,7 +5,6 @@ import {
 } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { createFileRoute, Link, useLoaderData } from "@tanstack/react-router";
-import { Ket } from "../components/ket";
 import {
   ActionRow,
   plainLinkClass,
@@ -25,8 +24,7 @@ function Beta() {
   const { betaOpen, publicSignup } = useLoaderData({ from: "__root__" });
   return (
     <PublicPage>
-      <Ket size={112} motion />
-      <PublicTitle>Join the iPhone beta</PublicTitle>
+      <PublicTitle ket="default">Join the iPhone beta</PublicTitle>
       {betaOpen ? (
         <>
           <PublicText>

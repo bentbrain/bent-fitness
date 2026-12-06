@@ -42,7 +42,15 @@ import {
 import { cn } from "@bent/ui/utils";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { ChoiceField, download, Hidden, TextField } from "./fields";
+import {
+  ChoiceField,
+  download,
+  Hidden,
+  rowFieldClass,
+  rowSentenceClass,
+  rowTextClass,
+  TextField,
+} from "./fields";
 import { deletePhoto, listPhotos, uploadPhoto } from "../server/photos";
 import { fetchForAccount } from "../account-guard";
 import { releaseForAccount } from "../account-release";
@@ -51,23 +59,30 @@ import { useAccount } from "./account-context";
 import { ConfirmButton, confirmLeave } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { flushSync } from "react-dom";
-import { cardVariants } from "./ui/card";
-import { ItemGroup } from "./ui/item";
-import { Page } from "./ui/page";
+import { useLoaderData } from "@tanstack/react-router";
+import { useAuth } from "@clerk/tanstack-react-start";
+import { appearanceCopy } from "@bent/fitness-contracts/appearance";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import { setupCopy } from "@bent/fitness-contracts/onboarding";
+import {
+  nextRoutineKind,
+  repeatingWeek,
+} from "@bent/fitness-contracts/repeating-week";
+import { sessionKindOf } from "@bent/fitness-contracts/week";
+import { AppearanceTiles } from "./appearance-tiles";
+import { Icon } from "./icons";
+import { RepeatingWeek } from "./repeating-week";
+import { backLinkClass, Page, PageHeader, PageTitle } from "./ui/page";
+import { SessionSwatch } from "./ui/session-swatch";
+import {
+  settingsActionClass,
+  SettingsCard,
+  SettingsFacts,
+  SettingsGroup,
+  SettingsRow,
+} from "./ui/settings-list";
+import { StatusCircle } from "./ui/status-circle";
 import { Skeleton } from "./ui/skeleton";
-import { Ket } from "./ket";
-
-/** A settings card. `className` sets its layout. */
-const cardClass = (className?: string) =>
-  cn(cardVariants(), "mb-4 p-[18px] sm:p-[18px]", className);
-/** Fields side by side, as many as fit at 220px or wider. */
-const fieldGrid = "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5";
-/** A group's heading in the settings form. */
-const sectionLabel =
-  "mt-6 mb-2.5 text-base/[1.3] font-bold tracking-[-0.01em] text-foreground";
-const paragraph = "mt-0 mb-4";
-/** An outline button that adds a row to the form. */
-const addButton = "mt-2 mb-5";
 
 /** The photo types Fitness stores. */
 const photoTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -196,7 +211,7 @@ function readPhotos(owner: string): Promise<Photo[] | null> {
 }
 
 const photoGridClass =
-  "mb-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3";
+  "grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3";
 
 /** The gallery while its photos load. */
 function PhotoGallerySkeleton() {
@@ -213,11 +228,11 @@ function PhotoGallerySkeleton() {
 /** Says the photos couldn't load, with another try. */
 function PhotoGalleryError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <p className="m-0" role="alert">
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="m-0 text-meta" role="alert">
         Equipment photos could not load.
       </p>
-      <Button appearance="outline" onClick={onRetry}>
+      <Button appearance="outline" size="sm" onClick={onRetry}>
         Load photos again
       </Button>
     </div>
@@ -247,13 +262,15 @@ function PhotoGallery({
             ? `${p.name} (${same.indexOf(p) + 1} of ${same.length})`
             : p.name;
         return (
-          <figure className="m-0" key={p.id}>
+          <figure className="m-0 grid gap-1" key={p.id}>
             <AccountPhoto owner={owner} id={p.id} name={name} />
             <figcaption className="text-xs/normal wrap-anywhere">
               {name}
             </figcaption>
             <ConfirmButton
               appearance="ghost"
+              size="sm"
+              className="justify-self-start"
               aria-label={`Remove photo ${name}`}
               question={{
                 title: "Remove photo?",
@@ -321,6 +338,8 @@ export function SettingsEditor({
     // Each account reads its own photos; the read sees the account now.
   }, [owner, section]);
   const [uploading, setUploading] = useState(false);
+  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
+  const { signOut } = useAuth();
   // Photo changes and exports belong to the account this editor opened in.
   // Work still running when the editor closes, as it does when another
   // account signs in, stops there. The editor closes as React removes it,
@@ -397,11 +416,14 @@ export function SettingsEditor({
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(savedDraft) ||
     dumbbellText !== formatDumbbells(savedDraft.dumbbellsKg, savedDraft.units);
+  // Signing out already asked about unsaved changes, so leaving doesn't ask again.
+  const signingOut = useRef(false);
   useBlocker({
     shouldBlockFn: ({ action }) =>
       dirty &&
+      !signingOut.current &&
       !confirmLeave("Leave Settings and discard your unsaved changes?", action),
-    enableBeforeUnload: dirty,
+    enableBeforeUnload: () => dirty && !signingOut.current,
   });
   function showError(message: string, field?: string) {
     setError(message);
@@ -458,859 +480,1265 @@ export function SettingsEditor({
     setDraft((current) => withNutrient(current, nutrient, target));
     setNotice("Unsaved settings");
   }
-  return (
-    <Page className="block" data-feedback-redact data-feedback-private>
-      {section === "plan" ? (
-        <header data-slot="page-head" className="mt-1 mb-5">
-          <h1 className="mt-0 mb-1">Repeating week</h1>
-          <p className="m-0 max-w-[62ch] wrap-anywhere text-muted-foreground">
-            Strength days take turns through your routines in calendar order,
-            counted from the plan start date. A missed day keeps its routine, so
-            the next strength day still moves on to the next routine. To catch
-            up, open the missed day in Your week and choose Do this workout
-            today. Changing the start date can change which routine falls on
-            each future day. Recorded workouts keep their results.
-          </p>
-        </header>
-      ) : (
-        <header data-slot="page-head" className="mt-1 mb-5">
-          <div
-            data-slot="page-title"
-            className="inline-flex items-center gap-2.5"
-          >
-            <Ket motion continuous size={48} />
-            <h1 className="m-0">Settings</h1>
-          </div>
-          <ItemGroup className="mt-4 mb-2">
-            <li>
-              <Button
-                className="flex min-h-15 items-center justify-between rounded-[calc(var(--radius-lg)-1px)] px-4 py-3 font-[650] text-foreground no-underline hover:bg-muted focus-visible:-outline-offset-3"
-                render={<Link to="/schedule" search={{}} />}
-              >
-                <span>
-                  Repeating week and routines
-                  <small className="block font-normal">
-                    Training days, rotation, sets and rest
-                  </small>
-                </span>
-                <span aria-hidden>→</span>
-              </Button>
-            </li>
-          </ItemGroup>
-        </header>
-      )}
-      <form
-        ref={form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
+  /** Downloads this account's data and photos, once every change has synced. */
+  async function exportAccount() {
+    setExporting(true);
+    setError("");
+    // This export ends when the editor it started in closes.
+    const signal = closed.current.signal;
+    try {
+      // The reply must be for this account, and the account must
+      // still be signed in when the file downloads: see
+      // account-guard.
+      const reply = await fetchForAccount(
+        owner,
+        "/api/export",
+        { signal },
+        async (response) => ({
+          status: response.status,
+          ok: response.ok,
+          text: await response.text(),
+        }),
+      );
+      // A newer Fitness release stores the records, another
+      // account is signed in, or none can be read: the reply
+      // says what to do.
+      if (reply.status === 409 || reply.status === 503) {
+        if (open.current) showError(reply.text);
+        return;
+      }
+      if (!reply.ok)
+        throw Error(
+          "Export could not be loaded. Check your connection and retry.",
+        );
+      const text = reply.text;
+      JSON.parse(text);
+      if (signal.aborted || !open.current) return;
+      await releaseForAccount(owner, () => {
+        if (!signal.aborted && open.current)
+          download("fitness-export.json", text);
+      });
+    } catch {
+      if (signal.aborted || !open.current) return;
+      showError(
+        "Export did not finish. No file was saved. Check your connection and try again.",
+      );
+    } finally {
+      if (open.current) setExporting(false);
+    }
+  }
+  const saveBar = (
+    <div
+      data-slot="save-settings"
+      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+8px)] z-10 grid gap-1.5 rounded-xl border border-border bg-card/94 p-3 shadow-lift backdrop-blur-md min-[900px]:bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+16px)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-x-4"
+    >
+      <Button
+        type="submit"
+        appearance="primary"
+        onClick={(event, details) => {
+          // People submit the form, so the browser checks its fields
+          // first. An agent's press saves here and fails with the reason.
+          if (details.source !== "agent") return;
+          event.preventDefault();
+          const invalid =
+            form.current?.querySelector<HTMLInputElement>("input:invalid");
+          if (invalid) {
+            const label = invalid.labels?.[0]?.textContent ?? "A setting";
+            throw new Error(`${label}: ${invalid.validationMessage}`);
+          }
+          const problem = save();
+          if (problem) throw new Error(problem);
         }}
       >
-        {section === "profile" ? (
-          <>
-            <div className={cardClass(fieldGrid)}>
-              <TextField
-                label="Goal"
-                id="goal"
-                value={draft.goal}
-                onValueChange={(value) => update({ goal: value })}
-                maxLength={160}
-                required
-              />
-              <TextField
-                label="Timezone"
-                id="timezone"
-                accepts={(value) =>
-                  settingsSchema.shape.timezone.safeParse(value).success
-                }
-                value={draft.timezone}
-                onValueChange={(value) => update({ timezone: value })}
-                required
-                list="timezones"
-              />
-              <datalist id="timezones">
-                {[
-                  "Australia/Brisbane",
-                  "Australia/Sydney",
-                  "Europe/London",
-                  "America/New_York",
-                  "UTC",
-                ].map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </datalist>
-              <TextField
-                label="Age · optional"
-                id="age"
-                type="number"
-                min={16}
-                max={120}
-                value={draft.age ?? ""}
-                onValueChange={(value) =>
-                  update({
-                    age: value ? Number(value) : null,
-                  })
-                }
-              />
-              <TextField
-                label="Height · cm, optional"
-                id="height"
-                type="number"
-                min={80}
-                max={250}
-                value={draft.heightCm ?? ""}
-                onValueChange={(value) =>
-                  update({
-                    heightCm: value ? Number(value) : null,
-                  })
-                }
-              />
-              <ChoiceField
-                label="Display units"
-                items={[
-                  { value: "kg", label: "Kilograms" },
-                  { value: "lb", label: "Pounds" },
-                ]}
-                value={draft.units}
-                onValueChange={(value) => {
-                  const units = value === "lb" ? "lb" : "kg";
-                  const parsed = parseDumbbells(dumbbellText, draft.units);
-                  if (parsed.values)
-                    setDumbbellText(formatDumbbells(parsed.values, units));
-                  update({ units });
-                }}
-              />
-              <TextField
-                label="Daily calorie trial · kcal"
-                id="calories"
-                required
-                type="number"
-                min={800}
-                max={10000}
-                value={draft.calories}
-                onValueChange={(value) => update({ calories: Number(value) })}
-              />
-              <TextField
-                label="Daily protein target · g"
-                id="protein"
-                required
-                type="number"
-                min={20}
-                max={400}
-                value={draft.protein}
-                onValueChange={(value) => update({ protein: Number(value) })}
-              />
-            </div>
-            <h2 className={sectionLabel}>Nutrients</h2>
-            <p className={paragraph}>
-              Track carbs, fat or fibre alongside calories and protein. Targets
-              are optional.
-            </p>
-            <div className={cardClass(fieldGrid)}>
-              {nutrients.map((nutrient) => {
-                const { label, target } = nutrientInfo[nutrient];
-                const setting = draft.nutrients?.[nutrient];
-                return (
-                  <div className="grid content-start gap-1.5" key={nutrient}>
-                    <Checkbox
-                      label={`Track ${label.toLowerCase()}`}
-                      checked={Boolean(setting)}
-                      onCheckedChange={(checked) =>
-                        track(
-                          nutrient,
-                          checked ? (setting?.target ?? null) : false,
-                        )
-                      }
-                    />
-                    {setting && (
-                      <TextField
-                        label={`Daily ${label.toLowerCase()} target · g, optional`}
-                        id={`${nutrient}-target`}
-                        type="number"
-                        inputMode="decimal"
-                        min={target.min}
-                        max={target.max}
-                        step="any"
-                        value={setting.target ?? ""}
-                        onValueChange={(value) =>
-                          track(nutrient, value === "" ? null : Number(value))
-                        }
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <h2 className={sectionLabel}>Planning profile</h2>
-            {planningProfile(draft).length > 0 && (
-              <dl className={cardClass("mt-0 mb-2 grid gap-2.5")}>
-                {planningProfile(draft).map((row) => (
-                  <div key={row.label}>
-                    <dt className="text-[0.8125rem] text-muted-foreground">
-                      {row.label}
-                    </dt>
-                    <dd className="m-0 font-semibold">{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <p className="mt-0 mb-[1em] text-[0.8125rem] text-muted-foreground">
-              {planningProfile(draft).length > 0
-                ? "Your assistant keeps this up to date when it plans your training with you."
-                : "Your assistant fills this in when it plans your training with you."}
-            </p>
-            <h2 className={sectionLabel}>Your equipment</h2>
-            <p className={paragraph}>
-              Add only the sizes you have checked. A dumbbell weight in a
-              workout is for one dumbbell.
-            </p>
-            <div className="mb-4 grid gap-1.5">
-              <TextField
-                label={`Dumbbell sizes · ${draft.units}, comma separated`}
-                id="dumbbells"
-                accepts={(value) =>
-                  Boolean(parseDumbbells(value, draft.units).values)
-                }
-                value={dumbbellText}
-                inputMode="decimal"
-                aria-invalid={Boolean(dumbbellError)}
-                aria-describedby={dumbbellError ? "dumbbell-error" : undefined}
-                onValueChange={(value) => {
-                  setDumbbellText(value);
-                  setDumbbellError("");
-                  setNotice("Unsaved settings");
-                }}
-              />
-              {dumbbellError && (
-                <p
-                  className="col-span-full m-0 text-[0.8125rem] font-[550] text-missed-soft-foreground"
-                  role="alert"
-                  id="dumbbell-error"
-                >
-                  {dumbbellError}
-                </p>
-              )}
-            </div>
-            {draft.equipment.map((item, i) => (
-              <div className={cardClass("grid gap-2.5")} key={item.id}>
-                <TextField
-                  label="Equipment"
-                  context={`equipment ${i + 1}`}
-                  id={`equipment-${i}`}
-                  maxLength={160}
-                  keepFilled
-                  value={item.name}
-                  onValueChange={(value) =>
-                    update({
-                      equipment: draft.equipment.map((v, j) =>
-                        j === i ? { ...v, name: value } : v,
-                      ),
-                    })
-                  }
-                />
-                <TextField
-                  label="Notes and confirmed sizes"
-                  context={`equipment ${i + 1}`}
-                  id={`equipment-notes-${i}`}
-                  value={item.notes}
-                  maxLength={500}
-                  onValueChange={(value) =>
-                    update({
-                      equipment: draft.equipment.map((v, j) =>
-                        j === i ? { ...v, notes: value } : v,
-                      ),
-                    })
-                  }
-                />
-                <ConfirmButton
-                  appearance="ghost"
-                  question={{
-                    title: "Remove equipment?",
-                    description: `Remove ${item.name} from your equipment?`,
-                    confirm: "Remove",
-                  }}
-                  // Its place tells items that share a name apart.
-                  agentConfirm={`Removes item ${i + 1} of your equipment list, ${item.name}`}
-                  target={`${i}:${JSON.stringify(item)}`}
-                  onConfirm={() =>
-                    update({
-                      equipment: draft.equipment.filter((_, j) => i !== j),
-                    })
-                  }
-                >
-                  Remove equipment<Hidden>{`equipment ${i + 1}`}</Hidden>
-                </ConfirmButton>
-              </div>
-            ))}
-            <Button
-              appearance="outline"
-              className={addButton}
-              onClick={() =>
-                update({
-                  equipment: [
-                    ...draft.equipment,
-                    {
-                      id: crypto.randomUUID(),
-                      name: "New equipment",
-                      notes: "",
-                    },
-                  ],
-                })
+        Save settings
+      </Button>
+      <span
+        className="text-meta text-muted-foreground empty:-mt-1.5 sm:empty:mt-0"
+        role="status"
+      >
+        {notice === "Settings queued for saving."
+          ? sync.error
+            ? "Settings need attention. See the save error above."
+            : sync.pending || sync.saving
+              ? "Settings pending sync."
+              : "Settings saved."
+          : notice}
+      </span>
+      <div
+        data-slot="settings-error"
+        className="empty:hidden sm:col-span-full"
+        ref={summary}
+        tabIndex={-1}
+        role={error ? "alert" : undefined}
+      >
+        {error && (
+          <p className="mt-0 mb-1 font-semibold text-missed-soft-foreground">
+            {error}
+          </p>
+        )}
+        {error && errorField && (
+          <Button appearance="ghost" onClick={() => goToField(errorField)}>
+            Go to this setting
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+  if (section === "plan")
+    return (
+      <Page className="gap-6" data-feedback-redact data-feedback-private>
+        <PageHeader>
+          <div className="grid gap-2">
+            <Link to="/settings" className={backLinkClass}>
+              <Icon name="back" size={18} />
+              Settings
+            </Link>
+            <PageTitle
+              description={
+                <>
+                  Strength days take turns through your routines in calendar
+                  order, counted from the plan start date. A missed day keeps
+                  its routine, so the next strength day still moves on to the
+                  next routine. To catch up, open the missed day in Your week
+                  and choose Do this workout today. Changing the start date can
+                  change which routine falls on each future day. Recorded
+                  workouts keep their results.
+                </>
               }
             >
-              Add equipment
-            </Button>
-          </>
-        ) : (
-          <>
-            <div className={cardClass(fieldGrid)}>
-              <TextField
-                label="Plan start date"
-                id="start-date"
-                keepFilled
-                type="date"
-                value={draft.startDate}
-                onValueChange={(value) => update({ startDate: value })}
-              />
-              <TextField
-                label="Introduction · weeks at 2 sets"
-                id="introduction"
-                required
-                type="number"
-                min={0}
-                max={8}
-                value={draft.introductionWeeks}
-                onValueChange={(value) =>
-                  update({ introductionWeeks: Number(value) })
-                }
-              />
-            </div>
-            <h2 className={sectionLabel}>Days</h2>
-            {sync.storedContract >= runningContract && (
-              <p className={paragraph}>{runCopy.stepsHelp}</p>
-            )}
-            <div className="mb-4 grid gap-1.5 rounded-lg border border-border bg-card p-3.5 shadow-card min-[900px]:grid-cols-7">
-              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => (
-                <ChoiceField
-                  key={d}
-                  className="grid-cols-[56px_minmax(0,1fr)] items-center min-[900px]:grid-cols-1 [&>label]:text-[0.75rem]/[1.4] [&>label]:tracking-[0.04em] [&>label]:text-muted-foreground [&>label]:uppercase min-[900px]:[&>label]:text-center"
-                  segmentsClassName="min-[900px]:flex-col [&_.bent-segment]:px-1 [&_.bent-segment]:py-2 [&_.bent-segment]:text-[0.875rem] [&_.bent-segment]:whitespace-nowrap min-[900px]:[&_.bent-segment]:flex-none"
-                  label={d}
-                  items={dayTypes}
-                  value={draft.schedule[i]}
-                  onValueChange={(value) => {
-                    if (
-                      value === "run" ||
-                      value === "rest" ||
-                      value === "strength"
-                    )
-                      update({
-                        schedule: draft.schedule.map((s, j) =>
-                          i === j ? value : s,
-                        ),
-                      });
-                  }}
+              Repeating week
+            </PageTitle>
+          </div>
+        </PageHeader>
+        <form
+          ref={form}
+          className="grid min-w-0 gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <SettingsGroup id="plan" title="Plan">
+            <SettingsCard>
+              <SettingsRow>
+                <TextField
+                  layout="row"
+                  label="Plan start date"
+                  id="start-date"
+                  keepFilled
+                  type="date"
+                  className="w-auto"
+                  value={draft.startDate}
+                  onValueChange={(value) => update({ startDate: value })}
                 />
-              ))}
-            </div>
-            {sync.storedContract >= watchSpeechContract && (
-              <>
-                <h2 className={sectionLabel}>{runCopy.cues}</h2>
-                <div className={cardClass("grid gap-2")}>
-                  <Checkbox
-                    label={runCopy.watchSpeech}
-                    checked={speaksOnWatch(draft)}
-                    onCheckedChange={(checked) =>
-                      update({ watchSpeech: checked })
-                    }
-                  />
-                  <p className="m-0 text-meta text-muted-foreground">
-                    {runCopy.watchSpeechHelp}
-                  </p>
-                </div>
-              </>
+              </SettingsRow>
+              <SettingsRow>
+                <TextField
+                  layout="row"
+                  label="Introduction · weeks at 2 sets"
+                  id="introduction"
+                  required
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={draft.introductionWeeks}
+                  onValueChange={(value) =>
+                    update({ introductionWeeks: Number(value) })
+                  }
+                />
+              </SettingsRow>
+            </SettingsCard>
+          </SettingsGroup>
+          <SettingsGroup id="days" title="Days">
+            {sync.storedContract >= runningContract && (
+              <p className="m-0 max-w-prose text-meta text-muted-foreground">
+                {runCopy.stepsHelp}
+              </p>
             )}
-            <RotationPreview draft={draft} />
-            <h2 className={sectionLabel}>Routines</h2>
-            <p className={paragraph}>
+            <SettingsCard layout="padded" as="div" className="gap-4">
+              <RepeatingWeek days={repeatingWeek(draft)} />
+              <div className="grid gap-1.5 min-[900px]:grid-cols-7">
+                {weekdays.map((d, i) => (
+                  <ChoiceField
+                    key={d}
+                    className="grid-cols-[56px_minmax(0,1fr)] items-center min-[900px]:grid-cols-1 [&>label]:text-[0.75rem]/[1.4] [&>label]:tracking-[0.04em] [&>label]:text-muted-foreground [&>label]:uppercase min-[900px]:[&>label]:sr-only"
+                    segmentsClassName="min-[900px]:flex-col min-[900px]:rounded-xl [&_.bent-segment]:min-h-9 [&_.bent-segment]:px-1 min-[900px]:[&_.bent-segment]:rounded-lg [&_.bent-segment]:py-2 [&_.bent-segment]:text-[0.875rem] [&_.bent-segment]:whitespace-nowrap min-[900px]:[&_.bent-segment]:flex-none"
+                    label={d}
+                    items={dayTypes}
+                    value={draft.schedule[i]}
+                    onValueChange={(value) => {
+                      if (
+                        value === "run" ||
+                        value === "rest" ||
+                        value === "strength"
+                      )
+                        update({
+                          schedule: draft.schedule.map((s, j) =>
+                            i === j ? value : s,
+                          ),
+                        });
+                    }}
+                  />
+                ))}
+              </div>
+            </SettingsCard>
+          </SettingsGroup>
+          {sync.storedContract >= watchSpeechContract && (
+            <SettingsGroup id="cues" title={runCopy.cues}>
+              <SettingsCard layout="padded" as="div" className="gap-1">
+                <Checkbox
+                  label={runCopy.watchSpeech}
+                  checked={speaksOnWatch(draft)}
+                  onCheckedChange={(checked) =>
+                    update({ watchSpeech: checked })
+                  }
+                />
+                <p className="m-0 text-meta text-muted-foreground">
+                  {runCopy.watchSpeechHelp}
+                </p>
+              </SettingsCard>
+            </SettingsGroup>
+          )}
+          <RotationPreview draft={draft} />
+          <SettingsGroup id="routines" title="Routines">
+            <p className="m-0 max-w-prose text-meta text-muted-foreground">
               Changes apply to new workouts. Sessions already started keep their
               exercise list and targets.
             </p>
-            {draft.routines.map((routine, ri) => {
-              const where = `${routine.name.trim() || `Routine ${ri + 1}`}, routine ${ri + 1}`;
-              function changeRoutine(next: typeof routine) {
-                update({
-                  routines: draft.routines.map((r, i) => (i === ri ? next : r)),
-                });
-              }
-              return (
-                // The wrapper carries the hook: UI SDK names the disclosure's own slot.
-                <div data-slot="routine-editor" key={routine.id}>
-                  <Disclosure
-                    className={cardClass(
-                      "block px-4 py-0 sm:px-4 sm:py-0 [&>.bent-disclosure-trigger]:py-3.5 [&>.bent-disclosure-trigger]:wrap-anywhere [&>.bent-disclosure-trigger[data-open]]:mb-2 [&>.bent-disclosure-trigger[data-open]]:border-b [&>.bent-disclosure-trigger[data-open]]:border-border",
-                    )}
-                    open={openRoutines.includes(routine.id)}
-                    onOpenChange={(open) =>
-                      setOpenRoutines((ids) =>
-                        open
-                          ? [...ids, routine.id]
-                          : ids.filter((id) => id !== routine.id),
-                      )
-                    }
-                    summary={`${routine.name} · ${routine.exercises.length} exercises`}
-                  >
-                    <TextField
-                      label="Routine name"
-                      context={`routine ${ri + 1}`}
-                      id={`routine-${ri}`}
-                      maxLength={160}
-                      keepFilled
-                      value={routine.name}
-                      onValueChange={(value) =>
-                        changeRoutine({ ...routine, name: value })
+            <div className="grid gap-3">
+              {draft.routines.map((routine, ri) => {
+                const where = `${routine.name.trim() || `Routine ${ri + 1}`}, routine ${ri + 1}`;
+                function changeRoutine(next: typeof routine) {
+                  update({
+                    routines: draft.routines.map((r, i) =>
+                      i === ri ? next : r,
+                    ),
+                  });
+                }
+                return (
+                  // The wrapper carries the hook: UI SDK names the disclosure's own slot.
+                  <div data-slot="routine-editor" key={routine.id}>
+                    <Disclosure
+                      className="block rounded-xl border border-border bg-card px-4 text-card-foreground shadow-card [&>.bent-disclosure-trigger]:py-3.5 [&>.bent-disclosure-trigger]:wrap-anywhere [&>.bent-disclosure-trigger[data-open]]:mb-3 [&>.bent-disclosure-trigger[data-open]]:border-b [&>.bent-disclosure-trigger[data-open]]:border-border"
+                      open={openRoutines.includes(routine.id)}
+                      onOpenChange={(open) =>
+                        setOpenRoutines((ids) =>
+                          open
+                            ? [...ids, routine.id]
+                            : ids.filter((id) => id !== routine.id),
+                        )
                       }
-                    />
-                    {routine.exercises.map((ex, ei) => {
-                      const at = `${ei + 1}. ${ex.name}, ${where}`;
-                      function change(patch: Partial<typeof ex>) {
-                        changeRoutine({
-                          ...routine,
-                          exercises: routine.exercises.map((v, j) =>
-                            j === ei ? { ...v, ...patch } : v,
-                          ),
-                        });
+                      summary={
+                        <>
+                          <SessionSwatch
+                            kind={sessionKindOf(draft, {
+                              type: "strength",
+                              routine,
+                            })}
+                            size="md"
+                          />
+                          {`${routine.name} · ${routine.exercises.length} exercises`}
+                        </>
                       }
-                      return (
-                        <fieldset
-                          className="mb-3 grid gap-2.5 rounded-md border border-border bg-card p-3.5"
-                          key={`${ex.id}:${ei}`}
-                        >
-                          <legend className="px-1.5 font-bold">
-                            {ei + 1}. {ex.name}
-                          </legend>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              appearance="ghost"
-                              disabled={ei === 0}
-                              onClick={() => {
-                                const next = [...routine.exercises];
-                                const before = next[ei - 1];
-                                if (before) {
-                                  next[ei - 1] = ex;
-                                  next[ei] = before;
+                    >
+                      <div className="grid gap-3 pb-4">
+                        <TextField
+                          label="Routine name"
+                          context={`routine ${ri + 1}`}
+                          id={`routine-${ri}`}
+                          maxLength={160}
+                          keepFilled
+                          value={routine.name}
+                          onValueChange={(value) =>
+                            changeRoutine({ ...routine, name: value })
+                          }
+                        />
+                        {routine.exercises.map((ex, ei) => {
+                          const at = `${ei + 1}. ${ex.name}, ${where}`;
+                          function change(patch: Partial<typeof ex>) {
+                            changeRoutine({
+                              ...routine,
+                              exercises: routine.exercises.map((v, j) =>
+                                j === ei ? { ...v, ...patch } : v,
+                              ),
+                            });
+                          }
+                          return (
+                            <fieldset
+                              className="m-0 grid gap-2.5 rounded-lg border border-border bg-background p-3.5"
+                              key={`${ex.id}:${ei}`}
+                            >
+                              <legend className="px-1.5 font-bold">
+                                <span className="font-mono text-meta text-muted-foreground tabular-nums">
+                                  {ei + 1}.
+                                </span>{" "}
+                                {ex.name}
+                              </legend>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  appearance="ghost"
+                                  size="sm"
+                                  disabled={ei === 0}
+                                  onClick={() => {
+                                    const next = [...routine.exercises];
+                                    const before = next[ei - 1];
+                                    if (before) {
+                                      next[ei - 1] = ex;
+                                      next[ei] = before;
+                                      changeRoutine({
+                                        ...routine,
+                                        exercises: next,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Move up
+                                  <Hidden>{at}</Hidden>
+                                </Button>
+                                <Button
+                                  appearance="ghost"
+                                  size="sm"
+                                  disabled={ei === routine.exercises.length - 1}
+                                  onClick={() => {
+                                    const next = [...routine.exercises];
+                                    const after = next[ei + 1];
+                                    if (after) {
+                                      next[ei + 1] = ex;
+                                      next[ei] = after;
+                                      changeRoutine({
+                                        ...routine,
+                                        exercises: next,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Move down
+                                  <Hidden>{at}</Hidden>
+                                </Button>
+                              </div>
+                              <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2">
+                                <TextField
+                                  label="Sets"
+                                  context={at}
+                                  id={`sets-${ri}-${ei}`}
+                                  required
+                                  type="number"
+                                  min={1}
+                                  max={8}
+                                  value={ex.sets}
+                                  onValueChange={(value) =>
+                                    change({ sets: Number(value) })
+                                  }
+                                />
+                                <TextField
+                                  label="Minimum"
+                                  context={at}
+                                  id={`min-${ri}-${ei}`}
+                                  required
+                                  type="number"
+                                  // Reps are whole numbers from 1; timed sets take
+                                  // any positive number of seconds, as the plan
+                                  // checks and the iPhone app allow.
+                                  min={ex.mode === "reps" ? 1 : undefined}
+                                  step={ex.mode === "reps" ? 1 : "any"}
+                                  max={600}
+                                  value={ex.min}
+                                  onValueChange={(value) =>
+                                    change({ min: Number(value) })
+                                  }
+                                />
+                                <TextField
+                                  label="Maximum"
+                                  context={at}
+                                  id={`max-${ri}-${ei}`}
+                                  required
+                                  type="number"
+                                  // Reps are whole numbers from 1; timed sets take
+                                  // any positive number of seconds, as the plan
+                                  // checks and the iPhone app allow.
+                                  min={ex.mode === "reps" ? 1 : undefined}
+                                  step={ex.mode === "reps" ? 1 : "any"}
+                                  max={600}
+                                  value={ex.max}
+                                  onValueChange={(value) =>
+                                    change({ max: Number(value) })
+                                  }
+                                />
+                                <TextField
+                                  label="Rest · seconds"
+                                  context={at}
+                                  id={`rest-${ri}-${ei}`}
+                                  required
+                                  type="number"
+                                  min={15}
+                                  max={600}
+                                  value={ex.rest}
+                                  onValueChange={(value) =>
+                                    change({ rest: Number(value) })
+                                  }
+                                />
+                              </div>
+                              <ChoiceField
+                                label="Measure"
+                                context={at}
+                                items={[
+                                  { value: "reps", label: "Reps" },
+                                  { value: "seconds", label: "Seconds" },
+                                ]}
+                                value={ex.mode}
+                                onValueChange={(value) =>
+                                  change({
+                                    mode:
+                                      value === "seconds" ? "seconds" : "reps",
+                                  })
+                                }
+                              />
+                              <Checkbox
+                                label={
+                                  <>
+                                    Log both sides<Hidden>{at}</Hidden>
+                                  </>
+                                }
+                                checked={ex.side}
+                                onCheckedChange={(side) => change({ side })}
+                              />
+                              <ConfirmButton
+                                appearance="ghost"
+                                className="justify-self-start text-missed-soft-foreground"
+                                question={{
+                                  title: "Remove exercise?",
+                                  description: `Remove ${ex.name} from this routine?`,
+                                  confirm: "Remove",
+                                }}
+                                // Places first, so a long or shared name can't hide them.
+                                agentConfirm={`Removes exercise ${ei + 1} of routine ${ri + 1}, ${ex.name}`}
+                                target={`${routine.id}:${ei}:${ex.id}`}
+                                onConfirm={() =>
                                   changeRoutine({
                                     ...routine,
-                                    exercises: next,
-                                  });
+                                    exercises: routine.exercises.filter(
+                                      (_, i) => i !== ei,
+                                    ),
+                                  })
                                 }
-                              }}
+                              >
+                                Remove exercise<Hidden>{at}</Hidden>
+                              </ConfirmButton>
+                            </fieldset>
+                          );
+                        })}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Menu
+                            onAction={(value) => {
+                              const ex = library.find((v) => v.id === value);
+                              if (
+                                ex &&
+                                !routine.exercises.some(
+                                  (item) => item.id === ex.id,
+                                )
+                              )
+                                changeRoutine({
+                                  ...routine,
+                                  exercises: [...routine.exercises, { ...ex }],
+                                });
+                            }}
+                          >
+                            <MenuTrigger
+                              className={cn(selectTriggerClass, "w-auto")}
                             >
-                              Move up
-                              <Hidden>{at}</Hidden>
-                            </Button>
-                            <Button
-                              appearance="ghost"
-                              disabled={ei === routine.exercises.length - 1}
-                              onClick={() => {
-                                const next = [...routine.exercises];
-                                const after = next[ei + 1];
-                                if (after) {
-                                  next[ei + 1] = ex;
-                                  next[ei] = after;
-                                  changeRoutine({
-                                    ...routine,
-                                    exercises: next,
-                                  });
-                                }
-                              }}
+                              Add an exercise<Hidden>{where}</Hidden>
+                            </MenuTrigger>
+                            <MenuContent
+                              className={selectContentClass}
+                              data-feedback-private
+                              data-feedback-redact
                             >
-                              Move down
-                              <Hidden>{at}</Hidden>
-                            </Button>
-                          </div>
-                          <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2">
-                            <TextField
-                              label="Sets"
-                              context={at}
-                              id={`sets-${ri}-${ei}`}
-                              required
-                              type="number"
-                              min={1}
-                              max={8}
-                              value={ex.sets}
-                              onValueChange={(value) =>
-                                change({ sets: Number(value) })
-                              }
-                            />
-                            <TextField
-                              label="Minimum"
-                              context={at}
-                              id={`min-${ri}-${ei}`}
-                              required
-                              type="number"
-                              // Reps are whole numbers from 1; timed sets take
-                              // any positive number of seconds, as the plan
-                              // checks and the iPhone app allow.
-                              min={ex.mode === "reps" ? 1 : undefined}
-                              step={ex.mode === "reps" ? 1 : "any"}
-                              max={600}
-                              value={ex.min}
-                              onValueChange={(value) =>
-                                change({ min: Number(value) })
-                              }
-                            />
-                            <TextField
-                              label="Maximum"
-                              context={at}
-                              id={`max-${ri}-${ei}`}
-                              required
-                              type="number"
-                              // Reps are whole numbers from 1; timed sets take
-                              // any positive number of seconds, as the plan
-                              // checks and the iPhone app allow.
-                              min={ex.mode === "reps" ? 1 : undefined}
-                              step={ex.mode === "reps" ? 1 : "any"}
-                              max={600}
-                              value={ex.max}
-                              onValueChange={(value) =>
-                                change({ max: Number(value) })
-                              }
-                            />
-                            <TextField
-                              label="Rest · seconds"
-                              context={at}
-                              id={`rest-${ri}-${ei}`}
-                              required
-                              type="number"
-                              min={15}
-                              max={600}
-                              value={ex.rest}
-                              onValueChange={(value) =>
-                                change({ rest: Number(value) })
-                              }
-                            />
-                          </div>
-                          <ChoiceField
-                            label="Measure"
-                            context={at}
-                            items={[
-                              { value: "reps", label: "Reps" },
-                              { value: "seconds", label: "Seconds" },
-                            ]}
-                            value={ex.mode}
-                            onValueChange={(value) =>
-                              change({
-                                mode: value === "seconds" ? "seconds" : "reps",
-                              })
-                            }
-                          />
-                          <Checkbox
-                            label={
-                              <>
-                                Log both sides<Hidden>{at}</Hidden>
-                              </>
-                            }
-                            checked={ex.side}
-                            onCheckedChange={(side) => change({ side })}
-                          />
+                              {library.map((ex) => {
+                                const added = routine.exercises.some(
+                                  (item) => item.id === ex.id,
+                                );
+                                return (
+                                  <MenuItem
+                                    key={ex.id}
+                                    value={ex.id}
+                                    disabled={added}
+                                    className={selectItemClass}
+                                  >
+                                    {added
+                                      ? `${ex.name} · already in this routine`
+                                      : ex.name}
+                                  </MenuItem>
+                                );
+                              })}
+                            </MenuContent>
+                          </Menu>
                           <ConfirmButton
                             appearance="ghost"
+                            className="text-missed-soft-foreground"
                             question={{
-                              title: "Remove exercise?",
-                              description: `Remove ${ex.name} from this routine?`,
+                              title: "Remove routine?",
+                              description: `Remove ${routine.name}? Recorded workouts keep their original exercises.`,
                               confirm: "Remove",
                             }}
-                            // Places first, so a long or shared name can't hide them.
-                            agentConfirm={`Removes exercise ${ei + 1} of routine ${ri + 1}, ${ex.name}`}
-                            target={`${routine.id}:${ei}:${ex.id}`}
+                            agentConfirm={`Removes routine ${ri + 1}, ${routine.name}`}
+                            target={`${routine.id}:${JSON.stringify(routine)}`}
                             onConfirm={() =>
-                              changeRoutine({
-                                ...routine,
-                                exercises: routine.exercises.filter(
-                                  (_, i) => i !== ei,
+                              update({
+                                routines: draft.routines.filter(
+                                  (_, i) => i !== ri,
                                 ),
                               })
                             }
                           >
-                            Remove exercise<Hidden>{at}</Hidden>
+                            Remove routine<Hidden>{where}</Hidden>
                           </ConfirmButton>
-                        </fieldset>
-                      );
-                    })}
-                    <Menu
-                      onAction={(value) => {
-                        const ex = library.find((v) => v.id === value);
-                        if (
-                          ex &&
-                          !routine.exercises.some((item) => item.id === ex.id)
-                        )
-                          changeRoutine({
-                            ...routine,
-                            exercises: [...routine.exercises, { ...ex }],
-                          });
-                      }}
-                    >
-                      <MenuTrigger className={selectTriggerClass}>
-                        Add an exercise<Hidden>{where}</Hidden>
-                      </MenuTrigger>
-                      <MenuContent
-                        className={selectContentClass}
-                        data-feedback-private
-                        data-feedback-redact
+                        </div>
+                      </div>
+                    </Disclosure>
+                  </div>
+                );
+              })}
+              <SettingsCard>
+                <SettingsRow>
+                  <Button
+                    id="add-routine"
+                    className={cn(settingsActionClass, "text-muted-foreground")}
+                    onClick={() =>
+                      update({
+                        routines: [
+                          ...draft.routines,
+                          {
+                            id: crypto.randomUUID(),
+                            name: "New routine",
+                            exercises: exercises
+                              .slice(0, 1)
+                              .map((e) => ({ ...e })),
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    <NextSlot kind={nextRoutineKind(draft)} />
+                    <span className="flex-1 font-semibold">Add routine</span>
+                    <Icon name="plus" size={16} />
+                  </Button>
+                </SettingsRow>
+              </SettingsCard>
+            </div>
+          </SettingsGroup>
+          {saveBar}
+        </form>
+      </Page>
+    );
+  const profile = planningProfile(draft);
+  return (
+    <Page className="gap-6" data-feedback-redact data-feedback-private>
+      <PageHeader>
+        <PageTitle ket="default">Settings</PageTitle>
+      </PageHeader>
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start">
+        <SettingsMenu />
+        <form
+          ref={form}
+          className="grid min-w-0 gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:items-start">
+            <div className="grid min-w-0 gap-6">
+              <SettingsGroup id="appearance" title={appearanceCopy.title}>
+                <SettingsCard layout="padded" as="div">
+                  <AppearanceTiles />
+                </SettingsCard>
+              </SettingsGroup>
+              <SettingsGroup id="days" title="Days">
+                <Link
+                  to="/schedule"
+                  search={{}}
+                  aria-label={`Repeating week and routines. ${repeatingWeek(
+                    draft,
+                  )
+                    .map((day) => day.label)
+                    .join("; ")}.`}
+                  className="grid gap-3 rounded-xl border border-border bg-card p-3.5 text-card-foreground no-underline shadow-card transition-colors hover:bg-muted/40 focus-visible:-outline-offset-2"
+                >
+                  <RepeatingWeek days={repeatingWeek(draft)} hidden />
+                  <span className="flex items-center gap-2 text-meta text-muted-foreground">
+                    <span className="flex-1">
+                      Strength days take turns through your routines.
+                    </span>
+                    <Icon name="forward" size={16} />
+                  </span>
+                </Link>
+              </SettingsGroup>
+              <SettingsGroup id="routines" title="Routines">
+                <SettingsCard>
+                  {draft.routines.map((routine) => (
+                    <SettingsRow key={routine.id}>
+                      <Link
+                        to="/schedule"
+                        search={{}}
+                        aria-label={`${routine.name}: ${routine.exercises.length} exercises, ${restWords(routine)}`}
+                        className={settingsActionClass}
                       >
-                        {library.map((ex) => {
-                          const added = routine.exercises.some(
-                            (item) => item.id === ex.id,
-                          );
-                          return (
-                            <MenuItem
-                              key={ex.id}
-                              value={ex.id}
-                              disabled={added}
-                              className={selectItemClass}
-                            >
-                              {added
-                                ? `${ex.name} · already in this routine`
-                                : ex.name}
-                            </MenuItem>
-                          );
-                        })}
-                      </MenuContent>
-                    </Menu>
-                    <ConfirmButton
-                      appearance="ghost"
-                      question={{
-                        title: "Remove routine?",
-                        description: `Remove ${routine.name}? Recorded workouts keep their original exercises.`,
-                        confirm: "Remove",
-                      }}
-                      agentConfirm={`Removes routine ${ri + 1}, ${routine.name}`}
-                      target={`${routine.id}:${JSON.stringify(routine)}`}
-                      onConfirm={() =>
+                        <SessionSwatch
+                          kind={sessionKindOf(draft, {
+                            type: "strength",
+                            routine,
+                          })}
+                          size="sm"
+                        />
+                        <span className="min-w-0 flex-1 font-semibold wrap-anywhere">
+                          {routine.name}
+                        </span>
+                        <SettingsFacts>
+                          <span className="flex items-center gap-1">
+                            <Icon name="exercises" size={14} />
+                            {routine.exercises.length}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Icon name="timer" size={14} />
+                            {restText(routine)}
+                          </span>
+                        </SettingsFacts>
+                        <Icon
+                          name="forward"
+                          size={16}
+                          className="text-muted-foreground"
+                        />
+                      </Link>
+                    </SettingsRow>
+                  ))}
+                  <SettingsRow>
+                    <Link
+                      to="/schedule"
+                      search={{}}
+                      hash="add-routine"
+                      className={cn(
+                        settingsActionClass,
+                        "text-muted-foreground",
+                      )}
+                    >
+                      <NextSlot kind={nextRoutineKind(draft)} />
+                      <span className="flex-1 font-semibold">New routine</span>
+                      <Icon name="plus" size={16} />
+                    </Link>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsGroup>
+            </div>
+            <div className="grid min-w-0 gap-6">
+              <SettingsGroup id="nutrients" title="Nutrients">
+                <SettingsCard>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Daily calorie trial · kcal"
+                      id="calories"
+                      required
+                      type="number"
+                      min={800}
+                      max={10000}
+                      value={draft.calories}
+                      onValueChange={(value) =>
+                        update({ calories: Number(value) })
+                      }
+                    />
+                  </SettingsRow>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Daily protein target · g"
+                      id="protein"
+                      required
+                      type="number"
+                      min={20}
+                      max={400}
+                      value={draft.protein}
+                      onValueChange={(value) =>
+                        update({ protein: Number(value) })
+                      }
+                    />
+                  </SettingsRow>
+                  {nutrients.map((nutrient) => {
+                    const { label, target } = nutrientInfo[nutrient];
+                    const setting = draft.nutrients?.[nutrient];
+                    return (
+                      <SettingsRow key={nutrient} className="grid">
+                        <Checkbox
+                          className="px-4"
+                          label={`Track ${label.toLowerCase()}`}
+                          checked={Boolean(setting)}
+                          onCheckedChange={(checked) =>
+                            track(
+                              nutrient,
+                              checked ? (setting?.target ?? null) : false,
+                            )
+                          }
+                        />
+                        {setting && (
+                          <TextField
+                            layout="row"
+                            label={`Daily ${label.toLowerCase()} target · g, optional`}
+                            id={`${nutrient}-target`}
+                            type="number"
+                            inputMode="decimal"
+                            min={target.min}
+                            max={target.max}
+                            step="any"
+                            value={setting.target ?? ""}
+                            onValueChange={(value) =>
+                              track(
+                                nutrient,
+                                value === "" ? null : Number(value),
+                              )
+                            }
+                          />
+                        )}
+                      </SettingsRow>
+                    );
+                  })}
+                </SettingsCard>
+              </SettingsGroup>
+              <SettingsGroup id="planning-profile" title="Planning profile">
+                <SettingsCard>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Goal"
+                      className={rowSentenceClass}
+                      id="goal"
+                      value={draft.goal}
+                      onValueChange={(value) => update({ goal: value })}
+                      maxLength={160}
+                      required
+                    />
+                  </SettingsRow>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Timezone"
+                      className={rowTextClass}
+                      id="timezone"
+                      accepts={(value) =>
+                        settingsSchema.shape.timezone.safeParse(value).success
+                      }
+                      value={draft.timezone}
+                      onValueChange={(value) => update({ timezone: value })}
+                      required
+                      list="timezones"
+                    />
+                    <datalist id="timezones">
+                      {[
+                        "Australia/Brisbane",
+                        "Australia/Sydney",
+                        "Europe/London",
+                        "America/New_York",
+                        "UTC",
+                      ].map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </datalist>
+                  </SettingsRow>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Age · optional"
+                      placeholder="–"
+                      id="age"
+                      type="number"
+                      min={16}
+                      max={120}
+                      value={draft.age ?? ""}
+                      onValueChange={(value) =>
                         update({
-                          routines: draft.routines.filter((_, i) => i !== ri),
+                          age: value ? Number(value) : null,
+                        })
+                      }
+                    />
+                  </SettingsRow>
+                  <SettingsRow>
+                    <TextField
+                      layout="row"
+                      label="Height · cm, optional"
+                      placeholder="–"
+                      id="height"
+                      type="number"
+                      min={80}
+                      max={250}
+                      value={draft.heightCm ?? ""}
+                      onValueChange={(value) =>
+                        update({
+                          heightCm: value ? Number(value) : null,
+                        })
+                      }
+                    />
+                  </SettingsRow>
+                  <SettingsRow>
+                    <ChoiceField
+                      className={rowFieldClass}
+                      segmentsClassName="w-full min-[480px]:w-auto [&_.bent-segment]:min-h-9 [&_.bent-segment]:flex-none [&_.bent-segment]:py-1.5 [&_.bent-segment]:text-meta"
+                      label="Display units"
+                      items={[
+                        { value: "kg", label: "Kilograms" },
+                        { value: "lb", label: "Pounds" },
+                      ]}
+                      value={draft.units}
+                      onValueChange={(value) => {
+                        const units = value === "lb" ? "lb" : "kg";
+                        const parsed = parseDumbbells(
+                          dumbbellText,
+                          draft.units,
+                        );
+                        if (parsed.values)
+                          setDumbbellText(
+                            formatDumbbells(parsed.values, units),
+                          );
+                        update({ units });
+                      }}
+                    />
+                  </SettingsRow>
+                  {profile.map((row) => (
+                    <SettingsRow
+                      key={row.label}
+                      className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-4 py-2.5"
+                    >
+                      <span className="text-[0.9375rem]">{row.label}</span>
+                      <span className="text-end font-mono text-[0.9375rem] text-muted-foreground">
+                        {row.value}
+                      </span>
+                    </SettingsRow>
+                  ))}
+                  {assistantEndpoint && (
+                    <SettingsRow>
+                      <Link
+                        to="/setup-assistant"
+                        search={{}}
+                        className={settingsActionClass}
+                      >
+                        <span className="flex-1">{setupCopy.assistant}</span>
+                        <Icon
+                          name="forward"
+                          size={16}
+                          className="text-muted-foreground"
+                        />
+                      </Link>
+                    </SettingsRow>
+                  )}
+                </SettingsCard>
+                <p className="m-0 text-meta text-muted-foreground">
+                  {profile.length > 0
+                    ? "Your assistant keeps this up to date when it plans your training with you."
+                    : "Your assistant fills this in when it plans your training with you."}
+                </p>
+              </SettingsGroup>
+              <SettingsGroup id="equipment" title="Your equipment">
+                <SettingsCard>
+                  <SettingsRow className="grid gap-1.5 p-4">
+                    <TextField
+                      label={`Dumbbell sizes · ${draft.units}, comma separated`}
+                      id="dumbbells"
+                      accepts={(value) =>
+                        Boolean(parseDumbbells(value, draft.units).values)
+                      }
+                      value={dumbbellText}
+                      inputMode="decimal"
+                      aria-invalid={Boolean(dumbbellError)}
+                      aria-describedby={
+                        dumbbellError ? "dumbbell-error" : "dumbbell-help"
+                      }
+                      onValueChange={(value) => {
+                        setDumbbellText(value);
+                        setDumbbellError("");
+                        setNotice("Unsaved settings");
+                      }}
+                    />
+                    {dumbbellError ? (
+                      <p
+                        className="m-0 text-meta font-[550] text-missed-soft-foreground"
+                        role="alert"
+                        id="dumbbell-error"
+                      >
+                        {dumbbellError}
+                      </p>
+                    ) : (
+                      <p
+                        id="dumbbell-help"
+                        className="m-0 text-meta text-muted-foreground"
+                      >
+                        Add only the sizes you have checked. A dumbbell weight
+                        in a workout is for one dumbbell.
+                      </p>
+                    )}
+                  </SettingsRow>
+                  {draft.equipment.map((item, i) => (
+                    <SettingsRow key={item.id} className="grid gap-2 p-4">
+                      <TextField
+                        label="Equipment"
+                        context={`equipment ${i + 1}`}
+                        id={`equipment-${i}`}
+                        maxLength={160}
+                        keepFilled
+                        value={item.name}
+                        onValueChange={(value) =>
+                          update({
+                            equipment: draft.equipment.map((v, j) =>
+                              j === i ? { ...v, name: value } : v,
+                            ),
+                          })
+                        }
+                      />
+                      <TextField
+                        label="Notes and confirmed sizes"
+                        context={`equipment ${i + 1}`}
+                        id={`equipment-notes-${i}`}
+                        value={item.notes}
+                        maxLength={500}
+                        onValueChange={(value) =>
+                          update({
+                            equipment: draft.equipment.map((v, j) =>
+                              j === i ? { ...v, notes: value } : v,
+                            ),
+                          })
+                        }
+                      />
+                      <ConfirmButton
+                        appearance="ghost"
+                        size="sm"
+                        className="justify-self-start text-missed-soft-foreground"
+                        question={{
+                          title: "Remove equipment?",
+                          description: `Remove ${item.name} from your equipment?`,
+                          confirm: "Remove",
+                        }}
+                        // Its place tells items that share a name apart.
+                        agentConfirm={`Removes item ${i + 1} of your equipment list, ${item.name}`}
+                        target={`${i}:${JSON.stringify(item)}`}
+                        onConfirm={() =>
+                          update({
+                            equipment: draft.equipment.filter(
+                              (_, j) => i !== j,
+                            ),
+                          })
+                        }
+                      >
+                        Remove equipment<Hidden>{`equipment ${i + 1}`}</Hidden>
+                      </ConfirmButton>
+                    </SettingsRow>
+                  ))}
+                  <SettingsRow>
+                    <Button
+                      className={cn(
+                        settingsActionClass,
+                        "text-muted-foreground",
+                      )}
+                      onClick={() =>
+                        update({
+                          equipment: [
+                            ...draft.equipment,
+                            {
+                              id: crypto.randomUUID(),
+                              name: "New equipment",
+                              notes: "",
+                            },
+                          ],
                         })
                       }
                     >
-                      Remove routine<Hidden>{where}</Hidden>
+                      <span className="flex-1 font-semibold">
+                        Add equipment
+                      </span>
+                      <Icon name="plus" size={16} />
+                    </Button>
+                  </SettingsRow>
+                </SettingsCard>
+                <SettingsCard layout="padded" as="div">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <h3 className="m-0 text-[0.9375rem] font-semibold">
+                      Private equipment photos
+                    </h3>
+                    <FileInput
+                      accept={photoTypes}
+                      maxSize={2 * 1024 * 1024}
+                      disabled={uploading}
+                      // The input holds no files: each one uploads as soon as it's chosen.
+                      value={[]}
+                      onValueChange={(files) => {
+                        const file = files[0];
+                        if (file) void upload(file);
+                      }}
+                      onReject={([rejected]) => {
+                        if (!rejected) return;
+                        setError(
+                          rejected.reasons.includes("file-too-large")
+                            ? "Choose a photo under 2 MB."
+                            : "Choose a JPEG, PNG or WebP photo.",
+                        );
+                      }}
+                    >
+                      <FileInputTrigger
+                        className={buttonVariants({
+                          appearance: "outline",
+                          size: "sm",
+                        })}
+                      >
+                        Upload equipment photo
+                      </FileInputTrigger>
+                    </FileInput>
+                  </div>
+                  <p className="m-0 text-meta text-muted-foreground">
+                    JPEG, PNG or WebP, up to 2 MB each. Only your account can
+                    access these photos.
+                  </p>
+                  {uploading && (
+                    <p className="m-0 text-meta" role="status">
+                      Uploading photo…
+                    </p>
+                  )}
+                  {photos === "loading" ? (
+                    <PhotoGallerySkeleton />
+                  ) : photos === "failed" ? (
+                    <PhotoGalleryError
+                      onRetry={() => {
+                        setPhotos("loading");
+                        void readAccountPhotos();
+                      }}
+                    />
+                  ) : (
+                    photos.length > 0 && (
+                      <PhotoGallery
+                        owner={owner}
+                        photos={photos}
+                        onRemove={async (id) => {
+                          await deletePhoto({ data: { owner, id } });
+                          if (open.current) await readAccountPhotos();
+                        }}
+                        onError={setError}
+                      />
+                    )
+                  )}
+                </SettingsCard>
+              </SettingsGroup>
+              <SettingsGroup id="data" title="Data">
+                <SettingsCard>
+                  <SettingsRow>
+                    {sync.pending > 0 ? (
+                      <p
+                        className="m-0 flex min-h-13 items-center gap-3 px-4 py-2.5 text-[0.9375rem] text-muted-foreground"
+                        role="status"
+                      >
+                        <Icon name="download" size={16} />
+                        Finish syncing to export your account.
+                      </p>
+                    ) : (
+                      <Button
+                        className={settingsActionClass}
+                        disabled={exporting}
+                        data-agent-confirm="Downloads a copy of all your Fitness data and photos to this device"
+                        onClick={exportAccount}
+                      >
+                        <Icon name="download" size={16} />
+                        <span className="flex-1">
+                          {exporting
+                            ? "Preparing complete export…"
+                            : "Export account data and photos"}
+                        </span>
+                      </Button>
+                    )}
+                  </SettingsRow>
+                  <SettingsRow>
+                    <ConfirmButton
+                      className={settingsActionClass}
+                      question={{
+                        title: dirty
+                          ? "Sign out and discard your unsaved changes?"
+                          : "Sign out of Fitness?",
+                        confirm: "Sign out",
+                      }}
+                      agentConfirm={
+                        dirty
+                          ? "Signs you out of Fitness on this device and discards your unsaved Settings changes"
+                          : "Signs you out of Fitness on this device"
+                      }
+                      onConfirm={(source) => {
+                        signingOut.current = true;
+                        return signOut({ redirectUrl: "/" }).catch(
+                          (reason: unknown) => {
+                            signingOut.current = false;
+                            showError(
+                              "Fitness couldn't sign you out. Check your connection and try again.",
+                            );
+                            // The assistant learns its press failed.
+                            if (source === "agent") throw reason;
+                          },
+                        );
+                      }}
+                    >
+                      <Icon name="signOut" size={16} />
+                      <span className="flex-1">Sign out</span>
                     </ConfirmButton>
-                  </Disclosure>
-                </div>
-              );
-            })}
-            <Button
-              appearance="outline"
-              className={addButton}
-              onClick={() =>
-                update({
-                  routines: [
-                    ...draft.routines,
-                    {
-                      id: crypto.randomUUID(),
-                      name: "New routine",
-                      exercises: exercises.slice(0, 1).map((e) => ({ ...e })),
-                    },
-                  ],
-                })
-              }
-            >
-              Add routine
-            </Button>
-          </>
-        )}
-        <div
-          data-slot="save-settings"
-          className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+8px)] z-10 mt-4 mb-5 grid gap-1.5 rounded-lg border border-border bg-card/94 p-3 shadow-lift backdrop-blur-md min-[900px]:bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+16px)]"
-        >
-          <Button
-            type="submit"
-            appearance="primary"
-            onClick={(event, details) => {
-              // People submit the form, so the browser checks its fields
-              // first. An agent's press saves here and fails with the reason.
-              if (details.source !== "agent") return;
-              event.preventDefault();
-              const invalid =
-                form.current?.querySelector<HTMLInputElement>("input:invalid");
-              if (invalid) {
-                const label = invalid.labels?.[0]?.textContent ?? "A setting";
-                throw new Error(`${label}: ${invalid.validationMessage}`);
-              }
-              const problem = save();
-              if (problem) throw new Error(problem);
-            }}
-          >
-            Save settings
-          </Button>
-          <span
-            className="text-[0.8125rem] text-muted-foreground empty:-mt-1.5"
-            role="status"
-          >
-            {notice === "Settings queued for saving."
-              ? sync.error
-                ? "Settings need attention. See the save error above."
-                : sync.pending || sync.saving
-                  ? "Settings pending sync."
-                  : "Settings saved."
-              : notice}
-          </span>
-          <div
-            data-slot="settings-error"
-            className="empty:hidden"
-            ref={summary}
-            tabIndex={-1}
-            role={error ? "alert" : undefined}
-          >
-            {error && (
-              <p className="mt-0 mb-1 font-semibold text-missed-soft-foreground">
-                {error}
-              </p>
-            )}
-            {error && errorField && (
-              <Button appearance="ghost" onClick={() => goToField(errorField)}>
-                Go to this setting
-              </Button>
-            )}
+                  </SettingsRow>
+                  <SettingsRow>
+                    <Button
+                      className={cn(settingsActionClass, "text-destructive")}
+                      render={<Link to="/delete-account" />}
+                    >
+                      <Icon name="close" size={16} />
+                      <span className="flex-1">Delete account</span>
+                    </Button>
+                  </SettingsRow>
+                </SettingsCard>
+                <p className="m-0 text-meta text-muted-foreground">
+                  Store your export privately.
+                </p>
+              </SettingsGroup>
+              <SettingsGroup id="about" title="About">
+                <SettingsCard>
+                  <SettingsRow>
+                    <Link to="/about" className={settingsActionClass}>
+                      <Icon name="info" size={16} />
+                      <span className="flex-1">Status circles and motion</span>
+                      <Icon
+                        name="forward"
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </Link>
+                  </SettingsRow>
+                  {betaOpen && (
+                    <SettingsRow>
+                      <Link to="/beta" className={settingsActionClass}>
+                        <Icon name="play" size={16} />
+                        <span className="flex-1">Join the iPhone beta</span>
+                        <Icon
+                          name="forward"
+                          size={16}
+                          className="text-muted-foreground"
+                        />
+                      </Link>
+                    </SettingsRow>
+                  )}
+                  <SettingsRow>
+                    <Link to="/privacy" className={settingsActionClass}>
+                      <Icon name="lock" size={16} />
+                      <span className="flex-1">Privacy policy</span>
+                      <Icon
+                        name="forward"
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </Link>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsGroup>
+            </div>
           </div>
-        </div>
-      </form>
-      {section === "profile" && (
-        <>
-          <h2 className={sectionLabel}>Private equipment photos</h2>
-          <p className={paragraph}>
-            JPEG, PNG or WebP, up to 2 MB each. Only your account can access
-            these photos.
-          </p>
-          <FileInput
-            accept={photoTypes}
-            maxSize={2 * 1024 * 1024}
-            disabled={uploading}
-            // The input holds no files: each one uploads as soon as it's chosen.
-            value={[]}
-            onValueChange={(files) => {
-              const file = files[0];
-              if (file) void upload(file);
-            }}
-            onReject={([rejected]) => {
-              if (!rejected) return;
-              setError(
-                rejected.reasons.includes("file-too-large")
-                  ? "Choose a photo under 2 MB."
-                  : "Choose a JPEG, PNG or WebP photo.",
-              );
-            }}
-          >
-            <FileInputTrigger
-              className={buttonVariants({ appearance: "outline" })}
-            >
-              Upload equipment photo
-            </FileInputTrigger>
-          </FileInput>
-          {uploading && (
-            <p className={paragraph} role="status">
-              Uploading photo…
-            </p>
-          )}
-          {photos === "loading" ? (
-            <PhotoGallerySkeleton />
-          ) : photos === "failed" ? (
-            <PhotoGalleryError
-              onRetry={() => {
-                setPhotos("loading");
-                void readAccountPhotos();
-              }}
-            />
-          ) : (
-            <PhotoGallery
-              owner={owner}
-              photos={photos}
-              onRemove={async (id) => {
-                await deletePhoto({ data: { owner, id } });
-                if (open.current) await readAccountPhotos();
-              }}
-              onError={setError}
-            />
-          )}
-          <h2 className={sectionLabel}>Data</h2>
-          {sync.pending > 0 ? (
-            <p className={paragraph} role="status">
-              Finish syncing to export your account.
-            </p>
-          ) : (
-            <Button
-              appearance="outline"
-              disabled={exporting}
-              data-agent-confirm="Downloads a copy of all your Fitness data and photos to this device"
-              onClick={async () => {
-                setExporting(true);
-                setError("");
-                // This export ends when the editor it started in closes.
-                const signal = closed.current.signal;
-                try {
-                  // The reply must be for this account, and the account must
-                  // still be signed in when the file downloads: see
-                  // account-guard.
-                  const reply = await fetchForAccount(
-                    owner,
-                    "/api/export",
-                    { signal },
-                    async (response) => ({
-                      status: response.status,
-                      ok: response.ok,
-                      text: await response.text(),
-                    }),
-                  );
-                  // A newer Fitness release stores the records, another
-                  // account is signed in, or none can be read: the reply
-                  // says what to do.
-                  if (reply.status === 409 || reply.status === 503) {
-                    if (open.current) showError(reply.text);
-                    return;
-                  }
-                  if (!reply.ok)
-                    throw Error(
-                      "Export could not be loaded. Check your connection and retry.",
-                    );
-                  const text = reply.text;
-                  JSON.parse(text);
-                  if (signal.aborted || !open.current) return;
-                  await releaseForAccount(owner, () => {
-                    if (!signal.aborted && open.current)
-                      download("fitness-export.json", text);
-                  });
-                } catch {
-                  if (signal.aborted || !open.current) return;
-                  showError(
-                    "Export did not finish. No file was saved. Check your connection and try again.",
-                  );
-                } finally {
-                  if (open.current) setExporting(false);
-                }
-              }}
-            >
-              {exporting
-                ? "Preparing complete export…"
-                : "Export account data and photos"}
-            </Button>
-          )}
-          <p className="mt-0 mb-3.5 text-sm/normal text-muted-foreground">
-            Finish syncing before exporting. Store your export privately.
-          </p>
-        </>
-      )}
+          {saveBar}
+        </form>
+      </div>
     </Page>
   );
 }
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const dayBase =
-  "grid min-w-0 gap-0.5 rounded-sm border px-0.5 py-2 text-center text-[0.6875rem] text-muted-foreground wrap-anywhere";
-/** A preview day's colours: strength in accent, runs in green, rest dashed. */
-const dayClass = {
-  strength: cn(dayBase, "border-accent-border bg-accent"),
-  run: cn(dayBase, "border-done-border bg-done-soft"),
-  rest: cn(dayBase, "border-dashed border-input bg-card"),
+
+/** An empty dashed square in the colour the next routine will take. */
+function NextSlot({ kind }: { kind: SessionKind }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="next-slot"
+      className={cn(
+        "size-2.5 flex-none rounded-[3px] border-[1.5px] border-dashed",
+        slotBorder[kind],
+      )}
+    />
+  );
+}
+const slotBorder: Record<SessionKind, string> = {
+  a: "border-session-a",
+  b: "border-session-b",
+  c: "border-session-c",
+  run: "border-session-run",
+  other: "border-session-other",
 };
+
+/** Seconds as m:ss, as the rest timer shows them. */
+function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+/** Seconds in words: "2 minutes", "90 seconds". */
+function spoken(seconds: number) {
+  if (seconds % 60) return `${seconds} seconds`;
+  const minutes = seconds / 60;
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+/** A routine's rest between sets, or its range when exercises differ. */
+function restRange(routine: Settings["routines"][number]) {
+  const rests = routine.exercises.map((exercise) => exercise.rest);
+  return { min: Math.min(...rests), max: Math.max(...rests) };
+}
+function restText(routine: Settings["routines"][number]) {
+  if (!routine.exercises.length) return "–";
+  const { min, max } = restRange(routine);
+  return min === max ? clock(min) : `${clock(min)}–${clock(max)}`;
+}
+function restWords(routine: Settings["routines"][number]) {
+  if (!routine.exercises.length) return "no rest set";
+  const { min, max } = restRange(routine);
+  return min === max
+    ? `${spoken(min)} rest`
+    : `${spoken(min)} to ${spoken(max)} rest`;
+}
+
+/** The groups on Settings, in order, for the section menu. */
+const settingsSections = [
+  { id: "appearance", title: appearanceCopy.title },
+  { id: "days", title: "Days" },
+  { id: "routines", title: "Routines" },
+  { id: "nutrients", title: "Nutrients" },
+  { id: "planning-profile", title: "Planning profile" },
+  { id: "equipment", title: "Your equipment" },
+  { id: "data", title: "Data" },
+  { id: "about", title: "About" },
+];
+
+/**
+ * The section menu beside Settings from 1024px: a link to each group.
+ */
+function SettingsMenu() {
+  return (
+    <nav
+      aria-label="Settings sections"
+      className="sticky top-[calc(var(--header)+1.5rem)] hidden lg:block"
+    >
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {settingsSections.map(({ id, title }) => (
+          <li key={id}>
+            <a
+              href={`#${id}`}
+              onClick={(event) => {
+                // Scroll here, so the unsaved-changes check doesn't take the
+                // jump for leaving Settings.
+                const group = document.getElementById(id);
+                if (!group) return;
+                event.preventDefault();
+                group.scrollIntoView();
+                group.tabIndex = -1;
+                group.focus({ preventScroll: true });
+              }}
+              className="block rounded-lg px-3 py-2 text-[0.9375rem] font-semibold text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground focus-visible:text-foreground"
+            >
+              {title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** The next two weeks as the edited repeating week would schedule them. */
 function RotationPreview({ draft }: { draft: Settings }) {
   const { today } = useAccount();
@@ -1321,10 +1749,10 @@ function RotationPreview({ draft }: { draft: Settings }) {
     return null;
   const monday = mondayOf(today);
   return (
-    <section className="mt-0 mb-6 grid gap-3" aria-label="Next two weeks">
+    <section className="grid gap-3" aria-label="Next two weeks">
       {[0, 7].map((offset) => (
-        <div key={offset}>
-          <p className="mt-0 mb-1.5 text-sm/normal font-bold tracking-[-0.01em] text-secondary-foreground">
+        <div key={offset} className="grid gap-1.5">
+          <p className="m-0 text-eyebrow text-muted-foreground uppercase">
             Week of {formatShortDate(addDays(monday, offset))}
           </p>
           <ol className="m-0 grid list-none grid-cols-7 gap-1 p-0">
@@ -1332,11 +1760,24 @@ function RotationPreview({ draft }: { draft: Settings }) {
               const day = addDays(monday, offset + index);
               const plan = scheduled(draft, day);
               return (
-                <li key={day} className={dayClass[plan.type]}>
+                <li
+                  key={day}
+                  className="grid min-w-0 content-start gap-1 rounded-lg border border-border bg-card px-1 py-2 text-center text-[0.6875rem] wrap-anywhere text-muted-foreground"
+                >
                   <span>{name}</span>
+                  <span className="grid h-3 place-items-center">
+                    {plan.type === "rest" ? (
+                      <StatusCircle state="rest" size={14} hidden />
+                    ) : (
+                      <SessionSwatch
+                        kind={sessionKindOf(draft, plan)}
+                        size="md"
+                      />
+                    )}
+                  </span>
                   <b
                     className={cn(
-                      "text-[0.625rem] text-foreground sm:text-[0.75rem]",
+                      "text-[0.625rem] font-semibold text-foreground sm:text-[0.75rem]",
                       plan.type === "rest" && "text-muted-foreground",
                     )}
                   >
@@ -1359,7 +1800,7 @@ function RotationPreview({ draft }: { draft: Settings }) {
           </ol>
         </div>
       ))}
-      <p className="m-0 text-[0.8125rem] text-muted-foreground">
+      <p className="m-0 text-meta text-muted-foreground">
         Preview of the unsaved plan. Save to apply it to your week.
       </p>
     </section>

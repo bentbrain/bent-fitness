@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Ket } from "../components/ket";
 import {
   createRootRoute,
   HeadContent,
@@ -22,7 +21,6 @@ import {
   PublicPage,
   PublicText,
   PublicTitle,
-  Wordmark,
 } from "../components/ui/public-page";
 import css from "../styles.css?url";
 import {
@@ -107,8 +105,7 @@ export const Route = createRootRoute({
       <AccountLocked />
     ) : (
       <PublicPage>
-        <Ket size={40} />
-        <PublicTitle>We could not open your plan.</PublicTitle>
+        <PublicTitle ket="default">We could not open your plan.</PublicTitle>
         <PublicText>
           Check your connection, then try again. Pending changes remain on this
           device.
@@ -195,9 +192,9 @@ function Root() {
             </ClerkProvider>
           ) : (
             <PublicPage>
-              <Ket motion size={148} />
-              <Wordmark slash={false} />
-              <PublicTitle>Account services need setup.</PublicTitle>
+              <PublicTitle ket="default">
+                Account services need setup.
+              </PublicTitle>
               <PublicText>
                 The app owner needs to configure authentication, the fitness
                 database and account access.

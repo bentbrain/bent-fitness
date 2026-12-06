@@ -283,7 +283,7 @@ function DeleteAccount() {
 
   return (
     <PublicPage data-feedback-private>
-      <PublicTitle>Delete account</PublicTitle>
+      <PublicTitle ket="default">Delete account</PublicTitle>
       {accepted ? (
         <>
           <PublicText role="status">
