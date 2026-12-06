@@ -13,7 +13,6 @@ import {
   dateNav,
   dateNavCopy,
   dateShortcuts,
-  dateStep,
   monthOf,
   stepDay,
 } from "@bent/fitness-contracts/date-nav";
@@ -99,12 +98,9 @@ export function DateNav({
         setReopened(true);
         show(true);
       } else if (note.part)
-        // A step at the end of the calendar is disabled; the date takes focus.
-        (
-          root.current?.querySelector<HTMLElement>(
-            `[data-date-part=${note.part}]`,
-          ) ?? chooserOf(root.current)
-        )?.focus();
+        root.current
+          ?.querySelector<HTMLElement>(`[data-date-part=${note.part}]`)
+          ?.focus();
     }
     // The live region is in the page before its words change, so screen
     // readers hear each new day.
@@ -155,13 +151,7 @@ export function DateNav({
               : "translate-y-[1.5625rem]"),
         )}
       >
-        <Step
-          path={path}
-          screen={screen}
-          part="previous"
-          step={nav.previous}
-          onLast={() => chooserOf(root.current)?.focus()}
-        />
+        <Step path={path} part="previous" step={nav.previous} />
         <Button
           data-date-part="chooser"
           className="@container grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
@@ -206,13 +196,7 @@ export function DateNav({
             )}
           </span>
         </Button>
-        <Step
-          path={path}
-          screen={screen}
-          part="next"
-          step={nav.next}
-          onLast={() => chooserOf(root.current)?.focus()}
-        />
+        <Step path={path} part="next" step={nav.next} />
       </div>
       {nav.back ? (
         <Button
@@ -224,7 +208,20 @@ export function DateNav({
               activeOptions={{ exact: true }}
               aria-label={nav.back.label}
               // The button goes once today shows, so focus moves to the date.
-              onClick={() => chooserOf(root.current)?.focus()}
+              // A modified or middle click opens a new tab and leaves this
+              // one as it is.
+              onClick={(event) => {
+                if (
+                  event.button === 0 &&
+                  !(
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                )
+                  chooserOf(root.current)?.focus();
+              }}
             />
           }
         >
@@ -264,52 +261,40 @@ export function DateNav({
 }
 
 /**
- * ‹ or ›, which can't step past either end of the calendar. A step onto the
- * last day it can reach hands focus to the date first, since the step is
- * disabled there.
+ * ‹ or ›. At either end of the calendar the step stays where it is, still
+ * focusable, but marked unavailable and with nowhere to go, so focus never
+ * has to move when the last day is reached.
  */
 function Step({
   path,
-  screen,
   part,
   step,
-  onLast,
 }: {
   path: DatePath;
-  screen: DateScreen;
   part: "previous" | "next";
   step: { date: string | null; label: string };
-  onLast: () => void;
 }) {
   const { today } = useAccount();
-  const last =
-    step.date !== null &&
-    stepDay(
-      step.date,
-      part === "previous" ? -dateStep(screen) : dateStep(screen),
-    ) === null;
-  const icon = <Icon name={part === "previous" ? "back" : "forward"} />;
-  if (!step.date)
-    return (
-      <Button className={stepClass} aria-label={step.label} disabled>
-        {icon}
-      </Button>
-    );
   return (
     <Button
-      className={stepClass}
+      className={cn(
+        stepClass,
+        "aria-disabled:cursor-default aria-disabled:opacity-45 aria-disabled:hover:bg-transparent",
+      )}
       render={
         <Link
           to={path}
-          search={dateSearch(step.date, today)}
+          // A disabled link has no href and sets aria-disabled and its role.
+          disabled={!step.date}
+          search={dateSearch(step.date ?? today, today)}
           activeOptions={{ exact: true }}
+          tabIndex={0}
           aria-label={step.label}
           data-date-part={part}
-          onClick={last ? onLast : undefined}
         />
       }
     >
-      {icon}
+      <Icon name={part === "previous" ? "back" : "forward"} />
     </Button>
   );
 }

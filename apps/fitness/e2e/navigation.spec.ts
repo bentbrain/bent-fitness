@@ -5238,12 +5238,32 @@ test("the calendar picks a shortcut, a day or a far month", async ({
   );
 });
 
-test("the date card's steps stop at the ends of the calendar", async ({
+test("the date card's steps stop at the ends of the calendar and keep focus", async ({
   page,
 }) => {
-  await page.goto("/food?date=9999-12-31");
   const card = page.locator("[data-slot=date-nav]");
-  await expect(card.getByRole("button", { name: "Next day" })).toBeDisabled();
+  // A step onto the last day stays focused and becomes unavailable, on a
+  // remounted card (Food) and a lasting one (Week), at both ends.
+  for (const [path, from, to, name, end] of [
+    ["/food", "9999-12-30", "9999-12-31", /^Next day, /, "Next day"],
+    ["/", "9999-12-23", "9999-12-30", /^Next week, /, "Next week"],
+    ["/food", "0001-01-02", "0001-01-01", /^Previous day, /, "Previous day"],
+  ] as const) {
+    await page.goto(`${path}?date=${from}`);
+    await card.getByRole("link", { name }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
+    const step = card.getByRole("link", { name: end, exact: true });
+    await expect(step).toHaveAttribute("aria-disabled", "true");
+    await expect(step).not.toHaveAttribute("href");
+    await expect(step).toBeFocused();
+    // It goes nowhere.
+    await page.keyboard.press("Enter");
+    await step.click({ force: true });
+    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
+    await expect(step).toBeFocused();
+  }
+  await page.goto("/food?date=9999-12-31");
   await expect(
     card.getByRole("link", { name: "Previous day, Thursday 30 December 9999" }),
   ).toBeVisible();
@@ -5252,19 +5272,6 @@ test("the date card's steps stop at the ends of the calendar", async ({
   await expect(
     sheet.getByRole("button", { name: "Next month", exact: true }),
   ).toBeDisabled();
-  await sheet.getByRole("button", { name: "Done", exact: true }).click();
-  // A step onto the last day hands focus to the date, on a remounted card
-  // (Food) and a lasting one (Week).
-  for (const [path, from, to, name] of [
-    ["/food", "9999-12-30", "9999-12-31", /^Next day, /],
-    ["/", "9999-12-23", "9999-12-30", /^Next week, /],
-  ] as const) {
-    await page.goto(`${path}?date=${from}`);
-    await card.getByRole("link", { name }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
-    await expect(dateChooser(page)).toBeFocused();
-  }
   // Arrow keys stop at the calendar's first day.
   await page.goto("/food?date=0001-01-01");
   await dateChooser(page).click();
@@ -5273,6 +5280,33 @@ test("the date card's steps stop at the ends of the calendar", async ({
   await page.keyboard.press("ArrowLeft");
   await expect(first).toBeFocused();
   await expect(sheet.getByRole("grid")).toHaveAccessibleName("January 1");
+});
+
+test("a modified or middle click on the date card leaves focus in its own tab", async ({
+  page,
+  context,
+}) => {
+  // Each click opens a new tab, which the test closes.
+  context.on("page", (opened) => void opened.close());
+  const card = page.locator("[data-slot=date-nav]");
+  for (const [date, name] of [
+    ["2026-01-06", /^Back to today, /],
+    ["9999-12-30", /^Next day, /],
+  ] as const) {
+    await page.goto(`/food?date=${date}`);
+    await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+    const link = card.getByRole("link", { name });
+    const clicks: Parameters<typeof link.click>[0][] = [
+      { modifiers: ["ControlOrMeta"] },
+      { button: "middle" },
+    ];
+    for (const click of clicks) {
+      await link.focus();
+      await link.click(click);
+      await expect(link).toBeFocused();
+      await expect(page).toHaveURL(new RegExp(`date=${date}$`));
+    }
+  }
 });
 
 test("the date card announces the day and keeps focus after the browser's Back and Forward", async ({
