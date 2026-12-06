@@ -43,18 +43,21 @@ export function splitBarShares(paces: readonly number[]) {
   return paces.map((pace) => Math.max(0.08, Math.min(1, (1 / pace - 1 / slowest) / span)));
 }
 
-/** Paces outside 2:00–20:00 /km, such as a near-standstill recovery, don't set the track's range. */
+/** Recorded paces outside 2:00–20:00 /km, such as a near-standstill recovery, don't set the track's range. */
 const plausible = { fastest: 120, slowest: 1200 };
 
 /**
  * The planned steps' shared pace track, slower on the left and faster on
- * the right, padded around every plausible pace and range, with at most
- * four labels, a whole number of minutes apart. A pace outside the track
- * sits at its end.
+ * the right, padded around every target range and every plausible recorded
+ * pace, with at most four labels, a whole number of minutes apart. A
+ * recorded pace inside a target's range is plausible however slow. A pace
+ * outside the track sits at its end.
  */
-export function stepTrackScale(paces: readonly number[]) {
-  const shown = paces.filter((pace) => pace >= plausible.fastest && pace <= plausible.slowest);
-  const known = shown.length ? shown : [300, 420];
+export function stepTrackScale(recorded: readonly number[], targets: readonly number[] = []) {
+  const fastest = Math.min(plausible.fastest, ...targets);
+  const slowest = Math.max(plausible.slowest, ...targets);
+  const known = [...targets, ...recorded.filter((pace) => pace >= fastest && pace <= slowest)];
+  if (!known.length) known.push(300, 420);
   const slow = Math.ceil((Math.max(...known) + 25) / 15) * 15;
   const fast = Math.floor((Math.min(...known) - 25) / 15) * 15;
   const every = Math.max(1, Math.ceil((slow - fast) / 60 / 4)) * 60;

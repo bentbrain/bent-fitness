@@ -375,7 +375,7 @@ struct RunChartsBody: View {
     ZStack(alignment: .topLeading) {
       switch panel.kind {
       case .pace, .both:
-        let scale = RunChartsLayout.pace(spec)
+        let scale = RunChartsLayout.pace(spec, height: Double(height), textScale: heights.textScale)
         let averageY = spec.paceAverage.map { scale.yDown($0, height: height) }
         ForEach(scale.ticks, id: \.self) { tick in
           let y = scale.yDown(tick, height: height)
@@ -553,10 +553,10 @@ struct RunChartsBody: View {
     let ticks = end > 0 ? stride(from: 0.0, to: end, by: step).map { $0 } : []
     let x = { (value: Double) in plot.minX + plot.width * CGFloat(value / max(end, 0.001)) }
     let unit = distance ? spec.text.kilometres : spec.text.minutes
-    // The last whole mark gives way to the end figure when they would touch, and the unit moves there.
-    let shown = ticks.filter { x(end) - x($0) >= 36 }
-    let unitOnEnd = shown.count < ticks.count || shown.isEmpty
-    let endLabel = (distance ? String(format: "%.2f", end) : "\(Int(end.rounded()))") + (unitOnEnd ? " \(unit)" : "")
+    let endFigure = distance ? String(format: "%.2f", end) : "\(Int(end.rounded()))"
+    let (shown, unitOnEnd) = RunChartsLayout.axisMarks(
+      ticks, end: end, width: Double(plot.width), text: (endFigure, unit), textScale: heights.textScale)
+    let endLabel = endFigure + (unitOnEnd ? " \(unit)" : "")
     return ZStack(alignment: .topLeading) {
       Rectangle().fill(themed(colors.axis, gridColor)).frame(width: plot.width, height: 1).position(x: plot.midX, y: 0.5)
       ForEach(ticks, id: \.self) { tick in

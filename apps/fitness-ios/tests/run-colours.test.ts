@@ -45,4 +45,16 @@ describe("run results colours", () => {
     expect(wide.ticks.length).toBeLessThanOrEqual(4);
     expect(wide.ticks.every((tick) => tick % 60 === 0)).toBe(true);
   });
+
+  test("a slow recovery target and the pace inside it keep their place on the track", () => {
+    // A 21:00–23:00 /km recovery run at 22:00 /km.
+    const scale = stepTrackScale([1320], [1260, 1380]);
+    expect(scale.slow).toBeGreaterThan(1380);
+    expect(scale.fast).toBeLessThan(1260);
+    expect(scale.at(1260) - scale.at(1380)).toBeGreaterThan(0.3);
+    expect(scale.at(1320)).toBeGreaterThan(scale.at(1380));
+    expect(scale.at(1320)).toBeLessThan(scale.at(1260));
+    // A near-standstill pace still doesn't stretch it.
+    expect(stepTrackScale([1320, 1_800_000], [1260, 1380]).slow).toBe(scale.slow);
+  });
 });

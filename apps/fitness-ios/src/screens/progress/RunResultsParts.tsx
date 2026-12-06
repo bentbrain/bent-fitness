@@ -385,11 +385,9 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
   const rows = stepRows(details);
   const steps = details.steps ?? [];
   if (!rows.length) return null;
-  const paces = [
-    ...rows.flatMap((row) => (row.pace === undefined ? [] : [row.pace])),
-    ...steps.flatMap((step) => (step.pace ? [step.pace.fast, step.pace.slow] : [])),
-  ];
-  const scale = paces.length ? stepTrackScale(paces) : null;
+  const recorded = rows.flatMap((row) => (row.pace === undefined ? [] : [row.pace]));
+  const targets = steps.flatMap((step) => (step.pace ? [step.pace.fast, step.pace.slow] : []));
+  const scale = recorded.length || targets.length ? stepTrackScale(recorded, targets) : null;
   const percent = (value: number) => `${value * 100}%` as const;
   return (
     <ResultSection label={runResultsCopy.steps} flush testID="run-results-steps">

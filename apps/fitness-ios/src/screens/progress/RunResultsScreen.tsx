@@ -207,7 +207,7 @@ function RouteMapBlock({
           className="flex-1"
           startedAt={Date.parse(stored.start)}
           seconds={stored.details.movingSeconds}
-          metres={distanceKm > 0 ? distanceKm * 1000 : undefined}
+          metres={healthMetres(stored.details)}
           dark={dark}
           routeColors={routeColors}
           paceRange={paceRange}
@@ -222,6 +222,18 @@ function RouteMapBlock({
       ) : null}
     </View>
   );
+}
+
+/**
+ * The distance Apple Health measured, from the splits or the series, so the
+ * route matches the workout these details came from even when the run in
+ * Fitness was logged with another distance.
+ */
+function healthMetres(details: StoredRunDetails["details"]) {
+  const splits = details.splits.reduce((total, split) => total + split.metres, 0);
+  const series = details.series.reduce((most, point) => Math.max(most, point.m ?? 0), 0);
+  const metres = Math.max(splits, series);
+  return metres > 0 ? metres : undefined;
 }
 
 function LoadingResults() {

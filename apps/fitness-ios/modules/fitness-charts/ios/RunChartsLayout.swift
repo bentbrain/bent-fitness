@@ -100,8 +100,9 @@ enum RunChartsLayout {
 
   /// Pace in seconds a kilometre, padded, with a gridline each minute (or half minute on a narrow range).
   /// The range holds every recorded pace, both ends of each step's target and the average, so a
-  /// target band and the average guide always show.
-  static func pace(_ spec: RunChartsSpec) -> RunChartScale {
+  /// target band and the average guide always show. On a wide range the gridlines spread out to
+  /// 2, 5 or 10 minutes, so labels of the given text scale stay apart on a plot `height` tall.
+  static func pace(_ spec: RunChartsSpec, height: Double = 160, textScale: Double = 1) -> RunChartScale {
     let paces =
       spec.points.compactMap(\.pace) + spec.bands.compactMap(\.fast) + spec.bands.compactMap(\.slow)
       + (spec.paceAverage.map { [$0] } ?? [])
@@ -111,10 +112,49 @@ enum RunChartsLayout {
     let pad = max(8, (slowest - fastest) * 0.06)
     let low = fastest - pad
     let high = slowest + pad
-    let step: Double = high - low < 150 ? 30 : 60
+    let spacing = labelSpacing * max(1, textScale)
+    let fits = { (step: Double) in step / (high - low) * height >= spacing }
+    let steps: [Double] = high - low < 150 ? [30, 60] : [60, 120, 300, 600]
+    let step = steps.first(where: fits) ?? 600
     let ticks = stride(from: (low / step).rounded(.up) * step, through: high, by: step).map { $0 }
     return RunChartScale(low: low, high: high, ticks: ticks)
   }
+
+  /// The whole marks the x axis labels, and whether the unit goes on the end figure. A mark that
+  /// would touch a neighbour or the end figure gives way, measured at the text scale. The unit sits
+  /// on the last mark, or on the end figure when that mark has no room for it. The axis is `width`
+  /// points long.
+  static func axisMarks(
+    _ ticks: [Double], end: Double, width: Double, text: (end: String, unit: String), textScale: Double
+  ) -> (shown: [Double], unitOnEnd: Bool) {
+    let (endFigure, unit) = text
+    let x = { (value: Double) in width * value / max(end, 0.001) }
+    let scale = max(1, textScale)
+    let gap = 6 * scale
+    let textWidth = { (text: String) in Double(text.count) * 6.2 * scale }
+    let leftEdge = { (tick: Double, width: Double) in tick == 0 ? x(tick) : x(tick) - width / 2 }
+    func fit(unitOnEnd: Bool) -> [Double] {
+      let endLeft = x(end) - textWidth(endFigure + (unitOnEnd ? " \(unit)" : ""))
+      var kept: [Double] = []
+      var right = -Double.infinity
+      for tick in ticks {
+        let tickWidth = textWidth("\(Int(tick))")
+        let left = leftEdge(tick, tickWidth)
+        guard left >= right + gap, left + tickWidth + gap <= endLeft else { continue }
+        kept.append(tick)
+        right = left + tickWidth
+      }
+      return kept
+    }
+    let marks = fit(unitOnEnd: false)
+    guard let last = marks.last else { return ([], true) }
+    let lastWidth = textWidth("\(Int(last)) \(unit)")
+    if leftEdge(last, lastWidth) + lastWidth + gap <= x(end) - textWidth(endFigure) { return (marks, false) }
+    return (fit(unitOnEnd: true), true)
+  }
+
+  /// The least distance in points between two axis labels at default text size.
+  static let labelSpacing: Double = 18
 
   /// Heart rate in bpm, padded to whole tens; gridlines at the zone starts inside it.
   static func heartRate(_ spec: RunChartsSpec) -> RunChartScale {
