@@ -43,6 +43,7 @@ import {
   structuredRunSchema,
   weeklyRunsSchema,
   weekdays,
+  withSavedRepeats,
 } from "./running";
 import type { RunTimeline, StructuredRun } from "./running";
 import { activityDates, sessionName } from "./week";
@@ -528,10 +529,29 @@ export function reviewPlan(
       ),
     ),
     ...Object.fromEntries(
-      dated.map(([date, run]) => [date, { type: "run", routine: null, run }]),
+      dated.map(([date, run]) => [
+        date,
+        {
+          type: "run",
+          routine: null,
+          run: withSavedRepeats(run, current.dayPlans?.[date]?.run),
+        },
+      ]),
     ),
   };
-  const weeklyRuns = plan.weeklyRuns ?? current.weeklyRuns;
+  // A proposed run that plays the same steps as the saved one keeps the
+  // repeats the run planner saved with it.
+  const weeklyRuns = plan.weeklyRuns
+    ? Object.fromEntries(
+        Object.entries(plan.weeklyRuns).map(([day, run]) => [
+          day,
+          withSavedRepeats(
+            run,
+            current.weeklyRuns?.[day as keyof typeof plan.weeklyRuns],
+          ),
+        ]),
+      )
+    : current.weeklyRuns;
   // Custom exercises stay in the account once accepted, so their ids keep
   // naming one movement for workouts started or recorded under them.
   const kept = [...library.values()];

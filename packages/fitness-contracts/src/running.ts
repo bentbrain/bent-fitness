@@ -56,8 +56,10 @@ export const runStepSchema = z
  * already written out in `steps`, which is what every reader plays: the
  * repeat starts at step `first`, each rep has `length` steps, it plays
  * `count` times, and with `skipLast` the last rep leaves out its final
- * step. The run planner checks it against `steps` and opens the steps one
- * by one when it doesn't match them.
+ * step. A repeat that plays once and leaves out its final step keeps that
+ * step in `skipped`, since no rep in `steps` plays it. The run planner
+ * checks it against `steps` and opens the steps one by one when it doesn't
+ * match them.
  */
 export const runRepeatSchema = z
   .object({
@@ -69,6 +71,7 @@ export const runRepeatSchema = z
     length: z.number().int().min(1).max(maximumRunSteps),
     count: z.number().int().min(1).max(maximumRunSteps),
     skipLast: z.boolean(),
+    skipped: runStepSchema.optional(),
   })
   .strict();
 export type RunRepeat = z.infer<typeof runRepeatSchema>;
@@ -319,6 +322,10 @@ export function parseRunStepDraft({
   });
 }
 
+/** Why step `number` of a plan can't be saved. */
+export const checkRunStep = (number: number) =>
+  `Check step ${number}. Enter a name and a positive whole-number target. For pace, enter both bounds as min:ss, faster first.`;
+
 export function parseRunPlan(
   name: string,
   steps: RunStepDraft[],
@@ -330,7 +337,7 @@ export function parseRunPlan(
     const result = parseRunStepDraft(step);
     if (!result.success)
       return {
-        error: `Check step ${index + 1}. Enter a name and a positive whole-number target. For pace, enter both bounds as min:ss, faster first.`,
+        error: checkRunStep(index + 1),
       };
     parsed.push(result.data);
   }
@@ -460,6 +467,24 @@ export function sameRunStep(a: RunStep, b: RunStep) {
     a.pace?.fast === b.pace?.fast &&
     a.pace?.slow === b.pace?.slow
   );
+}
+
+/**
+ * `run` with the repeats `saved` has, when `run` has none and plays the
+ * same steps in the same order. A run written without its repeats, such as
+ * an assistant's copy of an unchanged run, keeps them.
+ */
+export function withSavedRepeats(
+  run: StructuredRun,
+  saved: StructuredRun | undefined,
+): StructuredRun {
+  if (run.repeats || !saved?.repeats) return run;
+  if (
+    run.steps.length !== saved.steps.length ||
+    run.steps.some((step, index) => !sameRunStep(step, saved.steps[index]!))
+  )
+    return run;
+  return { ...run, repeats: saved.repeats };
 }
 
 export type RunTimelineSegment = {

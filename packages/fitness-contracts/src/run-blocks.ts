@@ -1,4 +1,5 @@
 import {
+  checkRunStep,
   formatRunSummaryStats,
   maximumRunSteps,
   parseRunPlan,
@@ -101,16 +102,19 @@ const repeatSpan = (repeat: RunRepeat) =>
 /**
  * Whether a run's saved repeats match its steps: in order, without
  * overlapping, within the steps, with every rep the same as the first,
- * and leaving out a last step only after an earlier rep that plays it.
+ * and leaving out a last step only after an earlier rep that plays it or,
+ * for a repeat that plays once, with that step kept in `skipped`.
  */
 function repeatsMatch(run: StructuredRun) {
   let next = 0;
   for (const repeat of run.repeats ?? []) {
     const end = repeat.first + repeatSpan(repeat);
+    const once = repeat.skipLast && repeat.count === 1;
     if (
       repeat.first < next ||
       end > run.steps.length ||
-      (repeat.skipLast && (repeat.length < 2 || repeat.count < 2))
+      (repeat.skipLast && repeat.length < 2) ||
+      once !== (repeat.skipped !== undefined)
     )
       return false;
     for (let index = repeat.first; index < end; index++) {
@@ -136,14 +140,10 @@ export function runBlocks(run: StructuredRun): RunPlanBlock[] {
   for (const repeat of repeats) {
     for (; index < repeat.first; index++)
       blocks.push({ kind: "step", step: runStepDraft(run.steps[index]!) });
+    const steps = run.steps.slice(repeat.first, repeat.first + repeat.length);
+    if (repeat.skipped) steps.push(repeat.skipped);
     blocks.push(
-      repeatOf(
-        repeat.count,
-        run.steps
-          .slice(repeat.first, repeat.first + repeat.length)
-          .map(runStepDraft),
-        repeat.skipLast,
-      ),
+      repeatOf(repeat.count, steps.map(runStepDraft), repeat.skipLast),
     );
     index = repeat.first + repeatSpan(repeat);
   }
@@ -152,8 +152,13 @@ export function runBlocks(run: StructuredRun): RunPlanBlock[] {
   return blocks;
 }
 
-/** Where each repeat sits in the written-out steps, as a run saves it. */
-export function runRepeats(blocks: readonly RunPlanBlock[]): RunRepeat[] {
+/**
+ * Where each repeat sits in the written-out steps, as a run saves it, or
+ * the number of a step it can't save.
+ */
+export function runRepeats(
+  blocks: readonly RunPlanBlock[],
+): { repeats: RunRepeat[] } | { invalidStep: number } {
   const repeats: RunRepeat[] = [];
   let first = 0;
   for (const block of blocks) {
@@ -162,18 +167,23 @@ export function runRepeats(blocks: readonly RunPlanBlock[]): RunRepeat[] {
       continue;
     }
     if (!block.steps.length) continue;
-    // One rep that leaves out its last step plays the steps before it.
-    const once = block.repeats === 1 && skipsLast(block);
-    const repeat = {
+    const repeat: RunRepeat = {
       first,
-      length: block.steps.length - (once ? 1 : 0),
+      length: block.steps.length,
       count: block.repeats,
-      skipLast: skipsLast(block) && !once,
+      skipLast: skipsLast(block),
     };
-    repeats.push(repeat);
     first += repeatSpan(repeat);
+    // No rep plays the step one rep leaves out, so the repeat keeps it. It
+    // would be the step after the ones the repeat plays.
+    if (block.repeats === 1 && skipsLast(block)) {
+      const skipped = parseRunStepDraft(block.steps.at(-1)!);
+      if (!skipped.success) return { invalidStep: first + 1 };
+      repeat.skipped = skipped.data;
+    }
+    repeats.push(repeat);
   }
-  return repeats;
+  return { repeats };
 }
 
 /**
@@ -188,8 +198,14 @@ export function parseRunBlocksPlan(
 ) {
   const result = parseRunPlan(name, expandRunBlocks(blocks), distance);
   if (!result.run) return result;
-  const repeats = withRepeats ? runRepeats(blocks) : [];
-  return { run: repeats.length ? { ...result.run, repeats } : result.run };
+  if (!withRepeats) return result;
+  const saved = runRepeats(blocks);
+  if ("invalidStep" in saved) return { error: checkRunStep(saved.invalidStep) };
+  return {
+    run: saved.repeats.length
+      ? { ...result.run, repeats: saved.repeats }
+      : result.run,
+  };
 }
 
 /** The editor's draft of a saved run, or an empty plan for a new one. */

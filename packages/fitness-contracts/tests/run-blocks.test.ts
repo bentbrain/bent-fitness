@@ -32,8 +32,13 @@ import {
   updateRunBlockStep,
 } from "../src/run-blocks";
 import type { RunPlanBlock, RunPlanRepeat } from "../src/run-blocks";
-import { parseRunPlan, runCopy, structuredRunSchema } from "../src/running";
-import type { RunRepeat, RunStep } from "../src/running";
+import {
+  checkRunStep,
+  parseRunPlan,
+  runCopy,
+  structuredRunSchema,
+} from "../src/running";
+import type { RunRepeat, RunStep, RunStepDraft } from "../src/running";
 
 const warm: RunStep = {
   name: "Warm up",
@@ -110,7 +115,7 @@ describe("blocks and the saved run", () => {
     expect(repeatAt(blocks, 1).skipLastRecovery).toBe(true);
     expect(runBlocksStepCount(blocks)).toBe(9);
     expect(saved(blocks)).toEqual(sample);
-    expect(runRepeats(blocks)).toEqual(sampleRepeats);
+    expect(runRepeats(blocks)).toEqual({ repeats: sampleRepeats });
   });
 
   test("every plan the editor builds opens again exactly as it was saved", () => {
@@ -133,6 +138,8 @@ describe("blocks and the saved run", () => {
         index: 1,
       }).blocks,
       opened([warm, fast, fast, cool]),
+      // One rep that leaves out its last step.
+      setRunRepeatCount([repeat!], id, 1).blocks,
     ];
     for (const blocks of plans) {
       const again = reopened(blocks);
@@ -148,23 +155,51 @@ describe("blocks and the saved run", () => {
     }
   });
 
-  test("one rep that leaves out its last step saves the steps it plays", () => {
+  test("one rep that leaves out its last step keeps that step", () => {
     const [repeat] = addRunBlock([], "repeat").blocks;
-    const once = setRunRepeatCount(
-      [repeat!],
-      (repeat as RunPlanRepeat).id,
-      1,
-    ).blocks;
-    expect(runRepeats(once)).toEqual([
-      { first: 0, length: 1, count: 1, skipLast: false },
+    const id = (repeat as RunPlanRepeat).id;
+    const once = setRunRepeatCount([repeat!], id, 1).blocks;
+    const [first, recovery] = repeatAt(once, 0).steps;
+    const step = (draft: RunStepDraft) =>
+      parseRunPlan("Run", [draft]).run!.steps[0];
+    expect(runRepeats(once)).toEqual({
+      repeats: [
+        {
+          first: 0,
+          length: 2,
+          count: 1,
+          skipLast: true,
+          skipped: step(recovery!),
+        },
+      ],
+    });
+    const again = reopened(once);
+    expect(names(again)).toEqual(["1×[Fast,Recovery]"]);
+    expect(repeatAt(again, 0).skipLastRecovery).toBe(true);
+    expect(saved(again)).toEqual([step(first!)]);
+    // A second rep plays the step again.
+    const twice = setRunRepeatCount(again, repeatAt(again, 0).id, 2).blocks;
+    expect(expandRunBlocks(twice).map((draft) => draft.name)).toEqual([
+      "Fast",
+      "Recovery",
+      "Fast",
     ]);
-    expect(names(reopened(once))).toEqual(["1×[Fast]"]);
+    // The step is checked like any other before it's kept.
+    const blank = [
+      { ...repeatAt(once, 0), steps: [first!, { ...recovery!, target: "" }] },
+    ];
+    expect(parseRunBlocksPlan("Run", blank, "", true)).toEqual({
+      error: checkRunStep(2),
+    });
+    expect(parseRunBlocksPlan("Run", blank, "", false).run?.steps).toEqual([
+      step(first!),
+    ]);
   });
 
   test("a run saved without repeats opens with each step on its own", () => {
     const blocks = opened(sample);
     expect(names(blocks)).toEqual(sample.map((step) => step.name));
-    expect(runRepeats(blocks)).toEqual([]);
+    expect(runRepeats(blocks)).toEqual({ repeats: [] });
     expect(saved(blocks)).toEqual(sample);
   });
 
@@ -180,9 +215,12 @@ describe("blocks and the saved run", () => {
         { first: 3, length: 2, count: 2, skipLast: false },
         { first: 1, length: 1, count: 1, skipLast: false },
       ],
-      // Leaving out the only step of a rep, or the last step of one rep.
+      // Leaving out the only step of a rep, or the last step of one rep
+      // without keeping it.
       [{ first: 0, length: 1, count: 1, skipLast: true }],
       [{ first: 1, length: 2, count: 1, skipLast: true }],
+      // Keeping a step that an earlier rep plays.
+      [{ ...sampleRepeats[0]!, skipped: sample[2] }],
     ];
     for (const repeats of mismatched)
       expect(names(opened(sample, repeats))).toEqual(
