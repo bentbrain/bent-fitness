@@ -593,7 +593,9 @@ extension RunChartsBody {
         if let hr = point.hr {
           Circle().fill(zoneColor(hr)).frame(width: sized(8), height: sized(8))
         }
-        readingText(heartRate ?? "–")
+        // Without a pace chart, heart rate's header also gives the elevation behind it.
+        let paceShown = spec.points.contains { $0.pace != nil }
+        readingText([heartRate ?? "–", paceShown ? nil : elevation].compactMap { $0 }.joined(separator: " · "))
       case .cadence:
         readingText(point.cad.map { "\(Int($0.rounded())) spm" } ?? "–")
       }
@@ -612,8 +614,8 @@ extension RunChartsBody {
       seconds >= 3600
       ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
       : String(format: "%d:%02d", seconds / 60, seconds % 60)
-    guard spec.axis == "distance" else { return time }
-    let km = point.m.map { $0 / 1000 } ?? point.x
+    // The recorded distance when there is one, even on a time axis.
+    guard let km = point.m.map({ $0 / 1000 }) ?? (spec.axis == "distance" ? point.x : nil) else { return time }
     return String(format: "%.2f %@ · %@", km, spec.text.kilometres, time)
   }
 }

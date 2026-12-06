@@ -229,7 +229,21 @@ enum RunChartsSpeech {
     case .both: values = [pace, heartRate, elevation]
     case .cadence: values = [cadence]
     }
-    return ([x(point.x, spec)] + values.compactMap { $0 }).joined(separator: ", ")
+    // Where on the run: the axis value, then the moving time on a distance axis, or the
+    // distance recorded there on a time axis.
+    let place =
+      spec.axis == "distance"
+      ? spokenTime(point.t)
+      : point.m.map { String(format: "%.2f %@", $0 / 1000, text.kilometres) }
+    return ([x(point.x, spec), place] + values).compactMap { $0 }.joined(separator: ", ")
+  }
+
+  /// Moving seconds as words, such as "15 minutes, 1 second".
+  static func spokenTime(_ seconds: Double) -> String? {
+    let formatter = DateComponentsFormatter()
+    formatter.unitsStyle = .full
+    formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
+    return formatter.string(from: seconds.rounded())
   }
 
   /// The chart's main measure as an audio graph; pace plays as minus seconds, so faster plays higher.
