@@ -78,8 +78,9 @@ export function WeekNav({ monday }: { monday: string }) {
  * facts, and its status circle. The selected day is volt and today's date
  * sits in a filled circle. Each row reads as one sentence, such as
  * "Fri 4 Dec, today, Strength B, planned, 35 min, 6 exercises".
+ * Choosing the selected day again calls `onChooseSelected`.
  */
-export function WeekList({ monday }: { monday: string }) {
+export function WeekList({ monday, onChooseSelected }: { monday: string; onChooseSelected: () => void }) {
   const { settings, sync, today, date, setDate } = useConfiguredAccount();
   const activity = completedActivity(sync.records);
   const active = activeWorkout(sync.records)?.data;
@@ -149,7 +150,7 @@ export function WeekList({ monday }: { monday: string }) {
             accessibilityLabel={label}
             accessibilityState={{ selected }}
             onPress={() => {
-              if (selected) return;
+              if (selected) return onChooseSelected();
               haptic("selection");
               setDate(day);
             }}
