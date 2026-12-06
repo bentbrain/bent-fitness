@@ -224,6 +224,16 @@ export function foodRingTracks(size: number): {
 }
 
 /**
+ * Whether the calorie total in the rings' centre keeps the calorie ring's
+ * colour. Up to six digits it is large text, which needs 3:1. The iPhone
+ * shrinks a total of seven digits or more to fit the centre, so both apps
+ * give it the darker text shade, whatever the text size.
+ */
+export function centreTotalKeepsRingColour(total: number) {
+  return Math.round(total) < 1_000_000;
+}
+
+/**
  * The SVG path of an arc on a circle centred at (`centre`, `centre`), from
  * `from` to `to` degrees clockwise from 12 o'clock. Past half a lap it
  * draws two arcs through the middle, so a sweep just short of a full lap

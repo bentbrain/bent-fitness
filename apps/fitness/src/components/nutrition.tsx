@@ -30,6 +30,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import {
+  centreTotalKeepsRingColour,
   foodRingTracks,
   ringArcPath,
   ringFillAt,
@@ -911,7 +912,9 @@ function FoodRings({
             "font-mono leading-none font-semibold tabular-nums",
             // Five digits take a size down to stay inside the protein ring.
             Math.round(calories) >= 10_000 ? "text-2xl" : "text-3xl",
-            ringLargeText[kcal],
+            centreTotalKeepsRingColour(calories)
+              ? ringLargeText[kcal]
+              : ringText[kcal],
           )}
         >
           {Math.round(calories)}
