@@ -373,8 +373,10 @@ function SessionsPerWeek({ weeks }: { weeks: WeekSessions[] }) {
             <li
               key={week.monday}
               className="flex min-w-0 flex-1 flex-col gap-1.5"
-              aria-label={`Week of ${formatShortDate(week.monday)}: ${said.length ? said.join(", ") : "no sessions"}`}
             >
+              <span className="sr-only">
+                {`Week of ${formatShortDate(week.monday)}: ${said.length ? said.join(", ") : "no sessions"}`}
+              </span>
               <span
                 className="flex flex-col-reverse gap-0.5"
                 aria-hidden="true"
