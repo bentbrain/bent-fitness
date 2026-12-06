@@ -63,6 +63,28 @@ describe("targetStatus", () => {
     );
   });
 
+  test("a fractional protein target compares the difference in whole grams", () => {
+    expect(targetStatus(140.51, 141.49, "protein")).toMatchObject({
+      state: "under",
+      left: 1,
+      note: "1 g to go",
+    });
+    expect(targetStatus(140.51, 141.49, "protein").ratio).toBeLessThan(1);
+    expect(targetStatus(141.49, 140.75, "protein")).toMatchObject({
+      state: "over",
+      over: 1,
+      note: "Target reached, 1 g over",
+    });
+    expect(
+      ringLaps(targetStatus(141.49, 140.75, "protein").ratio).cap,
+    ).not.toBe(null);
+    expect(targetStatus(141.2, 140.9, "protein")).toMatchObject({
+      ratio: 1,
+      state: "onTarget",
+      note: "Target reached",
+    });
+  });
+
   test("protein to go, reached and over", () => {
     expect(targetStatus(92, 140, "protein")).toMatchObject({
       state: "under",

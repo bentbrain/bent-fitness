@@ -29,9 +29,9 @@ function multiple(ratio: number) {
 }
 
 /**
- * The day's `value` against its `target`. The amounts compare in whole
- * units, as the screen shows them: a total that rounds to the target is on
- * target, and anything past it is over. Calories over the target are a
+ * The day's `value` against its `target`, in whole units. A total that
+ * rounds to a whole target is on target, and anything past it is over; a
+ * fractional target is on target within half a unit. Calories over the target are a
  * caution; protein at or over its target is reached. From twice the target
  * the note adds the multiple, as in "4125 kcal over · 2.5× target".
  */
@@ -40,8 +40,12 @@ export function targetStatus(
   target: number,
   kind: FoodTarget,
 ): TargetStatus {
-  // The screen shows the total rounded, so compare that.
-  const difference = roundedTargetRemaining(target, Math.round(value));
+  // The screen shows the total rounded and the target as set. A whole
+  // target compares with the rounded total, so the two read alike; a
+  // fractional one rounds the difference itself.
+  const difference = Number.isInteger(target)
+    ? target - Math.round(value)
+    : roundedTargetRemaining(target, value);
   const left = Math.max(difference, 0);
   const over = Math.max(-difference, 0);
   const state: TargetState =
