@@ -59,7 +59,13 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
     <Screen testID="screen-onboarding" className="pt-8">
       <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
         <Ket expression="nudge" motion size={68} />
-        <AppText textRole="display" weight="heavy" accessibilityRole="header" className="flex-1">
+        <AppText
+          textRole="display"
+          weight="heavy"
+          accessibilityRole="header"
+          className="flex-1"
+          maxFontSizeMultiplier={1.6}
+        >
           {setupCopy.title}
         </AppText>
       </View>
@@ -116,7 +122,7 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
             testID="starter-food"
           >
             <Symbol name="fork.knife" size={12} tintColorClassName="accent-foreground-muted" />
-            <AppText textRole="footnote" tone="muted" numeric>
+            <AppText textRole="footnote" tone="muted" numeric className="shrink">
               {summary.food}
             </AppText>
           </View>

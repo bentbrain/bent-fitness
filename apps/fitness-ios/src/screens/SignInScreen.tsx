@@ -65,7 +65,13 @@ export function SignInScreen({ message }: { message?: string }) {
           {/* At accessibility text sizes Ket sits above the title, so its words keep whole lines. */}
           <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
             <Ket motion size={68} />
-            <AppText textRole="display" weight="heavy" accessibilityRole="header" className="flex-1">
+            <AppText
+              textRole="display"
+              weight="heavy"
+              accessibilityRole="header"
+              className="flex-1"
+              maxFontSizeMultiplier={1.6}
+            >
               Train, eat and track in one place.
             </AppText>
           </View>

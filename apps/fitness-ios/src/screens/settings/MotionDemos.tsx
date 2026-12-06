@@ -330,11 +330,11 @@ function RestDone({
         // eslint-disable-next-line no-restricted-syntax -- the cross-fade is an animated value.
         style={{ opacity: fade }}
       >
-        <AppText tone="done" weight="semibold" className="text-lg">
+        <AppText tone="done" weight="semibold" className="shrink text-lg">
           {finished ? "Rest done" : ""}
         </AppText>
         <AnimatedView
-          className="ml-auto"
+          className="ml-auto shrink-0"
           // eslint-disable-next-line no-restricted-syntax -- the pop is an animated value.
           style={{ transform: [{ scale: pop }] }}
         >

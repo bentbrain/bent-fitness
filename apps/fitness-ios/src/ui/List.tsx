@@ -94,7 +94,8 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
 }: ListRowProps) {
-  // At accessibility text sizes the detail takes its own line under the label, so words stay whole.
+  // At accessibility text sizes the detail takes its own line under the label and the
+  // leading icon steps aside, so the label has the row's width and words stay whole.
   const large = useLargeText();
   const content = (
     <View
@@ -105,7 +106,7 @@ export function ListRow({
       )}
     >
       {icon ? (
-        iconTile ? (
+        large ? null : iconTile ? (
           <View className={cn("size-8 items-center justify-center rounded-lg border-continuous", iconTile)}>
             <Symbol
               name={icon}
