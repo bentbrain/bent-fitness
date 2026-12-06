@@ -19,6 +19,7 @@ import {
   savedMessage,
   weekDescription,
 } from "../src/screens/food/meals";
+import { centreTotalIsLarge } from "../src/screens/food/centre";
 
 let next = 0;
 function record(data: Entity, revision = 1): RecordEntry {
@@ -312,5 +313,15 @@ describe("chart colours", () => {
     expect(blendColor("#c8f53b", "#0b0c09", 1)).toBe("#c8f53b");
     expect(blendColor("#fff", "#000", 0)).toBe("#000000");
     expect(blendColor("rgb(1, 2, 3)", "#000000", 0.5)).toBe("rgb(1, 2, 3)");
+  });
+});
+
+describe("Food ring centre", () => {
+  test("the total stays large text until it has seven digits", () => {
+    // Large text may use the ring's colour at 3:1; smaller text needs the darker shade.
+    expect(centreTotalIsLarge(0)).toBe(true);
+    expect(centreTotalIsLarge(2750)).toBe(true);
+    expect(centreTotalIsLarge(999_999)).toBe(true);
+    expect(centreTotalIsLarge(1_000_000)).toBe(false);
   });
 });

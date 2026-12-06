@@ -1,11 +1,4 @@
-import {
-  foodRingTracks,
-  ringArcPath,
-  ringFillAt,
-  ringFillDuration,
-  ringLaps,
-  ringPoint,
-} from "@bent/fitness-contracts/food-rings";
+import { ringArcPath, ringFillAt, ringFillDuration, ringLaps, ringPoint } from "@bent/fitness-contracts/food-rings";
 import type { TargetStatus } from "@bent/fitness-contracts/food-rings";
 import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, useColorScheme, View } from "react-native";
@@ -16,14 +9,12 @@ import type { TextTone } from "../../ui/Text";
 import { ringTextScale, useRingSize } from "../../ui/TotalsRing";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
+import { centreTotalIsLarge, centreWidth, ringSize, ringTracks } from "./centre";
 import type { daySummary } from "./meals";
 
-const size = 148;
+const size = ringSize;
 const centre = size / 2;
-const tracks = foodRingTracks(size);
-// The centre total and its caption fit a box this share of the ring across, so they
-// stay inside the protein ring's opening with room at the corners.
-const centreWidth = (0.8 * 2 * (tracks.inner.radius - tracks.inner.width / 2)) / size;
+const tracks = ringTracks;
 
 /**
  * Milliseconds since the rings started filling. With Reduce Motion on, or
@@ -253,7 +244,7 @@ export function FoodRings({ summary }: { summary: ReturnType<typeof daySummary> 
             <AppText
               textRole="display"
               weight="bold"
-              tone={kcal}
+              tone={centreTotalIsLarge(calories.value) ? kcal : ringText[kcal]}
               numeric
               className="font-mono"
               maxFontSizeMultiplier={ringTextScale}
