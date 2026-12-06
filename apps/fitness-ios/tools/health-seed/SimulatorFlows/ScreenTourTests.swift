@@ -21,8 +21,8 @@ final class ScreenTourTests: XCTestCase {
     app = XCUIApplication(bundleIdentifier: "build.bent.fitness.dev")
   }
 
-  func capture(_ name: String) {
-    sleep(1)
+  func capture(_ name: String, settle: UInt32 = 1) {
+    sleep(settle)
     let shot = app.screenshot()
     try? shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
     let attachment = XCTAttachment(screenshot: shot)

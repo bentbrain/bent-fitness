@@ -61,9 +61,15 @@ extension ScreenTourTests {
     reveal(element("motion-demos"))
     XCTAssertTrue(tap("motion-open-day-replay"), "About has no Replay for opening a day.")
     capture("about-03-motion")
+    reveal(element("motion-sheet"))
+    let sheetReplay = element("motion-sheet-replay")
+    XCTAssertTrue(sheetReplay.waitForExistence(timeout: 5), "About has no Replay for the sheet.")
+    if !sheetReplay.isHittable { app.swipeUp() }
+    sheetReplay.tap()
+    // The sheet stays expanded for 1.2 seconds: capture once its 380 ms spring settles.
+    usleep(500_000)
+    capture("about-04-sheet-expanded", settle: 0)
     reveal(element("motion-set-done"))
-    XCTAssertTrue(tap("motion-sheet-replay"), "About has no Replay for the sheet.")
-    capture("about-04-sheet-expanded")
     XCTAssertTrue(tap("motion-rest-done-replay"), "About has no Replay for the rest timer.")
     sleep(2)
     capture("about-05-motion-end")
