@@ -22,6 +22,7 @@ import { progressScreens } from "../screens/progress";
 import { searchScreens } from "../screens/search";
 import { settingsScreens } from "../screens/settings";
 import { weekScreens } from "../screens/week";
+import { daySheetRouter } from "../screens/week/router";
 import { rootScreens } from "../screens/root";
 import { takeOpenedReminder, useReminderSchedule } from "./reminders";
 import { useAppTaps } from "./taps";
@@ -41,7 +42,12 @@ const screenOptions = ({ theme }: { theme: Theme }) => ({ statusBarStyle: theme.
  * header opens it there. Sheets and full-screen flows that belong to no
  * tab sit on the root stack above the tabs.
  */
-const WeekStack = createNativeStackNavigator({ screenOptions, screens: { ...weekScreens, ...settingsScreens } });
+const WeekStack = createNativeStackNavigator({
+  screenOptions,
+  // A page opened from the day sheet replaces it.
+  UNSTABLE_router: daySheetRouter,
+  screens: { ...weekScreens, ...settingsScreens },
+});
 const ExercisesStack = createNativeStackNavigator({
   screenOptions,
   screens: { ...exerciseScreens, ...settingsScreens },
