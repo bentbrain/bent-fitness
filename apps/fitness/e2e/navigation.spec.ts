@@ -3283,6 +3283,15 @@ test("the date card keeps its height when the date changes", async ({
       `the chosen day at ${width} px`,
     ).toBe(true);
     expect((await card.boundingBox())?.height).toBe(week);
+    // A range across two other years shrinks to fit rather than lose its end.
+    await page.goto("/?date=2020-12-30");
+    const range = card.locator("[data-slot=date-label] strong");
+    await expect(range).toHaveText("28 Dec 2020 – 3 Jan 2021");
+    expect(
+      await range.evaluate((title) => title.scrollWidth <= title.clientWidth),
+      `the range at ${width} px`,
+    ).toBe(true);
+    expect((await card.boundingBox())?.height).toBe(week);
   }
 });
 
@@ -5195,6 +5204,22 @@ test("the calendar picks a shortcut, a day or a far month", async ({
   await expect(card.locator("[data-slot=date-label]")).toContainText(
     "days ago",
   );
+  // After a month jump, paging the month keeps focus on the paging button.
+  await dateChooser(page).click();
+  await sheet.getByRole("button", { name: /^Choose month and year, / }).click();
+  await sheet.getByRole("button", { name: /^March \d{4}$/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    sheet.getByRole("button", { name: /^\w+ 1 March/ }),
+  ).toBeFocused();
+  const nextMonth = sheet.getByRole("button", {
+    name: "Next month",
+    exact: true,
+  });
+  await nextMonth.click();
+  await expect(sheet.getByRole("grid")).toHaveAccessibleName(/^April /);
+  await expect(nextMonth).toBeFocused();
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await card.getByRole("link", { name: /^Back to today/ }).click();
   await expect(page).toHaveURL(/\/food$/);
   // Typed dates keep the sheet open, the field focused and in view.
@@ -5211,6 +5236,22 @@ test("the calendar picks a shortcut, a day or a far month", async ({
   await expect(card.locator("p[aria-live]")).toHaveText(
     /^Saturday 15 March 2025/,
   );
+});
+
+test("the date card's steps stop at the ends of the calendar", async ({
+  page,
+}) => {
+  await page.goto("/food?date=9999-12-31");
+  const card = page.locator("[data-slot=date-nav]");
+  await expect(card.getByRole("button", { name: "Next day" })).toBeDisabled();
+  await expect(
+    card.getByRole("link", { name: "Previous day, Thursday 30 December 9999" }),
+  ).toBeVisible();
+  await dateChooser(page).click();
+  const sheet = page.getByRole("dialog", { name: "Choose date" });
+  await expect(
+    sheet.getByRole("button", { name: "Next month", exact: true }),
+  ).toBeDisabled();
 });
 
 test("the date card announces the day and keeps focus after the browser's Back and Forward", async ({
@@ -5233,10 +5274,12 @@ test("the date card announces the day and keeps focus after the browser's Back a
   await expect(page).toHaveURL(/\/food$/);
   await expect(card.locator("[data-slot=date-label]")).toContainText("Today");
   await expect(card.locator("p[aria-live]")).toHaveText(/^Today, /);
-  await expect(dateChooser(page)).toBeFocused();
+  // Focus returns to the step it was on.
+  const previous = card.getByRole("link", { name: /^Previous day, / });
+  await expect(previous).toBeFocused();
   await page.goForward();
   await expect(card.locator("p[aria-live]")).toHaveText(/, yesterday$/);
-  await expect(dateChooser(page)).toBeFocused();
+  await expect(previous).toBeFocused();
 });
 
 test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({

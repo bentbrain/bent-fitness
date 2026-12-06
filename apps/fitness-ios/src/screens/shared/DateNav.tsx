@@ -23,6 +23,10 @@ import { cn } from "../../ui/utils";
 
 /** The space between the card's rows, in points (gap-1.5). */
 const rowGap = 6;
+/** How far the card's text grows with the system text size. */
+const textScale = 1.6;
+/** How far the calendar's day numbers grow, so two digits fit their circle. */
+const dayScale = 1.4;
 
 /**
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
@@ -45,7 +49,7 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
   // How far the date moves down on today: half the Back to today row, and
   // on Week half the chosen day's line.
   const [offset, setOffset] = useState(0);
-  const [line, setLine] = useState(0);
+  const [chosenLine, setChosenLine] = useState(0);
   const shift = useRef(new Animated.Value(nav.away ? 0 : 1)).current;
   useEffect(() => {
     const value = nav.away ? 0 : 1;
@@ -66,16 +70,29 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
     AccessibilityInfo.announceForAccessibility(dateNav(screen, next, today).announcement);
   }
 
-  const steps = (direction: "previous" | "next") => (
-    <IconButton
-      icon={direction === "previous" ? "chevron.left" : "chevron.right"}
-      label={nav[direction].label}
-      tone="bare"
-      size="lg"
-      onPress={() => change(nav[direction].date)}
-      testID={`date-${direction}`}
-    />
-  );
+  const steps = (direction: "previous" | "next") => {
+    // Null past either end of the calendar.
+    const target = nav[direction].date;
+    return (
+      <IconButton
+        icon={direction === "previous" ? "chevron.left" : "chevron.right"}
+        label={nav[direction].label}
+        tone="bare"
+        size="lg"
+        disabled={!target}
+        onPress={() => target && change(target)}
+        testID={`date-${direction}`}
+      />
+    );
+  };
+  // Each line keeps to one line, and its text stops growing at 1.6 times, so
+  // the card is one height on every day at every text size.
+  const line = {
+    numberOfLines: 1,
+    maxFontSizeMultiplier: textScale,
+    adjustsFontSizeToFit: true,
+    minimumFontScale: 0.7,
+  };
   const chooser = (
     <Pressable
       onPress={() => {
@@ -91,11 +108,11 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
       )}
       testID="date-pick"
     >
-      <AppText textRole="headline" weight="bold" numberOfLines={large ? 2 : 1} className="text-center">
+      <AppText textRole="headline" weight="bold" {...line} className="text-center">
         {nav.title}
       </AppText>
       <View className="max-w-full flex-row items-center gap-1">
-        <AppText textRole="footnote" tone="muted" numeric numberOfLines={large ? 2 : 1} className="shrink text-center">
+        <AppText textRole="footnote" tone="muted" numeric {...line} className="shrink text-center">
           {nav.detail}
         </AppText>
         <Symbol name="chevron.down" size={11} weight="semibold" tintColorClassName="accent-foreground-muted" />
@@ -105,8 +122,8 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
           textRole="footnote"
           tone="muted"
           numeric
-          numberOfLines={large ? 2 : 1}
-          onLayout={(event) => setLine(event.nativeEvent.layout.height)}
+          {...line}
+          onLayout={(event) => setChosenLine(event.nativeEvent.layout.height)}
           className={cn("text-center", !nav.chosen && "opacity-0")}
         >
           {nav.chosen ?? " "}
@@ -138,7 +155,9 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
       <Animated.View
         // eslint-disable-next-line no-restricted-syntax -- the date's move to the centre is an animated value.
         style={{
-          transform: [{ translateY: shift.interpolate({ inputRange: [0, 1], outputRange: [0, offset + line / 2] }) }],
+          transform: [
+            { translateY: shift.interpolate({ inputRange: [0, 1], outputRange: [0, offset + chosenLine / 2] }) },
+          ],
         }}
       >
         <View className={cn(large ? "gap-1" : "flex-row items-center gap-1")}>
@@ -268,7 +287,7 @@ function CalendarBody({
               accessibilityState={{ selected: shortcut.chosen }}
               className={cn(
                 "min-h-10 justify-center rounded-full border px-3.5 active:opacity-70",
-                shortcut.chosen ? "border-volt bg-volt" : "border-border-strong bg-card",
+                shortcut.chosen ? "border-foreground bg-volt" : "border-border-strong bg-card",
               )}
             >
               <AppText textRole="footnote" weight="semibold" tone={shortcut.chosen ? "onVolt" : "default"}>
@@ -329,7 +348,7 @@ function CalendarBody({
                     className={cn(
                       "min-h-11 items-center justify-center rounded-full active:opacity-70",
                       item.current && "bg-foreground",
-                      item.chosen && "bg-volt",
+                      item.chosen && "border-2 border-foreground bg-volt",
                     )}
                   >
                     <AppText
@@ -371,11 +390,11 @@ function CalendarBody({
                           className={cn(
                             "size-10 items-center justify-center rounded-full active:opacity-70",
                             day.today && !day.chosen && "bg-foreground",
-                            day.chosen && "bg-volt",
+                            day.chosen && "border-2 border-foreground bg-volt",
                           )}
                           testID={`date-sheet-day-${at}`}
                         >
-                          {/* Today's date sits in a filled ink circle in the text colour, also on the chosen volt day. */}
+                          {/* Today's date sits in a filled circle in the text colour, also on the chosen day, which is volt inside a ring so the two differ in shape. */}
                           <View
                             className={cn(
                               "size-8 items-center justify-center rounded-full",
@@ -385,6 +404,9 @@ function CalendarBody({
                             <AppText
                               weight={day.today || day.chosen ? "bold" : "regular"}
                               numeric
+                              numberOfLines={1}
+                              maxFontSizeMultiplier={dayScale}
+                              adjustsFontSizeToFit
                               className={cn(day.today && !day.chosen && "text-screen")}
                               tone={
                                 day.today

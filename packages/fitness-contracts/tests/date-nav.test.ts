@@ -199,9 +199,9 @@ describe("calendar", () => {
     expect(addMonths("9999-12-31", 1)).toBeNull();
     expect(addMonths("9999-06-01", 12)).toBeNull();
     expect(addMonths("9998-12-01", 12)).toBe("9999-12-01");
-    expect(addMonths("0000-01-01", -1)).toBeNull();
-    expect(addMonths("0000-11-01", -12)).toBeNull();
-    expect(addMonths("0001-01-01", -12)).toBe("0000-01-01");
+    expect(addMonths("0001-01-01", -1)).toBeNull();
+    expect(addMonths("0001-11-01", -12)).toBeNull();
+    expect(addMonths("0002-01-01", -12)).toBe("0001-01-01");
 
     const last = calendarMonth("food", "9999-12-01", "9999-12-31", today);
     expect(last.title).toBe("December 9999");
@@ -210,21 +210,32 @@ describe("calendar", () => {
     const lastDays = last.weeks.flatMap((week) => week.days);
     expect(lastDays.filter((d) => d.date).at(-1)?.date).toBe("9999-12-31");
     expect(lastDays.at(-1)).toMatchObject({ date: null, label: "" });
+    expect(new Set(lastDays.map((d) => d.key)).size).toBe(lastDays.length);
 
-    const first = calendarMonth("week", "0000-01-01", "0000-01-01", today);
+    // 1 January 0001 is a Monday, so the first month starts on a full week.
+    const first = calendarMonth("week", "0001-01-01", "0001-01-01", today);
     expect(first.previous).toBeNull();
-    expect(first.weeks[0]?.monday).toBeNull();
-    const firstDays = first.weeks.flatMap((week) => week.days);
-    expect(firstDays.filter((d) => d.date)[0]).toMatchObject({
-      date: "0000-01-01",
+    expect(first.weeks[0]?.monday).toBe("0001-01-01");
+    expect(first.weeks[0]?.days[0]).toMatchObject({
+      date: "0001-01-01",
       day: 1,
       inMonth: true,
       chosen: true,
     });
-    expect(
-      firstDays.every((d) => d.date === null || /^\d{4}-/.test(d.date)),
-    ).toBe(true);
-    expect(new Set(firstDays.map((d) => d.key)).size).toBe(firstDays.length);
+  });
+
+  test("the card's steps stop at the ends of the calendar", () => {
+    const end = dateNav("food", "9999-12-31", today);
+    expect(end.next).toEqual({ date: null, label: "Next day" });
+    expect(end.previous.date).toBe("9999-12-30");
+    expect(dateNav("week", "9999-12-28", today).next).toEqual({
+      date: null,
+      label: "Next week",
+    });
+    const start = dateNav("body", "0001-01-01", today);
+    expect(start.previous).toEqual({ date: null, label: "Previous day" });
+    expect(start.next.date).toBe("0001-01-02");
+    expect(dateNav("week", "0001-01-05", today).previous.date).toBeNull();
   });
 
   test("a month from Monday, marking today and the chosen day", () => {

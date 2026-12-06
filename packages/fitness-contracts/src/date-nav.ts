@@ -154,8 +154,9 @@ export function dateStep(screen: DateScreen) {
 export function dateNav(screen: DateScreen, date: string, today: string) {
   const away = date !== today;
   const step = dateStep(screen);
-  const previous = addDays(date, -step);
-  const next = addDays(date, step);
+  // Null past either end of the calendar, where a step has nowhere to go.
+  const previous = stepDay(date, -step);
+  const next = stepDay(date, step);
   if (screen === "week") {
     const monday = mondayOf(date);
     const week = weekLabel(monday, today);
@@ -175,11 +176,15 @@ export function dateNav(screen: DateScreen, date: string, today: string) {
       announcement: spoken.charAt(0).toUpperCase() + spoken.slice(1),
       previous: {
         date: previous,
-        label: `${dateNavCopy.previousWeek}, ${weekRange(mondayOf(previous), today)}`,
+        label: previous
+          ? `${dateNavCopy.previousWeek}, ${weekRange(mondayOf(previous), today)}`
+          : dateNavCopy.previousWeek,
       },
       next: {
         date: next,
-        label: `${dateNavCopy.nextWeek}, ${weekRange(mondayOf(next), today)}`,
+        label: next
+          ? `${dateNavCopy.nextWeek}, ${weekRange(mondayOf(next), today)}`
+          : dateNavCopy.nextWeek,
       },
       back: away ? backToToday(today) : null,
     };
@@ -197,11 +202,15 @@ export function dateNav(screen: DateScreen, date: string, today: string) {
     announcement: spoken.charAt(0).toUpperCase() + spoken.slice(1),
     previous: {
       date: previous,
-      label: `${dateNavCopy.previousDay}, ${longDay(previous, today)}`,
+      label: previous
+        ? `${dateNavCopy.previousDay}, ${longDay(previous, today)}`
+        : dateNavCopy.previousDay,
     },
     next: {
       date: next,
-      label: `${dateNavCopy.nextDay}, ${longDay(next, today)}`,
+      label: next
+        ? `${dateNavCopy.nextDay}, ${longDay(next, today)}`
+        : dateNavCopy.nextDay,
     },
     back: away ? backToToday(today) : null,
   };
@@ -242,15 +251,19 @@ export function dateShortcuts(screen: DateScreen, date: string, today: string) {
 }
 
 /*
- * The calendar reaches the dates a URL can carry: four-digit years, from
- * 1 January 0000 to 31 December 9999.
+ * The calendar reaches the dates the date field takes: from 1 January 0001,
+ * a Monday, to 31 December 9999.
  */
 /** The ISO day at a UTC time, or null outside the calendar. */
 function dayAt(time: number) {
   const at = new Date(time);
   const year = at.getUTCFullYear();
-  if (year < 0 || year > 9999) return null;
+  if (year < 1 || year > 9999) return null;
   return `${String(year).padStart(4, "0")}-${String(at.getUTCMonth() + 1).padStart(2, "0")}-${String(at.getUTCDate()).padStart(2, "0")}`;
+}
+/** The day `count` days from `date`, or null outside the calendar. */
+function stepDay(date: string, count: number) {
+  return dayAt(Date.parse(date + "T12:00:00Z") + count * 86400000);
 }
 
 /** The first day of the month containing `date`. */
@@ -264,7 +277,7 @@ export function monthOf(date: string) {
 export function addMonths(date: string, count: number) {
   const { year, month } = parts(date);
   const index = year * 12 + month + count;
-  if (index < 0 || index > 9999 * 12 + 11) return null;
+  if (index < 12 || index > 9999 * 12 + 11) return null;
   const y = Math.floor(index / 12);
   const m = index - y * 12 + 1;
   return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;

@@ -38,23 +38,18 @@ const outlineClass = cn(
   "w-full border-border-strong",
 );
 
-/** A part of the card that takes focus again after a change of day. */
-type Restore = "previous" | "next" | "chooser" | "sheet";
+/** Where focus was in a card as it left: a part of it, or the open calendar. */
+type Part = "previous" | "next" | "chooser" | "sheet";
 
 /**
  * Food and Bodyweight open afresh for each day, so a change of day remounts
- * the card. Before the card changes the day it notes the day it goes to,
- * where focus was and whether the calendar was open while a date was
- * typed. The next card picks the note up only on that page and day; any
- * card that mounts clears it, so a note never outlives its change.
+ * the card. As a card leaves the page it notes its page, its day and where
+ * focus was in it. The next card on that page reads the note once it has
+ * mounted, after the old card has gone; with another day, it announces the
+ * day and takes focus back. This covers the card's own changes and the
+ * browser's Back and Forward alike.
  */
-let restore: { path: DatePath; date: string; part: Restore } | null = null;
-/**
- * The day the last card showed as it went, and whether it held focus. A card
- * that mounts on the same page with another day, as after the browser's
- * Back or Forward, announces its day and takes focus back if it had it.
- */
-let shown: { path: DatePath; date: string; focused: boolean } | null = null;
+let left: { path: DatePath; date: string; part: Part | null } | null = null;
 
 /**
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
@@ -81,45 +76,57 @@ export function DateNav({
   const nav = dateNav(screen, date, today);
   const root = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLParagraphElement>(null);
-  // Read once, as the card mounts after a change of day.
-  const [restored] = useState((): Restore | "returned" | null => {
-    if (restore?.path === path && restore.date === date) return restore.part;
-    if (shown?.path === path && shown.date !== date)
-      return shown.focused ? "chooser" : "returned";
-    return null;
-  });
-  const [open, setOpen] = useState(restored === "sheet");
-  const opened = useRef(true);
+  const [open, setOpen] = useState(false);
+  // Reopened after a typed date, the calendar returns to the field.
+  const [reopened, setReopened] = useState(false);
+  // Closing sets this at once, before the change of day it may make.
+  const showing = useRef(false);
+  const show = (next: boolean) => {
+    showing.current = next;
+    setOpen(next);
+  };
+  const mounted = useRef(false);
   useEffect(() => {
-    restore = null;
-    if (opened.current) {
-      opened.current = false;
-      if (restored && restored !== "sheet" && restored !== "returned")
-        root.current
-          ?.querySelector<HTMLElement>(`[data-date-part=${restored}]`)
-          ?.focus();
+    if (!mounted.current) {
+      mounted.current = true;
+      const note = left;
+      left = null;
       // The day the page opened on isn't news.
-      if (!restored) return;
+      if (note?.path !== path || note.date === date) return;
+      if (note.part === "sheet") {
+        setReopened(true);
+        show(true);
+      } else if (note.part)
+        root.current
+          ?.querySelector<HTMLElement>(`[data-date-part=${note.part}]`)
+          ?.focus();
     }
     // The live region is in the page before its words change, so screen
     // readers hear each new day.
     if (live.current) live.current.textContent = nav.announcement;
-  }, [date, restored, nav.announcement]);
-  // The card's last day and focus, read before it leaves the page.
-  const showing = useRef({ path, date });
-  showing.current = { path, date };
+  }, [path, date, nav.announcement]);
+  // The card's page and day, read as it leaves.
+  const current = useRef({ path, date });
+  current.current = { path, date };
   useLayoutEffect(
     () => () => {
-      shown = {
-        ...showing.current,
-        focused: Boolean(root.current?.contains(document.activeElement)),
+      const focused = document.activeElement;
+      const inside =
+        root.current?.contains(focused) ||
+        Boolean(focused?.closest("[data-date-sheet]"));
+      left = {
+        ...current.current,
+        part: !inside
+          ? null
+          : showing.current
+            ? "sheet"
+            : // Back to today and the closed calendar hand focus to the date.
+              ((focused?.closest<HTMLElement>("[data-date-part]")?.dataset
+                .datePart as Part | undefined) ?? "chooser"),
       };
     },
     [],
   );
-  const remember = (part: Restore, to: string) => {
-    restore = { path, date: to, part };
-  };
   return (
     <div
       ref={root}
@@ -143,33 +150,33 @@ export function DateNav({
               : "translate-y-[1.5625rem]"),
         )}
       >
-        <Button
-          className={stepClass}
-          render={
-            <Link
-              to={path}
-              search={dateSearch(nav.previous.date, today)}
-              activeOptions={{ exact: true }}
-              aria-label={nav.previous.label}
-              data-date-part="previous"
-              onClick={() => remember("previous", nav.previous.date)}
-            />
-          }
-        >
-          <Icon name="back" />
-        </Button>
+        <Step path={path} part="previous" step={nav.previous} />
         <Button
           data-date-part="chooser"
-          className="grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
+          className="@container grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
           aria-haspopup="dialog"
           aria-label={nav.chooseLabel}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setReopened(false);
+            show(true);
+          }}
         >
           <span
             data-slot="date-label"
             className="grid min-w-0 justify-items-center"
           >
-            <strong className="max-w-full truncate text-card-title leading-6 font-bold">
+            <strong
+              className={cn(
+                "max-w-full truncate text-card-title font-bold",
+                // A week's range, up to "28 Dec 2020 – 3 Jan 2021", shrinks
+                // to fit a narrow card rather than lose its end.
+                nav.title.includes("–") &&
+                  "text-[min(1.0625rem,7.5cqi)] tracking-[-0.01em]",
+                // After the size, which would otherwise replace it, so the
+                // line keeps its height.
+                "leading-6",
+              )}
+            >
               {nav.title}
             </strong>
             <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-meta text-muted-foreground tabular-nums">
@@ -188,21 +195,7 @@ export function DateNav({
             )}
           </span>
         </Button>
-        <Button
-          className={stepClass}
-          render={
-            <Link
-              to={path}
-              search={dateSearch(nav.next.date, today)}
-              activeOptions={{ exact: true }}
-              aria-label={nav.next.label}
-              data-date-part="next"
-              onClick={() => remember("next", nav.next.date)}
-            />
-          }
-        >
-          <Icon name="forward" />
-        </Button>
+        <Step path={path} part="next" step={nav.next} />
       </div>
       {nav.back ? (
         <Button
@@ -214,10 +207,7 @@ export function DateNav({
               activeOptions={{ exact: true }}
               aria-label={nav.back.label}
               // The button goes once today shows, so focus moves to the date.
-              onClick={() => {
-                remember("chooser", today);
-                chooserOf(root.current)?.focus();
-              }}
+              onClick={() => chooserOf(root.current)?.focus()}
             />
           }
         >
@@ -228,15 +218,16 @@ export function DateNav({
         <span aria-hidden="true" className="invisible min-h-11" />
       )}
       <p ref={live} className="sr-only" aria-live="polite" />
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={show}>
         <SheetBackdrop />
         <SheetContent
           className="sm:max-w-100"
+          data-date-sheet
           data-feedback-private
           data-feedback-redact
           // Reopened after a typed date, the sheet returns to the field.
           initialFocus={
-            restored === "sheet"
+            reopened
               ? () => document.querySelector<HTMLElement>("[data-date-typed]")
               : undefined
           }
@@ -246,13 +237,48 @@ export function DateNav({
             <DateSheet
               path={path}
               screen={screen}
-              onClose={() => setOpen(false)}
-              onGo={(to, close) => remember(close ? "chooser" : "sheet", to)}
+              onClose={() => show(false)}
             />
           )}
         </SheetContent>
       </Dialog>
     </div>
+  );
+}
+
+/** ‹ or ›, which can't step past either end of the calendar. */
+function Step({
+  path,
+  part,
+  step,
+}: {
+  path: DatePath;
+  part: "previous" | "next";
+  step: { date: string | null; label: string };
+}) {
+  const { today } = useAccount();
+  const icon = <Icon name={part === "previous" ? "back" : "forward"} />;
+  if (!step.date)
+    return (
+      <Button className={stepClass} aria-label={step.label} disabled>
+        {icon}
+      </Button>
+    );
+  return (
+    <Button
+      className={stepClass}
+      render={
+        <Link
+          to={path}
+          search={dateSearch(step.date, today)}
+          activeOptions={{ exact: true }}
+          aria-label={step.label}
+          data-date-part={part}
+        />
+      }
+    >
+      {icon}
+    </Button>
   );
 }
 
@@ -267,31 +293,24 @@ function DateSheet({
   path,
   screen,
   onClose,
-  onGo,
 }: {
   path: DatePath;
   screen: DateScreen;
   onClose: () => void;
-  /** Before each change of day, with the day and whether the sheet closes. */
-  onGo: (date: string, close: boolean) => void;
 }) {
   const { date, today } = useAccount();
   const navigate = useNavigate();
   const [month, setMonth] = useState(monthOf(date));
   const [jump, setJump] = useState(false);
-  // After the month and year jump, the month's grid takes focus.
-  const [picked, setPicked] = useState(false);
   const go = (day: string, close = true) => {
     // The day already shown stays put, with no new history entry.
-    if (day !== date) {
-      onGo(day, close);
+    if (close) onClose();
+    if (day !== date)
       void navigate({
         to: path,
         search: dateSearch(day, today),
         resetScroll: false,
       });
-    }
-    if (close) onClose();
   };
   const calendar = calendarMonth(screen, month, date, today);
   const year = calendarYear(Number(month.slice(0, 4)), date, today);
@@ -314,7 +333,7 @@ function DateSheet({
               appearance="outline"
               size="sm"
               aria-pressed={shortcut.chosen}
-              className="aria-pressed:border-volt aria-pressed:bg-volt aria-pressed:text-volt-foreground"
+              className="aria-pressed:border-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
               onClick={() => go(shortcut.date)}
             >
               {shortcut.label}
@@ -339,7 +358,6 @@ function DateSheet({
               aria-label={`${dateNavCopy.chooseMonth}, ${jump ? year.title : calendar.title}`}
               onClick={() => {
                 setJump(!jump);
-                setPicked(false);
               }}
             >
               <span aria-live="polite">
@@ -378,12 +396,16 @@ function DateSheet({
                     "min-h-11 rounded-full text-[0.9375rem] font-semibold transition-colors hover:bg-muted",
                     item.current &&
                       "bg-foreground text-background hover:bg-foreground",
-                    item.chosen && "bg-volt text-volt-foreground hover:bg-volt",
+                    item.chosen &&
+                      "bg-volt text-volt-foreground ring-2 ring-foreground ring-inset hover:bg-volt",
                   )}
                   onClick={() => {
                     setMonth(item.month);
                     setJump(false);
-                    setPicked(true);
+                    // The month's grid takes focus on the day it starts on.
+                    const day =
+                      monthOf(date) === item.month ? date : item.month;
+                    requestAnimationFrame(() => focusDay(day));
                   }}
                 >
                   {item.short}
@@ -395,7 +417,6 @@ function DateSheet({
               key={month}
               calendar={calendar}
               date={date}
-              focused={picked}
               onPick={(day) => go(day)}
               onMonth={setMonth}
             />
@@ -438,21 +459,19 @@ function DateSheet({
 }
 
 /**
- * The month's days from Monday. Today's date sits in a filled ink circle, in
- * the text colour, and the chosen day is volt; on Week the chosen week is
+ * The month's days from Monday. Today's date sits in a filled circle in the
+ * text colour, and the chosen day is volt inside a ring of that colour, so
+ * the two differ in shape as well as colour; on Week the chosen week is
  * shaded. Arrow keys move between days, across months too.
  */
 function MonthGrid({
   calendar,
   date,
-  focused,
   onPick,
   onMonth,
 }: {
   calendar: ReturnType<typeof calendarMonth>;
   date: string;
-  /** Whether the grid opens with focus on its day, as after a month jump. */
-  focused: boolean;
   onPick: (day: string) => void;
   onMonth: (month: string) => void;
 }) {
@@ -462,8 +481,8 @@ function MonthGrid({
   const [focus, setFocus] = useState(
     inMonth.some((day) => day.date === date) ? date : (inMonth[0]?.date ?? ""),
   );
-  // Arrow keys move focus; otherwise the first render leaves it where it is.
-  const moved = useRef(focused);
+  // Arrow keys move focus; the first render leaves it where it is.
+  const moved = useRef(false);
   useEffect(() => {
     if (moved.current) focusDay(focus);
   }, [focus]);
@@ -532,7 +551,7 @@ function MonthGrid({
                         !day.chosen &&
                         "bg-foreground font-bold text-background hover:bg-foreground",
                       day.chosen &&
-                        "bg-volt font-bold text-volt-foreground hover:bg-volt",
+                        "bg-volt font-bold text-volt-foreground ring-2 ring-foreground ring-inset hover:bg-volt",
                     )}
                     onClick={() => onPick(day.date)}
                   >
