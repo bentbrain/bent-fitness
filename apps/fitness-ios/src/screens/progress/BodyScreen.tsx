@@ -30,12 +30,6 @@ import {
 import type { Weigh, WeighInEdit } from "./summary";
 
 export function BodyScreen() {
-  const { date } = useConfiguredAccount();
-  // A new day starts a fresh form, as the web page does for each date.
-  return <Bodyweight key={date} />;
-}
-
-function Bodyweight() {
   const { sync, settings, date, setDate } = useConfiguredAccount();
   const units = settings.units;
   const [formDate, setFormDate] = useState(date);
@@ -46,6 +40,18 @@ function Bodyweight() {
   const [refreshing, setRefreshing] = useState(false);
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
+  // A new day starts a fresh form, as the web page does for each date. The
+  // screen itself stays, so the date card keeps VoiceOver on the step.
+  const [formDay, setFormDay] = useState(date);
+  if (formDay !== date) {
+    setFormDay(date);
+    setFormDate(date);
+    setWeight("");
+    setError("");
+    setSaved("");
+    setShowAll(false);
+    setEditing(undefined);
+  }
 
   const daily = dailyWeights(sync.records);
   const chart = bodyChart(daily);
