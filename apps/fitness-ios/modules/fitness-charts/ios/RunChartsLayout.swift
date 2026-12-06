@@ -99,9 +99,13 @@ enum RunChartsLayout {
   }
 
   /// Pace in seconds a kilometre, padded, with a gridline each minute (or half minute on a narrow range).
+  /// The range holds every recorded pace, both ends of each step's target and the average, so a
+  /// target band and the average guide always show.
   static func pace(_ spec: RunChartsSpec) -> RunChartScale {
-    let paces = spec.points.compactMap(\.pace) + spec.bands.compactMap(\.fast) + (spec.paceAverage.map { [$0] } ?? [])
-    guard let fastest = paces.min(), let slowest = spec.points.compactMap(\.pace).max() ?? paces.max() else {
+    let paces =
+      spec.points.compactMap(\.pace) + spec.bands.compactMap(\.fast) + spec.bands.compactMap(\.slow)
+      + (spec.paceAverage.map { [$0] } ?? [])
+    guard let fastest = paces.min(), let slowest = paces.max() else {
       return RunChartScale(low: 240, high: 480, ticks: [300, 360, 420])
     }
     let pad = max(8, (slowest - fastest) * 0.06)

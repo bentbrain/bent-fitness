@@ -87,6 +87,8 @@ struct RunChartHeights: Record {
   /// Room for the main axis on the left and the second one on the right.
   @Field var left: Double = 34
   @Field var right: Double = 30
+  /// How much larger the chart text draws than its base size, for Larger Text.
+  @Field var textScale: Double = 1
 }
 
 /// Everything JavaScript sends to draw the run's charts.

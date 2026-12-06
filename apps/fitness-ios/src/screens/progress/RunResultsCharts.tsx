@@ -2,7 +2,7 @@ import type { RunDetails } from "@bent/fitness-contracts/run-details";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import {
   heartRateZoneOf,
-  heartRateZoneStarts,
+  heartRateZoneStartsFor,
   runResultsCopy,
   runSeries,
   seriesAverage,
@@ -10,9 +10,9 @@ import {
 } from "@bent/fitness-contracts/run-results";
 import type { RunStepBand, RunTrack, RunTrackPoint } from "@bent/fitness-contracts/run-results";
 import { memo, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { withUniwind } from "uniwind";
-import { RunCharts as NativeRunCharts, runChartHeights, runChartsHeight } from "../../../modules/fitness-charts";
+import { RunCharts as NativeRunCharts, runChartsHeight, scaledRunChartHeights } from "../../../modules/fitness-charts";
 import type { RunChartsMode, RunChartsSpec } from "../../../modules/fitness-charts";
 import { haptic } from "../../ui/haptics";
 import { Symbol } from "../../ui/Symbol";
@@ -59,6 +59,7 @@ function useChartsSpec(
   maxHeartRate: number | null,
 ): RunChartsSpec {
   const colors = useChartColors();
+  const { fontScale } = useWindowDimensions();
   return useMemo(() => {
     const copy = runResultsCopy;
     const summary = (measure: "pace" | "heartRate" | "elevation" | "cadence") => {
@@ -115,9 +116,9 @@ function useChartsSpec(
         elevationValue: "{value} metres",
         cadenceValue: "{value} steps a minute",
       },
-      heights: runChartHeights,
+      heights: scaledRunChartHeights(fontScale),
     };
-  }, [details, track, bands, distanceKm, zoneStarts, maxHeartRate, colors]);
+  }, [details, track, bands, distanceKm, zoneStarts, maxHeartRate, colors, fontScale]);
 }
 
 function optional<K extends string>(key: K, value: number | undefined): Partial<Record<K, number>> {
@@ -305,5 +306,5 @@ export const RunChartsSection = memo(function RunChartsSection({
 
 /** The bpm each zone starts at for a maximum heart rate, or none without one. */
 export function zoneStartsFor(maxHeartRate: number | null): number[] {
-  return maxHeartRate ? heartRateZoneStarts.map((share) => Math.round(maxHeartRate * share)) : [];
+  return maxHeartRate ? heartRateZoneStartsFor(maxHeartRate) : [];
 }

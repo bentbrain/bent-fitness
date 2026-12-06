@@ -32,4 +32,12 @@ final class RunRouteMatchTests: XCTestCase {
     XCTAssertNil(
       RunRouteMatch.pick([candidate(0, seconds: 600), candidate(0)], start: start, seconds: nil, metres: nil))
   }
+
+  func testAWorkoutThatDiffersFromTheRunIsNotItsRoute() {
+    // Another app's workout left in Health after the run's own was removed.
+    XCTAssertNil(RunRouteMatch.pick([candidate(0, seconds: 1800, metres: 6200)], start: start, seconds: 1500, metres: 5400))
+    XCTAssertNil(RunRouteMatch.pick([candidate(0, seconds: 1500, metres: 4000)], start: start, seconds: 1500, metres: 5400))
+    // Small differences between recordings still match.
+    XCTAssertEqual(RunRouteMatch.pick([candidate(0, seconds: 1530, metres: 5450)], start: start, seconds: 1500, metres: 5400), 0)
+  }
 }

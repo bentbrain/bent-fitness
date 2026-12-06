@@ -332,8 +332,11 @@ struct RunChartsBody: View {
 
   // MARK: Labels
 
+  /// A text size grown with Larger Text, as far as the heights allow.
+  private func sized(_ size: CGFloat) -> CGFloat { size * CGFloat(max(1, heights.textScale)) }
+
   private func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-    .system(size: size, weight: weight, design: .monospaced)
+    .system(size: sized(size), weight: weight, design: .monospaced)
   }
 
   private func paceText(_ seconds: Double) -> String {
@@ -455,7 +458,7 @@ struct RunChartsBody: View {
       if let label = band.label, band.fast != nil, spec.end > 0 {
         let x = plot.minX + plot.width * CGFloat((band.from + band.to) / 2 / spec.end)
         Text(label.uppercased())
-          .font(.system(size: 9, weight: .bold))
+          .font(.system(size: sized(9), weight: .bold))
           .tracking(1)
           .foregroundStyle(muted)
           .lineLimit(1)
@@ -478,7 +481,7 @@ struct RunChartsBody: View {
   private func key(_ glyph: some View, _ title: String) -> some View {
     HStack(spacing: 6) {
       glyph
-      Text(title).font(.system(size: 11)).foregroundStyle(muted).lineLimit(1)
+      Text(title).font(.system(size: sized(11))).foregroundStyle(muted).lineLimit(1)
     }
   }
 
@@ -516,7 +519,7 @@ struct RunChartsBody: View {
           }
         }().uppercased()
       )
-      .font(.system(size: 11, weight: .bold))
+      .font(.system(size: sized(11), weight: .bold))
       .tracking(1.4)
       .foregroundStyle(muted)
       .lineLimit(1)

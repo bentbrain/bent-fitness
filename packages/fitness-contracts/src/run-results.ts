@@ -13,7 +13,7 @@ export function paceText(secondsPerKm: number) {
 }
 
 export type SplitRow = {
-  /** `1`, `2`… or the part kilometre the run ended with, such as `0.4`. */
+  /** `1`, `2`… or the part kilometre the run ended with, such as `0.64`. */
   label: string;
   seconds: number;
   /** Seconds per kilometre. */
@@ -21,7 +21,7 @@ export type SplitRow = {
   heartRate?: number;
   ascentMetres?: number;
   descentMetres?: number;
-  /** Metres gained over the split, less metres lost; absent without either. */
+  /** Metres gained over the split, less metres lost, rounded; absent without either. */
   elevationChange?: number;
   /** The bar's length: the fastest split's pace over this one's, 0–1. */
   share: number;
@@ -47,12 +47,18 @@ export function splitRows(details: RunDetails): SplitRow[] {
     const pace = paces[index]!;
     const partial = split.metres < 999;
     const label = partial
-      ? String(Math.round(split.metres / 100) / 10)
+      ? (split.metres / 1000).toFixed(2)
       : String(index + 1);
+    const change =
+      split.ascentMetres === undefined && split.descentMetres === undefined
+        ? undefined
+        : Math.round((split.ascentMetres ?? 0) - (split.descentMetres ?? 0));
     const spoken = [
-      `${partial ? `Last ${label} km` : `Kilometre ${label}`}, ${paceText(pace).replace(" /km", " a kilometre")}`,
+      `${partial ? `Last ${Math.round(split.metres)} metres` : `Kilometre ${label}`}, ${paceText(pace).replace(" /km", " a kilometre")}`,
       split.heartRate ? `${split.heartRate} bpm` : undefined,
-      split.ascentMetres ? `${Math.round(split.ascentMetres)} m up` : undefined,
+      change
+        ? `${change > 0 ? "up" : "down"} ${Math.abs(change)} m`
+        : undefined,
       index === fastestIndex ? "fastest split" : undefined,
     ];
     return {
@@ -66,12 +72,7 @@ export function splitRows(details: RunDetails): SplitRow[] {
       ...(split.descentMetres === undefined
         ? {}
         : { descentMetres: split.descentMetres }),
-      ...(split.ascentMetres === undefined && split.descentMetres === undefined
-        ? {}
-        : {
-            elevationChange:
-              (split.ascentMetres ?? 0) - (split.descentMetres ?? 0),
-          }),
+      ...(change === undefined ? {} : { elevationChange: change }),
       share: Math.min(1, fastestPace / pace),
       fastest: index === fastestIndex,
       partial,
@@ -241,6 +242,14 @@ export type HeartRateZone = {
   share: number;
 };
 
+/**
+ * Where each zone starts in beats per minute, rounded once, so the chart,
+ * the split dots, the ranges and the totals all use the same thresholds.
+ */
+export function heartRateZoneStartsFor(maxHeartRate: number) {
+  return heartRateZoneStarts.map((share) => Math.round(maxHeartRate * share));
+}
+
 /** The zone, 1–5, a heart rate falls in, given the zones' starts in bpm. */
 export function heartRateZoneOf(bpm: number, starts: readonly number[]) {
   return (
@@ -262,6 +271,7 @@ export function heartRateZones(
 ): { maxHeartRate: number; zones: HeartRateZone[] } | null {
   const maxHeartRate = estimatedMaxHeartRate(age);
   if (!maxHeartRate) return null;
+  const starts = heartRateZoneStartsFor(maxHeartRate);
   const points = details.series;
   const seconds = [0, 0, 0, 0, 0];
   for (let index = 0; index < points.length; index++) {
@@ -274,22 +284,16 @@ export function heartRateZones(
       index < points.length - 1
         ? (points[index + 1]!.t - points[index]!.t) / 2
         : 0;
-    const share = hr / maxHeartRate;
-    const zone = heartRateZoneStarts.findLastIndex((start) => share >= start);
-    seconds[Math.max(0, zone)]! += before + after;
+    seconds[heartRateZoneOf(hr, starts) - 1]! += before + after;
   }
   const total = seconds.reduce((sum, value) => sum + value, 0);
   if (!total) return null;
   return {
     maxHeartRate,
-    zones: heartRateZoneStarts.map((start, index) => ({
+    zones: starts.map((from, index) => ({
       zone: (index + 1) as HeartRateZone["zone"],
-      from: Math.round(maxHeartRate * start),
-      ...(index < heartRateZoneStarts.length - 1
-        ? {
-            to: Math.round(maxHeartRate * heartRateZoneStarts[index + 1]!) - 1,
-          }
-        : {}),
+      from,
+      ...(index < starts.length - 1 ? { to: starts[index + 1]! - 1 } : {}),
       name: runResultsCopy.zoneNames[index]!,
       seconds: seconds[index]!,
       share: seconds[index]! / total,

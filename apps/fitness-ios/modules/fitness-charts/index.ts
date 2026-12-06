@@ -157,9 +157,11 @@ export type RunChartHeights = {
   axis: number;
   left: number;
   right: number;
+  /** How much larger the chart text draws than its base size, for Larger Text. */
+  textScale: number;
 };
 
-export const runChartHeights: RunChartHeights = {
+const runChartHeights: RunChartHeights = {
   pace: 160,
   heartRate: 130,
   both: 210,
@@ -169,7 +171,28 @@ export const runChartHeights: RunChartHeights = {
   axis: 22,
   left: 34,
   right: 30,
+  textScale: 1,
 };
+
+/** The largest the chart text grows with Larger Text, so axis labels still fit beside the plot. */
+const maximumChartTextScale = 1.5;
+
+/**
+ * The chart heights for a text size: the titles, the x axis and the axis
+ * gutters grow with the text, up to half as large again.
+ */
+export function scaledRunChartHeights(fontScale: number): RunChartHeights {
+  const scale = Math.min(Math.max(fontScale, 1), maximumChartTextScale);
+  const grow = (value: number) => Math.round(value * scale);
+  return {
+    ...runChartHeights,
+    header: grow(runChartHeights.header),
+    axis: grow(runChartHeights.axis),
+    left: grow(runChartHeights.left),
+    right: grow(runChartHeights.right),
+    textScale: scale,
+  };
+}
 
 export type RunChartsSpec = {
   points: RunChartPoint[];

@@ -34,4 +34,15 @@ describe("run results colours", () => {
     expect(scale.at(405)).toBe(0);
     expect(scale.at(240)).toBe(1);
   });
+
+  test("a near-standstill step doesn't stretch the track or flood it with labels", () => {
+    // Three minutes over 0.1 m is 1,800,000 s/km.
+    const scale = stepTrackScale([281, 290, 1_800_000, 372]);
+    expect(scale.slow).toBe(405);
+    expect(scale.ticks.length).toBeLessThanOrEqual(4);
+    expect(scale.at(1_800_000)).toBe(0);
+    const wide = stepTrackScale([150, 1100]);
+    expect(wide.ticks.length).toBeLessThanOrEqual(4);
+    expect(wide.ticks.every((tick) => tick % 60 === 0)).toBe(true);
+  });
 });

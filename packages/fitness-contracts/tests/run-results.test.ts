@@ -3,6 +3,7 @@ import type { RunDetails } from "../src/run-details";
 import {
   estimatedMaxHeartRate,
   heartRateZoneOf,
+  heartRateZoneStartsFor,
   heartRateZones,
   paceColourRange,
   paceText,
@@ -84,7 +85,7 @@ describe("run results", () => {
       "3",
       "4",
       "5",
-      "0.4",
+      "0.40",
     ]);
     // The last 400 m at 3:20 /km is faster, but a part kilometre isn't a split to beat.
     expect(rows.map((row) => row.fastest)).toEqual([
@@ -102,8 +103,40 @@ describe("run results", () => {
       "Kilometre 3, 4:00 a kilometre, 172 bpm, fastest split",
     );
     expect(rows[0]!.spoken).toBe(
-      "Kilometre 1, 5:00 a kilometre, 140 bpm, 4 m up",
+      "Kilometre 1, 5:00 a kilometre, 140 bpm, up 4 m",
     );
+    expect(rows[5]!.spoken).toMatch(/^Last 400 metres, /);
+  });
+
+  test("a part split reads its exact distance and the net climb it shows", () => {
+    const [, row] = splitRows({
+      ...details,
+      splits: [
+        { seconds: 300, metres: 1000 },
+        { seconds: 200, metres: 640, ascentMetres: 3, descentMetres: 12 },
+      ],
+    });
+    expect(row!.label).toBe("0.64");
+    expect(row!.elevationChange).toBe(-9);
+    expect(row!.spoken).toBe("Last 640 metres, 5:13 a kilometre, down 9 m");
+  });
+
+  test("a heart rate on a zone's first beat counts in that zone everywhere", () => {
+    // At age 31 zone 3 starts at 132 bpm and zone 2 ends at 131.
+    const zones = heartRateZones(
+      {
+        ...details,
+        series: [
+          { t: 0, hr: 132 },
+          { t: 60, hr: 132 },
+        ],
+      },
+      31,
+    );
+    expect(zones?.zones[1]!.to).toBe(131);
+    expect(zones?.zones[2]!.from).toBe(132);
+    expect(zones?.zones[2]!.seconds).toBe(60);
+    expect(heartRateZoneOf(132, heartRateZoneStartsFor(189))).toBe(3);
   });
 
   test("series run over distance, with pace from neighbouring points", () => {

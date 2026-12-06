@@ -16,6 +16,7 @@ import { Symbol } from "../../ui/Symbol";
 import type { SFSymbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { paceRampColour, splitBarShares, stepTrackScale } from "./runColours";
 
@@ -329,7 +330,7 @@ export const SplitsSection = memo(function SplitsSection({
             testID={`run-split-${index}`}
           >
             <AppText weight="semibold" numeric className="w-10 font-mono text-[13px] leading-4">
-              {row.partial ? ((details.splits[index]?.metres ?? 0) / 1000).toFixed(2) : row.label}
+              {row.label}
             </AppText>
             <View className="flex-1 flex-row items-center gap-2 pr-3">
               <View
@@ -497,20 +498,25 @@ export const StepsSection = memo(function StepsSection({ details }: { details: R
 
 /** Zone 5 down to zone 1, each with its range, time and share. */
 function ZoneRow({ zone }: { zone: HeartRateZone }) {
+  const large = useLargeText();
   const range = zone.to === undefined ? `${zone.from}+` : `${zone.from}–${zone.to}`;
   const share = Math.round(zone.share * 100);
   return (
     <View
       accessible
       accessibilityLabel={`Zone ${zone.zone}, ${zone.name}, ${range} bpm: ${formatRunClock(zone.seconds)}, ${share}%`}
-      className="flex-row items-center gap-2 py-1.5"
+      // At accessibility text sizes the name and range take their own line.
+      className={cn("flex-row items-center gap-2 py-1.5", large && "flex-wrap")}
       testID={`run-zone-${zone.zone}`}
     >
       <View className={cn("size-2.5 rounded-full", zoneClass[zone.zone - 1])} />
       <AppText weight="semibold" numeric className="w-7 font-mono text-xs leading-4">
         Z{zone.zone}
       </AppText>
-      <AppText numberOfLines={1} className="flex-1 text-[13px] leading-4">
+      <AppText
+        numberOfLines={large ? undefined : 1}
+        className={cn("flex-1 text-[13px] leading-4", large && "basis-3/4")}
+      >
         {zone.name}{" "}
         <AppText tone="muted" numeric className="font-mono text-[11px]">
           {range}
