@@ -338,12 +338,12 @@ export function SettingsEditor({
     // Each account reads its own photos; the read sees the account now.
   }, [owner, section]);
   const [uploading, setUploading] = useState(false);
+  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
+  const { signOut } = useAuth();
   // Photo changes and exports belong to the account this editor opened in.
   // Work still running when the editor closes, as it does when another
   // account signs in, stops there. The editor closes as React removes it,
   // before any later reply is read.
-  const { assistantEndpoint, betaOpen } = useLoaderData({ from: "__root__" });
-  const { signOut } = useAuth();
   const open = useRef(true);
   const closed = useRef(new AbortController());
   useLayoutEffect(() => {
