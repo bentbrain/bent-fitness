@@ -88,7 +88,7 @@ function Header({
 
 /**
  * The date card in its own boxes, as it shows today: the steps, the date
- * centred across both rows and Back to today's reserved row.
+ * in the middle and Back to today's reserved row.
  */
 function DateNavSkeleton({
   part = false,
@@ -102,23 +102,24 @@ function DateNavSkeleton({
     <div
       {...(part ? { "data-part": "date-nav" } : { "data-slot": "date-nav" })}
       className={cn(
-        "grid grid-cols-1 grid-rows-[auto_auto] gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
+        "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
         className,
       )}
     >
-      <div className="col-start-1 row-span-2 row-start-1 flex min-w-0 items-center gap-1 self-center">
+      <div className="flex min-w-0 translate-y-[1.5625rem] items-center gap-1">
         <Skeleton className="size-11 rounded-full" />
         <p className="m-0 grid min-h-11 min-w-0 flex-1 justify-items-center px-2 py-1">
           <strong className="text-card-title leading-6 font-bold">
             <TextSkeleton>Today</TextSkeleton>
           </strong>
-          <span className="text-meta">
+          <span className="inline-flex items-center gap-1 text-meta">
             <TextSkeleton>Monday 1 January</TextSkeleton>
+            <span className="size-3.5" />
           </span>
         </p>
         <Skeleton className="size-11 rounded-full" />
       </div>
-      <span className="col-start-1 row-start-2 min-h-11" />
+      <span className="min-h-11" />
     </div>
   );
 }

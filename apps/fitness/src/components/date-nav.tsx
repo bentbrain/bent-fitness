@@ -38,6 +38,17 @@ const outlineClass = cn(
   "w-full border-border-strong",
 );
 
+/** A part of the card that takes focus again after a change of day. */
+type Restore = "previous" | "next" | "chooser" | "sheet";
+
+/**
+ * Food and Bodyweight open afresh for each day, so a change of day remounts
+ * the card. The card notes where focus was, and whether the calendar was
+ * open while a date was typed, and the next card on the same page picks it
+ * up. Week keeps its card, which clears the note once the day changes.
+ */
+let restore: { path: DatePath; part: Restore } | null = null;
+
 /**
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
  * over the full date or how far away it is, or the week on Week. ‹ and ›
@@ -46,8 +57,8 @@ const outlineClass = cn(
  * change adds a browser history entry and is announced.
  *
  * The card keeps one height: Back to today's row is always reserved, and on
- * today the date centres across both rows, so nothing below moves when the
- * button comes or goes.
+ * today the date moves down half a row to sit in the middle, so nothing
+ * below moves when the button comes or goes.
  */
 export function DateNav({
   path,
@@ -60,16 +71,38 @@ export function DateNav({
 }) {
   const { date, today } = useAccount();
   const nav = dateNav(screen, date, today);
-  const [open, setOpen] = useState(false);
-  const chooser = useRef<HTMLButtonElement>(null);
-  // Announce a change of day, not the day the page opened on.
-  const [seen, setSeen] = useState({ date, changed: false });
-  if (seen.date !== date) setSeen({ date, changed: true });
+  const root = useRef<HTMLDivElement>(null);
+  const live = useRef<HTMLParagraphElement>(null);
+  // Read once, as the card mounts after a change of day.
+  const [restored] = useState(() =>
+    restore?.path === path ? restore.part : null,
+  );
+  const [open, setOpen] = useState(restored === "sheet");
+  const opened = useRef(true);
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      if (restored && restored !== "sheet")
+        root.current
+          ?.querySelector<HTMLElement>(`[data-date-part=${restored}]`)
+          ?.focus();
+      // The day the page opened on isn't news.
+      if (!restored) return;
+    }
+    restore = null;
+    // The live region is in the page before its words change, so screen
+    // readers hear each new day.
+    if (live.current) live.current.textContent = nav.announcement;
+  }, [date, restored, nav.announcement]);
+  const remember = (part: Restore) => {
+    restore = { path, part };
+  };
   return (
     <div
+      ref={root}
       data-slot="date-nav"
       className={cn(
-        "grid grid-cols-1 grid-rows-[auto_auto] gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
+        "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
         className,
       )}
       data-feedback-private
@@ -77,8 +110,9 @@ export function DateNav({
     >
       <div
         className={cn(
-          "col-start-1 row-start-1 flex min-w-0 items-center gap-1",
-          !nav.away && "row-span-2 self-center",
+          "flex min-w-0 items-center gap-1 motion-safe:transition-transform",
+          // Half of Back to today's row and the gap above it.
+          !nav.away && "translate-y-[1.5625rem]",
         )}
       >
         <Button
@@ -89,25 +123,31 @@ export function DateNav({
               search={dateSearch(nav.previous.date, today)}
               activeOptions={{ exact: true }}
               aria-label={nav.previous.label}
+              data-date-part="previous"
+              onClick={() => remember("previous")}
             />
           }
         >
           <Icon name="back" />
         </Button>
         <Button
-          ref={chooser}
-          data-slot="date-label"
-          className="grid min-h-11 min-w-0 flex-1 justify-items-center rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
+          data-date-part="chooser"
+          className="grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
           aria-haspopup="dialog"
           aria-label={nav.chooseLabel}
           onClick={() => setOpen(true)}
         >
-          <strong className="max-w-full truncate text-card-title leading-6 font-bold">
-            {nav.title}
-          </strong>
-          <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-meta text-muted-foreground tabular-nums">
-            <span className="truncate">{nav.detail}</span>
-            <Icon name="down" size={14} />
+          <span
+            data-slot="date-label"
+            className="grid min-w-0 justify-items-center"
+          >
+            <strong className="max-w-full truncate text-card-title leading-6 font-bold">
+              {nav.title}
+            </strong>
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-meta text-muted-foreground tabular-nums">
+              <span className="truncate">{nav.detail}</span>
+              <Icon name="down" size={14} />
+            </span>
           </span>
         </Button>
         <Button
@@ -118,6 +158,8 @@ export function DateNav({
               search={dateSearch(nav.next.date, today)}
               activeOptions={{ exact: true }}
               aria-label={nav.next.label}
+              data-date-part="next"
+              onClick={() => remember("next")}
             />
           }
         >
@@ -126,10 +168,7 @@ export function DateNav({
       </div>
       {nav.back ? (
         <Button
-          className={cn(
-            outlineClass,
-            "col-start-1 row-start-2 motion-safe:animate-fade-in",
-          )}
+          className={cn(outlineClass, "motion-safe:animate-fade-in")}
           render={
             <Link
               to={path}
@@ -137,7 +176,10 @@ export function DateNav({
               activeOptions={{ exact: true }}
               aria-label={nav.back.label}
               // The button goes once today shows, so focus moves to the date.
-              onClick={() => chooser.current?.focus()}
+              onClick={() => {
+                remember("chooser");
+                chooserOf(root.current)?.focus();
+              }}
             />
           }
         >
@@ -145,27 +187,29 @@ export function DateNav({
           <span className="truncate">{nav.back.text}</span>
         </Button>
       ) : (
-        <span
-          aria-hidden="true"
-          className="invisible col-start-1 row-start-2 min-h-11"
-        />
+        <span aria-hidden="true" className="invisible min-h-11" />
       )}
-      <p className="sr-only" aria-live="polite">
-        {seen.changed ? nav.announcement : ""}
-      </p>
+      <p ref={live} className="sr-only" aria-live="polite" />
       <Dialog open={open} onOpenChange={setOpen}>
         <SheetBackdrop />
         <SheetContent
           className="sm:max-w-100"
           data-feedback-private
           data-feedback-redact
-          finalFocus={() => chooser.current}
+          // Reopened after a typed date, the sheet returns to the field.
+          initialFocus={
+            restored === "sheet"
+              ? () => document.querySelector<HTMLElement>("[data-date-typed]")
+              : undefined
+          }
+          finalFocus={() => chooserOf(root.current)}
         >
           {open && (
             <DateSheet
               path={path}
               screen={screen}
               onClose={() => setOpen(false)}
+              onGo={(close) => remember(close ? "chooser" : "sheet")}
             />
           )}
         </SheetContent>
@@ -173,6 +217,9 @@ export function DateNav({
     </div>
   );
 }
+
+const chooserOf = (root: HTMLElement | null) =>
+  root?.querySelector<HTMLElement>("[data-date-part=chooser]") ?? null;
 
 /**
  * The calendar sheet: shortcuts, a month that pages by month or jumps by
@@ -182,16 +229,20 @@ function DateSheet({
   path,
   screen,
   onClose,
+  onGo,
 }: {
   path: DatePath;
   screen: DateScreen;
   onClose: () => void;
+  /** Before each change of day, with whether the sheet closes. */
+  onGo: (close: boolean) => void;
 }) {
   const { date, today } = useAccount();
   const navigate = useNavigate();
   const [month, setMonth] = useState(monthOf(date));
   const [jump, setJump] = useState(false);
   const go = (day: string, close = true) => {
+    onGo(close);
     void navigate({
       to: path,
       search: dateSearch(day, today),
@@ -302,6 +353,7 @@ function DateSheet({
             {dateNavCopy.typeDate}
           </FieldLabel>
           <Input
+            data-date-typed
             className="min-h-11 rounded-full px-3 py-1.5 text-sm tabular-nums"
             type="date"
             value={date}
@@ -407,6 +459,7 @@ function MonthGrid({
                 <Button
                   data-calendar-day={day.date}
                   tabIndex={day.date === focus ? 0 : -1}
+                  onFocus={() => setFocus(day.date)}
                   aria-label={day.label}
                   aria-current={day.today ? "date" : undefined}
                   className={cn(

@@ -5111,6 +5111,7 @@ test("the date card keeps focus as it steps, and Back to today moves focus to th
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/");
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
   const card = page.locator("[data-slot=date-nav]");
   await expect(card).toContainText("This week");
