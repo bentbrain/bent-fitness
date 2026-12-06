@@ -57,10 +57,9 @@ export function useSheetDrag({
   // Where the sheet is heading or was dragged to.
   const settled = useRef(target);
   const dragged = useRef(target);
-  // The finger's drag: whether one holds the sheet, where the sheet was when
-  // it took hold (null until a stopped spring reports it), the latest
-  // distance and when the finger last moved.
-  const drag = useRef({ active: false, gesture: 0, start: null as number | null, dy: 0, movedAt: 0 });
+  // The finger's drag: whether one holds the sheet, where the sheet was
+  // when it took hold, and when the finger last moved, by the touch clock.
+  const drag = useRef({ active: false, start: target, movedAt: 0 });
 
   const latest = useRef({ positions, index, motion, onChange, claimContent, height });
   useEffect(() => {
@@ -78,13 +77,6 @@ export function useSheetDrag({
   }, [position, target, index]);
 
   const responders = useMemo(() => {
-    const follow = () => {
-      const { start: origin, dy } = drag.current;
-      if (origin === null) return;
-      const detents = latest.current.positions;
-      dragged.current = dragPosition(origin, dy, detents[0] ?? 0, detents.at(-1) ?? 0, latest.current.height);
-      position.setValue(dragged.current);
-    };
     const restore = () => {
       drag.current.active = false;
       const { positions: all, index: from, motion: moving } = latest.current;
@@ -96,27 +88,31 @@ export function useSheetDrag({
         onStartShouldSetPanResponderCapture: () => false,
         onMoveShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponderCapture: (_, gesture) => vertical(gesture, slop) && claim(gesture),
-        onPanResponderGrant: () => {
-          const gestureId = drag.current.gesture + 1;
-          drag.current = { active: true, gesture: gestureId, start: null, dy: 0, movedAt: Date.now() };
+        onPanResponderGrant: (event) => {
+          drag.current = { active: true, start: settled.current, movedAt: event.nativeEvent.timestamp };
           dragged.current = settled.current;
-          // A running spring reports where it stopped a moment later; the
-          // sheet stays put until then, so it never jumps ahead of the finger.
+          // The spring runs in JavaScript, so a moving sheet stops where it is now.
           position.stopAnimation((value) => {
-            if (drag.current.gesture !== gestureId || !drag.current.active) return;
             drag.current.start = value;
-            follow();
+            dragged.current = value;
           });
         },
-        onPanResponderMove: (_, gesture) => {
-          drag.current.dy = gesture.dy;
-          drag.current.movedAt = Date.now();
-          follow();
+        onPanResponderMove: (event, gesture) => {
+          drag.current.movedAt = event.nativeEvent.timestamp;
+          const detents = latest.current.positions;
+          dragged.current = dragPosition(
+            drag.current.start,
+            gesture.dy,
+            detents[0] ?? 0,
+            detents.at(-1) ?? 0,
+            latest.current.height,
+          );
+          position.setValue(dragged.current);
         },
-        onPanResponderRelease: (_, gesture) => {
+        onPanResponderRelease: (event, gesture) => {
           drag.current.active = false;
           const { positions: detents, index: from, onChange: change, motion: moving } = latest.current;
-          const velocity = releaseVelocity(gesture.vy, Date.now() - drag.current.movedAt);
+          const velocity = releaseVelocity(gesture.vy, event.nativeEvent.timestamp - drag.current.movedAt);
           const next = settleDetent(detents, from, dragged.current, velocity);
           moveTo(position, settled, detents[next] ?? 0, velocity, moving);
           if (next !== from) {
@@ -156,8 +152,10 @@ function moveTo(
     position.setValue(value);
     return;
   }
-  // A spring's velocity is in points per second; a drag reports points per millisecond.
-  Animated.spring(position, { toValue: value, velocity: velocity * 1000, ...spring, useNativeDriver: true }).start();
+  // A spring's velocity is in points per second; a drag reports points per
+  // millisecond. The finger already moves the sheet from JavaScript, and a
+  // JavaScript spring stops at once where it is when a finger takes hold.
+  Animated.spring(position, { toValue: value, velocity: velocity * 1000, ...spring, useNativeDriver: false }).start();
 }
 
 type GrabberAction = { name: string; label: string; run: () => void };
