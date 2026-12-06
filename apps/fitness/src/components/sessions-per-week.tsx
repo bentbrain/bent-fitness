@@ -153,9 +153,16 @@ const moves = {
   ArrowRight: [0, 1],
 } as const;
 
+/** A cell that arrow keys reach without adding a Tab stop. */
+const cellTarget = (row: number, col: number) =>
+  ({ "data-row": row, "data-col": col, tabIndex: -1 }) as const;
+
+const focusRing =
+  "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+
 /**
- * Arrow keys move between the grid's controls: left and right along a
- * week, up and down to the nearest control in the week before or after.
+ * Arrow keys move between the grid's cells: left and right along a week,
+ * up and down to the nearest cell in the week before or after.
  */
 function moveFocus(event: KeyboardEvent<HTMLTableElement>) {
   if (!(event.key in moves)) return;
@@ -299,9 +306,14 @@ export function SessionsPerWeek({ weeks }: { weeks: WeekPlan[] }) {
                       <DayMark day={day} />
                     </TodayRing>
                   );
+                  const multiple = day.sessions.length > 1;
                   return (
-                    <td key={day.date} className="text-center">
-                      {day.sessions.length > 1 ? (
+                    <td
+                      key={day.date}
+                      {...(!multiple && cellTarget(row, index + 1))}
+                      className={cn("text-center", !multiple && focusRing)}
+                    >
+                      {multiple ? (
                         <Button
                           data-row={row}
                           data-col={index + 1}
@@ -324,7 +336,10 @@ export function SessionsPerWeek({ weeks }: { weeks: WeekPlan[] }) {
                     </td>
                   );
                 })}
-                <td className="pr-1 text-right">
+                <td
+                  {...cellTarget(row, week.days.length + 1)}
+                  className={cn("pr-1 text-right", focusRing)}
+                >
                   <span
                     aria-hidden="true"
                     className={cn(
