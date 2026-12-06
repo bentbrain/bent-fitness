@@ -3,7 +3,7 @@ import {
   workoutInputKey,
   workoutRestKey,
 } from "../storage-keys";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
 import { Button, Toggle } from "@bent/ui/sdk/button";
@@ -211,8 +211,9 @@ export function WorkoutEditor({
         >
           <span className="order-1">{back}</span>
           {/* The title keeps room for a few letters and wraps to its own line
-              before it would vanish. */}
-          <span className="order-2 flex min-w-0 flex-[1_1_5rem] items-center gap-2.5 lg:flex-initial">
+              before it would vanish. Beside the set circles it takes at most
+              40% of the bar. */}
+          <span className="order-2 flex min-w-0 flex-[1_1_5rem] items-center gap-2.5 lg:max-w-[40%] lg:flex-initial">
             <SessionSwatch kind={kind} size="md" />
             <h1 className="m-0 min-w-0 truncate text-[1.0625rem] leading-tight font-bold tracking-[-0.01em] lg:text-xl">
               {workout.name}
@@ -454,8 +455,26 @@ function RestPanel({
   const state = running ? "running" : restDone ? "rest-finished" : "idle";
   const controlClass =
     "min-h-10 flex-1 rounded-md border border-ink-foreground/15 bg-transparent px-2 text-sm font-semibold text-ink-foreground transition-colors hover:bg-ink-foreground/10";
+  // On phones the panel is pinned to the bottom of the screen. The page
+  // keeps room for its current height, so nothing at the end of the
+  // workout sits under it, and focus scrolls controls clear of it.
+  const dock = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = dock.current;
+    if (!node) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--rest-dock", `${node.offsetHeight}px`),
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--rest-dock");
+    };
+  }, []);
   return (
     <div
+      ref={dock}
       data-slot="workout-timing"
       data-state={state}
       className="grid gap-3 rounded-xl border border-border bg-card p-3 text-card-foreground transition-colors duration-400 ease-out data-[state=rest-finished]:border-done-border data-[state=rest-finished]:bg-done-soft data-[state=rest-finished]:text-foreground data-[state=running]:border-ink-border data-[state=running]:bg-ink data-[state=running]:text-ink-foreground max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:z-20 max-lg:grid-cols-[auto_minmax(0,1fr)] max-lg:items-center max-lg:gap-x-4 max-lg:shadow-lift lg:p-5 [&_:focus-visible]:outline-current"

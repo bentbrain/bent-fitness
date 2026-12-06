@@ -109,29 +109,35 @@ export function WeekScreen() {
         <RotationNote />
       </div>
       <div
-        key={date}
         data-slot="week-main"
-        className={cn(
-          "grid min-w-0 content-start gap-0 pb-8",
-          shown.chosen &&
-            "motion-safe:animate-open motion-reduce:animate-fade-in",
-        )}
+        className="grid min-w-0 content-start gap-0 pb-8"
       >
+        {/* The date bar stays mounted, so it keeps focus as the day
+            changes. */}
         <div className="px-gutter pt-5 lg:pt-6">
           <DateBar path="/" />
         </div>
-        {workout.active && <ResumePanel record={workout.active} />}
-        {dayCards(info, date, workout.active?.data).map((card, index) => (
-          <DayPanel
-            key={card.plan.id ?? "day"}
-            day={date}
-            info={card}
-            recorded={index === 0 ? recordedText(info, date, today) : null}
-            showExercises={info.sessions.length <= 1}
-            workout={workout}
-          />
-        ))}
-        <UnmatchedPanel day={date} />
+        <div
+          key={date}
+          className={cn(
+            "grid min-w-0 content-start",
+            shown.chosen &&
+              "motion-safe:animate-open motion-reduce:animate-fade-in",
+          )}
+        >
+          {workout.active && <ResumePanel record={workout.active} />}
+          {dayCards(info, date, workout.active?.data).map((card, index) => (
+            <DayPanel
+              key={card.plan.id ?? "day"}
+              day={date}
+              info={card}
+              recorded={index === 0 ? recordedText(info, date, today) : null}
+              showExercises={info.sessions.length <= 1}
+              workout={workout}
+            />
+          ))}
+          <UnmatchedPanel day={date} />
+        </div>
       </div>
       {/* Last, so nothing on the week moves when it appears. */}
       <ProposalNotice />

@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Page, PageHeader, PageTitle } from "./ui/page";
 import { ScreenHead } from "./ui/screen-parts";
 import { Skeleton } from "./ui/skeleton";
+import { TakeoverBar } from "./takeover";
 import { weekCopy, weekDays } from "@bent/fitness-contracts/week";
 
 /** Says what is loading to assistive technology; takes no space. */
@@ -149,13 +150,25 @@ export function WeekSkeleton() {
   );
 }
 
-/** The workout's sets beside its rest timer, as the workout lays them out. */
+/**
+ * The workout's sets beside its rest timer, as the workout lays them out:
+ * its bar takes over the top bar, and on phones the timer is pinned to the
+ * bottom of the screen.
+ */
 export function WorkoutSkeleton() {
   return (
     <SkeletonPage className="gap-5 pt-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-x-8">
       <Opening />
+      <TakeoverBar>
+        <Skeleton className="order-1 h-10 w-20" />
+        <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
+        <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
+        <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
+        <Skeleton className="order-7 h-5 w-14 lg:order-4" />
+        <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+      </TakeoverBar>
       <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        <Skeleton className="h-44 rounded-xl lg:h-56" />
+        <Skeleton className="rounded-xl max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:z-20 max-lg:h-18.5 lg:h-56" />
         <Skeleton className="h-12" />
       </div>
       <div className="grid gap-4 lg:col-start-1 lg:row-start-1">

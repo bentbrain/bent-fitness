@@ -328,8 +328,9 @@ function AccountFrame({
           className={cn(
             "mx-auto w-full min-w-0",
             takeover
-              ? // Room for the rest timer pinned to the bottom on phones.
-                "pb-[calc(env(safe-area-inset-bottom)+9rem)]"
+              ? // Room for the rest timer pinned to the bottom on phones,
+                // at its current height.
+                "pb-[calc(var(--rest-dock,8rem)+max(0.75rem,env(safe-area-inset-bottom))+1rem)]"
               : "pb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+2.5rem)]",
             fullBleed
               ? "lg:pb-0"

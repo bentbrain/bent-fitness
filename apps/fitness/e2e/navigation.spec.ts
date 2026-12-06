@@ -5054,6 +5054,20 @@ test("discarding a draft asks again when another tab types into it", async ({
   await other.close();
 });
 
+test("the date picker keeps focus while the week changes its day", async ({
+  page,
+}) => {
+  await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
+  const picker = page.getByLabel("Choose date");
+  await picker.focus();
+  await picker.fill("2026-01-06");
+  await expect(page).toHaveURL(/date=2026-01-06/);
+  await expect(picker).toBeFocused();
+  await picker.fill("2026-01-07");
+  await expect(page).toHaveURL(/date=2026-01-07/);
+  await expect(picker).toBeFocused();
+});
+
 test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({
   page,
 }) => {
