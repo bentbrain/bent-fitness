@@ -84,6 +84,12 @@ function useOpenOwnDeletion(owner: string | null) {
     };
   }, [owner, navigate]);
 }
+/**
+ * Pages the iPhone app opens on the website, with `owner` naming its
+ * account. Signing in returns to the page, and another account signed in
+ * is asked to switch.
+ */
+const handoffPaths = ["/setup-assistant", "/proposal"];
 export function AuthenticatedApp() {
   const { userId, isLoaded } = useAuth();
   const locked = useSyncExternalStore(
@@ -93,16 +99,14 @@ export function AuthenticatedApp() {
   );
   const check = useSessionCheck();
   const location = useLocation();
-  const assistantSetup =
-    location.pathname.replace(/\/$/, "") === "/setup-assistant";
-  const assistantAccount = assistantSetup
+  const path = location.pathname.replace(/\/$/, "");
+  const handoff = handoffPaths.find((page) => page === path);
+  const assistantAccount = handoff
     ? new URLSearchParams(location.searchStr).get("owner")
     : null;
   const returnPath = assistantAccount
-    ? "/setup-assistant?" + new URLSearchParams({ owner: assistantAccount })
-    : assistantSetup
-      ? "/setup-assistant"
-      : "/";
+    ? `${handoff}?` + new URLSearchParams({ owner: assistantAccount })
+    : (handoff ?? "/");
   // An account whose deletion is under way opens the deletion page, once
   // Clerk has confirmed in the browser which account is signed in.
   useOpenOwnDeletion(userId && check === "confirmed" ? userId : null);

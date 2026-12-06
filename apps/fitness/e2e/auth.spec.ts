@@ -989,6 +989,22 @@ test("a proposal keeps the page's skeleton while it loads, and a read that fails
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("the proposal opened from the iPhone app shows for its account and asks another account to switch", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  const owner = await ownerId(page);
+  await proposeTo(owner, "Upper and lower sessions.");
+  await page.goto(`/proposal?${new URLSearchParams({ owner })}`);
+  await expect(page.getByText("Upper and lower sessions.")).toBeVisible();
+  await page.goto("/proposal?owner=user_synthetic_other");
+  await expect(
+    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+  ).toBeVisible();
+  await expect(page.getByText("Upper and lower sessions.")).toHaveCount(0);
+});
+
 test("the proposal review reads again for a sign-in after the page's first one", async ({
   page,
 }) => {

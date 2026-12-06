@@ -13,6 +13,8 @@ export const Route = createFileRoute("/api/setup")({
           {
             publicSignup: configurationReady() && publicSignupEnabled(),
             assistantSetup: assistantSetupEndpoint() !== null,
+            // The connector URL the iPhone app's assistant setup shows.
+            assistantEndpoint: assistantSetupEndpoint(),
           },
           { headers: { "Cache-Control": "no-store" } },
         ),
