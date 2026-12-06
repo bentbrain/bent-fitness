@@ -116,15 +116,6 @@ final class ScreenTourTests: XCTestCase {
     sleep(2)
   }
 
-  /// Opens Settings from the account button in the Week tab's header.
-  /// Tapping Week first returns its stack to the week.
-  func openSettings() {
-    openTab("Week")
-    let button = element("open-settings")
-    if button.waitForExistence(timeout: 20) { button.tap() }
-    sleep(2)
-  }
-
   /// Captures the whole Simulator screen, such as the Home Screen with the
   /// Dynamic Island.
   private func captureScreen(_ name: String) {
@@ -219,11 +210,11 @@ final class ScreenTourTests: XCTestCase {
     openSettings()
     if let section = scrollTo(suffix: "appearance") { reveal(section) }
     // Start from System, whatever an earlier run left.
-    if app.buttons["System"].firstMatch.waitForExistence(timeout: 5) { app.buttons["System"].firstMatch.tap() }
+    if element("appearance-system").waitForExistence(timeout: 5) { element("appearance-system").tap() }
     sleep(1)
     capture("appearance-01-system")
     assertAppearance(dark: deviceDark, "System should follow the device")
-    let choice = app.buttons[other].firstMatch
+    let choice = element("appearance-\(other.lowercased())")
     XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
     choice.tap()
     sleep(1)
@@ -261,7 +252,7 @@ final class ScreenTourTests: XCTestCase {
     XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 90), app.debugDescription)
     openSettings()
     if let section = scrollTo(suffix: "appearance") { reveal(section) }
-    let system = app.buttons["System"].firstMatch
+    let system = element("appearance-system")
     XCTAssertTrue(system.waitForExistence(timeout: 5), app.debugDescription)
     system.tap()
     sleep(1)

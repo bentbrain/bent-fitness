@@ -2,9 +2,23 @@ import XCTest
 
 /// The sign-in, onboarding, Settings and About screens, with the screen tour's harness and setup.
 extension ScreenTourTests {
-  /// The sign-in screen and onboarding. Reset the harness with
-  /// `POST /__reset?settings=none` first, so the account opens on onboarding.
+  /// Opens Settings from the account button in the Week tab's header.
+  /// Tapping Week first returns its stack to the week.
+  func openSettings() {
+    openTab("Week")
+    let button = element("open-settings")
+    if button.waitForExistence(timeout: 20) { button.tap() }
+    sleep(2)
+  }
+
+  /// The sign-in screen and onboarding. It needs an account with no plan:
+  /// reset the harness with `POST /__reset?settings=none` and set
+  /// `FITNESS_TOUR_ONBOARDING`. Without it the tour is skipped, so the rest
+  /// of the class runs on a seeded harness.
   func testOnboardingTour() throws {
+    guard ProcessInfo.processInfo.environment["FITNESS_TOUR_ONBOARDING"] != nil else {
+      throw XCTSkip("Reset the harness with POST /__reset?settings=none and set FITNESS_TOUR_ONBOARDING to capture onboarding.")
+    }
     app.launch()
     XCTAssertTrue(element("sign-in").waitForExistence(timeout: 30), "The sign-in screen is missing.")
     capture("onboarding-01-sign-in")

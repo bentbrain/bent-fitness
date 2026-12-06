@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Animated, Easing, LayoutAnimation, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 import { useColor } from "../../ui/charts";
 import { haptic } from "../../ui/haptics";
 import { useMotionAllowed } from "../../ui/motion";
+import { useLargeText } from "../../ui/textSize";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
@@ -80,6 +81,30 @@ function useReplay() {
   return [count, () => setCount((value) => value + 1)] as const;
 }
 
+/**
+ * Whether a replay still owes its haptic. A demo remounts when Reduce
+ * Motion changes, and the replay it shows has already tapped.
+ */
+function useFirstPlay() {
+  const played = useRef(new Set<string>());
+  return useCallback((key: string) => {
+    if (played.current.has(key)) return false;
+    played.current.add(key);
+    return true;
+  }, []);
+}
+
+/** The sheet's Start button. */
+function StartChip({ className }: { className?: string }) {
+  return (
+    <View className={cn("rounded-full bg-volt px-3 py-1.5", className)}>
+      <AppText textRole="footnote" weight="semibold" tone="onVolt">
+        Start
+      </AppText>
+    </View>
+  );
+}
+
 /** The day's content rises 10 points and fades in; with Reduce Motion it fades in over 120 ms. */
 function OpenDay({ motion }: { motion: boolean }) {
   const rise = useRef(new Animated.Value(motion ? 10 : 0)).current;
@@ -112,6 +137,7 @@ function OpenDay({ motion }: { motion: boolean }) {
 /** The Week sheet snaps between one row and the day's plan with a spring; with Reduce Motion it changes at once. */
 function SheetSnap({ motion, replay }: { motion: boolean; replay: number }) {
   const [expanded, setExpanded] = useState(false);
+  const large = useLargeText();
   const played = useRef(replay);
   useEffect(() => {
     // Only Replay snaps the sheet, not opening the screen.
@@ -129,7 +155,11 @@ function SheetSnap({ motion, replay }: { motion: boolean; replay: number }) {
     };
     snap(true);
     const back = setTimeout(() => snap(false), 1200);
-    return () => clearTimeout(back);
+    return () => {
+      // A replay cut short, such as by a Reduce Motion change, leaves the sheet as one row.
+      clearTimeout(back);
+      setExpanded(false);
+    };
   }, [replay, motion]);
   return (
     <View className="overflow-hidden rounded-t-[18px] border border-b-0 border-border bg-card px-3 pt-1.5 pb-3 border-continuous">
@@ -142,18 +172,20 @@ function SheetSnap({ motion, replay }: { motion: boolean; replay: number }) {
               Fri 4 Dec
             </AppText>
           ) : null}
-          <View className="flex-row items-center gap-1.5">
-            <AppText weight="bold" className={cn(expanded && "text-[22px] leading-[26px]")}>
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            <AppText
+              weight="bold"
+              className={cn("shrink", expanded && "text-[22px] leading-[26px]")}
+              maxFontSizeMultiplier={expanded ? 1.6 : undefined}
+            >
               Strength B
             </AppText>
             <StatusCircle state="planned" size={expanded ? 24 : 20} hidden />
           </View>
+          {/* At accessibility text sizes, Start moves under the title so the title keeps the row. */}
+          {large ? <StartChip className="mt-1.5 self-start" /> : null}
         </View>
-        <View className="rounded-full bg-volt px-3 py-1.5">
-          <AppText textRole="footnote" weight="semibold" tone="onVolt">
-            Start
-          </AppText>
-        </View>
+        {large ? null : <StartChip />}
       </View>
       {expanded ? (
         <View className="mt-3 gap-1.5">
@@ -174,7 +206,15 @@ function SheetSnap({ motion, replay }: { motion: boolean; replay: number }) {
  * over 600 ms, with a light haptic. With Reduce Motion the dot fades in over
  * 120 ms with no draw and no flash; the haptic stays.
  */
-function SetDone({ motion, replayed }: { motion: boolean; replayed: boolean }) {
+function SetDone({
+  motion,
+  replay,
+  firstPlay,
+}: {
+  motion: boolean;
+  replay: number;
+  firstPlay: (key: string) => boolean;
+}) {
   const done = useColor("--color-done");
   const flashColor = useColor("--color-done-soft");
   const draw = useRef(new Animated.Value(motion ? 0 : 1)).current;
@@ -183,7 +223,7 @@ function SetDone({ motion, replayed }: { motion: boolean; replayed: boolean }) {
   const circumference = 2 * Math.PI * 6.25;
   useEffect(() => {
     // The tap plays on Replay, not when the screen opens.
-    if (replayed) haptic("light");
+    if (replay > 0 && firstPlay(`set-${replay}`)) haptic("light");
     if (!motion) {
       Animated.timing(dot, { toValue: 1, duration: 120, easing: Easing.linear, useNativeDriver: true }).start();
       return;
@@ -206,7 +246,7 @@ function SetDone({ motion, replayed }: { motion: boolean; replayed: boolean }) {
       ]),
       Animated.timing(flash, { toValue: 0, duration: 600, easing: Easing.out(Easing.quad), useNativeDriver: false }),
     ]).start();
-  }, [motion, replayed, draw, dot, flash]);
+  }, [motion, replay, firstPlay, draw, dot, flash]);
   // The pop grows past full size to 1.3, then settles at 1.
   const scale = motion ? dot.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1.3, 1] }) : 1;
   return (
@@ -251,13 +291,21 @@ function SetDone({ motion, replayed }: { motion: boolean; replayed: boolean }) {
  * 400 ms, says "Rest done" and its Done circle pops, with a success haptic.
  * With Reduce Motion the colour and words change at once.
  */
-function RestDone({ motion, replayed }: { motion: boolean; replayed: boolean }) {
+function RestDone({
+  motion,
+  replay,
+  firstPlay,
+}: {
+  motion: boolean;
+  replay: number;
+  firstPlay: (key: string) => boolean;
+}) {
   const [finished, setFinished] = useState(false);
   const fade = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(motion ? 0 : 1)).current;
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (replayed) haptic("success");
+      if (replay > 0 && firstPlay(`rest-${replay}`)) haptic("success");
       setFinished(true);
       if (!motion) {
         fade.setValue(1);
@@ -269,7 +317,7 @@ function RestDone({ motion, replayed }: { motion: boolean; replayed: boolean }) 
       ]).start();
     }, 600);
     return () => clearTimeout(timer);
-  }, [motion, replayed, fade, pop]);
+  }, [motion, replay, firstPlay, fade, pop]);
   return (
     <View className="overflow-hidden rounded-xl border-continuous">
       <View className="flex-row items-center gap-3 bg-ink px-4 py-3">
@@ -307,6 +355,7 @@ export function MotionDemos() {
   const [sheet, replaySheet] = useReplay();
   const [set, replaySet] = useReplay();
   const [rest, replayRest] = useReplay();
+  const firstPlay = useFirstPlay();
   return (
     <View className="gap-3" testID="motion-demos">
       <Demo
@@ -334,7 +383,7 @@ export function MotionDemos() {
         onReplay={replaySet}
         testID="motion-set-done"
       >
-        <SetDone key={`${set}-${motion}`} motion={motion} replayed={set > 0} />
+        <SetDone key={`${set}-${motion}`} motion={motion} replay={set} firstPlay={firstPlay} />
       </Demo>
       <Demo
         title="Rest timer finishes"
@@ -343,7 +392,7 @@ export function MotionDemos() {
         onReplay={replayRest}
         testID="motion-rest-done"
       >
-        <RestDone key={`${rest}-${motion}`} motion={motion} replayed={rest > 0} />
+        <RestDone key={`${rest}-${motion}`} motion={motion} replay={rest} firstPlay={firstPlay} />
       </Demo>
       <Demo
         title="In progress"

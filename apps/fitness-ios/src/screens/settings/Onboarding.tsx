@@ -96,18 +96,25 @@ export function Onboarding({ onContinueWithAssistant }: { onContinueWithAssistan
           {setupCopy.starter}
         </Eyebrow>
         <RepeatingWeek settings={starter} testID="starter-week" />
-        <View
-          className="flex-row flex-wrap gap-x-4 gap-y-2 px-1"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
+        <View className="flex-row flex-wrap gap-x-4 gap-y-2 px-1">
+          {/* The repeating week's label already names each day's sessions. */}
           {starterSessions.map(({ kind, name }) => (
-            <View key={kind} className="flex-row items-center gap-1.5">
+            <View
+              key={kind}
+              className="flex-row items-center gap-1.5"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
               <SessionSwatch kind={kind} />
               <AppText textRole="footnote">{name}</AppText>
             </View>
           ))}
-          <View className="flex-row items-center gap-1.5">
+          <View
+            className="flex-row items-center gap-1.5"
+            accessible
+            accessibilityLabel={`Daily food targets: ${summary.food.replace(" · ", ", ")}`}
+            testID="starter-food"
+          >
             <Symbol name="fork.knife" size={12} tintColorClassName="accent-foreground-muted" />
             <AppText textRole="footnote" tone="muted" numeric>
               {summary.food}

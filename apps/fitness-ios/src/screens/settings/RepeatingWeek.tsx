@@ -51,10 +51,10 @@ function SplitCell({ kinds }: { kinds: SessionKind[] }) {
 
 function DayCell({ day }: { day: RepeatingDay }) {
   if (day.type === "rest") return <StatusCircle state="rest" size={20} hidden />;
-  const [first, ...rest] = day.sessions;
-  if (!first) return <SessionSwatch kind="other" size="cell" />;
-  if (!rest.length) return <SessionSwatch kind={first.kind} size="cell" />;
-  return <SplitCell kinds={day.sessions.map(({ kind }) => kind)} />;
+  // Routines past the third share one colour, so a day draws each colour once.
+  const [first = "other", ...rest] = [...new Set(day.sessions.map(({ kind }) => kind))];
+  if (!rest.length) return <SessionSwatch kind={first} size="cell" />;
+  return <SplitCell kinds={[first, ...rest]} />;
 }
 
 /**

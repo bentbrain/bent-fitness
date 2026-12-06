@@ -58,10 +58,10 @@ export function AppearanceTiles({
         return (
           <Pressable
             key={choice.value}
-            accessibilityRole="button"
+            accessibilityRole="radio"
             accessibilityLabel={choice.label}
             accessibilityHint={appearanceCopy.note("on this iPhone")}
-            accessibilityState={{ selected }}
+            accessibilityState={{ checked: selected }}
             onPress={() => {
               if (selected) return;
               haptic("selection");
