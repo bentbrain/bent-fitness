@@ -613,21 +613,57 @@ function UnmatchedPanel({ day }: { day: string }) {
     >
       <p className={noteClass}>{text}</p>
       <div className={actionsClass}>
-        <Button
+        <ViewResults
           className={buttonVariants({ appearance: "outline" })}
-          render={
-            <Link
-              to="/history"
-              search={dateSearch(day, today)}
-              hash={resultIds[0] ? `result-${resultIds[0]}` : undefined}
-              aria-label={`View results: ${text}`}
-            />
-          }
-        >
-          View results
-        </Button>
+          day={day}
+          resultId={resultIds[0]}
+          label={`View results: ${text}`}
+        />
       </div>
     </article>
+  );
+}
+
+/** A run with details opens its results; anything else opens History at the result. */
+function ViewResults({
+  className,
+  day,
+  resultId,
+  label,
+}: {
+  className: string;
+  day: string;
+  resultId: string | undefined;
+  label: string;
+}) {
+  const { sync, today } = useAccount();
+  const record = resultId
+    ? sync.records.find((entry) => entry.id === resultId)
+    : undefined;
+  const runId =
+    record?.data.kind === "run" && record.data.details ? record.id : undefined;
+  return (
+    <Button
+      className={className}
+      render={
+        runId ? (
+          <Link
+            to="/run-results/$id"
+            params={{ id: runId }}
+            aria-label={label}
+          />
+        ) : (
+          <Link
+            to="/history"
+            search={dateSearch(day, today)}
+            hash={resultId ? `result-${resultId}` : undefined}
+            aria-label={label}
+          />
+        )
+      }
+    >
+      View results
+    </Button>
   );
 }
 
@@ -690,25 +726,18 @@ function DayPanel({
       );
   const outline = buttonVariants({ appearance: "outline" });
   const results = (
-    <Button
+    <ViewResults
       className={outline}
-      render={
-        <Link
-          to="/history"
-          search={dateSearch(day, today)}
-          hash={info.resultId ? `result-${info.resultId}` : undefined}
-          // Apart from the day's other results link, which names its results.
-          // Without a matched result it opens the day in History.
-          aria-label={
-            info.resultId
-              ? `View results for ${info.name}`
-              : `View results for ${formatDate(day)}`
-          }
-        />
+      day={day}
+      resultId={info.resultId}
+      // Apart from the day's other results link, which names its results.
+      // Without a matched result it opens the day in History.
+      label={
+        info.resultId
+          ? `View results for ${info.name}`
+          : `View results for ${formatDate(day)}`
       }
-    >
-      View results
-    </Button>
+    />
   );
   const next = following && (
     <p data-slot="now-next" className="m-0 text-meta text-muted-foreground">
