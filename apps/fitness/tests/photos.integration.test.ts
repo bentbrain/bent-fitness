@@ -66,18 +66,23 @@ function request(path: string, init: RequestInit = {}) {
   if (init.body) headers.set("content-type", "application/json");
   return fakeBearer(token(), { ...init, headers }, path);
 }
+// Each request names the account it's for, as builds from contract 10 do.
 const upload = (id: string, name = "Rack", base64 = pngBase64) =>
   api.handlePhotoUpload(
     request("/api/app/photos", {
       method: "POST",
+      headers: { "X-Fitness-Made-In": owner },
       body: JSON.stringify({ id, name, type: "image/png", base64 }),
     }),
   );
 const read = (id: string) =>
-  api.handlePhotoRead(request(`/api/app/photos/${id}`), id);
+  api.handlePhotoRead(request(`/api/app/photos/${id}?owner=${owner}`), id);
 const remove = (id: string) =>
   api.handlePhotoDelete(
-    request(`/api/app/photos/${id}`, { method: "DELETE" }),
+    request(`/api/app/photos/${id}`, {
+      method: "DELETE",
+      headers: { "X-Fitness-Made-In": owner },
+    }),
     id,
   );
 const list = async () =>

@@ -71,12 +71,16 @@ function token(
   });
   return value;
 }
-const json = (value: unknown, init: RequestInit = {}) => ({
-  ...init,
-  method: init.method ?? "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(value),
-});
+const json = (value: unknown, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("content-type", "application/json");
+  return {
+    ...init,
+    method: init.method ?? "POST",
+    headers,
+    body: JSON.stringify(value),
+  };
+};
 async function body(response: Response) {
   return (await response.json()) as Record<string, unknown>;
 }
@@ -159,7 +163,7 @@ test("app routes ask builds older than the minimum contract to update", async ()
     expect((await four()).status).toBe(426);
     // A newer contract than this deployment understands asks every build
     // to update, and saves are refused the same way.
-    await storeContractForTests(10);
+    await storeContractForTests(appContract + 1);
     const current = await api.handleRecordsLoad(
       bearer(token(), {}, "/api/app/records"),
     );
@@ -570,7 +574,10 @@ describe.skipIf(!configured)("app API", () => {
       api.handlePhotoUpload(
         bearer(
           token(),
-          json({ id: photoId, name: "Rack", type: "image/png", base64 }),
+          json(
+            { id: photoId, name: "Rack", type: "image/png", base64 },
+            { headers: { "X-Fitness-Made-In": owner } },
+          ),
           "/api/app/photos",
         ),
       );
@@ -594,7 +601,7 @@ describe.skipIf(!configured)("app API", () => {
     expect(list.photos).toEqual([{ id, name: "Rack", type: "image/png" }]);
 
     const read = await api.handlePhotoRead(
-      bearer(token(), {}, `/api/app/photos/${id}`),
+      bearer(token(), {}, `/api/app/photos/${id}?owner=${owner}`),
       id,
     );
     expect(read.status).toBe(200);
@@ -602,22 +609,36 @@ describe.skipIf(!configured)("app API", () => {
     expect(read.headers.get("content-security-policy")).toContain("sandbox");
     expect(Buffer.from(await read.arrayBuffer()).toString("base64")).toBe(png);
     expect(
-      (await api.handlePhotoRead(bearer(token(), {}, "/"), "not-a-uuid"))
-        .status,
+      (
+        await api.handlePhotoRead(
+          bearer(token(), {}, `/?owner=${owner}`),
+          "not-a-uuid",
+        )
+      ).status,
     ).toBe(404);
 
     const removed = await api.handlePhotoDelete(
-      bearer(token(), { method: "DELETE" }, `/api/app/photos/${id}`),
+      bearer(
+        token(),
+        { method: "DELETE", headers: { "X-Fitness-Made-In": owner } },
+        `/api/app/photos/${id}`,
+      ),
       id,
     );
     expect(await body(removed)).toEqual({ deleted: true });
-    const gone = await api.handlePhotoRead(bearer(token(), {}, "/"), id);
+    const gone = await api.handlePhotoRead(
+      bearer(token(), {}, `/?owner=${owner}`),
+      id,
+    );
     expect(gone.status).toBe(404);
   });
 
-  test("a photo change made in another account is refused, and builds that name no account still save", async () => {
+  test("a photo request for another account is refused, one from contract 10 must name its account, and earlier builds that name none still work", async () => {
     const id = crypto.randomUUID();
-    const upload = (madeIn?: string) =>
+    // Requests declare this build's contract unless a test names another.
+    const declared = (contract?: string): Record<string, string> =>
+      contract === undefined ? {} : { "X-Fitness-Contract": contract };
+    const upload = (madeIn?: string, contract?: string) =>
       api.handlePhotoUpload(
         bearer(
           token(),
@@ -626,6 +647,7 @@ describe.skipIf(!configured)("app API", () => {
             headers: {
               "content-type": "application/json",
               ...(madeIn === undefined ? {} : { "X-Fitness-Made-In": madeIn }),
+              ...declared(contract),
             },
             body: JSON.stringify({
               id,
@@ -637,11 +659,15 @@ describe.skipIf(!configured)("app API", () => {
           "/api/app/photos",
         ),
       );
-    const remove = (madeIn: string) =>
+    const remove = (madeIn?: string) =>
       api.handlePhotoDelete(
         bearer(
           token(),
-          { method: "DELETE", headers: { "X-Fitness-Made-In": madeIn } },
+          {
+            method: "DELETE",
+            headers:
+              madeIn === undefined ? {} : { "X-Fitness-Made-In": madeIn },
+          },
           `/api/app/photos/${id}`,
         ),
         id,
@@ -658,20 +684,37 @@ describe.skipIf(!configured)("app API", () => {
       code: "other_account",
     };
 
+    const missing = {
+      error:
+        "This photo request didn't say which account it's for. Update the app and try again.",
+      code: "invalid_request",
+    };
+
     const elsewhere = await upload("user_another_account");
     expect(elsewhere.status).toBe(409);
     expect(await body(elsewhere)).toEqual(refusal);
     expect(await stored()).toEqual([]);
 
-    // Builds released before the app named the account send none.
-    expect(await body(await upload())).toEqual({ saved: true });
+    // From contract 10, a photo change names the account it was made in.
+    const unnamed = await upload();
+    expect(unnamed.status).toBe(400);
+    expect(await body(unnamed)).toEqual(missing);
+    expect(await stored()).toEqual([]);
+
+    // Builds released before contract 10 send none, and still save.
+    expect(await body(await upload(undefined, "9"))).toEqual({ saved: true });
     expect(await stored()).toEqual([id]);
 
     // A read names the account the photo is shown for, so each account's
-    // photo has its own URL. Builds that name no account still read.
-    const read = (query: string) =>
+    // photo has its own URL. Builds before contract 10 that name no
+    // account still read.
+    const read = (query: string, contract?: string) =>
       api.handlePhotoRead(
-        bearer(token(), {}, `/api/app/photos/${id}${query}`),
+        bearer(
+          token(),
+          { headers: declared(contract) },
+          `/api/app/photos/${id}${query}`,
+        ),
         id,
       );
     const readElsewhere = await read("?owner=user_another_account");
@@ -683,11 +726,19 @@ describe.skipIf(!configured)("app API", () => {
       code: "other_account",
     });
     expect((await read(`?owner=${owner}`)).status).toBe(200);
-    expect((await read("")).status).toBe(200);
+    const unnamedRead = await read("");
+    expect(unnamedRead.status).toBe(400);
+    expect(unnamedRead.headers.get("content-type")).not.toBe("image/png");
+    expect(await body(unnamedRead)).toEqual(missing);
+    expect((await read("", "9")).status).toBe(200);
 
     const removedElsewhere = await remove("user_another_account");
     expect(removedElsewhere.status).toBe(409);
     expect(await body(removedElsewhere)).toEqual(refusal);
+    expect(await stored()).toEqual([id]);
+    const removedUnnamed = await remove();
+    expect(removedUnnamed.status).toBe(400);
+    expect(await body(removedUnnamed)).toEqual(missing);
     expect(await stored()).toEqual([id]);
 
     expect(await body(await upload(owner))).toEqual({ saved: true });
@@ -699,12 +750,15 @@ describe.skipIf(!configured)("app API", () => {
     await api.handlePhotoUpload(
       bearer(
         token(),
-        json({
-          id: crypto.randomUUID(),
-          name: "Bench",
-          type: "image/png",
-          base64: png,
-        }),
+        json(
+          {
+            id: crypto.randomUUID(),
+            name: "Bench",
+            type: "image/png",
+            base64: png,
+          },
+          { headers: { "X-Fitness-Made-In": owner } },
+        ),
         "/",
       ),
     );
