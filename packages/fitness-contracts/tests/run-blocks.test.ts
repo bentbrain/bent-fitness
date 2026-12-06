@@ -15,6 +15,7 @@ import {
   runBlockPlace,
   runBlockPresetZone,
   runBlockPresets,
+  runBlockStep,
   runBlocks,
   runBlocksFormula,
   runBlocksPreview,
@@ -115,6 +116,44 @@ describe("blocks and the stored step list", () => {
       const run = structuredRunSchema.parse({ name: "Run", steps });
       expect(saved(runBlocks(run.steps))).toEqual(run.steps);
     }
+  });
+
+  test("repeats of three or more steps reopen as the same repeat", () => {
+    const [repeat] = addRunBlock([], "repeat").blocks;
+    const id = (repeat as RunPlanRepeat).id;
+    const withEasy = addRunBlock([repeat!], "easy", { repeat: id, index: 1 });
+    const reopened = runBlocks(saved(withEasy.blocks));
+    expect(names(reopened)).toEqual(["4×[Fast,Easy,Recovery]"]);
+    expect(repeatAt(reopened, 0).skipLastRecovery).toBe(true);
+    expect(saved(reopened)).toEqual(saved(withEasy.blocks));
+
+    const walk = { ...jog, name: "Walk" };
+    const four = [
+      warm,
+      ...Array.from({ length: 3 }, () => [fast, jog, cool, walk]).flat(),
+    ];
+    expect(names(runBlocks(four))).toEqual([
+      "Warm up",
+      "3×[Fast,Jog recovery,Cool down,Walk]",
+    ]);
+    expect(repeatAt(runBlocks(four), 1).skipLastRecovery).toBe(false);
+    const skipped = [fast, jog, walk, fast, jog, walk, fast, jog];
+    expect(names(runBlocks(skipped))).toEqual(["3×[Fast,Jog recovery,Walk]"]);
+    expect(repeatAt(runBlocks(skipped), 0).skipLastRecovery).toBe(true);
+    expect(saved(runBlocks(skipped))).toEqual(skipped);
+  });
+
+  test("a step that playback leaves out can still be found and edited", () => {
+    const [repeat] = addRunBlock([], "repeat").blocks;
+    const one = setRunRepeatCount([repeat!], (repeat as RunPlanRepeat).id, 1);
+    const recovery = stepId(one.blocks, 0, 1);
+    expect(expandRunBlocks(one.blocks).map((step) => step.id)).not.toContain(
+      recovery,
+    );
+    expect(runBlockStep(one.blocks, recovery)?.name).toBe("Recovery");
+    expect(
+      runBlockStep(one.blocks, (repeat as RunPlanRepeat).id),
+    ).toBeUndefined();
   });
 
   test("a repeat of one step, or of a step pair played in full, keeps every step", () => {
@@ -417,6 +456,8 @@ describe("editing", () => {
     expect(nudgeRunStepTarget("time", 15, -1)).toBe(15);
     expect(nudgeRunStepTarget("time", 7, -1)).toBe(7);
     expect(nudgeRunStepTarget("time", 14400, 1)).toBe(14400);
+    expect(nudgeRunStepTarget("time", 20000, -1)).toBe(14400);
+    expect(nudgeRunStepTarget("distance", 60000, -1)).toBe(50000);
     expect(nudgeRunStepTarget("distance", 400, 1)).toBe(450);
     expect(nudgeRunStepTarget("distance", 1000, -1)).toBe(950);
     expect(nudgeRunStepTarget("distance", 1000, 1)).toBe(1100);

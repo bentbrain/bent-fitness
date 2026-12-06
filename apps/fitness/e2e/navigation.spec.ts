@@ -1267,6 +1267,20 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
     .first()
     .boundingBox();
   if (!chip || !top) throw new Error("The blocks aren't on screen.");
+  const formula = page.locator("[data-slot=run-plan-formula]");
+  const before = await formula.textContent();
+  // Escape cancels a drag, and releasing over the block afterwards adds nothing.
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 40, top.y + top.height / 2, { steps: 8 });
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2, {
+    steps: 8,
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Move cancelled.")).toBeAttached();
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await expect(formula).toHaveText(before ?? "");
   await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2);
   await page.mouse.down();
   await page.mouse.move(top.x + 40, top.y + top.height / 2, { steps: 8 });

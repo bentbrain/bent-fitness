@@ -18,6 +18,7 @@ import {
   removeRunBlockStep,
   runBlockMoves,
   runBlockPlace,
+  runBlockStep,
   runBlockPresetZone,
   runBlockPresets,
   runBlockStepSpoken,
@@ -250,6 +251,11 @@ export function RunPlanEditor({
     setDraft((current) => ({ ...current, blocks: next }));
     setError("");
   }
+  /** Opens Edit step for a step, clearing a message about something else. */
+  function openStep(id: string) {
+    setEditing(id);
+    setError("");
+  }
   /** Applies a change and says what happened, or why it didn't. */
   function apply(change: RunBlocksChange, said?: string) {
     if (change.error) {
@@ -391,7 +397,7 @@ export function RunPlanEditor({
     ];
     const act = (event: AccessibilityActionEvent) => {
       const action = event.nativeEvent.actionName;
-      if (action === "activate") setEditing(step.id);
+      if (action === "activate") openStep(step.id);
       if (action === "up" || action === "down")
         moveSaid(step.id, moveRunBlock(blocks, step.id, action === "up" ? -1 : 1));
       if (action === "into") moveSaid(step.id, moveRunStepIntoRepeat(blocks, step.id));
@@ -403,7 +409,7 @@ export function RunPlanEditor({
     };
     const nudge = (direction: -1 | 1) => {
       const next = nudgeRunBlockStep(blocks, step.id, direction);
-      const changed = expandRunBlocks(next).find((item) => item.id === step.id);
+      const changed = runBlockStep(next, step.id);
       apply({ blocks: next }, `${name}, ${changed ? runDraftTarget(changed) : ""}`);
     };
     return (
@@ -429,7 +435,7 @@ export function RunPlanEditor({
           onAccessibilityAction={act}
           onPress={() => {
             setHighlight(step.id);
-            setEditing(step.id);
+            openStep(step.id);
           }}
           className="min-w-0 flex-1 py-0.5 pl-1"
         >
@@ -527,7 +533,7 @@ export function RunPlanEditor({
     );
   }
 
-  const editingStep = editing ? expandRunBlocks(blocks).find((step) => step.id === editing) : undefined;
+  const editingStep = editing ? runBlockStep(blocks, editing) : undefined;
   const editingInRepeat = Boolean(
     editing && blocks.some((block) => block.kind === "repeat" && block.steps.some((step) => step.id === editing)),
   );
@@ -609,8 +615,7 @@ export function RunPlanEditor({
                     accessible
                     accessibilityRole="button"
                     accessibilityLabel={runCopy.addPreset(preset.name)}
-                    accessibilityActions={[{ name: "activate" }]}
-                    onAccessibilityAction={add}
+                    onAccessibilityTap={add}
                     className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border-strong bg-card px-3.5 border-continuous"
                   >
                     {zone ? (
@@ -683,6 +688,7 @@ export function RunPlanEditor({
         inRepeat={editingInRepeat}
         blocks={blocks}
         count={count}
+        error={error}
         onBlocks={setBlocks}
         onMove={(change) => editing && moveSaid(editing, change)}
         onDuplicate={(change, name) => apply(change, runCopy.added(name))}
@@ -704,6 +710,7 @@ function StepSheet({
   inRepeat,
   blocks,
   count,
+  error,
   onBlocks,
   onMove,
   onDuplicate,
@@ -714,6 +721,8 @@ function StepSheet({
   inRepeat: boolean;
   blocks: RunPlanBlock[];
   count: number;
+  /** A refused change, such as one past 40 steps, shown where it happened. */
+  error: string;
   onBlocks: (blocks: RunPlanBlock[]) => void;
   onMove: (change: RunBlocksChange) => void;
   onDuplicate: (change: RunBlocksChange, name: string) => void;
@@ -818,6 +827,7 @@ function StepSheet({
               {runCopy.optionalPace}
             </AppText>
             {paceError ? <Notice tone="danger">{paceError}</Notice> : null}
+            {error ? <Notice tone="danger">{error}</Notice> : null}
             <View className="flex-row flex-wrap gap-2">
               <Button
                 label={runCopy.up}

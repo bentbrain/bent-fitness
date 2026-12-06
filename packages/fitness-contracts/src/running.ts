@@ -542,9 +542,10 @@ export type CompressedBlock = {
 };
 
 /**
- * Groups repeated steps: up to three steps repeated in turn, or N reps of a
- * step with a different step between them. `same` decides when two steps
- * match, which is every field by default.
+ * Groups repeated steps: a run of steps repeated in turn, or N reps of a
+ * run of steps where the last rep leaves out its final step, such as
+ * N × A with B between. `same` decides when two steps match, which is
+ * every field by default.
  */
 export function compressRunSteps(
   steps: readonly RunStep[],
@@ -554,9 +555,9 @@ export function compressRunSteps(
   let i = 0;
   while (i < steps.length) {
     let matched: CompressedBlock | null = null;
-    for (let len = 1; len <= 3; len++) {
+    // A repeat needs at least one full rep and one more without its last step.
+    for (let len = 1; i + len * 2 - 1 <= steps.length; len++) {
       const pattern = steps.slice(i, i + len);
-      if (pattern.length < len) continue;
       let count = 1;
       while (
         i + (count + 1) * len <= steps.length &&
@@ -567,37 +568,44 @@ export function compressRunSteps(
         count++;
       }
 
-      // Common interval pattern: N × A separated by (N - 1) × B (no trailing B),
-      // including N = 2 (A → B → A) unless A is easier than B. An easier A
-      // around a harder B is a warm-up, main block and cool-down.
+      // Common interval pattern: N reps whose last leaves out its final
+      // step, such as N × A separated by (N - 1) × B. With N = 2, an A
+      // easier than the left-out step is a warm-up, main block and cool-down.
+      const first = pattern[0]!;
+      const last = pattern[len - 1]!;
+      const tail = i + count * len;
       const trailingPrimary =
-        len === 2 &&
-        !same(pattern[0]!, pattern[1]!) &&
-        i + count * 2 < steps.length &&
-        same(pattern[0]!, steps[i + count * 2]!) &&
+        len >= 2 &&
+        !same(first, last) &&
+        tail + len - 1 <= steps.length &&
+        pattern
+          .slice(0, -1)
+          .every((item, offset) => same(item, steps[tail + offset]!)) &&
         (count > 1 ||
-          zoneIntensity[runStepZone(pattern[0]!, steps)] >=
-            zoneIntensity[runStepZone(pattern[1]!, steps)]);
+          zoneIntensity[runStepZone(first, steps)] >=
+            zoneIntensity[runStepZone(last, steps)]);
       if (trailingPrimary) {
         const totalReps = count + 1;
-        const consumed = count * 2 + 1;
+        const consumed = totalReps * len - 1;
         const indices = Array.from({ length: consumed }, (_, k) => i + k);
         const labels = new Map<number, string>();
-        for (let r = 0; r < totalReps; r++) {
-          labels.set(i + r * 2, `Rep ${r + 1} of ${totalReps}`);
-          if (r < count) {
-            labels.set(i + r * 2 + 1, `After rep ${r + 1}`);
-          }
+        for (let k = 0; k < consumed; k++) {
+          const rep = Math.floor(k / len) + 1;
+          labels.set(
+            i + k,
+            k % len === 0 ? `Rep ${rep} of ${totalReps}` : `After rep ${rep}`,
+          );
         }
-        const a = pattern[0]!;
-        const b = pattern[1]!;
         matched = {
           repeats: totalReps,
           pattern,
           indices,
           trailingRecovery: false,
           labels,
-          summary: `${totalReps} × ${shortStepLabel(a)} (${shortStepLabel(b)} between)`,
+          summary:
+            len === 2
+              ? `${totalReps} × ${shortStepLabel(first)} (${shortStepLabel(last)} between)`
+              : `${totalReps} × (${pattern.map(shortStepLabel).join(" / ")}), no ${last.name.toLowerCase()} after the last rep`,
         };
         break;
       }

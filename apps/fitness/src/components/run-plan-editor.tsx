@@ -28,6 +28,7 @@ import {
   removeRunBlockStep,
   runBlockMoves,
   runBlockPlace,
+  runBlockStep,
   runBlockPresetZone,
   runBlockPresets,
   runBlockStepSpoken,
@@ -221,6 +222,7 @@ export function RunPlanEditor({
   const drag = useRef<Press & { drop?: RunBlockSlot }>(undefined);
   const frame = useRef(0);
   const ignoreClick = useRef(false);
+  const heldPointer = useRef<number>(undefined);
   const focusAfter = useRef<string>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const preview = useMemo(
@@ -245,6 +247,11 @@ export function RunPlanEditor({
 
   function setBlocks(next: RunPlanBlock[]) {
     setDraft((current) => ({ ...current, blocks: next }));
+    setError("");
+  }
+  /** Opens Edit step for a step, clearing a message about something else. */
+  function openStep(id: string) {
+    setEditing(id);
     setError("");
   }
   /** Applies a change and says what happened, or why it didn't. */
@@ -349,7 +356,15 @@ export function RunPlanEditor({
     frame.current = requestAnimationFrame(autoScroll);
   }
 
-  function endDrag(dropped: boolean) {
+  /** Lets clicks through again once the release's own click has passed. */
+  function releaseClick() {
+    setTimeout(() => {
+      ignoreClick.current = false;
+    }, 0);
+  }
+
+  /** Ends a drag. `held` is the pointer still down after Escape. */
+  function endDrag(dropped: boolean, held?: number) {
     const active = drag.current;
     drag.current = undefined;
     press.current = undefined;
@@ -357,11 +372,10 @@ export function RunPlanEditor({
     setDragging(undefined);
     setDrop(undefined);
     if (!active) return;
-    // The click that follows a drag doesn't add or open anything.
+    // The click that follows a drag's release doesn't add or open anything.
     ignoreClick.current = true;
-    setTimeout(() => {
-      ignoreClick.current = false;
-    }, 0);
+    heldPointer.current = held;
+    if (held === undefined) releaseClick();
     if (!dropped || !active.drop) {
       setAnnouncement(runCopy.moveCancelled);
       return;
@@ -406,6 +420,10 @@ export function RunPlanEditor({
       setDrop(active.drop);
     }
     function onUp(event: globalThis.PointerEvent) {
+      if (heldPointer.current === event.pointerId) {
+        heldPointer.current = undefined;
+        releaseClick();
+      }
       if (press.current?.pointer === event.pointerId && !drag.current)
         press.current = undefined;
       if (drag.current?.pointer === event.pointerId)
@@ -414,7 +432,7 @@ export function RunPlanEditor({
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape" && drag.current) {
         event.preventDefault();
-        endDrag(false);
+        endDrag(false, drag.current.pointer);
       }
     }
     window.addEventListener("pointermove", onMove, { passive: false });
@@ -432,6 +450,7 @@ export function RunPlanEditor({
   function startPress(event: PointerEvent<HTMLElement>, source: DragSource) {
     if (event.button !== 0 || press.current || drag.current) return;
     ignoreClick.current = false;
+    heldPointer.current = undefined;
     press.current = {
       source,
       pointer: event.pointerId,
@@ -456,9 +475,7 @@ export function RunPlanEditor({
   }
 
   const lifted = dragging && "id" in dragging ? dragging.id : undefined;
-  const editingStep = editing
-    ? expandRunBlocks(blocks).find((step) => step.id === editing)
-    : undefined;
+  const editingStep = editing ? runBlockStep(blocks, editing) : undefined;
   const editingRepeat = editing
     ? blocks.find(
         (block): block is RunPlanRepeat =>
@@ -509,7 +526,7 @@ export function RunPlanEditor({
           aria-describedby="run-plan-move-help"
           onClick={() => {
             setHighlight(step.id);
-            setEditing(step.id);
+            openStep(step.id);
           }}
           onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) =>
             moveKeys(
@@ -536,14 +553,14 @@ export function RunPlanEditor({
             if (next !== blocks)
               apply(
                 { blocks: next },
-                `${name}, ${runDraftTarget(findStep(next, step.id) ?? step)}`,
+                `${name}, ${runDraftTarget(runBlockStep(next, step.id) ?? step)}`,
               );
           }}
           onMore={() => {
             const next = nudgeRunBlockStep(blocks, step.id, 1);
             apply(
               { blocks: next },
-              `${name}, ${runDraftTarget(findStep(next, step.id) ?? step)}`,
+              `${name}, ${runDraftTarget(runBlockStep(next, step.id) ?? step)}`,
             );
           }}
         />
@@ -760,7 +777,7 @@ export function RunPlanEditor({
               {preview.formula && (
                 <p
                   data-slot="run-plan-formula"
-                  className="m-0 text-meta leading-normal wrap-anywhere text-secondary-foreground"
+                  className="m-0 line-clamp-3 text-meta leading-normal wrap-anywhere text-secondary-foreground"
                 >
                   {preview.formula}
                 </p>
@@ -1081,6 +1098,14 @@ export function RunPlanEditor({
                   {paceError}
                 </p>
               )}
+              {error && (
+                <p
+                  role="alert"
+                  className="m-0 text-meta font-semibold text-missed-soft-foreground"
+                >
+                  {error}
+                </p>
+              )}
               {moves && (
                 <div className="flex flex-wrap gap-2">
                   <SheetAction
@@ -1170,8 +1195,4 @@ function SheetAction({
       {...props}
     />
   );
-}
-
-function findStep(blocks: RunPlanBlock[], id: string) {
-  return expandRunBlocks(blocks).find((step) => step.id === id);
 }

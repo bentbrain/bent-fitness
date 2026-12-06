@@ -237,6 +237,15 @@ function find(blocks: readonly RunPlanBlock[], id: string): Found | undefined {
   return undefined;
 }
 
+/**
+ * The draft of step `id` as the editor shows it, including a step that
+ * playback leaves out, such as the skipped last recovery of a repeat.
+ */
+export function runBlockStep(blocks: readonly RunPlanBlock[], id: string) {
+  const found = find(blocks, id);
+  return found && found.kind !== "repeat" ? found.step : undefined;
+}
+
 /** The plan without the step or repeat `id`, and what was taken out. */
 function take(blocks: readonly RunPlanBlock[], id: string) {
   const found = find(blocks, id);
@@ -516,6 +525,8 @@ export function nudgeRunStepTarget(
     const size = nudgeSize(metric, current);
     return Math.min(maximum, Math.floor(current / size) * size + size);
   }
+  // A typed length above the maximum comes down to the maximum.
+  if (current > maximum) return maximum;
   const size = nudgeSize(metric, current - 1);
   const next = Math.ceil(current / size) * size - size;
   return next >= size ? next : current;
