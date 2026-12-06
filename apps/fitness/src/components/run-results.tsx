@@ -294,7 +294,12 @@ function ResultsBody({
   const zones = useMemo(() => heartRateZones(details, age), [details, age]);
   const pace = distanceKm > 0 ? details.movingSeconds / distanceKm : undefined;
   return (
-    <article className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in">
+    <article
+      // Run figures are health data: feedback never captures them.
+      data-feedback-private
+      data-feedback-redact
+      className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in"
+    >
       <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
         <BackLink runId={runId} />
         <p
@@ -356,12 +361,14 @@ function ResultsBody({
               <Splits rows={splits} range={range} />
             </section>
           ) : null}
-          <section aria-labelledby={`${runId}-zones`}>
-            <h2 id={`${runId}-zones`} className="sr-only">
-              {runResultsCopy.zones}
-            </h2>
-            <Zones zones={zones} />
-          </section>
+          {zones || !age ? (
+            <section aria-labelledby={`${runId}-zones`}>
+              <h2 id={`${runId}-zones`} className="sr-only">
+                {runResultsCopy.zones}
+              </h2>
+              <Zones zones={zones} needsAge={!age} />
+            </section>
+          ) : null}
         </div>
       </div>
     </article>
@@ -556,9 +563,9 @@ function Charts({
     const last = points.length - 1;
     const from = selected ?? -1;
     const next =
-      event.key === "ArrowRight"
+      event.key === "ArrowRight" || event.key === "ArrowUp"
         ? Math.min(last, from + 1)
-        : event.key === "ArrowLeft"
+        : event.key === "ArrowLeft" || event.key === "ArrowDown"
           ? Math.max(0, from < 0 ? last : from - 1)
           : event.key === "Home"
             ? 0
@@ -751,12 +758,32 @@ function Charts({
           role="radiogroup"
           aria-label={runResultsCopy.chartLayout}
           className="inline-flex w-fit rounded-lg bg-muted p-0.5 text-[13px] font-semibold"
+          onKeyDown={(event) => {
+            const step =
+              event.key === "ArrowRight" || event.key === "ArrowDown"
+                ? 1
+                : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                  ? -1
+                  : 0;
+            if (!step) return;
+            event.preventDefault();
+            const at = layouts.indexOf(layout);
+            const next =
+              layouts[(at + step + layouts.length) % layouts.length]!;
+            setLayout(next);
+            const radios =
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                '[role="radio"]',
+              );
+            radios[layouts.indexOf(next)]?.focus();
+          }}
         >
-          {(["pace", "heartRate", "both"] as const).map((value) => (
+          {layouts.map((value) => (
             <Button
               key={value}
               role="radio"
               aria-checked={layout === value}
+              tabIndex={layout === value ? 0 : -1}
               onClick={() => setLayout(value)}
               className={cn(
                 "rounded-md px-3 py-1 transition duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] motion-safe:active:scale-95",
@@ -770,28 +797,7 @@ function Charts({
           ))}
         </div>
       ) : null}
-      <div
-        ref={ref}
-        role="slider"
-        tabIndex={0}
-        aria-label={runResultsCopy.selectedAt}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(0, points.length - 1)}
-        aria-valuenow={selected ?? 0}
-        aria-valuetext={readout
-          .map(
-            (cell) =>
-              `${cell.label} ${cell.value}${cell.unit ? ` ${cell.unit}` : ""}`,
-          )
-          .join(", ")}
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          pick(event.clientX, event.currentTarget);
-        }}
-        onPointerMove={onPointer}
-        onKeyDown={onKey}
-        className="relative grid cursor-crosshair touch-none grid-cols-1 gap-4 rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:gap-6"
-      >
+      <div ref={ref} className="relative grid grid-cols-1 gap-4 md:gap-6">
         {plots.map((chart) => (
           <div key={chart.key}>{chart.node}</div>
         ))}
@@ -803,10 +809,35 @@ function Charts({
           X={X}
           narrow={narrow}
         />
+        {/* The scrubber lies over the charts, so their summaries stay outside the slider. */}
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={runResultsCopy.selectedAt}
+          aria-valuemin={0}
+          aria-valuemax={Math.max(0, points.length - 1)}
+          aria-valuenow={selected ?? 0}
+          aria-valuetext={readout
+            .map(
+              (cell) =>
+                `${cell.label} ${cell.value}${cell.unit ? ` ${cell.unit}` : ""}`,
+            )
+            .join(", ")}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            pick(event.clientX, event.currentTarget);
+          }}
+          onPointerMove={onPointer}
+          onKeyDown={onKey}
+          className="absolute inset-0 cursor-crosshair touch-none rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        />
       </div>
     </div>
   );
 }
+
+/** The chart layouts, in the order the layout control shows them. */
+const layouts = ["pace", "heartRate", "both"] as const;
 
 type Cell = { label: string; value: string; unit?: string; zone?: number };
 
@@ -818,11 +849,8 @@ function readoutAt(
   return [
     track.axis === "distance"
       ? { label: runResultsCopy.distance, value: kmText(point.x), unit: "km" }
-      : {
-          label: runResultsCopy.time,
-          value: `${Math.round(point.x)}`,
-          unit: "min",
-        },
+      : // On a time axis the moving time reads to the second; the time cell that follows is left out.
+        { label: runResultsCopy.time, value: formatRunClock(point.t) },
     { label: runResultsCopy.time, value: formatRunClock(point.t) },
     {
       label: runResultsCopy.pace,
@@ -1053,8 +1081,20 @@ function SeriesChart({
           className="fill-muted-foreground/70 font-mono"
           fontSize={font - 1}
         >
-          <text x={plot + 7} y={EY(high) + 3.5}>{`${Math.round(high)} m`}</text>
-          <text x={plot + 7} y={EY(low) - 0.5}>{`${Math.round(low)} m`}</text>
+          {Math.round(high) === Math.round(low) ? (
+            <text x={plot + 7} y={EY(low) - 0.5}>{`${Math.round(low)} m`}</text>
+          ) : (
+            <>
+              <text
+                x={plot + 7}
+                y={EY(high) + 3.5}
+              >{`${Math.round(high)} m`}</text>
+              <text
+                x={plot + 7}
+                y={EY(low) - 0.5}
+              >{`${Math.round(low)} m`}</text>
+            </>
+          )}
         </g>
       ) : (
         <text
@@ -1073,10 +1113,20 @@ function SeriesChart({
   }
 
   if (pace) {
-    const values = points.flatMap((point) =>
-      point.pace === undefined ? [] : [point.pace],
-    );
-    const scale = roundScale(values, 60, 10);
+    // Target bounds count, so a band shows even when the run missed it.
+    const values = [
+      ...points.flatMap((point) =>
+        point.pace === undefined ? [] : [point.pace],
+      ),
+      ...(bands ?? []).flatMap((band) =>
+        band.pace ? [band.pace.fast, band.pace.slow] : [],
+      ),
+    ];
+    // Gridlines 1, 2, 5 or 10 minutes apart, so their labels stay at least 18 px apart.
+    const span = Math.max(...values) - Math.min(...values) + 20;
+    const paceStep =
+      [60, 120, 300, 600].find((step) => (step / span) * (h - 8) >= 18) ?? 600;
+    const scale = roundScale(values, paceStep, 10);
     const PY = (value: number) =>
       ((Math.min(scale.high, Math.max(scale.low, value)) - scale.low) /
         (scale.high - scale.low)) *
@@ -1491,10 +1541,45 @@ function Axis({
 }) {
   const font = narrow ? 10 : 11;
   const unit = track.axis === "distance" ? "km" : "min";
-  const step = track.axis === "distance" ? (track.end > 12 ? 2 : 1) : 5;
+  const endFigure =
+    track.axis === "distance" ? kmText(track.end) : `${Math.round(track.end)}`;
+  // Mono digits are about 0.62 em wide.
+  const textWidth = (text: string) => text.length * font * 0.62;
+  const gap = 6;
+  const steps =
+    track.axis === "distance" ? [1, 2, 5, 10, 20] : [5, 10, 15, 30, 60];
+  const step =
+    steps.find(
+      (candidate) =>
+        X(candidate) - X(0) >=
+        textWidth(`${Math.round(track.end)} ${unit}`) + gap,
+    ) ?? steps.at(-1)!;
   const ticks: number[] = [];
-  for (let value = 0; value <= track.end - step * 0.4; value += step)
-    ticks.push(value);
+  for (let value = 0; value < track.end; value += step) ticks.push(value);
+  // Whole marks that would touch the end figure give way; the unit sits on the last
+  // mark, or on the end figure when that mark has no room for it.
+  const leftOf = (value: number, text: string) =>
+    value === 0 ? X(value) : X(value) - textWidth(text) / 2;
+  const fit = (unitOnEnd: boolean) =>
+    ticks.filter(
+      (value) =>
+        leftOf(value, `${value}`) + textWidth(`${value}`) + gap <=
+        X(track.end) - textWidth(endFigure + (unitOnEnd ? ` ${unit}` : "")),
+    );
+  const marks = fit(false);
+  const lastMark = marks.at(-1);
+  const unitOnLast =
+    lastMark !== undefined &&
+    leftOf(lastMark, `${lastMark} ${unit}`) +
+      textWidth(`${lastMark} ${unit}`) +
+      gap <=
+      X(track.end) - textWidth(endFigure) &&
+    (marks.length < 2 ||
+      leftOf(lastMark, `${lastMark} ${unit}`) >=
+        leftOf(marks.at(-2)!, `${marks.at(-2)}`) +
+          textWidth(`${marks.at(-2)}`) +
+          gap);
+  const labelled = unitOnLast ? marks : fit(true);
   return (
     <svg
       width={width}
@@ -1510,25 +1595,29 @@ function Axis({
           y2={0.5}
           className="stroke-border-strong"
         />
-        {ticks.map((value, index) => (
-          <g key={value}>
-            <line
-              x1={X(value)}
-              x2={X(value)}
-              y1={0}
-              y2={4}
-              className="stroke-border-strong"
-            />
-            <text
-              x={X(value)}
-              y={15}
-              textAnchor={index ? "middle" : "start"}
-              fontSize={font}
-              className="fill-muted-foreground font-mono"
-            >
-              {index === ticks.length - 1 ? `${value} ${unit}` : value}
-            </text>
-          </g>
+        {ticks.map((value) => (
+          <line
+            key={value}
+            x1={X(value)}
+            x2={X(value)}
+            y1={0}
+            y2={4}
+            className="stroke-border-strong"
+          />
+        ))}
+        {labelled.map((value, index) => (
+          <text
+            key={value}
+            x={X(value)}
+            y={15}
+            textAnchor={value === 0 ? "start" : "middle"}
+            fontSize={font}
+            className="fill-muted-foreground font-mono"
+          >
+            {unitOnLast && index === labelled.length - 1
+              ? `${value} ${unit}`
+              : value}
+          </text>
         ))}
         <text
           x={plot}
@@ -1537,9 +1626,7 @@ function Axis({
           fontSize={font}
           className="fill-muted-foreground font-mono"
         >
-          {track.axis === "distance"
-            ? kmText(track.end)
-            : Math.round(track.end)}
+          {unitOnLast ? endFigure : `${endFigure} ${unit}`}
         </text>
       </g>
     </svg>
@@ -1587,43 +1674,44 @@ function Splits({
                   mono,
                 )}
               >
-                <span aria-hidden="true">
-                  {row.partial ? row.label : row.label}
-                </span>
+                <span aria-hidden="true">{row.label}</span>
+                {/* The shared spoken label starts with the split's name, such as "Last 643 metres". */}
                 <span className="sr-only">
-                  {row.partial
-                    ? `Last ${Math.round(Number(row.label) * 1000)} metres`
-                    : `Kilometre ${row.label}`}
+                  {row.spoken.slice(0, row.spoken.indexOf(","))}
                 </span>
               </th>
               <td className="w-full py-2 pr-3">
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="block h-3 rounded-[4px] rounded-l-sm"
-                    // eslint-disable-next-line fitness/no-inline-style -- A split's bar length and pace colour come from the run, known only at runtime.
-                    style={{
-                      width: `${Math.max(8, row.share * 100)}%`,
-                      background: row.partial
-                        ? `repeating-linear-gradient(135deg, ${colour(row.pace)} 0 3px, transparent 3px 6px)`
-                        : colour(row.pace),
-                    }}
-                  />
-                  <span
-                    className={cn(
-                      "text-sm font-semibold",
-                      mono,
-                      row.partial && "text-muted-foreground",
-                    )}
-                  >
-                    {runPace(Math.round(row.pace))}
+                <span className="grid grid-cols-[minmax(0,1fr)_4.75rem] items-center gap-2">
+                  <span className="block">
+                    <span
+                      aria-hidden="true"
+                      className="block h-3 rounded-[4px] rounded-l-sm"
+                      // eslint-disable-next-line fitness/no-inline-style -- A split's bar length and pace colour come from the run, known only at runtime.
+                      style={{
+                        width: `${Math.max(8, row.share * 100)}%`,
+                        background: row.partial
+                          ? `repeating-linear-gradient(135deg, ${colour(row.pace)} 0 3px, transparent 3px 6px)`
+                          : colour(row.pace),
+                      }}
+                    />
                   </span>
-                  {row.fastest ? (
-                    <span className="flex items-center text-foreground">
-                      <Glyph name="bolt" className="size-3" />
-                      <span className="sr-only">fastest split</span>
+                  <span className="flex items-center gap-1">
+                    <span
+                      className={cn(
+                        "text-sm font-semibold",
+                        mono,
+                        row.partial && "text-muted-foreground",
+                      )}
+                    >
+                      {runPace(Math.round(row.pace))}
                     </span>
-                  ) : null}
+                    {row.fastest ? (
+                      <span className="flex items-center text-foreground">
+                        <Glyph name="bolt" className="size-3" />
+                        <span className="sr-only">fastest split</span>
+                      </span>
+                    ) : null}
+                  </span>
                 </span>
               </td>
               {showElevation ? (
@@ -1678,6 +1766,15 @@ function HeartDot({ bpm }: { bpm: number }) {
   );
 }
 
+/**
+ * The planned steps' columns: the status circle, the name, then the track and the
+ * result. On narrow screens the track takes its own line under the name and
+ * result; wider, it sits between them. The result column has a fixed width, so the
+ * track is the same width on every row.
+ */
+const stepGrid =
+  "grid grid-cols-[16px_minmax(0,1fr)_6.5rem] gap-x-3 px-4 md:grid-cols-[16px_minmax(0,11rem)_minmax(6rem,1fr)_6.5rem]";
+
 /** The widest step-track tick label, such as "10:00", and the "faster →" label, in pixels at 10 px mono. */
 const tickLabelWidth = 32;
 const fasterLabelWidth = 56;
@@ -1726,157 +1823,155 @@ function Steps({ rows }: { rows: ReturnType<typeof stepRows> }) {
   }
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card pb-1">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>
-            <th />
-            <th />
-            <th className="pt-3 pr-5 pb-1 font-normal">
-              {all.length ? (
-                <div
-                  ref={trackRef}
-                  aria-hidden="true"
+      {all.length ? (
+        <div aria-hidden="true" className={stepGrid}>
+          <div
+            ref={trackRef}
+            className={cn(
+              "relative col-span-2 col-start-2 h-4 text-[10px] text-muted-foreground md:col-span-1 md:col-start-3",
+              mono,
+            )}
+          >
+            {shownTicks.map((pace) => (
+              <span
+                key={pace}
+                className="absolute -translate-x-1/2"
+                // eslint-disable-next-line fitness/no-inline-style -- Tick positions come from the run's pace range, known only at runtime.
+                style={{ left: `${XP(pace)}%` }}
+              >
+                {runPace(pace)}
+              </span>
+            ))}
+            <span className="absolute right-0">{runResultsCopy.faster} →</span>
+          </div>
+        </div>
+      ) : null}
+      <ol className="m-0 list-none p-0">
+        {rows.map((row) => {
+          const range = row.paceRange?.match(/^(\d+):(\d+)–(\d+):(\d+)$/);
+          const rangeFast = range
+            ? Number(range[1]) * 60 + Number(range[2])
+            : undefined;
+          const rangeSlow = range
+            ? Number(range[3]) * 60 + Number(range[4])
+            : undefined;
+          const tone = row.paceTarget
+            ? stepPaceTones[row.paceTarget]
+            : undefined;
+          const spoken = [
+            row.name,
+            row.target,
+            row.reached ? "done" : "skipped",
+            row.actual,
+            row.paceSpoken,
+            row.reached ? undefined : row.ending.toLowerCase(),
+          ]
+            .filter(Boolean)
+            .join(", ");
+          return (
+            <li
+              key={row.index}
+              className={cn(stepGrid, "border-t border-border py-2.5")}
+            >
+              <span className="sr-only">{spoken}</span>
+              <span
+                aria-hidden="true"
+                className="col-start-1 row-start-1 pt-0.5"
+              >
+                <StatusCircle
+                  state={row.reached ? "done" : "skipped"}
+                  size={16}
+                  hidden
+                />
+              </span>
+              <span
+                aria-hidden="true"
+                className="col-start-2 row-start-1 min-w-0 break-words"
+              >
+                <span className="block text-sm leading-tight font-semibold">
+                  {row.name}
+                </span>
+                <span
                   className={cn(
-                    "relative h-4 text-[10px] text-muted-foreground",
+                    "block text-[11px] text-muted-foreground",
                     mono,
                   )}
                 >
-                  {shownTicks.map((pace) => (
-                    <span
-                      key={pace}
-                      className="absolute -translate-x-1/2"
-                      // eslint-disable-next-line fitness/no-inline-style -- Tick positions come from the run's pace range, known only at runtime.
-                      style={{ left: `${XP(pace)}%` }}
-                    >
-                      {runPace(pace)}
-                    </span>
-                  ))}
-                  <span className="absolute right-0">
-                    {runResultsCopy.faster} →
-                  </span>
-                </div>
-              ) : null}
-            </th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const range = row.paceRange?.match(/^(\d+):(\d+)–(\d+):(\d+)$/);
-            const rangeFast = range
-              ? Number(range[1]) * 60 + Number(range[2])
-              : undefined;
-            const rangeSlow = range
-              ? Number(range[3]) * 60 + Number(range[4])
-              : undefined;
-            const tone = row.paceTarget
-              ? stepPaceTones[row.paceTarget]
-              : undefined;
-            const spoken = [
-              row.name,
-              row.target,
-              row.reached ? "done" : "skipped",
-              row.actual,
-              row.paceSpoken,
-              row.reached ? undefined : row.ending.toLowerCase(),
-            ]
-              .filter(Boolean)
-              .join(", ");
-            return (
-              <tr key={row.index} className="border-t border-border">
-                <td className="py-2.5 pr-3 pl-4">
-                  <StatusCircle
-                    state={row.reached ? "done" : "skipped"}
-                    size={16}
-                    hidden
+                  {row.target}
+                  {row.paceRange ? ` · ${row.paceRange}` : ""}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="relative col-span-2 col-start-2 row-start-2 mt-1.5 block h-5 md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0 md:self-center"
+              >
+                <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
+                {rangeFast !== undefined && rangeSlow !== undefined ? (
+                  <span
+                    className="absolute top-0.5 bottom-0.5 rounded-[4px] bg-session-run/20 ring-1 ring-session-run/40 ring-inset"
+                    // eslint-disable-next-line fitness/no-inline-style -- The target band's position comes from the plan and the run, known only at runtime.
+                    style={{
+                      left: `${XP(rangeSlow)}%`,
+                      width: `${XP(rangeFast) - XP(rangeSlow)}%`,
+                    }}
                   />
-                </td>
-                <th
-                  scope="row"
-                  className="py-2.5 pr-4 text-left font-normal whitespace-nowrap"
-                >
-                  <span className="sr-only">{spoken}</span>
-                  <span aria-hidden="true">
-                    <span className="block text-sm leading-tight font-semibold">
-                      {row.name}
-                    </span>
-                    <span
-                      className={cn(
-                        "block text-[11px] text-muted-foreground",
-                        mono,
-                      )}
-                    >
-                      {row.target}
-                      {row.paceRange ? ` · ${row.paceRange}` : ""}
-                    </span>
-                  </span>
-                </th>
-                <td aria-hidden="true" className="w-full py-2.5 pr-5">
-                  <div className="relative h-5 min-w-24">
-                    <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
-                    {rangeFast !== undefined && rangeSlow !== undefined ? (
-                      <div
-                        className="absolute top-0.5 bottom-0.5 rounded-[4px] bg-session-run/20 ring-1 ring-session-run/40 ring-inset"
-                        // eslint-disable-next-line fitness/no-inline-style -- The target band's position comes from the plan and the run, known only at runtime.
-                        style={{
-                          left: `${XP(rangeSlow)}%`,
-                          width: `${XP(rangeFast) - XP(rangeSlow)}%`,
-                        }}
-                      />
-                    ) : null}
-                    {row.pace !== undefined ? (
-                      <span
-                        className={cn(
-                          "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
-                          tone === "done"
-                            ? "bg-done"
-                            : tone === "missed"
-                              ? "bg-missed"
-                              : "bg-muted-foreground",
-                        )}
-                        // eslint-disable-next-line fitness/no-inline-style -- A step's pace marker position comes from the run, known only at runtime.
-                        style={{ left: `${XP(row.pace)}%` }}
-                      />
-                    ) : null}
-                  </div>
-                </td>
-                <td
-                  aria-hidden="true"
-                  className="py-2.5 pr-4 text-right whitespace-nowrap"
-                >
+                ) : null}
+                {row.pace !== undefined ? (
                   <span
                     className={cn(
-                      "block text-sm leading-tight font-semibold",
-                      mono,
+                      "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
+                      tone === "done"
+                        ? "bg-done"
+                        : tone === "missed"
+                          ? "bg-missed"
+                          : "bg-muted-foreground",
                     )}
-                  >
-                    {row.pace === undefined
-                      ? "–"
-                      : runPace(Math.round(row.pace))}
-                    <span className={units}> /km</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "block text-[11px] text-muted-foreground",
-                      mono,
-                    )}
-                  >
-                    {row.actual}
-                    {row.offSeconds
-                      ? ` · ${row.paceTarget === "faster" ? "−" : "+"}${row.offSeconds} s`
-                      : ""}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    // eslint-disable-next-line fitness/no-inline-style -- A step's pace marker position comes from the run, known only at runtime.
+                    style={{ left: `${XP(row.pace)}%` }}
+                  />
+                ) : null}
+              </span>
+              <span
+                aria-hidden="true"
+                className="col-start-3 row-start-1 text-right md:col-start-4"
+              >
+                <span
+                  className={cn(
+                    "block text-sm leading-tight font-semibold",
+                    mono,
+                  )}
+                >
+                  {row.pace === undefined ? "–" : runPace(Math.round(row.pace))}
+                  <span className={units}> /km</span>
+                </span>
+                <span
+                  className={cn(
+                    "block text-[11px] text-muted-foreground",
+                    mono,
+                  )}
+                >
+                  {row.actual}
+                  {row.offSeconds
+                    ? ` · ${row.paceTarget === "faster" ? "−" : "+"}${row.offSeconds} s`
+                    : ""}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
 
-function Zones({ zones }: { zones: ReturnType<typeof heartRateZones> }) {
+function Zones({
+  zones,
+  needsAge,
+}: {
+  zones: ReturnType<typeof heartRateZones>;
+  needsAge: boolean;
+}) {
+  if (!zones && !needsAge) return null;
   if (!zones)
     return (
       <div className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
@@ -1884,7 +1979,7 @@ function Zones({ zones }: { zones: ReturnType<typeof heartRateZones> }) {
           to="/settings"
           className="font-semibold text-foreground underline underline-offset-4"
         >
-          {runResultsCopy.zonesNeedAge}
+          Add your age in Settings to see heart-rate zones.
         </Link>
       </div>
     );
