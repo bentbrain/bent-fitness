@@ -283,7 +283,12 @@ function AccountFrame({
           )}
           <div
             data-slot="account-tools"
-            className="flex min-w-0 flex-initial items-center justify-end gap-1 sm:gap-2"
+            className={cn(
+              "flex min-w-0 flex-initial items-center justify-end gap-1 sm:gap-2",
+              // On phones the workout's title keeps most of the bar, and a
+              // long save state truncates.
+              takeover && "max-lg:max-w-24",
+            )}
             data-feedback-private
             data-feedback-redact
           >

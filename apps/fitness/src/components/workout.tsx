@@ -210,7 +210,9 @@ export function WorkoutEditor({
           data-feedback-redact
         >
           <span className="order-1">{back}</span>
-          <span className="order-2 flex min-w-0 flex-1 items-center gap-2.5 lg:flex-initial">
+          {/* The title keeps room for a few letters and wraps to its own line
+              before it would vanish. */}
+          <span className="order-2 flex min-w-0 flex-[1_1_5rem] items-center gap-2.5 lg:flex-initial">
             <SessionSwatch kind={kind} size="md" />
             <h1 className="m-0 min-w-0 truncate text-[1.0625rem] leading-tight font-bold tracking-[-0.01em] lg:text-xl">
               {workout.name}

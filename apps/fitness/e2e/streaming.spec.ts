@@ -123,8 +123,9 @@ test("the first response is the frame and the page's skeleton, with none of the 
   }
   // The browser loads them once Clerk has confirmed the session.
   await page.goto("/");
-  await expect(page.getByText(goal)).toBeVisible();
   await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByLabel("Goal", { exact: true })).toHaveValue(goal);
 });
 
 test("the skeleton gives way to the page without moving it", async ({
@@ -516,7 +517,12 @@ for (const [width, height] of [
         )
           return "clear";
         const rect = control.getBoundingClientRect();
-        if (rect.bottom > box.top + 0.5 && rect.top < box.bottom)
+        if (
+          rect.bottom > box.top + 0.5 &&
+          rect.top < box.bottom &&
+          rect.right > box.left &&
+          rect.left < box.right
+        )
           return `covered: ${control.textContent ?? control.tagName}`;
         const hit = document.elementFromPoint(
           rect.left + rect.width / 2,
@@ -550,7 +556,9 @@ for (const [width, height] of [
         if (
           rect.width === 0 ||
           rect.bottom <= box.top ||
-          rect.top >= box.bottom
+          rect.top >= box.bottom ||
+          rect.right <= box.left ||
+          rect.left >= box.right
         )
           continue;
         control.focus();
@@ -816,7 +824,9 @@ test("every page hydrates without a mismatch", async ({ page }) => {
   await expect(reps).toHaveValue("");
   await page.waitForTimeout(1500);
   await page.goto("/");
-  await expect(page.getByText("Workout in progress")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Resume workout", exact: true }),
+  ).toBeVisible();
   await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
 });

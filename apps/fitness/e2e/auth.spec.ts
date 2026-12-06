@@ -314,6 +314,8 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
       name: /^Goblet squat set 2 weight(,|$)/,
     }),
   ).toHaveValue("9");
+  // The workout takes over the top bar; the tabs return on Week.
+  await pageA2.getByRole("link", { name: "Back to week", exact: true }).click();
   await openBodyweight(pageA2);
   await expect(
     pageA2.getByRole("heading", { level: 1, name: "Bodyweight" }),
@@ -443,12 +445,13 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     .getByRole("link", { name: "Week", exact: true })
     .click();
   await page.reload();
-  // The week opens in place of its skeleton once the account loads.
+  // The week opens in place of its skeleton once the account loads. Its
+  // rotation note names the account's routines.
   await expect(page.locator("[data-skeleton]")).toHaveCount(0);
-  await expect(page.locator("[data-slot=page-description]")).toHaveCount(1);
-  await expect(page.locator("[data-slot=page-description]")).toHaveText(
-    "Synthetic private cloud goal",
-  );
+  const rotation = page.locator("[data-slot=rotation-note]");
+  await expect(rotation).toHaveCount(1);
+  const routines = (await rotation.textContent()) ?? "";
+  expect(routines).toContain("Repeating strength days take turns through");
   const panel = page
     .frames()
     .find((frame) =>
@@ -457,7 +460,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   if (!panel) throw new Error("Toolbar panel did not load.");
   await expect(panel.locator("#context")).toBeAttached();
   for (const selector of [
-    "[data-slot=page-description]",
+    "[data-slot=rotation-note]",
     "[data-slot=content] > section",
   ]) {
     await panel.evaluate(() =>
@@ -468,15 +471,13 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     );
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(selector).dispatchEvent("click");
-    await expect(panel.locator("#context")).not.toContainText(
-      "Synthetic private cloud goal",
-    );
+    await expect(panel.locator("#context")).not.toContainText(routines);
     await expect(panel.locator("#context")).toContainText(
-      selector === "[data-slot=page-description]"
+      selector === "[data-slot=rotation-note]"
         ? '"tag":"p"'
         : '"tag":"section"',
     );
-    if (selector === "[data-slot=page-description]")
+    if (selector === "[data-slot=rotation-note]")
       await expect(panel.locator("#context")).toContainText(
         "[Private element]",
       );

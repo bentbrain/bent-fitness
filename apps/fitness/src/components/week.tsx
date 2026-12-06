@@ -74,6 +74,10 @@ export function WeekScreen() {
   const monday = mondayOf(date);
   const workout = useStartWorkout();
   const info = dayInfo(settings, completedActivity(sync.records), date, today);
+  // The day opens in place when the week first shows, where its skeleton
+  // was, and opens with motion each time another day is chosen.
+  const [shown, setShown] = useState({ date, chosen: false });
+  if (shown.date !== date) setShown({ date, chosen: true });
   return (
     <section
       data-slot="page"
@@ -107,7 +111,11 @@ export function WeekScreen() {
       <div
         key={date}
         data-slot="week-main"
-        className="grid min-w-0 content-start gap-0 pb-8 motion-safe:animate-open motion-reduce:animate-fade-in"
+        className={cn(
+          "grid min-w-0 content-start gap-0 pb-8",
+          shown.chosen &&
+            "motion-safe:animate-open motion-reduce:animate-fade-in",
+        )}
       >
         <div className="px-gutter pt-5 lg:pt-6">
           <DateBar path="/" />
@@ -353,7 +361,10 @@ function WeekToolbar({ monday }: { monday: string }) {
 function RotationNote() {
   const { settings } = useAccount();
   return (
-    <p className="m-0 px-gutter py-4 text-meta text-muted-foreground">
+    <p
+      data-slot="rotation-note"
+      className="m-0 px-gutter py-4 text-meta text-muted-foreground"
+    >
       Repeating strength days take turns through{" "}
       {settings.routines.map((routine) => routine.name).join(", ")} in calendar
       order.{" "}

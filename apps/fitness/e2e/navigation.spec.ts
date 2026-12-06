@@ -5062,8 +5062,8 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   const bar = page.getByRole("dialog", { name: "Command bar" });
   await expect(bar).toBeVisible();
   // Results name the account's own routines, so feedback redacts them.
-  await expect(bar).toHaveAttribute("data-feedback-private", "");
-  await expect(bar).toHaveAttribute("data-feedback-redact", "");
+  await expect(bar).toHaveAttribute("data-feedback-private");
+  await expect(bar).toHaveAttribute("data-feedback-redact");
   const search = bar.getByRole("combobox", { name: "Search, start or go to" });
   await expect(search).toBeFocused();
   await search.fill("Strength B");
