@@ -969,6 +969,25 @@ describe.skipIf(!configured)("sign-in tickets", () => {
     expect(failed).toContain("fitness.sign_in_ticket.failed");
   });
 
+  test("revokes a ticket Clerk issues after the request gave up", async () => {
+    setTicketLimitsForTests({ clerkMs: 20 });
+    try {
+      let answer = () => {};
+      fake.whileIssuing = () =>
+        new Promise<void>((resolve) => (answer = resolve));
+      const response = await ask("/account");
+      expect(response.status).toBe(503);
+      expect((await body(response)).code).toBe("auth_unavailable");
+      expect(fake.signInTokens).toEqual([]);
+      // Clerk issues the ticket late; it is revoked as soon as it arrives.
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(fake.signInTokens.map((t) => t.revoked)).toEqual([true]);
+    } finally {
+      setTicketLimitsForTests();
+    }
+  });
+
   test("refuses a ticket Clerk issued for another account, and revokes it", async () => {
     fake.signInTokenFailure = "other-user";
     const response = await ask("/account");

@@ -18,9 +18,21 @@ import { PublicPage, PublicText } from "./components/ui/public-page";
  */
 let captured: string | null = null;
 const listeners = new Set<() => void>();
+/**
+ * How long the page waits, from receiving a ticket, for Clerk to load and
+ * sign in before it shows its usual sign-in.
+ */
+let redeemWaitMs = 15_000;
+/** When the page stops waiting for the captured ticket. */
+let deadline = 0;
 function setCaptured(value: string | null) {
   captured = value;
+  if (value !== null) deadline = Date.now() + redeemWaitMs;
   for (const listener of listeners) listener();
+}
+/** Changes how long the page waits for Clerk, for tests. */
+export function setRedeemWaitForTests(ms = 15_000) {
+  redeemWaitMs = ms;
 }
 
 /** Where the head script leaves a fragment that held a ticket. */
@@ -88,13 +100,6 @@ export type BrowserSessions = {
   /** Every signed-in session, active or not. */
   signedIn(): readonly unknown[];
 };
-
-/** How long the page waits for Clerk before it shows its usual sign-in. */
-let redeemWaitMs = 15_000;
-/** Changes how long the page waits for Clerk, for tests. */
-export function setRedeemWaitForTests(ms = 15_000) {
-  redeemWaitMs = ms;
-}
 
 /**
  * Signs in with `ticket`, only while no account is signed in in this
@@ -185,7 +190,18 @@ export function SignInHandoff({
     if (!opened) return setCaptured(null);
     // The page says itself that Clerk couldn't load.
     if (check === "failed") return setCaptured(null);
-    if (check !== "confirmed") return;
+    // One wait covers Clerk loading and signing in. When it runs out, the
+    // ticket is set aside and the page shows its usual sign-in.
+    const left = deadline - Date.now();
+    const giveUp = () => {
+      setCaptured(null);
+      setFailure("unavailable");
+    };
+    if (left <= 0) return giveUp();
+    if (check !== "confirmed") {
+      const waiting = setTimeout(giveUp, left);
+      return () => clearTimeout(waiting);
+    }
     // One attempt per ticket: it leaves the store before Clerk sees it.
     setCaptured(null);
     setRedeeming(true);
@@ -199,7 +215,7 @@ export function SignInHandoff({
     const timer = setTimeout(() => {
       stop.abort();
       finish("unavailable");
-    }, redeemWaitMs);
+    }, left);
     function finish(outcome: HandoffOutcome) {
       clearTimeout(timer);
       setRedeeming(false);

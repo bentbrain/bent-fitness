@@ -109,20 +109,27 @@ class TicketMismatch extends Error {}
  * Asks Clerk for a single-use sign-in ticket for `owner` that works for
  * `signInTicketSeconds`. The ticket stands in for the first factor only:
  * an account with a second factor is still asked for it on the website.
+ * When Clerk takes longer than `clerkMs`, the request fails, and a ticket
+ * Clerk issues after that is revoked once it arrives. That revocation runs
+ * after the reply, while the server stays up; the ticket is never handed
+ * out and expires within `signInTicketSeconds` either way.
  */
 export async function issueSignInTicket(owner: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const created = clerkClient().signInTokens.createSignInToken({
+    userId: owner,
+    expiresInSeconds: signInTicketSeconds,
+  });
   try {
     const token = await Promise.race([
-      clerkClient().signInTokens.createSignInToken({
-        userId: owner,
-        expiresInSeconds: signInTicketSeconds,
-      }),
+      created,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Timed out")),
-          limits.clerkMs,
-        );
+        timer = setTimeout(() => {
+          void created
+            .then((late) => revokeSignInTicket(late.id))
+            .catch(() => undefined);
+          reject(new Error("Timed out"));
+        }, limits.clerkMs);
       }),
     ]);
     if (token.userId !== owner) {

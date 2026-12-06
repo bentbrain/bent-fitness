@@ -366,7 +366,7 @@ describe("the page while it signs in", () => {
   });
 
   test("shows the sign-in with the reason when Clerk doesn't answer", async () => {
-    setRedeemWaitForTests(30);
+    setRedeemWaitForTests(100);
     try {
       let answer = () => {};
       current = fakeSignIn("complete", {
@@ -376,7 +376,7 @@ describe("the page while it signs in", () => {
       await loadClerk();
       expect(container.querySelector("[role=status]")).not.toBeNull();
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 60));
+        await new Promise((resolve) => setTimeout(resolve, 150));
       });
       expect(container.textContent).toBe(
         `${signInHandoffCopy.unavailable}Page`,
@@ -392,6 +392,31 @@ describe("the page while it signs in", () => {
         reset: 0,
       });
       expect(clerk.user).toBeNull();
+      expect(container.textContent).toBe(
+        `${signInHandoffCopy.unavailable}Page`,
+      );
+    } finally {
+      setRedeemWaitForTests();
+    }
+  });
+
+  test("sets the ticket aside when Clerk is still loading once the wait runs out", async () => {
+    setRedeemWaitForTests(30);
+    try {
+      current = fakeSignIn("complete");
+      await render(`/proposal?owner=${owner}#fitness_ticket=${ticket}`);
+      expect(container.querySelector("[role=status]")).not.toBeNull();
+      // The wait starts when the page receives the ticket, not when Clerk
+      // has loaded.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      expect(container.textContent).toBe(
+        `${signInHandoffCopy.unavailable}Page`,
+      );
+      // Clerk loads late; the ticket is never used.
+      await loadClerk();
+      expect(current.calls.ticket).toEqual([]);
       expect(container.textContent).toBe(
         `${signInHandoffCopy.unavailable}Page`,
       );
