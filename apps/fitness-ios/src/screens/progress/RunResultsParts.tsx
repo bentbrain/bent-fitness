@@ -345,6 +345,40 @@ export const SplitsSection = memo(function SplitsSection({
         const color = paceRampColour(row.pace, colourRange, ramp);
         const change = row.elevationChange;
         const climb = change === undefined ? "–" : `${change >= 0 ? "+" : "−"}${Math.abs(Math.round(change))} m`;
+        // At accessibility sizes the distance and pace share a line that can wrap, and the bar takes the next.
+        const label = (
+          <AppText weight="semibold" numeric className={cn("font-mono text-[13px] leading-4", !large && "w-10")}>
+            {large ? `${row.label} km` : row.label}
+          </AppText>
+        );
+        const bar = (
+          <View
+            className="h-3 overflow-hidden rounded-[4px] rounded-l-sm"
+            // eslint-disable-next-line no-restricted-syntax -- the bar's length is the split's speed and its colour the pace's place on the ramp.
+            style={{ width: `${shares[index]! * 62}%`, backgroundColor: row.partial ? undefined : color }}
+          >
+            {row.partial ? <Hatched color={color} /> : null}
+          </View>
+        );
+        const paceText = (
+          <AppText
+            weight="semibold"
+            numeric
+            tone={row.partial ? "muted" : "default"}
+            className="font-mono text-[13px] leading-4"
+          >
+            {pace(row.pace)}
+            {large ? (
+              <AppText weight="medium" tone="muted" className="text-[11px]">
+                {" /km"}
+              </AppText>
+            ) : null}
+          </AppText>
+        );
+        const bolt =
+          row.fastest && !row.partial ? (
+            <Symbol name="bolt.fill" size={11} tintColorClassName="accent-foreground" />
+          ) : null;
         return (
           <View
             key={index}
@@ -353,36 +387,25 @@ export const SplitsSection = memo(function SplitsSection({
             className={cn("border-t border-border py-2", large ? "gap-1" : "flex-row items-center")}
             testID={`run-split-${index}`}
           >
-            <View className={cn("flex-row items-center", large ? "gap-3" : "flex-1")}>
-              <AppText weight="semibold" numeric className={cn("font-mono text-[13px] leading-4", !large && "w-10")}>
-                {large ? `${row.label} km` : row.label}
-              </AppText>
-              <View className="flex-1 flex-row items-center gap-2 pr-3">
-                <View
-                  className="h-3 overflow-hidden rounded-[4px] rounded-l-sm"
-                  // eslint-disable-next-line no-restricted-syntax -- the bar's length is the split's speed and its colour the pace's place on the ramp.
-                  style={{ width: `${shares[index]! * 62}%`, backgroundColor: row.partial ? undefined : color }}
-                >
-                  {row.partial ? <Hatched color={color} /> : null}
+            {large ? (
+              <>
+                <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                  {label}
+                  {paceText}
+                  {bolt}
                 </View>
-                <AppText
-                  weight="semibold"
-                  numeric
-                  tone={row.partial ? "muted" : "default"}
-                  className="font-mono text-[13px] leading-4"
-                >
-                  {pace(row.pace)}
-                  {large ? (
-                    <AppText weight="medium" tone="muted" className="text-[11px]">
-                      {" /km"}
-                    </AppText>
-                  ) : null}
-                </AppText>
-                {row.fastest && !row.partial ? (
-                  <Symbol name="bolt.fill" size={11} tintColorClassName="accent-foreground" />
-                ) : null}
+                {bar}
+              </>
+            ) : (
+              <View className="flex-1 flex-row items-center">
+                {label}
+                <View className="flex-1 flex-row items-center gap-2 pr-3">
+                  {bar}
+                  {paceText}
+                  {bolt}
+                </View>
               </View>
-            </View>
+            )}
             <View className={cn("flex-row items-center", large ? "flex-wrap gap-x-4 gap-y-1" : undefined)}>
               {showElevation ? (
                 <AppText
