@@ -16,8 +16,6 @@ import Foundation
 ///   `latest` seconds remain, and otherwise at the change.
 /// - The change stays silent only when the announcement was spoken and not cut
 ///   off. With Voice off, or after cancelled speech, the change speaks the step.
-/// - The halfway cue waits through a step's final `holdOtherCues` seconds for one
-///   step change, then plays at the next sample, even in a short step's final seconds.
 ///
 /// Time steps count down by their elapsed time. Distance steps project the time
 /// left from the step's own pace once it is measured, then the pace of recent
@@ -63,8 +61,6 @@ struct RunStepCountdown: Equatable {
   private var lastSecondsLeft: Double?
   /// The run time when the announcements spoken so far should finish.
   private var speechEnds = 0.0
-  /// The step whose change the halfway cue waits for, once it has had to wait.
-  private var halfwayHeldBy: Int?
 
   /// Seconds left in a step. `stepSeconds` and `stepMetres` are what the runner
   /// has covered in it so far; `recentPace` is the pace of recent kilometres.
@@ -103,7 +99,7 @@ struct RunStepCountdown: Equatable {
   /// it and `secondsLeft` ahead, at run time `seconds`, and returns the cues to play
   /// now. Call it only while the run is moving.
   mutating func update(index: Int, elapsed: Double, secondsLeft: Double, hasNext: Bool, at seconds: Double) -> [Event] {
-    if index != self.index { self = RunStepCountdown(index: index, speechEnds: speechEnds, halfwayHeldBy: halfwayHeldBy) }
+    if index != self.index { self = RunStepCountdown(index: index, speechEnds: speechEnds) }
     var events: [Event] = []
     // An announcement queued behind another starts once that one ends.
     if hasNext, !announcedNext, secondsLeft - max(0, speechEnds - seconds) >= Self.latest,
@@ -148,14 +144,6 @@ struct RunStepCountdown: Equatable {
     secondsLeft <= holdOtherCues
   }
 
-  /// Whether the halfway cue, due now in step `index`, waits for that step's change.
-  /// It waits for one change only, so a run of short steps can't hold it for long.
-  mutating func holdsHalfway(index: Int, secondsLeft: Double) -> Bool {
-    guard Self.holdsOtherCues(secondsLeft: secondsLeft), (halfwayHeldBy ?? index) == index else { return false }
-    halfwayHeldBy = index
-    return true
-  }
-
   /// Seconds until the next spoken step cue: the next step's early announcement, or
   /// the full cue at the change when it plays there. Zero while other cues wait for
   /// the change, and nil when nothing is spoken before the step after this one.
@@ -170,10 +158,9 @@ struct RunStepCountdown: Equatable {
     return secondsLeft
   }
 
-  private init(index: Int, speechEnds: Double, halfwayHeldBy: Int?) {
+  private init(index: Int, speechEnds: Double) {
     self.index = index
     self.speechEnds = speechEnds
-    self.halfwayHeldBy = halfwayHeldBy
   }
 
   init() {}

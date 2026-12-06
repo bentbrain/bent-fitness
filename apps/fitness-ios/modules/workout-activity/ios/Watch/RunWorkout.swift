@@ -368,8 +368,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
     guard workoutMetres >= tracking.goalMetres / 2, current != nil else { return }
     let legs = halfwayLegs(builder)
-    // The halfway cue waits for a step change due in the next few seconds.
-    if tracking.hasReachedTurnaround(workoutMetres: workoutMetres, legs: legs), session.state == .running, !holdsHalfwayForStepChange() {
+    if tracking.hasReachedTurnaround(workoutMetres: workoutMetres, legs: legs), session.state == .running {
       halfway?.markAnnounced()
       saveCheckpoint()
       instruction(halfwayCue)
