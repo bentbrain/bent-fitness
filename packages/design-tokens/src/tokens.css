@@ -22,6 +22,8 @@
   --bent-color-protein-reached-dark: #30d158;
   --bent-color-ring-fade-light: #f4f4f0;
   --bent-color-ring-fade-dark: #0b0c09;
+  /* The iPhone Today widget's ink card, the same in light and dark mode, and the colour its Food bars fade from. */
+  --bent-color-widget-ink: #141612;
   --bent-border-width: 1px;
   --bent-radius: 0px;
 }

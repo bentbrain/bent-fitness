@@ -20,6 +20,7 @@ export const designTokens = Object.freeze({
   proteinReachedDark: "#30d158",
   ringFadeLight: "#f4f4f0",
   ringFadeDark: "#0b0c09",
+  widgetInk: "#141612",
   borderWidth: "1px",
   radius: "0px",
 });

@@ -20,6 +20,7 @@ export const designTokens: Readonly<{
   proteinReachedDark: string;
   ringFadeLight: string;
   ringFadeDark: string;
+  widgetInk: string;
   borderWidth: string;
   radius: string;
 }>;

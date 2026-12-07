@@ -147,13 +147,14 @@ function LiveActivity() {
 
 /**
  * A Food bar's fill on the widget's ink card: the shades `ringLaps` gives one
- * lap of the dark theme's ring colour, from its pale start to full colour at
- * the tip, sampled as gradient stops the way the widget samples them.
+ * lap of the dark theme's ring colour faded from the widget's ink, from its
+ * pale start to full colour at the tip, sampled as gradient stops the way the
+ * widget samples them.
  */
 function fadeStops(colour: string) {
   const { arcs } = ringLaps(1, {
     colour,
-    fade: designTokens.ringFadeDark,
+    fade: designTokens.widgetInk,
     mode: "dark",
   });
   return Array.from({ length: 9 }, (_, index) => {
@@ -256,7 +257,7 @@ function TodayWidget() {
   return (
     <div
       aria-hidden="true"
-      className="grid size-[170px] grid-rows-[auto_1fr] gap-1.5 rounded-[22px] bg-ink p-4"
+      className="grid size-[170px] grid-rows-[auto_1fr] gap-1.5 rounded-[22px] bg-widget-ink p-4"
     >
       <div className="text-[11px] leading-none font-bold tracking-[0.06em] text-volt">
         FRI 4
