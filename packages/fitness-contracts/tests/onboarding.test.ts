@@ -5,6 +5,7 @@ import {
   assistantClients,
   assistantConnector,
   assistantSetupCopy,
+  noTemplatesText,
   parseAge,
   planSummary,
   profileError,
@@ -115,10 +116,9 @@ test("every template builds a valid plan from catalogue exercises", () => {
     expect(plan.startDate).toBe(today);
     expect(plan.sessionMinutes).toBe(template.sessionMinutes);
     // Every exercise is one the equipment it's built around supports.
+    const kit = { dumbbells: home, gym, bodyweight: [] }[template.kit];
     const supported = new Set(
-      equipmentExercises(template.kit === "gym" ? gym : home, 13).map(
-        (entry) => entry.id,
-      ),
+      equipmentExercises(kit, 15).map((entry) => entry.id),
     );
     for (const routine of plan.routines)
       for (const exercise of routine.exercises)
@@ -159,8 +159,76 @@ test("ranks templates by experience, days and equipment, gentle first from 50", 
         ).toBe("gentle-start");
   // Gym templates use exercises records contract 5 added.
   expect(ids({ ...profile, equipment: gym }, 4)).not.toContain("gym-machines");
-  // Without equipment that fits, no template shows.
+  // Without equipment that fits, no template shows before contract 15.
   expect(ids({ ...profile, equipment: [] })).toEqual([]);
+});
+
+test("offers bodyweight templates from contract 15, after templates for the person's equipment", () => {
+  const ids = (p: SetupProfile, contract = 15) =>
+    rankTemplates(p, contract).map((t) => t.id);
+  const none: EquipmentType[] = [];
+  expect(
+    ids({ ...profile, experience: "new", days: 3, equipment: none }),
+  ).toEqual([
+    "bodyweight-start",
+    "bodyweight-full-body",
+    "bodyweight-and-runs",
+  ]);
+  expect(
+    ids({ ...profile, experience: "returning", days: 3, equipment: none })[0],
+  ).toBe("bodyweight-full-body");
+  expect(
+    ids({ ...profile, experience: "experienced", days: 4, equipment: none })[0],
+  ).toBe("bodyweight-and-runs");
+  // A pull-up bar or bands alone fit only the bodyweight templates.
+  expect(
+    ids({ ...profile, equipment: ["pull-up-bar", "resistance-bands"] }),
+  ).toHaveLength(3);
+  // Dumbbell and gym templates keep their order ahead of the bodyweight ones.
+  for (const equipment of [home, gym])
+    for (const experience of ["new", "returning", "experienced"] as const)
+      for (const days of [2, 3, 4, 5, 6]) {
+        const p = { ...profile, experience, equipment, days };
+        const ranked = ids(p);
+        expect(ranked.slice(0, -3)).toEqual(ids(p, 14));
+        expect(ranked.slice(-3).sort()).toEqual([
+          "bodyweight-and-runs",
+          "bodyweight-full-body",
+          "bodyweight-start",
+        ]);
+      }
+  // From 50, the gentle template comes first among those that fit.
+  expect(
+    ids({
+      ...profile,
+      experience: "experienced",
+      days: 5,
+      equipment: none,
+      age: 60,
+    })[0],
+  ).toBe("bodyweight-start");
+  expect(ids({ ...profile, days: 5, equipment: home, age: 60 })[0]).toBe(
+    "gentle-start",
+  );
+  const gymOnly = withGym([], true);
+  expect(ids({ ...profile, equipment: gymOnly, age: 60 })[0]).toBe(
+    "gym-machines",
+  );
+});
+
+test("says templates aren't available yet when they fit but need a newer contract", () => {
+  const gymOnly = withGym([], true);
+  // Before contract 5 nothing fits gym equipment alone, and before 15 nothing fits no equipment.
+  expect(rankTemplates({ ...profile, equipment: gymOnly }, 4)).toEqual([]);
+  expect(rankTemplates({ ...profile, equipment: [] }, 14)).toEqual([]);
+  for (const equipment of [gymOnly, []])
+    expect(noTemplatesText({ ...profile, equipment })).toBe(
+      setupCopy.templates.later,
+    );
+  // A profile no template can be built for keeps the original words.
+  expect(noTemplatesText({ ...profile, equipment: [], age: 5 })).toBe(
+    setupCopy.templates.none,
+  );
 });
 
 test("templates start with at least three lighter weeks from 50", () => {

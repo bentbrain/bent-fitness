@@ -10,6 +10,7 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   displayUnits,
   experienceChoices,
+  noTemplatesText,
   parseAge,
   planSummary,
   profileError,
@@ -431,7 +432,7 @@ function TemplatesStep({
   return (
     <div className="grid gap-4">
       {ranked.length === 0 && (
-        <p className="m-0 text-muted-foreground">{setupCopy.templates.none}</p>
+        <p className="m-0 text-muted-foreground">{noTemplatesText(profile)}</p>
       )}
       <ol className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
         {shown.map((template, index) => {

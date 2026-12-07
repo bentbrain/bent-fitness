@@ -9,8 +9,11 @@ import { defaultSettings, exercises, settingsSchema } from "./domain";
 import type { Settings } from "./domain";
 
 export type Experience = NonNullable<Settings["experience"]>;
-/** What a template is built around: dumbbells at home, or a gym. */
-export type Kit = "dumbbells" | "gym";
+/**
+ * What a template is built around: dumbbells at home, a gym, or bodyweight
+ * exercises that need only the floor.
+ */
+export type Kit = "dumbbells" | "gym" | "bodyweight";
 type Day = Settings["schedule"][number];
 
 /** Equipment onboarding lists one piece at a time, for training at home. */
@@ -109,6 +112,24 @@ export type PlanTemplate = {
 const s = "strength",
   r = "run",
   o = "rest";
+
+/** The two routines the bodyweight templates alternate. */
+const bodyweightA = [
+  "bodyweight-squat",
+  "push-up",
+  "reverse-lunge",
+  "single-leg-glute-bridge",
+  "dead-bug",
+  "side-plank",
+];
+const bodyweightB = [
+  "bodyweight-split-squat",
+  "pike-push-up",
+  "lateral-lunge",
+  "prone-back-extension",
+  "single-leg-calf-raise",
+  "hollow-body-hold",
+];
 
 /** Every template, in the order both apps list them before ranking. */
 export const planTemplates: readonly PlanTemplate[] = [
@@ -271,6 +292,77 @@ export const planTemplates: readonly PlanTemplate[] = [
       },
     ],
   },
+  {
+    id: "bodyweight-start",
+    name: "Bodyweight start",
+    description:
+      "Two short full-body sessions with no equipment and an easy run, with two sets per exercise.",
+    levels: ["new", "returning"],
+    kit: "bodyweight",
+    schedule: [s, o, o, s, o, r, o],
+    sessionMinutes: 30,
+    introductionWeeks: 3,
+    gentle: true,
+    routines: [
+      {
+        id: "00000000-0000-4000-8000-000000000171",
+        name: "Full body",
+        exercises: [
+          { id: "bodyweight-squat", sets: 2 },
+          { id: "incline-push-up", sets: 2 },
+          { id: "glute-bridge", sets: 2 },
+          { id: "bird-dog", sets: 2 },
+          "plank",
+        ],
+      },
+    ],
+  },
+  {
+    id: "bodyweight-full-body",
+    name: "Bodyweight full body",
+    description:
+      "Three full-body sessions with no equipment. Bodyweight A and Bodyweight B take turns.",
+    levels: ["returning", "experienced"],
+    kit: "bodyweight",
+    schedule: [s, o, s, o, s, o, o],
+    sessionMinutes: 40,
+    introductionWeeks: 2,
+    routines: [
+      {
+        id: "00000000-0000-4000-8000-000000000181",
+        name: "Bodyweight A",
+        exercises: bodyweightA,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000182",
+        name: "Bodyweight B",
+        exercises: bodyweightB,
+      },
+    ],
+  },
+  {
+    id: "bodyweight-and-runs",
+    name: "Bodyweight and easy runs",
+    description:
+      "Two bodyweight sessions and two easy runs. Bodyweight A and Bodyweight B take turns.",
+    levels: ["returning", "experienced"],
+    kit: "bodyweight",
+    schedule: [s, r, o, s, o, r, o],
+    sessionMinutes: 40,
+    introductionWeeks: 2,
+    routines: [
+      {
+        id: "00000000-0000-4000-8000-000000000191",
+        name: "Bodyweight A",
+        exercises: bodyweightA,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000192",
+        name: "Bodyweight B",
+        exercises: bodyweightB,
+      },
+    ],
+  },
 ];
 
 /** Training days a week in `schedule`, runs included. */
@@ -362,6 +454,10 @@ export function templatePlan(
   });
 }
 
+/** 1 for a bodyweight template, which follows every equipment template that fits. */
+const bodyweightLast = (template: PlanTemplate) =>
+  Number(template.kit === "bodyweight");
+
 /** Gentle templates suit people new to training more than people returning or experienced. */
 function gentleScore(profile: SetupProfile) {
   return profile.experience === "new" ? 0 : 1;
@@ -369,10 +465,11 @@ function gentleScore(profile: SetupProfile) {
 
 /**
  * The templates `profile`'s equipment supports and that Fitness can save
- * while it stores records `contract`, best match first. Experience counts
+ * while it stores records `contract`, best match first. Templates built
+ * around equipment the person has come before bodyweight ones. Within each,
+ * gentle templates rank first from `gentleAge`; otherwise experience counts
  * most, then how close the training days are, then whether the template
- * suits training at a gym; gentle templates suit people new to training and
- * rank first from `gentleAge`.
+ * suits training at a gym, and gentle templates suit people new to training.
  */
 export function rankTemplates(profile: SetupProfile, contract: number) {
   const older = profile.age !== null && profile.age >= gentleAge;
@@ -406,7 +503,8 @@ export function rankTemplates(profile: SetupProfile, contract: number) {
     .filter(({ plan }) => plan !== null && requiredContract(plan) <= contract)
     .sort(
       (a, b) =>
-        // From gentleAge, gentle templates come first whatever else matches.
+        bodyweightLast(a.template) - bodyweightLast(b.template) ||
+        // From gentleAge, gentle templates come first within each group.
         (older ? Number(!a.template.gentle) - Number(!b.template.gentle) : 0) ||
         a.score - b.score ||
         a.index - b.index,
