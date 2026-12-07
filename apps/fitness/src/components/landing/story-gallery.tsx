@@ -125,8 +125,8 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   const started = useRef(false);
 
   // The gallery starts playing once, when the browser first says motion is
-  // welcome, and stops whenever motion is turned off. After that only Play
-  // starts it again.
+  // welcome, unless the visitor has already used the tabs. It stops whenever
+  // motion is turned off. After that only Play starts it again.
   useEffect(() => {
     if (!motion) setPlaying(false);
     else if (!started.current) {
@@ -159,8 +159,14 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     return () => clearTimeout(timer);
   }, [current, playing, motion, round]);
 
-  const choose = (index: number) => {
+  // Using the tabs stops the rotation and rules out starting it on its own.
+  const hold = () => {
+    started.current = true;
     setPlaying(false);
+  };
+
+  const choose = (index: number) => {
+    hold();
     setCurrent(index);
     setRound((count) => count + 1);
   };
@@ -190,7 +196,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
           className="flex flex-wrap gap-1.5"
           onKeyDown={onKeyDown}
           // Focus on the tabs stops the rotation; Play starts it again.
-          onFocus={() => setPlaying(false)}
+          onFocus={hold}
         >
           {stories.map((item, index) => {
             const selected = index === current;
