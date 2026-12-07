@@ -55,7 +55,8 @@ export function WeekScreen() {
           }}
         >
           <Stack>
-            <DateNav screen="week" />
+            {/* A day chosen in the calendar, the shown day included, shows its closed sheet. */}
+            <DateNav screen="week" onChoose={() => setClosedOn(null)} />
             <WeekRings monday={monday} />
             <Card className="gap-0 overflow-hidden p-0">
               <WeekList monday={monday} onChooseSelected={showDay} />

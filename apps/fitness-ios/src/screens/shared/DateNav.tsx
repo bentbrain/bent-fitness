@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import type { StaticScreenProps } from "@react-navigation/native";
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addMonths,
@@ -28,6 +30,18 @@ const textScale = 1.6;
 /** How far the calendar's day numbers grow, so two digits fit their circle. */
 const dayScale = 1.4;
 
+/** The cards listening for a choice in the calendar sheet. */
+const choosers = new Set<(screen: DateScreen) => void>();
+
+/** Shows `next` and tells VoiceOver which day now shows. */
+function useChangeDate(screen: DateScreen) {
+  const { today, setDate } = useAccount();
+  return (next: string) => {
+    setDate(next);
+    AccessibilityInfo.announceForAccessibility(dateNav(screen, next, today).announcement);
+  };
+}
+
 /**
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
  * over the full date or how far away it is, or the week on Week. ‹ and ›
@@ -39,13 +53,36 @@ const dayScale = 1.4;
  * today the date moves down to centre across both rows, so nothing below
  * moves when the button comes or goes. Week also lays out the line that
  * names the chosen day, and on today moves down half that line too.
+ *
+ * The calendar opens as a sheet on the root stack, so it also opens over
+ * Week's day sheet. `onChoose` runs after any day is chosen there, the
+ * shown day included.
  */
-export function DateNav({ screen, className }: { screen: DateScreen; className?: string }) {
-  const { date, today, setDate } = useAccount();
+export function DateNav({
+  screen,
+  className,
+  onChoose,
+}: {
+  screen: DateScreen;
+  className?: string;
+  onChoose?: () => void;
+}) {
+  const { date, today } = useAccount();
   const nav = dateNav(screen, date, today);
   const large = useLargeText();
   const motion = useMotionAllowed();
-  const [open, setOpen] = useState(false);
+  const navigation = useNavigation();
+  const change = useChangeDate(screen);
+  const chosen = useEffectEvent(() => onChoose?.());
+  useEffect(() => {
+    const listener = (from: DateScreen) => {
+      if (from === screen) chosen();
+    };
+    choosers.add(listener);
+    return () => {
+      choosers.delete(listener);
+    };
+  }, [screen]);
   // How far the date moves down on today: half the Back to today row, and
   // on Week half the chosen day's line.
   const [offset, setOffset] = useState(0);
@@ -64,11 +101,6 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
       useNativeDriver: true,
     }).start();
   }, [nav.away, motion, shift]);
-
-  function change(next: string) {
-    setDate(next);
-    AccessibilityInfo.announceForAccessibility(dateNav(screen, next, today).announcement);
-  }
 
   const steps = (direction: "previous" | "next") => {
     // Null past either end of the calendar.
@@ -97,7 +129,7 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
     <Pressable
       onPress={() => {
         haptic("selection");
-        setOpen(true);
+        navigation.navigate("DateCalendar", { screen });
       }}
       accessibilityRole="button"
       accessibilityLabel={nav.chooseLabel}
@@ -189,71 +221,44 @@ export function DateNav({ screen, className }: { screen: DateScreen; className?:
       >
         {back}
       </Animated.View>
-      <CalendarSheet
-        open={open}
+    </View>
+  );
+}
+
+/**
+ * The calendar sheet, a root route: shortcuts, then a month that pages by
+ * month or jumps by month and year, and Back to today.
+ */
+export function DateCalendar({ route }: StaticScreenProps<{ screen: DateScreen }>) {
+  const { screen } = route.params;
+  const navigation = useNavigation();
+  const change = useChangeDate(screen);
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="flex-1 gap-4 bg-card px-4 pt-6" testID="date-sheet">
+      <CalendarBody
         screen={screen}
-        onClose={() => setOpen(false)}
+        bottom={insets.bottom + 16}
+        onClose={() => navigation.goBack()}
         onChoose={(next) => {
           change(next);
-          setOpen(false);
+          for (const chooser of choosers) chooser(screen);
+          navigation.goBack();
         }}
       />
     </View>
   );
 }
 
-/**
- * The calendar sheet: shortcuts, then a month that pages by month or jumps
- * by month and year, and Back to today.
- */
-function CalendarSheet({
-  open,
-  screen,
-  onClose,
-  onChoose,
-}: {
-  open: boolean;
-  screen: DateScreen;
-  onClose: () => void;
-  onChoose: (date: string) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <View
-        className="flex-1 justify-end"
-        // eslint-disable-next-line no-restricted-syntax -- the status bar's inset is measured at runtime.
-        style={{ paddingTop: insets.top + 12 }}
-      >
-        <Pressable
-          className="absolute inset-0 bg-backdrop"
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          testID="date-sheet-close"
-        />
-        <View
-          accessibilityViewIsModal
-          // The sheet stops below the status bar; its calendar scrolls.
-          className="max-h-full shrink gap-4 rounded-t-[26px] bg-card px-4 pt-2 border-continuous"
-          // eslint-disable-next-line no-restricted-syntax -- the home indicator's inset is measured at runtime.
-          style={{ paddingBottom: insets.bottom + 16 }}
-          testID="date-sheet"
-        >
-          <View className="h-1.5 w-10 self-center rounded-full bg-border-strong" />
-          {open ? <CalendarBody screen={screen} onClose={onClose} onChoose={onChoose} /> : null}
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function CalendarBody({
   screen,
+  bottom,
   onClose,
   onChoose,
 }: {
   screen: DateScreen;
+  /** Room below the calendar for the home indicator, in points. */
+  bottom: number;
   onClose: () => void;
   onChoose: (date: string) => void;
 }) {
@@ -274,7 +279,13 @@ function CalendarBody({
         </AppText>
         <Button label={dateNavCopy.done} tone="ink" size="compact" onPress={onClose} testID="date-sheet-done" />
       </View>
-      <ScrollView className="shrink grow-0" contentContainerClassName="gap-4" testID="date-sheet-scroll">
+      <ScrollView
+        className="shrink grow-0"
+        contentContainerClassName="gap-4"
+        // eslint-disable-next-line no-restricted-syntax -- the home indicator's inset is measured at runtime.
+        contentContainerStyle={{ paddingBottom: bottom }}
+        testID="date-sheet-scroll"
+      >
         <View className="flex-row flex-wrap gap-2">
           {dateShortcuts(screen, date, today).map((shortcut) => (
             <Pressable

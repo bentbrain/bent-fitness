@@ -5,6 +5,7 @@ const screens = {
   food: "../src/screens/food/FoodScreen.tsx",
   body: "../src/screens/progress/BodyScreen.tsx",
 };
+const card = "../src/screens/shared/DateNav.tsx";
 const source = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
 
 describe("the date card", () => {
@@ -29,5 +30,30 @@ describe("the date card", () => {
       "setEditing(undefined)",
     ])
       expect(reset.slice(0, reset.indexOf("}"))).toContain(call);
+  });
+
+  // A React Native modal can't present while Week's day sheet is up, so the
+  // calendar is a sheet on the root stack, which opens over it.
+  test("the calendar opens as a root sheet", async () => {
+    const [nav, root] = await Promise.all([source(card), source("../src/screens/root/index.tsx")]);
+    expect(nav).not.toMatch(/\bModal\b/);
+    expect(nav).toContain('navigation.navigate("DateCalendar", { screen })');
+    expect(root).toMatch(/DateCalendar: \{ screen: DateCalendar, options: \{ \.\.\.sheetRoute\("Choose date"/);
+  });
+
+  test("a day chosen in the calendar tells the card that opened it, even the shown day", async () => {
+    const nav = await source(card);
+    const choose = nav.slice(nav.indexOf("onChoose={(next) => {"));
+    const body = choose.slice(0, choose.indexOf("}}"));
+    // No check that the day changed: choosing the shown day counts too.
+    expect(body).toContain("change(next)");
+    expect(body).toContain("for (const chooser of choosers) chooser(screen)");
+    expect(body).toContain("navigation.goBack()");
+    expect(nav).toContain("if (from === screen) chosen()");
+  });
+
+  test("Week shows its closed day sheet after a day is chosen in the calendar", async () => {
+    const week = await source(screens.week);
+    expect(week).toContain('<DateNav screen="week" onChoose={() => setClosedOn(null)} />');
   });
 });

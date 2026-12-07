@@ -49,6 +49,7 @@ describe("the Week stack with the day sheet open", () => {
   test("a sheet from the root stack opens over it", () => {
     const { names } = router();
     expect(names(stack("Week", "WeekDay"), navigate("ExerciseGuide"))).toEqual(["Week", "WeekDay"]);
+    expect(names(stack("Week", "WeekDay"), navigate("DateCalendar"))).toEqual(["Week", "WeekDay"]);
   });
 
   test("closing and other actions reach the stack unchanged", () => {
