@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
-import { useMotionAllowed } from "../ui/motion";
 import { SectionHeading } from "./sections";
 
 /**
@@ -94,28 +92,12 @@ function Tile({
   );
 }
 
-/** The rest countdown, looping from 1:30 while motion is allowed. */
-function useRestCountdown(start: number) {
-  const motion = useMotionAllowed();
-  const [seconds, setSeconds] = useState(start);
-  useEffect(() => {
-    if (!motion) return;
-    const ticker = setInterval(
-      () => setSeconds((left) => (left <= 1 ? 90 : left - 1)),
-      1000,
-    );
-    return () => clearInterval(ticker);
-  }, [motion]);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 function LiveActivity() {
-  const rest = useRestCountdown(84);
   return (
     <div aria-hidden="true" className="contents">
       <div className="flex h-[30px] w-[150px] items-center justify-between rounded-full bg-watch-screen px-2.5 text-[12.5px] font-semibold text-volt tabular-nums">
         <span className="size-2.5 rounded-[3px] bg-session-a-bright" />
-        {rest}
+        1:24
       </div>
       <div className="grid w-full max-w-[300px] gap-1.5 rounded-[20px] bg-ios-surface px-3.5 py-2.5 text-ios-label">
         <div className="flex items-center gap-1.5 text-[12px] font-semibold">
@@ -139,7 +121,7 @@ function LiveActivity() {
               REST
             </span>
             <b className="text-[28px] leading-none font-black text-volt tabular-nums">
-              {rest}
+              1:24
             </b>
           </div>
         </div>

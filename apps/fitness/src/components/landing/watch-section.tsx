@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Toggle } from "@bent/ui/sdk/button";
+import { Button, Toggle } from "@bent/ui/sdk/button";
 import { cn } from "@bent/ui/utils";
 import { useMotionAllowed } from "../ui/motion";
 import { SectionHeading, TickList } from "./sections";
@@ -28,7 +28,7 @@ const runCues: [string, string][] = [
   ],
   ["Kilometre 6", "6 kilometres at 4 minutes 58 seconds per kilometre."],
   ["Pace check", "You're on pace."],
-  ["Halfway", "Halfway through run."],
+  ["Halfway", "Halfway. Turn around here if you're retracing your route."],
 ];
 const runNote =
   "Cues play through your headphones or Apple Watch. Your wrist taps at every kilometre and counts down into each new segment.";
@@ -42,6 +42,8 @@ const watchLabel: Record<WatchMode, string> = {
 /** The Apple Watch section: strength logging and spoken run cues. */
 export function WatchSection() {
   const [mode, setMode] = useState<WatchMode>("strength");
+  const [playing, setPlaying] = useState(false);
+  const stop = useCallback(() => setPlaying(false), []);
   return (
     <section
       aria-labelledby="watch-heading"
@@ -63,7 +65,11 @@ export function WatchSection() {
               <Toggle
                 key={option}
                 pressed={mode === option}
-                onPressedChange={(pressed) => pressed && setMode(option)}
+                onPressedChange={(pressed) => {
+                  if (!pressed) return;
+                  setMode(option);
+                  setPlaying(false);
+                }}
                 className="h-8 rounded-full px-4 text-[0.8125rem] font-semibold text-ink-muted transition-colors hover:text-ink-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
               >
                 {option === "strength" ? "Strength" : "Run"}
@@ -72,9 +78,25 @@ export function WatchSection() {
           </div>
         </div>
         <div className="grid items-center gap-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
-          <Watch label={watchLabel[mode]}>
-            {mode === "strength" ? <StrengthScreens /> : <RunScreen />}
-          </Watch>
+          <div className="grid justify-items-center gap-4">
+            <Watch label={watchLabel[mode]}>
+              {mode === "strength" ? (
+                <StrengthScreens playing={playing} onEnd={stop} />
+              ) : (
+                <RunScreen />
+              )}
+            </Watch>
+            {/* Kept in place on Run, so the section doesn't shift. */}
+            <Button
+              onClick={() => setPlaying((on) => !on)}
+              className={cn(
+                "h-8 rounded-full border-[1.5px] border-ink-foreground/30 px-4 text-[0.8125rem] font-semibold text-ink-foreground",
+                mode === "run" && "invisible",
+              )}
+            >
+              {playing ? "Stop" : "Play a set"}
+            </Button>
+          </div>
           <div className="grid">
             <div aria-hidden="true" className="invisible [grid-area:1/1]">
               <StrengthSide />
@@ -209,7 +231,7 @@ function WatchHeader() {
       <div className="flex items-center gap-[5px] text-[11px] font-semibold">
         <span className="size-2 flex-none rounded-[2.5px] bg-session-a-bright" />
         Strength A
-        <span className="ml-auto size-[15px] rounded-full border-2 border-watch-panel-border border-t-volt motion-safe:animate-spin" />
+        <span className="ml-auto size-[15px] rounded-full border-2 border-watch-panel-border border-t-volt" />
       </div>
     </>
   );
@@ -235,29 +257,27 @@ function clock(seconds: number) {
 }
 
 /**
- * Set 3: the reps go up to 10, Done is tapped and the rest countdown runs,
- * then the loop starts again. Under reduced motion the set screen holds
- * still.
+ * Set 3 at rest until a visitor plays it: the reps go up to 10, Done is
+ * tapped and the rest countdown runs for a few seconds, then the set screen
+ * returns.
  */
-function StrengthScreens() {
-  const motion = useMotionAllowed();
-  const [round, setRound] = useState(0);
+function StrengthScreens({
+  playing,
+  onEnd,
+}: {
+  playing: boolean;
+  onEnd: () => void;
+}) {
   const [reps, setReps] = useState(10);
   const [pressed, setPressed] = useState(false);
   const [restEnd, setRestEnd] = useState<number | null>(null);
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    if (!motion) {
-      // Without motion the set screen holds still.
-      setReps(10);
-      setPressed(false);
-      setRestEnd(null);
-      return;
-    }
-    setReps(9);
+    setReps(playing ? 9 : 10);
     setPressed(false);
     setRestEnd(null);
+    if (!playing) return;
     const timers = [
       setTimeout(() => setReps(10), 900),
       setTimeout(() => setPressed(true), 1800),
@@ -265,18 +285,18 @@ function StrengthScreens() {
         setNow(Date.now());
         setRestEnd(Date.now() + 90_000);
       }, 2100),
-      setTimeout(() => setRound((count) => count + 1), 9000),
+      setTimeout(onEnd, 9000),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [motion, round]);
+  }, [playing, onEnd]);
 
   // One ticker for the countdown, measured against a fixed end so it never
   // drifts or doubles up.
   useEffect(() => {
-    if (restEnd === null || !motion) return;
+    if (restEnd === null) return;
     const ticker = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(ticker);
-  }, [restEnd, motion]);
+  }, [restEnd]);
 
   if (restEnd !== null) {
     const left = Math.max(0, Math.ceil((restEnd - now) / 1000));
@@ -308,7 +328,7 @@ function StrengthScreens() {
       <Adjuster value={String(reps)} unit="Reps" />
       <div
         className={cn(
-          "grid h-[27px] place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel transition-transform duration-150",
+          "grid h-[27px] place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel motion-safe:transition-transform motion-safe:duration-150",
           pressed && "scale-[0.92]",
         )}
       >

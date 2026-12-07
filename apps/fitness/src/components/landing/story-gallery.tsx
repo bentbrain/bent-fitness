@@ -126,6 +126,9 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   // Whether the gallery has had its one chance to start on its own. Using
   // the tabs uses it up, so after that only Play starts the rotation.
   const decided = useRef(false);
+  // Whether stories reveal in turn. Until the gallery plays or a tab is
+  // chosen, the story the server drew stays whole.
+  const reveal = useRef(false);
   const tabFocused = () =>
     tablist.current?.contains(document.activeElement) ?? false;
 
@@ -144,13 +147,15 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     }
     if (decided.current) return;
     decided.current = true;
-    if (!tabFocused()) setPlaying(true);
+    if (tabFocused()) return;
+    reveal.current = true;
+    setPlaying(true);
   }, [motion]);
 
   // Reveal the story's message, change and reply in turn. Pausing leaves
   // what's showing in place.
   useEffect(() => {
-    if (!motion) {
+    if (!motion || !reveal.current) {
       setPhase(2);
       return;
     }
@@ -179,6 +184,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
 
   const choose = (index: number) => {
     hold();
+    reveal.current = true;
     setCurrent(index);
     setRound((count) => count + 1);
   };
@@ -247,7 +253,10 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
         </div>
         {motion && (
           <Button
-            onClick={() => setPlaying((value) => !value)}
+            onClick={() => {
+              reveal.current = true;
+              setPlaying((value) => !value);
+            }}
             aria-label={playing ? "Pause stories" : "Play stories"}
             className="grid size-8 place-items-center rounded-full border border-ink-foreground/15 bg-ink-foreground/8 text-ink-muted hover:text-ink-foreground"
           >
@@ -269,6 +278,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
       <div
         role="tabpanel"
         id="story-panel"
+        tabIndex={0}
         aria-labelledby={`story-tab-${story.key}`}
         className="grid grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-5"
       >

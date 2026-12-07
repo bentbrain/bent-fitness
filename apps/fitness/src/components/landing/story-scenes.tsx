@@ -5,6 +5,7 @@ import { Badge } from "../ui/badge";
 import { ProgressBar } from "../ui/progress-bar";
 import { SessionSwatch } from "../ui/session-swatch";
 import { StatusCircle } from "../ui/status-circle";
+import { sessionText } from "../session-colours";
 import type { StoryKey } from "./stories";
 
 /**
@@ -29,7 +30,7 @@ export function StoryScene({
     case "run":
       return <WeekScene after={after} />;
     case "pace":
-      return <PaceScene after={after} />;
+      return <PaceScene />;
   }
 }
 
@@ -458,79 +459,97 @@ function WeekScene({ after }: { after: boolean }) {
   );
 }
 
-const easyRuns: {
-  name: string;
-  pace: string;
-  seconds: number;
-  fast: boolean;
-}[] = [
-  { name: "Tue · Easy 8 km", pace: "5:48", seconds: 348, fast: true },
-  { name: "Thu · Easy 6 km", pace: "6:24", seconds: 384, fast: false },
-  { name: "Sat · Easy 10 km", pace: "5:54", seconds: 354, fast: true },
+/** Easy runs, newest first, as Progress lists them. */
+const runList: { weekday: string; day: string; km: number; time: string }[] = [
+  { weekday: "Sat", day: "5 Dec", km: 10, time: "59:00" },
+  { weekday: "Thu", day: "3 Dec", km: 6, time: "38:24" },
+  { weekday: "Tue", day: "1 Dec", km: 8, time: "46:24" },
+  { weekday: "Sat", day: "28 Nov", km: 9, time: "55:48" },
+  { weekday: "Thu", day: "26 Nov", km: 6, time: "37:48" },
 ];
 
-/**
- * Where a pace sits on a 7:00 to 5:24 per km scale, as a left offset class.
- * Faster paces sit further right, as on the app's run results.
- */
-const paceOffset: Record<number, string> = {
-  348: "left-[calc(75%-6px)]",
-  354: "left-[calc(68.75%-6px)]",
-  384: "left-[calc(37.5%-6px)]",
-};
+const progressTabs = ["Overview", "Strength", "Runs", "Bodyweight"];
 
-function PaceScene({ after }: { after: boolean }) {
+/**
+ * Progress → Runs, the screen the runs review reads from: the easy run pace
+ * trend and every run, newest first. The comparison with each run's pace
+ * target is the assistant's, so the screen itself stays as it is.
+ */
+function PaceScene() {
   return (
-    <Screen title="Runs" meta="This week">
-      <Panel className="grid gap-3 p-3">
-        <div className="flex justify-between text-[0.75rem] text-muted-foreground">
-          <span>Easy target</span>
-          <span className="font-mono">6:10–6:40 /km</span>
-        </div>
-        {easyRuns.map((run) => (
-          <div key={run.name} className="grid gap-1.5">
-            <div className="flex justify-between text-[0.8125rem] font-semibold">
-              <span>{run.name}</span>
-              <span
-                className={cn(
-                  "font-mono tabular-nums",
-                  after && run.fast && "text-missed-soft-foreground",
-                )}
-              >
-                {run.pace} /km
+    <Screen title="Progress">
+      <div className="flex gap-0.5 rounded-lg bg-muted p-1 font-semibold">
+        {progressTabs.map((tab) => (
+          <span
+            key={tab}
+            className={cn(
+              "grid min-h-7 flex-1 place-items-center rounded-md text-[0.625rem] text-muted-foreground sm:text-[0.6875rem]",
+              tab === "Runs" && "bg-primary text-primary-foreground",
+            )}
+          >
+            {tab}
+          </span>
+        ))}
+      </div>
+      <Panel className="flex items-center gap-3 px-3.5 py-3">
+        <SessionSwatch kind="run" />
+        <span className="min-w-0 flex-1 truncate font-semibold">
+          Easy run pace
+        </span>
+        {/* Paces from 6:32 to 5:54 /km, plotted with faster higher. */}
+        <svg
+          viewBox="0 0 64 22"
+          className={cn(
+            "h-[22px] w-12 flex-none overflow-visible sm:w-16",
+            sessionText.run,
+          )}
+        >
+          <polyline
+            points="0,19 12.8,13.9 25.6,11.7 38.4,3 51.2,16.1 64,5.2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <circle cx="64" cy="5.2" r="3" fill="currentColor" />
+        </svg>
+        <span className="w-16 flex-none text-right">
+          <span className="block font-mono font-semibold tabular-nums">
+            5:54 /km
+          </span>
+          <span className="block font-mono text-[0.6875rem] text-done-soft-foreground tabular-nums">
+            ↓0:38
+          </span>
+        </span>
+      </Panel>
+      <Panel className="divide-y divide-border">
+        {runList.map((run) => (
+          <div
+            key={`${run.weekday} ${run.day}`}
+            className="flex min-h-10 items-center gap-2 px-3 py-2 whitespace-nowrap"
+          >
+            <span className="w-[4.25rem] flex-none">
+              <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">
+                {run.weekday}
+              </span>{" "}
+              <span className="font-mono text-[0.75rem] font-semibold">
+                {run.day}
               </span>
-            </div>
-            <div className="relative h-4 rounded-[6px] bg-muted">
-              {/* The 6:40 to 6:10 target band on the 7:00 to 5:24 scale. */}
-              <span className="absolute inset-y-0 left-[20.83%] w-[31.25%] rounded-[4px] border border-done-border bg-done-soft" />
-              <span
-                className={cn(
-                  "absolute top-0.5 size-3 rounded-full",
-                  paceOffset[run.seconds],
-                  !after && "bg-border-strong",
-                  after && (run.fast ? "bg-missed" : "bg-done"),
-                  after && "motion-safe:animate-pop",
-                )}
-              />
-            </div>
+            </span>
+            <SessionSwatch kind="run" />
+            <span className="min-w-0 flex-1 truncate font-semibold max-sm:invisible">
+              Easy run
+            </span>
+            <span className="font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums">
+              {run.km} km
+            </span>
+            <span className="w-11 flex-none text-right font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+              {run.time}
+            </span>
+            <StatusCircle state="done" hidden />
           </div>
         ))}
-        <div className="-mt-1 flex justify-between font-mono text-[0.625rem] text-muted-foreground uppercase">
-          <span>Slower</span>
-          <span>Faster</span>
-        </div>
-        {after && (
-          <div className="rounded-lg bg-missed-soft px-2.5 py-2 text-[0.75rem] font-semibold text-missed-soft-foreground motion-safe:animate-open">
-            2 of 3 easy runs were faster than target
-          </div>
-        )}
-      </Panel>
-      <Panel className="flex flex-wrap gap-x-4 gap-y-1.5 p-3 text-[0.75rem] text-muted-foreground">
-        <Legend className="border border-done-border bg-done-soft">
-          Target range
-        </Legend>
-        <Legend className="rounded-full bg-done">In range</Legend>
-        <Legend className="rounded-full bg-missed">Faster than target</Legend>
       </Panel>
     </Screen>
   );

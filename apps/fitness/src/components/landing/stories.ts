@@ -61,11 +61,11 @@ export const stories: Story[] = [
     key: "pace",
     label: "Pace check",
     prompt: "Am I running my easy runs too fast?",
-    status: "Runs · paces compared",
+    status: "Progress · 3 runs reviewed",
     reply:
       "Two of three were faster than your 6:10–6:40 /km target. Tuesday averaged 5:48 /km and Saturday 5:54 /km. Thursday was 6:24 /km, right in range.",
     scene:
-      "Easy runs this week against a 6:10 to 6:40 per kilometre target: two were faster than target.",
+      "Progress, Runs view: easy run pace at 5:54 per kilometre, 38 seconds faster than in late November, above this week's runs on Tuesday, Thursday and Saturday.",
   },
 ];
 
