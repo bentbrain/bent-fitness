@@ -249,21 +249,15 @@ async function decide(
   // Only runs depend on the stored contract.
   const storedContract = receivedRuns.size > 0 ? await change.contract() : 0;
   const sessionsEnabled = storedContract >= multipleSessionsContract;
-  /** A new Health run as it's saved, keeping the planned run it completes. */
+  /** A Health run as it's saved, keeping the planned run it completes. */
+  function plannedFor(id: string, run: Extract<Entity, { kind: "run" }>) {
+    return settings?.kind === "settings"
+      ? withPlannedRun(settings, [...live.values()], id, run, storedContract)
+      : run;
+  }
   function createdRun(run: Extract<Entity, { kind: "run" }>) {
     const mutation = created(run);
-    return settings?.kind === "settings"
-      ? {
-          ...mutation,
-          data: withPlannedRun(
-            settings,
-            [...live.values()],
-            mutation.id,
-            run,
-            storedContract,
-          ),
-        }
-      : mutation;
+    return { ...mutation, data: plannedFor(mutation.id, run) };
   }
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
@@ -479,7 +473,11 @@ async function decide(
           operationId: crypto.randomUUID(),
           id: linked.id,
           revision: linked.revision,
-          data: { ...linked.data, unplanned: undefined, planSessionId: id },
+          data: plannedFor(linked.id, {
+            ...linked.data,
+            unplanned: undefined,
+            planSessionId: id,
+          }),
         });
         if (!saved) throw new Error("Expected the saved run.");
         live.set(saved.id, saved);
@@ -501,7 +499,7 @@ async function decide(
         operationId: crypto.randomUUID(),
         id: linked.id,
         revision: linked.revision,
-        data: { ...linked.data, unplanned: true },
+        data: plannedFor(linked.id, { ...linked.data, unplanned: true }),
       });
       if (!saved) throw new Error("Expected the saved run.");
       live.set(saved.id, saved);

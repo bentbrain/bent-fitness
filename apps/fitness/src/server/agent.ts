@@ -79,6 +79,7 @@ import type { StructuredRun } from "@bent/fitness-contracts/running";
 import { dailyWeights, weeklySummary } from "@bent/fitness-contracts/progress";
 import {
   dayInfo,
+  runSessionLink,
   sessionName,
   withPlannedRun,
 } from "@bent/fitness-contracts/week";
@@ -1548,26 +1549,44 @@ export async function logRun(
         notes: input.notes ?? "",
         ...(input.planSessionId ? { planSessionId: input.planSessionId } : {}),
       });
-      // The run keeps the planned run it completes, so History keeps its name.
+      // The run keeps the planned run it completes, so History keeps its
+      // name. Without a session it completes the date's regular run while
+      // that has no result, and is otherwise unplanned, as in the run form.
       const mutation = created(logged);
       const contract = await change.contract();
       const known =
         contract >= plannedRunContract
           ? (a ?? account(await change.records()))
           : null;
-      const data = known?.settings
-        ? withPlannedRun(
-            known.settings,
-            known.records,
-            mutation.id,
-            logged,
-            contract,
-          )
-        : logged;
+      const data =
+        known?.settings && date
+          ? withPlannedRun(
+              known.settings,
+              known.records,
+              mutation.id,
+              input.planSessionId
+                ? logged
+                : {
+                    ...logged,
+                    ...runSessionLink(
+                      known.settings,
+                      date,
+                      undefined,
+                      known.records,
+                      contract,
+                    ),
+                  },
+              contract,
+            )
+          : logged;
       const saved = await change.save({ ...mutation, data });
+      // The planned run's name is plan detail, which needs read access.
+      const shown = access.read ? data : logged;
       const result = {
         date,
-        run: saved ? { id: saved.id, revision: saved.revision, ...data } : null,
+        run: saved
+          ? { id: saved.id, revision: saved.revision, ...shown }
+          : null,
       };
       const pace =
         session && access.plan ? paceComparison(data, session.run) : null;

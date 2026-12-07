@@ -252,6 +252,26 @@ test.skipIf(!configured)(
       const keptRun = kept.find(({ id }) => id === runId)?.data;
       expect(keptRun).toMatchObject({ kind: "run", unplanned: true });
       expect(keptRun).not.toHaveProperty("planSessionId");
+      // From records contract 14 it no longer keeps the planned run it was
+      // saved for.
+      await raiseStored(new Pool(isolated.pool(), isolated.schema), 14, null);
+      const namedRunId = crypto.randomUUID();
+      expect(
+        await save(
+          ownerC,
+          {
+            ...run,
+            planSessionId: crypto.randomUUID(),
+            planned: { name: "Tempo 20 min", structured: true },
+          },
+          namedRunId,
+        ),
+      ).toMatchObject({ status: "saved" });
+      const keptNamed = (await loadRecords(ownerC)).find(
+        ({ id }) => id === namedRunId,
+      )?.data;
+      expect(keptNamed).toMatchObject({ kind: "run", unplanned: true });
+      expect(keptNamed).not.toHaveProperty("planned");
       const refilled = saveExtraSession(
         removed.settings,
         date,

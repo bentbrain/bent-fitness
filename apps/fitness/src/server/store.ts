@@ -1642,6 +1642,8 @@ function unplannedResult(data: Entity | null): Entity | null {
   if (data?.kind === "run") {
     const run = { ...data, unplanned: true as const };
     delete run.planSessionId;
+    // The planned run it was saved for no longer applies.
+    delete run.planned;
     return run;
   }
   return null;

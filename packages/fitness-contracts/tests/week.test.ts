@@ -1938,6 +1938,40 @@ describe("run sessions", () => {
     expect(moved.planned).toEqual({ name: "Easy run", structured: false });
   });
 
+  test("an edit to a run saved before contract 14 keeps it without a planned run", () => {
+    const id = "00000000-0000-4000-8000-0000000000f3";
+    const before = run(saturday);
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        { ...before, notes: "Windy" },
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toBeUndefined();
+  });
+
+  test("an unlinked run's planned run stops counting once another run links to the regular run", () => {
+    const untagged = record({
+      ...run(saturday),
+      planned: { name: "Threshold: 3 x 8 min", structured: true },
+    });
+    const tagged = record({
+      ...run(saturday),
+      planSessionId: regularSessionId,
+      planned: { name: "Threshold: 3 x 8 min", structured: true },
+    });
+    const sessions = runSessions(planned, [untagged, tagged]);
+    expect(sessions.get(tagged.id)?.name).toBe("Threshold: 3 x 8 min");
+    expect(sessions.get(untagged.id)).toEqual({
+      name: "Run",
+      structured: false,
+    });
+  });
+
   test("names a second run on a run day a run", () => {
     const first = record({ ...run(saturday), planSessionId: regularSessionId });
     const second = record({ ...run(saturday), unplanned: true });

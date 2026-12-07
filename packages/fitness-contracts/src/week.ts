@@ -131,17 +131,31 @@ function plannedOf(plan: ScheduledSession): RunSession {
  * Each run record's session by record ID. A run keeps the planned run it
  * completed when it was saved, from records contract 14. A run saved
  * without it is matched to the plan as it is now.
+ *
+ * A run without a plan link can complete only the date's regular run, so
+ * what it kept stops counting once another run links to the regular run,
+ * as an Apple Health run with a Watch session tag can after it.
  */
 export function runSessions(settings: Settings, records: RecordEntry[]) {
   const plans = runPlans(settings, records);
+  const runs = trainingRecords(records).flatMap(({ id, data }) =>
+    data.kind === "run" ? [{ id, data }] : [],
+  );
+  const regularLinked = new Set(
+    runs.flatMap(({ data }) =>
+      data.planSessionId === regularSessionId ? [data.date] : [],
+    ),
+  );
   const sessions = new Map<string, RunSession>();
-  for (const { id, data } of trainingRecords(records)) {
-    if (data.kind !== "run") continue;
+  for (const { id, data } of runs) {
     const plan = plans.get(id);
+    const kept =
+      data.planSessionId || !regularLinked.has(data.date)
+        ? data.planned
+        : undefined;
     sessions.set(
       id,
-      data.planned ??
-        (plan ? plannedOf(plan) : { name: "Run", structured: false }),
+      kept ?? (plan ? plannedOf(plan) : { name: "Run", structured: false }),
     );
   }
   return sessions;
@@ -151,7 +165,8 @@ export function runSessions(settings: Settings, records: RecordEntry[]) {
  * A run as it's saved under record `id`: once Fitness stores records
  * contract 14 it keeps the planned run it completes among `records`, so
  * History keeps its name after the plan changes. An edit that keeps the
- * run's date and plan link keeps what `previous` completed.
+ * run's date and plan link keeps what `previous` kept, or nothing when it
+ * kept nothing, so editing a run doesn't rename it after today's plan.
  */
 export function withPlannedRun(
   settings: Settings,
@@ -165,12 +180,12 @@ export function withPlannedRun(
   delete saved.planned;
   if (storedContract < plannedRunContract) return saved;
   if (
-    previous?.planned &&
+    previous &&
     previous.date === saved.date &&
     previous.planSessionId === saved.planSessionId &&
     previous.unplanned === saved.unplanned
   )
-    return { ...saved, planned: previous.planned };
+    return previous.planned ? { ...saved, planned: previous.planned } : saved;
   const plan = runPlans(settings, [
     ...records.filter((record) => record.id !== id),
     { id, revision: 1, data: saved, updatedAt: "" },

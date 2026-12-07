@@ -344,7 +344,8 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const addAge = useCallback(() => tabs.navigate("Profile"), [tabs]);
 
   const plan = run?.planSessionId && settings ? plannedSession(settings, run.date, run.planSessionId) : undefined;
-  const title = plan ? sessionName(plan) : runResultsCopy.run;
+  // The planned run the run kept, then the plan as it is now.
+  const title = run?.planned?.name ?? (plan ? sessionName(plan) : runResultsCopy.run);
   const startedAt = stored ? new Date(stored.start) : undefined;
   const clock = startedAt
     ? `${String(startedAt.getHours()).padStart(2, "0")}:${String(startedAt.getMinutes()).padStart(2, "0")}`

@@ -28,6 +28,7 @@ import {
   settingsSchema,
 } from "@bent/fitness-contracts/domain";
 import { structuredRunSchema } from "@bent/fitness-contracts/running";
+import { runSessions } from "@bent/fitness-contracts/week";
 const configured = Boolean(process.env.FITNESS_TEST_DATABASE_URL);
 if (process.env.CI && !configured)
   throw new Error("FITNESS_TEST_DATABASE_URL is required in CI.");
@@ -2075,6 +2076,64 @@ test.skipIf(!configured)(
         name: "Threshold: 3 x 8 min",
         structured: true,
       });
+      // A second run that day completes nothing, so it keeps nothing, and
+      // History still names it apart once the records load again.
+      const writer = await connect(plannedRunOwner, {
+        read: false,
+        write: true,
+        plan: false,
+        targets: false,
+      });
+      const second = await writer.call(
+        "fitness_log_run",
+        { requestId: key(), date, distanceKm: 3, minutes: 18 },
+        logged,
+      );
+      expect(second.run.planned).toBeUndefined();
+      const records = await loadRecords(plannedRunOwner);
+      const stored = records.find(({ id }) => id === second.run.id)?.data;
+      expect(stored).toMatchObject({ unplanned: true });
+      expect(stored).not.toHaveProperty("planned");
+      const sessions = runSessions(settings, records);
+      expect(sessions.get(named.run.id)?.name).toBe("Threshold: 3 x 8 min");
+      expect(sessions.get(second.run.id)?.name).toBe("Run");
+      // A connection without read access doesn't see the planned run.
+      const tagged = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date: addDays(date, 1),
+          distanceKm: 5,
+          minutes: 30,
+        },
+        logged,
+      );
+      expect(tagged.run.planned).toEqual({
+        name: "Easy run",
+        structured: false,
+      });
+      await saveRecord(plannedRunOwner, {
+        operationId: key(),
+        id: tagged.run.id,
+        revision: tagged.run.revision,
+        data: null,
+      });
+      const hidden = await writer.call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date: addDays(date, 1),
+          distanceKm: 5,
+          minutes: 30,
+        },
+        logged,
+      );
+      expect(hidden.run.planned).toBeUndefined();
+      expect(
+        (await loadRecords(plannedRunOwner)).find(
+          ({ id }) => id === hidden.run.id,
+        )?.data,
+      ).toMatchObject({ planned: { name: "Easy run", structured: false } });
     } finally {
       await storeContractForTests(4);
     }

@@ -204,7 +204,9 @@ export function RunResults({ runId }: { runId: string }) {
   const plan = run.planSessionId
     ? plannedSession(settings, run.date, run.planSessionId)
     : undefined;
-  const title = plan ? sessionName(plan) : runResultsCopy.run;
+  // The planned run the run kept, then the plan as it is now.
+  const title =
+    run.planned?.name ?? (plan ? sessionName(plan) : runResultsCopy.run);
   const started = new Date(load.stored.start);
   const clock = Number.isNaN(started.getTime())
     ? undefined
