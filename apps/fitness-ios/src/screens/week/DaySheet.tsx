@@ -35,7 +35,7 @@ import { DayDetail, usePrimaryAction } from "./DayPanel";
 import { SessionActions } from "./SessionActions";
 import { SessionFactsLine } from "./SessionFactsLine";
 import { RecordedPanel, ResumePanel } from "./parts";
-import { useWeekNavigation } from "./navigation";
+import { useOpenDaySheet, useWeekNavigation } from "./navigation";
 import { useStartWorkout } from "./useStartWorkout";
 
 const AnimatedView = withUniwind(Animated.View);
@@ -187,8 +187,9 @@ const hiddenShadow = 24;
  * The selected day as one row above the tab bar, so the whole week and the
  * tab bar stay in reach: the session's colour, name, status, two facts and
  * its main action. Tapping the row or its grabber, or swiping it up, opens
- * the day's plan in a native sheet. Swiping the row down closes it, and
- * choosing a day or changing the date shows it again. VoiceOver offers
+ * the day's plan in a native sheet, as does tapping a day in the week.
+ * Swiping the row down closes it, and choosing a day or changing the date
+ * shows it again. VoiceOver offers
  * Expand and Close on the grabber, and the escape gesture closes the row.
  */
 export function DaySheet({
@@ -207,7 +208,7 @@ export function DaySheet({
   onCompactHeight: (height: number) => void;
 }) {
   const { sync, settings, today } = useConfiguredAccount();
-  const navigation = useWeekNavigation();
+  const expand = useOpenDaySheet();
   const motion = useMotionAllowed();
   const large = useLargeText();
   const openDay = useOpenDay(day, motion);
@@ -218,10 +219,6 @@ export function DaySheet({
   const activeHere =
     workout.active?.data.kind === "workout" && workout.active.data.date === day ? workout.active.data : undefined;
 
-  const expand = () => {
-    haptic("selection");
-    navigation.navigate("WeekDay");
-  };
   const close = () => {
     haptic("selection");
     onClose();
