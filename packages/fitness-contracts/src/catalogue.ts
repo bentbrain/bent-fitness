@@ -118,7 +118,10 @@ export type CatalogueExercise = {
    * under any of these names, or `name`, links to this entry.
    */
   aliases?: string[];
-  /** Every item the exercise needs. An empty list needs only the floor. */
+  /**
+   * Every item the exercise needs. An empty list needs no equipment: the
+   * floor, and for a few exercises a wall, chair or counter for support.
+   */
   equipment: EquipmentType[];
   load: LoadType;
   pattern: MovementPattern;
@@ -830,10 +833,9 @@ export const catalogue: CatalogueExercise[] = [
     muscles: ["core", "shoulders", "quads"],
     level: "intermediate",
     sets: 3,
-    min: 20,
-    max: 40,
+    min: 16,
+    max: 30,
     rest: 75,
-    mode: "seconds",
   }),
   entry({
     id: "prone-back-extension",

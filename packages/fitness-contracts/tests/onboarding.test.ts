@@ -437,3 +437,14 @@ test("resuming setup keeps the saved equipment", () => {
     }
   }
 });
+
+test("no-equipment templates use only exercises done on the floor", () => {
+  // These lean on a wall, chair or counter.
+  const supported = ["wall-sit", "incline-push-up", "single-leg-calf-raise"];
+  for (const template of planTemplates.filter((t) => t.kit === "bodyweight"))
+    for (const routine of template.routines)
+      for (const item of routine.exercises)
+        expect(supported).not.toContain(
+          typeof item === "string" ? item : item.id,
+        );
+});

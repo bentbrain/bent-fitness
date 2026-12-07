@@ -740,6 +740,21 @@ describe("app contract", () => {
         exerciseLinks: { "custom-push-up": "push-up" },
       }),
     ).toBe(15);
+    // An added strength session counts too.
+    expect(
+      requiredContract({
+        ...settings,
+        extraSessions: {
+          "2026-12-02": [
+            {
+              id: "00000000-0000-4000-8000-000000000915",
+              type: "strength",
+              routine: pushUps,
+            },
+          ],
+        },
+      }),
+    ).toBe(15);
     const workout = createWorkout(settings, pushUps, "2026-11-30", false, []);
     expect(requiredContract(workout)).toBe(15);
     const ids = ["plank", "push-up", "barbell-back-squat"].map((id) => ({

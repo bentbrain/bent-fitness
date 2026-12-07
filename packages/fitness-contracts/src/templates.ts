@@ -127,7 +127,7 @@ const bodyweightB = [
   "pike-push-up",
   "lateral-lunge",
   "prone-back-extension",
-  "single-leg-calf-raise",
+  "mountain-climber",
   "hollow-body-hold",
 ];
 
@@ -309,7 +309,7 @@ export const planTemplates: readonly PlanTemplate[] = [
         name: "Full body",
         exercises: [
           { id: "bodyweight-squat", sets: 2 },
-          { id: "incline-push-up", sets: 2 },
+          { id: "knee-push-up", sets: 2 },
           { id: "glute-bridge", sets: 2 },
           { id: "bird-dog", sets: 2 },
           "plank",

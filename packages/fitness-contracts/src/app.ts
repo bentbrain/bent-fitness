@@ -178,6 +178,11 @@ function exerciseIds(data: Entity): string[] {
       ...Object.values(data.dayPlans ?? {}).flatMap((plan) =>
         routineIds(plan.routine),
       ),
+      ...Object.values(data.extraSessions ?? {}).flatMap((sessions) =>
+        sessions.flatMap((session) =>
+          session.type === "strength" ? routineIds(session.routine) : [],
+        ),
+      ),
       ...Object.values(data.exerciseLinks ?? {}),
     ];
   const workout =

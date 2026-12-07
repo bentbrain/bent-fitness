@@ -810,7 +810,7 @@ export const guides: Guide[] = [
       "Keep switching legs in a quick, steady rhythm for the whole set, with your hands planted.",
     ],
     avoid:
-      "Avoid bouncing your hips up and down or letting your shoulders drift behind your hands. Log seconds, not reps. To practise, step each foot in slowly.",
+      "Avoid bouncing your hips up and down or letting your shoulders drift behind your hands. Count each knee drive as one rep. To practise, step each foot in slowly.",
     video: "ixxk9Qfn61o",
     credit: "Buff Dudes · Mountain climber",
   },
