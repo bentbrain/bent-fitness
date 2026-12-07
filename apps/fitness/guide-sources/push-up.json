@@ -1,0 +1,48 @@
+{
+  "id": "push-up",
+  "video": {
+    "id": "IODxDxX7oi4",
+    "title": "The Perfect Push Up | Do it right!",
+    "channel": "Calisthenicmovement",
+    "demo": [32, 45]
+  },
+  "variation": {
+    "title": "Push-up",
+    "summary": "Standard push-up on the hands and toes with the body held in one straight line, lowering until the chest is just above the floor and pressing back to straight arms.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Hands flat on the floor about shoulder width apart, wrists directly under the shoulders, fingers pointing forward. Legs straight behind, feet together on the toes. Glutes and abdomen tensed so the head, shoulders, hips and ankles stay in one straight line, neck neutral with the eyes looking at the floor just ahead of the hands.",
+    "grip": "Palms flat on the floor, fingers spread and pointing forward, hands about shoulder width apart.",
+    "range": "Top: arms straight, body in one straight line. Bottom: elbows bent and pointing back at about 45 degrees from the body, chest just above the floor, body still straight. Hands and feet stay in the same spots for every rep.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the straight line from head to ankles, the wrists under the shoulders and the chest lowering to just above the floor.",
+      "Camera in front and to one side at low height, showing the hands shoulder width apart, the elbows angled back rather than flared out and the feet together on the toes."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Top position on hands and toes, arms straight, wrists under shoulders, body in one straight line. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: elbows bent and pointing back at about 45 degrees, chest just above the floor, hips level with the shoulders, body still straight. Arrow beside the chest points down."
+      },
+      {
+        "label": "3 · PRESS",
+        "pose": "Pushing the floor away back to straight arms, body moving as one piece with the hips level. Arrow beside the chest points up."
+      }
+    ],
+    "footer": [
+      "Wrists under shoulders",
+      "Body in one line",
+      "Chest near the floor"
+    ],
+    "fixed": "both hands and both feet and their exact contact points on the floor"
+  },
+  "checksums": {
+    "guide": "b321384aa64eea2079cbeee096e4b898a49e4234999962185aef737b27ffa829",
+    "source": "1f95578c0b9b4948ddb5a682196573cc414c082e4b0013b4359dd8c68ba5c8e6",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

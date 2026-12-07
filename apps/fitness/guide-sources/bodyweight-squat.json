@@ -1,0 +1,44 @@
+{
+  "id": "bodyweight-squat",
+  "video": {
+    "id": "m0GcZ24pK6k",
+    "title": "How to do a body weight squat | Bupa Health",
+    "channel": "Bupa Health",
+    "demo": [9, 30]
+  },
+  "variation": {
+    "title": "Bodyweight squat",
+    "summary": "Bodyweight squat with the arms crossed over the chest: feet about shoulder width apart, pushing the hips back and down until the thighs are about parallel with the floor, then standing tall again.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Standing tall, feet about shoulder width apart, toes pointing forward or slightly out, whole foot flat. Arms crossed over the chest with each hand resting on the opposite shoulder. Chest up, shoulders down, back straight. The feet stay in the same spots for every rep.",
+    "grip": "No grip. Arms crossed over the chest, each hand resting on the opposite shoulder.",
+    "range": "Top: standing straight with the knees and hips extended. Bottom: hips pushed back and down until the thighs are about parallel with the floor, knees bent and pointing the same way as the toes, torso leaning forward from the hips with a straight back, heels flat on the floor.",
+    "views": ["SIDE VIEW", "FRONT VIEW"],
+    "viewDetails": [
+      "Strict side view at hip height showing the hips moving back, the forward torso lean with a straight back, the thighs about parallel with the floor at the bottom and the heels flat.",
+      "Camera directly in front at hip height showing the shoulder-width stance, the arms crossed over the chest and the knees tracking over the toes."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Standing tall, feet shoulder width apart, arms crossed over the chest with hands on the opposite shoulders. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: thighs about parallel with the floor, hips back, torso leaning forward with a straight back, heels flat, knees over the toes, arms still crossed. Arrow beside the hips points down."
+      },
+      {
+        "label": "3 · STAND",
+        "pose": "Halfway up, pushing through the whole foot back toward standing tall, arms still crossed. Arrow beside the hips points up."
+      }
+    ],
+    "footer": ["Hips back and down", "Heels stay flat", "Knees follow toes"],
+    "fixed": "both feet flat on the floor in the same spots, and the arms crossed over the chest"
+  },
+  "checksums": {
+    "guide": "f09cafb91f6c5b4167fdcf2c4af1f5507309ff4ffa2d5ab3356c487392482cc1",
+    "source": "2a6706e039ef8a5b0863e792ebcc23ae40d09b4abb73466d7bf02bd6a07434c0",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

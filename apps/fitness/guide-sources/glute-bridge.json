@@ -1,0 +1,44 @@
+{
+  "id": "glute-bridge",
+  "video": {
+    "id": "XLXGydU5DdU",
+    "title": "How to do a glute bridge | Bupa Health",
+    "channel": "Bupa Health",
+    "demo": [3, 24]
+  },
+  "variation": {
+    "title": "Glute bridge",
+    "summary": "Floor glute bridge lying on the back with both feet flat and knees bent, lifting the hips until the shoulders, hips and knees form a straight line and lowering slowly.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying on the back on a mat, head resting down, knees bent and pointing up, feet flat on the floor about hip width apart and close to the bottom. Arms straight by the sides with the palms down on the mat.",
+    "grip": "No grip. Arms by the sides, palms flat on the floor.",
+    "range": "Bottom: bottom resting on the mat. Top: hips lifted until the shoulders, hips and knees form a straight line, knees bent about 90 degrees over the feet. The head, shoulders, arms and feet stay on the floor.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the bent knees, the feet flat and the hips rising until the shoulders, hips and knees line up.",
+      "Camera beyond the feet and to one side at a slightly raised angle, showing the feet hip width apart, the knees in line with the feet and the arms flat by the sides."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying on the back, knees bent, feet flat hip width apart, arms by the sides palms down. No arrows."
+      },
+      {
+        "label": "2 · LIFT",
+        "pose": "Top: hips raised so the shoulders, hips and knees form a straight line, knees bent about 90 degrees, feet flat, head and shoulders on the mat. Arrow beside the hips points up."
+      },
+      {
+        "label": "3 · LOWER",
+        "pose": "Hips lowering slowly toward the mat, feet and shoulders still down. Arrow beside the hips points down."
+      }
+    ],
+    "footer": ["Feet flat", "Shoulders to knees in line", "Lower slowly"],
+    "fixed": "the head, shoulders, arms and both feet and their contact points on the floor"
+  },
+  "checksums": {
+    "guide": "2907386c088f6fe90b5384db6e73617211116e89fbdf0130792b152fda15c706",
+    "source": "321363a341ab6e179b88f158a031889ed15058221ca837e1807b5af2af979e12",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

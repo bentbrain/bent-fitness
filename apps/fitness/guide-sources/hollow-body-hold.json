@@ -1,0 +1,48 @@
+{
+  "id": "hollow-body-hold",
+  "video": {
+    "id": "jLxtFNO0r50",
+    "title": "How to Do a Hollow Hold: A Guide from Physical Therapists",
+    "channel": "Hinge Health",
+    "demo": [13, 39]
+  },
+  "variation": {
+    "title": "Hollow body hold",
+    "summary": "Hollow hold lying face up: from knees bent and feet flat, lifting the head, shoulders, arms and legs off the floor, straightening the legs and reaching the arms overhead so only the lower back and buttocks touch the floor, holding, then relaxing back.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying face up on a mat. Start: knees bent, feet flat on the floor, hands resting on the stomach. Hold: head and shoulder blades lifted slightly off the mat with the chin slightly tucked, arms straight and reaching overhead beside the ears and angled up from the floor, legs straight and together and raised about 30 to 40 degrees from the floor. Only the lower back and buttocks touch the floor.",
+    "grip": "No grip. Hands open, arms straight and close together overhead.",
+    "range": "Start: lying with knees bent and feet flat. Lift: arms reach overhead and the knees come up, then the legs straighten out at a low angle. Hold: legs straight and raised, arms overhead, head and shoulders lifted, lower back pressed into the floor, held still. Finish: knees bent back in, feet lowered to the floor and arms brought down over the chest.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the shallow banana shape: lifted head and shoulders, arms overhead, straight raised legs and only the lower back and buttocks on the mat.",
+      "Camera low at the feet end and to one side, showing the legs together, the arms overhead beside the ears and the lifted head and shoulders."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying on the back, knees bent, feet flat on the floor, hands resting on the stomach, head on the mat. No arrows."
+      },
+      {
+        "label": "2 · HOLD",
+        "pose": "Head and shoulder blades lifted, arms straight overhead beside the ears and angled up, legs straight and together about 30 to 40 degrees off the floor, lower back flat on the mat, body motionless. No arrows in this row."
+      },
+      {
+        "label": "3 · FINISH",
+        "pose": "Knees bent back in and feet lowered to the floor, arms coming down over the chest, head resting on the mat. A small arrow beside the feet points down."
+      }
+    ],
+    "footer": [
+      "Lower back on the floor",
+      "Arms by the ears",
+      "Stop when your back lifts"
+    ],
+    "fixed": "the lower back and buttocks on the mat"
+  },
+  "checksums": {
+    "guide": "999845606bd78571cb7722256385855a7eae0fc1b3b8150f5df2e35ce6d911ce",
+    "source": "5a7f29db71395f51d1b990aec3716c85f2d46465d9a4abc0f3d4710ff08d3553",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

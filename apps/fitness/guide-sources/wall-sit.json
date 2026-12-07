@@ -1,0 +1,44 @@
+{
+  "id": "wall-sit",
+  "video": {
+    "id": "JaZNYM3zAP0",
+    "title": "How To Do a Wall Sit | The Right Way | Well+Good",
+    "channel": "Well+Good",
+    "demo": [48, 76]
+  },
+  "variation": {
+    "title": "Wall sit",
+    "summary": "Wall sit held with the back flat against a wall, the thighs about parallel with the floor and the knees stacked over the ankles, hands resting on the thighs.",
+    "equipment": "A flat, plain wall to lean against, with an exercise mat on the floor in front of it.",
+    "position": "Back, hips and head against the wall, feet about two feet out from the wall and about hip width apart, flat on the floor, toes forward. Knees bent about 90 degrees, thighs about parallel with the floor, knees directly above the ankles. Core braced, hands resting on the thighs.",
+    "grip": "No grip. Hands resting on the thighs.",
+    "range": "A static hold with no movement once in position. The set starts by leaning back against the wall and sliding down it, and ends by sliding back up the wall with the hands pressing on it.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at hip height with the wall at one side of the frame, showing the whole back flat against the wall, the thighs parallel with the floor and the knees stacked over the ankles.",
+      "Camera in front and to one side at hip height showing the feet hip width apart and flat, the hands on the thighs and the back against the wall."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Standing and leaning back against the wall, feet about two feet out and hip width apart, legs nearly straight, about to slide down. No arrows."
+      },
+      {
+        "label": "2 · HOLD",
+        "pose": "Thighs parallel with the floor, knees bent about 90 degrees and stacked over the ankles, back flat against the wall, hands resting on the thighs, body motionless. No arrows in this row."
+      },
+      {
+        "label": "3 · FINISH",
+        "pose": "Hands pressing flat on the wall beside the hips, sliding back up the wall toward standing. A small arrow beside the hips points up."
+      }
+    ],
+    "footer": ["Back flat on the wall", "Knees over ankles", "Thighs parallel"],
+    "fixed": "the wall, both feet flat on the floor in the same spots, and the back against the wall"
+  },
+  "checksums": {
+    "guide": "a37e5d65909a3fe4f27b95bea2dd0e2d06df1d7c51c91a40d4c22335b5d19421",
+    "source": "b5bd7d3fab9fcadcde6c4629af1774a1d72d816a8d0d1eef059e9851128d529c",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

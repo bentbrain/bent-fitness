@@ -1,0 +1,44 @@
+{
+  "id": "single-leg-glute-bridge",
+  "video": {
+    "id": "AVAXhy6pl7o",
+    "title": "Strengthening Exercise for ACL: Single Leg Bridge",
+    "channel": "MedStar Health",
+    "demo": [6, 24]
+  },
+  "variation": {
+    "title": "Single-leg glute bridge",
+    "summary": "Floor bridge on one leg: lying on the back with one foot flat and the other leg held straight, lifting the hips until the shoulders, hips and planted knee form a straight line and lowering slowly.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying on the back, head down, arms straight by the sides with the palms on the floor. One knee bent with that foot flat on the floor close to the bottom. The other leg held straight and raised so its thigh lines up with the bent leg's thigh and the foot points up at a diagonal.",
+    "grip": "No grip. Arms by the sides, palms flat on the floor for balance.",
+    "range": "Bottom: hips on the floor, one foot planted, other leg straight in the air. Top: hips lifted on the planted foot until the shoulders, hips and planted knee form a straight line, raised leg still straight and in line with its thigh, hips level. The head, shoulders, arms and planted foot stay on the floor.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the planted foot, the straight raised leg and the hips rising until the shoulders, hips and planted knee line up.",
+      "Camera beyond the feet and to one side at a slightly raised angle, showing the hips level side to side, the planted foot in line with its knee and the arms flat by the sides."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying on the back, one foot flat with the knee bent, the other leg straight and raised so the thighs are level, hips on the floor. No arrows."
+      },
+      {
+        "label": "2 · LIFT",
+        "pose": "Top: hips raised on the planted foot so the shoulders, hips and planted knee form a straight line, raised leg straight and in line with its thigh, hips level. Arrow beside the hips points up."
+      },
+      {
+        "label": "3 · LOWER",
+        "pose": "Hips lowering slowly toward the floor, raised leg still straight. Arrow beside the hips points down."
+      }
+    ],
+    "footer": ["Raised leg straight", "Hips level", "Lower slowly"],
+    "fixed": "the head, shoulders, arms and the planted foot and their contact points on the floor"
+  },
+  "checksums": {
+    "guide": "33e0ad3686214196a205e877ca27b8d68203f020fd5ec754d5148e5a067ec639",
+    "source": "4019af9d8868a5629273a48f3a794674a4f10eb2a4b59aba375ffd05a191f70e",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

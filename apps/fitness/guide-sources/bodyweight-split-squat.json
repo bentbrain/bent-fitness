@@ -1,0 +1,44 @@
+{
+  "id": "bodyweight-split-squat",
+  "video": {
+    "id": "PmcMG7iSjpo",
+    "title": "The Split Squat w/ Dr. Carl Baird | Strength Training For Beginners",
+    "channel": "Dr. Carl Baird",
+    "demo": [62, 82]
+  },
+  "variation": {
+    "title": "Bodyweight split squat",
+    "summary": "Stationary split squat with no weights and the hands held in front of the chest: a long split stance with the front foot flat and the rear heel raised, lowering the back knee straight down toward the floor and pushing back up through the front leg.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "From feet together, one foot steps back so the feet are staggered front to back about a stride apart and about hip width apart side to side. Front foot flat, rear foot on the ball with the heel raised. Torso tall with a slight forward lean, hands held together in front of the chest. The feet stay in the same spots for every rep.",
+    "grip": "No grip. Hands held together in front of the chest.",
+    "range": "Top: standing in the split stance with a slight bend in both knees. Bottom: back knee lowered to just above the floor, front knee bent about 90 degrees over the front foot, torso upright with a slight forward lean. Both foot contacts stay exactly where they were.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view showing the long stance, front foot flat, rear heel raised, and the body moving straight down and up without the feet moving.",
+      "Camera in front and to one side at hip height showing the hip-width side-to-side spacing of the feet and the hands held at the chest."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Split stance at the top, front foot flat, rear heel up, hands together at the chest. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: back knee just above the floor, front knee bent about 90 degrees over the front foot, torso tall with a slight forward lean, hands still at the chest. Arrow points down."
+      },
+      {
+        "label": "3 · RISE",
+        "pose": "Pushing through the front foot back to the top, feet in the same spots. Arrow points up."
+      }
+    ],
+    "footer": ["Feet stay put", "Rear heel up", "Lower straight down"],
+    "fixed": "both feet and their exact contact points on the floor (front foot flat, rear foot on the ball with the heel raised)"
+  },
+  "checksums": {
+    "guide": "75d38bd55e3a5eaa9f9b35f83797d20dee2297a7150bffc70aa098e1edaadbfd",
+    "source": "ccf494a730980cd089cc87c6dddbfe1dc0c33760d5065ff80bbd83e1bbdaf651",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}
