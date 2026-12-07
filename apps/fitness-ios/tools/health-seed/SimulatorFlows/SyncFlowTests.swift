@@ -91,15 +91,7 @@ final class SyncFlowTests: XCTestCase {
     let signIn = element(app, "sign-in")
     try require(signIn.waitForExistence(timeout: 30), app.debugDescription)
     signIn.tap()
-    // On a slow Simulator a sign-in request can fail with "The network
-    // connection was lost". The sign-in screen then shows the error, and
-    // the flow signs in again, as someone would.
-    let settings = element(app, "open-settings")
-    let failed = element(app, "sign-in-message")
-    for _ in 0..<2 where !settings.waitForExistence(timeout: 30) {
-      guard failed.exists, signIn.isHittable else { break }
-      signIn.tap()
-    }
+    try require(signedIn(app, signIn: signIn), app.debugDescription)
     try openHealth(app)
     let email = element(app, "consent-email")
     try require(email.waitForExistence(timeout: 120), app.debugDescription)
@@ -123,12 +115,36 @@ final class SyncFlowTests: XCTestCase {
     XCTAssertEqual(atHealthStep.imports, 0)
   }
 
+  /// Waits up to 90 seconds for sign-in to finish. On a slow Simulator a
+  /// sign-in request can fail with "The network connection was lost": the
+  /// sign-in screen shows that error, and the flow signs in again, up to
+  /// twice, as someone would. Any other sign-in error ends the flow.
+  private func signedIn(_ app: XCUIApplication, signIn: XCUIElement) -> Bool {
+    let settings = element(app, "open-settings")
+    let failed = element(app, "sign-in-message")
+    let deadline = Date().addingTimeInterval(90)
+    var retries = 0
+    while !settings.exists && Date() < deadline {
+      if failed.exists {
+        guard retries < 2, failed.label.contains("The network connection was lost") else { return false }
+        // The button can sit below the screen's edge.
+        for _ in 0..<3 where !signIn.isHittable { app.swipeUp() }
+        signIn.tap()
+        retries += 1
+        // The new sign-in clears the error; until then it is the old one.
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: failed)
+        _ = XCTWaiter.wait(for: [cleared], timeout: 10)
+      }
+      _ = settings.waitForExistence(timeout: 2)
+    }
+    return settings.exists
+  }
+
   /// Opens Settings from the header's account button, then Apple Health, and starts connecting this iPhone.
   /// The button appears while Week is still settling after sign-in, and a
   /// tap then can be lost, so it is tapped again while Settings hasn't opened.
   private func openHealth(_ app: XCUIApplication) throws {
     let settings = element(app, "open-settings")
-    try require(settings.waitForExistence(timeout: 90), app.debugDescription)
     let health = element(app, "open-health")
     for _ in 0..<3 where !health.exists {
       if settings.isHittable { settings.tap() }
