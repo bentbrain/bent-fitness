@@ -123,7 +123,10 @@ struct TodayFamilyView: View {
 // MARK: - Families
 
 /// The day in volt, the session ring beside calories and protein, then the
-/// next session and how the day is going.
+/// next session and how the day is going. Where calories and protein don't
+/// fit beside the ring with their targets and units, as on a narrow widget,
+/// the ring sits beside the next session and calories and protein take the
+/// full width below.
 struct TodaySmall: View {
   let content: TodayEntry.Content
   let ink: TodayInk
@@ -133,21 +136,17 @@ struct TodaySmall: View {
       VStack(alignment: .leading, spacing: 0) {
         DayLabel(text: day.shortLabel, ink: ink)
         Spacer(minLength: 6)
-        HStack(alignment: .center, spacing: 10) {
-          SessionRing(day: day, ink: ink, size: 52, stroke: 8)
-          FoodLines(food: day.food, ink: ink)
-        }
-        Spacer(minLength: 6)
-        Text(day.headline)
-          .font(.subheadline.weight(.heavy))
-          .foregroundStyle(ink.text)
-          .lineLimit(1).minimumScaleFactor(0.75)
-        if let line = day.summary {
-          Text(line)
-            .font(.caption2)
-            .foregroundStyle(ink.muted)
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .padding(.top, 1)
+        ViewThatFits(in: .horizontal) {
+          beside(day, fit: .full)
+          beside(day, fit: .small)
+          VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+              SessionRing(day: day, ink: ink, size: 40, stroke: 7)
+              next(day)
+            }
+            Spacer(minLength: 6)
+            FoodLines(food: day.food, ink: ink, fits: FoodAmount.Fit.allCases, spacing: 5)
+          }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -156,6 +155,36 @@ struct TodaySmall: View {
     } else {
       MessageView(content: content, ink: ink)
     }
+  }
+
+  /// The ring beside calories and protein, each read in full in `fit`, then the next session.
+  private func beside(_ day: TodaySnapshot.Day, fit: FoodAmount.Fit) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .center, spacing: 8) {
+        SessionRing(day: day, ink: ink, size: 48, stroke: 8)
+        FoodLines(food: day.food, ink: ink, fits: [fit])
+      }
+      Spacer(minLength: 6)
+      next(day)
+    }
+  }
+
+  /// The next session still to finish, or the day's title, and the line under it.
+  /// Its width doesn't count when choosing a layout, since a long name shrinks or truncates.
+  private func next(_ day: TodaySnapshot.Day) -> some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text(day.headline)
+        .font(.subheadline.weight(.heavy))
+        .foregroundStyle(ink.text)
+        .lineLimit(1).minimumScaleFactor(0.75)
+      if let line = day.summary {
+        Text(line)
+          .font(.caption2)
+          .foregroundStyle(ink.muted)
+          .lineLimit(1).minimumScaleFactor(0.85)
+      }
+    }
+    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
   }
 }
 

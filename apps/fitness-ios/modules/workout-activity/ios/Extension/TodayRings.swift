@@ -168,15 +168,17 @@ struct FoodAmount: View {
 /// Calories and protein, each with a bar to its target that fades from a
 /// pale start to its ring's colour at the tip, as the Food rings do. Past the
 /// target the bar is full; the colour says calories are over. Both read the
-/// same way, with as much as fits.
+/// same way, in the first of `fits` that fits.
 struct FoodLines: View {
   let food: TodaySnapshot.Food
   let ink: TodayInk
+  var fits: [FoodAmount.Fit] = FoodAmount.Fit.allCases
+  var spacing: CGFloat = 8
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      ForEach(FoodAmount.Fit.allCases, id: \.self) { fit in
-        VStack(alignment: .leading, spacing: 8) {
+      ForEach(fits, id: \.self) { fit in
+        VStack(alignment: .leading, spacing: spacing) {
           line(food.calories, colour: ink.kcal(food.calories), fit: fit)
           line(food.protein, colour: ink.protein(food.protein), fit: fit)
         }
