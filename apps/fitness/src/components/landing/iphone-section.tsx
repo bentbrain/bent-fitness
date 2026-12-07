@@ -3,7 +3,7 @@ import { cn } from "@bent/ui/utils";
 import { SectionHeading } from "./sections";
 
 /**
- * The iPhone section: the Live Activity, Today widget, daily reminder and
+ * The iPhone section: the Live Activity, Today widget, workout reminder and
  * Apple Health sync, each drawn the way iOS shows it. `action` is the beta
  * link, when the beta is open.
  */
@@ -39,7 +39,7 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
           </Tile>
           <Tile
             name="Reminders"
-            text="A daily notification at the time you choose with what's planned for the day."
+            text="A reminder at the time you choose with the day's planned workout, and on rest days if you want one."
             label="iPhone notification reading Today: Strength A, 6 exercises, about 45 min"
             wallpaper="bg-radial-[120%_90%_at_30%_10%] from-wall-dusk-from via-wall-dusk-via to-wall-dusk-to"
           >
