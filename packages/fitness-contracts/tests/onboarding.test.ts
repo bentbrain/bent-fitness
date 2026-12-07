@@ -21,6 +21,7 @@ import {
   setupErrors,
   templatePlan,
 } from "../src/templates";
+import type { Settings } from "../src/domain";
 import type { SetupProfile } from "../src/templates";
 
 const profile: SetupProfile = {
@@ -65,16 +66,23 @@ test("a profile alone saves an empty week that needs records contract 13", () =>
   expect(profileOnly({ ...profile, goal: "" }, tz, today)).toBeNull();
 });
 
-test("settings need a routine when the week has strength days", () => {
+test("settings with no routines keep every day empty", () => {
   const settings = profileOnly(profile, tz, today);
   if (!settings) throw new Error("profile");
-  const strength = { ...settings, schedule: [...settings.schedule] };
-  strength.schedule[0] = "strength";
-  expect(settingsSchema.safeParse(strength).success).toBe(false);
-  const runs = { ...settings, schedule: [...settings.schedule] };
-  runs.schedule[0] = "run";
-  expect(settingsSchema.safeParse(runs).success).toBe(true);
-  expect(planChosen(runs)).toBe(true);
+  const schedule = (day: "strength" | "run") =>
+    settings.schedule.map((rest, index) => (index === 0 ? day : rest));
+  const empty: Settings[] = [
+    { ...settings, schedule: schedule("strength") },
+    { ...settings, schedule: schedule("run") },
+    { ...settings, dayPlans: { [today]: { type: "run", routine: null } } },
+  ];
+  for (const plan of empty) {
+    const parsed = settingsSchema.safeParse(plan);
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe(
+      "Add a routine to plan sessions.",
+    );
+  }
 });
 
 test("every template builds a valid plan from catalogue exercises", () => {

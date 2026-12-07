@@ -340,14 +340,10 @@ export const settingsSchema = z
       .optional(),
   })
   .strict()
-  .refine(
-    (settings) =>
-      settings.routines.length > 0 || !settings.schedule.includes("strength"),
-    {
-      message: "Add a routine for your strength days.",
-      path: ["routines"],
-    },
-  )
+  .refine((settings) => settings.routines.length > 0 || !planned(settings), {
+    message: "Add a routine to plan sessions.",
+    path: ["routines"],
+  })
   .refine(
     (settings) =>
       !settings.extraSessions ||
@@ -638,8 +634,15 @@ export const planlessContract = 13;
  * without one while its owner sets up a plan with an assistant.
  */
 export function planChosen(settings: Settings) {
+  return settings.routines.length > 0 || planned(settings);
+}
+/** Whether any day has a session or a dated plan. */
+function planned(settings: {
+  schedule: readonly string[];
+  dayPlans?: Record<string, unknown>;
+  extraSessions?: Record<string, unknown>;
+}) {
   return (
-    settings.routines.length > 0 ||
     settings.schedule.some((day) => day !== "rest") ||
     Object.keys(settings.dayPlans ?? {}).length > 0 ||
     Object.keys(settings.extraSessions ?? {}).length > 0
