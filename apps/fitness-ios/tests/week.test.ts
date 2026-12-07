@@ -4,6 +4,7 @@ import { createWorkout, defaultSettings, regularSessionId } from "@bent/fitness-
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import {
   activeWorkout,
+  chooseWeekDay,
   editStatus,
   isDay,
   parseRun,
@@ -254,4 +255,31 @@ test("an activity shown under an upper-case workout ID stays once Fitness return
     upper,
     "w2",
   ]);
+});
+
+describe("choosing a day in the week", () => {
+  function week(date: string) {
+    const calls: string[] = [];
+    return {
+      calls,
+      week: {
+        date,
+        setDate: (day: string) => calls.push(`select ${day}`),
+        showRow: () => calls.push("show row"),
+        openSheet: () => calls.push("open sheet"),
+      },
+    };
+  }
+
+  test("another day becomes the selected day and opens its sheet once", () => {
+    const { calls, week: current } = week("2026-11-23");
+    chooseWeekDay("2026-11-26", current);
+    expect(calls).toEqual(["select 2026-11-26", "open sheet"]);
+  });
+
+  test("the selected day shows its closed row and opens its sheet", () => {
+    const { calls, week: current } = week("2026-11-23");
+    chooseWeekDay("2026-11-23", current);
+    expect(calls).toEqual(["show row", "open sheet"]);
+  });
 });

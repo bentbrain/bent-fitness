@@ -3,7 +3,6 @@ import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import { dayInfo, sessionFactsText, weekCopy, weekDays, weekSessionRows } from "@bent/fitness-contracts/week";
 import { Pressable, View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { haptic } from "../../ui/haptics";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
@@ -17,10 +16,10 @@ import { activeWorkout } from "./logic";
  * facts, and its status circle. The selected day is volt and today's date
  * sits in a filled circle. Each row reads as one sentence, such as
  * "Fri 4 Dec, today, Strength B, planned, 35 min, 6 exercises".
- * Choosing the selected day again calls `onChooseSelected`.
+ * Choosing a day calls `onChoose`, which opens its plan.
  */
-export function WeekList({ monday, onChooseSelected }: { monday: string; onChooseSelected: () => void }) {
-  const { settings, sync, today, date, setDate } = useConfiguredAccount();
+export function WeekList({ monday, onChoose }: { monday: string; onChoose: (day: string) => void }) {
+  const { settings, sync, today, date } = useConfiguredAccount();
   const activity = completedActivity(sync.records);
   const active = activeWorkout(sync.records)?.data;
   const large = useLargeText();
@@ -53,12 +52,9 @@ export function WeekList({ monday, onChooseSelected }: { monday: string; onChoos
             testID={`week-day-${day}`}
             accessibilityRole="button"
             accessibilityLabel={label}
+            accessibilityHint={weekCopy.expand}
             accessibilityState={{ selected }}
-            onPress={() => {
-              if (selected) return onChooseSelected();
-              haptic("selection");
-              setDate(day);
-            }}
+            onPress={() => onChoose(day)}
             className={cn(
               "min-h-16 flex-row items-center gap-3 px-4 py-3 active:opacity-70",
               index > 0 && "border-t border-border",

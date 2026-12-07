@@ -222,3 +222,17 @@ export function segmentIndexAtOffset(
   }
   return nearest;
 }
+
+/**
+ * Choosing a day in the week opens its plan in the day sheet. Another day
+ * becomes the selected day first; the selected day shows its closed row
+ * again, so the row is there when the sheet closes.
+ */
+export function chooseWeekDay(
+  day: string,
+  week: { date: string; setDate: (day: string) => void; showRow: () => void; openSheet: () => void },
+) {
+  if (day === week.date) week.showRow();
+  else week.setDate(day);
+  week.openSheet();
+}
