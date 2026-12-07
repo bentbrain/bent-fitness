@@ -180,12 +180,26 @@ function factsLine(facts: SessionFacts): string | null {
 
 /**
  * The day's sessions as the Week list shows them. A session in progress
- * shows the sets handled so far in its workout.
+ * shows the sets handled so far in its workout. A workout in progress on
+ * the day always appears: one an older records contract saved without its
+ * session link matches the day's regular session, so when that session is
+ * already done, the workout follows it as an added session in progress.
  */
 function daySessions(settings: Settings, records: RecordEntry[], day: string, today: string): WidgetSession[] {
   const info = dayInfo(settings, completedActivity(records), day, today);
   const active = activeWorkout(records)?.data;
-  return weekSessionRows(settings, info, day, records, active).map((row) => {
+  const rows = weekSessionRows(settings, info, day, records, active);
+  if (active?.kind === "workout" && active.date === day && !rows.some((row) => row.state === "inProgress")) {
+    rows.push({
+      key: "active",
+      name: active.name,
+      kind: workoutSession(settings, active),
+      facts: { kind: "none" },
+      state: "inProgress",
+      added: true,
+    });
+  }
+  return rows.map((row) => {
     const progress = row.state === "inProgress" && active?.kind === "workout" ? workoutProgress(active) : null;
     return {
       name: row.name,

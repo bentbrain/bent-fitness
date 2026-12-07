@@ -197,6 +197,24 @@ describe("the widget snapshot", () => {
     ]);
   });
 
+  test("keeps a repeat workout without a session link after the done session it repeats", () => {
+    const repeat = workout(monday, false);
+    expect(repeat).not.toHaveProperty("planSessionId");
+    const records = [record(workout(monday, true)), record(repeat)];
+    const day = first(widgetSnapshot(settings, records, at("2026-11-23T12:00:00Z"), scheme));
+    expect(day.plan).toMatchObject({ title: "Strength A", state: "inProgress" });
+    expect(day.sessions).toEqual([
+      expect.objectContaining({ name: "Strength A", state: "done", session: "a" }),
+      {
+        name: "Strength A",
+        detail: expect.stringMatching(/^0\/\d+ sets$/),
+        state: "inProgress",
+        session: "a",
+        added: true,
+      },
+    ]);
+  });
+
   test("follows dated plans from the Week tab", () => {
     const moved: Settings = { ...settings, dayPlans: { [monday]: { type: "rest", routine: null } } };
     expect(first(widgetSnapshot(moved, [], at("2026-11-23T06:00:00Z"), scheme)).plan).toMatchObject({
