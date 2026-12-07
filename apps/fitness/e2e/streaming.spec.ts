@@ -16,6 +16,7 @@ import {
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
+import { setUpPlanIfAsked } from "./onboarding";
 
 const email = "fitness-a+clerk_test@example.com";
 
@@ -49,8 +50,7 @@ async function signIn(page: Page) {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const setup = page.getByRole("button", { name: "Set up my plan" });
-  if (await setup.isVisible()) await setup.click();
+  await setUpPlanIfAsked(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();

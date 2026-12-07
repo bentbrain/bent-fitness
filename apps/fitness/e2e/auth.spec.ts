@@ -21,6 +21,7 @@ import { chooseDate } from "./date-nav";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
+import { onboarding, setUpPlanIfAsked } from "./onboarding";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -105,8 +106,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   });
   await page.reload();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
-  const setup = page.getByRole("button", { name: "Set up my plan" });
-  if (await setup.isVisible()) await setup.click();
+  await setUpPlanIfAsked(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
@@ -493,9 +493,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await pageB.goto("/");
   await clerk.signIn({ page: pageB, emailAddress: syntheticEmails[1] ?? "" });
   await pageB.reload();
-  await expect(
-    pageB.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(pageB)).toBeVisible();
   // The photo's URL names the account it was shown for, so B's request is
   // refused. Under B's own account no such photo exists.
   expect((await pageB.request.get(photoUrl)).status()).toBe(409);
@@ -575,8 +573,7 @@ async function signInAs(page: Page, email: string) {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
-  const setup = page.getByRole("button", { name: "Set up my plan" });
-  if (await setup.isVisible()) await setup.click();
+  await setUpPlanIfAsked(page);
   await expect(page.getByRole("status").first()).toHaveText("Saved");
 }
 const weighIns = async (page: Page) =>
@@ -1214,9 +1211,7 @@ test("a page shows none of an account's data until Clerk in the browser confirms
   }
   await opening;
   // Clerk opens with B, whose plan isn't set up yet.
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__secret"))).toEqual({
     shown: false,
   });
@@ -1781,9 +1776,7 @@ test("changes one account queued aren't sent once another signs in, and send whe
   // Account A signs out and B signs in before that save goes out.
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   release();
   // B's session receives nothing of A's, and A's changes stay queued.
   await page.waitForTimeout(2000);
@@ -1893,9 +1886,7 @@ test("a photo chosen in one account is never saved to another that signs in duri
   // A signs out and B signs in on the same page before the upload sends.
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   await page.evaluate(() => {
     const release: unknown = Reflect.get(window, "__releaseDigest");
     if (typeof release === "function") release();
@@ -1982,9 +1973,7 @@ test("a page left open in one account shows none of the photos of another that s
   // Another account signs in and saves its own photo under the same ID.
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   const later = await ownerId(page);
   const replay = (request: Request, body?: string) =>
     page.evaluate(
@@ -2271,9 +2260,7 @@ test("an export started in one account never downloads after another signs in", 
   // A signs out and B signs in on the same page before the export arrives.
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   release();
   await expect.poll(() => settled).toBe(true);
 
@@ -2339,9 +2326,7 @@ test("a save Fitness kept while the account switched, and one queued behind it, 
   const queued = await pending();
   await clerk.signOut({ page });
   await clerk.signIn({ page, emailAddress: syntheticEmails[1] ?? "" });
-  await expect(
-    page.getByRole("button", { name: "Set up my plan" }),
-  ).toBeVisible();
+  await expect(onboarding(page)).toBeVisible();
   release();
   // Both of A's changes stay in the browser, the kept one too.
   await page.waitForTimeout(2000);

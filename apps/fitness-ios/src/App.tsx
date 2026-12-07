@@ -26,6 +26,8 @@ import { clearPickerCopies } from "./screens/settings/pickerFiles";
 import { clearExports } from "./screens/settings/share";
 import { AssistantSetup } from "./screens/settings/AssistantSetup";
 import { Onboarding } from "./screens/settings/Onboarding";
+import { settingsRevision } from "./screens/settings/rules";
+import { planChosen } from "@bent/fitness-contracts/domain";
 import { PendingDeletions, SignInScreen } from "./screens/SignInScreen";
 import { HealthOutsideAccount } from "./screens/health/HealthOutsideAccount";
 import { Button } from "./ui/Button";
@@ -295,9 +297,17 @@ function SignedIn() {
     return <WeekSkeleton label="Opening your plan" />;
   }
   // Without saved settings, onboarding sets up the plan. Offline, its save
-  // waits in the queue like any other change.
+  // waits in the queue like any other change. A profile saved without a
+  // plan stays in onboarding, apart from assistant setup.
   if (!settings) return <Onboarding onContinueWithAssistant={setAssistantEndpoint} />;
   if (assistantEndpoint)
     return <AssistantSetup endpoint={assistantEndpoint} onDone={() => setAssistantEndpoint(null)} />;
+  if (!planChosen(settings))
+    return (
+      <Onboarding
+        saved={{ settings, revision: settingsRevision(sync.records) }}
+        onContinueWithAssistant={setAssistantEndpoint}
+      />
+    );
   return <Navigation />;
 }

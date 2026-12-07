@@ -252,7 +252,7 @@ export function instructions(access: AgentAccess) {
     );
   if (access.plan)
     lines.push(
-      "To set up or change the user's training, ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then call fitness_get_training_plan and filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan.",
+      "To set up or change the user's training, ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then call fitness_get_training_plan and filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
       ...(customExercisesSaved()
         ? [
             "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and most with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
@@ -806,7 +806,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
 /** The interview the set_up_training prompt starts. */
 export const setUpTraining = [
   "Help me set up my training in Fitness.",
-  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open Fitness, choose Set up my plan and tell you once it has saved, then call it again.",
+  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open Fitness, enter my details, choose Plan with an assistant or Start from a template and tell you once it has saved, then call it again. If my plan has no routines and rest on every day, I haven't chosen one yet, so propose the whole repeating week and its routines.",
   "Then ask me, one or two questions at a time:",
   "- what I want from training, such as strength, muscle, fitness or general health",
   "- how much training I've done before",

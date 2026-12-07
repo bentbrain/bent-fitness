@@ -16,6 +16,7 @@
     "./plan": "./src/plan.ts",
     "./proposal": "./src/proposal.ts",
     "./onboarding": "./src/onboarding.ts",
+    "./templates": "./src/templates.ts",
     "./week": "./src/week.ts",
     "./date-nav": "./src/date-nav.ts",
     "./repeating-week": "./src/repeating-week.ts",

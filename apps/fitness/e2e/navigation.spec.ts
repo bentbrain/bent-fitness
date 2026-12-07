@@ -38,6 +38,7 @@ import { chooseDate, dateChooser } from "./date-nav";
 import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
+import { setUpPlanIfAsked } from "./onboarding";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -107,8 +108,7 @@ test.beforeEach(async ({ page, context }) => {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const setup = page.getByRole("button", { name: "Set up my plan" });
-  if (await setup.isVisible()) await setup.click();
+  await setUpPlanIfAsked(page);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.getByRole("link", { name: "Edit repeating week" }).click();
   await page.getByLabel("Plan start date").fill("2026-01-05");

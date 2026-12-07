@@ -73,7 +73,13 @@ Deployments from before step 4 read only `bytes`, so once photos are in the buck
 
 ## Connect an assistant
 
-Choose **Set up with an assistant** during first-run setup or in Settings. Pick an MCP client, connect Fitness, and paste the setup prompt. The assistant interviews you about your training and proposes a plan. Open the proposal in Fitness to review and accept it.
+On your first visit, enter your goal, age, experience, days a week, equipment and units, then choose how to build your plan:
+
+- **Start from a template** lists plans for your details, best match first. Experience counts most, then the number of training days. From age 50, **Gentle start** ranks first and every template starts with at least three lighter weeks.
+- **Plan with an assistant** saves your details with an empty week and opens assistant setup. Pick an MCP client, connect Fitness, and paste the setup prompt. The assistant interviews you about your training and proposes a plan. Open the proposal in Fitness to review and accept it. **Choose another way** returns to the three choices.
+- **Build it myself** sets each day to rest, strength or a run and adds catalogue exercises for your equipment to up to three routines.
+
+Your week stays empty until you choose a plan. **Set up with an assistant** is also in Settings.
 
 Add `https://fitness.bent.build/api/mcp` as a custom connector in ChatGPT or Claude, then sign in and approve access. Scripts can use an API key from Manage account → API keys, sent as `Authorization: Bearer <key>`.
 
@@ -178,7 +184,17 @@ Repeats in the run planner use records contract 12. A run saved from the run pla
 
 Until Fitness stores 12, the run planner on the website and iPhone saves each run's steps without its repeats, and Fitness refuses any save that includes them, so a saved run reopens with each step on its own. Once Fitness stores 12, a run saved from the run planner reopens with its repeats as they were saved. An assistant's proposal that copies a run's steps unchanged keeps its repeats. A run saved earlier, or whose repeats no longer match its steps, reopens with each step on its own. Builds that declare 11 or earlier are then asked to update, and earlier website deployments can't load or save records.
 
-Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 12. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read", counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
+Profiles without a plan use records contract 13: settings with no routines and rest on every day, which **Plan with an assistant** saves during onboarding. Contract 13 adds no tables or columns, so it needs no migration. To release it:
+
+1. Run or resume **Deploy Vercel** for Fitness. Production's `/api/contract` then reports `highest` 13 and keeps its current `minimum`.
+2. Send the iPhone build that declares 13 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
+3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 13. The build that declares 13 counts for each of those raises.
+
+Until Fitness stores 13, onboarding on the website and iPhone offers **Start from a template** and **Build it myself**, and a week built from runs alone needs a strength day with a routine. Once Fitness stores 13, onboarding also offers **Plan with an assistant**, and a week of runs alone saves without a routine.
+
+Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 13. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read", counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
+
+The same applies to a build that declares 12 or earlier installed over the build that declares 13 on an account whose saved profile has no plan yet: it can't read those cached settings, with the same result.
 
 Fitness's tables live in one schema, `FITNESS_DATABASE_SCHEMA`, a lowercase identifier, or `public` when it's unset. Fitness works on the basis that only Fitness deployments and Fitness's own scripts connect to its database, each using that schema. Every database transaction the website, the iPhone API, assistants, Apple Health imports, scheduled jobs, account deletion, exports and the scripts in `scripts/` run starts by setting its search_path to that schema, then `pg_catalog`, then `pg_temp`, and by declaring the records contract its code understands in `fitness.contract`. Both settings last only until the transaction ends, and both are sent with its first query in one round trip. Every query names Fitness's tables qualified with the schema, so a missing table or an unusable schema makes the query fail rather than reach a temporary table or another schema. Every function `schema.sql` defines, apart from the constant `fitness_contract_floor()`, sets its own search_path to `pg_catalog`, then `pg_temp`, and names Fitness's objects qualified with the schema. `bun run db:migrate` creates the tables in that schema and refuses when the database has no schema by that name.
 

@@ -14,7 +14,7 @@ test("with plan access the guide walks an assistant through setting up training"
   );
   expect(guide).toContain("https://fitness.bent.build/proposal");
   expect(guide).toContain("If `plan` is `null`");
-  expect(guide).toContain("Set up my plan");
+  expect(guide).toContain("Plan with an assistant");
   expect(guide).toContain("- `fitness:plan`");
   // Catalogue exercises come first; a written one only when nothing fits.
   expect(guide).toContain("`customExercisesSaved: true`");

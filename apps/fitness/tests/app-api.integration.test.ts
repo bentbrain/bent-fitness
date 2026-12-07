@@ -413,6 +413,18 @@ describe.skipIf(!configured)("app API", () => {
       expect((await body(early)).error).toContain("can't read yet");
       setMinimumAppContractForTests(12);
       expect((await body(await save(repeated, 5, "12"))).status).toBe("saved");
+      // Builds before 13 need a routine in settings.
+      const planless = {
+        ...repeated,
+        weeklyRuns: undefined,
+        schedule: Array(7).fill("rest"),
+        routines: [],
+      };
+      const unplanned = await save(planless, 6, "12");
+      expect(unplanned.status).toBe(422);
+      expect((await body(unplanned)).error).toContain("can't read yet");
+      setMinimumAppContractForTests(13);
+      expect((await body(await save(planless, 6, "13"))).status).toBe("saved");
     } finally {
       setMinimumAppContractForTests();
     }

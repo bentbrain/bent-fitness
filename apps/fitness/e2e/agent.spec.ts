@@ -16,6 +16,7 @@ import { z } from "zod";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { dateChooser } from "./date-nav";
+import { setUpPlanIfAsked } from "./onboarding";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -120,8 +121,7 @@ test.beforeEach(async ({ page, context }) => {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const setup = page.getByRole("button", { name: "Set up my plan" });
-  if (await setup.isVisible()) await setup.click();
+  await setUpPlanIfAsked(page);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 });
 test.afterEach(async ({ context }) => {

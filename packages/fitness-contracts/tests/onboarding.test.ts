@@ -1,21 +1,197 @@
 import { expect, test } from "bun:test";
-import { settingsSchema } from "../src/domain";
+import { requiredContract } from "../src/app";
+import { planChosen, settingsSchema } from "../src/domain";
 import {
   assistantClients,
   assistantConnector,
   assistantSetupCopy,
-  firstPlan,
+  parseAge,
+  planSummary,
+  profileError,
+  savedProfile,
+  setupCopy,
+  startingProfile,
 } from "../src/onboarding";
+import {
+  builtPlan,
+  kitExercises,
+  planTemplates,
+  profileOnly,
+  rankTemplates,
+  setupErrors,
+  templatePlan,
+} from "../src/templates";
+import type { SetupProfile } from "../src/templates";
 
-test("sets up a valid starter plan with the chosen goal and units", () => {
-  const plan = firstPlan("Australia/Brisbane", "  Get stronger  ", "lb");
-  expect(settingsSchema.parse(plan)).toMatchObject({
+const profile: SetupProfile = {
+  ...startingProfile(),
+  goal: "  Get stronger  ",
+  units: "lb",
+};
+const tz = "Australia/Brisbane";
+const today = "2026-12-07";
+
+test("checks the goal and age onboarding asks for", () => {
+  expect(profileError(profile)).toBe("");
+  expect(profileError({ ...profile, goal: "  " })).toBe(setupCopy.goalError);
+  expect(profileError({ ...profile, goal: "a".repeat(161) })).toBe(
+    setupCopy.goalError,
+  );
+  expect(profileError({ ...profile, age: 15 })).toBe(setupCopy.ageError);
+  expect(profileError({ ...profile, age: Number.NaN })).toBe(
+    setupCopy.ageError,
+  );
+  expect(profileError({ ...profile, age: 64 })).toBe("");
+  expect(parseAge(" ")).toBeNull();
+  expect(parseAge("42")).toBe(42);
+  expect(parseAge("4.2")).toBeNaN();
+});
+
+test("a profile alone saves an empty week that needs records contract 13", () => {
+  const settings = profileOnly({ ...profile, age: 40, kit: "gym" }, tz, today);
+  expect(settings).not.toBeNull();
+  if (!settings) return;
+  expect(settings).toMatchObject({
     goal: "Get stronger",
     units: "lb",
-    timezone: "Australia/Brisbane",
+    age: 40,
+    experience: "new",
+    routines: [],
+    schedule: Array(7).fill("rest"),
   });
-  expect(firstPlan("Australia/Brisbane", "  ", "kg")).toBeNull();
-  expect(firstPlan("Australia/Brisbane", "a".repeat(161), "kg")).toBeNull();
+  expect(planChosen(settings)).toBe(false);
+  expect(requiredContract(settings)).toBe(13);
+  expect(savedProfile(settings)).toMatchObject({ kit: "gym", age: 40 });
+  expect(profileOnly({ ...profile, goal: "" }, tz, today)).toBeNull();
+});
+
+test("settings need a routine when the week has strength days", () => {
+  const settings = profileOnly(profile, tz, today);
+  if (!settings) throw new Error("profile");
+  const strength = { ...settings, schedule: [...settings.schedule] };
+  strength.schedule[0] = "strength";
+  expect(settingsSchema.safeParse(strength).success).toBe(false);
+  const runs = { ...settings, schedule: [...settings.schedule] };
+  runs.schedule[0] = "run";
+  expect(settingsSchema.safeParse(runs).success).toBe(true);
+  expect(planChosen(runs)).toBe(true);
+});
+
+test("every template builds a valid plan from catalogue exercises", () => {
+  expect(new Set(planTemplates.map((t) => t.id)).size).toBe(
+    planTemplates.length,
+  );
+  const routineIds = planTemplates.flatMap((t) => t.routines.map((r) => r.id));
+  expect(new Set(routineIds).size).toBe(routineIds.length);
+  for (const template of planTemplates) {
+    const plan = templatePlan(template, profile, tz, today);
+    expect(plan).not.toBeNull();
+    if (!plan) continue;
+    expect(planChosen(plan)).toBe(true);
+    expect(plan.startDate).toBe(today);
+    expect(plan.sessionMinutes).toBe(template.sessionMinutes);
+    // Every exercise is one the template's kit supports.
+    const supported = new Set(
+      kitExercises(template.kit, 13).map((entry) => entry.id),
+    );
+    for (const routine of plan.routines)
+      for (const exercise of routine.exercises)
+        expect(supported.has(exercise.id)).toBe(true);
+  }
+});
+
+test("ranks templates by experience, days and kit, gentle first from 50", () => {
+  const ids = (p: SetupProfile, contract = 13) =>
+    rankTemplates(p, contract).map((t) => t.id);
+  expect(ids({ ...profile, experience: "new", days: 3 })).toEqual([
+    "gentle-start",
+    "full-body-dumbbells",
+    "run-focus",
+    "strength-and-runs",
+  ]);
+  expect(ids({ ...profile, experience: "returning", days: 3 })[0]).toBe(
+    "full-body-dumbbells",
+  );
+  expect(ids({ ...profile, experience: "returning", days: 5 })[0]).toBe(
+    "strength-and-runs",
+  );
+  expect(
+    ids({ ...profile, experience: "experienced", days: 4, kit: "gym" })[0],
+  ).toBe("upper-lower");
+  expect(ids({ ...profile, experience: "new", days: 3, kit: "gym" })[0]).toBe(
+    "gym-machines",
+  );
+  expect(
+    ids({ ...profile, experience: "returning", days: 5, age: 58 })[0],
+  ).toBe("gentle-start");
+  // Gym templates use exercises records contract 5 added.
+  expect(ids({ ...profile, kit: "gym" }, 4)).not.toContain("gym-machines");
+});
+
+test("templates start with at least three lighter weeks from 50", () => {
+  const template = planTemplates.find((t) => t.id === "upper-lower");
+  if (!template) throw new Error("template");
+  expect(templatePlan(template, profile, tz, today)?.introductionWeeks).toBe(1);
+  expect(
+    templatePlan(template, { ...profile, age: 50 }, tz, today)
+      ?.introductionWeeks,
+  ).toBe(3);
+});
+
+test("builds a week from chosen days and exercises", () => {
+  const schedule = [
+    "strength",
+    "rest",
+    "run",
+    "rest",
+    "strength",
+    "rest",
+    "rest",
+  ] as const;
+  const built = builtPlan(
+    { schedule: [...schedule], routines: [["squat", "row"], ["rdl"]] },
+    profile,
+    tz,
+    today,
+    12,
+  );
+  expect(built.ok).toBe(true);
+  if (!built.ok) return;
+  expect(built.settings.routines.map((r) => r.name)).toEqual([
+    "Strength A",
+    "Strength B",
+  ]);
+  expect(planSummary(built.settings).strength).toBe(
+    "2 days · Strength A and Strength B take turns",
+  );
+  type Day = "rest" | "strength" | "run";
+  const build = (schedule: Day[], routines: string[][], contract = 13) =>
+    builtPlan({ schedule, routines }, profile, tz, today, contract);
+  const rest = Array<Day>(7).fill("rest");
+  expect(build(rest, [])).toEqual({ ok: false, error: setupErrors.noDays });
+  const oneStrength: Day[] = ["strength", ...rest.slice(1)];
+  expect(build(oneStrength, [])).toEqual({
+    ok: false,
+    error: setupErrors.noRoutine,
+  });
+  expect(build(oneStrength, [["squat"], []])).toEqual({
+    ok: false,
+    error: setupErrors.emptyRoutine("Strength B"),
+  });
+  const oneRun: Day[] = ["run", ...rest.slice(1)];
+  expect(build(oneRun, [["squat"]]).ok).toBe(true);
+  expect(build(oneRun, [], 12)).toEqual({
+    ok: false,
+    error: setupErrors.runsOnly,
+  });
+});
+
+test("lists only the exercises a kit supports", () => {
+  const dumbbells = kitExercises("dumbbells", 13).map((e) => e.id);
+  expect(dumbbells).toContain("incline");
+  expect(dumbbells).not.toContain("leg-press");
+  expect(kitExercises("gym", 4).map((e) => e.id)).not.toContain("leg-press");
+  expect(kitExercises("gym", 13).map((e) => e.id)).toContain("leg-press");
 });
 
 test("offers each assistant with its connector help page, ending with any MCP client", () => {
