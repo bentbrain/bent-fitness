@@ -157,6 +157,45 @@ function recordName(record: Session, runs: Map<string, RunSession>) {
     : record.data.name;
 }
 
+/** Finished workouts and runs, newest first, as History lists them. */
+function historySessions(records: RecordEntry[]): Session[] {
+  return trainingRecords(records)
+    .flatMap((record) =>
+      (record.data.kind === "workout" && record.data.finishedAt) ||
+      record.data.kind === "run"
+        ? [{ ...record, data: record.data }]
+        : [],
+    )
+    .sort(
+      (a, b) =>
+        b.data.date.localeCompare(a.data.date) ||
+        b.updatedAt.localeCompare(a.updatedAt),
+    );
+}
+
+/**
+ * How History names a run in its labels and in an approval for removing
+ * it, so the run's own page reads the same.
+ */
+export function runNames(
+  records: RecordEntry[],
+  runs: Map<string, RunSession>,
+  id: string,
+) {
+  const sessions = historySessions(records);
+  const names = sessions.map((record) => recordName(record, runs));
+  const index = sessions.findIndex((record) => record.id === id);
+  const labels = withPlaces(
+    sessions.map(
+      (record, at) => `${names[at]} on ${formatDate(record.data.date)}`,
+    ),
+  );
+  return {
+    label: labels[index] ?? "run",
+    approval: runWords(sessions, names, index),
+  };
+}
+
 export function History() {
   const { sync, settings, date, today } = useAccount();
   const wide = useWide();
@@ -180,18 +219,7 @@ export function History() {
   for (const record of sync.records)
     if (record.data.kind === "workout" && record.data.finishedAt)
       originals.set(record.id, { ...record, data: record.data });
-  const sessions: Session[] = trainingRecords(sync.records)
-    .flatMap((record) =>
-      (record.data.kind === "workout" && record.data.finishedAt) ||
-      record.data.kind === "run"
-        ? [{ ...record, data: record.data }]
-        : [],
-    )
-    .sort(
-      (a, b) =>
-        b.data.date.localeCompare(a.data.date) ||
-        b.updatedAt.localeCompare(a.updatedAt),
-    );
+  const sessions = historySessions(sync.records);
   const runs = runSessions(settings, sync.records);
   const names = sessions.map((record) => recordName(record, runs));
   const focusedResult = sessions.find(
@@ -740,7 +768,7 @@ function SessionDetail({
                 render={
                   <Link
                     to="/run"
-                    search={{ runId: record.id }}
+                    search={{ runId: record.id, from: "history" }}
                     aria-label={`Edit ${label}`}
                   />
                 }

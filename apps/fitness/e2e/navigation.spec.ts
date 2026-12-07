@@ -1501,8 +1501,13 @@ test("history corrects, removes and restores workouts without changing the origi
   await expect(page).toHaveURL(/\/history\?date=2026-01-06/);
   const run = "Easy run on Tue 6 Jan 2026";
   await page.getByRole("link", { name: `Edit ${run}` }).click();
+  // Editing from History goes back to History, not the week.
+  await expect(
+    page.getByRole("link", { name: "Back to History", exact: true }),
+  ).toHaveAttribute("href", /^\/history\?date=2026-01-06#result-/);
   await page.getByLabel("Duration · minutes").fill("30");
   await page.getByRole("button", { name: "Save run changes" }).click();
+  await expect(page).toHaveURL(/\/history\?date=2026-01-06#result-/);
   const runDetail = page.locator("[data-slot=history-detail]", {
     hasText: "Easy run",
   });

@@ -81,14 +81,14 @@ export function RunResultsSection() {
       <SectionHeading
         id="run-results-heading"
         eyebrow="Run results"
-        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, Fitness shows the kilometre splits, heart rate, pace chart and segment results that Apple Health has for your run."
+        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, open the run from Progress to see the kilometre splits, heart rate, pace chart and segment results that Apple Health has for it. Edit or remove the run on the same page."
       >
         See how each segment of your run went.
       </SectionHeading>
       <figure className="m-0 grid gap-3">
         <div
           role="img"
-          aria-label="Run results for a 10.2 km tempo run: route map coloured by pace, five planned steps with the second tempo faster than target, kilometre splits, and totals of 54:14 at 5:19 per kilometre with an average heart rate of 152 bpm"
+          aria-label="Run results for a 10.2 km tempo run: route map coloured by pace, five planned steps with the second tempo faster than target, kilometre splits, and totals of 54:14 at 5:19 per kilometre with an average heart rate of 152 bpm, and buttons to edit or remove the run"
           className="overflow-hidden rounded-2xl border border-border bg-card shadow-card"
         >
           <div aria-hidden="true">
@@ -100,6 +100,19 @@ export function RunResultsSection() {
                 </div>
               </div>
               <Badge variant="done">Done</Badge>
+            </div>
+            <div className="flex gap-2 px-4 pb-3">
+              {["Edit run", "Remove"].map((label) => (
+                <span
+                  key={label}
+                  className={cn(
+                    "rounded-lg border border-border px-3 py-1 text-meta font-semibold",
+                    label === "Remove" && "text-destructive",
+                  )}
+                >
+                  {label}
+                </span>
+              ))}
             </div>
             <div className="grid gap-4 px-4 pb-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
               <RouteMap />

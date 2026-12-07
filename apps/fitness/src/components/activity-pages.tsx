@@ -2,7 +2,12 @@ import { legacyWorkoutInputKey, workoutInputKey } from "../storage-keys";
 import { workoutCompletedTitle } from "@bent/fitness-contracts/ket";
 import { Ket } from "./ket";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import { z } from "zod";
 import {
@@ -25,6 +30,7 @@ import {
 import { useAccount } from "./account-context";
 import { ExerciseHelp, ExerciseThumb, prescriptionText } from "./exercises";
 import { Icon } from "./icons";
+import type { RunResultsFrom } from "./run-results";
 import { useStartWorkout } from "./start-workout";
 import { TextField } from "./fields";
 import { WorkoutEditor } from "./workout";
@@ -239,12 +245,15 @@ export function PlanScreen({
 
 const actionNote = "m-0 px-1 text-meta text-ink-muted";
 
+const backButtonClass =
+  "inline-flex min-h-10 items-center gap-1 rounded-md border border-border py-1 pr-3 pl-2 text-[0.9375rem] font-medium text-foreground no-underline transition-colors hover:bg-muted";
+
 /** The link back to the week on the screen's date. */
 function BackToWeek({ date }: { date: string }) {
   const { today } = useAccount();
   return (
     <Button
-      className="inline-flex min-h-10 items-center gap-1 rounded-md border border-border py-1 pr-3 pl-2 text-[0.9375rem] font-medium text-foreground no-underline transition-colors hover:bg-muted"
+      className={backButtonClass}
       aria-label="Back to week"
       render={<Link to="/" search={dateSearch(date, today)} />}
     >
@@ -310,6 +319,84 @@ export function WorkoutScreen({ workoutId }: { workoutId: string }) {
   );
 }
 
+/** The page that opened a recorded run's edit. Without one, it goes back to the week. */
+export type RunEditFrom = "history" | "results";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The run's results page is the entry before this run edit. */
+    fitnessEditAfterResults?: boolean;
+  }
+}
+
+/** The way back from editing a recorded run: the page the edit opened from. */
+function BackToRun({
+  runId,
+  date,
+  from,
+  resultsFrom,
+}: {
+  runId: string;
+  date: string;
+  from: RunEditFrom;
+  resultsFrom?: RunResultsFrom;
+}) {
+  const { today } = useAccount();
+  const goBack = useBackToResults();
+  return (
+    <Button
+      className={backButtonClass}
+      aria-label={
+        from === "results" ? "Back to run results" : "Back to History"
+      }
+      render={
+        from === "results" ? (
+          <Link
+            to="/run-results/$id"
+            params={{ id: runId }}
+            search={{ from: resultsFrom }}
+            onClick={(event) => {
+              // A modified click opens the link's address, such as in a new tab.
+              const plain =
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey;
+              if (plain && goBack()) event.preventDefault();
+            }}
+          />
+        ) : (
+          <Link
+            to="/history"
+            search={dateSearch(date, today)}
+            hash={`result-${runId}`}
+          />
+        )
+      }
+    >
+      <Icon name="back" size={16} />{" "}
+      {from === "results" ? "Run results" : "History"}
+    </Button>
+  );
+}
+
+/**
+ * Returns to the results page when it opened this edit, as the entry
+ * before it, so going back doesn't add another. Reports whether it did.
+ */
+function useBackToResults() {
+  const router = useRouter();
+  const afterResults = useLocation({
+    select: (location) => location.state.fitnessEditAfterResults,
+  });
+  return () => {
+    if (!afterResults) return false;
+    router.history.back();
+    return true;
+  };
+}
+
 type Run = Extract<Entity, { kind: "run" }>;
 export function RunScreen({
   date,
@@ -317,12 +404,16 @@ export function RunScreen({
   editPlan,
   sessionId,
   addSession,
+  from,
+  resultsFrom,
 }: {
   date: string;
   runId?: string;
   editPlan?: boolean;
   sessionId?: string;
   addSession?: boolean;
+  from?: RunEditFrom;
+  resultsFrom?: RunResultsFrom;
 }) {
   const { sync, settings, date: selectedDate, today } = useAccount();
   const live = sync.records.find((record) => record.id === runId);
@@ -349,6 +440,7 @@ export function RunScreen({
   const status = derived === "current" ? checked : derived;
   const day = run?.date || date || selectedDate;
   const navigate = useNavigate();
+  const backToResults = useBackToResults();
   const [error, setError] = useState("");
   if (!z.iso.date().safeParse(day).success || (runId && !editing))
     return <Unavailable title="Run unavailable" />;
@@ -431,10 +523,21 @@ export function RunScreen({
       sync.storedContract,
       target?.data,
     );
-    if (sync.put(data, id, target?.revision ?? 0))
+    if (!sync.put(data, id, target?.revision ?? 0)) return;
+    // A saved edit goes back to the page the edit opened from.
+    if (target && from === "results") {
+      if (!backToResults())
+        void navigate({
+          to: "/run-results/$id",
+          params: { id },
+          search: { from: resultsFrom },
+          replace: true,
+        });
+    } else
       void navigate({
         to: "/history",
         search: dateSearch(result.data.date, today),
+        hash: target && from === "history" ? `result-${id}` : undefined,
         replace: true,
       });
   }
@@ -442,7 +545,16 @@ export function RunScreen({
     <Page data-feedback-private data-feedback-redact>
       <PageHeader>
         <div className="grid gap-2">
-          <BackToWeek date={day} />
+          {run && editing && from ? (
+            <BackToRun
+              runId={editing.id}
+              date={day}
+              from={from}
+              resultsFrom={resultsFrom}
+            />
+          ) : (
+            <BackToWeek date={day} />
+          )}
           <PageTitle
             eyebrow={`${run ? "Recorded run" : "Run plan"} · ${formatDate(day)}`}
             description={

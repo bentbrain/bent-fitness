@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DetailSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { RunScreen } from "../components/activity-pages";
+import type { RunEditFrom } from "../components/activity-pages";
+import type { RunResultsFrom } from "../components/run-results";
 export const Route = createFileRoute("/_app/run")({
   head: () => ({ meta: [{ title: "Run · Fitness · bent.build" }] }),
   validateSearch: (
@@ -11,17 +13,30 @@ export const Route = createFileRoute("/_app/run")({
     editPlan?: boolean;
     sessionId?: string;
     addSession?: boolean;
+    from?: RunEditFrom;
+    resultsFrom?: RunResultsFrom;
   } => ({
     sessionId: z.uuid().optional().catch(undefined).parse(search.sessionId),
     addSession: search.addSession === true ? true : undefined,
     runId: z.string().uuid().optional().catch(undefined).parse(search.runId),
     editPlan: search.editPlan === true ? true : undefined,
+    from: z
+      .enum(["history", "results"])
+      .optional()
+      .catch(undefined)
+      .parse(search.from),
+    resultsFrom: z
+      .enum(["progress", "week"])
+      .optional()
+      .catch(undefined)
+      .parse(search.resultsFrom),
   }),
   pendingComponent: DetailSkeleton,
   component: Screen,
 });
 function Screen() {
-  const { date, runId, editPlan, sessionId, addSession } = Route.useSearch();
+  const { date, runId, editPlan, sessionId, addSession, from, resultsFrom } =
+    Route.useSearch();
   return (
     <RunScreen
       key={`${date}:${runId}:${editPlan}:${sessionId}:${addSession}`}
@@ -30,6 +45,8 @@ function Screen() {
       editPlan={editPlan}
       sessionId={sessionId}
       addSession={addSession}
+      from={from}
+      resultsFrom={resultsFrom}
     />
   );
 }

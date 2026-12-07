@@ -6,7 +6,7 @@ import {
   runDetailsSummary,
   type RunDetails,
 } from "../src/run-details";
-import { sameEditedData } from "../src/domain";
+import { pendingView, sameEditedData } from "../src/domain";
 
 const full: RunDetails = {
   movingSeconds: 600,
@@ -338,6 +338,32 @@ describe("run details", () => {
     expect(runDetailsSchema.safeParse({ ...workoutOnly, series }).success).toBe(
       false,
     );
+  });
+
+  test("an edited run keeps its details summary while the edit is pending", () => {
+    const run = {
+      kind: "run" as const,
+      date: "2026-12-05",
+      minutes: 25,
+      distanceKm: 5,
+      notes: "",
+    };
+    const summary = { version: 2, movingSeconds: 1490 };
+    const saved = { ...run, details: summary };
+    expect(pendingView({ ...run, minutes: 26 }, saved)).toEqual({
+      ...run,
+      minutes: 26,
+      details: summary,
+    });
+    // A run without a replaced version, or replacing one without details, has none.
+    expect(pendingView(run, undefined)).toEqual(run);
+    expect(pendingView(run, run)).toEqual(run);
+    // A summary the change carries wins.
+    const newer = { ...summary, version: 3 };
+    expect(pendingView({ ...run, details: newer }, saved)).toEqual({
+      ...run,
+      details: newer,
+    });
   });
 
   test("editors compare a run without its details summary", () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   acknowledgedRecords,
   mutationSchema,
+  pendingView,
   recordSchema,
   sameRecordId,
   settingsId,
@@ -160,12 +161,13 @@ export class SyncEngine {
     // Fitness has them.
     const records = this.queue.reduce((list, p) => {
       if (p.acknowledgedAt !== undefined) return list;
+      const replaced = list.find((r) => sameRecordId(r.id, p.request.id))?.data;
       const next = list.filter((r) => !sameRecordId(r.id, p.request.id));
       if (p.request.data)
         next.push({
           id: p.request.id,
           revision: p.request.revision + 1,
-          data: p.request.data,
+          data: pendingView(p.request.data, replaced),
           updatedAt: new Date(p.at).toISOString(),
         });
       return next;

@@ -29,6 +29,7 @@ import { StatusCircle } from "../../ui/StatusCircle";
 import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
+import { RunActions } from "./RunActions";
 import { RunChartsSection, zoneStartsFor } from "./RunResultsCharts";
 import {
   ResultSection,
@@ -308,8 +309,8 @@ function CompactTitle({ title }: { title: string }) {
 
 /**
  * A run's results: the route coloured by pace, the header with the
- * distance, moving time and pace, the layered charts with one scrubber
- * that moves the map's point, the splits, the planned steps and the
+ * distance, moving time, pace and the run's actions, the run's notes, the
+ * layered charts with one scrubber that moves the map's point, the splits, the planned steps and the
  * heart-rate zones.
  */
 export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>) {
@@ -483,7 +484,14 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
             onTitleLayout={(bottom) => {
               titleBottom.current = bottom;
             }}
-          />
+          >
+            {record ? <RunActions run={{ ...record, data: run }} className="mt-4" /> : null}
+          </RunHeader>
+          {run.notes ? (
+            <AppText textRole="footnote" className="px-4 pt-4" testID="run-results-notes">
+              {run.notes}
+            </AppText>
+          ) : null}
           {access.available && access.needed ? <RouteAccess onAllowed={() => setReload((value) => value + 1)} /> : null}
           {load.state === "loading" ? <LoadingResults /> : null}
           {load.state === "failed" ? (

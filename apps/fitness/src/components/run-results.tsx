@@ -1,10 +1,11 @@
 import { Button } from "@bent/ui/sdk/button";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { appContract } from "@bent/fitness-contracts";
-import { formatShortDate } from "@bent/fitness-contracts/domain";
+import { dateSearch, formatShortDate } from "@bent/fitness-contracts/domain";
+import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import type {
   RunDetails,
   StoredRunDetails,
@@ -38,6 +39,9 @@ import { cn } from "@bent/ui/utils";
 import { accountDeletingMessage } from "../account-deleting";
 import { readRunDetails } from "../server/run-details-functions";
 import { useAccount } from "./account-context";
+import { ConfirmButton } from "./confirm";
+import { runNames } from "./history";
+import { removeSeen, seenTarget } from "./record-edit";
 import { Icon } from "./icons";
 import { Skeleton } from "./ui/skeleton";
 import { StatusCircle } from "./ui/status-circle";
@@ -146,8 +150,17 @@ function paceColour(pace: number, range: { slow: number; fast: number }) {
 
 const kmText = (km: number) => (Math.round(km * 100) / 100).toFixed(2);
 
-/** The run results page: the run's header, charts, splits, planned steps and zones. */
-export function RunResults({ runId }: { runId: string }) {
+/** The page that opened a run's results. Without one, History did. */
+export type RunResultsFrom = "progress" | "week";
+
+/** The run results page: the run's header and actions, charts, splits, planned steps and zones. */
+export function RunResults({
+  runId,
+  from,
+}: {
+  runId: string;
+  from?: RunResultsFrom;
+}) {
   const { sync, settings } = useAccount();
   const read = useServerFn(readRunDetails);
   const record = sync.records.find(
@@ -157,6 +170,9 @@ export function RunResults({ runId }: { runId: string }) {
   const version = run?.details?.version;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
+  // The date the run had when the page opened, so going back after
+  // removing it still finds its week.
+  const [opened] = useState(run?.date);
 
   useEffect(() => {
     if (!version) return;
@@ -179,14 +195,44 @@ export function RunResults({ runId }: { runId: string }) {
     return () => controller.abort();
   }, [read, runId, version, attempt]);
 
-  if (!run) return <Message>{runResultsCopy.removed}</Message>;
-  if (!run.details) return <Message>{runResultsCopy.none}</Message>;
-  if (load.state === "loading") return <RunResultsSkeleton />;
-  if (load.state === "deleting")
-    return <Message>{accountDeletingMessage}</Message>;
-  if (load.state === "failed")
-    return (
-      <Message>
+  const back = { runId, from, date: run?.date ?? opened };
+  if (!run || !record)
+    return <Message back={back}>{runResultsCopy.removed}</Message>;
+  if (run.details && load.state === "deleting")
+    return <Message back={back}>{accountDeletingMessage}</Message>;
+  // The run's name in History: the planned run it completed.
+  const title =
+    runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
+  const stored =
+    run.details && load.state === "ready" ? load.stored : undefined;
+  const started = stored ? new Date(stored.start) : undefined;
+  const clock =
+    !started || Number.isNaN(started.getTime())
+      ? undefined
+      : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  // The header and actions stay in place while the details load, so a
+  // question the person is answering stays open. Only the content below
+  // them changes.
+  let content: ReactNode;
+  if (stored)
+    content = (
+      <ResultsBody
+        runId={runId}
+        distanceKm={run.distanceKm}
+        details={stored.details}
+        age={settings.age}
+      />
+    );
+  else if (run.details && load.state === "loading")
+    content = (
+      <div data-skeleton aria-busy="true">
+        <span className="sr-only">Loading run details</span>
+        <Skeleton className="h-[420px] w-full rounded-2xl" />
+      </div>
+    );
+  else if (run.details && load.state === "failed")
+    content = (
+      <Note>
         Run details didn't load.{" "}
         <Button
           className="font-semibold text-foreground underline underline-offset-4"
@@ -194,51 +240,231 @@ export function RunResults({ runId }: { runId: string }) {
         >
           Try again
         </Button>
-      </Message>
+      </Note>
     );
-  if (!load.stored) return <Message>{runResultsCopy.none}</Message>;
-
-  // The run's name in History: the planned run it completed.
-  const title =
-    runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
-  const started = new Date(load.stored.start);
-  const clock = Number.isNaN(started.getTime())
-    ? undefined
-    : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  else content = <Note>{runResultsCopy.none}</Note>;
   return (
-    <ResultsBody
-      runId={runId}
-      title={title}
+    <RunPage
+      back={back}
       when={[formatShortDate(run.date), clock].filter(Boolean).join(" · ")}
       date={run.date}
-      distanceKm={run.distanceKm}
-      details={load.stored.details}
-      age={settings.age}
-    />
+      title={title}
+      facts={
+        <HeaderFacts
+          details={stored?.details}
+          movingSeconds={
+            stored?.details.movingSeconds ??
+            run.details?.movingSeconds ??
+            run.minutes * 60
+          }
+          distanceKm={run.distanceKm}
+        />
+      }
+      actions={<RunActions record={{ ...record, data: run }} back={back} />}
+      notes={run.notes}
+    >
+      {content}
+    </RunPage>
   );
 }
 
-function Message({ children }: { children: ReactNode }) {
+/** Where a run's page goes back to: the page that opened it. */
+type Back = { runId: string; from?: RunResultsFrom; date?: string };
+
+function Note({ children }: { children: ReactNode }) {
+  return (
+    <p className="m-0 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+function Message({ back, children }: { back: Back; children: ReactNode }) {
   return (
     <section className="grid grid-cols-1 gap-4">
-      <BackLink />
-      <p className="m-0 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
-        {children}
-      </p>
+      <BackLink {...back} />
+      <Note>{children}</Note>
     </section>
   );
 }
 
-function BackLink({ runId }: { runId?: string }) {
+/** A run's page: its date, name, figures, actions and notes, then its results. */
+function RunPage({
+  back,
+  when,
+  date,
+  title,
+  facts,
+  actions,
+  notes,
+  children,
+}: {
+  back: Back;
+  when: string;
+  date: string;
+  title: string;
+  facts: ReactNode;
+  actions: ReactNode;
+  notes: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <article
+      // Run figures are health data: feedback never captures them.
+      data-feedback-private
+      data-feedback-redact
+      className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in"
+    >
+      <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
+        <BackLink {...back} />
+        <p
+          className={cn(
+            "m-0 text-[13px] font-semibold text-muted-foreground",
+            mono,
+          )}
+        >
+          {when}
+        </p>
+        <div className="flex items-center gap-3 md:gap-4">
+          <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
+            {title}
+          </h1>
+          <StatusCircle
+            state="done"
+            size={24}
+            surface="page"
+            label={`${formatShortDate(date)}, ${title}, done`}
+          />
+        </div>
+        {facts}
+        <div className="pt-2">{actions}</div>
+      </header>
+      {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
+      {children}
+    </article>
+  );
+}
+
+const backClass =
+  "flex w-fit items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground";
+
+function BackLink({ runId, from, date }: Back) {
+  const { today } = useAccount();
+  const search = date ? dateSearch(date, today) : {};
+  const content = (label: string) => (
+    <>
+      <Icon name="back" className="size-4" />
+      {label}
+    </>
+  );
+  if (from === "progress")
+    return (
+      <Link to="/progress" search={{ view: "runs" }} className={backClass}>
+        {content("Progress")}
+      </Link>
+    );
+  if (from === "week")
+    return (
+      <Link to="/" search={search} className={backClass}>
+        {content("Week")}
+      </Link>
+    );
   return (
     <Link
       to="/history"
-      hash={runId ? `result-${runId}` : undefined}
-      className="flex w-fit items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      search={search}
+      hash={`result-${runId}`}
+      className={backClass}
     >
-      <Icon name="back" className="size-4" />
-      History
+      {content("History")}
     </Link>
+  );
+}
+
+/** Goes back to the page that opened the run, in place of its page. */
+function useLeave({ runId, from, date }: Back) {
+  const navigate = useNavigate();
+  const { today } = useAccount();
+  const search = date ? dateSearch(date, today) : {};
+  return () => {
+    if (from === "progress")
+      void navigate({
+        to: "/progress",
+        search: { view: "runs" },
+        replace: true,
+      });
+    else if (from === "week") void navigate({ to: "/", search, replace: true });
+    else
+      void navigate({
+        to: "/history",
+        search,
+        hash: `result-${runId}`,
+        replace: true,
+      });
+  };
+}
+
+/** Editing the run, and removing it, which goes back to the page that opened it. */
+function RunActions({
+  record,
+  back,
+}: {
+  record: RecordEntry & { data: Extract<Entity, { kind: "run" }> };
+  back: Back;
+}) {
+  const { sync, settings } = useAccount();
+  const leave = useLeave(back);
+  const { label, approval } = runNames(
+    sync.records,
+    runSessions(settings, sync.records),
+    record.id,
+  );
+  const actionClass = "min-h-10 rounded-lg px-4 text-sm";
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        appearance="outline"
+        className={actionClass}
+        render={
+          <Link
+            to="/run"
+            search={{
+              runId: record.id,
+              from: "results",
+              resultsFrom: back.from,
+            }}
+            // Going back from the edit returns to this entry.
+            state={{ fitnessEditAfterResults: true }}
+            aria-label={`Edit ${label}`}
+          />
+        }
+      >
+        <Icon name="pencil" size={16} />
+        Edit run
+      </Button>
+      <ConfirmButton
+        appearance="outline"
+        className={cn(actionClass, "text-destructive")}
+        aria-label={`Remove ${label}`}
+        question={{
+          title: "Remove run?",
+          description: `Remove the ${label}?`,
+          confirm: "Remove",
+        }}
+        // Its time and distance tell runs on the same day apart.
+        agentConfirm={`Removes the ${approval}`}
+        target={seenTarget(record)}
+        onConfirm={(source) => {
+          if (removeSeen(sync, record)) leave();
+          else if (source === "agent")
+            throw new Error(
+              "The change didn't save. The save status at the top of the page shows why.",
+            );
+        }}
+      >
+        Remove
+      </ConfirmButton>
+    </div>
   );
 }
 
@@ -266,19 +492,14 @@ export function RunResultsSkeleton() {
   );
 }
 
+/** A run's results: its charts, planned steps, splits and zones. */
 function ResultsBody({
   runId,
-  title,
-  when,
-  date,
   distanceKm,
   details,
   age,
 }: {
   runId: string;
-  title: string;
-  when: string;
-  date: string;
   distanceKm: number;
   details: RunDetails;
   age: number | null | undefined;
@@ -288,37 +509,8 @@ function ResultsBody({
   const splits = useMemo(() => splitRows(details), [details]);
   const steps = useMemo(() => stepRows(details), [details]);
   const zones = useMemo(() => heartRateZones(details, age), [details, age]);
-  const pace = distanceKm > 0 ? details.movingSeconds / distanceKm : undefined;
   return (
-    <article
-      // Run figures are health data: feedback never captures them.
-      data-feedback-private
-      data-feedback-redact
-      className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in"
-    >
-      <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
-        <BackLink runId={runId} />
-        <p
-          className={cn(
-            "m-0 text-[13px] font-semibold text-muted-foreground",
-            mono,
-          )}
-        >
-          {when}
-        </p>
-        <div className="flex items-center gap-3 md:gap-4">
-          <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
-            {title}
-          </h1>
-          <StatusCircle
-            state="done"
-            size={24}
-            surface="page"
-            label={`${formatShortDate(date)}, ${title}, done`}
-          />
-        </div>
-        <HeaderFacts details={details} distanceKm={distanceKm} pace={pace} />
-      </header>
+    <>
       {track ? (
         <section
           aria-labelledby={`${runId}-charts`}
@@ -367,19 +559,24 @@ function ResultsBody({
           ) : null}
         </div>
       </div>
-    </article>
+    </>
   );
 }
 
+/**
+ * The run's distance, moving time and pace, then the other figures its
+ * details have. Without details, the run's own time stands in.
+ */
 function HeaderFacts({
   details,
+  movingSeconds,
   distanceKm,
-  pace,
 }: {
-  details: RunDetails;
+  details?: RunDetails;
+  movingSeconds: number;
   distanceKm: number;
-  pace: number | undefined;
 }) {
+  const pace = distanceKm > 0 ? movingSeconds / distanceKm : undefined;
   const big = [
     {
       icon: "route" as const,
@@ -389,9 +586,9 @@ function HeaderFacts({
     },
     {
       icon: "timer" as const,
-      value: formatRunClock(details.movingSeconds),
+      value: formatRunClock(movingSeconds),
       unit: "moving",
-      label: `${runResultsCopy.movingTime} ${formatRunClock(details.movingSeconds)}`,
+      label: `${runResultsCopy.movingTime} ${formatRunClock(movingSeconds)}`,
     },
     ...(pace
       ? [
@@ -404,41 +601,45 @@ function HeaderFacts({
         ]
       : []),
   ];
-  const more = [
-    details.heartRate && {
-      icon: "heart" as const,
-      text: `${details.heartRate.average}`,
-      label: `Average heart rate ${details.heartRate.average} bpm`,
-    },
-    details.ascentMetres !== undefined && {
-      icon: "mountain" as const,
-      text: `${Math.round(details.ascentMetres)} m`,
-      label: `Climbed ${Math.round(details.ascentMetres)} metres`,
-    },
-    details.energyKcal !== undefined && {
-      icon: "flame" as const,
-      text: `${Math.round(details.energyKcal)}`,
-      label: `${Math.round(details.energyKcal)} kilocalories`,
-    },
-    details.weather && {
-      icon: "cloud" as const,
-      text: `${Math.round(details.weather.celsius)}°`,
-      label: [
-        details.weather.condition,
-        `${Math.round(details.weather.celsius)} degrees`,
-        details.weather.humidityPercent === undefined
-          ? undefined
-          : `${Math.round(details.weather.humidityPercent)}% humidity`,
-      ]
-        .filter(Boolean)
-        .join(", "),
-    },
-    details.effort !== undefined && {
-      icon: "effort" as const,
-      text: `${Math.round(details.effort)}/10`,
-      label: runResultsCopy.effort(Math.round(details.effort)),
-    },
-  ].filter((fact) => !!fact);
+  const more = (
+    details
+      ? [
+          details.heartRate && {
+            icon: "heart" as const,
+            text: `${details.heartRate.average}`,
+            label: `Average heart rate ${details.heartRate.average} bpm`,
+          },
+          details.ascentMetres !== undefined && {
+            icon: "mountain" as const,
+            text: `${Math.round(details.ascentMetres)} m`,
+            label: `Climbed ${Math.round(details.ascentMetres)} metres`,
+          },
+          details.energyKcal !== undefined && {
+            icon: "flame" as const,
+            text: `${Math.round(details.energyKcal)}`,
+            label: `${Math.round(details.energyKcal)} kilocalories`,
+          },
+          details.weather && {
+            icon: "cloud" as const,
+            text: `${Math.round(details.weather.celsius)}°`,
+            label: [
+              details.weather.condition,
+              `${Math.round(details.weather.celsius)} degrees`,
+              details.weather.humidityPercent === undefined
+                ? undefined
+                : `${Math.round(details.weather.humidityPercent)}% humidity`,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          },
+          details.effort !== undefined && {
+            icon: "effort" as const,
+            text: `${Math.round(details.effort)}/10`,
+            label: runResultsCopy.effort(Math.round(details.effort)),
+          },
+        ]
+      : []
+  ).filter((fact) => !!fact);
   return (
     <div className="mt-3 flex flex-wrap items-end gap-x-10 gap-y-4">
       <dl className="m-0 grid grid-cols-3 gap-3 md:flex md:gap-10">

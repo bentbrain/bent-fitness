@@ -573,6 +573,7 @@ function ViewResults({
           <Link
             to="/run-results/$id"
             params={{ id: runId }}
+            search={{ from: "week" }}
             aria-label={label}
           />
         ) : (

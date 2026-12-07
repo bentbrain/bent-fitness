@@ -730,6 +730,7 @@ function RunsView({
     date: string;
     minutes: number;
     distanceKm: number;
+    details?: unknown;
   }[];
   pace: KeyLift | undefined;
 }) {
@@ -763,12 +764,22 @@ function RunsView({
                 <Button
                   className="flex min-h-12 w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-foreground no-underline transition-colors hover:bg-muted sm:gap-3"
                   render={
-                    <Link
-                      to="/history"
-                      search={{}}
-                      hash={`result-${run.id}`}
-                      aria-label={labels[index]}
-                    />
+                    // A run with details opens on its results.
+                    run.details ? (
+                      <Link
+                        to="/run-results/$id"
+                        params={{ id: run.id }}
+                        search={{ from: "progress" }}
+                        aria-label={labels[index]}
+                      />
+                    ) : (
+                      <Link
+                        to="/history"
+                        search={{}}
+                        hash={`result-${run.id}`}
+                        aria-label={labels[index]}
+                      />
+                    )
                   }
                 >
                   <span className="w-18 flex-none sm:w-20">
