@@ -53,6 +53,7 @@ import {
   weekDays,
   strayActiveWorkout,
   weekRings,
+  weekSessionRows,
   weekSlots,
   workoutPlanResultId,
   workoutSessionLink,
@@ -1740,5 +1741,83 @@ describe("the Logbook week", () => {
         [],
       ),
     ).toBeUndefined();
+  });
+
+  test("each Week row lists the day's sessions with their facts and status circles", () => {
+    const rows = (day: string, active?: Entity) =>
+      weekSessionRows(
+        settings,
+        dayInfo(settings, activity, day, today),
+        day,
+        records,
+        active,
+      );
+    const [doneWorkout] = rows(days[0]!);
+    expect(doneWorkout).toMatchObject({
+      key: "regular",
+      name: routineA.name,
+      kind: "a",
+      state: "done",
+      added: false,
+    });
+    expect(rows(days[1]!)).toEqual([
+      {
+        key: "regular",
+        name: "Easy run",
+        kind: "run",
+        facts: { kind: "run", km: 5.2, seconds: 1890 },
+        state: "done",
+        added: false,
+      },
+    ]);
+    expect(rows(days[2]!).map(({ state }) => state)).toEqual(["notRecorded"]);
+    expect(rows(days[3]!)).toEqual([]);
+    expect(rows(days[4]!)).toEqual([
+      {
+        key: "regular",
+        name: routineA.name,
+        kind: "a",
+        facts: sessionFacts(
+          dayInfo(settings, activity, days[4]!, today).sessions[0]!,
+          records,
+        ),
+        state: "planned",
+        added: false,
+      },
+    ]);
+    const started = {
+      ...createWorkout(settings, routineA, days[4]!, true, []),
+      planSessionId: regularSessionId,
+    };
+    expect(rows(days[4]!, started).map(({ state }) => state)).toEqual([
+      "inProgress",
+    ]);
+  });
+
+  test("a workout started from another day's plan follows the day's sessions as added", () => {
+    const workout = {
+      ...createWorkout(settings, routineB, days[4]!, true, []),
+      planSessionId: unplannedWorkoutSessionId,
+    };
+    const rows = weekSessionRows(
+      settings,
+      dayInfo(settings, activity, days[4]!, today),
+      days[4]!,
+      records,
+      workout,
+    );
+    const sets = workout.exercises.flatMap((exercise) => exercise.sets).length;
+    expect(rows.map(({ key, state }) => [key, state])).toEqual([
+      ["regular", "planned"],
+      ["active", "inProgress"],
+    ]);
+    expect(rows[1]).toEqual({
+      key: "active",
+      name: workout.name,
+      kind: "b",
+      facts: { kind: "sets", done: 0, total: sets },
+      state: "inProgress",
+      added: true,
+    });
   });
 });

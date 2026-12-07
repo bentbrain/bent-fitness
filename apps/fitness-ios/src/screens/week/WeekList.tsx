@@ -1,16 +1,6 @@
 import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
-import {
-  isActiveSession,
-  dayInfo,
-  planStateOf,
-  sessionFacts,
-  sessionFactsText,
-  sessionKindOf,
-  strayActiveWorkout,
-  weekCopy,
-  weekDays,
-} from "@bent/fitness-contracts/week";
+import { dayInfo, sessionFactsText, weekCopy, weekDays, weekSessionRows } from "@bent/fitness-contracts/week";
 import { Pressable, View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { haptic } from "../../ui/haptics";
@@ -41,46 +31,12 @@ export function WeekList({ monday, onChooseSelected }: { monday: string; onChoos
         const selected = day === date;
         const isToday = day === today;
         const [weekday = "", number = ""] = formatShortDate(day).split(" ");
-        const sessions = info.sessions.map((session) => {
-          const inProgress = isActiveSession(active, day, session.plan);
-          const facts = sessionFacts(session, sync.records);
-          const state = planStateOf(session.state, inProgress);
-          return {
-            key: session.plan.id ?? "regular",
-            name: session.name,
-            kind: sessionKindOf(settings, session.plan),
-            facts,
-            state,
-            added: Boolean(session.plan.id),
-            spoken: [
-              session.name,
-              planStateLabel(state, Boolean(session.plan.id)).toLowerCase(),
-              sessionFactsText(facts),
-            ]
-              .filter(Boolean)
-              .join(", "),
-          };
-        });
-        // A workout started from another day's plan shows on its own date.
-        const stray = strayActiveWorkout(
-          active,
-          day,
-          info.sessions.map(({ plan }) => plan),
-        );
-        if (stray?.kind === "workout") {
-          const sets = stray.exercises.flatMap((exercise) => exercise.sets);
-          const facts = { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length } as const;
-          const routine = settings.routines.find(({ id }) => id === stray.routineId);
-          sessions.push({
-            key: "active",
-            name: stray.name,
-            kind: sessionKindOf(settings, { type: "strength", routine }),
-            facts,
-            state: "inProgress",
-            added: true,
-            spoken: [stray.name, planStateLabel("inProgress", true).toLowerCase(), sessionFactsText(facts)].join(", "),
-          });
-        }
+        const sessions = weekSessionRows(settings, info, day, sync.records, active).map((row) => ({
+          ...row,
+          spoken: [row.name, planStateLabel(row.state, row.added).toLowerCase(), sessionFactsText(row.facts)]
+            .filter(Boolean)
+            .join(", "),
+        }));
         const restState = info.state === "done" ? "done" : "rest";
         const label = [
           formatDate(day),
