@@ -42,7 +42,7 @@ type WidgetAmount = {
 };
 
 /** A session on the day, as its Week row shows it. */
-export type WidgetSession = {
+type WidgetSession = {
   name: string;
   /** The facts line, such as "about 45 min · 6 exercises", "9.26 km · 46:07" or "7/18 sets". */
   detail: string | null;
