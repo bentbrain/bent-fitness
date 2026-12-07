@@ -369,18 +369,24 @@ function Runs() {
         </Section>
       ) : null}
       <ListSection title="Recent runs" testID="progress-runs">
-        {runs.map((run) =>
-          run.data.kind === "run" ? (
+        {runs.map((run) => {
+          if (run.data.kind !== "run") return null;
+          const name = sessionName(run, names);
+          const date = formatShortDate(run.data.date);
+          const km = Math.round(run.data.distanceKm * 100) / 100;
+          const minutes = Math.round(run.data.minutes);
+          return (
             <ListRow
               key={run.id}
-              label={sessionName(run, names)}
-              description={`${formatShortDate(run.data.date)} · ${Math.round(run.data.distanceKm * 100) / 100} km · ${Math.round(run.data.minutes)} min`}
+              label={name}
+              description={`${date} · ${km} km · ${minutes} min`}
+              accessibilityLabel={`${name}, ${date}, ${km} kilometres, ${minutes} minutes`}
               icon="figure.run"
               navigates
               onPress={() => navigation.navigate("HistoryDetail", { recordId: run.id })}
             />
-          ) : null,
-        )}
+          );
+        })}
       </ListSection>
       <HistoryLink />
     </>

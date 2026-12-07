@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addDays,
   completedActivity,
   createWorkout,
   defaultSettings,
@@ -1824,6 +1825,9 @@ describe("the Logbook week", () => {
 });
 
 describe("run sessions", () => {
+  const tuesday = addDays(monday, 1);
+  const thursday = addDays(monday, 3);
+  const saturday = addDays(monday, 5);
   const threshold = {
     name: "Threshold: 3 x 8 min",
     steps: [{ name: "Threshold", metric: "time" as const, target: 480 }],
@@ -1838,15 +1842,15 @@ describe("run sessions", () => {
   };
   const planned: Settings = {
     ...settings,
-    dayPlans: { [days[5]!]: { type: "run", routine: null, run: threshold } },
-    extraSessions: { [days[1]!]: [tempo] },
+    dayPlans: { [saturday]: { type: "run", routine: null, run: threshold } },
+    extraSessions: { [tuesday]: [tempo] },
   };
 
   test("names each run after the planned run it completed", () => {
-    const easy = record(run(days[1]!));
-    const added = record({ ...run(days[1]!), planSessionId: tempo.id });
-    const hard = record(run(days[5]!));
-    const rest = record(run(days[3]!));
+    const easy = record(run(tuesday));
+    const added = record({ ...run(tuesday), planSessionId: tempo.id });
+    const hard = record(run(saturday));
+    const rest = record(run(thursday));
     const sessions = runSessions(planned, [easy, added, hard, rest]);
     expect(sessions.get(easy.id)).toEqual({
       name: "Easy run",
@@ -1864,8 +1868,8 @@ describe("run sessions", () => {
   });
 
   test("names a second run on a run day a run", () => {
-    const first = record({ ...run(days[5]!), planSessionId: regularSessionId });
-    const second = record({ ...run(days[5]!), unplanned: true });
+    const first = record({ ...run(saturday), planSessionId: regularSessionId });
+    const second = record({ ...run(saturday), unplanned: true });
     const sessions = runSessions(planned, [first, second]);
     expect(sessions.get(first.id)?.name).toBe("Threshold: 3 x 8 min");
     expect(sessions.get(second.id)).toEqual({ name: "Run", structured: false });

@@ -1160,22 +1160,31 @@ function CorrectionEditor({
 }
 
 /**
- * How an approval names a run: its date, time and distance, and its place
- * among the runs that read the same, so the person can tell which one the
- * assistant means.
+ * How an approval names a run, so the person can tell which one the
+ * assistant means within the 200 characters UI SDK compares: its date,
+ * time, distance and place among the runs that read the same come first,
+ * then its name, shortened, so a long name can't hide which run it is.
  */
 function runWords(records: RecordEntry[], names: string[], index: number) {
-  const words = records.map(({ data }, at) =>
-    data.kind === "run"
-      ? `${names[at]} on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
-      : "",
-  );
-  const own = words[index];
-  if (own === undefined) return "run";
-  const same = words.flatMap((item, at) => (item === own ? [at] : []));
-  return same.length > 1
-    ? `${own} (${same.indexOf(index) + 1} of ${same.length} that read the same)`
-    : own;
+  const shown = records.map(({ data }, at) => {
+    const name = names[at] ?? "Run";
+    return {
+      lead:
+        data.kind === "run"
+          ? `run on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
+          : "",
+      short: name.length > 60 ? `${name.slice(0, 59)}…` : name,
+    };
+  });
+  const keys = shown.map(({ lead, short }) => `${lead}:${short}`);
+  const own = shown[index];
+  if (!own) return "run";
+  const same = keys.flatMap((key, at) => (key === keys[index] ? [at] : []));
+  const place =
+    same.length > 1
+      ? ` (${same.indexOf(index) + 1} of ${same.length} that read the same)`
+      : "";
+  return `${own.lead}${place}: ${own.short}`;
 }
 
 /** Adds " (N of M)" to labels that more than one item shares, in order. */
