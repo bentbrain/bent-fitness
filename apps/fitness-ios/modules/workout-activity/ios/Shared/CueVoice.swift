@@ -40,11 +40,25 @@ enum CueVoice {
   }
 
   private static func rank(_ option: Option, language: String, fallback: String?) -> [Int] {
-    [
+    let deviceRegion = region(language)
+    return [
       option.quality,
-      option.language.caseInsensitiveCompare(language) == .orderedSame ? 1 : 0,
+      deviceRegion != nil && region(option.language) == deviceRegion ? 1 : 0,
       option.identifier == fallback ? 1 : 0,
     ]
+  }
+
+  /// The region subtag of a tag, such as "au" in en-AU or "hk" in zh-Hant-HK.
+  private static func region(_ code: String) -> String? {
+    let subtags = code.lowercased().split(separator: "-").dropFirst()
+    let match = subtags.last { isRegion($0) }
+    return match.map(String.init)
+  }
+
+  private static func isRegion(_ subtag: Substring) -> Bool {
+    if subtag.count == 2 { return subtag.allSatisfy(\.isLetter) }
+    if subtag.count == 3 { return subtag.allSatisfy(\.isNumber) }
+    return false
   }
 
   /// The spoken language of a tag. Hong Kong Chinese is Cantonese, which voices

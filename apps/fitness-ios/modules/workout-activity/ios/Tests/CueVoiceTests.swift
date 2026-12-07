@@ -38,7 +38,9 @@ final class CueVoiceTests: XCTestCase {
   func testHongKongChineseUsesCantoneseVoices() {
     let voices = [voice("tingting", "zh-CN", 2), voice("meijia", "zh-TW", 1), voice("sinji", "yue-HK", 1)]
     XCTAssertEqual(CueVoice.pick(voices, language: "zh-HK", fallback: "sinji"), "sinji")
-    XCTAssertEqual(CueVoice.pick(voices + [voice("sinji-legacy", "zh-HK", 1)], language: "zh-HK", fallback: nil), "sinji-legacy")
+    // Both tags are Hong Kong voices, so Apple's default for the language breaks the tie.
+    XCTAssertEqual(CueVoice.pick([voice("aasing", "zh-HK", 1)] + voices, language: "zh-HK", fallback: "sinji"), "sinji")
+    XCTAssertEqual(CueVoice.pick(voices + [voice("aasing", "zh-HK", 1)], language: "zh-Hant-HK", fallback: "aasing"), "aasing")
     XCTAssertEqual(CueVoice.pick(voices, language: "zh-CN", fallback: nil), "tingting")
   }
 
