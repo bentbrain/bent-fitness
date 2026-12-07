@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 import WatchConnectivity
 import WatchKit
 
@@ -177,6 +178,15 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
 
   /// Seconds iPhone has to accept a cue before this Watch keeps it.
   static let cueOfferSeconds = 3.0
+  /// Seconds iPhone has to accept a cue once it has accepted one in the last
+  /// `phoneKnownSeconds`. iPhone is in reach and may only be waking up, so a
+  /// cue that arrives a little late in the runner's headphones beats one from
+  /// this Watch's speaker.
+  static let knownPhoneOfferSeconds = 6.0
+  static let phoneKnownSeconds = 600.0
+  /// When iPhone last accepted a cue.
+  private var phoneAcceptedAt: Date?
+  private let cueLog = Logger(subsystem: "build.bent.fitness", category: "runCues")
   /// Offers waiting for iPhone's answer, by cue ID.
   private var pendingCues: [String: (offer: CueReply, reply: CueReply)] = [:]
   /// Counts cancels. A cue sent before the latest cancel is never spoken here.
@@ -197,10 +207,13 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     // A cue returned after a pause or Voice off stays silent, even once the run resumes.
     let slot = cueOrder.slot { [weak self] spoken in handled(spoken || self?.cueGeneration != generation) }
     guard session.activationState == .activated, session.isReachable else {
+      cueLog.notice("Kept a cue: iPhone not reachable")
       slot.answer(false)
       return
     }
     let reply = CueReply { spoken in slot.answer(spoken) }
+    let wait = phoneAcceptedAt.map { Date().timeIntervalSince($0) < Self.phoneKnownSeconds } == true
+      ? Self.knownPhoneOfferSeconds : Self.cueOfferSeconds
     // The first of iPhone's answer, an error, the time limit or a cancel decides the offer.
     let offer = CueReply { _ in }
     let id = UUID().uuidString
@@ -214,27 +227,47 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         // An iPhone from an earlier release doesn't know offers and never accepts one.
         let accepted = fields["accept"] as? Bool == true
         Task { @MainActor in
-          WatchConnection.shared.pendingCues[id] = nil
-          guard offer.claim() else { return }
+          let connection = WatchConnection.shared
+          connection.pendingCues[id] = nil
+          if accepted { connection.phoneAcceptedAt = Date() }
+          guard offer.claim() else {
+            if accepted { connection.cueLog.notice("iPhone accepted a cue after the Watch kept it") }
+            return
+          }
           if accepted {
             Self.followUp(id, scope: scope, grant: true, reply: reply)
           } else {
+            connection.cueLog.notice("Kept a cue: iPhone can't play it")
             reply.answer(false)
           }
         }
       },
-      errorHandler: { _ in
+      errorHandler: { error in
         Task { @MainActor in
-          WatchConnection.shared.pendingCues[id] = nil
-          if offer.claim() { reply.answer(false) }
+          let connection = WatchConnection.shared
+          connection.pendingCues[id] = nil
+          guard offer.claim() else { return }
+          connection.cueLog.notice("Kept a cue: offer failed, \(error.localizedDescription, privacy: .public)")
+          reply.answer(false)
         }
       }
     )
     Task { @MainActor in
-      try? await Task.sleep(for: .seconds(Self.cueOfferSeconds))
+      try? await Task.sleep(for: .seconds(wait))
       pendingCues[id] = nil
-      if offer.claim() { reply.answer(false) }
+      guard offer.claim() else { return }
+      cueLog.notice("Kept a cue: no answer from iPhone in \(wait, privacy: .public) seconds")
+      reply.answer(false)
     }
+  }
+
+  /// Wakes iPhone during a run with Voice on, so it is running and answers the
+  /// next cue at once instead of first launching or resuming in the background.
+  /// iPhone keeps itself ready for a short while after each wake.
+  func wakeForCues(scope: String) {
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isReachable else { return }
+    session.sendMessage(["runCueWake": true, "scope": scope], replyHandler: { _ in }, errorHandler: nil)
   }
 
   /// Stops any cue iPhone is speaking or holding for this run. Offers still waiting
@@ -267,12 +300,16 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
       [grant ? "runCueGrant" : "runCueStatus": id, "scope": scope],
       replyHandler: { fields in
         let spoken = fields["spoken"] as? Bool != false
-        Task { @MainActor in reply.answer(spoken) }
+        Task { @MainActor in
+          if !spoken { WatchConnection.shared.cueLog.notice("Kept a cue: iPhone couldn't start speaking it") }
+          reply.answer(spoken)
+        }
       },
       errorHandler: { error in
         let lost = (error as? WCError).map { Self.undelivered.contains($0.code) } ?? false
         Task { @MainActor in
           if grant && lost {
+            WatchConnection.shared.cueLog.notice("Kept a cue: the hand-over didn't reach iPhone")
             reply.answer(false)
           } else if grant {
             followUp(id, scope: scope, grant: false, reply: reply)

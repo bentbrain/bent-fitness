@@ -44,16 +44,20 @@ extension RunWorkout {
     if voice { countdown.spokeNextStep() }
   }
 
+  /// The countdown's haptic before each step change: the strong notification tap,
+  /// which a runner feels through a moving arm.
+  static let countdownHaptic = WKHapticType.notification
+
   /// Plays a cue's haptic. Cues that land together share the first one's haptic,
   /// since starting a second haptic cuts the first one short. The step change's
   /// `.start` always plays, and a countdown tap always follows the one before it:
   /// the countdown can tap less than a second apart when a distance step's projection shifts.
-  func tap(_ haptic: WKHapticType) {
+  func tap(_ haptic: WKHapticType, countdown: Bool = false) {
     let now = ProcessInfo.processInfo.systemUptime
-    let countdown = haptic == .directionUp && lastCueHapticType == .directionUp
-    guard haptic == .start || countdown || now - lastCueHaptic >= 0.75 else { return }
+    let followsCountdown = countdown && lastCueWasCountdown
+    guard haptic == .start || followsCountdown || now - lastCueHaptic >= 0.75 else { return }
     lastCueHaptic = now
-    lastCueHapticType = haptic
+    lastCueWasCountdown = countdown
     WKInterfaceDevice.current().play(haptic)
   }
 
@@ -76,7 +80,7 @@ extension RunWorkout {
     for event in events {
       switch event {
       case .announceNext: announceNextStep()
-      case .tap: tap(.directionUp)
+      case .tap: tap(Self.countdownHaptic, countdown: true)
       }
     }
   }
@@ -142,6 +146,20 @@ extension RunWorkout {
       guard !handled, speaksOnWatch, let self, self.cueRun == run, self.voice, final || !self.paused else { return }
       RunSpeech.shared.speak(text, announcement: announcement)
     }
+  }
+
+  /// Seconds between wakes that keep iPhone ready to speak cues.
+  static let phoneWakeSeconds = 20.0
+
+  /// Wakes iPhone every `phoneWakeSeconds` while a run with Voice on records,
+  /// so iPhone answers the next cue straight away and it plays in the runner's
+  /// headphones rather than on this Watch.
+  func keepPhoneReady() {
+    guard voice, let scope = plan?.voiceScope else { return }
+    let now = ProcessInfo.processInfo.systemUptime
+    guard now - lastPhoneWake >= Self.phoneWakeSeconds else { return }
+    lastPhoneWake = now
+    WatchConnection.shared.wakeForCues(scope: scope)
   }
 
   func cancelCue() {

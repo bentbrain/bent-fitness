@@ -1,4 +1,5 @@
 import AVFAudio
+import OSLog
 import UIKit
 
 /// Speaks Watch run cues on this iPhone, mixing with whatever it is playing.
@@ -14,6 +15,10 @@ import UIKit
 /// the Watch stays quiet.
 ///
 /// Announcements play in full and in order. Pace feedback gives way to them.
+///
+/// During a run the Watch wakes this iPhone every 20 seconds, and it stays
+/// running between wakes, so it answers cues straight away. Cues speak in the
+/// best voice installed for the device's language (see `CueVoice`).
 @MainActor
 final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
   static let shared = RunVoice()
@@ -55,7 +60,15 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
   }
 
   /// Seconds the speech synthesizer has to start before the next cue plays instead.
-  private static let startTimeout = 1.5
+  /// A Premium voice can take a moment to load.
+  private static let startTimeout = 3.0
+  /// The oldest offer, in seconds, this iPhone accepts. The Watch stops waiting for
+  /// an answer sooner and keeps the cue, so a late answer never makes both speak.
+  nonisolated static let offerMaxAge = 8.0
+  /// Seconds this iPhone stays running after the Watch wakes it for the next cue.
+  private static let readySeconds = 40.0
+  /// Seconds the chosen voice is kept before checking for a newly downloaded one.
+  private static let voiceLifetime = 600.0
   /// Seconds an offered cue waits for the Watch to hand it over.
   private static let offerLifetime = 10.0
   /// Seconds a settled cue's result stays available to the Watch.
@@ -64,7 +77,7 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
   /// earbuds and speakers alike, and cues follow the route the runner's audio uses.
   /// The built-in speaker, car audio and AirPlay play aloud, so cues go there only
   /// when the Watch stays silent.
-  private static let headphonePorts: Set<AVAudioSession.Port> = [
+  nonisolated private static let headphonePorts: Set<AVAudioSession.Port> = [
     .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP,
   ]
 
@@ -78,6 +91,10 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
   private var legacyFollowUp: (text: String, at: Double)?
   private var queued: [Cue] = []
   private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+  private var readyTask = UIBackgroundTaskIdentifier.invalid
+  private var readyUntil = Date.distantPast
+  private var voice: (choice: AVSpeechSynthesisVoice?, chosenAt: Date)?
+  private let log = Logger(subsystem: "build.bent.fitness", category: "runCues")
 
   private override init() {
     super.init()
@@ -85,14 +102,49 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
     speech.usesApplicationAudioSession = true
   }
 
-  private var headphonesConnected: Bool {
-    audio.currentRoute.outputs.contains { Self.headphonePorts.contains($0.portType) }
+  /// Whether headphones or other Bluetooth audio are connected. Safe to call off the main thread.
+  nonisolated static func headphonesConnected() -> Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs.contains { headphonePorts.contains($0.portType) }
+  }
+
+  private var headphonesConnected: Bool { Self.headphonesConnected() }
+
+  /// Keeps this iPhone running for `readySeconds`, so it answers the Watch's next
+  /// cue at once instead of first resuming or launching in the background, and
+  /// has the cue voice chosen before the cue arrives.
+  func stayReady() {
+    readyUntil = Date().addingTimeInterval(Self.readySeconds)
+    _ = cueVoice()
+    if readyTask == .invalid {
+      readyTask = UIApplication.shared.beginBackgroundTask(withName: "Run cues ready") { [weak self] in
+        Task { @MainActor in self?.endReady() }
+      }
+    }
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(Self.readySeconds))
+      guard let self, Date() >= self.readyUntil else { return }
+      self.endReady()
+    }
+  }
+
+  private func endReady() {
+    guard readyTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(readyTask)
+    readyTask = .invalid
+  }
+
+  /// The best installed voice for the device's language, checked again every `voiceLifetime` seconds.
+  private func cueVoice() -> AVSpeechSynthesisVoice? {
+    if let voice, Date().timeIntervalSince(voice.chosenAt) < Self.voiceLifetime { return voice.choice }
+    let choice = CueVoice.best()
+    voice = (choice, Date())
+    return choice
   }
 
   /// Answers whether this iPhone can play a cue sent at `at`, no more than `maxAge`
   /// seconds ago. The Watch keeps the cue unless it then hands it over with `handOver`.
   func offer(
-    id: String, text: String, at: Double, announcement: Bool, anyOutput: Bool, maxAge: Double = 2
+    id: String, text: String, at: Double, announcement: Bool, anyOutput: Bool, maxAge: Double = offerMaxAge
   ) -> Bool {
     let now = Date()
     // An expired offer keeps its known result, so a late hand-over or status request gets it.
@@ -200,6 +252,7 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
       try audio.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers, .duckOthers])
       try audio.setActive(true)
     } catch {
+      log.error("Couldn't start cue audio: \(error.localizedDescription, privacy: .public)")
       cue.answer(false)
       playNext()
       return
@@ -217,6 +270,7 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
       }
     }
     let utterance = AVSpeechUtterance(string: cue.text)
+    utterance.voice = cueVoice()
     current = (utterance, cue)
     currentStarted = false
     speech.speak(utterance)

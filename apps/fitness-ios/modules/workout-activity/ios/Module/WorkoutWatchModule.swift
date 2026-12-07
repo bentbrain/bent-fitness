@@ -326,6 +326,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
   }
 
   /// Answers a Watch run cue message, and returns false for any other message:
+  /// - `runCueWake`: keeps this iPhone running for the next cue of a run.
   /// - `runCueOffer`: replies `accept` at once, without speaking.
   /// - `runCueGrant`: speaks an accepted cue and replies `spoken`.
   /// - `runCueStatus`: replies `spoken` for a cue whose hand-over answer was lost,
@@ -341,13 +342,19 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let cue = message["runCue"] as? String
     let grant = message["runCueGrant"] as? String
     let status = message["runCueStatus"] as? String
-    guard offer != nil || cue != nil || grant != nil || status != nil else { return false }
+    let wake = message["runCueWake"] as? Bool == true
+    guard offer != nil || cue != nil || grant != nil || status != nil || wake else { return false }
     // A locked iPhone can wake in a fresh process. Use the last snapshot
     // sent to this paired Watch until the account publishes an update.
     let json = snapshot.isEmpty ? (session.applicationContext["snapshot"] as? String ?? "") : snapshot
     let scoped = voiceScope.map { scope in
       snapshotFields(json)?["voiceScope"] as? String == scope && message["scope"] as? String == scope
     } ?? false
+    if wake {
+      reply([:])
+      if scoped { DispatchQueue.main.async { RunVoice.shared.stayReady() } }
+      return true
+    }
     if let status {
       guard scoped, Self.validCueId(status) else {
         reply([:])
@@ -383,7 +390,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       }
       return true
     }
-    guard let offer, scoped, at >= now - 2, at <= now + 2, !offer.isEmpty, offer.utf8.count <= 512,
+    guard let offer, scoped, at >= now - RunVoice.offerMaxAge, at <= now + 2, !offer.isEmpty, offer.utf8.count <= 512,
       let id = message["id"] as? String, Self.validCueId(id)
     else {
       reply(["accept": false])
@@ -391,13 +398,18 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     }
     let announcement = message["announcement"] as? Bool == true
     let anyOutput = message["anyOutput"] as? Bool == true
-    DispatchQueue.main.async {
-      // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.
-      reply([
-        "accept": RunVoice.shared.offer(
-          id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
-      ])
+    // The answer doesn't wait for the main thread, which can be busy while iOS
+    // launches the app in the background. The offer reaches RunVoice before any
+    // hand-over, which also runs on the main thread. If it can't play there after
+    // all, the hand-over answers false and the Watch speaks the cue.
+    let accept = anyOutput || RunVoice.headphonesConnected()
+    if accept {
+      DispatchQueue.main.async {
+        _ = RunVoice.shared.offer(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
+      }
     }
+    // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.
+    reply(["accept": accept])
     return true
   }
 

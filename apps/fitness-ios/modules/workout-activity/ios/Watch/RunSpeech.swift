@@ -11,6 +11,7 @@ final class RunSpeech: NSObject, AVSpeechSynthesizerDelegate {
   private let audio = AVAudioSession.sharedInstance()
   private var current: (utterance: AVSpeechUtterance, announcement: Bool)?
   private var queued: [String] = []
+  private var voice: (choice: AVSpeechSynthesisVoice?, chosenAt: Date)?
 
   private override init() {
     super.init()
@@ -48,8 +49,17 @@ final class RunSpeech: NSObject, AVSpeechSynthesizerDelegate {
       return
     }
     let utterance = AVSpeechUtterance(string: text)
+    utterance.voice = cueVoice()
     current = (utterance, announcement)
     speech.speak(utterance)
+  }
+
+  /// The best installed voice for this Watch's language, checked again every 10 minutes.
+  private func cueVoice() -> AVSpeechSynthesisVoice? {
+    if let voice, Date().timeIntervalSince(voice.chosenAt) < 600 { return voice.choice }
+    let choice = CueVoice.best()
+    voice = (choice, Date())
+    return choice
   }
 
   private func release() {
