@@ -272,6 +272,45 @@ test.skipIf(!configured)(
       )?.data;
       expect(keptNamed).toMatchObject({ kind: "run", unplanned: true });
       expect(keptNamed).not.toHaveProperty("planned");
+      // A run keeps a planned run only while it's linked to a session, and
+      // an edit that keeps its date and link keeps what it kept.
+      const linkedRun = (await loadRecords(ownerB)).find(
+        ({ data }) => data.kind === "run",
+      );
+      if (linkedRun?.data.kind !== "run") throw Error("Expected a run");
+      expect(
+        await saveRecord(ownerB, {
+          operationId: crypto.randomUUID(),
+          id: linkedRun.id,
+          revision: linkedRun.revision,
+          data: {
+            ...linkedRun.data,
+            notes: "Windy",
+            planned: { name: "Long run", structured: false },
+          },
+        }),
+      ).toMatchObject({ status: "saved" });
+      const edited = (await loadRecords(ownerB)).find(
+        ({ id }) => id === linkedRun.id,
+      )?.data;
+      expect(edited).toMatchObject({ kind: "run", notes: "Windy" });
+      expect(edited).not.toHaveProperty("planned");
+      const looseId = crypto.randomUUID();
+      expect(
+        await save(
+          ownerB,
+          {
+            ...run,
+            date: addDays(date, -1),
+            planSessionId: undefined,
+            planned: { name: "Long run", structured: false },
+          },
+          looseId,
+        ),
+      ).toMatchObject({ status: "saved" });
+      expect(
+        (await loadRecords(ownerB)).find(({ id }) => id === looseId)?.data,
+      ).not.toHaveProperty("planned");
       const refilled = saveExtraSession(
         removed.settings,
         date,

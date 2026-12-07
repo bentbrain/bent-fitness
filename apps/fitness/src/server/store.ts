@@ -1649,6 +1649,32 @@ function unplannedResult(data: Entity | null): Entity | null {
   return null;
 }
 
+/**
+ * A run keeps the planned run it completed only while it's linked to a
+ * session, and a save that keeps its date and link keeps what it kept, or
+ * nothing when it kept nothing.
+ */
+function keptPlannedRun(
+  run: Extract<Entity, { kind: "run" }>,
+  current: Entity | undefined,
+): Extract<Entity, { kind: "run" }> {
+  const saved = { ...run };
+  if (!saved.planSessionId || saved.unplanned) {
+    delete saved.planned;
+    return saved;
+  }
+  if (
+    current?.kind === "run" &&
+    current.date === saved.date &&
+    current.planSessionId === saved.planSessionId &&
+    !current.unplanned
+  ) {
+    delete saved.planned;
+    return current.planned ? { ...saved, planned: current.planned } : saved;
+  }
+  return saved;
+}
+
 /** Whether a stored workout or run is unplanned activity. */
 function unplannedEntry(data: Entity) {
   return data.kind === "workout"
@@ -1821,6 +1847,7 @@ async function saveWithin(
     if (!unlinked) return { status: "conflict", current };
     data = unlinked;
   }
+  if (data?.kind === "run") data = keptPlannedRun(data, current?.data);
   let original: Workout | null = null;
   if (request.data?.kind === "workoutCorrection") {
     let correction = request.data;
