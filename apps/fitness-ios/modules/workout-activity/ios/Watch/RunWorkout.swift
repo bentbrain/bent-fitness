@@ -54,7 +54,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   /// Identifies the run that sent a cue. A new run ignores answers about earlier cues.
   private(set) var cueRun = UUID()
   var splits = RunSplits()
-  private let halfwayCue = "Halfway. Turn around here if you're retracing your route."
+  private let halfwayCue = "Halfway through run."
 
   private struct Checkpoint: Codable {
     let startedAt: Date

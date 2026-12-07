@@ -36,4 +36,5 @@ Features that need the device stay on the iPhone: Apple Health sync, Live Activi
 3. Move any rule it depends on into `@bent/fitness-contracts`, with tests in `packages/fitness-contracts/tests`. Re-export it from the app's logic module if existing tests import it there.
 4. Make the change on both apps. Copy wording exactly.
 5. Check both apps. Run the website's typecheck, lint and browser checks, and the iPhone app's typecheck, lint and tests. Compare before and after screenshots of the website at phone and desktop widths with the iPhone screens.
-6. Describe both platforms' changes in the pull request. When the other platform's change has to follow separately, open an issue for it and link it from the pull request.
+6. Check the landing page in `apps/fitness/src/components/landing.tsx`. If it shows or names anything the work changes, update its copy and illustrations to match.
+7. Describe both platforms' changes in the pull request. When the other platform's change has to follow separately, open an issue for it and link it from the pull request.

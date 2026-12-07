@@ -17,3 +17,5 @@ SOURCE_PROVENANCE.json records the import from bentbrain/bent-mono, and release-
 Require zero raw CodeQL findings across the repository. Keep every query and the original SARIF report. Swift analysis of the iPhone app runs in the Fitness iOS Verification workflow after merge and nightly, and TestFlight builds don't wait for it.
 
 The Fitness website and iPhone app share their wording, layout, interactions and rules. Use `.agents/skills/fitness-platform-parity` for any user-visible change to `apps/fitness` or `apps/fitness-ios`.
+
+The signed-out landing page (`apps/fitness/src/components/landing.tsx`) shows what Fitness does on the website, iPhone and Apple Watch. Keep it accurate. When a change alters a feature the page shows or names, including its wording, look, behaviour, availability or limits, update the landing page in the same pull request so its copy and illustrations match the shipped app. Remove claims about features that change or go away. Build its illustrations from the apps' own components and wording where you can, so they follow later changes.

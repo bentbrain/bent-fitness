@@ -96,7 +96,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: "Track strength sessions, runs, food and bodyweight.",
+      name: "Fitness has entered the chat",
     }),
   ).toBeVisible();
   await clerk.signIn({

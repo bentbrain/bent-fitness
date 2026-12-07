@@ -953,7 +953,10 @@ test("signed out, a page that can't check the sign-in says so and the iPhone bet
     "Fitness couldn't check your sign-in.",
     { timeout: 30000 },
   );
-  await page.getByRole("link", { name: "Join the iPhone beta" }).click();
+  await page
+    .getByRole("link", { name: "Join the iPhone beta" })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/beta$/);
 });
 
@@ -962,9 +965,7 @@ test("signed out, the first response is the whole welcome page", async ({
 }) => {
   const html = await (await page.request.get("/")).text();
   const body = html.slice(html.indexOf("<body"));
-  expect(body).toContain(
-    ">Track strength sessions, runs, food and bodyweight.</h1>",
-  );
+  expect(body).toContain(">Fitness has entered the chat</h1>");
   expect(body).toContain(">Sign in</button>");
   expect(body).not.toContain("Loading account");
   expect(body).not.toContain("data-skeleton");

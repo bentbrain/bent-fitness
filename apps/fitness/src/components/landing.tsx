@@ -1,192 +1,170 @@
 import { Link, useLoaderData } from "@tanstack/react-router";
 import { SignInButton, SignUpButton } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
-import type { PlanState, SessionKind } from "@bent/fitness-contracts/logbook";
-import { cn } from "@bent/ui/utils";
 import { Alert, AlertDescription } from "./ui/alert";
-import { Icon } from "./icons";
 import { sessionCheckFailed, useSessionCheck } from "./session-check";
-import type { IconName } from "./icons";
+import { ActionRow, Wordmark } from "./ui/public-page";
 import {
-  ActionRow,
-  PublicPage,
-  PublicText,
-  PublicTitle,
-} from "./ui/public-page";
-import { SessionSwatch } from "./ui/session-swatch";
-import { StatusCircle } from "./ui/status-circle";
+  AssistantStickers,
+  useShuffledAssistants,
+} from "./landing/assistant-stickers";
+import { IPhoneSection } from "./landing/iphone-section";
+import { RunResultsSection } from "./landing/run-results-preview";
+import { FeatureGrid, HowItWorks } from "./landing/sections";
+import { StoryGallery } from "./landing/story-gallery";
+import { WatchSection } from "./landing/watch-section";
 
-/** What each part of the app does, as the landing page lists it. */
-const jobs: { icon: IconName; name: string; text: string }[] = [
-  {
-    icon: "week",
-    name: "Week",
-    text: "See what is planned each day and start the next session.",
-  },
-  {
-    icon: "exercises",
-    name: "Exercises",
-    text: "Setup, form cues, illustrations and a YouTube tutorial for each included dumbbell exercise.",
-  },
-  {
-    icon: "food",
-    name: "Food",
-    text: "Daily calories and protein, optional carbs, fat and fibre, and saved meals you add in one tap.",
-  },
-  {
-    icon: "progress",
-    name: "Progress",
-    text: "Sessions by week, strength by exercise and your bodyweight trend.",
-  },
-];
+/** An outline button on the ink background. */
+const inkOutline =
+  "border-ink-foreground/30 bg-transparent text-ink-foreground hover:bg-ink-foreground/10";
 
-/** A synthetic week, drawn the way Week shows one. */
-const sampleWeek: {
-  day: string;
-  date: number;
-  kind?: SessionKind;
-  name: string;
-  state: PlanState;
-}[] = [
-  { day: "Mon", date: 30, kind: "a", name: "Strength A", state: "done" },
-  { day: "Tue", date: 1, kind: "run", name: "Easy run", state: "done" },
-  { day: "Wed", date: 2, kind: "b", name: "Strength B", state: "done" },
-  { day: "Thu", date: 3, name: "Rest", state: "rest" },
-  { day: "Fri", date: 4, kind: "a", name: "Strength A", state: "inProgress" },
-  { day: "Sat", date: 5, kind: "run", name: "Easy run", state: "planned" },
-  { day: "Sun", date: 6, name: "Rest", state: "rest" },
-];
-
-/** The sample week as a dense list: date, session colour, name and status. */
-function SampleWeek() {
-  return (
-    <ol
-      aria-label="Example week"
-      className="m-0 grid list-none divide-y divide-border overflow-hidden rounded-xl border border-border bg-card p-0 shadow-card"
-    >
-      {sampleWeek.map((row) => {
-        const today = row.state === "inProgress";
-        return (
-          <li
-            key={row.day}
-            className={cn(
-              "flex items-center gap-3 px-4 py-2.5 text-[0.9375rem]",
-              today && "bg-volt text-volt-foreground",
-            )}
-          >
-            <span className="w-9 text-meta font-semibold uppercase opacity-70">
-              {row.day}
-            </span>
-            <span className="w-6 font-mono text-meta tabular-nums">
-              {row.date}
-            </span>
-            {row.kind ? (
-              <SessionSwatch kind={row.kind} size="sm" />
-            ) : (
-              <span className="size-2.5" />
-            )}
-            <span
-              className={cn(
-                "min-w-0 flex-1 font-semibold",
-                !row.kind && "font-normal opacity-70",
-              )}
-            >
-              {row.name}
-            </span>
-            <StatusCircle
-              state={row.state}
-              size={16}
-              surface={today ? "volt" : "card"}
-            />
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** The signed-out landing page: what Fitness does and how to get in. */
+/**
+ * The signed-out landing page: example conversations with an assistant,
+ * then what Fitness does on Apple Watch, iPhone and the web, and how to
+ * get in.
+ */
 export function Welcome({ afterSignIn }: { afterSignIn: string }) {
-  const { assistantEndpoint, betaOpen, publicSignup } = useLoaderData({
-    from: "__root__",
-  });
+  const { betaOpen, publicSignup } = useLoaderData({ from: "__root__" });
   // Sign-in opens once Clerk has loaded in the browser. The iPhone beta
-  // needs no sign-in, so its link works throughout.
+  // needs no sign-in, so its links work throughout.
   const check = useSessionCheck();
   const signIn = check !== "confirmed";
+  const order = useShuffledAssistants();
+
+  const signInButton = (
+    <SignInButton mode="modal" forceRedirectUrl={afterSignIn}>
+      <Button
+        appearance="ghost"
+        size="sm"
+        inert={signIn}
+        className="text-ink-foreground hover:bg-ink-foreground/10 hover:text-ink-foreground"
+      >
+        Sign in
+      </Button>
+    </SignInButton>
+  );
+  const createAccount = publicSignup && (
+    <SignUpButton mode="modal" forceRedirectUrl={afterSignIn}>
+      <Button appearance="primary" inert={signIn}>
+        Create account
+      </Button>
+    </SignUpButton>
+  );
+  const beta = (label: string) =>
+    betaOpen && (
+      <Button
+        appearance="outline"
+        className={inkOutline}
+        render={<Link to="/beta" />}
+      >
+        {label}
+      </Button>
+    );
+
   return (
-    <PublicPage className="max-w-page gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-x-12">
-      <div className="grid min-w-0 content-center gap-[18px]">
-        <PublicTitle ket="default">
-          Track strength sessions, runs, food and bodyweight.
-        </PublicTitle>
-        <PublicText>
-          {publicSignup
-            ? "Your training and nutrition stay private."
-            : "Access is by invitation."}
-        </PublicText>
-        {check === "failed" && (
-          <Alert variant="missed" role="alert">
-            <AlertDescription>
-              <p>{sessionCheckFailed}</p>
-            </AlertDescription>
-          </Alert>
-        )}
-        <ActionRow>
-          {publicSignup && (
-            <SignUpButton mode="modal" forceRedirectUrl={afterSignIn}>
-              <Button appearance="primary" inert={signIn}>
-                Create account
-              </Button>
-            </SignUpButton>
-          )}
-          <SignInButton mode="modal" forceRedirectUrl={afterSignIn}>
-            <Button
-              appearance={publicSignup ? "outline" : "primary"}
-              inert={signIn}
-            >
-              Sign in
-            </Button>
-          </SignInButton>
-          {betaOpen && (
-            <Button appearance="outline" render={<Link to="/beta" />}>
-              Join the iPhone beta
-            </Button>
-          )}
-        </ActionRow>
+    <div data-slot="landing" className="min-h-dvh bg-background">
+      <div className="bg-ink text-ink-foreground">
+        <header className="mx-auto flex h-16 max-w-page items-center justify-between gap-4 px-gutter">
+          <Wordmark className="text-ink-foreground [&>span]:text-volt" />
+          <ActionRow>{signInButton}</ActionRow>
+        </header>
       </div>
-      <SampleWeek />
-      <ul className="m-0 grid list-none divide-y divide-border overflow-hidden rounded-xl border border-border bg-card p-0 shadow-card lg:col-span-full lg:grid-cols-2 lg:divide-y-0">
-        {jobs.map((job) => (
-          <li
-            key={job.name}
-            className="flex gap-3 border-border px-4 py-3.5 lg:border-b lg:odd:border-r"
-          >
-            <Icon name={job.icon} size={20} className="mt-0.5" />
-            <span className="grid content-start gap-0.5">
-              <strong className="text-[0.9375rem]">{job.name}</strong>
-              <span className="text-meta text-muted-foreground">
-                {job.text}
-              </span>
-            </span>
-          </li>
-        ))}
-        {assistantEndpoint && (
-          <li className="flex gap-3 px-4 py-3.5 lg:col-span-full">
-            <Icon name="info" size={20} className="mt-0.5" />
-            <span className="grid content-start gap-0.5">
-              <strong className="text-[0.9375rem]">Your AI assistant</strong>
-              <span className="text-meta text-muted-foreground">
-                Set up a training plan with Claude, ChatGPT or another assistant
-                that supports MCP connectors.
-              </span>
-            </span>
-          </li>
-        )}
-      </ul>
-      <PublicText className="text-meta text-muted-foreground lg:col-span-full">
-        Add this website to your home screen from your browser's share menu.
-      </PublicText>
-    </PublicPage>
+      <main>
+        <section
+          aria-labelledby="landing-title"
+          className="bg-ink pb-14 text-ink-foreground md:pb-20"
+        >
+          <div className="mx-auto grid max-w-page gap-10 px-gutter pt-6 md:pt-10">
+            <div className="grid items-end gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="grid justify-items-start gap-4">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center gap-2 rounded-full border border-ink-foreground/15 bg-ink-foreground/8 py-1 pr-3 pl-1 text-[0.75rem] text-ink-muted"
+                >
+                  <span className="rounded-[5px] bg-volt px-1.5 py-px text-[0.6875rem] font-extrabold text-volt-foreground">
+                    Fitness
+                  </span>
+                  joined · now
+                </span>
+                <h1
+                  id="landing-title"
+                  className="m-0 max-w-[11ch] text-[length:clamp(2.75rem,1.9rem+4vw,4.75rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
+                >
+                  Fitness has entered the chat
+                </h1>
+                <p className="m-0 max-w-[36rem] text-[1.125rem] leading-[2] text-ink-foreground/80">
+                  Message <AssistantStickers order={order} /> or another
+                  supported assistant to log meals, runs and weigh-ins, or draft
+                  your next training plan.
+                </p>
+                <p className="m-0 text-meta text-ink-muted">
+                  AI is optional. You can do all of it by hand in the app.
+                </p>
+                {!publicSignup && (
+                  <p className="m-0 text-ink-muted">Access is by invitation.</p>
+                )}
+              </div>
+              <ActionRow>
+                {createAccount}
+                {beta("iPhone beta")}
+              </ActionRow>
+            </div>
+            {check === "failed" && (
+              <Alert variant="missed" role="alert">
+                <AlertDescription>
+                  <p>{sessionCheckFailed}</p>
+                </AlertDescription>
+              </Alert>
+            )}
+            <StoryGallery order={order} />
+          </div>
+        </section>
+        <HowItWorks />
+        <WatchSection />
+        <RunResultsSection />
+        <IPhoneSection
+          action={
+            betaOpen && (
+              <Button appearance="primary" render={<Link to="/beta" />}>
+                Join the iPhone beta
+              </Button>
+            )
+          }
+        />
+        <FeatureGrid />
+        <section
+          aria-labelledby="closing-heading"
+          className="bg-ink text-ink-foreground"
+        >
+          <div className="mx-auto grid max-w-page justify-items-start gap-6 px-gutter py-16 md:py-24">
+            <h2
+              id="closing-heading"
+              className="m-0 max-w-[14ch] text-[length:clamp(2.25rem,1.6rem+3vw,3.75rem)] leading-none font-extrabold tracking-[-0.04em]"
+            >
+              Show up. Let Fitness keep track.
+            </h2>
+            <p className="m-0 max-w-[36rem] text-[1.125rem] leading-relaxed text-ink-foreground/80">
+              Log workouts, runs, food and bodyweight across the web, iPhone and
+              Apple Watch, and connect a supported assistant whenever you want a
+              hand.
+            </p>
+            {(publicSignup || betaOpen) && (
+              <div className="flex flex-wrap items-center gap-[0.65rem]">
+                {createAccount}
+                {beta("Join the iPhone beta")}
+              </div>
+            )}
+            {!publicSignup && (
+              <p className="m-0 text-meta text-ink-muted">
+                Access is by invitation.
+              </p>
+            )}
+          </div>
+        </section>
+      </main>
+      <footer className="mx-auto flex max-w-page px-gutter py-8">
+        <Wordmark />
+      </footer>
+    </div>
   );
 }
