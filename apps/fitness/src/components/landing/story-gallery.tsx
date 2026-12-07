@@ -123,22 +123,28 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   const [round, setRound] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const tablist = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const revealTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   // Whether the gallery has had its one chance to start on its own. Using
-  // the tabs uses it up, so after that only Play starts the rotation.
+  // the tabs or the story uses it up, so after that only Play starts the
+  // rotation.
   const decided = useRef(false);
   // Whether stories reveal in turn. Until the gallery plays or a tab is
   // chosen, the story the server drew stays whole.
   const reveal = useRef(false);
-  const tabFocused = () =>
-    tablist.current?.contains(document.activeElement) ?? false;
+  const storyFocused = () =>
+    [tablist.current, panel.current].some(
+      (part) => part?.contains(document.activeElement) ?? false,
+    );
 
-  // A tab focused before the page's scripts ran counts as using the tabs.
+  // Focus on the tabs or the story before the page's scripts ran counts as
+  // using them.
   useEffect(() => {
-    if (tabFocused()) decided.current = true;
+    if (storyFocused()) decided.current = true;
   }, []);
 
   // The gallery starts playing the first time the browser says motion is
-  // welcome, unless the visitor is already on the tabs. It stops whenever
+  // welcome, unless the visitor is already on the stories. It stops whenever
   // motion is turned off.
   useEffect(() => {
     if (!motion) {
@@ -147,13 +153,12 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     }
     if (decided.current) return;
     decided.current = true;
-    if (tabFocused()) return;
+    if (storyFocused()) return;
     reveal.current = true;
     setPlaying(true);
   }, [motion]);
 
-  // Reveal the story's message, change and reply in turn. Pausing leaves
-  // what's showing in place.
+  // Reveal the story's message, change and reply in turn.
   useEffect(() => {
     if (!motion || !reveal.current) {
       setPhase(2);
@@ -163,6 +168,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     const timers = timeline.map(([next, ms]) =>
       setTimeout(() => setPhase(next), ms),
     );
+    revealTimers.current = timers;
     return () => timers.forEach(clearTimeout);
   }, [current, motion, round]);
 
@@ -176,10 +182,13 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     return () => clearTimeout(timer);
   }, [current, playing, motion, round]);
 
-  // Using the tabs stops the rotation and rules out starting it on its own.
+  // Pausing, or using the tabs or the story, stops the rotation, shows the
+  // whole story at once and rules out starting again on its own.
   const hold = () => {
     decided.current = true;
     setPlaying(false);
+    revealTimers.current.forEach(clearTimeout);
+    setPhase(2);
   };
 
   const choose = (index: number) => {
@@ -254,8 +263,12 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
         {motion && (
           <Button
             onClick={() => {
+              if (playing) {
+                hold();
+                return;
+              }
               reveal.current = true;
-              setPlaying((value) => !value);
+              setPlaying(true);
             }}
             aria-label={playing ? "Pause stories" : "Play stories"}
             className="grid size-8 place-items-center rounded-full border border-ink-foreground/15 bg-ink-foreground/8 text-ink-muted hover:text-ink-foreground"
@@ -276,9 +289,11 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
         )}
       </div>
       <div
+        ref={panel}
         role="tabpanel"
         id="story-panel"
         tabIndex={0}
+        onFocus={hold}
         aria-labelledby={`story-tab-${story.key}`}
         className="grid grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-5"
       >
@@ -418,16 +433,18 @@ function StoryCard({ story, name }: { story: Story; name: Assistant }) {
       </div>
       <div className="flex items-center justify-between gap-2 p-3">
         <StatusLine className="text-[0.6875rem]">{story.status}</StatusLine>
-        <Button
-          onClick={() => {
-            setAfter(false);
-            setRun((count) => count + 1);
-          }}
-          aria-label={`Replay ${story.label}`}
-          className="h-7 rounded-full border-[1.5px] border-ink-foreground/30 px-3 text-[0.75rem] font-semibold text-ink-foreground"
-        >
-          Replay
-        </Button>
+        {!story.unchanged && (
+          <Button
+            onClick={() => {
+              setAfter(false);
+              setRun((count) => count + 1);
+            }}
+            aria-label={`Replay ${story.label}`}
+            className="h-7 rounded-full border-[1.5px] border-ink-foreground/30 px-3 text-[0.75rem] font-semibold text-ink-foreground"
+          >
+            Replay
+          </Button>
+        )}
       </div>
     </article>
   );

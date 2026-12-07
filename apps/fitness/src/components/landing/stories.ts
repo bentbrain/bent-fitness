@@ -13,6 +13,8 @@ export type Story = {
   reply: string;
   /** What the illustration shows, for screen readers. */
   scene: string;
+  /** The app screen stays as it is, so there's no change to replay. */
+  unchanged?: true;
 };
 
 export const stories: Story[] = [
@@ -65,7 +67,8 @@ export const stories: Story[] = [
     reply:
       "Two of three were faster than your 6:10–6:40 /km target. Tuesday averaged 5:48 /km and Saturday 5:54 /km. Thursday was 6:24 /km, right in range.",
     scene:
-      "Progress, Runs view: easy run pace at 5:54 per kilometre, 38 seconds faster than in late November, above this week's runs on Tuesday, Thursday and Saturday.",
+      "Progress, Runs view: easy run pace at 5:54 per kilometre, 24 seconds faster since 26 November, above this week's runs on Tuesday, Thursday and Saturday.",
+    unchanged: true,
   },
 ];
 

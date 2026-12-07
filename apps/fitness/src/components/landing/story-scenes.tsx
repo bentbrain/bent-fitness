@@ -5,7 +5,7 @@ import { Badge } from "../ui/badge";
 import { ProgressBar } from "../ui/progress-bar";
 import { SessionSwatch } from "../ui/session-swatch";
 import { StatusCircle } from "../ui/status-circle";
-import { sessionText } from "../session-colours";
+import { clockText, sessionText } from "../session-colours";
 import type { StoryKey } from "./stories";
 
 /**
@@ -459,14 +459,38 @@ function WeekScene({ after }: { after: boolean }) {
   );
 }
 
-/** Easy runs, newest first, as Progress lists them. */
-const runList: { weekday: string; day: string; km: number; time: string }[] = [
-  { weekday: "Sat", day: "5 Dec", km: 10, time: "59:00" },
-  { weekday: "Thu", day: "3 Dec", km: 6, time: "38:24" },
-  { weekday: "Tue", day: "1 Dec", km: 8, time: "46:24" },
-  { weekday: "Sat", day: "28 Nov", km: 9, time: "55:48" },
-  { weekday: "Thu", day: "26 Nov", km: 6, time: "37:48" },
+/** Easy runs, newest first, as Progress lists them, with seconds per km. */
+const runList: { weekday: string; day: string; km: number; pace: number }[] = [
+  { weekday: "Sat", day: "5 Dec", km: 10, pace: 354 },
+  { weekday: "Thu", day: "3 Dec", km: 6, pace: 384 },
+  { weekday: "Tue", day: "1 Dec", km: 8, pace: 348 },
+  { weekday: "Sat", day: "28 Nov", km: 9, pace: 372 },
+  { weekday: "Thu", day: "26 Nov", km: 6, pace: 378 },
 ];
+
+/**
+ * The pace trend across those runs, oldest first, drawn as Progress draws
+ * it: faster is higher, in a 64 by 22 box.
+ */
+const paceTrend = (() => {
+  const paces = runList.map((run) => run.pace).reverse();
+  const slowest = Math.max(...paces);
+  const fastest = Math.min(...paces);
+  const points = paces.map(
+    (pace, index) =>
+      [
+        (index / (paces.length - 1)) * 64,
+        3 + ((pace - fastest) / (slowest - fastest || 1)) * 16,
+      ] as const,
+  );
+  const first = paces[0] ?? 0;
+  const latest = paces.at(-1) ?? 0;
+  return {
+    points,
+    latest,
+    change: latest - first,
+  };
+})();
 
 const progressTabs = ["Overview", "Strength", "Runs", "Bodyweight"];
 
@@ -496,7 +520,6 @@ function PaceScene() {
         <span className="min-w-0 flex-1 truncate font-semibold">
           Easy run pace
         </span>
-        {/* Paces from 6:32 to 5:54 /km, plotted with faster higher. */}
         <svg
           viewBox="0 0 64 22"
           className={cn(
@@ -505,21 +528,27 @@ function PaceScene() {
           )}
         >
           <polyline
-            points="0,19 12.8,13.9 25.6,11.7 38.4,3 51.2,16.1 64,5.2"
+            points={paceTrend.points.map(([x, y]) => `${x},${y}`).join(" ")}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             strokeLinejoin="round"
             strokeLinecap="round"
           />
-          <circle cx="64" cy="5.2" r="3" fill="currentColor" />
+          <circle
+            cx={paceTrend.points.at(-1)?.[0]}
+            cy={paceTrend.points.at(-1)?.[1]}
+            r="3"
+            fill="currentColor"
+          />
         </svg>
         <span className="w-16 flex-none text-right">
           <span className="block font-mono font-semibold tabular-nums">
-            5:54 /km
+            {clockText(paceTrend.latest)} /km
           </span>
           <span className="block font-mono text-[0.6875rem] text-done-soft-foreground tabular-nums">
-            ↓0:38
+            {paceTrend.change < 0 ? "↓" : "↑"}
+            {clockText(Math.abs(paceTrend.change))}
           </span>
         </span>
       </Panel>
@@ -545,7 +574,7 @@ function PaceScene() {
               {run.km} km
             </span>
             <span className="w-11 flex-none text-right font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
-              {run.time}
+              {clockText(run.km * run.pace)}
             </span>
             <StatusCircle state="done" hidden />
           </div>
