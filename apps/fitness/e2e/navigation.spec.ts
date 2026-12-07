@@ -1165,19 +1165,31 @@ test("after a reload, a run kept only on this device opens for editing", async (
   expect((await records(page)).some((r) => r.data.kind === "run")).toBe(true);
 });
 
+/** Opens a run plan step's Edit step sheet by the step's name. */
+async function editRunStep(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: new RegExp(`^${name}, .*Edit step$`) })
+    .first()
+    .click();
+  return page.getByRole("dialog", { name: "Edit step" });
+}
+
 test("after a reload, a run plan edit builds on the change waiting on this device", async ({
   page,
 }) => {
   const status = page.locator("[data-slot=sync-state]");
   const date = "2027-03-02";
   const url = `/run?date=${date}&editPlan=true`;
-  const step = page.getByRole("group", { name: "Step 1", exact: true });
-  const seconds = step.getByLabel(/^Seconds/);
   const save = page.getByRole("button", { name: "Save run plan", exact: true });
+  const done = page.getByRole("button", { name: "Done", exact: true });
   await page.goto(url);
   await page.getByLabel("Run name", { exact: true }).fill("Synthetic tempo");
-  await step.getByLabel(/^Step name/).fill("Steady");
-  await seconds.fill("600");
+  await page.getByRole("button", { name: "Add Easy", exact: true }).click();
+  let sheet = await editRunStep(page, "Easy");
+  await sheet.getByLabel("Step name").fill("Steady");
+  await sheet.getByRole("radio", { name: "Time" }).click();
+  await sheet.getByLabel(/^Seconds/).fill("600");
+  await done.click();
   await save.click();
   await expect(status).toHaveText("Saved");
   // Fitness takes no changes, so a longer step waits on this device. The
@@ -1190,15 +1202,19 @@ test("after a reload, a run plan edit builds on the change waiting on this devic
       : route.fallback();
   });
   await page.goto(url);
-  await expect(seconds).toHaveValue("600");
-  await seconds.fill("900");
+  sheet = await editRunStep(page, "Steady");
+  await expect(sheet.getByLabel(/^Seconds/)).toHaveValue("600");
+  await sheet.getByLabel(/^Seconds/).fill("900");
+  await done.click();
   await save.click();
   await expect(status).toHaveText("Needs attention");
   await page.unroute("**/_serverFn/**");
   // The server renders the plan without the waiting change; the form opens
   // with it, and a rename keeps it.
   await page.goto(url);
-  await expect(seconds).toHaveValue("900");
+  await expect(
+    page.getByRole("button", { name: /^Steady, 15 min, No pace\. Edit step$/ }),
+  ).toBeVisible();
   await page.getByLabel("Run name", { exact: true }).fill("Synthetic renamed");
   await save.click();
   await expect(status).toHaveText("Saved", { timeout: 20000 });
@@ -1208,6 +1224,182 @@ test("after a reload, a run plan edit builds on the change waiting on this devic
   const run = settings?.dayPlans?.[date]?.run;
   expect(run?.name).toBe("Synthetic renamed");
   expect(run?.steps[0]?.target).toBe(900);
+});
+
+test("a run plan built from blocks saves each rep and opens as a repeat again", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  const date = "2027-03-09";
+  const url = `/run?date=${date}&editPlan=true`;
+  await page.goto(url);
+  await page.getByLabel("Run name", { exact: true }).fill("Synthetic reps");
+  for (const block of ["Warm up", "Repeat", "Cool down"])
+    await page
+      .getByRole("button", { name: `Add ${block}`, exact: true })
+      .click();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    "Warm up 10 min → 4 × Fast 1 min, recovery 1 min between → Cool down 5 min",
+  );
+  // The count changes every rep, and Alt with an arrow moves a step into the repeat.
+  await page.getByRole("button", { name: "Fewer reps", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Cool down, .*Edit step$/ })
+    .press("Alt+ArrowUp");
+  await expect(
+    page.getByText("Cool down, in Repeat, position 3"),
+  ).toBeAttached();
+  await page
+    .getByRole("button", { name: /^Cool down, .*Edit step$/ })
+    .press("Alt+ArrowDown");
+  // A block dragged from Add a block lands where the line shows.
+  const easy = page.getByRole("button", { name: "Add Easy", exact: true });
+  // Below the sticky overview, with the top of the plan in view too.
+  await easy.evaluate((element) =>
+    window.scrollTo({
+      top: element.getBoundingClientRect().top + window.scrollY - 300,
+      behavior: "instant",
+    }),
+  );
+  const chip = await easy.boundingBox();
+  const top = await page
+    .locator("[data-slot=run-plan-lane] [data-drop]")
+    .first()
+    .boundingBox();
+  if (!chip || !top) throw new Error("The blocks aren't on screen.");
+  const formula = page.locator("[data-slot=run-plan-formula]");
+  const before = await formula.textContent();
+  // Escape cancels a drag, and releasing over the block afterwards adds nothing.
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 40, top.y + top.height / 2, { steps: 8 });
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2, {
+    steps: 8,
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Move cancelled.")).toBeAttached();
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await expect(formula).toHaveText(before ?? "");
+  await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 40, top.y + top.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    /^Easy 1 km → Warm up 10 min → 3 × Fast 1 min/,
+  );
+  const sheet = await editRunStep(page, "Fast");
+  await expect(sheet.getByText("Changes apply to every rep.")).toBeVisible();
+  await sheet.getByLabel(/^Seconds/).fill("90");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save run plan", exact: true })
+    .click();
+  await expect(status).toHaveText("Saved", { timeout: 20000 });
+  const settings = (await records(page)).flatMap((r) =>
+    r.data.kind === "settings" ? [r.data] : [],
+  )[0];
+  expect(
+    settings?.dayPlans?.[date]?.run?.steps.map(
+      (step) => `${step.name} ${step.target}`,
+    ),
+  ).toEqual([
+    "Easy 1000",
+    "Warm up 600",
+    "Fast 90",
+    "Recovery 60",
+    "Fast 90",
+    "Recovery 60",
+    "Fast 90",
+    "Cool down 300",
+  ]);
+  // Fitness stores contract 12, so the plan keeps its repeat.
+  expect(settings?.dayPlans?.[date]?.run?.repeats).toEqual([
+    { first: 2, length: 2, count: 3, skipLast: true },
+  ]);
+  await page.goto(url);
+  await expect(
+    page.getByRole("group", { name: "Repeat, 3 times", exact: true }),
+  ).toBeVisible();
+  const skip = page.getByLabel(/^Skip the last recovery/);
+  await expect(skip).toBeChecked();
+  // A repeat that plays once plays every step, so the choice stays hidden.
+  const fewer = page.getByRole("button", { name: "Fewer reps", exact: true });
+  await fewer.click();
+  await fewer.click();
+  await expect(skip).toHaveCount(0);
+  await page.getByRole("button", { name: "More reps", exact: true }).click();
+  await expect(skip).toBeChecked();
+});
+
+test.describe("while Fitness stores contract 11", () => {
+  // The raise sets the contract and its floor back to the newest, as every
+  // run's setup does, so a run stopped before this hook leaves nothing
+  // lowered for the next one. Hooks run after a test times out too.
+  test.afterEach(async () => {
+    const pool = await testDatabase();
+    try {
+      await raiseStored(pool, appContract, null);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  test("a run plan with a repeat saves every rep as steps", async ({
+    page,
+  }) => {
+    // Only tests lower the stored contract: with its forward-only trigger
+    // off, and with the floor the last raise set moved to match.
+    await withTestDatabase(async (sql) => {
+      const table = relationName(sql, "fitness_records_contract");
+      const floor = relationName(sql, "fitness_contract_floor");
+      await sql.unsafe(
+        `ALTER TABLE ${table} DISABLE TRIGGER fitness_contract_forward`,
+      );
+      await sql.unsafe(
+        `CREATE OR REPLACE FUNCTION ${floor}() RETURNS integer LANGUAGE sql IMMUTABLE RETURN 11`,
+      );
+      await sql`UPDATE ${sql.unsafe(table)} SET contract = 11`;
+      await sql.unsafe(
+        `ALTER TABLE ${table} ENABLE TRIGGER fitness_contract_forward`,
+      );
+    });
+    const status = page.locator("[data-slot=sync-state]");
+    const date = "2027-03-16";
+    const url = `/run?date=${date}&editPlan=true`;
+    await page.goto(url);
+    await expect(status).toHaveText("Saved");
+    await page.getByLabel("Run name", { exact: true }).fill("Synthetic reps");
+    await page.getByRole("button", { name: "Add Repeat", exact: true }).click();
+    await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+      "4 × Fast 1 min, recovery 1 min between",
+    );
+    await page
+      .getByRole("button", { name: "Save run plan", exact: true })
+      .click();
+    // Fitness accepts the plan, so nothing waits or is refused.
+    await expect(status).toHaveText("Saved", { timeout: 20000 });
+    const settings = (await records(page)).flatMap((r) =>
+      r.data.kind === "settings" ? [r.data] : [],
+    )[0];
+    const run = settings?.dayPlans?.[date]?.run;
+    expect(run?.steps.map((step) => step.name)).toEqual([
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+    ]);
+    expect(run?.repeats).toBeUndefined();
+    // Opened again, the plan plays the same steps, each on its own.
+    await page.goto(url);
+    await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+      /^Fast 1 min → Recovery 1 min → Fast 1 min/,
+    );
+    await expect(page.getByRole("group", { name: /^Repeat, / })).toHaveCount(0);
+  });
 });
 
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({

@@ -340,6 +340,38 @@ test("the owner sees which recurring sessions a proposal adds or removes", () =>
   ]);
 });
 
+test("a proposal that copies a run's steps keeps the repeats the run planner saved", () => {
+  const repeats = [{ first: 1, length: 2, count: 1, skipLast: false }];
+  const planned = { ...intervals, repeats };
+  const current = settingsSchema.parse({
+    ...settings,
+    weeklyRuns: { Tuesday: planned },
+    dayPlans: { "2026-12-10": { type: "run", routine: null, run: planned } },
+  });
+  const proposal = storePlan({
+    summary: "Add a tempo run.",
+    weeklyRuns: { Tuesday: intervals, Thursday: tempo },
+    datedRuns: { "2026-12-10": { ...intervals, name: "Track night" } },
+  });
+  const reviewed = reviewPlan(current, proposal, monday);
+  if (!reviewed.ok) throw new Error(JSON.stringify(reviewed.errors));
+  expect(reviewed.settings.weeklyRuns?.Tuesday).toEqual(planned);
+  expect(reviewed.settings.weeklyRuns?.Thursday).toEqual(tempo);
+  expect(reviewed.settings.dayPlans?.["2026-12-10"]?.run).toEqual({
+    ...planned,
+    name: "Track night",
+  });
+  // Different steps leave the saved repeats behind.
+  const changed = { ...intervals, steps: intervals.steps.slice(0, 2) };
+  const replaced = reviewPlan(
+    current,
+    storePlan({ summary: "Shorten it.", weeklyRuns: { Tuesday: changed } }),
+    monday,
+  );
+  if (!replaced.ok) throw new Error(JSON.stringify(replaced.errors));
+  expect(replaced.settings.weeklyRuns?.Tuesday).toEqual(changed);
+});
+
 test("runTimeline sizes mixed steps proportionally, classifies effort zones and compresses repeats", () => {
   const workout = structuredRunSchema.parse({
     name: "5x800m intervals",

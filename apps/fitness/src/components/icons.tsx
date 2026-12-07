@@ -47,6 +47,9 @@ const paths = {
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
   minus: <path d="M7 12h10" />,
+  repeat: (
+    <path d="M17 2.5l3 3-3 3M4 11.5V10a4.5 4.5 0 0 1 4.5-4.5H20M7 21.5l-3-3 3-3M20 12.5V14a4.5 4.5 0 0 1-4.5 4.5H4" />
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />

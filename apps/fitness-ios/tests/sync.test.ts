@@ -2,7 +2,10 @@ import { Database as SQLite } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { openTables, tableStorage } from "../src/data/tables";
 import type { Database } from "../src/data/tables";
+import { requiredContract } from "@bent/fitness-contracts";
 import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
+import { addRunBlock, parseRunBlocksPlan, runPlanDraft } from "@bent/fitness-contracts/run-blocks";
+import { saveRunPlan } from "@bent/fitness-contracts/week";
 import type { Mutation, RecordEntry, SaveResult } from "@bent/fitness-contracts/domain";
 import { OfflineError, RejectedChange, SyncEngine } from "../src/data/sync-engine";
 import type { Pending, SyncStorage, Transport } from "../src/data/sync-engine";
@@ -1058,4 +1061,76 @@ test("changes an older build queued under an upper-case ID stay one record once 
   expect(shown[0]?.data).toMatchObject({ name: "Porridge" });
   expect(engine.latest(upper).revision).toBe(2);
   engine.stop();
+});
+
+describe("run plans while Fitness stores records contract 11", () => {
+  const ahead = "This change uses fields the bent Fitness app can't read yet. Remove them and try again.";
+  /** Fitness storing contract 11, refusing changes that need a newer one as the server does. */
+  function storingEleven() {
+    const fitness = fakeFitness([settingsRecord]);
+    const load = fitness.transport.load;
+    fitness.transport.load = async () => ({ ...(await load()), contract: 11 });
+    const save = fitness.transport.save;
+    fitness.transport.save = async (request) => {
+      if (request.data && requiredContract(request.data) > 11) throw new RejectedChange(ahead);
+      return save(request);
+    };
+    return fitness;
+  }
+  const plan = [
+    ...addRunBlock([], "warmup").blocks,
+    ...addRunBlock([], "repeat").blocks,
+    ...addRunBlock([], "cooldown").blocks,
+  ];
+
+  test("a run plan with a repeat saves every rep as steps, and Fitness accepts it", async () => {
+    const fitness = storingEleven();
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.getState().storedContract).toBe(11);
+    // The Save button parses the plan with the contract the engine reports.
+    const parsed = parseRunBlocksPlan("Track night", plan, "", engine.getState().storedContract);
+    if (!parsed.run) throw new Error(parsed.error);
+    expect(parsed.run.repeats).toBeUndefined();
+    const result = saveRunPlan(settings, "2026-11-03", "2026-11-02", [], false, parsed.run);
+    if ("error" in result) throw new Error(result.error);
+    expect(engine.put(result.settings, settingsId, settingsRecord.revision)).toBe(true);
+    await engine.flush();
+    expect(engine.getState()).toMatchObject({ pending: 0, rejected: null, error: "" });
+    const saved = fitness.records.get(settingsId)?.data;
+    const run = saved?.kind === "settings" ? saved.dayPlans?.["2026-11-03"]?.run : undefined;
+    expect(run?.steps.map((step) => step.name)).toEqual([
+      "Warm up",
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Cool down",
+    ]);
+    expect(run?.repeats).toBeUndefined();
+    // Opened again, the plan shows each step on its own.
+    expect(runPlanDraft(run).blocks.every((block) => block.kind === "step")).toBe(true);
+  });
+
+  test("a change with repeats that Fitness refuses stays queued with its repeats", async () => {
+    const fitness = storingEleven();
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    const parsed = parseRunBlocksPlan("Track night", plan, "", 12);
+    if (!parsed.run) throw new Error(parsed.error);
+    expect(parsed.run.repeats).toBeDefined();
+    const result = saveRunPlan(settings, "2026-11-03", "2026-11-02", [], false, parsed.run);
+    if ("error" in result) throw new Error(result.error);
+    engine.put(result.settings, settingsId, settingsRecord.revision);
+    await engine.flush();
+    expect(engine.getState()).toMatchObject({ pending: 1, rejected: { message: ahead } });
+    const queued = device.pending.get(owner)?.[0]?.request.data;
+    expect(queued?.kind === "settings" && queued.dayPlans?.["2026-11-03"]?.run?.repeats).toBeTruthy();
+    expect(fitness.records.get(settingsId)?.revision).toBe(settingsRecord.revision);
+  });
 });

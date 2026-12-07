@@ -3,6 +3,8 @@ import { z } from "zod";
 export const runningContract = 6;
 /** Records contract 9 adds `watchSpeech` to settings. */
 export const watchSpeechContract = 9;
+/** Records contract 12 adds `repeats` to structured runs. */
+export const runRepeatsContract = 12;
 
 /**
  * Whether Apple Watch speaks a run cue that iPhone can't play through
@@ -12,6 +14,7 @@ export function speaksOnWatch(settings: { watchSpeech?: boolean }) {
   return settings.watchSpeech !== false;
 }
 export const maximumRunSteps = 40;
+export const runFasterFirst = "Enter the faster pace first.";
 
 export const runStepSchema = z
   .object({
@@ -45,8 +48,31 @@ export const runStepSchema = z
   )
   .refine(
     (step) => !step.pace || step.pace.fast <= step.pace.slow,
-    "Enter the faster pace first.",
+    runFasterFirst,
   );
+
+/**
+ * A repeat in a saved run, as the run planner built it. Its reps are
+ * already written out in `steps`, which is what every reader plays: the
+ * repeat starts at step `first`, each rep has `length` steps, it plays
+ * `count` times, and with `skipLast` the last rep leaves out its final
+ * step when the repeat plays more than once. The run planner checks it
+ * against `steps` and opens the steps one by one when it doesn't match
+ * them.
+ */
+export const runRepeatSchema = z
+  .object({
+    first: z
+      .number()
+      .int()
+      .min(0)
+      .max(maximumRunSteps - 1),
+    length: z.number().int().min(1).max(maximumRunSteps),
+    count: z.number().int().min(1).max(maximumRunSteps),
+    skipLast: z.boolean(),
+  })
+  .strict();
+export type RunRepeat = z.infer<typeof runRepeatSchema>;
 
 export const structuredRunSchema = z
   .object({
@@ -70,6 +96,14 @@ export const structuredRunSchema = z
       .min(1)
       .max(maximumRunSteps)
       .describe("Steps in execution order, including each repeat"),
+    repeats: z
+      .array(runRepeatSchema)
+      .min(1)
+      .max(maximumRunSteps)
+      .optional()
+      .describe(
+        "Records contract 12: repeats the run planner made over `steps`, which already lists every rep. Leave it out when planning steps.",
+      ),
   })
   .strict();
 
@@ -140,6 +174,9 @@ export function runDistanceGoal(run: StructuredRun) {
 export const runStepCount = (run: StructuredRun) =>
   `${run.steps.length} run ${run.steps.length === 1 ? "step" : "steps"}`;
 
+/** A step's name as shown, or "Step" when it has none. */
+const stepLabel = (name: string) => name.trim() || "Step";
+
 export const runCopy = {
   easy: "Keep a conversational pace. You should be able to talk in sentences.",
   steps: "Run steps",
@@ -156,11 +193,41 @@ export const runCopy = {
   fasterPace: "Faster pace · min/km",
   slowerPace: "Slower pace · min/km",
   optionalPace: "Pace is optional. Enter both bounds as min:ss.",
-  add: "Add step",
+  noPace: "No pace",
   duplicate: "Duplicate step",
   up: "Move step up",
   down: "Move step down",
+  intoRepeat: "Move into repeat",
+  outOfRepeat: "Move out of repeat",
+  repeatUp: "Move repeat up",
+  repeatDown: "Move repeat down",
   remove: "Remove step",
+  editStep: "Edit step",
+  done: "Done",
+  length: "Length",
+  noLength: "No length",
+  repeatCount: "Repeat count",
+  shorter: "Shorter",
+  longer: "Longer",
+  addBlock: "Add a block",
+  addBlockHelp:
+    "Tap a block to add it to the end, or drag it into place. Drag a step into a repeat to include it.",
+  addPreset: (name: string) => `Add ${name}`,
+  plan: "Plan",
+  repeat: "Repeat",
+  fewerReps: "Fewer reps",
+  moreReps: "More reps",
+  times: (count: number) => `${count} ${count === 1 ? "time" : "times"}`,
+  everyRep: "Changes apply to every rep.",
+  stepLabel,
+  skipLast: (name: string) => `Skip the last ${stepLabel(name).toLowerCase()}`,
+  maxSteps: "A run can have up to 40 steps.",
+  moveCancelled: "Move cancelled.",
+  added: (name: string) => `${name} added`,
+  move: (name: string) => `Move ${name}`,
+  removed: (name: string) => `${name} removed`,
+  keyboardMove:
+    "Drag to move. With the keyboard, hold Alt and press the up or down arrow.",
   frequency: "Repeat",
   once: "This date",
   weekly: (weekday: string | undefined) =>
@@ -192,15 +259,22 @@ export type RunStepDraft = {
   slow: string;
 };
 
-export function runDraft(run?: StructuredRun) {
-  const steps: RunStepDraft[] = run?.steps.map((step) => ({
+/** An editable copy of a saved step, with a new id. */
+export function runStepDraft(step: RunStep): RunStepDraft {
+  return {
     id: crypto.randomUUID(),
     name: step.name,
     metric: step.metric,
     target: String(step.target),
     fast: step.pace ? runPace(step.pace.fast) : "",
     slow: step.pace ? runPace(step.pace.slow) : "",
-  })) ?? [blankRunStep()];
+  };
+}
+
+export function runDraft(run?: StructuredRun) {
+  const steps: RunStepDraft[] = run?.steps.map(runStepDraft) ?? [
+    blankRunStep(),
+  ];
   return {
     name: run?.name ?? "",
     distance:
@@ -211,7 +285,7 @@ export function runDraft(run?: StructuredRun) {
   };
 }
 
-export function blankRunStep(): RunStepDraft {
+function blankRunStep(): RunStepDraft {
   return {
     id: crypto.randomUUID(),
     name: "",
@@ -227,6 +301,25 @@ function paceSeconds(text: string) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
 }
 
+/** A draft step as a saved step, or the schema's reasons it isn't one. */
+export function parseRunStepDraft({
+  name,
+  metric,
+  target,
+  fast,
+  slow,
+}: RunStepDraft) {
+  return runStepSchema.safeParse({
+    name,
+    metric,
+    target: /^\d+$/.test(target.trim()) ? Number(target) : NaN,
+    pace:
+      fast.trim() || slow.trim()
+        ? { fast: paceSeconds(fast), slow: paceSeconds(slow) }
+        : undefined,
+  });
+}
+
 export function parseRunPlan(
   name: string,
   steps: RunStepDraft[],
@@ -234,16 +327,8 @@ export function parseRunPlan(
 ) {
   if (!name.trim()) return { error: "Enter a run name." };
   const parsed: RunStep[] = [];
-  for (const [index, { name, metric, target, fast, slow }] of steps.entries()) {
-    const result = runStepSchema.safeParse({
-      name,
-      metric,
-      target: /^\d+$/.test(target.trim()) ? Number(target) : NaN,
-      pace:
-        fast.trim() || slow.trim()
-          ? { fast: paceSeconds(fast), slow: paceSeconds(slow) }
-          : undefined,
-    });
+  for (const [index, step] of steps.entries()) {
+    const result = parseRunStepDraft(step);
     if (!result.success)
       return {
         error: `Check step ${index + 1}. Enter a name and a positive whole-number target. For pace, enter both bounds as min:ss, faster first.`,
@@ -270,31 +355,6 @@ export function parseRunPlan(
   return result.success
     ? { run: result.data }
     : { error: "Enter a run name and 1 to 40 steps." };
-}
-
-export function moveRunStep(
-  steps: RunStepDraft[],
-  index: number,
-  offset: -1 | 1,
-) {
-  const next = [...steps];
-  const first = steps[index];
-  const second = steps[index + offset];
-  if (first && second) {
-    next[index] = second;
-    next[index + offset] = first;
-  }
-  return next;
-}
-
-export function duplicateRunStep(steps: RunStepDraft[], index: number) {
-  const step = steps[index];
-  if (!step || steps.length >= maximumRunSteps) return steps;
-  return [
-    ...steps.slice(0, index + 1),
-    { ...step, id: crypto.randomUUID() },
-    ...steps.slice(index + 1),
-  ];
 }
 
 export const runEffortZones = [
@@ -340,9 +400,10 @@ const easyPattern =
   /\b(easy|aerobic|base|conversational|relaxed|light|long|endurance)\b/i;
 const jogPattern = /\bjog(?:ging)?\b/i;
 
-function classifyRunStepZone(
+/** A step's effort zone, from its name, or from its pace among the run's other steps. */
+export function runStepZone(
   step: RunStep,
-  allSteps: readonly RunStep[],
+  allSteps: readonly RunStep[] = [step],
 ): RunEffortZone {
   const name = step.name;
   if (warmupPattern.test(name)) return "warmup";
@@ -391,7 +452,8 @@ function distanceMetres(km: string) {
     : undefined;
 }
 
-function sameRunStep(a: RunStep, b: RunStep) {
+/** Whether two steps match in every field. */
+export function sameRunStep(a: RunStep, b: RunStep) {
   return (
     a.name === b.name &&
     a.metric === b.metric &&
@@ -399,6 +461,24 @@ function sameRunStep(a: RunStep, b: RunStep) {
     a.pace?.fast === b.pace?.fast &&
     a.pace?.slow === b.pace?.slow
   );
+}
+
+/**
+ * `run` with the repeats `saved` has, when `run` has none and plays the
+ * same steps in the same order. A run written without its repeats, such as
+ * an assistant's copy of an unchanged run, keeps them.
+ */
+export function withSavedRepeats(
+  run: StructuredRun,
+  saved: StructuredRun | undefined,
+): StructuredRun {
+  if (run.repeats || !saved?.repeats) return run;
+  if (
+    run.steps.length !== saved.steps.length ||
+    run.steps.some((step, index) => !sameRunStep(step, saved.steps[index]!))
+  )
+    return run;
+  return { ...run, repeats: saved.repeats };
 }
 
 export type RunTimelineSegment = {
@@ -537,8 +617,8 @@ function compressRunSteps(steps: readonly RunStep[]): CompressedBlock[] {
         i + count * 2 < steps.length &&
         sameRunStep(pattern[0]!, steps[i + count * 2]!) &&
         (count > 1 ||
-          zoneIntensity[classifyRunStepZone(pattern[0]!, steps)] >=
-            zoneIntensity[classifyRunStepZone(pattern[1]!, steps)]);
+          zoneIntensity[runStepZone(pattern[0]!, steps)] >=
+            zoneIntensity[runStepZone(pattern[1]!, steps)]);
       if (trailingPrimary) {
         const totalReps = count + 1;
         const consumed = count * 2 + 1;
@@ -613,7 +693,7 @@ const defaultFallbackPaceSecPerKm = 360;
 
 export function runTimeline(run: StructuredRun): RunTimeline {
   const steps = run.steps;
-  const zonesByIndex = steps.map((step) => classifyRunStepZone(step, steps));
+  const zonesByIndex = steps.map((step) => runStepZone(step, steps));
   const allTime = steps.every((step) => step.metric === "time");
   const allDistance = steps.every((step) => step.metric === "distance");
   const paced = steps

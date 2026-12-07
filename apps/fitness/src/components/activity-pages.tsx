@@ -39,7 +39,8 @@ import {
   workoutPlanResultId,
   workoutSessionLink,
 } from "@bent/fitness-contracts/week";
-import { RunPlanEditor, RunSteps } from "./run-plan";
+import { RunSteps } from "./run-plan";
+import { RunPlanEditor } from "./run-plan-editor";
 import { EditConflict, editStatus } from "./record-edit";
 import type { Opened } from "./record-edit";
 import { cn } from "@bent/ui/utils";

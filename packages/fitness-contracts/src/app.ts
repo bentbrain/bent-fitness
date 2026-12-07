@@ -3,7 +3,12 @@
  * with OAuth access tokens issued to its own client.
  */
 import { z } from "zod";
-import { runningContract, watchSpeechContract } from "./running";
+import {
+  runningContract,
+  runRepeatsContract,
+  watchSpeechContract,
+} from "./running";
+import type { StructuredRun } from "./running";
 import { runDetailsContract } from "./run-details";
 import {
   mealDetailsContract,
@@ -36,13 +41,14 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   and a photo upload or removal sends `X-Fitness-Made-In`.
  * - 11: run details on runs from Apple Health (a `details` summary on the
  *   run, the stored details read on demand) and the run results screens.
+ * - 12: the repeats the run planner made (`repeats` on a structured run).
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 11;
+export const appContract = 12;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -154,9 +160,23 @@ function exerciseIds(data: Entity): string[] {
         : null;
   return workout?.exercises.map((item) => item.prescription.id) ?? [];
 }
+/** Every structured run in settings: weekly, dated and additional. */
+function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
+  return [
+    ...Object.values(settings.weeklyRuns ?? {}),
+    ...Object.values(settings.dayPlans ?? {}).map((plan) => plan.run),
+    ...Object.values(settings.extraSessions ?? {}).flatMap((sessions) =>
+      sessions.map((session) =>
+        session.type === "run" ? session.run : undefined,
+      ),
+    ),
+  ].filter((run): run is StructuredRun => run !== undefined);
+}
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
+    if (settingsRuns(data).some((run) => run.repeats !== undefined))
+      return runRepeatsContract;
     if (data.watchSpeech !== undefined) return watchSpeechContract;
     if (data.extraSessions !== undefined) return multipleSessionsContract;
     if (
