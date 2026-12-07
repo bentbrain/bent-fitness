@@ -303,7 +303,8 @@ function Legend({
 }
 
 const weighIns = [
-  79.6, 79.4, 79.5, 79.2, 79.1, 79.2, 78.9, 78.8, 78.9, 78.6, 78.4,
+  79.5, 79.4, 79.5, 79.6, 79.4, 79.5, 79.2, 79.1, 79.2, 78.9, 78.8, 78.9, 78.6,
+  78.4,
 ];
 
 /** The weigh-ins before today's, newest first. */
@@ -315,14 +316,14 @@ const recentWeighIns: [string, string][] = [
 
 function BodyweightScene({ after }: { after: boolean }) {
   const points = after ? weighIns : weighIns.slice(0, -1);
-  const x = (index: number) => 10 + index * 24;
+  const x = (index: number) => 10 + index * 18;
   const y = (kg: number) => 8 + (79.8 - kg) * 38;
   const line = points
     .map((kg, index) => `${index ? "L" : "M"}${x(index)},${y(kg)}`)
     .join(" ");
   const last = points.length - 1;
   return (
-    <Screen title="Bodyweight" meta="Last 11 days">
+    <Screen title="Bodyweight" meta="Latest 14 weigh-ins">
       <Panel className="grid gap-2 p-3">
         <div className="flex items-baseline justify-between">
           <div>
@@ -339,7 +340,7 @@ function BodyweightScene({ after }: { after: boolean }) {
           </div>
           <div className="text-right">
             <span className="text-eyebrow text-muted-foreground uppercase">
-              7-day avg
+              Latest 7 avg
             </span>
             <div className="flex items-center justify-end gap-1.5 font-mono font-bold tabular-nums">
               {after ? "78.8" : "79.0"} kg

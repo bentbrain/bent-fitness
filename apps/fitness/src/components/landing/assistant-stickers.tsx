@@ -13,13 +13,15 @@ const stickerVariants = cva(
   {
     variants: {
       position: {
-        0: "z-30 -rotate-[5deg] bg-volt text-volt-foreground",
-        1: "z-20 -ml-1.5 rotate-[3deg] bg-session-a-bright text-ink",
-        2: "z-10 -ml-1.5 -rotate-[2deg] bg-session-b-bright text-ink",
+        first: "z-30 -rotate-[5deg] bg-volt text-volt-foreground",
+        second: "z-20 -ml-1.5 rotate-[3deg] bg-session-a-bright text-ink",
+        third: "z-10 -ml-1.5 -rotate-[2deg] bg-session-b-bright text-ink",
       },
     },
   },
 );
+
+const positions = ["first", "second", "third"] as const;
 
 /** The assistants in a new random order, once the page is running in the browser. */
 export function useShuffledAssistants() {
@@ -62,7 +64,7 @@ export function AssistantStickers({
         <span
           key={name}
           aria-hidden="true"
-          className={stickerVariants({ position: index as 0 | 1 | 2 })}
+          className={stickerVariants({ position: positions[index] })}
         >
           {name}
         </span>

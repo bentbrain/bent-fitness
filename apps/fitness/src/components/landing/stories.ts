@@ -43,9 +43,9 @@ export const stories: Story[] = [
     prompt: "78.4 this morning",
     status: "Bodyweight · weigh-in saved",
     reply:
-      "Logged 78.4 kg. Your 7-day average is 78.8 kg, down 0.6 kg on last week.",
+      "Logged 78.4 kg. Your latest 7 weigh-ins average 78.8 kg, down 0.6 kg on the 7 before.",
     scene:
-      "Bodyweight screen showing 78.4 kg today and a 7-day average of 78.8 kg.",
+      "Bodyweight screen showing 78.4 kg today, with the latest 7 weigh-ins averaging 78.8 kg.",
   },
   {
     key: "run",

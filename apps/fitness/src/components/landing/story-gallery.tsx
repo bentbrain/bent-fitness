@@ -121,6 +121,8 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   const [playing, setPlaying] = useState(false);
   // Counts tab choices, so choosing the story already showing replays it.
   const [round, setRound] = useState(0);
+  // Whether the selected tab's progress bar is filling toward the next story.
+  const [filling, setFilling] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // The gallery plays once the browser says motion is welcome.
@@ -128,6 +130,8 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     setPlaying(motion);
   }, [motion]);
 
+  // Reveal the story's message, change and reply in turn. Pausing leaves
+  // what's showing in place.
   useEffect(() => {
     if (!motion) {
       setPhase(2);
@@ -137,14 +141,22 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     const timers = timeline.map(([next, ms]) =>
       setTimeout(() => setPhase(next), ms),
     );
-    if (playing)
-      timers.push(
-        setTimeout(
-          () => setCurrent((index) => (index + 1) % stories.length),
-          storyMs,
-        ),
-      );
     return () => timers.forEach(clearTimeout);
+  }, [current, motion, round]);
+
+  // While playing, move to the next story after each full turn.
+  useEffect(() => {
+    setFilling(false);
+    if (!motion || !playing) return;
+    const frame = requestAnimationFrame(() => setFilling(true));
+    const timer = setTimeout(
+      () => setCurrent((index) => (index + 1) % stories.length),
+      storyMs,
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [current, playing, motion, round]);
 
   const choose = (index: number) => {
@@ -153,11 +165,17 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     setRound((count) => count + 1);
   };
 
+  // Arrow keys move from the focused tab, which can differ from the story
+  // showing if the gallery moved on before the tab took focus.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const next = (current + step + stories.length) % stories.length;
+    const focused = tabs.current.findIndex(
+      (tab) => tab === document.activeElement,
+    );
+    const from = focused === -1 ? current : focused;
+    const next = (from + step + stories.length) % stories.length;
     choose(next);
     tabs.current[next]?.focus();
   };
@@ -171,6 +189,8 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
           aria-label="Example conversations"
           className="flex flex-wrap gap-1.5"
           onKeyDown={onKeyDown}
+          // Focus on the tabs stops the rotation; Play starts it again.
+          onFocus={() => setPlaying(false)}
         >
           {stories.map((item, index) => {
             const selected = index === current;
@@ -199,8 +219,8 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
                     aria-hidden="true"
                     className={cn(
                       "absolute inset-x-0 bottom-0 h-[3px] origin-left bg-ink/35 ease-linear",
-                      phase >= 0
-                        ? "scale-x-100 transition-transform duration-[7900ms]"
+                      filling
+                        ? "scale-x-100 transition-transform duration-[8000ms]"
                         : "scale-x-0",
                     )}
                   />

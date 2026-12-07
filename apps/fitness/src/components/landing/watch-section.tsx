@@ -17,13 +17,17 @@ const strengthPoints = [
 const strengthNote = "Keep your paired iPhone within reach so each set saves.";
 const runLede =
   "Plan runs in segments like warm-up, tempo, recovery and cool-down.";
-/** What the Watch says aloud, word for word. */
+/**
+ * What the Watch says aloud, word for word, from RunPlan.Step.instruction,
+ * RunSplits and the pace feedback in the Watch app.
+ */
 const runCues: [string, string][] = [
   [
     "Before tempo",
-    "Next: Tempo. 2 kilometres. Aim for 4 minutes 50 to 5 minutes 5 per kilometre.",
+    "Next: Tempo. 2000 metres. Aim for 4 minutes 50 seconds to 5 minutes 5 seconds per kilometre.",
   ],
-  ["Kilometre 6", "6 kilometres. 4 minutes 58 per kilometre. You're on pace."],
+  ["Kilometre 6", "6 kilometres at 4 minutes 58 seconds per kilometre."],
+  ["Pace check", "You're on pace."],
   ["Halfway", "Halfway through run."],
 ];
 const runNote =
@@ -244,7 +248,13 @@ function StrengthScreens() {
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    if (!motion) return;
+    if (!motion) {
+      // Without motion the set screen holds still.
+      setReps(10);
+      setPressed(false);
+      setRestEnd(null);
+      return;
+    }
     setReps(9);
     setPressed(false);
     setRestEnd(null);
@@ -263,10 +273,10 @@ function StrengthScreens() {
   // One ticker for the countdown, measured against a fixed end so it never
   // drifts or doubles up.
   useEffect(() => {
-    if (restEnd === null) return;
+    if (restEnd === null || !motion) return;
     const ticker = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(ticker);
-  }, [restEnd]);
+  }, [restEnd, motion]);
 
   if (restEnd !== null) {
     const left = Math.max(0, Math.ceil((restEnd - now) / 1000));

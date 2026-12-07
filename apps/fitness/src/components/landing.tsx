@@ -24,7 +24,12 @@ const inkOutline =
  * get in.
  */
 export function Welcome({ afterSignIn }: { afterSignIn: string }) {
-  const { betaOpen, publicSignup } = useLoaderData({ from: "__root__" });
+  const { assistantEndpoint, betaOpen, publicSignup } = useLoaderData({
+    from: "__root__",
+  });
+  // The assistant stories and setup steps show only when assistants can
+  // connect with plan access.
+  const assistant = assistantEndpoint !== null;
   // Sign-in opens once Clerk has loaded in the browser. The iPhone beta
   // needs no sign-in, so its links work throughout.
   const check = useSessionCheck();
@@ -92,14 +97,23 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
                 >
                   Fitness has entered the chat
                 </h1>
-                <p className="m-0 max-w-[36rem] text-[1.125rem] leading-[2] text-ink-foreground/80">
-                  Message <AssistantStickers order={order} /> or another
-                  supported assistant to log meals, runs and weigh-ins, or draft
-                  your next training plan.
-                </p>
-                <p className="m-0 text-meta text-ink-muted">
-                  AI is optional. You can do all of it by hand in the app.
-                </p>
+                {assistant ? (
+                  <>
+                    <p className="m-0 max-w-[36rem] text-[1.125rem] leading-[2] text-ink-foreground/80">
+                      Message <AssistantStickers order={order} /> or another
+                      supported assistant to log meals, runs and weigh-ins, or
+                      draft your next training plan.
+                    </p>
+                    <p className="m-0 text-meta text-ink-muted">
+                      AI is optional. You can do all of it by hand in the app.
+                    </p>
+                  </>
+                ) : (
+                  <p className="m-0 max-w-[36rem] text-[1.125rem] leading-relaxed text-ink-foreground/80">
+                    Log strength sessions, runs, food and bodyweight on the web,
+                    iPhone and Apple Watch.
+                  </p>
+                )}
                 {!publicSignup && (
                   <p className="m-0 text-ink-muted">Access is by invitation.</p>
                 )}
@@ -116,10 +130,10 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
                 </AlertDescription>
               </Alert>
             )}
-            <StoryGallery order={order} />
+            {assistant && <StoryGallery order={order} />}
           </div>
         </section>
-        <HowItWorks />
+        {assistant && <HowItWorks />}
         <WatchSection />
         <RunResultsSection />
         <IPhoneSection
@@ -144,9 +158,9 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
               Show up. Let Fitness keep track.
             </h2>
             <p className="m-0 max-w-[36rem] text-[1.125rem] leading-relaxed text-ink-foreground/80">
-              Log workouts, runs, food and bodyweight across the web, iPhone and
-              Apple Watch, and connect a supported assistant whenever you want a
-              hand.
+              {assistant
+                ? "Log workouts, runs, food and bodyweight across the web, iPhone and Apple Watch, and connect a supported assistant whenever you want a hand."
+                : "Log workouts, runs, food and bodyweight across the web, iPhone and Apple Watch."}
             </p>
             {(publicSignup || betaOpen) && (
               <div className="flex flex-wrap items-center gap-[0.65rem]">
