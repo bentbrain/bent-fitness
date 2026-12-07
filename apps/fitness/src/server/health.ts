@@ -24,6 +24,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
+import { withPlannedRun } from "@bent/fitness-contracts/week";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
 import {
@@ -245,9 +246,25 @@ async function decide(
   const receivedRuns = new Map(
     samples.runs.map((run) => [runKey(run.start), run]),
   );
-  const sessionsEnabled =
-    receivedRuns.size > 0 &&
-    (await change.contract()) >= multipleSessionsContract;
+  // Only runs depend on the stored contract.
+  const storedContract = receivedRuns.size > 0 ? await change.contract() : 0;
+  const sessionsEnabled = storedContract >= multipleSessionsContract;
+  /** A new Health run as it's saved, keeping the planned run it completes. */
+  function createdRun(run: Extract<Entity, { kind: "run" }>) {
+    const mutation = created(run);
+    return settings?.kind === "settings"
+      ? {
+          ...mutation,
+          data: withPlannedRun(
+            settings,
+            [...live.values()],
+            mutation.id,
+            run,
+            storedContract,
+          ),
+        }
+      : mutation;
+  }
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
     settings?.kind === "settings" &&
@@ -542,7 +559,7 @@ async function decide(
       }
       // A closer match took this run's entry: save the Health run itself.
       const saved = await change.save(
-        created(
+        createdRun(
           runSchema.parse({
             kind: "run",
             date: l.date,
@@ -618,7 +635,7 @@ async function decide(
         ambiguousRunDate(run.date) ||
         runSessionsDone(run.date));
     const saved = await change.save(
-      created(
+      createdRun(
         runSchema.parse({
           kind: "run",
           date: run.date,

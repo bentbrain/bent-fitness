@@ -40,8 +40,13 @@ const { loadRecords, saveRecord } = store;
 const EARLIER_ENROLLMENTS = await Bun.file(
   new URL("./fixtures/schema/enrollments-earlier.sql", import.meta.url),
 ).text();
-const { completedActivity, defaultSettings, regularSessionId, settingsId } =
-  await import("@bent/fitness-contracts/domain");
+const {
+  completedActivity,
+  defaultSettings,
+  regularSessionId,
+  settingsId,
+  settingsSchema,
+} = await import("@bent/fitness-contracts/domain");
 const { dayInfo, recordedText, unmatchedRecordedText } =
   await import("@bent/fitness-contracts/week");
 const { weeklySummary } = await import("@bent/fitness-contracts/progress");
@@ -3089,6 +3094,76 @@ describe("device import", () => {
           week: { done: 2, planned: 2, plannedDone: 1 },
           unplanned: 1,
         });
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "keeps the planned run each new Health run completes from records contract 14",
+    async () => {
+      // A Tuesday, which the default schedule plans as one run.
+      const date = "2026-11-17";
+      const separate = isolatedSchema("fitness_planned_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 14, null);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-02", timezone),
+          dayPlans: {
+            [date]: {
+              type: "run",
+              routine: null,
+              run: {
+                name: "Threshold: 3 x 8 min",
+                steps: [{ name: "Threshold", metric: "time", target: 480 }],
+              },
+            },
+          },
+        });
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: settings,
+            })
+          ).status,
+        ).toBe("saved");
+        const key = await deviceKey();
+        const sample = (n: number, km: number, minutes: number) => ({
+          ref: ref("r", n),
+          name: "Running",
+          start: `${date}T0${n}:00:00+10:00`,
+          duration: minutes * 60,
+          distance: { qty: km, units: "km" },
+        });
+        // Two untagged runs in one import: the first completes the session.
+        const batch = await post(key, {
+          data: { workouts: [sample(6, 9, 46), sample(7, 3, 18)] },
+        });
+        expect(await batch.json()).toMatchObject({
+          outcomes: [{ code: "new" }, { code: "new" }],
+        });
+        const runs = (await loadRecords(owner)).flatMap(({ data }) =>
+          data.kind === "run" && data.date === date ? [data] : [],
+        );
+        expect(
+          runs
+            .map(({ distanceKm, planned }) => ({ distanceKm, planned }))
+            .sort((a, b) => b.distanceKm - a.distanceKm),
+        ).toEqual([
+          {
+            distanceKm: 9,
+            planned: { name: "Threshold: 3 x 8 min", structured: true },
+          },
+          { distanceKm: 3, planned: undefined },
+        ]);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());

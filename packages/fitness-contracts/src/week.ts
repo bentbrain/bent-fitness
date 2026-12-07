@@ -19,7 +19,13 @@ import {
   unplannedWorkoutSessionId,
 } from "./domain";
 import type { PlanState, RingSegment, SessionKind } from "./logbook";
-import { runCopy, runTimeline, runWeekday, weekdays } from "./running";
+import {
+  plannedRunContract,
+  runCopy,
+  runTimeline,
+  runWeekday,
+  weekdays,
+} from "./running";
 import type { StructuredRun } from "./running";
 import { settingsSchema } from "./domain";
 import type {
@@ -96,30 +102,80 @@ export type RunSession = {
   structured: boolean;
 };
 
+type Run = Extract<Entity, { kind: "run" }>;
+
 /**
- * Each run record's session by record ID, matched to the plan the way the
- * week matches it: a run completes the added session it names, or the
- * date's regular run.
+ * The planned session each run record completes, by record ID, matched to
+ * the plan the way the week matches it: a run completes the added session
+ * it names, or the date's regular run.
  */
-export function runSessions(settings: Settings, records: RecordEntry[]) {
-  const sessions = new Map<string, RunSession>();
+function runPlans(settings: Settings, records: RecordEntry[]) {
+  const matched = new Map<string, ScheduledSession>();
   for (const [date, day] of completedActivity(records)) {
     if (!day.run) continue;
     const plans = scheduledSessions(settings, date);
     const results = sessionResults(plans, day);
     for (const plan of plans) {
       const recordId = results.get(plan.id);
-      if (plan.type === "run" && recordId)
-        sessions.set(recordId, {
-          name: sessionName(plan),
-          structured: Boolean(plan.run),
-        });
+      if (plan.type === "run" && recordId) matched.set(recordId, plan);
     }
-    for (const { recordId, type } of day.sessions ?? [])
-      if (type === "run" && !sessions.has(recordId))
-        sessions.set(recordId, { name: "Run", structured: false });
+  }
+  return matched;
+}
+
+function plannedOf(plan: ScheduledSession): RunSession {
+  return { name: sessionName(plan), structured: Boolean(plan.run) };
+}
+
+/**
+ * Each run record's session by record ID. A run keeps the planned run it
+ * completed when it was saved, from records contract 14. A run saved
+ * without it is matched to the plan as it is now.
+ */
+export function runSessions(settings: Settings, records: RecordEntry[]) {
+  const plans = runPlans(settings, records);
+  const sessions = new Map<string, RunSession>();
+  for (const { id, data } of trainingRecords(records)) {
+    if (data.kind !== "run") continue;
+    const plan = plans.get(id);
+    sessions.set(
+      id,
+      data.planned ??
+        (plan ? plannedOf(plan) : { name: "Run", structured: false }),
+    );
   }
   return sessions;
+}
+
+/**
+ * A run as it's saved under record `id`: once Fitness stores records
+ * contract 14 it keeps the planned run it completes among `records`, so
+ * History keeps its name after the plan changes. An edit that keeps the
+ * run's date and plan link keeps what `previous` completed.
+ */
+export function withPlannedRun(
+  settings: Settings,
+  records: RecordEntry[],
+  id: string,
+  run: Run,
+  storedContract: number,
+  previous?: Run,
+): Run {
+  const saved: Run = { ...run };
+  delete saved.planned;
+  if (storedContract < plannedRunContract) return saved;
+  if (
+    previous?.planned &&
+    previous.date === saved.date &&
+    previous.planSessionId === saved.planSessionId &&
+    previous.unplanned === saved.unplanned
+  )
+    return { ...saved, planned: previous.planned };
+  const plan = runPlans(settings, [
+    ...records.filter((record) => record.id !== id),
+    { id, revision: 1, data: saved, updatedAt: "" },
+  ]).get(id);
+  return plan ? { ...saved, planned: plannedOf(plan) } : saved;
 }
 
 export type DayState = "done" | "missed" | "planned" | "rest";

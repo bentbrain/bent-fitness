@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import {
+  plannedRunContract,
   runningContract,
   runRepeatsContract,
   watchSpeechContract,
@@ -45,13 +46,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 12: the repeats the run planner made (`repeats` on a structured run).
  * - 13: settings with no routines, for a profile saved before its owner
  *   chooses a plan.
+ * - 14: the planned run a run completed (`planned` on a run: its name and
+ *   whether it had set steps), kept when the plan changes.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 13;
+export const appContract = 14;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -207,6 +210,8 @@ function dataContract(data: Entity): number {
       return mealDetailsContract;
     return nutrients.some((nutrient) => data[nutrient] !== undefined) ? 2 : 1;
   }
+  if (data.kind === "run" && data.planned !== undefined)
+    return plannedRunContract;
   if (data.kind === "run" && data.details !== undefined)
     return runDetailsContract;
   if (data.kind === "run" && (data.planSessionId || data.unplanned))

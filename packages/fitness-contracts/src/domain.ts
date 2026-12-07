@@ -484,6 +484,18 @@ export const runSchema = z
      * this run, which `GET /api/app/run-details/:id` serves.
      */
     details: runDetailsSummarySchema.optional(),
+    /**
+     * Records contract 14: the planned run this run completed when it was
+     * saved, so History keeps its name after the plan changes. `structured`
+     * marks a run with set steps, which easy run pace leaves out.
+     */
+    planned: z
+      .object({
+        name: structuredRunSchema.shape.name,
+        structured: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(

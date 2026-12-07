@@ -425,6 +425,40 @@ describe.skipIf(!configured)("app API", () => {
       expect((await body(unplanned)).error).toContain("can't read yet");
       setMinimumAppContractForTests(13);
       expect((await body(await save(planless, 6, "13"))).status).toBe("saved");
+      // Builds before 14 would drop the planned run a run completed.
+      const runId = crypto.randomUUID();
+      const saveRun = (data: unknown, contract: string) =>
+        api.handleRecordSave(
+          bearer(
+            token(),
+            {
+              ...json({
+                id: runId,
+                revision: 0,
+                operationId: crypto.randomUUID(),
+                data,
+              }),
+              headers: {
+                "content-type": "application/json",
+                "X-Fitness-Contract": contract,
+              },
+            },
+            "/api/app/records",
+          ),
+        );
+      const threshold = {
+        kind: "run",
+        date: "2026-11-30",
+        minutes: 46,
+        distanceKm: 9,
+        notes: "",
+        planned: { name: "Threshold: 3 x 8 min", structured: true },
+      };
+      const named = await saveRun(threshold, "13");
+      expect(named.status).toBe(422);
+      expect((await body(named)).error).toContain("can't read yet");
+      setMinimumAppContractForTests(14);
+      expect((await body(await saveRun(threshold, "14"))).status).toBe("saved");
     } finally {
       setMinimumAppContractForTests();
     }

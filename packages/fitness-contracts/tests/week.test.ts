@@ -20,6 +20,7 @@ import type {
   Settings,
 } from "../src/domain";
 import { requiredContract } from "../src/app";
+import { plannedRunContract } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
 import { weeklySummary } from "../src/progress";
 import {
@@ -44,6 +45,7 @@ import {
   resetWeek,
   runSessionLink,
   runSessions,
+  withPlannedRun,
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
@@ -1865,6 +1867,75 @@ describe("run sessions", () => {
       structured: true,
     });
     expect(sessions.get(rest.id)).toEqual({ name: "Run", structured: false });
+  });
+
+  test("keeps the planned run a run saved, whatever the plan says now", () => {
+    const kept = record({
+      ...run(saturday),
+      planned: { name: "Long run", structured: false },
+    });
+    expect(runSessions(planned, [kept]).get(kept.id)).toEqual({
+      name: "Long run",
+      structured: false,
+    });
+  });
+
+  test("saves the planned run a run completes from records contract 14", () => {
+    const id = "00000000-0000-4000-8000-0000000000f1";
+    const hard = run(saturday);
+    const saved = withPlannedRun(planned, [], id, hard, plannedRunContract);
+    expect(saved.planned).toEqual({
+      name: "Threshold: 3 x 8 min",
+      structured: true,
+    });
+    expect(requiredContract(saved)).toBe(plannedRunContract);
+    // Before contract 14 the run saves without it.
+    expect(
+      withPlannedRun(planned, [], id, saved, plannedRunContract - 1).planned,
+    ).toBeUndefined();
+    // A run that completes no planned session keeps nothing.
+    expect(
+      withPlannedRun(planned, [], id, run(thursday), plannedRunContract)
+        .planned,
+    ).toBeUndefined();
+    // A second run on the day doesn't take the first one's session.
+    const first = record({ ...run(saturday), planSessionId: regularSessionId });
+    expect(
+      withPlannedRun(
+        planned,
+        [first],
+        id,
+        { ...run(saturday), unplanned: true },
+        plannedRunContract,
+      ).planned,
+    ).toBeUndefined();
+  });
+
+  test("an edit keeps what the run completed unless its date or link changes", () => {
+    const id = "00000000-0000-4000-8000-0000000000f2";
+    const before: Extract<Entity, { kind: "run" }> = {
+      ...run(saturday),
+      planned: { name: "Long run", structured: false },
+    };
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    const noted = withPlannedRun(
+      planned,
+      [stored],
+      id,
+      { ...run(saturday), notes: "Windy" },
+      plannedRunContract,
+      before,
+    );
+    expect(noted.planned).toEqual({ name: "Long run", structured: false });
+    const moved = withPlannedRun(
+      planned,
+      [stored],
+      id,
+      run(tuesday),
+      plannedRunContract,
+      before,
+    );
+    expect(moved.planned).toEqual({ name: "Easy run", structured: false });
   });
 
   test("names a second run on a run day a run", () => {

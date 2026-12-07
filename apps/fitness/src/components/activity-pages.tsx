@@ -35,6 +35,7 @@ import {
   lockedDay,
   planRoutine,
   runSessionLink,
+  withPlannedRun,
   sessionCopy,
   workoutPlanResultId,
   workoutSessionLink,
@@ -420,7 +421,17 @@ export function RunScreen({
         return;
       }
     }
-    if (sync.put(result.data, target?.id, target?.revision ?? 0))
+    // The run keeps the planned run it completes, so History keeps its name.
+    const id = target?.id ?? crypto.randomUUID();
+    const data = withPlannedRun(
+      settings,
+      sync.records,
+      id,
+      result.data,
+      sync.storedContract,
+      target?.data,
+    );
+    if (sync.put(data, id, target?.revision ?? 0))
       void navigate({
         to: "/history",
         search: dateSearch(result.data.date, today),

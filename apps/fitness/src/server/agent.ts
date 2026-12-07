@@ -69,6 +69,7 @@ import {
   storedExercises,
 } from "@bent/fitness-contracts";
 import {
+  plannedRunContract,
   runningContract,
   speaksOnWatch,
   watchSpeechContract,
@@ -76,7 +77,11 @@ import {
 } from "@bent/fitness-contracts/running";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
 import { dailyWeights, weeklySummary } from "@bent/fitness-contracts/progress";
-import { dayInfo, sessionName } from "@bent/fitness-contracts/week";
+import {
+  dayInfo,
+  sessionName,
+  withPlannedRun,
+} from "@bent/fitness-contracts/week";
 import {
   proposalAdditions,
   reviewPlan,
@@ -1535,7 +1540,7 @@ export async function logRun(
         throw new AgentError(
           "This planned session already has a result. Read the schedule again.",
         );
-      const data = parsed(runSchema, {
+      const logged = parsed(runSchema, {
         kind: "run",
         date,
         minutes: input.minutes,
@@ -1543,7 +1548,23 @@ export async function logRun(
         notes: input.notes ?? "",
         ...(input.planSessionId ? { planSessionId: input.planSessionId } : {}),
       });
-      const saved = await change.save(created(data));
+      // The run keeps the planned run it completes, so History keeps its name.
+      const mutation = created(logged);
+      const contract = await change.contract();
+      const known =
+        contract >= plannedRunContract
+          ? (a ?? account(await change.records()))
+          : null;
+      const data = known?.settings
+        ? withPlannedRun(
+            known.settings,
+            known.records,
+            mutation.id,
+            logged,
+            contract,
+          )
+        : logged;
+      const saved = await change.save({ ...mutation, data });
       const result = {
         date,
         run: saved ? { id: saved.id, revision: saved.revision, ...data } : null,

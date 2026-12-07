@@ -5,6 +5,8 @@ export const runningContract = 6;
 export const watchSpeechContract = 9;
 /** Records contract 12 adds `repeats` to structured runs. */
 export const runRepeatsContract = 12;
+/** Records contract 14 adds `planned` to runs: the planned run each completed. */
+export const plannedRunContract = 14;
 
 /**
  * Whether Apple Watch speaks a run cue that iPhone can't play through

@@ -39,7 +39,8 @@ const ownerA = "integration:" + crypto.randomUUID(),
   searchOwner = "integration:" + crypto.randomUUID(),
   scheduleOwner = "integration:" + crypto.randomUUID(),
   summariesOwner = "integration:" + crypto.randomUUID(),
-  identityOwner = "integration:" + crypto.randomUUID();
+  identityOwner = "integration:" + crypto.randomUUID(),
+  plannedRunOwner = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 const today = localDate(timezone);
 beforeAll(async () => {
@@ -69,6 +70,7 @@ afterAll(async () => {
     scheduleOwner,
     summariesOwner,
     identityOwner,
+    plannedRunOwner,
   ]) {
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
@@ -2004,6 +2006,75 @@ test.skipIf(!configured)(
       expect(await writer.failure("fitness_list_schedule", args)).toContain(
         "not found",
       );
+    } finally {
+      await storeContractForTests(4);
+    }
+  },
+);
+
+test.skipIf(!configured)(
+  "a logged run keeps the planned run it completes from records contract 14",
+  async () => {
+    // Last week, so every day is in the past.
+    const date = addDays(mondayOf(today), -7);
+    const threshold = structuredRunSchema.parse({
+      name: "Threshold: 3 x 8 min",
+      steps: [{ name: "Threshold", metric: "time", target: 480 }],
+    });
+    const settings = settingsSchema.parse({
+      ...defaultSettings(date, timezone),
+      dayPlans: { [date]: { type: "run", routine: null, run: threshold } },
+    });
+    const logged = z.object({
+      run: entry.extend({
+        planned: z
+          .object({ name: z.string(), structured: z.boolean() })
+          .optional(),
+      }),
+    });
+    await storeContractForTests(13);
+    try {
+      await saveRecord(plannedRunOwner, {
+        operationId: key(),
+        id: settingsId,
+        revision: 0,
+        data: settings,
+      });
+      const { call } = await connect(plannedRunOwner);
+      const before = await call(
+        "fitness_log_run",
+        { requestId: key(), date, distanceKm: 5, minutes: 30 },
+        logged,
+      );
+      expect(before.run.planned).toBeUndefined();
+      await storeContractForTests(14);
+      const after = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date: addDays(date, 2),
+          distanceKm: 5,
+          minutes: 30,
+        },
+        logged,
+      );
+      // Wednesday is a strength day, so the run completes no planned run.
+      expect(after.run.planned).toBeUndefined();
+      await saveRecord(plannedRunOwner, {
+        operationId: key(),
+        id: before.run.id,
+        revision: before.run.revision,
+        data: null,
+      });
+      const named = await call(
+        "fitness_log_run",
+        { requestId: key(), date, distanceKm: 9, minutes: 46 },
+        logged,
+      );
+      expect(named.run.planned).toEqual({
+        name: "Threshold: 3 x 8 min",
+        structured: true,
+      });
     } finally {
       await storeContractForTests(4);
     }
