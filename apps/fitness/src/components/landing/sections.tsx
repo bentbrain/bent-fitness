@@ -119,7 +119,7 @@ const features: { icon: IconName; name: string; text: string }[] = [
   {
     icon: "exercises",
     name: "Workouts",
-    text: "Sets, weights, rest timer, form cues and tutorials for each exercise.",
+    text: "Sets, weights, rest timer and form cues for each exercise, plus tutorial videos for catalogue exercises.",
   },
   {
     icon: "food",

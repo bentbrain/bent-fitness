@@ -43,9 +43,10 @@ const watchLabel: Record<WatchMode, string> = {
 export function WatchSection() {
   const [mode, setMode] = useState<WatchMode>("strength");
   const motion = useMotionAllowed();
-  // The strength demo plays while motion is welcome, until a visitor pauses it.
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => setPlaying(motion), [motion]);
+  // The visitor's own choice wins; until they make one, the strength demo
+  // plays while motion is welcome.
+  const [choice, setChoice] = useState<"auto" | "play" | "pause">("auto");
+  const playing = choice === "play" || (choice === "auto" && motion);
   return (
     <section
       aria-labelledby="watch-heading"
@@ -89,7 +90,7 @@ export function WatchSection() {
             </Watch>
             {/* Kept in place on Run, so the section doesn't shift. */}
             <Button
-              onClick={() => setPlaying((on) => !on)}
+              onClick={() => setChoice(playing ? "pause" : "play")}
               className={cn(
                 "h-8 rounded-full border-[1.5px] border-ink-foreground/30 px-4 text-[0.8125rem] font-semibold text-ink-foreground",
                 mode === "run" && "invisible",

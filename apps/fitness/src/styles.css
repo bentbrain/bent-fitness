@@ -535,6 +535,16 @@
       stroke-dashoffset: 0;
     }
   }
+  /* Shows the landing page's assistant names when its script is slow. */
+  --animate-late-show: late-show 200ms ease-out 1.5s both;
+  @keyframes late-show {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
   /* The landing page's story tab filling over one 8 s turn. */
   --animate-story-turn: story-turn 8s linear both;
   @keyframes story-turn {

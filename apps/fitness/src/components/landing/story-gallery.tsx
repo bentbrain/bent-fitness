@@ -148,6 +148,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   // motion is turned off.
   useEffect(() => {
     if (!motion) {
+      reveal.current = false;
       setPlaying(false);
       return;
     }
@@ -183,9 +184,11 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   }, [current, playing, motion, round]);
 
   // Pausing, or using the tabs or the story, stops the rotation, shows the
-  // whole story at once and rules out starting again on its own.
+  // whole story at once and rules out starting again on its own. The next
+  // reveal waits for Play or a tab choice.
   const hold = () => {
     decided.current = true;
+    reveal.current = false;
     setPlaying(false);
     revealTimers.current.forEach(clearTimeout);
     setPhase(2);

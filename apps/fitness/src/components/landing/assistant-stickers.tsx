@@ -40,7 +40,9 @@ export function useShuffledAssistants() {
 /**
  * Overlapping, tilted name stickers. The server renders them hidden in a
  * fixed order and the browser reveals them shuffled, so the first paint
- * never jumps between orders. Screen readers hear the names as text.
+ * never jumps between orders. If the page's script hasn't run after a
+ * moment, the fixed order fades in instead. Screen readers hear the names
+ * as text.
  */
 export function AssistantStickers({
   order,
@@ -55,7 +57,7 @@ export function AssistantStickers({
       data-slot="assistant-stickers"
       className={cn(
         "inline-flex items-center px-1 align-middle transition-opacity duration-200",
-        order ? "opacity-100" : "opacity-0",
+        order ? "opacity-100" : "animate-late-show opacity-0",
         className,
       )}
     >
