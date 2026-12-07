@@ -401,11 +401,11 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     // The answer doesn't wait for the main thread, which can be busy while iOS
     // launches the app in the background. The offer reaches RunVoice before any
     // hand-over, which also runs on the main thread. If it can't play there after
-    // all, the hand-over answers false and the Watch speaks the cue.
+    // all, the hand-over and any status request answer false and the Watch speaks the cue.
     let accept = anyOutput || RunVoice.headphonesConnected()
     if accept {
       DispatchQueue.main.async {
-        _ = RunVoice.shared.offer(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
+        RunVoice.shared.offerAccepted(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
       }
     }
     // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.

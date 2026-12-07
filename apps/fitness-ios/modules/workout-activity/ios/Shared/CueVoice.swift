@@ -12,7 +12,7 @@ enum CueVoice {
     let language: String
     /// 1 default, 2 enhanced, 3 premium.
     let quality: Int
-    /// Novelty voices, such as Bells or Bubbles, and Personal Voice are never chosen.
+    /// Novelty and older synthesized voices, such as Bells or Fred, and Personal Voice are never chosen.
     let excluded: Bool
   }
 
@@ -51,7 +51,16 @@ enum CueVoice {
     String(code.split(separator: "-").first ?? Substring(code)).lowercased()
   }
 
+  /// Voice identifier prefixes of the novelty and older synthesized voices, such as
+  /// Bells, Bubbles, Fred and Eddy. iOS 16 has no voice traits to mark them.
+  static let excludedPrefixes = ["com.apple.speech.synthesis.voice.", "com.apple.eloquence."]
+
+  static func excluded(identifier: String) -> Bool {
+    excludedPrefixes.contains { identifier.hasPrefix($0) }
+  }
+
   private static func excluded(_ voice: AVSpeechSynthesisVoice) -> Bool {
+    if excluded(identifier: voice.identifier) { return true }
     guard #available(iOS 17.0, watchOS 10.0, macOS 14.0, *) else { return false }
     return voice.voiceTraits.contains(.isNoveltyVoice) || voice.voiceTraits.contains(.isPersonalVoice)
   }

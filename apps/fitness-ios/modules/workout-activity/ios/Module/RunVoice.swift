@@ -116,8 +116,9 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
     readyUntil = Date().addingTimeInterval(Self.readySeconds)
     _ = cueVoice()
     if readyTask == .invalid {
+      // UIKit calls this on the main thread and expects the task ended before it returns.
       readyTask = UIApplication.shared.beginBackgroundTask(withName: "Run cues ready") { [weak self] in
-        Task { @MainActor in self?.endReady() }
+        self?.endReady()
       }
     }
     Task { [weak self] in
@@ -160,6 +161,17 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate {
     guard now.timeIntervalSince1970 - at < maxAge, anyOutput || headphonesConnected else { return false }
     offered[id] = Cue(text: text, announcement: announcement, anyOutput: anyOutput, offeredAt: now)
     return true
+  }
+
+  /// Registers an offer the Watch Connectivity bridge already accepted off the main
+  /// thread. When it can't play here after all, its result is recorded as false, so
+  /// a hand-over, or a status request after a lost hand-over answer, sends the cue
+  /// back to the Watch.
+  func offerAccepted(id: String, text: String, at: Double, announcement: Bool, anyOutput: Bool) {
+    guard !offer(id: id, text: text, at: at, announcement: announcement, anyOutput: anyOutput) else { return }
+    let cue = Cue(text: text, announcement: announcement, anyOutput: anyOutput, offeredAt: Date())
+    cue.answer(false)
+    handedOver[id] = cue
   }
 
   /// Takes a cue the Watch has handed over. Answers true once it reaches the

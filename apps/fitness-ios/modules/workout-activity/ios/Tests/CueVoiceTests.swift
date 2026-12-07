@@ -27,6 +27,14 @@ final class CueVoiceTests: XCTestCase {
     XCTAssertEqual(CueVoice.pick(voices, language: "en-AU", fallback: "karen"), "karen")
   }
 
+  func testExcludesNoveltyAndOlderSynthesizedVoicesByIdentifier() {
+    XCTAssertTrue(CueVoice.excluded(identifier: "com.apple.speech.synthesis.voice.Bubbles"))
+    XCTAssertTrue(CueVoice.excluded(identifier: "com.apple.speech.synthesis.voice.Fred"))
+    XCTAssertTrue(CueVoice.excluded(identifier: "com.apple.eloquence.en-US.Eddy"))
+    XCTAssertFalse(CueVoice.excluded(identifier: "com.apple.voice.compact.en-AU.Karen"))
+    XCTAssertFalse(CueVoice.excluded(identifier: "com.apple.voice.premium.en-AU.Lee"))
+  }
+
   func testLeavesTheDefaultWhenNoVoiceSpeaksTheLanguage() {
     XCTAssertNil(CueVoice.pick([voice("thomas", "fr-FR", 3)], language: "en-AU", fallback: nil))
   }
