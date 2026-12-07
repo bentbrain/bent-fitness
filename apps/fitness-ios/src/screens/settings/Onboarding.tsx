@@ -383,7 +383,7 @@ function TemplatesStep({
   onBack: () => void;
 }) {
   const [all, setAll] = useState(false);
-  const ranked = rankTemplates(profile, contract);
+  const ranked = rankTemplates(profile, contract, saved);
   const shown = all ? ranked : ranked.slice(0, shownTemplates);
   return (
     <View className="gap-3">

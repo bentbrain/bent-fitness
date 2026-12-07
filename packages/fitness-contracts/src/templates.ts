@@ -258,6 +258,16 @@ export function savedKit(settings: Settings): Kit {
     : "gym";
 }
 
+/**
+ * The equipment a plan saves for `kit`. A profile saved earlier keeps its
+ * own equipment unless its owner chose the other kit.
+ */
+export function setupEquipment(kit: Kit, saved?: Settings): EquipmentType[] {
+  return saved?.availableEquipment && savedKit(saved) === kit
+    ? saved.availableEquipment
+    : kitEquipment[kit];
+}
+
 /** Training days a week in `schedule`, runs included. */
 export function trainingDays(schedule: readonly Day[]) {
   return schedule.filter((day) => day !== "rest").length;
@@ -292,11 +302,7 @@ export function profileSettings(
     units: profile.units,
     age: age ? age.data : null,
     experience: profile.experience,
-    // Saved equipment stays unless its owner chose the other kit.
-    availableEquipment:
-      saved?.availableEquipment && savedKit(saved) === profile.kit
-        ? saved.availableEquipment
-        : kitEquipment[profile.kit],
+    availableEquipment: setupEquipment(profile.kit, saved),
   } satisfies Settings;
 }
 
@@ -355,15 +361,31 @@ function gentleScore(profile: SetupProfile) {
 }
 
 /**
- * The templates that fit `profile`'s kit and that Fitness can save while it
- * stores records `contract`, best match first. Experience counts most, then
- * how close the training days are; gentle templates suit people new to
- * training and rank first from `gentleAge`. A gym kit also fits dumbbell templates.
+ * The templates that fit `profile`'s kit and equipment and that Fitness can
+ * save while it stores records `contract`, best match first. Experience
+ * counts most, then how close the training days are; gentle templates suit
+ * people new to training and rank first from `gentleAge`. A gym kit also
+ * fits dumbbell templates. `saved` is a profile saved earlier, whose
+ * equipment the plan keeps.
  */
-export function rankTemplates(profile: SetupProfile, contract: number) {
+export function rankTemplates(
+  profile: SetupProfile,
+  contract: number,
+  saved?: Settings,
+) {
   const older = profile.age !== null && profile.age >= gentleAge;
+  const equipment = setupEquipment(profile.kit, saved);
   return planTemplates
     .filter((template) => profile.kit === "gym" || template.kit === profile.kit)
+    .filter((template) =>
+      template.routines.every((routine) =>
+        routine.exercises.every((item) => {
+          const id = typeof item === "string" ? item : item.id;
+          const entry = catalogue.find((exercise) => exercise.id === id);
+          return entry && missingEquipment(entry, equipment).length === 0;
+        }),
+      ),
+    )
     .map((template, index) => {
       const plan = templatePlan(
         template,
@@ -404,11 +426,13 @@ const builtRoutineIds = [
 
 /**
  * The catalogue exercises `kit` supports that Fitness can save while it
- * stores records `contract`, in catalogue order.
+ * stores records `contract`, in catalogue order. With `saved`, a profile
+ * saved earlier, they fit the equipment the plan keeps.
  */
-export function kitExercises(kit: Kit, contract: number) {
+export function kitExercises(kit: Kit, contract: number, saved?: Settings) {
+  const equipment = setupEquipment(kit, saved);
   return storedExercises(catalogue, contract).filter(
-    (entry) => missingEquipment(entry, kitEquipment[kit]).length === 0,
+    (entry) => missingEquipment(entry, equipment).length === 0,
   );
 }
 

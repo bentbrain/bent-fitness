@@ -45,7 +45,7 @@ export function BuildWeek({
   const [error, setError] = useState("");
   // The routine whose exercise list is open, if any.
   const [adding, setAdding] = useState<number | null>(null);
-  const choices = kitExercises(profile.kit, contract);
+  const choices = kitExercises(profile.kit, contract, saved);
   const strength = week.schedule.includes("strength");
   // The week as it stands, with a stand-in exercise in empty routines so
   // the preview shows each routine's colour before it has exercises.

@@ -636,7 +636,8 @@ export function reviewPlan(
       ),
       warnings,
     };
-  // A first plan needs routines, which Settings keeps, and a session to train.
+  // A first plan needs routines, which Settings keeps, and a repeating week
+  // with at least one training day.
   if (first && !firstPlanReady(merged.data))
     return {
       ok: false,
@@ -644,7 +645,7 @@ export function reviewPlan(
         {
           path: "",
           message:
-            "This account has no plan yet. Propose a repeating week with at least one session, and its routines.",
+            "This account has no plan yet. Propose a repeating week with at least one training day, and its routines.",
         },
       ],
       warnings,
@@ -655,13 +656,7 @@ export function reviewPlan(
 function firstPlanReady(settings: Settings) {
   return (
     settings.routines.length > 0 &&
-    (settings.schedule.some((day) => day !== "rest") ||
-      Object.values(settings.dayPlans ?? {}).some(
-        (day) => day.type !== "rest",
-      ) ||
-      Object.values(settings.extraSessions ?? {}).some(
-        (sessions) => sessions.length > 0,
-      ))
+    settings.schedule.some((day) => day !== "rest")
   );
 }
 

@@ -314,6 +314,20 @@ test("resuming setup keeps the saved equipment and its kit", () => {
   expect(rankTemplates(resumed, 13)[0]?.kit).toBe("dumbbells");
   const plan = templatePlan(planTemplates[0]!, resumed, tz, today, saved);
   expect(plan?.availableEquipment).toEqual(["dumbbells", "flat-bench"]);
+  // Templates and the builder offer only what that equipment supports.
+  for (const template of rankTemplates(resumed, 13, saved))
+    expect(
+      templatePlan(template, resumed, tz, today, saved)?.routines.flatMap(
+        (routine) => routine.exercises.map(({ id }) => id),
+      ),
+    ).not.toContain("incline");
+  expect(rankTemplates(resumed, 13, saved).length).toBeGreaterThan(0);
+  expect(
+    kitExercises("dumbbells", 13, saved).map(({ id }) => id),
+  ).not.toContain("incline");
+  expect(kitExercises("dumbbells", 13).map(({ id }) => id)).toContain(
+    "incline",
+  );
   // Choosing the other kit uses that kit's equipment.
   const gym = templatePlan(
     planTemplates[0]!,
