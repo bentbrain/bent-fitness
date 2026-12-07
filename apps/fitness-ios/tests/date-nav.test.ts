@@ -38,16 +38,22 @@ describe("the date card", () => {
     const [nav, root] = await Promise.all([source(card), source("../src/screens/root/index.tsx")]);
     expect(nav).not.toMatch(/\bModal\b/);
     expect(nav).toContain('navigation.navigate("DateCalendar", { screen })');
-    expect(root).toMatch(/DateCalendar: \{ screen: DateCalendar, options: \{ \.\.\.sheetRoute\("Choose date"/);
+    expect(root).toContain(
+      "DateCalendar: { screen: DateCalendar, options: sheetRoute(dateNavCopy.chooseDate, [0.75, 1]) }",
+    );
   });
 
-  // A form sheet lays out its first child's scroll view; anything above it
-  // overlapped the calendar, and a swipe on the grid couldn't expand the sheet.
-  test("the calendar sheet is one scroll view with its heading pinned on top", async () => {
+  // A form sheet lays out its first child's scroll view: a heading above it
+  // overlapped the calendar, and on an iPhone with its status bar in the
+  // corner the status bar covered Done. The native bar keeps clear of both.
+  test("the calendar sheet is one scroll view under the sheet's navigation bar", async () => {
     const nav = await source(card);
+    const sheet = nav.slice(nav.indexOf("export function DateCalendar("), nav.indexOf("function CalendarBody("));
+    expect(sheet).toContain("headerRight: () => (");
+    expect(sheet).toContain('testID="date-sheet-done"');
     const body = nav.slice(nav.indexOf("function CalendarBody("));
     expect(body.slice(body.indexOf("return (")).trimStart()).toMatch(/^return \(\s*<ScrollView\b/);
-    expect(body).toContain("stickyHeaderIndices={[0]}");
+    expect(body).not.toContain("dateNavCopy.chooseDate");
   });
 
   test("a day chosen in the calendar tells the card that opened it, even the shown day", async () => {

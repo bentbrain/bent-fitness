@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
@@ -226,16 +226,33 @@ export function DateNav({
 
 /**
  * The calendar sheet, a root route: shortcuts, then a month that pages by
- * month or jumps by month and year, and Back to today.
+ * month or jumps by month and year, and Back to today. Its title and Done
+ * sit in the sheet's navigation bar, which keeps clear of the status bar.
  */
 export function DateCalendar({ route }: StaticScreenProps<{ screen: DateScreen }>) {
   const { screen } = route.params;
   const navigation = useNavigation();
   const change = useChangeDate(screen);
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => navigation.goBack()}
+          className="min-h-11 justify-center px-1 active:opacity-60"
+          testID="date-sheet-done"
+        >
+          <AppText weight="semibold" maxFontSizeMultiplier={1.4}>
+            {dateNavCopy.done}
+          </AppText>
+        </Pressable>
+      ),
+    });
+  }, [navigation]);
   return (
     <CalendarBody
       screen={screen}
-      onClose={() => navigation.goBack()}
       onChoose={(next) => {
         change(next);
         for (const chooser of choosers) chooser(screen);
@@ -245,15 +262,7 @@ export function DateCalendar({ route }: StaticScreenProps<{ screen: DateScreen }
   );
 }
 
-function CalendarBody({
-  screen,
-  onClose,
-  onChoose,
-}: {
-  screen: DateScreen;
-  onClose: () => void;
-  onChoose: (date: string) => void;
-}) {
+function CalendarBody({ screen, onChoose }: { screen: DateScreen; onChoose: (date: string) => void }) {
   const { date, today } = useAccount();
   const [month, setMonth] = useState(monthOf(date));
   const [jump, setJump] = useState(false);
@@ -264,20 +273,13 @@ function CalendarBody({
   const earlier = addMonths(month, jump ? -12 : -1);
   const later = addMonths(month, jump ? 12 : 1);
   // The sheet's first child is its scroll view, so a swipe up on the
-  // calendar expands the sheet before it scrolls. The heading stays on top.
+  // calendar expands the sheet before it scrolls.
   return (
     <ScrollView
       className="flex-1 bg-card"
-      contentContainerClassName="gap-4 px-4 pb-safe-offset-4"
-      stickyHeaderIndices={[0]}
+      contentContainerClassName="gap-4 px-4 pt-3 pb-safe-offset-4"
       testID="date-sheet"
     >
-      <View className="-mx-4 -mb-2 flex-row items-center justify-between gap-3 bg-card px-4 pt-6 pb-2">
-        <AppText textRole="headline" weight="bold" accessibilityRole="header" className="flex-1">
-          {dateNavCopy.chooseDate}
-        </AppText>
-        <Button label={dateNavCopy.done} tone="ink" size="compact" onPress={onClose} testID="date-sheet-done" />
-      </View>
       <View className="flex-row flex-wrap gap-2">
         {dateShortcuts(screen, date, today).map((shortcut) => (
           <Pressable
@@ -317,7 +319,7 @@ function CalendarBody({
             className="min-h-11 shrink flex-row items-center justify-center gap-1 rounded-full px-3 active:opacity-70"
             testID="date-sheet-month"
           >
-            <AppText textRole="headline" weight="bold" className="shrink text-center">
+            <AppText textRole="headline" weight="bold" maxFontSizeMultiplier={textScale} className="shrink text-center">
               {title}
             </AppText>
             <Symbol
