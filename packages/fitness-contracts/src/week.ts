@@ -128,31 +128,18 @@ function plannedOf(plan: ScheduledSession): RunSession {
 }
 
 /**
- * Each run record's session by record ID. A run keeps the planned run it
- * completed when it was saved, from records contract 14. A run saved
- * without it is matched to the plan as it is now.
- *
- * A run without a plan link can complete only the date's regular run, so
- * what it kept stops counting once another run links to the regular run,
- * as an Apple Health run with a Watch session tag can after it.
+ * Each run record's session by record ID. A run linked to a planned session
+ * keeps the planned run it completed when it was saved, from records
+ * contract 14. A run without a link, or saved without it, is matched to
+ * the plan as it is now.
  */
 export function runSessions(settings: Settings, records: RecordEntry[]) {
   const plans = runPlans(settings, records);
-  const runs = trainingRecords(records).flatMap(({ id, data }) =>
-    data.kind === "run" ? [{ id, data }] : [],
-  );
-  const regularLinked = new Set(
-    runs.flatMap(({ data }) =>
-      data.planSessionId === regularSessionId ? [data.date] : [],
-    ),
-  );
   const sessions = new Map<string, RunSession>();
-  for (const { id, data } of runs) {
+  for (const { id, data } of trainingRecords(records)) {
+    if (data.kind !== "run") continue;
     const plan = plans.get(id);
-    const kept =
-      data.planSessionId || !regularLinked.has(data.date)
-        ? data.planned
-        : undefined;
+    const kept = data.planSessionId ? data.planned : undefined;
     sessions.set(
       id,
       kept ?? (plan ? plannedOf(plan) : { name: "Run", structured: false }),
@@ -162,23 +149,13 @@ export function runSessions(settings: Settings, records: RecordEntry[]) {
 }
 
 /**
- * The session a run can complete: none when it's unplanned, the added
- * session it names, or the date's regular run, which a run without a plan
- * link can complete too.
- */
-function runSlot(run: Run) {
-  return run.unplanned ? undefined : (run.planSessionId ?? regularSessionId);
-}
-
-/**
- * A run as it's saved under record `id`: once Fitness stores records
- * contract 14 it keeps the planned run it completes among `records`, so
- * History keeps its name after the plan changes. An edit that keeps the
- * run's date and the session it can complete keeps what `previous` kept,
- * or nothing when it kept nothing, so editing a run, or a Watch tag naming
- * the same session, doesn't rename it after today's plan. The repeating
- * plan counts from its start date, so a run before then keeps no regular
- * run.
+ * A run as it's saved under record `id`. Once Fitness stores records
+ * contract 14, a run linked to a planned session keeps the planned run it
+ * completes among `records`, so History keeps its name after the plan
+ * changes. An edit that keeps the run's date and link keeps what
+ * `previous` kept, or nothing when it kept nothing, so editing a run
+ * doesn't rename it after today's plan. The repeating plan counts from its
+ * start date, so a run before then keeps no regular run.
  */
 export function withPlannedRun(
   settings: Settings,
@@ -190,11 +167,17 @@ export function withPlannedRun(
 ): Run {
   const saved: Run = { ...run };
   delete saved.planned;
-  if (storedContract < plannedRunContract) return saved;
+  if (
+    storedContract < plannedRunContract ||
+    !saved.planSessionId ||
+    saved.unplanned
+  )
+    return saved;
   if (
     previous &&
     previous.date === saved.date &&
-    runSlot(previous) === runSlot(saved)
+    previous.planSessionId === saved.planSessionId &&
+    !previous.unplanned
   )
     return previous.planned ? { ...saved, planned: previous.planned } : saved;
   const plan = runPlans(settings, [

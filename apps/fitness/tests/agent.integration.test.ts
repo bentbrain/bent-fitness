@@ -2014,7 +2014,7 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
-  "a logged run keeps the planned run it completes from records contract 14",
+  "a run logged for its planned session keeps the planned run from records contract 14",
   async () => {
     // Last week, so every day is in the past.
     const date = addDays(mondayOf(today), -7);
@@ -2044,23 +2044,17 @@ test.skipIf(!configured)(
       const { call } = await connect(plannedRunOwner);
       const before = await call(
         "fitness_log_run",
-        { requestId: key(), date, distanceKm: 5, minutes: 30 },
+        {
+          requestId: key(),
+          date,
+          distanceKm: 5,
+          minutes: 30,
+          planSessionId: regularSessionId,
+        },
         logged,
       );
       expect(before.run.planned).toBeUndefined();
       await storeContractForTests(14);
-      const after = await call(
-        "fitness_log_run",
-        {
-          requestId: key(),
-          date: addDays(date, 2),
-          distanceKm: 5,
-          minutes: 30,
-        },
-        logged,
-      );
-      // Wednesday is a strength day, so the run completes no planned run.
-      expect(after.run.planned).toBeUndefined();
       await saveRecord(plannedRunOwner, {
         operationId: key(),
         id: before.run.id,
@@ -2069,97 +2063,41 @@ test.skipIf(!configured)(
       });
       const named = await call(
         "fitness_log_run",
-        { requestId: key(), date, distanceKm: 9, minutes: 46 },
+        {
+          requestId: key(),
+          date,
+          distanceKm: 9,
+          minutes: 46,
+          planSessionId: regularSessionId,
+        },
         logged,
       );
       expect(named.run.planned).toEqual({
         name: "Threshold: 3 x 8 min",
         structured: true,
       });
-      // It stays without a plan link, so an Apple Health import of the same
-      // run still finds it.
-      const namedRecord = (await loadRecords(plannedRunOwner)).find(
-        ({ id }) => id === named.run.id,
-      )?.data;
-      expect(namedRecord).toMatchObject({ kind: "run" });
-      expect(namedRecord).not.toHaveProperty("planSessionId");
-      expect(namedRecord).not.toHaveProperty("unplanned");
-      // A second run that day completes nothing, so it keeps nothing, and
-      // History still names it apart once the records load again.
-      const writer = await connect(plannedRunOwner, {
-        read: false,
-        write: true,
-        plan: false,
-        targets: false,
-      });
-      const second = await writer.call(
+      // A run logged without a session keeps nothing, so an Apple Health
+      // import of it still finds it, and History names it from the plan.
+      const unlinked = await call(
         "fitness_log_run",
-        { requestId: key(), date, distanceKm: 3, minutes: 18 },
+        {
+          requestId: key(),
+          date: addDays(date, 1),
+          distanceKm: 5,
+          minutes: 30,
+        },
         logged,
       );
-      expect(second.run.planned).toBeUndefined();
+      expect(unlinked.run.planned).toBeUndefined();
       const records = await loadRecords(plannedRunOwner);
-      const stored = records.find(({ id }) => id === second.run.id)?.data;
-      expect(stored).toMatchObject({ unplanned: true });
+      const stored = records.find(({ id }) => id === unlinked.run.id)?.data;
+      expect(stored).toMatchObject({ kind: "run" });
       expect(stored).not.toHaveProperty("planned");
+      expect(stored).not.toHaveProperty("planSessionId");
+      expect(stored).not.toHaveProperty("unplanned");
       const sessions = runSessions(settings, records);
       expect(sessions.get(named.run.id)?.name).toBe("Threshold: 3 x 8 min");
-      expect(sessions.get(second.run.id)?.name).toBe("Run");
-      // A connection without read access doesn't see the planned run.
-      const tagged = await call(
-        "fitness_log_run",
-        {
-          requestId: key(),
-          date: addDays(date, 1),
-          distanceKm: 5,
-          minutes: 30,
-        },
-        logged,
-      );
-      expect(tagged.run.planned).toEqual({
-        name: "Easy run",
-        structured: false,
-      });
-      await saveRecord(plannedRunOwner, {
-        operationId: key(),
-        id: tagged.run.id,
-        revision: tagged.run.revision,
-        data: null,
-      });
-      const hidden = await writer.call(
-        "fitness_log_run",
-        {
-          requestId: key(),
-          date: addDays(date, 1),
-          distanceKm: 5,
-          minutes: 30,
-        },
-        logged,
-      );
-      expect(hidden.run.planned).toBeUndefined();
-      expect(
-        (await loadRecords(plannedRunOwner)).find(
-          ({ id }) => id === hidden.run.id,
-        )?.data,
-      ).toMatchObject({ planned: { name: "Easy run", structured: false } });
-      // The repeating plan counts from its start date, so a run before then
-      // completes nothing and keeps nothing.
-      const early = await call(
-        "fitness_log_run",
-        {
-          requestId: key(),
-          date: addDays(date, -6),
-          distanceKm: 5,
-          minutes: 30,
-        },
-        logged,
-      );
-      const earlyRecord = (await loadRecords(plannedRunOwner)).find(
-        ({ id }) => id === early.run.id,
-      )?.data;
-      expect(earlyRecord).toMatchObject({ kind: "run" });
-      expect(earlyRecord).not.toHaveProperty("planned");
-      expect(earlyRecord).not.toHaveProperty("planSessionId");
+      expect(sessions.get(unlinked.run.id)?.name).toBe("Easy run");
     } finally {
       await storeContractForTests(4);
     }

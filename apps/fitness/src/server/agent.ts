@@ -69,7 +69,6 @@ import {
   storedExercises,
 } from "@bent/fitness-contracts";
 import {
-  plannedRunContract,
   runningContract,
   speaksOnWatch,
   watchSpeechContract,
@@ -79,7 +78,6 @@ import type { StructuredRun } from "@bent/fitness-contracts/running";
 import { dailyWeights, weeklySummary } from "@bent/fitness-contracts/progress";
 import {
   dayInfo,
-  runSessionLink,
   sessionName,
   withPlannedRun,
 } from "@bent/fitness-contracts/week";
@@ -1549,42 +1547,23 @@ export async function logRun(
         notes: input.notes ?? "",
         ...(input.planSessionId ? { planSessionId: input.planSessionId } : {}),
       });
-      // The run keeps the planned run it completes, so History keeps its
-      // name. Without a session it can complete the date's regular run
-      // while that has no result, and is otherwise unplanned, as in the run
-      // form. It stays without a plan link, so an Apple Health import of
-      // the same run still finds it.
+      // A run linked to its planned session keeps the planned run's name,
+      // so History keeps it after the plan changes.
       const mutation = created(logged);
-      const contract = await change.contract();
-      const known =
-        contract >= plannedRunContract
-          ? (a ?? account(await change.records()))
-          : null;
-      const unplanned =
-        known?.settings &&
-        date &&
-        !input.planSessionId &&
-        date >= known.settings.startDate &&
-        runSessionLink(known.settings, date, undefined, known.records, contract)
-          .unplanned;
       const data =
-        known?.settings && date
+        session && a?.settings && date
           ? withPlannedRun(
-              known.settings,
-              known.records,
+              a.settings,
+              a.records,
               mutation.id,
-              unplanned ? { ...logged, unplanned: true } : logged,
-              contract,
+              logged,
+              await change.contract(),
             )
           : logged;
       const saved = await change.save({ ...mutation, data });
-      // The planned run's name is plan detail, which needs read access.
-      const shown = access.read ? data : logged;
       const result = {
         date,
-        run: saved
-          ? { id: saved.id, revision: saved.revision, ...shown }
-          : null,
+        run: saved ? { id: saved.id, revision: saved.revision, ...data } : null,
       };
       const pace =
         session && access.plan ? paceComparison(data, session.run) : null;

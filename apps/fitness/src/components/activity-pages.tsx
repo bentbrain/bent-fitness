@@ -388,24 +388,6 @@ export function RunScreen({
       ? { id: editing.id, revision: current.revision, data: current.data }
       : undefined;
   }
-  // A run moved to another date can complete that date's regular run only
-  // while it has no result, so a second run there is unplanned.
-  function movedRunLink(
-    date: FormDataEntryValue | null,
-    target: Opened<Run> | undefined,
-  ) {
-    const done =
-      typeof date === "string" &&
-      z.iso.date().safeParse(date).success &&
-      runSessionLink(
-        settings,
-        date,
-        undefined,
-        sync.records,
-        sync.storedContract,
-      ).unplanned;
-    return { unplanned: target?.data.unplanned || done || undefined };
-  }
   function save(element: HTMLFormElement, target: Opened<Run> | undefined) {
     const values = new FormData(element);
     const result = runSchema.safeParse({
@@ -415,7 +397,7 @@ export function RunScreen({
       distanceKm: Number(values.get("distance")),
       notes: values.get("notes"),
       ...(values.get("date") !== day
-        ? movedRunLink(values.get("date"), target)
+        ? { unplanned: target?.data.unplanned }
         : target
           ? {
               unplanned: target.data.unplanned,
