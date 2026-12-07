@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import { cn } from "@bent/ui/utils";
@@ -44,9 +44,15 @@ export function WatchSection() {
   const [mode, setMode] = useState<WatchMode>("strength");
   const motion = useMotionAllowed();
   // The visitor's own choice wins; until they make one, the strength demo
-  // plays while motion is welcome.
+  // plays while motion is welcome. Turning motion off pauses it, and it
+  // stays paused until the visitor plays it again.
   const [choice, setChoice] = useState<"auto" | "play" | "pause">("auto");
   const playing = choice === "play" || (choice === "auto" && motion);
+  const hadMotion = useRef(motion);
+  useEffect(() => {
+    if (hadMotion.current && !motion) setChoice("pause");
+    hadMotion.current = motion;
+  }, [motion]);
   return (
     <section
       aria-labelledby="watch-heading"
