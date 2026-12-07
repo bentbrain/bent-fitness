@@ -10,7 +10,7 @@ import { assistants, stories } from "./stories";
 import type { Assistant, Story } from "./stories";
 
 /** How long each story stays on screen while the gallery plays. */
-const storyMs = 8000;
+const storyMs = 8000; // Matches --animate-story-turn in styles.css.
 
 /**
  * How far a story has got: -1 before it starts, 0 once the message is
@@ -121,13 +121,18 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   const [playing, setPlaying] = useState(false);
   // Counts tab choices, so choosing the story already showing replays it.
   const [round, setRound] = useState(0);
-  // Whether the selected tab's progress bar is filling toward the next story.
-  const [filling, setFilling] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const started = useRef(false);
 
-  // The gallery plays once the browser says motion is welcome.
+  // The gallery starts playing once, when the browser first says motion is
+  // welcome, and stops whenever motion is turned off. After that only Play
+  // starts it again.
   useEffect(() => {
-    setPlaying(motion);
+    if (!motion) setPlaying(false);
+    else if (!started.current) {
+      started.current = true;
+      setPlaying(true);
+    }
   }, [motion]);
 
   // Reveal the story's message, change and reply in turn. Pausing leaves
@@ -146,17 +151,12 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
 
   // While playing, move to the next story after each full turn.
   useEffect(() => {
-    setFilling(false);
     if (!motion || !playing) return;
-    const frame = requestAnimationFrame(() => setFilling(true));
     const timer = setTimeout(
       () => setCurrent((index) => (index + 1) % stories.length),
       storyMs,
     );
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [current, playing, motion, round]);
 
   const choose = (index: number) => {
@@ -215,14 +215,11 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
               >
                 {item.label}
                 {selected && playing && (
+                  // A new bar for each turn, so its fill starts from empty.
                   <span
+                    key={round}
                     aria-hidden="true"
-                    className={cn(
-                      "absolute inset-x-0 bottom-0 h-[3px] origin-left bg-ink/35 ease-linear",
-                      filling
-                        ? "scale-x-100 transition-transform duration-[8000ms]"
-                        : "scale-x-0",
-                    )}
+                    className="absolute inset-x-0 bottom-0 h-[3px] origin-left animate-story-turn bg-ink/35"
                   />
                 )}
               </Button>

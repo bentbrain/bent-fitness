@@ -110,8 +110,8 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
                   </>
                 ) : (
                   <p className="m-0 max-w-[36rem] text-[1.125rem] leading-relaxed text-ink-foreground/80">
-                    Log strength sessions, runs, food and bodyweight on the web,
-                    iPhone and Apple Watch.
+                    Log strength sessions, runs, food and bodyweight on the web
+                    and iPhone, and record workouts and runs on Apple Watch.
                   </p>
                 )}
                 {!publicSignup && (
@@ -159,8 +159,8 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
             </h2>
             <p className="m-0 max-w-[36rem] text-[1.125rem] leading-relaxed text-ink-foreground/80">
               {assistant
-                ? "Log workouts, runs, food and bodyweight across the web, iPhone and Apple Watch, and connect a supported assistant whenever you want a hand."
-                : "Log workouts, runs, food and bodyweight across the web, iPhone and Apple Watch."}
+                ? "Log workouts, runs, food and bodyweight on the web and iPhone, record workouts and runs on Apple Watch, and connect a supported assistant whenever you want a hand."
+                : "Log workouts, runs, food and bodyweight on the web and iPhone, and record workouts and runs on Apple Watch."}
             </p>
             {(publicSignup || betaOpen) && (
               <div className="flex flex-wrap items-center gap-[0.65rem]">
