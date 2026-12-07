@@ -575,7 +575,8 @@ test.skipIf(!configured)(
     try {
       await applySchema(database());
       await raiseStored(new Pool(isolated.pool(), isolated.schema), 7, null);
-      const first = mondayOf(localDate("UTC"));
+      // Last week, so Tuesday's run is never a future date, even on a Monday.
+      const first = addDays(mondayOf(localDate("UTC")), -7);
       const second = addDays(first, 1);
       const defaults = defaultSettings(addDays(first, -28), "UTC");
       const routine = defaults.routines[0];
