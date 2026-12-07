@@ -3,36 +3,72 @@
  * a person gives. Both apps list them in the same order with the same words.
  */
 import { requiredContract, storedExercises } from "./app";
-import { catalogue, missingEquipment } from "./catalogue";
+import { catalogue, equipmentTypes, missingEquipment } from "./catalogue";
 import type { EquipmentType } from "./catalogue";
 import { defaultSettings, exercises, settingsSchema } from "./domain";
 import type { Settings } from "./domain";
 
 export type Experience = NonNullable<Settings["experience"]>;
-/** The equipment a person trains with, as onboarding asks it. */
+/** What a template is built around: dumbbells at home, or a gym. */
 export type Kit = "dumbbells" | "gym";
 type Day = Settings["schedule"][number];
 
-/** The equipment each kit saves to the planning profile. */
-export const kitEquipment: Record<Kit, EquipmentType[]> = {
-  dumbbells: ["dumbbells", "adjustable-bench"],
-  gym: [
-    "dumbbells",
-    "barbell",
-    "squat-rack",
-    "flat-bench",
-    "adjustable-bench",
-    "cable-station",
-    "lat-pulldown",
-    "seated-row",
-    "leg-press",
-    "leg-curl",
-    "leg-extension",
-    "chest-press-machine",
-    "shoulder-press-machine",
-    "pull-up-bar",
-  ],
-};
+/** Equipment onboarding lists one piece at a time, for training at home. */
+export const homeEquipment: EquipmentType[] = [
+  "dumbbells",
+  "adjustable-bench",
+  "flat-bench",
+  "kettlebells",
+  "resistance-bands",
+  "pull-up-bar",
+];
+
+/** The equipment "I train at a gym" adds. */
+export const gymEquipment: EquipmentType[] = [
+  "dumbbells",
+  "barbell",
+  "squat-rack",
+  "flat-bench",
+  "adjustable-bench",
+  "cable-station",
+  "lat-pulldown",
+  "seated-row",
+  "leg-press",
+  "leg-curl",
+  "leg-extension",
+  "chest-press-machine",
+  "shoulder-press-machine",
+  "pull-up-bar",
+];
+
+/** Whether `equipment` includes everything a gym adds. */
+export function atGym(equipment: readonly EquipmentType[]) {
+  return gymEquipment.every((item) => equipment.includes(item));
+}
+
+/**
+ * `equipment` with the gym's equipment added, or with what only the gym
+ * adds taken away. Home pieces stay as they are.
+ */
+export function withGym(equipment: readonly EquipmentType[], gym: boolean) {
+  const next = gym
+    ? [...equipment, ...gymEquipment]
+    : equipment.filter(
+        (item) => homeEquipment.includes(item) || !gymEquipment.includes(item),
+      );
+  return equipmentTypes.filter((item) => next.includes(item));
+}
+
+/** `equipment` with `item` added or taken away, in catalogue order. */
+export function withEquipment(
+  equipment: readonly EquipmentType[],
+  item: EquipmentType,
+  on: boolean,
+) {
+  return equipmentTypes.filter((type) =>
+    type === item ? on : equipment.includes(type),
+  );
+}
 
 /** What onboarding asks before a person chooses how to set up their plan. */
 export type SetupProfile = {
@@ -43,7 +79,8 @@ export type SetupProfile = {
   experience: Experience;
   /** Training days a week, runs included. */
   days: number;
-  kit: Kit;
+  /** The equipment the person has, in catalogue order. */
+  equipment: EquipmentType[];
 };
 
 /** The days-a-week choices onboarding offers. */
@@ -65,7 +102,7 @@ export type PlanTemplate = {
   description: string;
   /** The experience levels it suits. */
   levels: readonly Experience[];
-  /** The kit it needs. */
+  /** What it's built around. Its exercises name the equipment it needs. */
   kit: Kit;
   schedule: readonly Day[];
   sessionMinutes: number;
@@ -242,32 +279,6 @@ export const planTemplates: readonly PlanTemplate[] = [
   },
 ];
 
-/** Equipment that still counts as training with dumbbells. */
-const dumbbellKit: EquipmentType[] = [
-  "dumbbells",
-  "adjustable-bench",
-  "flat-bench",
-];
-
-/** The kit saved equipment amounts to: anything beyond dumbbells and benches is a gym. */
-export function savedKit(settings: Settings): Kit {
-  return (settings.availableEquipment ?? []).every((item) =>
-    dumbbellKit.includes(item),
-  )
-    ? "dumbbells"
-    : "gym";
-}
-
-/**
- * The equipment a plan saves for `kit`. A profile saved earlier keeps its
- * own equipment unless its owner chose the other kit.
- */
-export function setupEquipment(kit: Kit, saved?: Settings): EquipmentType[] {
-  return saved?.availableEquipment && savedKit(saved) === kit
-    ? saved.availableEquipment
-    : kitEquipment[kit];
-}
-
 /** Training days a week in `schedule`, runs included. */
 export function trainingDays(schedule: readonly Day[]) {
   return schedule.filter((day) => day !== "rest").length;
@@ -302,7 +313,9 @@ export function profileSettings(
     units: profile.units,
     age: age ? age.data : null,
     experience: profile.experience,
-    availableEquipment: setupEquipment(profile.kit, saved),
+    availableEquipment: equipmentTypes.filter((item) =>
+      profile.equipment.includes(item),
+    ),
   } satisfies Settings;
 }
 
@@ -361,28 +374,24 @@ function gentleScore(profile: SetupProfile) {
 }
 
 /**
- * The templates that fit `profile`'s kit and equipment and that Fitness can
- * save while it stores records `contract`, best match first. Experience
- * counts most, then how close the training days are; gentle templates suit
- * people new to training and rank first from `gentleAge`. A gym kit also
- * fits dumbbell templates. `saved` is a profile saved earlier, whose
- * equipment the plan keeps.
+ * The templates `profile`'s equipment supports and that Fitness can save
+ * while it stores records `contract`, best match first. Experience counts
+ * most, then how close the training days are, then whether the template
+ * suits training at a gym; gentle templates suit people new to training and
+ * rank first from `gentleAge`.
  */
-export function rankTemplates(
-  profile: SetupProfile,
-  contract: number,
-  saved?: Settings,
-) {
+export function rankTemplates(profile: SetupProfile, contract: number) {
   const older = profile.age !== null && profile.age >= gentleAge;
-  const equipment = setupEquipment(profile.kit, saved);
+  const gym = atGym(profile.equipment);
   return planTemplates
-    .filter((template) => profile.kit === "gym" || template.kit === profile.kit)
     .filter((template) =>
       template.routines.every((routine) =>
         routine.exercises.every((item) => {
           const id = typeof item === "string" ? item : item.id;
           const entry = catalogue.find((exercise) => exercise.id === id);
-          return entry && missingEquipment(entry, equipment).length === 0;
+          return (
+            entry && missingEquipment(entry, profile.equipment).length === 0
+          );
         }),
       ),
     )
@@ -396,7 +405,7 @@ export function rankTemplates(
       const score =
         (template.levels.includes(profile.experience) ? 0 : 4) +
         Math.abs(trainingDays(template.schedule) - profile.days) +
-        (template.kit === profile.kit ? 0 : 1) +
+        ((template.kit === "gym") === gym ? 0 : 1) +
         (template.gentle ? gentleScore(profile) : 0);
       return { template, plan, score, index };
     })
@@ -425,12 +434,13 @@ const builtRoutineIds = [
 ];
 
 /**
- * The catalogue exercises `kit` supports that Fitness can save while it
- * stores records `contract`, in catalogue order. With `saved`, a profile
- * saved earlier, they fit the equipment the plan keeps.
+ * The catalogue exercises `equipment` supports that Fitness can save while
+ * it stores records `contract`, in catalogue order.
  */
-export function kitExercises(kit: Kit, contract: number, saved?: Settings) {
-  const equipment = setupEquipment(kit, saved);
+export function equipmentExercises(
+  equipment: readonly EquipmentType[],
+  contract: number,
+) {
   return storedExercises(catalogue, contract).filter(
     (entry) => missingEquipment(entry, equipment).length === 0,
   );

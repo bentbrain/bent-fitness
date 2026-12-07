@@ -10,7 +10,6 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   displayUnits,
   experienceChoices,
-  kitChoices,
   parseAge,
   planSummary,
   profileError,
@@ -19,11 +18,17 @@ import {
   startingProfile,
 } from "@bent/fitness-contracts/onboarding";
 import {
+  atGym,
+  homeEquipment,
   profileOnly,
   rankTemplates,
   setupDays,
   templatePlan,
+  withEquipment,
+  withGym,
 } from "@bent/fitness-contracts/templates";
+import { equipmentNames } from "@bent/fitness-contracts/catalogue";
+import { Checkbox } from "@bent/ui/sdk/field";
 import type { SetupProfile } from "@bent/fitness-contracts/templates";
 import { repeatingWeek } from "@bent/fitness-contracts/repeating-week";
 import { cn } from "@bent/ui/utils";
@@ -297,18 +302,36 @@ function ProfileStep({
               }}
             />
           </SettingsRow>
-          <SettingsRow>
-            <ChoiceField
-              className={rowFieldClass}
-              segmentsClassName={rowSegmentsClass}
-              label={setupCopy.kit}
-              items={kitChoices}
-              value={profile.kit}
-              onValueChange={(value) => {
-                const next = kitChoices.find((c) => c.value === value);
-                if (next) onChange({ kit: next.value });
-              }}
-            />
+          <SettingsRow className="px-4 py-3">
+            <fieldset className="m-0 grid gap-1 border-0 p-0">
+              <legend className="mb-1 p-0 text-[0.9375rem]">
+                {setupCopy.equipment}
+              </legend>
+              <div className="grid gap-x-4 min-[480px]:grid-cols-2">
+                {homeEquipment.map((item) => (
+                  <Checkbox
+                    key={item}
+                    label={equipmentNames[item]}
+                    checked={profile.equipment.includes(item)}
+                    onCheckedChange={(on) =>
+                      onChange({
+                        equipment: withEquipment(profile.equipment, item, on),
+                      })
+                    }
+                  />
+                ))}
+              </div>
+              <Checkbox
+                label={setupCopy.gym}
+                checked={atGym(profile.equipment)}
+                onCheckedChange={(on) =>
+                  onChange({ equipment: withGym(profile.equipment, on) })
+                }
+              />
+              <p className="m-0 text-meta text-muted-foreground">
+                {setupCopy.gymDescription}
+              </p>
+            </fieldset>
           </SettingsRow>
           <SettingsRow>
             <ChoiceField
@@ -398,10 +421,13 @@ function TemplatesStep({
   onBack: () => void;
 }) {
   const [all, setAll] = useState(false);
-  const ranked = rankTemplates(profile, contract, saved);
+  const ranked = rankTemplates(profile, contract);
   const shown = all ? ranked : ranked.slice(0, shownTemplates);
   return (
     <div className="grid gap-4">
+      {ranked.length === 0 && (
+        <p className="m-0 text-muted-foreground">{setupCopy.templates.none}</p>
+      )}
       <ol className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
         {shown.map((template, index) => {
           const plan = templatePlan(template, profile, timezone, today, saved);

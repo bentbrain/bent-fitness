@@ -10,7 +10,7 @@ import {
 import {
   builtPlan,
   builtRoutineNames,
-  kitExercises,
+  equipmentExercises,
   maximumBuiltRoutines,
   maximumRoutineExercises,
   startingWeek,
@@ -68,7 +68,7 @@ export function BuildWeek({
 }) {
   const [week, setWeek] = useState<BuiltWeek>(() => startingWeek(profile.days));
   const [error, setError] = useState("");
-  const choices = kitExercises(profile.kit, contract, saved);
+  const choices = equipmentExercises(profile.equipment, contract);
   const strength = week.schedule.includes("strength");
   // The week as it stands, with a stand-in exercise in empty routines so
   // the preview shows each routine's colour before it has exercises.

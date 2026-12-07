@@ -1,6 +1,5 @@
 import type { Settings } from "./domain";
-import type { Experience, Kit, SetupProfile } from "./templates";
-import { savedKit } from "./templates";
+import type { Experience, SetupProfile } from "./templates";
 
 export const setupCopy = {
   title: "Set up your training",
@@ -11,7 +10,9 @@ export const setupCopy = {
   age: "Age · optional",
   experience: "Experience",
   days: "Days a week",
-  kit: "Equipment",
+  equipment: "Equipment",
+  gym: "I train at a gym",
+  gymDescription: "Adds barbells, racks, cables and machines.",
   continue: "Continue",
   choose: {
     title: "How do you want to build your plan?",
@@ -35,6 +36,7 @@ export const setupCopy = {
     best: "Best match",
     use: "Use this plan",
     more: "Show all templates",
+    none: "No template fits this equipment. Choose another way to build your plan.",
     back: "Choose another way",
   },
   build: {
@@ -70,11 +72,6 @@ export const experienceChoices: { value: Experience; label: string }[] = [
   { value: "experienced", label: "Experienced" },
 ];
 
-export const kitChoices: { value: Kit; label: string }[] = [
-  { value: "dumbbells", label: "Dumbbells and a bench" },
-  { value: "gym", label: "Gym" },
-];
-
 /** The day types the week builder cycles through, with their names. */
 export const dayChoices: {
   value: Settings["schedule"][number];
@@ -93,7 +90,7 @@ export function startingProfile(): SetupProfile {
     age: null,
     experience: "new",
     days: 3,
-    kit: "dumbbells",
+    equipment: ["dumbbells", "adjustable-bench"],
   };
 }
 
@@ -108,7 +105,7 @@ export function savedProfile(settings: Settings): SetupProfile {
     age: settings.age,
     experience: settings.experience ?? "new",
     days: 3,
-    kit: savedKit(settings),
+    equipment: settings.availableEquipment ?? [],
   };
 }
 

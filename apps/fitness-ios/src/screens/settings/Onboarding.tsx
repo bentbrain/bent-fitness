@@ -5,7 +5,6 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   displayUnits,
   experienceChoices,
-  kitChoices,
   parseAge,
   planSummary,
   profileError,
@@ -13,7 +12,17 @@ import {
   setupCopy,
   startingProfile,
 } from "@bent/fitness-contracts/onboarding";
-import { profileOnly, rankTemplates, setupDays, templatePlan } from "@bent/fitness-contracts/templates";
+import {
+  atGym,
+  homeEquipment,
+  profileOnly,
+  rankTemplates,
+  setupDays,
+  templatePlan,
+  withEquipment,
+  withGym,
+} from "@bent/fitness-contracts/templates";
+import { equipmentNames } from "@bent/fitness-contracts/catalogue";
 import type { SetupProfile } from "@bent/fitness-contracts/templates";
 import { useAccount } from "../../account/AccountProvider";
 import { openAccountDeletion, signOutAndClearAccount } from "../../account/website";
@@ -290,14 +299,25 @@ function ProfileStep({
               testID="setup-days"
             />
           </Field>
-          <Field label={setupCopy.kit}>
-            <Segmented
-              label={setupCopy.kit}
-              options={kitChoices}
-              value={profile.kit}
-              onChange={(kit) => onChange({ kit })}
-              testID="setup-kit"
-            />
+          <Field label={setupCopy.equipment}>
+            <View className="gap-1">
+              {homeEquipment.map((item) => (
+                <CheckRow
+                  key={item}
+                  label={equipmentNames[item]}
+                  checked={profile.equipment.includes(item)}
+                  onChange={(on) => onChange({ equipment: withEquipment(profile.equipment, item, on) })}
+                  testID={`setup-equipment-${item}`}
+                />
+              ))}
+              <CheckRow
+                label={setupCopy.gym}
+                description={setupCopy.gymDescription}
+                checked={atGym(profile.equipment)}
+                onChange={(on) => onChange({ equipment: withGym(profile.equipment, on) })}
+                testID="setup-gym"
+              />
+            </View>
           </Field>
           <Field label={setupCopy.units}>
             <Segmented
@@ -318,6 +338,50 @@ function ProfileStep({
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Button label={setupCopy.continue} fullWidth onPress={onContinue} testID="setup-continue" />
     </View>
+  );
+}
+
+/** A checkbox row for one piece of equipment. */
+function CheckRow({
+  label,
+  description,
+  checked,
+  onChange,
+  testID,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityHint={description}
+      accessibilityState={{ checked }}
+      onPress={() => {
+        haptic("selection");
+        onChange(!checked);
+      }}
+      className="min-h-11 flex-row items-center gap-3 active:opacity-70"
+      testID={testID}
+    >
+      <Symbol
+        name={checked ? "checkmark.square.fill" : "square"}
+        size={20}
+        tintColorClassName={checked ? "accent-primary" : "accent-icon"}
+      />
+      <View className="flex-1">
+        <AppText>{label}</AppText>
+        {description ? (
+          <AppText textRole="footnote" tone="muted">
+            {description}
+          </AppText>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -383,10 +447,15 @@ function TemplatesStep({
   onBack: () => void;
 }) {
   const [all, setAll] = useState(false);
-  const ranked = rankTemplates(profile, contract, saved);
+  const ranked = rankTemplates(profile, contract);
   const shown = all ? ranked : ranked.slice(0, shownTemplates);
   return (
     <View className="gap-3">
+      {ranked.length === 0 ? (
+        <AppText tone="muted" className="px-4">
+          {setupCopy.templates.none}
+        </AppText>
+      ) : null}
       {shown.map((template, index) => {
         const plan = templatePlan(template, profile, timezone, today, saved);
         if (!plan) return null;
