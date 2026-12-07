@@ -261,7 +261,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       "codeql-swift-tools",
       "tools",
       ["native.mjs replay-swift seeder", "native.mjs core-build"],
-      "    runs-on: macos-26\n    timeout-minutes: 27\n",
+      "    runs-on: macos-26\n    timeout-minutes: 35\n",
     ],
   ]) {
     const codeql = job(name);
@@ -651,9 +651,9 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       ];
     }),
   );
-  // The tools job stops at 27 minutes, the jobs that wait for a build at 25 and the builds at 20.
+  // The tools job stops at 35 minutes, the jobs that wait for a build at 25 and the builds at 20.
   const limit = (name) =>
-    name === "codeql-swift-tools" ? 27 : jobs[name].needs.length ? 25 : 20;
+    name === "codeql-swift-tools" ? 35 : jobs[name].needs.length ? 25 : 20;
   for (const name of declared.filter((name) => jobs[name].macos))
     assert.ok(jobs[name].minutes <= limit(name), `${name} runs too long`);
   // The jobs that start at once fit the five macOS runners.

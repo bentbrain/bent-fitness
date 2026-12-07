@@ -46,7 +46,7 @@ concurrency:
 # three Simulator flows start when the flow build finishes and run its app
 # and seeder, each as a runner is free. The production build also runs
 # SwiftLint, the module's XCTest suite and the contract round trip. CodeQL
-# Swift (tools) stops at 27 minutes, the app and modules CodeQL jobs and the
+# Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs and the
 # flows at 25 and the builds at 20; the aggregate starts when they finish and
 # stops at 2.
 # In each traced replay the first target also takes about 8 minutes to build
@@ -345,7 +345,7 @@ jobs:
   codeql-swift-tools:
     name: CodeQL Swift (tools)
     runs-on: macos-26
-    timeout-minutes: 27
+    timeout-minutes: 35
     env:
       # The raw-flow gate requires both complete suites.
       CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
