@@ -91,6 +91,15 @@ final class SyncFlowTests: XCTestCase {
     let signIn = element(app, "sign-in")
     try require(signIn.waitForExistence(timeout: 30), app.debugDescription)
     signIn.tap()
+    // On a slow Simulator a sign-in request can fail with "The network
+    // connection was lost". The sign-in screen then shows the error, and
+    // the flow signs in again, as someone would.
+    let settings = element(app, "open-settings")
+    let failed = element(app, "sign-in-message")
+    for _ in 0..<2 where !settings.waitForExistence(timeout: 30) {
+      guard failed.exists, signIn.isHittable else { break }
+      signIn.tap()
+    }
     try openHealth(app)
     let email = element(app, "consent-email")
     try require(email.waitForExistence(timeout: 120), app.debugDescription)

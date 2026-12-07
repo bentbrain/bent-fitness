@@ -221,6 +221,9 @@ test.skipIf(!configured)(
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port,
+      // Keeps the app's idle connections open through a slow sign-in, so a
+      // request sent on one isn't lost as the server closes it.
+      idleTimeout: 120,
       async fetch(request) {
         const started = performance.now();
         const path = new URL(request.url).pathname;
