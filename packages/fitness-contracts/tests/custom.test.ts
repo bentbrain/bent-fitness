@@ -226,7 +226,7 @@ describe("catalogue links", () => {
       load: "bodyweight" as const,
     };
     const entry: CatalogueExercise = {
-      id: "push-up",
+      id: "later-push-up",
       name: "Pushup",
       equipment: [],
       load: "bodyweight",
@@ -354,6 +354,52 @@ describe("catalogue links", () => {
     const link = catalogueLinkFor(settings, highRow.id, [...catalogue, later]);
     expect(link?.entry).toBe(later);
     expect(link?.custom).toEqual(highRow);
+  });
+  test("custom exercises named like a floor exercise keep their own guide", () => {
+    // These names also describe variations that move differently, such as a
+    // side lunge that steps back to the start or a bridge from a bench.
+    const floor = (
+      name: string,
+      side: boolean,
+      equipment: CustomExercise["equipment"] = [],
+    ) => ({
+      name,
+      equipment,
+      mode: "reps" as const,
+      side,
+      load: "bodyweight" as const,
+    });
+    for (const name of [
+      "Side lunge",
+      "Bodyweight lateral lunge",
+      "Lateral lunge",
+      "Static lunge",
+      "Stationary lunge",
+      "Prone back extension",
+      "Floor back extension",
+      "Glute bridge",
+      "Push-up",
+      "Pushups",
+      "Bodyweight squat",
+    ])
+      for (const side of [false, true])
+        expect(catalogueMatch(floor(name, side))).toBeUndefined();
+    expect(
+      catalogueMatch(floor("Single-leg bridge", true, ["flat-bench"])),
+    ).toBeUndefined();
+    const sideLunge: CustomExercise = {
+      ...highRow,
+      id: "custom-side-lunge",
+      name: "Side lunge",
+      equipment: [],
+      side: true,
+      load: "bodyweight",
+      pattern: "lunge",
+      muscles: ["quads", "glutes"],
+    };
+    expect(
+      catalogueLinkFor(withCustom([sideLunge]), sideLunge.id),
+    ).toBeUndefined();
   });
   test("linking switches routines and dated plans and removes the custom exercise", () => {
     const pullApart: CustomExercise = {
@@ -521,6 +567,37 @@ describe("proposals with custom exercises", () => {
         "Goblet squats is in the exercise catalogue as squat. Use that id instead of writing it.",
         "Cable high row: give each custom exercise its own id.",
       ]);
+  });
+  test("a custom exercise named like a floor exercise is accepted", () => {
+    const sideLunge: CustomExercise = {
+      ...highRow,
+      id: "custom-side-lunge",
+      name: "Side lunge",
+      equipment: [],
+      side: true,
+      load: "bodyweight",
+      pattern: "lunge",
+      muscles: ["quads", "glutes"],
+    };
+    const check = reviewPlan(
+      defaultSettings("2026-11-02", "UTC"),
+      storePlan(
+        {
+          ...proposal,
+          customExercises: [sideLunge],
+          routines: [
+            {
+              name: "Legs",
+              exercises: [{ id: sideLunge.id, sets: 3, min: 12, max: 15 }],
+            },
+          ],
+        },
+        ids,
+      ),
+      today,
+    );
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.customExercises).toEqual([sideLunge]);
   });
   test("a stored proposal keeps a custom exercise the catalogue added later", () => {
     // Stored before the catalogue had the face pull; the owner can accept it

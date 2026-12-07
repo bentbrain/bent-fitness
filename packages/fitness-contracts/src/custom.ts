@@ -4,6 +4,7 @@
  * the catalogue covers it. Both apps show them from these rules.
  */
 import { z } from "zod";
+import { exerciseContract } from "./app";
 import { catalogue, missingEquipment } from "./catalogue";
 import type { CatalogueExercise } from "./catalogue";
 import {
@@ -306,7 +307,10 @@ type Matchable = Pick<
  * The catalogue entry that covers `exercise`: one named the same, by its
  * name or an alias, that records it the same way (reps or seconds, each
  * side or not, and the same load type) and needs no equipment the exercise
- * doesn't use. Entries added to the catalogue later match the same way.
+ * doesn't use. Entries added to the catalogue later match the same way,
+ * except the floor exercises contract 15 added: their names, such as
+ * "Lateral lunge" or "Glute bridge", also describe variations that move
+ * differently, so a custom exercise named like one keeps its own guide.
  */
 export function catalogueMatch(
   exercise: Matchable,
@@ -315,6 +319,7 @@ export function catalogueMatch(
   const key = nameKey(exercise.name);
   return entries.find(
     (entry) =>
+      exerciseContract(entry.id) !== 15 &&
       entry.mode === exercise.mode &&
       entry.side === exercise.side &&
       entry.load === exercise.load &&
