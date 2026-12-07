@@ -8,7 +8,8 @@ import WidgetKit
 /// colour faint while planned, dashed over the faint stroke while in progress,
 /// and a thin muted line once not recorded or skipped. One session fills
 /// the ring. A rest day is a faint ring, in volt once activity is recorded.
-/// The words around it say the same, so VoiceOver skips it.
+/// Where iOS redacts private content, every day shows the same unbroken
+/// track. The words around it say the same, so VoiceOver skips it.
 struct SessionRing: View {
   @Environment(\.redactionReasons) private var redaction
   let day: TodaySnapshot.Day
@@ -24,7 +25,7 @@ struct SessionRing: View {
       let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
       let radius = (min(canvas.width, canvas.height) - stroke) / 2
       let scale = size / 44
-      guard !sessions.isEmpty else {
+      guard !sessions.isEmpty, !hidden else {
         let ring = Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
         context.stroke(ring, with: .color(restDone && !hidden ? ink.volt : ink.track), lineWidth: stroke)
         return
@@ -39,10 +40,6 @@ struct SessionRing: View {
         let from = Double(index) * 360 / count
         let arc = ringArc(centre: centre, radius: radius, from: from, to: from + sweep)
         let colour = ink.session(session.sessionKind)
-        if hidden {
-          context.stroke(arc, with: .color(ink.track), lineWidth: stroke)
-          continue
-        }
         switch session.planState {
         case .done:
           context.stroke(arc, with: .color(colour), lineWidth: stroke)
@@ -128,8 +125,10 @@ private func ringPoint(centre: CGPoint, radius: CGFloat, angle: Double) -> CGPoi
 }
 
 /// "626/2750 kcal": the amount in bold, its target and unit muted, with a
-/// short mark in its ring's colour.
+/// short mark in its ring's colour. Where iOS redacts private content, the
+/// mark takes the track's colour.
 struct FoodAmount: View {
+  @Environment(\.redactionReasons) private var redaction
   /// How much of the reading shows: the amount with its target and unit in
   /// the usual type, then in smaller type, then without the unit, then the
   /// amount alone.
@@ -147,7 +146,7 @@ struct FoodAmount: View {
     let rest = fit == .full || fit == .small ? "\(target) \(amount.unit)" : target
     HStack(alignment: .firstTextBaseline, spacing: 0) {
       if mark {
-        Capsule().fill(ink.ring(colour)).frame(width: 10, height: 4)
+        Capsule().fill(redaction.contains(.privacy) ? ink.track : ink.ring(colour)).frame(width: 10, height: 4)
           .padding(.trailing, 5)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }
           .widgetAccentable()

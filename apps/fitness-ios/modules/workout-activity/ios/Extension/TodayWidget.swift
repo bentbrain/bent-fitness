@@ -302,8 +302,11 @@ struct DayLabel: View {
   }
 }
 
-/// A session's name with its facts line, and its status circle, in volt once done.
+/// A session's name with its facts line, and its status circle, in volt
+/// once done. Where iOS redacts private content, every row shows the same
+/// empty circle in the track's colour.
 struct SessionList: View {
+  @Environment(\.redactionReasons) private var redaction
   let rows: [TodayRow]
   let ink: TodayInk
 
@@ -318,7 +321,8 @@ struct SessionList: View {
   }
 
   private func list(_ shown: [TodayRow], facts: Bool, more: Int = 0) -> some View {
-    VStack(alignment: .leading, spacing: facts ? 10 : 6) {
+    let hidden = redaction.contains(.privacy)
+    return VStack(alignment: .leading, spacing: facts ? 10 : 6) {
       ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
         HStack(alignment: .center, spacing: 8) {
           VStack(alignment: .leading, spacing: 1) {
@@ -335,8 +339,8 @@ struct SessionList: View {
           }
           Spacer(minLength: 4)
           StatusCircle(
-            state: row.state, added: row.added, size: 18, surface: FitnessPalette.ink, tint: ink.status(row.state),
-            hidden: true)
+            state: hidden ? .planned : row.state, added: hidden ? false : row.added, size: 18,
+            surface: FitnessPalette.ink, tint: hidden ? ink.track : ink.status(row.state), hidden: true)
         }
       }
       if more > 0 {
