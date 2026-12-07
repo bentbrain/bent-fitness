@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { View } from "react-native";
+import { useRoute } from "@react-navigation/native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { WorkoutWatch } from "../../../modules/workout-activity";
 import {
@@ -33,6 +34,7 @@ import {
 } from "@bent/fitness-contracts/week";
 import { RunPlanEditor } from "./RunPlanEditor";
 import { RunStepsTimeline } from "./RunTimeline";
+import { useTabNavigation } from "../../navigation/hooks";
 import { openInProgress } from "../../navigation/progress";
 
 /**
@@ -45,6 +47,9 @@ export function RunScreen({
 }: StaticScreenProps<{ date: string; runId?: string; editPlan?: boolean; sessionId?: string; addSession?: boolean }>) {
   const { sync, settings, date: selectedDate, today, setDate } = useConfiguredAccount();
   const navigation = useWeekNavigation();
+  const progress = useTabNavigation<"ProgressTab">();
+  // Opened from a run in Progress, the edit stays in that tab's stack.
+  const fromProgress = useRoute().name === "RunEdit";
   const { runId, editPlan, sessionId, addSession } = route.params;
   const live = sync.records.find((record) => record.id === runId);
   // The run version the form opened with. Saving checks it is still current.
@@ -158,9 +163,17 @@ export function RunScreen({
     if (sync.put(run, id, target?.revision ?? 0)) {
       haptic("success");
       setDate(result.run.date);
-      // Show the saved run in History, and close this form under it.
-      openInProgress(navigation, "History");
-      navigation.goBack();
+      if (fromProgress && target) {
+        // Back to the run this edit opened from.
+        progress.goBack();
+      } else if (fromProgress) {
+        // Saved as a new run: show it in History.
+        progress.reset({ index: 1, routes: [{ name: "Progress" }, { name: "History" }] });
+      } else {
+        // Show the saved run in History, and close this form under it.
+        openInProgress(navigation, "History");
+        navigation.goBack();
+      }
     } else {
       haptic("error");
       setError(`The run could not be queued. ${sync.error || "Resolve the sync message and try again."}`);

@@ -181,6 +181,7 @@ export function RunHeader({
   movingSeconds,
   details,
   onTitleLayout,
+  children,
 }: {
   when: string;
   title: string;
@@ -189,6 +190,8 @@ export function RunHeader({
   details?: RunDetails;
   /** Where the title ends, so the bar can show it once it scrolls away. */
   onTitleLayout?: (bottom: number) => void;
+  /** Below the figures, such as the run's actions. */
+  children?: ReactNode;
 }) {
   const distance = (Math.round(distanceKm * 100) / 100).toFixed(2);
   const average = distanceKm > 0 ? pace(movingSeconds / distanceKm) : undefined;
@@ -249,6 +252,7 @@ export function RunHeader({
           ))}
         </View>
       ) : null}
+      {children}
     </View>
   );
 }

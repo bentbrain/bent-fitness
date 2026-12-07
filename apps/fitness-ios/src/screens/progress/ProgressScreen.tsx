@@ -383,7 +383,12 @@ function Runs() {
               accessibilityLabel={`${name}, ${date}, ${km} kilometres, ${minutes} minutes`}
               icon="figure.run"
               navigates
-              onPress={() => navigation.navigate("HistoryDetail", { recordId: run.id })}
+              // A run with details opens on its results.
+              onPress={() =>
+                run.data.kind === "run" && run.data.details
+                  ? navigation.navigate("RunResults", { runId: run.id })
+                  : navigation.navigate("HistoryDetail", { recordId: run.id })
+              }
             />
           );
         })}

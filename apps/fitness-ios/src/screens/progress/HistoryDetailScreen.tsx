@@ -2,7 +2,6 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import { completedActivity, formatDate, formatShortDate, setResult } from "@bent/fitness-contracts/domain";
 import { planStateLabels } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
-import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import { cva } from "class-variance-authority";
@@ -24,13 +23,13 @@ import {
   historySessions,
   removalFor,
   sessionAdded,
-  sessionLabel,
   sessionName,
   setState,
   workoutSeconds,
 } from "./history";
 import type { RunEntry, WorkoutEntry } from "./history";
 import { historyNotice } from "./notice";
+import { RunActions } from "./RunActions";
 
 const edge = cva("-mx-4 h-1", {
   variants: {
@@ -235,13 +234,11 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
 }
 
 function RunDetail({ run }: { run: RunEntry }) {
-  const navigation = useTabNavigation<"ProgressTab">();
   const { sync, settings, today } = useConfiguredAccount();
   const data = run.data;
   const added = sessionAdded(settings, completedActivity(sync.records), run, today);
   const runs = runSessions(settings, sync.records);
   const name = sessionName(run, runs);
-  const label = sessionLabel(run, runs);
   const seconds = Math.round(data.minutes * 60);
   const pace = data.distanceKm > 0 ? Math.round(seconds / data.distanceKm) : undefined;
   return (
@@ -267,43 +264,7 @@ function RunDetail({ run }: { run: RunEntry }) {
             <Fact icon="speedometer" text={`${runPace(pace)} /km`} label={`Pace ${runPace(pace)} per kilometre`} />
           ) : null}
         </View>
-        <View className="flex-row flex-wrap gap-2 pt-1">
-          {data.details ? (
-            <Button
-              label={runResultsCopy.viewResults}
-              size="compact"
-              icon="chart.xyaxis.line"
-              accessibilityLabel={`View results for the ${label}`}
-              testID={`history-run-results-${run.id}`}
-              onPress={() => navigation.navigate("RunResults", { runId: run.id })}
-            />
-          ) : null}
-          <Button
-            label="Edit run"
-            tone="secondary"
-            size="compact"
-            icon="pencil"
-            accessibilityLabel={`Edit ${label}`}
-            onPress={() =>
-              navigation.navigate("WeekTab", { screen: "Run", params: { date: data.date, runId: run.id } })
-            }
-          />
-          <Button
-            label="Remove"
-            tone="danger"
-            size="compact"
-            accessibilityLabel={`Remove ${label}`}
-            onPress={() =>
-              confirm("Remove run?", `Remove the ${label}?`, "Remove", () => {
-                if (sync.put(null, run.id, run.revision)) {
-                  haptic("success");
-                  historyNotice.set(`Removed the ${label}.`);
-                  navigation.goBack();
-                }
-              })
-            }
-          />
-        </View>
+        <RunActions run={run} results className="pt-1" />
       </View>
       <View
         className={edge({ kind: "run" })}
