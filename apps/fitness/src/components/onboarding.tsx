@@ -322,15 +322,20 @@ function ProfileStep({
                 ))}
               </div>
               <Checkbox
-                label={setupCopy.gym}
+                className="items-start py-2"
+                label={
+                  <span className="grid gap-0.5">
+                    <span>{setupCopy.gym}</span>
+                    <span className="text-meta text-muted-foreground">
+                      {setupCopy.gymDescription}
+                    </span>
+                  </span>
+                }
                 checked={atGym(profile.equipment)}
                 onCheckedChange={(on) =>
                   onChange({ equipment: withGym(profile.equipment, on) })
                 }
               />
-              <p className="m-0 text-meta text-muted-foreground">
-                {setupCopy.gymDescription}
-              </p>
             </fieldset>
           </SettingsRow>
           <SettingsRow>

@@ -23,13 +23,14 @@ export const homeEquipment: EquipmentType[] = [
   "pull-up-bar",
 ];
 
-/** The equipment "I train at a gym" adds. */
+/**
+ * The equipment "I train at a gym" adds: barbells, racks, cables and
+ * machines. Dumbbells, benches and the other home pieces are ticked on
+ * their own.
+ */
 export const gymEquipment: EquipmentType[] = [
-  "dumbbells",
   "barbell",
   "squat-rack",
-  "flat-bench",
-  "adjustable-bench",
   "cable-station",
   "lat-pulldown",
   "seated-row",
@@ -38,7 +39,6 @@ export const gymEquipment: EquipmentType[] = [
   "leg-extension",
   "chest-press-machine",
   "shoulder-press-machine",
-  "pull-up-bar",
 ];
 
 /** Whether `equipment` includes everything a gym adds. */
@@ -46,17 +46,11 @@ export function atGym(equipment: readonly EquipmentType[]) {
   return gymEquipment.every((item) => equipment.includes(item));
 }
 
-/**
- * `equipment` with the gym's equipment added, or with what only the gym
- * adds taken away. Home pieces stay as they are.
- */
+/** `equipment` with the gym's equipment added or taken away, in catalogue order. */
 export function withGym(equipment: readonly EquipmentType[], gym: boolean) {
-  const next = gym
-    ? [...equipment, ...gymEquipment]
-    : equipment.filter(
-        (item) => homeEquipment.includes(item) || !gymEquipment.includes(item),
-      );
-  return equipmentTypes.filter((item) => next.includes(item));
+  return equipmentTypes.filter((item) =>
+    gymEquipment.includes(item) ? gym : equipment.includes(item),
+  );
 }
 
 /** `equipment` with `item` added or taken away, in catalogue order. */

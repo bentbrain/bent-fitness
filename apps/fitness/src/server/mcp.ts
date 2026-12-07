@@ -806,7 +806,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
 /** The interview the set_up_training prompt starts. */
 export const setUpTraining = [
   "Help me set up my training in Fitness.",
-  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open Fitness, enter my details, choose Plan with an assistant or Start from a template and tell you once it has saved, then call it again. If my plan has no routines and rest on every day, I haven't chosen one yet, so propose the whole repeating week and its routines.",
+  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open Fitness, enter my details, choose Plan with an assistant, Start from a template or Build it myself and tell you once it has saved, then call it again. If my plan has no routines and rest on every day, I haven't chosen one yet, so propose the whole repeating week and its routines.",
   "Then ask me, one or two questions at a time:",
   "- what I want from training, such as strength, muscle, fitness or general health",
   "- how much training I've done before",

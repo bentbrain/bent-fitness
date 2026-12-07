@@ -36,7 +36,10 @@ const profile: SetupProfile = {
   units: "lb",
 };
 const home: EquipmentType[] = ["dumbbells", "adjustable-bench"];
-const gym: EquipmentType[] = [...gymEquipment];
+const gym: EquipmentType[] = withGym(
+  ["dumbbells", "adjustable-bench", "pull-up-bar"],
+  true,
+);
 const tz = "Australia/Brisbane";
 const today = "2026-12-07";
 
@@ -235,10 +238,10 @@ test("the gym choice adds and removes only the gym's own equipment", () => {
   const flat: EquipmentType[] = ["dumbbells", "flat-bench"];
   const atTheGym = withGym(flat, true);
   expect(atGym(atTheGym)).toBe(true);
-  const back = withGym(atTheGym, false);
-  expect(atGym(back)).toBe(false);
-  expect(back).not.toContain("barbell");
-  expect(back).toEqual(expect.arrayContaining(flat));
+  expect(atTheGym).toEqual(expect.arrayContaining([...flat, ...gymEquipment]));
+  // Home pieces change on their own, and the gym choice stays.
+  expect(atGym(withEquipment(atTheGym, "flat-bench", false))).toBe(true);
+  expect(withGym(atTheGym, false)).toEqual(flat);
   expect(withEquipment(flat, "kettlebells", true)).toEqual([
     "dumbbells",
     "flat-bench",
