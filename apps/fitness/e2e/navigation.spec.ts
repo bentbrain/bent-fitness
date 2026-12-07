@@ -2531,6 +2531,34 @@ test("plan actions stay in reach and exercise guides keep session values", async
   ).toBe(7.5);
 });
 
+test("food rings lap past the target and say how far over", async ({
+  page,
+}) => {
+  await page.goto("/food?date=2026-01-08");
+  await page.getByLabel("Meal or snack").fill("Synthetic feast");
+  await page.getByLabel("Calories · kcal").fill("6000");
+  await page.getByLabel("Protein · g", { exact: true }).fill("300");
+  await page.getByRole("button", { name: "Add food", exact: true }).click();
+  const rings = page.locator("[data-slot=food-rings]");
+  await expect(rings.locator("[data-slot=food-rings-centre]")).toHaveText(
+    /^\d+ over$/,
+  );
+  await expect(page.locator("[data-slot=food-calories-note]")).toHaveText(
+    /^\d+ kcal over · \d+(\.\d)?× target$/,
+  );
+  await expect(page.locator("[data-slot=food-protein-note]")).toHaveText(
+    /^Target reached, \d+ g over · \d+(\.\d)?× target$/,
+  );
+  await expect(
+    page.getByRole("meter", { name: "Calories toward the daily target" }),
+  ).toHaveAttribute(
+    "aria-valuetext",
+    /^6000 of \d+ kcal\. \d+ kcal over · \d+(\.\d)?× target\.$/,
+  );
+  // Each ring draws as short arcs that fade along each lap and blend where laps overlap.
+  await expect.poll(() => rings.locator("path").count()).toBeGreaterThan(100);
+});
+
 test("food steps between days, adds saved meals in one tap and compares the week", async ({
   page,
 }) => {
@@ -2543,7 +2571,7 @@ test("food steps between days, adds saved meals in one tap and compares the week
   await expect(page.locator("[data-slot=food-totals]")).toContainText("350");
   await expect(
     page.getByRole("meter", { name: "Calories toward the daily target" }),
-  ).toHaveAttribute("aria-valuetext", /^350 of \d+ kcal$/);
+  ).toHaveAttribute("aria-valuetext", /^350 of \d+ kcal\. \d+ kcal left\.$/);
   await page.getByRole("link", { name: "Next day, Tue 6 Jan 2026" }).click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-06$/);
   await expect(

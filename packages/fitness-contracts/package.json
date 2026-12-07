@@ -25,7 +25,8 @@
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
     "./ket-assets/*": "./assets/ket/*",
-    "./reports": "./src/reports.ts"
+    "./reports": "./src/reports.ts",
+    "./food-rings": "./src/food-rings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

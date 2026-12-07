@@ -7,6 +7,21 @@
   --bent-color-background-dark: #000;
   --bent-color-foreground-light: #111;
   --bent-color-foreground-dark: #fff;
+  /* Food rings: calories under and on target, calories over, their small-text shades, protein under, protein reached, and the page colour each lap fades from. */
+  --bent-color-kcal-light: #1288b2;
+  --bent-color-kcal-dark: #38bdf8;
+  --bent-color-kcal-over-light: #e11d48;
+  --bent-color-kcal-over-dark: #fb7185;
+  --bent-color-kcal-text-light: #0e6e91;
+  --bent-color-kcal-text-dark: #38bdf8;
+  --bent-color-kcal-over-text-light: #be123c;
+  --bent-color-kcal-over-text-dark: #fb7185;
+  --bent-color-protein-light: #15803d;
+  --bent-color-protein-dark: #30d183;
+  --bent-color-protein-reached-light: #15803d;
+  --bent-color-protein-reached-dark: #30d158;
+  --bent-color-ring-fade-light: #f4f4f0;
+  --bent-color-ring-fade-dark: #0b0c09;
   --bent-border-width: 1px;
   --bent-radius: 0px;
 }

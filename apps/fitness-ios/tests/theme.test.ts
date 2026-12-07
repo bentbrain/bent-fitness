@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 const css = await Bun.file(new URL("../global.css", import.meta.url)).text();
 const webCss = await Bun.file(new URL("../../fitness/src/styles.css", import.meta.url)).text();
+const sharedCss = await Bun.file(new URL("../../../packages/design-tokens/src/tokens.css", import.meta.url)).text();
 
 /** The value a colour token has in the light or dark block of global.css. */
 function token(variant: "light" | "dark", name: string) {
@@ -16,7 +17,10 @@ const webLight = webRoot.replace(/@variant dark \{[^}]*\}/, "").replace(/@media[
 
 function webToken(variant: "light" | "dark", name: string) {
   const find = (block: string) => new RegExp(`(?:^|\\s)--${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
-  return variant === "dark" ? (find(webDark) ?? find(webLight)) : find(webLight);
+  const value = variant === "dark" ? (find(webDark) ?? find(webLight)) : find(webLight);
+  // A value from @bent/design-tokens, such as var(--bent-color-kcal-dark).
+  const shared = /^var\((--bent-[a-z-]+)\)$/.exec(value ?? "")?.[1];
+  return shared ? new RegExp(`${shared}:\\s*([^;]+);`).exec(sharedCss)?.[1]?.trim() : value;
 }
 
 /** iPhone token → website token with the same role. */
@@ -54,6 +58,13 @@ const shared: Record<string, string> = {
   "on-missed": "missed-foreground",
   "missed-soft": "missed-soft",
   "missed-border": "missed-border",
+  kcal: "kcal",
+  "kcal-over": "kcal-over",
+  "kcal-text": "kcal-text",
+  "kcal-over-text": "kcal-over-text",
+  protein: "protein",
+  "protein-reached": "protein-reached",
+  "ring-fade": "ring-fade",
   danger: "destructive",
   "run-warmup": "run-warmup",
   "run-recovery": "run-recovery",
@@ -141,6 +152,25 @@ describe("theme", () => {
         ).toBeGreaterThanOrEqual(4.5);
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
+
+  // The Food rings, legend marks and centre total use the ring colours, which meet 3:1
+  // for graphics and large text. The legend's amounts, notes and the centre caption are
+  // small text in colours that meet 4.5:1.
+  for (const variant of variants)
+    test(`${variant} Food ring colours read on the page`, () => {
+      const value = (name: string) => token(variant, name) ?? "";
+      for (const surface of ["screen", "card"] as const) {
+        for (const ring of ["kcal", "kcal-over", "protein", "protein-reached"])
+          expect(contrast(value(ring), value(surface))).toBeGreaterThanOrEqual(3);
+        for (const text of ["kcal-text", "kcal-over-text", "protein", "protein-reached"])
+          expect(contrast(value(text), value(surface))).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+  for (const variant of variants)
+    test(`${variant} rings fade toward the page colour`, () => {
+      expect(token(variant, "ring-fade")).toBe(token(variant, "screen"));
+    });
 
   test("light and dark define the same tokens", () => {
     const names = (variant: "light" | "dark") =>
