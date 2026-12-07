@@ -227,6 +227,7 @@ final class SyncFlowTests: XCTestCase {
     XCTAssertEqual(again.runs.count, 3)
     XCTAssertEqual(again.sent.weights, state.sent.weights, "The second sync sent weigh-ins again")
     XCTAssertEqual(again.imports, state.imports + 1, "The second sync made more than the recent runs request")
+    XCTAssertGreaterThan(again.sent.runs, state.sent.runs, "The second sync sent no recent run")
 
     // Sending the waiting run without a distance records it as 0 km.
     let send = element(app, "send-without-distance")
