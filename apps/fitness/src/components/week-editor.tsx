@@ -11,6 +11,7 @@ import {
   dateSearch,
   formatDate,
   formatShortDate,
+  multipleSessionsContract,
   regularSessionId,
   settingsId,
 } from "@bent/fitness-contracts/domain";
@@ -300,7 +301,11 @@ export function WeekEditor({
   const frame = useRef(0);
   const activity = completedActivity(sync.records);
   const days = weekDays(monday);
-  const { defaultDay, otherDays } = editorAddDays(days, date, today);
+  // Added sessions need records contract 7.
+  const { defaultDay, otherDays } =
+    sync.storedContract >= multipleSessionsContract
+      ? editorAddDays(days, date, today)
+      : { defaultDay: undefined, otherDays: [] };
   const rows = days.map((day) => {
     const editable = editableDaySessions(settings, day, today, sync.records);
     return {
@@ -325,10 +330,12 @@ export function WeekEditor({
     ),
   );
   // Sessions replaced since they were chosen drop out of the selection.
-  const kept = stillSelected(
+  const live = stillSelected(
     selected,
     editable.map(({ edit }) => edit),
-  ).map(daySessionKey);
+  );
+  if (live.length !== selected.length) setSelected(live);
+  const kept = live.map(daySessionKey);
   const chosen = editable.filter(({ key }) => kept.includes(key));
   const settingsRevision =
     sync.records.find((record) => record.id === settingsId)?.revision ?? 0;

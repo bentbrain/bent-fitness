@@ -29,7 +29,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useCSSVariable } from "uniwind";
 import { requiredContract } from "@bent/fitness-contracts";
-import { formatDate, formatShortDate, settingsId } from "@bent/fitness-contracts/domain";
+import { formatDate, formatShortDate, multipleSessionsContract, settingsId } from "@bent/fitness-contracts/domain";
 import type { Routine, Settings } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import {
@@ -158,11 +158,17 @@ export function useWeekEditor({
   // A refused drag remounts the list, so the row goes back where it was.
   const [version, setVersion] = useState(0);
   const days = weekDays(monday);
-  const { defaultDay, otherDays } = editorAddDays(days, date, today);
+  // Added sessions need records contract 7.
+  const { defaultDay, otherDays } =
+    sync.storedContract >= multipleSessionsContract
+      ? editorAddDays(days, date, today)
+      : { defaultDay: undefined, otherDays: [] };
   const rows = weekEditorRows(settings, days, today, sync.records);
   const editable = new Map(rows.flatMap((row) => (row.kind === "session" && row.ref ? [[row.key, row.ref]] : [])));
   // A session replaced since it was chosen drops out of the selection.
-  const selected = stillSelected(selection.monday === monday ? selection.refs : [], [...editable.values()]);
+  const stored = selection.monday === monday ? selection.refs : [];
+  const selected = stillSelected(stored, [...editable.values()]);
+  if (selected.length !== stored.length) setSelection({ monday, refs: selected });
   const select = (refs: DaySessionRef[]) => setSelection({ monday, refs });
   const row = useColour("--color-grouped-card");
   const text = useColour("--color-foreground");
