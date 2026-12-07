@@ -8,7 +8,6 @@ import { sameData, settingsId } from "@bent/fitness-contracts/domain";
 import {
   maximumRunSteps,
   runCopy,
-  runRepeatsContract,
   runWeekday,
 } from "@bent/fitness-contracts/running";
 import type {
@@ -707,7 +706,7 @@ export function RunPlanEditor({
             draft.name,
             blocks,
             draft.distance,
-            sync.storedContract >= runRepeatsContract,
+            sync.storedContract,
           );
           if (result.run) save(result.run);
           else {

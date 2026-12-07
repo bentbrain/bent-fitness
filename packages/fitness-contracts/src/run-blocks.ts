@@ -5,6 +5,7 @@ import {
   parseRunStepDraft,
   runCopy,
   runFasterFirst,
+  runRepeatsContract,
   runStepDraft,
   runStepPace,
   runStepSchema,
@@ -186,18 +187,20 @@ export function runRepeats(blocks: readonly RunPlanBlock[]): RunRepeat[] {
 }
 
 /**
- * The run a plan saves, or why it can't. With `withRepeats`, for a
- * Fitness that stores records contract 12, it keeps the plan's repeats.
+ * The run a plan saves, or why it can't. `storedContract` is the records
+ * contract Fitness stores: from 12 the run keeps the plan's repeats, and
+ * before that it keeps every rep as steps, which Fitness accepts.
  */
 export function parseRunBlocksPlan(
   name: string,
   blocks: readonly RunPlanBlock[],
   distance: string,
-  withRepeats: boolean,
+  storedContract: number,
 ) {
   const result = parseRunPlan(name, expandRunBlocks(blocks), distance);
   if (!result.run) return result;
-  const repeats = withRepeats ? runRepeats(blocks) : [];
+  const repeats =
+    storedContract >= runRepeatsContract ? runRepeats(blocks) : [];
   return { run: repeats.length ? { ...result.run, repeats } : result.run };
 }
 

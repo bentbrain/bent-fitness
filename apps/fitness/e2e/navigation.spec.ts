@@ -1332,6 +1332,68 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await expect(skip).toBeChecked();
 });
 
+test("while Fitness stores contract 11, a run plan with a repeat saves every rep as steps", async ({
+  page,
+}) => {
+  // Only tests lower the stored contract: with its forward-only trigger
+  // off, and with the floor the last raise set moved to match.
+  const store = (contract: number) =>
+    withTestDatabase(async (sql) => {
+      const table = relationName(sql, "fitness_records_contract");
+      const floor = relationName(sql, "fitness_contract_floor");
+      await sql.unsafe(
+        `ALTER TABLE ${table} DISABLE TRIGGER fitness_contract_forward`,
+      );
+      await sql.unsafe(
+        `CREATE OR REPLACE FUNCTION ${floor}() RETURNS integer LANGUAGE sql IMMUTABLE RETURN ${z.number().int().positive().parse(contract)}`,
+      );
+      await sql`UPDATE ${sql.unsafe(table)} SET contract = ${contract}`;
+      await sql.unsafe(
+        `ALTER TABLE ${table} ENABLE TRIGGER fitness_contract_forward`,
+      );
+    });
+  await store(11);
+  try {
+    const status = page.locator("[data-slot=sync-state]");
+    const date = "2027-03-16";
+    const url = `/run?date=${date}&editPlan=true`;
+    await page.goto(url);
+    await expect(status).toHaveText("Saved");
+    await page.getByLabel("Run name", { exact: true }).fill("Synthetic reps");
+    await page.getByRole("button", { name: "Add Repeat", exact: true }).click();
+    await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+      "4 × Fast 1 min, recovery 1 min between",
+    );
+    await page
+      .getByRole("button", { name: "Save run plan", exact: true })
+      .click();
+    // Fitness accepts the plan, so nothing waits or is refused.
+    await expect(status).toHaveText("Saved", { timeout: 20000 });
+    const settings = (await records(page)).flatMap((r) =>
+      r.data.kind === "settings" ? [r.data] : [],
+    )[0];
+    const run = settings?.dayPlans?.[date]?.run;
+    expect(run?.steps.map((step) => step.name)).toEqual([
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+      "Recovery",
+      "Fast",
+    ]);
+    expect(run?.repeats).toBeUndefined();
+    // Opened again, the plan plays the same steps, each on its own.
+    await page.goto(url);
+    await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+      /^Fast 1 min → Recovery 1 min → Fast 1 min/,
+    );
+    await expect(page.getByRole("group", { name: /^Repeat, / })).toHaveCount(0);
+  } finally {
+    await store(appContract);
+  }
+});
+
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({
   page,
 }) => {

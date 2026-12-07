@@ -73,7 +73,7 @@ function opened(steps: RunStep[], repeats?: RunRepeat[]) {
 }
 /** A plan saved with its repeats, then opened again. */
 function reopened(blocks: RunPlanBlock[]) {
-  const result = parseRunBlocksPlan("Run", blocks, "", true);
+  const result = parseRunBlocksPlan("Run", blocks, "", 12);
   if (!result.run) throw new Error(result.error);
   return runBlocks(structuredRunSchema.parse(result.run));
 }
@@ -211,16 +211,18 @@ describe("blocks and the saved run", () => {
 
   test("a plan saves its repeats only for a Fitness that stores contract 12", () => {
     const blocks = opened(sample, sampleRepeats);
-    expect(parseRunBlocksPlan("Run", blocks, "", false)).toEqual({
-      run: { name: "Run", steps: sample },
-    });
-    expect(parseRunBlocksPlan("Run", blocks, "", true)).toEqual({
+    // Before the raise, every rep is saved as steps, without repeats.
+    for (const stored of [1, 6, 11])
+      expect(parseRunBlocksPlan("Run", blocks, "", stored)).toEqual({
+        run: { name: "Run", steps: sample },
+      });
+    expect(parseRunBlocksPlan("Run", blocks, "", 12)).toEqual({
       run: { name: "Run", steps: sample, repeats: sampleRepeats },
     });
-    expect(parseRunBlocksPlan("Run", opened(sample), "", true)).toEqual({
+    expect(parseRunBlocksPlan("Run", opened(sample), "", 12)).toEqual({
       run: { name: "Run", steps: sample },
     });
-    expect(parseRunBlocksPlan("", blocks, "", true)).toEqual({
+    expect(parseRunBlocksPlan("", blocks, "", 12)).toEqual({
       error: "Enter a run name.",
     });
   });
