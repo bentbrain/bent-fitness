@@ -41,6 +41,15 @@ describe("the date card", () => {
     expect(root).toMatch(/DateCalendar: \{ screen: DateCalendar, options: \{ \.\.\.sheetRoute\("Choose date"/);
   });
 
+  // A form sheet lays out its first child's scroll view; anything above it
+  // overlapped the calendar, and a swipe on the grid couldn't expand the sheet.
+  test("the calendar sheet is one scroll view with its heading pinned on top", async () => {
+    const nav = await source(card);
+    const body = nav.slice(nav.indexOf("function CalendarBody("));
+    expect(body.slice(body.indexOf("return (")).trimStart()).toMatch(/^return \(\s*<ScrollView\b/);
+    expect(body).toContain("stickyHeaderIndices={[0]}");
+  });
+
   test("a day chosen in the calendar tells the card that opened it, even the shown day", async () => {
     const nav = await source(card);
     const choose = nav.slice(nav.indexOf("onChoose={(next) => {"));

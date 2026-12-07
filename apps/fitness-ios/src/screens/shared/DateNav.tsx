@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addMonths,
   calendarMonth,
@@ -233,32 +232,25 @@ export function DateCalendar({ route }: StaticScreenProps<{ screen: DateScreen }
   const { screen } = route.params;
   const navigation = useNavigation();
   const change = useChangeDate(screen);
-  const insets = useSafeAreaInsets();
   return (
-    <View className="flex-1 gap-4 bg-card px-4 pt-6" testID="date-sheet">
-      <CalendarBody
-        screen={screen}
-        bottom={insets.bottom + 16}
-        onClose={() => navigation.goBack()}
-        onChoose={(next) => {
-          change(next);
-          for (const chooser of choosers) chooser(screen);
-          navigation.goBack();
-        }}
-      />
-    </View>
+    <CalendarBody
+      screen={screen}
+      onClose={() => navigation.goBack()}
+      onChoose={(next) => {
+        change(next);
+        for (const chooser of choosers) chooser(screen);
+        navigation.goBack();
+      }}
+    />
   );
 }
 
 function CalendarBody({
   screen,
-  bottom,
   onClose,
   onChoose,
 }: {
   screen: DateScreen;
-  /** Room below the calendar for the home indicator, in points. */
-  bottom: number;
   onClose: () => void;
   onChoose: (date: string) => void;
 }) {
@@ -271,189 +263,188 @@ function CalendarBody({
   // Null at either end of the calendar.
   const earlier = addMonths(month, jump ? -12 : -1);
   const later = addMonths(month, jump ? 12 : 1);
+  // The sheet's first child is its scroll view, so a swipe up on the
+  // calendar expands the sheet before it scrolls. The heading stays on top.
   return (
-    <>
-      <View className="flex-row items-center justify-between gap-3">
+    <ScrollView
+      className="flex-1 bg-card"
+      contentContainerClassName="gap-4 px-4 pb-safe-offset-4"
+      stickyHeaderIndices={[0]}
+      testID="date-sheet"
+    >
+      <View className="-mx-4 -mb-2 flex-row items-center justify-between gap-3 bg-card px-4 pt-6 pb-2">
         <AppText textRole="headline" weight="bold" accessibilityRole="header" className="flex-1">
           {dateNavCopy.chooseDate}
         </AppText>
         <Button label={dateNavCopy.done} tone="ink" size="compact" onPress={onClose} testID="date-sheet-done" />
       </View>
-      <ScrollView
-        className="shrink grow-0"
-        contentContainerClassName="gap-4"
-        // eslint-disable-next-line no-restricted-syntax -- the home indicator's inset is measured at runtime.
-        contentContainerStyle={{ paddingBottom: bottom }}
-        testID="date-sheet-scroll"
-      >
-        <View className="flex-row flex-wrap gap-2">
-          {dateShortcuts(screen, date, today).map((shortcut) => (
-            <Pressable
-              key={shortcut.label}
-              onPress={() => {
-                haptic("selection");
-                onChoose(shortcut.date);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: shortcut.chosen }}
-              className={cn(
-                "min-h-10 justify-center rounded-full border px-3.5 active:opacity-70",
-                shortcut.chosen ? "border-foreground bg-volt" : "border-border-strong bg-card",
-              )}
-            >
-              <AppText textRole="footnote" weight="semibold" tone={shortcut.chosen ? "onVolt" : "default"}>
-                {shortcut.label}
-              </AppText>
-            </Pressable>
-          ))}
-        </View>
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between">
-            <IconButton
-              icon="chevron.left"
-              label={jump ? dateNavCopy.previousYear : dateNavCopy.previousMonth}
-              tone="bare"
-              disabled={!earlier}
-              onPress={() => earlier && setMonth(earlier)}
-            />
-            <Pressable
-              onPress={() => setJump(!jump)}
-              accessibilityRole="button"
-              accessibilityLabel={`${dateNavCopy.chooseMonth}, ${title}`}
-              accessibilityState={{ expanded: jump }}
-              // At large text sizes the heading wraps between the paging buttons.
-              className="min-h-11 shrink flex-row items-center justify-center gap-1 rounded-full px-3 active:opacity-70"
-              testID="date-sheet-month"
-            >
-              <AppText textRole="headline" weight="bold" className="shrink text-center">
-                {title}
-              </AppText>
-              <Symbol
-                name={jump ? "chevron.up" : "chevron.down"}
-                size={13}
-                weight="semibold"
-                tintColorClassName="accent-foreground"
-              />
-            </Pressable>
-            <IconButton
-              icon="chevron.right"
-              label={jump ? dateNavCopy.nextYear : dateNavCopy.nextMonth}
-              tone="bare"
-              disabled={!later}
-              onPress={() => later && setMonth(later)}
-            />
-          </View>
-          {jump ? (
-            <View className="flex-row flex-wrap" accessibilityLabel={dateNavCopy.chooseMonth}>
-              {year.months.map((item) => (
-                <View key={item.month} className="w-1/3 p-1">
-                  <Pressable
-                    onPress={() => {
-                      haptic("selection");
-                      setMonth(item.month);
-                      setJump(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.label}${item.current ? ", this month" : ""}`}
-                    accessibilityState={{ selected: item.chosen }}
-                    className={cn(
-                      "min-h-11 items-center justify-center rounded-full active:opacity-70",
-                      item.current && "bg-foreground",
-                      item.chosen && "border-2 border-foreground bg-volt",
-                    )}
-                  >
-                    <AppText
-                      weight="semibold"
-                      tone={item.chosen ? "onVolt" : "default"}
-                      className={cn(item.current && !item.chosen && "text-screen")}
-                    >
-                      {item.short}
-                    </AppText>
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <View className="gap-1">
-              <View className="flex-row" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {calendar.weekdays.map((initial, index) => (
-                  <AppText key={index} textRole="label" weight="semibold" tone="muted" className="flex-1 text-center">
-                    {initial}
-                  </AppText>
-                ))}
-              </View>
-              {calendar.weeks.map((week) => (
-                <View key={week.key} className={cn("flex-row rounded-full", week.chosenWeek && "bg-card-alt")}>
-                  {week.days.map((day) => {
-                    const at = day.date;
-                    // Past either end of the calendar, a cell stays empty.
-                    if (at === null) return <View key={day.key} className="flex-1" />;
-                    return (
-                      <View key={day.key} className="flex-1 items-center">
-                        <Pressable
-                          onPress={() => {
-                            haptic("selection");
-                            onChoose(at);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={day.label}
-                          accessibilityState={{ selected: day.chosen }}
-                          className={cn(
-                            "size-10 items-center justify-center rounded-full active:opacity-70",
-                            day.today && !day.chosen && "bg-foreground",
-                            day.chosen && "border-2 border-foreground bg-volt",
-                          )}
-                          testID={`date-sheet-day-${at}`}
-                        >
-                          {/* Today's date sits in a filled circle in the text colour, also on the chosen day, which is volt inside a ring so the two differ in shape. */}
-                          <View
-                            className={cn(
-                              "size-8 items-center justify-center rounded-full",
-                              day.today && day.chosen && "bg-volt-foreground",
-                            )}
-                          >
-                            <AppText
-                              weight={day.today || day.chosen ? "bold" : "regular"}
-                              numeric
-                              numberOfLines={1}
-                              maxFontSizeMultiplier={dayScale}
-                              adjustsFontSizeToFit
-                              className={cn(day.today && !day.chosen && "text-screen")}
-                              tone={
-                                day.today
-                                  ? day.chosen
-                                    ? "volt"
-                                    : "default"
-                                  : day.chosen
-                                    ? "onVolt"
-                                    : day.inMonth
-                                      ? "default"
-                                      : "muted"
-                              }
-                            >
-                              {day.day}
-                            </AppText>
-                          </View>
-                        </Pressable>
-                      </View>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-        {date !== today ? (
-          <Button
-            label={dateNavCopy.backToToday}
-            icon="arrow.uturn.backward"
-            tone="secondary"
-            fullWidth
-            onPress={() => onChoose(today)}
-            testID="date-sheet-today"
+      <View className="flex-row flex-wrap gap-2">
+        {dateShortcuts(screen, date, today).map((shortcut) => (
+          <Pressable
+            key={shortcut.label}
+            onPress={() => {
+              haptic("selection");
+              onChoose(shortcut.date);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: shortcut.chosen }}
+            className={cn(
+              "min-h-10 justify-center rounded-full border px-3.5 active:opacity-70",
+              shortcut.chosen ? "border-foreground bg-volt" : "border-border-strong bg-card",
+            )}
+          >
+            <AppText textRole="footnote" weight="semibold" tone={shortcut.chosen ? "onVolt" : "default"}>
+              {shortcut.label}
+            </AppText>
+          </Pressable>
+        ))}
+      </View>
+      <View className="gap-2">
+        <View className="flex-row items-center justify-between">
+          <IconButton
+            icon="chevron.left"
+            label={jump ? dateNavCopy.previousYear : dateNavCopy.previousMonth}
+            tone="bare"
+            disabled={!earlier}
+            onPress={() => earlier && setMonth(earlier)}
           />
-        ) : null}
-      </ScrollView>
-    </>
+          <Pressable
+            onPress={() => setJump(!jump)}
+            accessibilityRole="button"
+            accessibilityLabel={`${dateNavCopy.chooseMonth}, ${title}`}
+            accessibilityState={{ expanded: jump }}
+            // At large text sizes the heading wraps between the paging buttons.
+            className="min-h-11 shrink flex-row items-center justify-center gap-1 rounded-full px-3 active:opacity-70"
+            testID="date-sheet-month"
+          >
+            <AppText textRole="headline" weight="bold" className="shrink text-center">
+              {title}
+            </AppText>
+            <Symbol
+              name={jump ? "chevron.up" : "chevron.down"}
+              size={13}
+              weight="semibold"
+              tintColorClassName="accent-foreground"
+            />
+          </Pressable>
+          <IconButton
+            icon="chevron.right"
+            label={jump ? dateNavCopy.nextYear : dateNavCopy.nextMonth}
+            tone="bare"
+            disabled={!later}
+            onPress={() => later && setMonth(later)}
+          />
+        </View>
+        {jump ? (
+          <View className="flex-row flex-wrap" accessibilityLabel={dateNavCopy.chooseMonth}>
+            {year.months.map((item) => (
+              <View key={item.month} className="w-1/3 p-1">
+                <Pressable
+                  onPress={() => {
+                    haptic("selection");
+                    setMonth(item.month);
+                    setJump(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.label}${item.current ? ", this month" : ""}`}
+                  accessibilityState={{ selected: item.chosen }}
+                  className={cn(
+                    "min-h-11 items-center justify-center rounded-full active:opacity-70",
+                    item.current && "bg-foreground",
+                    item.chosen && "border-2 border-foreground bg-volt",
+                  )}
+                >
+                  <AppText
+                    weight="semibold"
+                    tone={item.chosen ? "onVolt" : "default"}
+                    className={cn(item.current && !item.chosen && "text-screen")}
+                  >
+                    {item.short}
+                  </AppText>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View className="gap-1">
+            <View className="flex-row" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {calendar.weekdays.map((initial, index) => (
+                <AppText key={index} textRole="label" weight="semibold" tone="muted" className="flex-1 text-center">
+                  {initial}
+                </AppText>
+              ))}
+            </View>
+            {calendar.weeks.map((week) => (
+              <View key={week.key} className={cn("flex-row rounded-full", week.chosenWeek && "bg-card-alt")}>
+                {week.days.map((day) => {
+                  const at = day.date;
+                  // Past either end of the calendar, a cell stays empty.
+                  if (at === null) return <View key={day.key} className="flex-1" />;
+                  return (
+                    <View key={day.key} className="flex-1 items-center">
+                      <Pressable
+                        onPress={() => {
+                          haptic("selection");
+                          onChoose(at);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={day.label}
+                        accessibilityState={{ selected: day.chosen }}
+                        className={cn(
+                          "size-10 items-center justify-center rounded-full active:opacity-70",
+                          day.today && !day.chosen && "bg-foreground",
+                          day.chosen && "border-2 border-foreground bg-volt",
+                        )}
+                        testID={`date-sheet-day-${at}`}
+                      >
+                        {/* Today's date sits in a filled circle in the text colour, also on the chosen day, which is volt inside a ring so the two differ in shape. */}
+                        <View
+                          className={cn(
+                            "size-8 items-center justify-center rounded-full",
+                            day.today && day.chosen && "bg-volt-foreground",
+                          )}
+                        >
+                          <AppText
+                            weight={day.today || day.chosen ? "bold" : "regular"}
+                            numeric
+                            numberOfLines={1}
+                            maxFontSizeMultiplier={dayScale}
+                            adjustsFontSizeToFit
+                            className={cn(day.today && !day.chosen && "text-screen")}
+                            tone={
+                              day.today
+                                ? day.chosen
+                                  ? "volt"
+                                  : "default"
+                                : day.chosen
+                                  ? "onVolt"
+                                  : day.inMonth
+                                    ? "default"
+                                    : "muted"
+                            }
+                          >
+                            {day.day}
+                          </AppText>
+                        </View>
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+      {date !== today ? (
+        <Button
+          label={dateNavCopy.backToToday}
+          icon="arrow.uturn.backward"
+          tone="secondary"
+          fullWidth
+          onPress={() => onChoose(today)}
+          testID="date-sheet-today"
+        />
+      ) : null}
+    </ScrollView>
   );
 }
