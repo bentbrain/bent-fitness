@@ -30,7 +30,6 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import {
-  centreTotalKeepsRingColour,
   foodRingTracks,
   ringArcPath,
   ringFillAt,
@@ -234,8 +233,6 @@ export function Nutrition({
           aria-label={`Totals for ${formatDate(date)}`}
         >
           <FoodRings
-            calories={total.calories}
-            calorieTarget={settings.calories}
             calorieStatus={dayStatus.calories}
             proteinStatus={dayStatus.protein}
           />
@@ -825,13 +822,6 @@ function LapRing({
 const ringSize = 180;
 const ringTracks = foodRingTracks(ringSize);
 
-/** Large text, such as the centre total, in each ring's colour, which meets 3:1. */
-const ringLargeText: Record<RingColour, string> = {
-  kcal: "text-kcal",
-  kcalOver: "text-kcal-over",
-  protein: "text-protein",
-  proteinReached: "text-protein-reached",
-};
 /** Small text in a shade of each ring's colour that meets 4.5:1. */
 const ringText: Record<RingColour, string> = {
   kcal: "text-kcal-text",
@@ -859,23 +849,18 @@ function proteinColour(status: TargetStatus): RingColour {
 
 /**
  * Calories (outer ring) and protein (inner ring) against the day's
- * targets, with the calories in the middle. Past a target a ring laps over
- * itself; the centre and the legend say how far. Calories are blue up to the
- * target and rose once over it; protein is green. The meters beside it carry
- * the values for screen readers, so the rings are hidden from them.
+ * targets. Past a target a ring laps over itself; the legend says how
+ * far. Calories are blue up to the target and rose once over it; protein is
+ * green. The meters beside it carry the values for screen readers, so the
+ * rings are hidden from them.
  */
 function FoodRings({
-  calories,
-  calorieTarget,
   calorieStatus,
   proteinStatus,
 }: {
-  calories: number;
-  calorieTarget: number;
   calorieStatus: TargetStatus;
   proteinStatus: TargetStatus;
 }) {
-  const over = calorieStatus.state === "over";
   const elapsed = useFillClock(
     Math.max(
       ringFillDuration(calorieStatus.ratio),
@@ -906,31 +891,6 @@ function FoodRings({
           colour={proteinColour(proteinStatus)}
         />
       </svg>
-      <span className="relative grid justify-items-center">
-        <span
-          className={cn(
-            "font-mono leading-none font-semibold tabular-nums",
-            // Five digits take a size down to stay inside the protein ring.
-            Math.round(calories) >= 10_000 ? "text-2xl" : "text-3xl",
-            centreTotalKeepsRingColour(calories)
-              ? ringLargeText[kcal]
-              : ringText[kcal],
-          )}
-        >
-          {Math.round(calories)}
-        </span>
-        <span
-          data-slot="food-rings-centre"
-          className={cn(
-            "mt-1 text-[0.6875rem]",
-            over
-              ? cn("font-semibold", ringText[kcal])
-              : "text-muted-foreground",
-          )}
-        >
-          {over ? `${calorieStatus.over} over` : `of ${calorieTarget}`}
-        </span>
-      </span>
     </div>
   );
 }

@@ -2730,7 +2730,7 @@ test("plan actions stay in reach and exercise guides keep session values", async
   ).toBe(7.5);
 });
 
-test("food rings lap past the target and say how far over", async ({
+test("food rings lap past the target and the legend says how far over", async ({
   page,
 }) => {
   await page.goto("/food?date=2026-01-08");
@@ -2739,9 +2739,7 @@ test("food rings lap past the target and say how far over", async ({
   await page.getByLabel("Protein · g", { exact: true }).fill("300");
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   const rings = page.locator("[data-slot=food-rings]");
-  await expect(rings.locator("[data-slot=food-rings-centre]")).toHaveText(
-    /^\d+ over$/,
-  );
+  await expect(rings).not.toContainText(/\d/);
   await expect(page.locator("[data-slot=food-calories-note]")).toHaveText(
     /^\d+ kcal over · \d+(\.\d)?× target$/,
   );
