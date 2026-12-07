@@ -3283,6 +3283,114 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
+    "keeps a Health run's planned run when a later Watch tag names the same regular run, and matches a logged run",
+    async () => {
+      // Tuesdays, which the default schedule plans as one run.
+      const tagDate = "2026-11-03";
+      const loggedDate = "2026-11-10";
+      // The repeating plan's Tuesday run, which the plan can rename later.
+      const tuesdayRun = (name: string) => ({
+        Tuesday: {
+          name,
+          steps: [{ name: "Threshold", metric: "time", target: 480 }],
+        },
+      });
+      const separate = isolatedSchema("fitness_planned_run_same_tag", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 14, null);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-02", timezone),
+          weeklyRuns: tuesdayRun("Threshold: 3 x 8 min"),
+        });
+        const first = await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: settingsId,
+          revision: 0,
+          data: settings,
+        });
+        expect(first.status).toBe("saved");
+        const key = await deviceKey();
+        const runsOn = async (date: string) =>
+          (await loadRecords(owner)).flatMap(({ data }) =>
+            data.kind === "run" && data.date === date ? [data] : [],
+          );
+        const tagged = {
+          ref: ref("r", 6),
+          name: "Running",
+          start: `${tagDate}T06:00:00+10:00`,
+          duration: 46 * 60,
+          distance: { qty: 9, units: "km" },
+        };
+        await post(key, { data: { workouts: [tagged] } });
+        expect((await runsOn(tagDate))[0]?.planned).toEqual({
+          name: "Threshold: 3 x 8 min",
+          structured: true,
+        });
+        // The plan changes, then the run's Watch tag names the same run.
+        const current = (await loadRecords(owner)).find(
+          ({ id }) => id === settingsId,
+        );
+        const renamed = await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: settingsId,
+          revision: current?.revision ?? 0,
+          data: settingsSchema.parse({
+            ...settings,
+            weeklyRuns: tuesdayRun("Tempo 20 min"),
+          }),
+        });
+        expect(renamed.status).toBe("saved");
+        await post(key, {
+          data: {
+            workouts: [{ ...tagged, planSessionId: regularSessionId }],
+          },
+        });
+        expect(await runsOn(tagDate)).toEqual([
+          expect.objectContaining({
+            planSessionId: regularSessionId,
+            planned: { name: "Threshold: 3 x 8 min", structured: true },
+          }),
+        ]);
+        // A run the assistant logged without a session, then imported
+        // from Apple Health, stays one run.
+        await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: crypto.randomUUID(),
+          revision: 0,
+          data: {
+            kind: "run",
+            date: loggedDate,
+            minutes: 30,
+            distanceKm: 5,
+            notes: "",
+            planned: { name: "Easy run", structured: false },
+          },
+        });
+        await post(key, {
+          data: {
+            workouts: [
+              {
+                ref: ref("r", 7),
+                name: "Running",
+                start: `${loggedDate}T07:00:00+10:00`,
+                duration: 30 * 60,
+                distance: { qty: 5, units: "km" },
+              },
+            ],
+          },
+        });
+        expect(await runsOn(loggedDate)).toHaveLength(1);
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
     "gives a run the same result whether its Watch tag arrives before, with or after a closer sample",
     async () => {
       // Fridays, each with a scheduled run and an added run.

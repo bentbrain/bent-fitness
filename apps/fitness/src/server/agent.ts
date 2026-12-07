@@ -1550,32 +1550,30 @@ export async function logRun(
         ...(input.planSessionId ? { planSessionId: input.planSessionId } : {}),
       });
       // The run keeps the planned run it completes, so History keeps its
-      // name. Without a session it completes the date's regular run while
-      // that has no result, and is otherwise unplanned, as in the run form.
+      // name. Without a session it can complete the date's regular run
+      // while that has no result, and is otherwise unplanned, as in the run
+      // form. It stays without a plan link, so an Apple Health import of
+      // the same run still finds it.
       const mutation = created(logged);
       const contract = await change.contract();
       const known =
         contract >= plannedRunContract
           ? (a ?? account(await change.records()))
           : null;
+      const unplanned =
+        known?.settings &&
+        date &&
+        !input.planSessionId &&
+        date >= known.settings.startDate &&
+        runSessionLink(known.settings, date, undefined, known.records, contract)
+          .unplanned;
       const data =
         known?.settings && date
           ? withPlannedRun(
               known.settings,
               known.records,
               mutation.id,
-              input.planSessionId
-                ? logged
-                : {
-                    ...logged,
-                    ...runSessionLink(
-                      known.settings,
-                      date,
-                      undefined,
-                      known.records,
-                      contract,
-                    ),
-                  },
+              unplanned ? { ...logged, unplanned: true } : logged,
               contract,
             )
           : logged;

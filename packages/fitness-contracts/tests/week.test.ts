@@ -1938,6 +1938,54 @@ describe("run sessions", () => {
     expect(moved.planned).toEqual({ name: "Easy run", structured: false });
   });
 
+  test("a Watch tag for the regular run keeps what an unlinked run kept", () => {
+    const id = "00000000-0000-4000-8000-0000000000f4";
+    const before: Extract<Entity, { kind: "run" }> = {
+      ...run(saturday),
+      planned: { name: "Long run", structured: false },
+    };
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        { ...run(saturday), planSessionId: regularSessionId },
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toEqual({ name: "Long run", structured: false });
+    // Marked unplanned, it completes no session.
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        { ...run(saturday), unplanned: true },
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toBeUndefined();
+  });
+
+  test("a run before the plan's start date keeps no regular run", () => {
+    const later: Settings = { ...planned, startDate: addDays(monday, 6) };
+    const id = "00000000-0000-4000-8000-0000000000f5";
+    expect(
+      withPlannedRun(later, [], id, run(saturday), plannedRunContract).planned,
+    ).toBeUndefined();
+    // An added session counts on its own date.
+    expect(
+      withPlannedRun(
+        later,
+        [],
+        id,
+        { ...run(tuesday), planSessionId: tempo.id },
+        plannedRunContract,
+      ).planned,
+    ).toEqual({ name: "Tempo 20 min", structured: true });
+  });
+
   test("an edit to a run saved before contract 14 keeps it without a planned run", () => {
     const id = "00000000-0000-4000-8000-0000000000f3";
     const before = run(saturday);

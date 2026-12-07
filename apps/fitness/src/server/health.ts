@@ -250,9 +250,20 @@ async function decide(
   const storedContract = receivedRuns.size > 0 ? await change.contract() : 0;
   const sessionsEnabled = storedContract >= multipleSessionsContract;
   /** A Health run as it's saved, keeping the planned run it completes. */
-  function plannedFor(id: string, run: Extract<Entity, { kind: "run" }>) {
+  function plannedFor(
+    id: string,
+    run: Extract<Entity, { kind: "run" }>,
+    previous?: Extract<Entity, { kind: "run" }>,
+  ) {
     return settings?.kind === "settings"
-      ? withPlannedRun(settings, [...live.values()], id, run, storedContract)
+      ? withPlannedRun(
+          settings,
+          [...live.values()],
+          id,
+          run,
+          storedContract,
+          previous,
+        )
       : run;
   }
   function createdRun(run: Extract<Entity, { kind: "run" }>) {
@@ -473,11 +484,11 @@ async function decide(
           operationId: crypto.randomUUID(),
           id: linked.id,
           revision: linked.revision,
-          data: plannedFor(linked.id, {
-            ...linked.data,
-            unplanned: undefined,
-            planSessionId: id,
-          }),
+          data: plannedFor(
+            linked.id,
+            { ...linked.data, unplanned: undefined, planSessionId: id },
+            linked.data,
+          ),
         });
         if (!saved) throw new Error("Expected the saved run.");
         live.set(saved.id, saved);
@@ -499,7 +510,11 @@ async function decide(
         operationId: crypto.randomUUID(),
         id: linked.id,
         revision: linked.revision,
-        data: plannedFor(linked.id, { ...linked.data, unplanned: true }),
+        data: plannedFor(
+          linked.id,
+          { ...linked.data, unplanned: true },
+          linked.data,
+        ),
       });
       if (!saved) throw new Error("Expected the saved run.");
       live.set(saved.id, saved);

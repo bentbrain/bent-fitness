@@ -2076,6 +2076,14 @@ test.skipIf(!configured)(
         name: "Threshold: 3 x 8 min",
         structured: true,
       });
+      // It stays without a plan link, so an Apple Health import of the same
+      // run still finds it.
+      const namedRecord = (await loadRecords(plannedRunOwner)).find(
+        ({ id }) => id === named.run.id,
+      )?.data;
+      expect(namedRecord).toMatchObject({ kind: "run" });
+      expect(namedRecord).not.toHaveProperty("planSessionId");
+      expect(namedRecord).not.toHaveProperty("unplanned");
       // A second run that day completes nothing, so it keeps nothing, and
       // History still names it apart once the records load again.
       const writer = await connect(plannedRunOwner, {
@@ -2134,6 +2142,24 @@ test.skipIf(!configured)(
           ({ id }) => id === hidden.run.id,
         )?.data,
       ).toMatchObject({ planned: { name: "Easy run", structured: false } });
+      // The repeating plan counts from its start date, so a run before then
+      // completes nothing and keeps nothing.
+      const early = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date: addDays(date, -6),
+          distanceKm: 5,
+          minutes: 30,
+        },
+        logged,
+      );
+      const earlyRecord = (await loadRecords(plannedRunOwner)).find(
+        ({ id }) => id === early.run.id,
+      )?.data;
+      expect(earlyRecord).toMatchObject({ kind: "run" });
+      expect(earlyRecord).not.toHaveProperty("planned");
+      expect(earlyRecord).not.toHaveProperty("planSessionId");
     } finally {
       await storeContractForTests(4);
     }

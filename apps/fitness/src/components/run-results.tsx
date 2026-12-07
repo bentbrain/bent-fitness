@@ -4,10 +4,7 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { appContract } from "@bent/fitness-contracts";
-import {
-  formatShortDate,
-  plannedSession,
-} from "@bent/fitness-contracts/domain";
+import { formatShortDate } from "@bent/fitness-contracts/domain";
 import type {
   RunDetails,
   StoredRunDetails,
@@ -36,7 +33,7 @@ import type {
   RunTrackPoint,
 } from "@bent/fitness-contracts/run-results";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
-import { sessionName } from "@bent/fitness-contracts/week";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { cn } from "@bent/ui/utils";
 import { accountDeletingMessage } from "../account-deleting";
 import { readRunDetails } from "../server/run-details-functions";
@@ -201,12 +198,9 @@ export function RunResults({ runId }: { runId: string }) {
     );
   if (!load.stored) return <Message>{runResultsCopy.none}</Message>;
 
-  const plan = run.planSessionId
-    ? plannedSession(settings, run.date, run.planSessionId)
-    : undefined;
-  // The planned run the run kept, then the plan as it is now.
+  // The run's name in History: the planned run it completed.
   const title =
-    run.planned?.name ?? (plan ? sessionName(plan) : runResultsCopy.run);
+    runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
   const started = new Date(load.stored.start);
   const clock = Number.isNaN(started.getTime())
     ? undefined

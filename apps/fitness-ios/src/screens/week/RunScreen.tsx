@@ -135,9 +135,15 @@ export function RunScreen({
         return;
       }
     }
+    // A run moved to another date can complete that date's regular run only
+    // while it has no result, so a second run there is unplanned.
     const link =
       result.run.date !== day
-        ? { unplanned: target?.data.unplanned }
+        ? {
+            unplanned:
+              target?.data.unplanned ||
+              runSessionLink(settings, result.run.date, undefined, sync.records, sync.storedContract).unplanned,
+          }
         : target
           ? { planSessionId: target.data.planSessionId, unplanned: target.data.unplanned }
           : runLink;

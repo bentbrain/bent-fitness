@@ -3,7 +3,7 @@ import { SafeAreaListener } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { ParamListBase, StaticScreenProps } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { formatShortDate, plannedSession } from "@bent/fitness-contracts/domain";
+import { formatShortDate } from "@bent/fitness-contracts/domain";
 import type { StoredRunDetails } from "@bent/fitness-contracts/run-details";
 import {
   estimatedMaxHeartRate,
@@ -13,7 +13,7 @@ import {
   runTrack,
 } from "@bent/fitness-contracts/run-results";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
-import { sessionName } from "@bent/fitness-contracts/week";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Share, useColorScheme, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
@@ -343,9 +343,8 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const onScrub = useCallback((index: number | null) => setSelected(index), []);
   const addAge = useCallback(() => tabs.navigate("Profile"), [tabs]);
 
-  const plan = run?.planSessionId && settings ? plannedSession(settings, run.date, run.planSessionId) : undefined;
-  // The planned run the run kept, then the plan as it is now.
-  const title = run?.planned?.name ?? (plan ? sessionName(plan) : runResultsCopy.run);
+  // The run's name in History: the planned run it completed.
+  const title = (settings && runSessions(settings, sync.records).get(runId)?.name) ?? runResultsCopy.run;
   const startedAt = stored ? new Date(stored.start) : undefined;
   const clock = startedAt
     ? `${String(startedAt.getHours()).padStart(2, "0")}:${String(startedAt.getMinutes()).padStart(2, "0")}`
