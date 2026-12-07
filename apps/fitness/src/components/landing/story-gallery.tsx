@@ -122,17 +122,29 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
   // Counts tab choices, so choosing the story already showing replays it.
   const [round, setRound] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const started = useRef(false);
+  const tablist = useRef<HTMLDivElement>(null);
+  // Whether the gallery has had its one chance to start on its own. Using
+  // the tabs uses it up, so after that only Play starts the rotation.
+  const decided = useRef(false);
+  const tabFocused = () =>
+    tablist.current?.contains(document.activeElement) ?? false;
 
-  // The gallery starts playing once, when the browser first says motion is
-  // welcome, unless the visitor has already used the tabs. It stops whenever
-  // motion is turned off. After that only Play starts it again.
+  // A tab focused before the page's scripts ran counts as using the tabs.
   useEffect(() => {
-    if (!motion) setPlaying(false);
-    else if (!started.current) {
-      started.current = true;
-      setPlaying(true);
+    if (tabFocused()) decided.current = true;
+  }, []);
+
+  // The gallery starts playing the first time the browser says motion is
+  // welcome, unless the visitor is already on the tabs. It stops whenever
+  // motion is turned off.
+  useEffect(() => {
+    if (!motion) {
+      setPlaying(false);
+      return;
     }
+    if (decided.current) return;
+    decided.current = true;
+    if (!tabFocused()) setPlaying(true);
   }, [motion]);
 
   // Reveal the story's message, change and reply in turn. Pausing leaves
@@ -161,7 +173,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
 
   // Using the tabs stops the rotation and rules out starting it on its own.
   const hold = () => {
-    started.current = true;
+    decided.current = true;
     setPlaying(false);
   };
 
@@ -191,6 +203,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
     <div className="hidden gap-4 md:grid">
       <div className="flex items-center justify-between gap-3">
         <div
+          ref={tablist}
           role="tablist"
           aria-label="Example conversations"
           className="flex flex-wrap gap-1.5"
