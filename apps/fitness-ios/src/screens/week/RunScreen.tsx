@@ -24,7 +24,13 @@ import type { Opened, Run } from "./logic";
 import { useWeekNavigation } from "./navigation";
 import { Unavailable } from "./parts";
 import { runCopy, runningContract } from "@bent/fitness-contracts/running";
-import { extraSessionLocked, lockedDay, runSessionLink, sessionCopy } from "@bent/fitness-contracts/week";
+import {
+  extraSessionLocked,
+  lockedDay,
+  runSessionLink,
+  sessionCopy,
+  withPlannedRun,
+} from "@bent/fitness-contracts/week";
 import { RunPlanEditor } from "./RunPlanEditor";
 import { RunStepsTimeline } from "./RunTimeline";
 import { openInProgress } from "../../navigation/progress";
@@ -135,17 +141,21 @@ export function RunScreen({
         : target
           ? { planSessionId: target.data.planSessionId, unplanned: target.data.unplanned }
           : runLink;
-    if (
-      sync.put(
-        {
-          ...result.run,
-          ...(link.planSessionId ? { planSessionId: link.planSessionId } : {}),
-          ...(link.unplanned ? { unplanned: true } : {}),
-        },
-        target?.id,
-        target?.revision ?? 0,
-      )
-    ) {
+    // The run keeps the planned run it completes, so History keeps its name.
+    const id = target?.id ?? crypto.randomUUID();
+    const run = withPlannedRun(
+      settings,
+      sync.records,
+      id,
+      {
+        ...result.run,
+        ...(link.planSessionId ? { planSessionId: link.planSessionId } : {}),
+        ...(link.unplanned ? { unplanned: true } : {}),
+      },
+      sync.storedContract,
+      target?.data,
+    );
+    if (sync.put(run, id, target?.revision ?? 0)) {
       haptic("success");
       setDate(result.run.date);
       // Show the saved run in History, and close this form under it.

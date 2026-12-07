@@ -28,6 +28,7 @@ import {
   settingsSchema,
 } from "@bent/fitness-contracts/domain";
 import { structuredRunSchema } from "@bent/fitness-contracts/running";
+import { runSessions } from "@bent/fitness-contracts/week";
 const configured = Boolean(process.env.FITNESS_TEST_DATABASE_URL);
 if (process.env.CI && !configured)
   throw new Error("FITNESS_TEST_DATABASE_URL is required in CI.");
@@ -39,7 +40,8 @@ const ownerA = "integration:" + crypto.randomUUID(),
   searchOwner = "integration:" + crypto.randomUUID(),
   scheduleOwner = "integration:" + crypto.randomUUID(),
   summariesOwner = "integration:" + crypto.randomUUID(),
-  identityOwner = "integration:" + crypto.randomUUID();
+  identityOwner = "integration:" + crypto.randomUUID(),
+  plannedRunOwner = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 const today = localDate(timezone);
 beforeAll(async () => {
@@ -69,6 +71,7 @@ afterAll(async () => {
     scheduleOwner,
     summariesOwner,
     identityOwner,
+    plannedRunOwner,
   ]) {
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
@@ -2004,6 +2007,97 @@ test.skipIf(!configured)(
       expect(await writer.failure("fitness_list_schedule", args)).toContain(
         "not found",
       );
+    } finally {
+      await storeContractForTests(4);
+    }
+  },
+);
+
+test.skipIf(!configured)(
+  "a run logged for its planned session keeps the planned run from records contract 14",
+  async () => {
+    // Last week, so every day is in the past.
+    const date = addDays(mondayOf(today), -7);
+    const threshold = structuredRunSchema.parse({
+      name: "Threshold: 3 x 8 min",
+      steps: [{ name: "Threshold", metric: "time", target: 480 }],
+    });
+    const settings = settingsSchema.parse({
+      ...defaultSettings(date, timezone),
+      dayPlans: { [date]: { type: "run", routine: null, run: threshold } },
+    });
+    const logged = z.object({
+      run: entry.extend({
+        planned: z
+          .object({ name: z.string(), structured: z.boolean() })
+          .optional(),
+      }),
+    });
+    await storeContractForTests(13);
+    try {
+      await saveRecord(plannedRunOwner, {
+        operationId: key(),
+        id: settingsId,
+        revision: 0,
+        data: settings,
+      });
+      const { call } = await connect(plannedRunOwner);
+      const before = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date,
+          distanceKm: 5,
+          minutes: 30,
+          planSessionId: regularSessionId,
+        },
+        logged,
+      );
+      expect(before.run.planned).toBeUndefined();
+      await storeContractForTests(14);
+      await saveRecord(plannedRunOwner, {
+        operationId: key(),
+        id: before.run.id,
+        revision: before.run.revision,
+        data: null,
+      });
+      const named = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date,
+          distanceKm: 9,
+          minutes: 46,
+          planSessionId: regularSessionId,
+        },
+        logged,
+      );
+      expect(named.run.planned).toEqual({
+        name: "Threshold: 3 x 8 min",
+        structured: true,
+      });
+      // A run logged without a session keeps nothing, so an Apple Health
+      // import of it still finds it, and History names it from the plan.
+      const unlinked = await call(
+        "fitness_log_run",
+        {
+          requestId: key(),
+          date: addDays(date, 1),
+          distanceKm: 5,
+          minutes: 30,
+        },
+        logged,
+      );
+      expect(unlinked.run.planned).toBeUndefined();
+      const records = await loadRecords(plannedRunOwner);
+      const stored = records.find(({ id }) => id === unlinked.run.id)?.data;
+      expect(stored).toMatchObject({ kind: "run" });
+      expect(stored).not.toHaveProperty("planned");
+      expect(stored).not.toHaveProperty("planSessionId");
+      expect(stored).not.toHaveProperty("unplanned");
+      const sessions = runSessions(settings, records);
+      expect(sessions.get(named.run.id)?.name).toBe("Threshold: 3 x 8 min");
+      expect(sessions.get(unlinked.run.id)?.name).toBe("Easy run");
     } finally {
       await storeContractForTests(4);
     }

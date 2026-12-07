@@ -40,9 +40,14 @@ const { loadRecords, saveRecord } = store;
 const EARLIER_ENROLLMENTS = await Bun.file(
   new URL("./fixtures/schema/enrollments-earlier.sql", import.meta.url),
 ).text();
-const { completedActivity, defaultSettings, regularSessionId, settingsId } =
-  await import("@bent/fitness-contracts/domain");
-const { dayInfo, recordedText, unmatchedRecordedText } =
+const {
+  completedActivity,
+  defaultSettings,
+  regularSessionId,
+  settingsId,
+  settingsSchema,
+} = await import("@bent/fitness-contracts/domain");
+const { dayInfo, recordedText, runSessions, unmatchedRecordedText } =
   await import("@bent/fitness-contracts/week");
 const { weeklySummary } = await import("@bent/fitness-contracts/progress");
 const { appContract } = await import("@bent/fitness-contracts");
@@ -3089,6 +3094,310 @@ describe("device import", () => {
           week: { done: 2, planned: 2, plannedDone: 1 },
           unplanned: 1,
         });
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "keeps the planned run each new Watch-tagged Health run completes from records contract 14",
+    async () => {
+      // A Tuesday, which the default schedule plans as one run.
+      const date = "2026-11-17";
+      const separate = isolatedSchema("fitness_planned_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 14, null);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-02", timezone),
+          dayPlans: {
+            [date]: {
+              type: "run",
+              routine: null,
+              run: {
+                name: "Threshold: 3 x 8 min",
+                steps: [{ name: "Threshold", metric: "time", target: 480 }],
+              },
+            },
+          },
+        });
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: settings,
+            })
+          ).status,
+        ).toBe("saved");
+        const key = await deviceKey();
+        const sample = (n: number, km: number, minutes: number) => ({
+          ref: ref("r", n),
+          name: "Running",
+          start: `${date}T0${n}:00:00+10:00`,
+          duration: minutes * 60,
+          distance: { qty: km, units: "km" },
+        });
+        // A Watch run for the planned session, and a run without a tag.
+        const batch = await post(key, {
+          data: {
+            workouts: [
+              { ...sample(6, 9, 46), planSessionId: regularSessionId },
+              sample(7, 3, 18),
+            ],
+          },
+        });
+        expect(await batch.json()).toMatchObject({
+          outcomes: [{ code: "new" }, { code: "new" }],
+        });
+        const runs = (await loadRecords(owner)).flatMap(({ data }) =>
+          data.kind === "run" && data.date === date ? [data] : [],
+        );
+        expect(
+          runs
+            .map(({ distanceKm, planned }) => ({ distanceKm, planned }))
+            .sort((a, b) => b.distanceKm - a.distanceKm),
+        ).toEqual([
+          {
+            distanceKm: 9,
+            planned: { name: "Threshold: 3 x 8 min", structured: true },
+          },
+          { distanceKm: 3, planned: undefined },
+        ]);
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "updates a Health run's planned run when its Watch tag arrives later or another run takes its session",
+    async () => {
+      // Tuesdays, which the default schedule plans as one run.
+      const tagDate = "2026-11-10";
+      const orderDate = "2026-11-17";
+      const tempo = crypto.randomUUID();
+      const separate = isolatedSchema("fitness_planned_run_tags", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 14, null);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-02", timezone),
+          dayPlans: {
+            [orderDate]: {
+              type: "run",
+              routine: null,
+              run: {
+                name: "Threshold: 3 x 8 min",
+                steps: [{ name: "Threshold", metric: "time", target: 480 }],
+              },
+            },
+          },
+          extraSessions: {
+            [tagDate]: [
+              {
+                id: tempo,
+                type: "run",
+                run: {
+                  name: "Tempo 20 min",
+                  steps: [{ name: "Tempo", metric: "time", target: 1200 }],
+                },
+              },
+            ],
+          },
+        });
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: settings,
+            })
+          ).status,
+        ).toBe("saved");
+        const key = await deviceKey();
+        const sample = (
+          n: number,
+          date: string,
+          km: number,
+          minutes: number,
+        ) => ({
+          ref: ref("r", n),
+          name: "Running",
+          start: `${date}T0${n}:00:00+10:00`,
+          duration: minutes * 60,
+          distance: { qty: km, units: "km" },
+        });
+        const runsOn = async (date: string) =>
+          (await loadRecords(owner)).flatMap((record) =>
+            record.data.kind === "run" && record.data.date === date
+              ? [{ ...record, data: record.data }]
+              : [],
+          );
+        // Two run sessions that day, so the untagged run completes neither.
+        const tempoRun = sample(6, tagDate, 6, 30);
+        await post(key, { data: { workouts: [tempoRun] } });
+        expect((await runsOn(tagDate))[0]?.data).not.toHaveProperty("planned");
+        // The Watch tag arrives on a later page and links the run.
+        await post(key, {
+          data: { workouts: [{ ...tempoRun, planSessionId: tempo }] },
+        });
+        expect((await runsOn(tagDate))[0]?.data).toMatchObject({
+          planSessionId: tempo,
+          planned: { name: "Tempo 20 min", structured: true },
+        });
+        // An untagged run completes the regular run, then a tagged run on a
+        // later page takes it, so the untagged run reads as a run.
+        await post(key, { data: { workouts: [sample(6, orderDate, 5, 25)] } });
+        await post(key, {
+          data: {
+            workouts: [
+              {
+                ...sample(7, orderDate, 9, 46),
+                planSessionId: regularSessionId,
+              },
+            ],
+          },
+        });
+        const runs = await runsOn(orderDate);
+        const names = runSessions(settings, await loadRecords(owner));
+        expect(
+          runs
+            .map(({ id, data }) => ({
+              distanceKm: data.distanceKm,
+              name: names.get(id)?.name,
+            }))
+            .sort((a, b) => b.distanceKm - a.distanceKm),
+        ).toEqual([
+          { distanceKm: 9, name: "Threshold: 3 x 8 min" },
+          { distanceKm: 5, name: "Run" },
+        ]);
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "saves a Health run's planned run when its Watch tag links it, and matches a logged run without one",
+    async () => {
+      // Tuesdays, which the default schedule plans as one run.
+      const tagDate = "2026-11-03";
+      const loggedDate = "2026-11-10";
+      // The repeating plan's Tuesday run, which the plan can rename later.
+      const tuesdayRun = (name: string) => ({
+        Tuesday: {
+          name,
+          steps: [{ name: "Threshold", metric: "time", target: 480 }],
+        },
+      });
+      const separate = isolatedSchema("fitness_planned_run_late_tag", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 14, null);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-02", timezone),
+          weeklyRuns: tuesdayRun("Threshold: 3 x 8 min"),
+        });
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: settings,
+            })
+          ).status,
+        ).toBe("saved");
+        const rename = async (name: string) => {
+          const current = (await loadRecords(owner)).find(
+            ({ id }) => id === settingsId,
+          );
+          const saved = await saveRecord(owner, {
+            operationId: crypto.randomUUID(),
+            id: settingsId,
+            revision: current?.revision ?? 0,
+            data: settingsSchema.parse({
+              ...settings,
+              weeklyRuns: tuesdayRun(name),
+            }),
+          });
+          expect(saved.status).toBe("saved");
+        };
+        const key = await deviceKey();
+        const runsOn = async (date: string) =>
+          (await loadRecords(owner)).flatMap(({ data }) =>
+            data.kind === "run" && data.date === date ? [data] : [],
+          );
+        const tagged = {
+          ref: ref("r", 6),
+          name: "Running",
+          start: `${tagDate}T06:00:00+10:00`,
+          duration: 46 * 60,
+          distance: { qty: 9, units: "km" },
+        };
+        // Without a Watch tag the run keeps nothing.
+        await post(key, { data: { workouts: [tagged] } });
+        expect((await runsOn(tagDate))[0]).not.toHaveProperty("planned");
+        // The plan changes, then the Watch tag links the run, which keeps
+        // the planned run as it is then.
+        await rename("Tempo 20 min");
+        await post(key, {
+          data: {
+            workouts: [{ ...tagged, planSessionId: regularSessionId }],
+          },
+        });
+        const linked = {
+          planSessionId: regularSessionId,
+          planned: { name: "Tempo 20 min", structured: true },
+        };
+        expect(await runsOn(tagDate)).toEqual([
+          expect.objectContaining(linked),
+        ]);
+        await rename("Threshold: 3 x 8 min");
+        expect(await runsOn(tagDate)).toEqual([
+          expect.objectContaining(linked),
+        ]);
+        // A run logged without a session, then imported from Apple Health,
+        // stays one run.
+        await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: crypto.randomUUID(),
+          revision: 0,
+          data: {
+            kind: "run",
+            date: loggedDate,
+            minutes: 30,
+            distanceKm: 5,
+            notes: "",
+          },
+        });
+        await post(key, {
+          data: {
+            workouts: [
+              {
+                ref: ref("r", 7),
+                name: "Running",
+                start: `${loggedDate}T07:00:00+10:00`,
+                duration: 30 * 60,
+                distance: { qty: 5, units: "km" },
+              },
+            ],
+          },
+        });
+        expect(await runsOn(loggedDate)).toHaveLength(1);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());

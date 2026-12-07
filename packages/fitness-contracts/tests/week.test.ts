@@ -20,6 +20,7 @@ import type {
   Settings,
 } from "../src/domain";
 import { requiredContract } from "../src/app";
+import { plannedRunContract } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
 import { weeklySummary } from "../src/progress";
 import {
@@ -44,6 +45,7 @@ import {
   resetWeek,
   runSessionLink,
   runSessions,
+  withPlannedRun,
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
@@ -1865,6 +1867,177 @@ describe("run sessions", () => {
       structured: true,
     });
     expect(sessions.get(rest.id)).toEqual({ name: "Run", structured: false });
+  });
+
+  test("keeps the planned run a linked run saved, whatever the plan says now", () => {
+    const kept = record({
+      ...run(saturday),
+      planSessionId: regularSessionId,
+      planned: { name: "Long run", structured: false },
+    });
+    expect(runSessions(planned, [kept]).get(kept.id)).toEqual({
+      name: "Long run",
+      structured: false,
+    });
+  });
+
+  test("matches a run without a plan link to the plan as it is now", () => {
+    const untagged = record({
+      ...run(saturday),
+      planned: { name: "Long run", structured: false },
+    });
+    expect(runSessions(planned, [untagged]).get(untagged.id)).toEqual({
+      name: "Threshold: 3 x 8 min",
+      structured: true,
+    });
+    // Once another run links to the regular run, it completes nothing.
+    const tagged = record({
+      ...run(saturday),
+      planSessionId: regularSessionId,
+      planned: { name: "Threshold: 3 x 8 min", structured: true },
+    });
+    const sessions = runSessions(planned, [untagged, tagged]);
+    expect(sessions.get(tagged.id)?.name).toBe("Threshold: 3 x 8 min");
+    expect(sessions.get(untagged.id)).toEqual({
+      name: "Run",
+      structured: false,
+    });
+  });
+
+  test("saves the planned run a linked run completes from records contract 14", () => {
+    const id = "00000000-0000-4000-8000-0000000000f1";
+    const hard = { ...run(saturday), planSessionId: regularSessionId };
+    const saved = withPlannedRun(planned, [], id, hard, plannedRunContract);
+    expect(saved.planned).toEqual({
+      name: "Threshold: 3 x 8 min",
+      structured: true,
+    });
+    expect(requiredContract(saved)).toBe(plannedRunContract);
+    // Before contract 14 the run saves without it.
+    expect(
+      withPlannedRun(planned, [], id, saved, plannedRunContract - 1).planned,
+    ).toBeUndefined();
+    // A run without a plan link keeps nothing.
+    expect(
+      withPlannedRun(planned, [], id, run(saturday), plannedRunContract)
+        .planned,
+    ).toBeUndefined();
+    // An unplanned run completes nothing.
+    const first = record(hard);
+    expect(
+      withPlannedRun(
+        planned,
+        [first],
+        id,
+        { ...run(saturday), unplanned: true },
+        plannedRunContract,
+      ).planned,
+    ).toBeUndefined();
+    // An added session keeps its own name.
+    expect(
+      withPlannedRun(
+        planned,
+        [],
+        id,
+        { ...run(tuesday), planSessionId: tempo.id },
+        plannedRunContract,
+      ).planned,
+    ).toEqual({ name: "Tempo 20 min", structured: true });
+  });
+
+  test("an edit keeps what the run completed unless its date or link changes", () => {
+    const id = "00000000-0000-4000-8000-0000000000f2";
+    const before: Extract<Entity, { kind: "run" }> = {
+      ...run(saturday),
+      planSessionId: regularSessionId,
+      planned: { name: "Long run", structured: false },
+    };
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    const noted = withPlannedRun(
+      planned,
+      [stored],
+      id,
+      { ...run(saturday), planSessionId: regularSessionId, notes: "Windy" },
+      plannedRunContract,
+      before,
+    );
+    expect(noted.planned).toEqual({ name: "Long run", structured: false });
+    const moved = withPlannedRun(
+      planned,
+      [stored],
+      id,
+      { ...run(tuesday), planSessionId: regularSessionId },
+      plannedRunContract,
+      before,
+    );
+    expect(moved.planned).toEqual({ name: "Easy run", structured: false });
+    // Moved without a link, it keeps nothing.
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        run(tuesday),
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toBeUndefined();
+  });
+
+  test("an edit to a run saved before contract 14 keeps it without a planned run", () => {
+    const id = "00000000-0000-4000-8000-0000000000f3";
+    const before = { ...run(saturday), planSessionId: regularSessionId };
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        { ...before, notes: "Windy" },
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toBeUndefined();
+  });
+
+  test("a Watch tag that links a run saves the planned run it completes", () => {
+    const id = "00000000-0000-4000-8000-0000000000f4";
+    const before = run(saturday);
+    const stored = { id, revision: 1, data: before, updatedAt: "" };
+    expect(
+      withPlannedRun(
+        planned,
+        [stored],
+        id,
+        { ...before, planSessionId: regularSessionId },
+        plannedRunContract,
+        before,
+      ).planned,
+    ).toEqual({ name: "Threshold: 3 x 8 min", structured: true });
+  });
+
+  test("a run before the plan's start date keeps no regular run", () => {
+    const later: Settings = { ...planned, startDate: addDays(monday, 6) };
+    const id = "00000000-0000-4000-8000-0000000000f5";
+    expect(
+      withPlannedRun(
+        later,
+        [],
+        id,
+        { ...run(saturday), planSessionId: regularSessionId },
+        plannedRunContract,
+      ).planned,
+    ).toBeUndefined();
+    // An added session counts on its own date.
+    expect(
+      withPlannedRun(
+        later,
+        [],
+        id,
+        { ...run(tuesday), planSessionId: tempo.id },
+        plannedRunContract,
+      ).planned,
+    ).toEqual({ name: "Tempo 20 min", structured: true });
   });
 
   test("names a second run on a run day a run", () => {

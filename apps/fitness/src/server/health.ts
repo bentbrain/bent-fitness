@@ -24,6 +24,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
+import { withPlannedRun } from "@bent/fitness-contracts/week";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
 import {
@@ -245,9 +246,19 @@ async function decide(
   const receivedRuns = new Map(
     samples.runs.map((run) => [runKey(run.start), run]),
   );
-  const sessionsEnabled =
-    receivedRuns.size > 0 &&
-    (await change.contract()) >= multipleSessionsContract;
+  // Only runs depend on the stored contract.
+  const storedContract = receivedRuns.size > 0 ? await change.contract() : 0;
+  const sessionsEnabled = storedContract >= multipleSessionsContract;
+  /** A Health run as it's saved, keeping the planned run it completes. */
+  function plannedFor(id: string, run: Extract<Entity, { kind: "run" }>) {
+    return settings?.kind === "settings"
+      ? withPlannedRun(settings, [...live.values()], id, run, storedContract)
+      : run;
+  }
+  function createdRun(run: Extract<Entity, { kind: "run" }>) {
+    const mutation = created(run);
+    return { ...mutation, data: plannedFor(mutation.id, run) };
+  }
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
     settings?.kind === "settings" &&
@@ -462,7 +473,11 @@ async function decide(
           operationId: crypto.randomUUID(),
           id: linked.id,
           revision: linked.revision,
-          data: { ...linked.data, unplanned: undefined, planSessionId: id },
+          data: plannedFor(linked.id, {
+            ...linked.data,
+            unplanned: undefined,
+            planSessionId: id,
+          }),
         });
         if (!saved) throw new Error("Expected the saved run.");
         live.set(saved.id, saved);
@@ -484,7 +499,7 @@ async function decide(
         operationId: crypto.randomUUID(),
         id: linked.id,
         revision: linked.revision,
-        data: { ...linked.data, unplanned: true },
+        data: plannedFor(linked.id, { ...linked.data, unplanned: true }),
       });
       if (!saved) throw new Error("Expected the saved run.");
       live.set(saved.id, saved);
@@ -542,7 +557,7 @@ async function decide(
       }
       // A closer match took this run's entry: save the Health run itself.
       const saved = await change.save(
-        created(
+        createdRun(
           runSchema.parse({
             kind: "run",
             date: l.date,
@@ -618,7 +633,7 @@ async function decide(
         ambiguousRunDate(run.date) ||
         runSessionsDone(run.date));
     const saved = await change.save(
-      created(
+      createdRun(
         runSchema.parse({
           kind: "run",
           date: run.date,

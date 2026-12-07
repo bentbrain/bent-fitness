@@ -8,7 +8,7 @@ Send an OAuth access token as `Authorization: Bearer <token>`. The token must na
 
 ## Contract version
 
-Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 13. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
+Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 14. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
 
 - `highest`: the highest version the deployment understands.
 - `minimum`: the minimum it serves now, the version the database stores and at least 4.
@@ -33,6 +33,7 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 11      | Run details from Apple Health (`details` on a run) and `GET /api/app/run-details/<id>`                                             |
 | 12      | Repeats the run planner made (`repeats` on a structured run), over steps that still list every rep                                 |
 | 13      | Settings with no routines and rest on every day: a profile saved before its owner chooses a plan                                   |
+| 14      | The planned run a run completed (`planned` on a run: its name and whether it had set steps), kept when the plan changes            |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. Fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 
