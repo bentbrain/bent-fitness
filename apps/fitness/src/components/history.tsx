@@ -1162,8 +1162,9 @@ function CorrectionEditor({
 /**
  * How an approval names a run, so the person can tell which one the
  * assistant means within the 200 characters UI SDK compares: its date,
- * time, distance and place among the runs that read the same come first,
- * then its name, shortened, so a long name can't hide which run it is.
+ * time, distance and place among the runs that share them come first,
+ * then its name, shortened. Places ignore the name, so names that look
+ * alike, or a long name, can't hide which run it is.
  */
 function runWords(records: RecordEntry[], names: string[], index: number) {
   const shown = records.map(({ data }, at) => {
@@ -1176,13 +1177,12 @@ function runWords(records: RecordEntry[], names: string[], index: number) {
       short: name.length > 60 ? `${name.slice(0, 59)}…` : name,
     };
   });
-  const keys = shown.map(({ lead, short }) => `${lead}:${short}`);
   const own = shown[index];
   if (!own) return "run";
-  const same = keys.flatMap((key, at) => (key === keys[index] ? [at] : []));
+  const same = shown.flatMap(({ lead }, at) => (lead === own.lead ? [at] : []));
   const place =
     same.length > 1
-      ? ` (${same.indexOf(index) + 1} of ${same.length} that read the same)`
+      ? ` (${same.indexOf(index) + 1} of ${same.length} with these details)`
       : "";
   return `${own.lead}${place}: ${own.short}`;
 }
