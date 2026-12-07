@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import { cn } from "@bent/ui/utils";
@@ -42,8 +42,10 @@ const watchLabel: Record<WatchMode, string> = {
 /** The Apple Watch section: strength logging and spoken run cues. */
 export function WatchSection() {
   const [mode, setMode] = useState<WatchMode>("strength");
+  const motion = useMotionAllowed();
+  // The strength demo plays while motion is welcome, until a visitor pauses it.
   const [playing, setPlaying] = useState(false);
-  const stop = useCallback(() => setPlaying(false), []);
+  useEffect(() => setPlaying(motion), [motion]);
   return (
     <section
       aria-labelledby="watch-heading"
@@ -68,7 +70,6 @@ export function WatchSection() {
                 onPressedChange={(pressed) => {
                   if (!pressed) return;
                   setMode(option);
-                  setPlaying(false);
                 }}
                 className="h-8 rounded-full px-4 text-[0.8125rem] font-semibold text-ink-muted transition-colors hover:text-ink-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
               >
@@ -81,7 +82,7 @@ export function WatchSection() {
           <div className="grid justify-items-center gap-4">
             <Watch label={watchLabel[mode]}>
               {mode === "strength" ? (
-                <StrengthScreens playing={playing} onEnd={stop} />
+                <StrengthScreens playing={playing} />
               ) : (
                 <RunScreen />
               )}
@@ -94,7 +95,7 @@ export function WatchSection() {
                 mode === "run" && "invisible",
               )}
             >
-              {playing ? "Stop" : "Play a set"}
+              {playing ? "Pause demo" : "Play demo"}
             </Button>
           </div>
           <div className="grid">
@@ -257,27 +258,22 @@ function clock(seconds: number) {
 }
 
 /**
- * Set 3 at rest until a visitor plays it: the reps go up to 10, Done is
- * tapped and the rest countdown runs for a few seconds, then the set screen
- * returns.
+ * Set 3 on a loop while playing: the reps go up to 10, Done is tapped and the
+ * rest countdown runs, then the set starts again. Pausing holds the screen
+ * showing, and playing again starts the set over.
  */
-function StrengthScreens({
-  playing,
-  onEnd,
-}: {
-  playing: boolean;
-  onEnd: () => void;
-}) {
+function StrengthScreens({ playing }: { playing: boolean }) {
+  const [round, setRound] = useState(0);
   const [reps, setReps] = useState(10);
   const [pressed, setPressed] = useState(false);
   const [restEnd, setRestEnd] = useState<number | null>(null);
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    setReps(playing ? 9 : 10);
+    if (!playing) return;
+    setReps(9);
     setPressed(false);
     setRestEnd(null);
-    if (!playing) return;
     const timers = [
       setTimeout(() => setReps(10), 900),
       setTimeout(() => setPressed(true), 1800),
@@ -285,18 +281,18 @@ function StrengthScreens({
         setNow(Date.now());
         setRestEnd(Date.now() + 90_000);
       }, 2100),
-      setTimeout(onEnd, 9000),
+      setTimeout(() => setRound((count) => count + 1), 9000),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [playing, onEnd]);
+  }, [playing, round]);
 
   // One ticker for the countdown, measured against a fixed end so it never
   // drifts or doubles up.
   useEffect(() => {
-    if (restEnd === null) return;
+    if (restEnd === null || !playing) return;
     const ticker = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(ticker);
-  }, [restEnd]);
+  }, [restEnd, playing]);
 
   if (restEnd !== null) {
     const left = Math.max(0, Math.ceil((restEnd - now) / 1000));
