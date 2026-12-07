@@ -1,6 +1,6 @@
 import type { Settings } from "./domain";
 import type { Experience, Kit, SetupProfile } from "./templates";
-import { kitEquipment } from "./templates";
+import { savedKit } from "./templates";
 
 export const setupCopy = {
   title: "Set up your training",
@@ -102,16 +102,13 @@ export function startingProfile(): SetupProfile {
  * choose another way to set up their plan.
  */
 export function savedProfile(settings: Settings): SetupProfile {
-  const gym = (settings.availableEquipment ?? []).some(
-    (item) => !kitEquipment.dumbbells.includes(item),
-  );
   return {
     goal: settings.goal,
     units: settings.units,
     age: settings.age,
     experience: settings.experience ?? "new",
     days: 3,
-    kit: gym ? "gym" : "dumbbells",
+    kit: savedKit(settings),
   };
 }
 

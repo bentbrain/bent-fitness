@@ -300,3 +300,31 @@ test("a built routine keeps up to the routine limit", () => {
     error: setupErrors.fullRoutine("Strength A"),
   });
 });
+
+test("resuming setup keeps the saved equipment and its kit", () => {
+  const profileSaved = profileOnly(profile, tz, "2026-12-01");
+  if (!profileSaved) throw new Error("profile");
+  const saved: Settings = {
+    ...profileSaved,
+    experience: "new",
+    availableEquipment: ["dumbbells", "flat-bench"],
+  };
+  const resumed = savedProfile(saved);
+  expect(resumed.kit).toBe("dumbbells");
+  expect(rankTemplates(resumed, 13)[0]?.kit).toBe("dumbbells");
+  const plan = templatePlan(planTemplates[0]!, resumed, tz, today, saved);
+  expect(plan?.availableEquipment).toEqual(["dumbbells", "flat-bench"]);
+  // Choosing the other kit uses that kit's equipment.
+  const gym = templatePlan(
+    planTemplates[0]!,
+    { ...resumed, kit: "gym" },
+    tz,
+    today,
+    saved,
+  );
+  expect(gym?.availableEquipment).toContain("barbell");
+  expect(
+    savedProfile({ ...saved, availableEquipment: ["dumbbells", "barbell"] })
+      .kit,
+  ).toBe("gym");
+});

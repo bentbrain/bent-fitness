@@ -242,6 +242,22 @@ export const planTemplates: readonly PlanTemplate[] = [
   },
 ];
 
+/** Equipment that still counts as training with dumbbells. */
+const dumbbellKit: EquipmentType[] = [
+  "dumbbells",
+  "adjustable-bench",
+  "flat-bench",
+];
+
+/** The kit saved equipment amounts to: anything beyond dumbbells and benches is a gym. */
+export function savedKit(settings: Settings): Kit {
+  return (settings.availableEquipment ?? []).every((item) =>
+    dumbbellKit.includes(item),
+  )
+    ? "dumbbells"
+    : "gym";
+}
+
 /** Training days a week in `schedule`, runs included. */
 export function trainingDays(schedule: readonly Day[]) {
   return schedule.filter((day) => day !== "rest").length;
@@ -276,7 +292,11 @@ export function profileSettings(
     units: profile.units,
     age: age ? age.data : null,
     experience: profile.experience,
-    availableEquipment: kitEquipment[profile.kit],
+    // Saved equipment stays unless its owner chose the other kit.
+    availableEquipment:
+      saved?.availableEquipment && savedKit(saved) === profile.kit
+        ? saved.availableEquipment
+        : kitEquipment[profile.kit],
   } satisfies Settings;
 }
 

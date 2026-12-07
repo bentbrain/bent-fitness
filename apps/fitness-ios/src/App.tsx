@@ -309,7 +309,7 @@ function SignedIn() {
   if (!planChosen(settings))
     return (
       <Onboarding
-        key="saved"
+        key={`saved-${settingsRevision(sync.records)}`}
         saved={{ settings, revision: settingsRevision(sync.records) }}
         onContinueWithAssistant={setAssistantEndpoint}
       />

@@ -424,6 +424,8 @@ function Account({ owner }: { owner: string }) {
   // A profile saved without a plan stays in setup, apart from the pages
   // that plan with an assistant and review its proposal.
   const planned = settings !== undefined && planChosen(settings);
+  const settingsRevision =
+    sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
   const setupPage = handoffPaths.includes(location.pathname.replace(/\/$/, ""));
   const navigation = planned || (!sync.ready && !sync.error);
   const status = saveState(sync, inputPending);
@@ -519,16 +521,14 @@ function Account({ owner }: { owner: string }) {
         )
       ) : !account || (!planned && !setupPage) ? (
         <Onboarding
-          key={account ? "saved" : "new"}
+          key={account ? `saved-${settingsRevision}` : "new"}
           sync={sync}
           assistantAvailable={assistantEndpoint !== null}
           betaOpen={betaOpen}
           saved={
             account && {
               settings: account.settings,
-              revision:
-                sync.records.find((record) => record.id === settingsId)
-                  ?.revision ?? 0,
+              revision: settingsRevision,
             }
           }
         />

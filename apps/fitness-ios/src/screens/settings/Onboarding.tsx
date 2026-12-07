@@ -60,10 +60,9 @@ export function Onboarding({
   const large = useLargeText();
   // The assistant saves a profile with an empty week, from records contract 13.
   const assistant = assistantEndpoint && sync.storedContract >= planlessContract ? assistantEndpoint : null;
-  // The profile and revision this draft started from. A save from an older
-  // draft meets a newer profile as a conflict instead of replacing it.
-  const [base] = useState(saved);
-  const revision = base?.revision ?? 0;
+  // Onboarding opens again when the saved profile changes, so the draft
+  // always starts from the profile and revision it saves over.
+  const revision = saved?.revision ?? 0;
 
   function change(next: Partial<SetupProfile>) {
     setProfile((current) => ({ ...current, ...next }));
@@ -88,7 +87,7 @@ export function Onboarding({
   }
 
   function planWithAssistant(endpoint: string) {
-    const settings = profileOnly(profile, timezone, today, base?.settings);
+    const settings = profileOnly(profile, timezone, today, saved?.settings);
     if (!settings) {
       setError(profileError(profile) || setupCopy.goalError);
       haptic("error");
@@ -184,7 +183,7 @@ export function Onboarding({
           contract={sync.storedContract}
           timezone={timezone}
           today={today}
-          saved={base?.settings}
+          saved={saved?.settings}
           error={error}
           onUse={save}
           onBack={() => go("choose")}
@@ -197,7 +196,7 @@ export function Onboarding({
           contract={sync.storedContract}
           timezone={timezone}
           today={today}
-          saved={base?.settings}
+          saved={saved?.settings}
           onSave={save}
           onBack={() => go("choose")}
         />
