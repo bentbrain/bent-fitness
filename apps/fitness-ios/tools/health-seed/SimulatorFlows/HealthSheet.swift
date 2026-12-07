@@ -63,15 +63,16 @@ enum HealthSheet {
   }
 
   /// Turns on only the listed types, by their names in the sheet, such as
-  /// "Weight", and allows access.
+  /// "Weight", and allows access. Each switch is found by its label: with
+  /// many types listed, the sheet can give a switch the identifier of
+  /// another type.
   static func allow(_ types: [String], in app: XCUIApplication, timeout: TimeInterval = 15) {
     guard appears(in: app, timeout: timeout) else {
       XCTFail("The Health access sheet did not appear.\n\(app.debugDescription)")
       return
     }
     for type in types {
-      let toggle = app.switches.matching(NSPredicate(format: "identifier ENDSWITH %@", ".\(type).SwitchCell.Switch"))
-        .firstMatch
+      let toggle = app.switches.matching(NSPredicate(format: "label == %@", type)).firstMatch
       var swipes = 0
       while !toggle.isHittable && swipes < 6 {
         app.tables.firstMatch.swipeUp()

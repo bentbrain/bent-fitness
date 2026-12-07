@@ -115,12 +115,17 @@ final class SyncFlowTests: XCTestCase {
   }
 
   /// Opens Settings from the header's account button, then Apple Health, and starts connecting this iPhone.
+  /// The button appears while Week is still settling after sign-in, and a
+  /// tap then can be lost, so it is tapped again while Settings hasn't opened.
   private func openHealth(_ app: XCUIApplication) throws {
     let settings = element(app, "open-settings")
     try require(settings.waitForExistence(timeout: 90), app.debugDescription)
-    settings.tap()
     let health = element(app, "open-health")
-    try require(health.waitForExistence(timeout: 30), app.debugDescription)
+    for _ in 0..<3 where !health.exists {
+      if settings.isHittable { settings.tap() }
+      _ = health.waitForExistence(timeout: 10)
+    }
+    try require(health.waitForExistence(timeout: 10), app.debugDescription)
     health.tap()
     let connect = element(app, "health-connect")
     try require(connect.waitForExistence(timeout: 30), app.debugDescription)
@@ -131,11 +136,14 @@ final class SyncFlowTests: XCTestCase {
     struct Weight: Decodable { let date: String; let kg: Double }
     struct Run: Decodable { let date: String; let distanceKm: Double; let notes: String }
     struct Key: Decodable { let revoked: Bool }
+    /// Weigh-ins and runs the import requests carried, resends included.
+    struct Sent: Decodable { let weights: Int; let runs: Int }
     let weights: [Weight]
     let runs: [Run]
     let keys: [Key]
     let imports: Int
     let enrollments: Int
+    let sent: Sent
   }
 
   private func serverState() async throws -> ServerState {
@@ -157,7 +165,9 @@ final class SyncFlowTests: XCTestCase {
 
   // MARK: Flows
 
-  /// With Health access denied, the app reads nothing and sends nothing.
+  /// With Health access denied, the app reads nothing and sends nothing. The
+  /// first sync has nothing to send, so it makes one request with no
+  /// samples, which learns whether Fitness stores run details.
   func testDeniedHealthAccessSendsNothing() async throws {
     try seed()
     let app = XCUIApplication(bundleIdentifier: Self.appId)
@@ -169,7 +179,9 @@ final class SyncFlowTests: XCTestCase {
     let state = try await serverState()
     XCTAssertEqual(state.weights.count, 0)
     XCTAssertEqual(state.runs.count, 0)
-    XCTAssertEqual(state.imports, 0)
+    XCTAssertEqual(state.sent.weights, 0)
+    XCTAssertEqual(state.sent.runs, 0)
+    XCTAssertEqual(state.imports, 1, "Only the request with no samples")
 
     // Disconnect revokes the key and returns to Connect Apple Health.
     element(app, "disconnect").tap()
@@ -205,13 +217,16 @@ final class SyncFlowTests: XCTestCase {
     XCTAssertTrue(element(app, "status-distance-access").exists, app.debugDescription)
 
     // A later Sync now, waited for by its own completion time, finds
-    // nothing new and sends no import request.
+    // nothing new. It sends no weigh-in again, and makes one request that
+    // sends the last 3 days of runs again with their details, for what
+    // Health adds after a run is saved, such as its effort score.
     element(app, "sync-now").tap()
     let second = waitForSync(app, after: first)
     let again = try await serverState()
     XCTAssertEqual(again.weights.count, 3)
     XCTAssertEqual(again.runs.count, 3)
-    XCTAssertEqual(again.imports, state.imports, "The second sync sent samples again")
+    XCTAssertEqual(again.sent.weights, state.sent.weights, "The second sync sent weigh-ins again")
+    XCTAssertEqual(again.imports, state.imports + 1, "The second sync made more than the recent runs request")
 
     // Sending the waiting run without a distance records it as 0 km.
     let send = element(app, "send-without-distance")

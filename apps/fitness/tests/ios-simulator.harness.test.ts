@@ -10,8 +10,9 @@ import { applySchema } from "./apply-schema";
  * `/api/app` serves the account's records, run details, photos and export.
  *
  * It runs only when FITNESS_IOS_SIM_PORT is set, until `POST /__stop`.
- * `GET /__state` lists the records the account holds and how many
- * imports and enrollments the harness received. `POST /__reset` starts
+ * `GET /__state` lists the records the account holds, how many imports
+ * and enrollments the harness received, and how many weigh-ins and runs
+ * those imports carried. `POST /__reset` starts
  * the next flow from an empty account and zero counts, and
  * `POST /__reset?settings=none` from one without settings, which opens on
  * onboarding. `POST /__seed`
@@ -46,6 +47,10 @@ const app = await import("../src/server/app-api");
   (await import("./memory-photo-objects")).memoryPhotoObjects().store,
 );
 const { handleHealthImport } = await import("../src/server/health");
+type SentData = {
+  metrics?: { data?: unknown[] }[];
+  workouts?: unknown[];
+};
 const { loadRecords, saveRecord } = await import("../src/server/store");
 const { setMinimumAppContractForTests } =
   await import("../src/server/contract");
@@ -203,6 +208,8 @@ test.skipIf(!configured)(
       { resource: string; scopes: string[] }
     >();
     const requests: Record<string, number> = {};
+    // Samples the imports carried, counted from each request body.
+    const sent = { weights: 0, runs: 0 };
     let tokens = 0;
     let stop = () => undefined as void;
     const stopped = new Promise<void>((resolve) => {
@@ -228,6 +235,16 @@ test.skipIf(!configured)(
         return response;
       },
     });
+    function countSent(body: string) {
+      try {
+        const data = (JSON.parse(body) as { data?: SentData }).data;
+        for (const metric of data?.metrics ?? [])
+          sent.weights += metric.data?.length ?? 0;
+        sent.runs += data?.workouts?.length ?? 0;
+      } catch {
+        // Fitness answers a body that isn't JSON; nothing was sent.
+      }
+    }
     async function route(request: Request): Promise<Response> {
       {
         const url = new URL(request.url);
@@ -338,8 +355,10 @@ test.skipIf(!configured)(
           path === "/api/health/devices/current"
         )
           return devices.handleDeviceRevoke(request);
-        if (request.method === "POST" && path === "/api/health/import")
+        if (request.method === "POST" && path === "/api/health/import") {
+          countSent(await request.clone().text());
           return handleHealthImport(request);
+        }
         if (request.method === "GET" && path === "/__state") {
           const records = await loadRecords(syntheticOwner.id);
           return Response.json({
@@ -355,6 +374,7 @@ test.skipIf(!configured)(
             })),
             imports: requests["POST /api/health/import"] ?? 0,
             enrollments: requests["POST /api/health/devices"] ?? 0,
+            sent,
           });
         }
         if (request.method === "POST" && path === "/__reset") {
@@ -364,6 +384,8 @@ test.skipIf(!configured)(
           grants.clear();
           refreshTokens.clear();
           for (const key of Object.keys(requests)) delete requests[key];
+          sent.weights = 0;
+          sent.runs = 0;
           return new Response(null, { status: 204 });
         }
         // Fitness ends every sign-in: tokens stop working and their
