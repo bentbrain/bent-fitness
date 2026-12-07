@@ -159,7 +159,7 @@ The database holds the records contract Fitness stores, in `fitness_records_cont
 
 Structured runs use records contract 6. Release the website and the TestFlight build that declare 6, then raise the active contract to 6 in Deploy Fitness Database. Once Fitness stores 6, the run editor and assistant proposals can save named run steps.
 
-Additional sessions on a date use records contract 7. Release the website and confirm testers can install the TestFlight build that declares 7, then raise the active contract to 7 in Deploy Fitness Database. Once Fitness stores 7, open a date in Week and choose **Add session** to plan another strength workout, easy run or structured run.
+Additional sessions on a date use records contract 7. Release the website and confirm testers can install the TestFlight build that declares 7, then raise the active contract to 7 in Deploy Fitness Database. Once Fitness stores 7, choose **Edit week** in Week, then **Add session** to plan another strength workout, easy run or structured run on a date.
 
 Nutrition sources, confidence and saved serving weights use records contract 8. Release the website and confirm testers can install the TestFlight build that declares 8 before raising the active contract to 8 in Deploy Fitness Database. Fitness shows these details with the meal's nutrition on the website and iPhone.
 

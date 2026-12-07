@@ -25,6 +25,13 @@ import { ringCount, ringLabel } from "../src/logbook";
 import { weeklySummary } from "../src/progress";
 import {
   canReorganise,
+  deleteDaySessions,
+  duplicateDaySessions,
+  editCopy,
+  editableDaySessions,
+  editorAddDays,
+  moveDaySession,
+  stillSelected,
   canResetWeek,
   dayCards,
   dayInfo,
@@ -2046,5 +2053,255 @@ describe("run sessions", () => {
     const sessions = runSessions(planned, [first, second]);
     expect(sessions.get(first.id)?.name).toBe("Threshold: 3 x 8 min");
     expect(sessions.get(second.id)).toEqual({ name: "Run", structured: false });
+  });
+});
+
+describe("editing a week", () => {
+  const today = "2026-11-24";
+  const ref = (day: string) => {
+    const session = editableDaySessions(settings, day, today, [])[0];
+    if (!session) throw Error(`Expected a session on ${day}`);
+    return session;
+  };
+  const names = (plan: Settings) =>
+    days.map((day) =>
+      scheduledSessions(plan, day).map((session) =>
+        session.type === "strength" ? session.routine?.name : "Run",
+      ),
+    );
+
+  test("a session moved to a rest day becomes that day's plan", () => {
+    const moved = moveDaySession(
+      settings,
+      ref("2026-11-27"),
+      "2026-11-26",
+      today,
+      [],
+      "unused",
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(moved.settings.dayPlans).toEqual({
+      "2026-11-26": { type: "strength", routine: routineA },
+      "2026-11-27": { type: "rest", routine: null },
+    });
+    expect(moved.settings.extraSessions).toBeUndefined();
+  });
+
+  test("a session moved to a planned day joins its sessions", () => {
+    const id = crypto.randomUUID();
+    const moved = moveDaySession(
+      settings,
+      ref("2026-11-27"),
+      "2026-11-24",
+      today,
+      [],
+      id,
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(names(moved.settings)).toEqual([
+      ["Strength A"],
+      ["Run", "Strength A"],
+      ["Strength B"],
+      [],
+      [],
+      ["Run"],
+      [],
+    ]);
+    expect(
+      scheduledSessions(moved.settings, "2026-11-24").map(({ id }) => id),
+    ).toEqual([undefined, id]);
+    // Moving it back to Friday's rest makes it Friday's plan again.
+    const back = moveDaySession(
+      moved.settings,
+      {
+        day: "2026-11-24",
+        id,
+        plan: scheduledSessions(moved.settings, "2026-11-24")[1]!,
+      },
+      "2026-11-27",
+      today,
+      [],
+      "unused",
+    );
+    if ("error" in back) throw Error(back.error);
+    expect(names(back.settings)).toEqual(names(settings));
+  });
+
+  test("past days and days with activity keep their sessions", () => {
+    const records = [record(finishedWorkout("2026-11-25", routineB))];
+    for (const to of ["2026-11-23", "2026-11-25"])
+      expect(
+        moveDaySession(settings, ref("2026-11-27"), to, today, records, "x"),
+      ).toEqual({ error: editCopy.locked });
+    expect(editableDaySessions(settings, "2026-11-25", today, records)).toEqual(
+      [],
+    );
+    expect(editableDaySessions(settings, "2026-11-23", today, [])).toEqual([]);
+  });
+
+  test("a day with a recorded or started session keeps every session on it", () => {
+    const tuesday = ref("2026-11-24");
+    const records = [record(finishedWorkout("2026-11-24", routineB))];
+    expect(editableDaySessions(settings, "2026-11-24", today, records)).toEqual(
+      [],
+    );
+    expect(
+      duplicateDaySessions(settings, [tuesday], today, records, () => "x"),
+    ).toEqual({ error: editCopy.locked });
+    expect(deleteDaySessions(settings, [tuesday], today, records)).toEqual({
+      error: editCopy.locked,
+    });
+  });
+
+  test("a session moved to a day with only added sessions joins them", () => {
+    const added = "00000000-0000-4000-8000-0000000000a1";
+    const run = saveExtraSession(settings, "2026-11-26", today, [], {
+      add: { id: added, type: "run" },
+    });
+    if ("error" in run) throw Error(run.error);
+    const id = crypto.randomUUID();
+    const moved = moveDaySession(
+      run.settings,
+      ref("2026-11-27"),
+      "2026-11-26",
+      today,
+      [],
+      id,
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(moved.id).toBe(id);
+    expect(moved.settings.dayPlans?.["2026-11-26"]).toBeUndefined();
+    expect(
+      scheduledSessions(moved.settings, "2026-11-26").map(({ id }) => id),
+    ).toEqual([added, id]);
+  });
+
+  test("an added session takes a new id when its day already uses its own", () => {
+    const same = "00000000-0000-4000-8000-0000000000b1";
+    const fresh = "00000000-0000-4000-8000-0000000000b2";
+    let plan: Settings = settings;
+    for (const day of ["2026-11-24", "2026-11-28"]) {
+      const run = saveExtraSession(plan, day, today, [], {
+        add: { id: same, type: "run" },
+      });
+      if ("error" in run) throw Error(run.error);
+      plan = run.settings;
+    }
+    const session = scheduledSessions(plan, "2026-11-24")[1];
+    if (!session) throw Error("Missing added session");
+    const moved = moveDaySession(
+      plan,
+      { day: "2026-11-24", id: same, plan: session },
+      "2026-11-28",
+      today,
+      [],
+      fresh,
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(moved.id).toBe(fresh);
+    expect(
+      scheduledSessions(moved.settings, "2026-11-28").map(({ id }) => id),
+    ).toEqual([undefined, same, fresh]);
+    // A free id stays with the session.
+    const kept = moveDaySession(
+      plan,
+      { day: "2026-11-24", id: same, plan: session },
+      "2026-11-25",
+      today,
+      [],
+      fresh,
+    );
+    if ("error" in kept) throw Error(kept.error);
+    expect(kept.id).toBe(same);
+  });
+
+  test("a selected session replaced since drops out of the selection", () => {
+    const chosen = [ref("2026-11-24"), ref("2026-11-27")];
+    const replaced = saveExtraSession(settings, "2026-11-27", today, [], {
+      add: { id: "00000000-0000-4000-8000-0000000000c1", type: "run" },
+    });
+    if ("error" in replaced) throw Error(replaced.error);
+    const changed = {
+      ...replaced.settings,
+      dayPlans: { "2026-11-27": { type: "run" as const, routine: null } },
+    };
+    const editable = days.flatMap((day) =>
+      editableDaySessions(changed, day, today, []),
+    );
+    expect(stillSelected(chosen, editable)).toEqual([chosen[0]]);
+  });
+
+  test("duplicating adds a copy to the same day", () => {
+    const id = crypto.randomUUID();
+    const copied = duplicateDaySessions(
+      settings,
+      [ref("2026-11-24")],
+      today,
+      [],
+      () => id,
+    );
+    if ("error" in copied) throw Error(copied.error);
+    expect(
+      scheduledSessions(copied.settings, "2026-11-24").map(({ id, type }) => [
+        id,
+        type,
+      ]),
+    ).toEqual([
+      [undefined, "run"],
+      [id, "run"],
+    ]);
+  });
+
+  test("deleting takes each selected session off its day", () => {
+    const deleted = deleteDaySessions(
+      settings,
+      [ref("2026-11-24"), ref("2026-11-27")],
+      today,
+      [],
+    );
+    if ("error" in deleted) throw Error(deleted.error);
+    expect(names(deleted.settings)).toEqual([
+      ["Strength A"],
+      [],
+      ["Strength B"],
+      [],
+      [],
+      ["Run"],
+      [],
+    ]);
+  });
+
+  test("editorAddDays picks the chosen open day first and lists remaining open days", () => {
+    expect(editorAddDays(days, "2026-11-27", today)).toEqual({
+      defaultDay: "2026-11-27",
+      otherDays: [
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-28",
+        "2026-11-29",
+      ],
+    });
+    // When the chosen date is in the past, the first open day leads.
+    expect(editorAddDays(days, "2026-11-23", today)).toEqual({
+      defaultDay: "2026-11-24",
+      otherDays: [
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29",
+      ],
+    });
+    // When every day is past, there is nowhere to add.
+    expect(editorAddDays(days, "2026-11-24", "2026-12-01")).toEqual({
+      defaultDay: undefined,
+      otherDays: [],
+    });
+    // A single open day needs no "Other days" list.
+    expect(editorAddDays(days, "2026-11-29", "2026-11-29")).toEqual({
+      defaultDay: "2026-11-29",
+      otherDays: [],
+    });
   });
 });

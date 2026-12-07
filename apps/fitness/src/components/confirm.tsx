@@ -64,6 +64,14 @@ function code(target: string) {
 }
 
 /**
+ * An agent approval's text led by a code for `target`, so the approval
+ * covers that target and no other.
+ */
+export function targetedConfirm(target: string, words: string) {
+  return `${mark}${code(target)}${mark}${words}`;
+}
+
+/**
  * The words of an approval, without the target it's bound to. Only a
  * leading mark pair counts, so a mark someone typed into a name stays text.
  */
@@ -157,7 +165,9 @@ export function ConfirmButton({
       // its first 200 characters, so the target's code leads it.
       data-agent-confirm={
         when
-          ? `${target ? `${mark}${code(target)}${mark}` : ""}${agentConfirm}`
+          ? target
+            ? targetedConfirm(target, agentConfirm)
+            : agentConfirm
           : undefined
       }
       onClick={async (_event, details) => {

@@ -17,6 +17,7 @@ import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { openSchedule } from "./week-edit";
 import { chooseDate } from "./date-nav";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
@@ -114,7 +115,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(page.locator("[data-feedback-host]")).toBeAttached();
   await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await page.getByLabel("Plan start date").fill("2026-01-05");
   await page
     .getByRole("button", { name: "Save settings", exact: true })
@@ -447,12 +448,12 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     .click();
   await page.reload();
   // The week opens in place of its skeleton once the account loads. Its
-  // rotation note names the account's routines.
+  // days name the account's sessions.
   await expect(page.locator("[data-skeleton]")).toHaveCount(0);
-  const rotation = page.locator("[data-slot=rotation-note]");
-  await expect(rotation).toHaveCount(1);
-  const routines = (await rotation.textContent()) ?? "";
-  expect(routines).toContain("Repeating strength days take turns through");
+  const board = page.locator("[data-slot=week-board]");
+  await expect(board).toHaveCount(1);
+  const days = (await board.textContent()) ?? "";
+  expect(days).toContain("Mon");
   const panel = page
     .frames()
     .find((frame) =>
@@ -461,7 +462,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   if (!panel) throw new Error("Toolbar panel did not load.");
   await expect(panel.locator("#context")).toBeAttached();
   for (const selector of [
-    "[data-slot=rotation-note]",
+    "[data-slot=week-board]",
     "[data-slot=content] > section",
   ]) {
     await panel.evaluate(() =>
@@ -472,13 +473,11 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     );
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(selector).dispatchEvent("click");
-    await expect(panel.locator("#context")).not.toContainText(routines);
+    await expect(panel.locator("#context")).not.toContainText(days);
     await expect(panel.locator("#context")).toContainText(
-      selector === "[data-slot=rotation-note]"
-        ? '"tag":"p"'
-        : '"tag":"section"',
+      selector === "[data-slot=week-board]" ? '"tag":"nav"' : '"tag":"section"',
     );
-    if (selector === "[data-slot=rotation-note]")
+    if (selector === "[data-slot=week-board]")
       await expect(panel.locator("#context")).toContainText(
         "[Private element]",
       );

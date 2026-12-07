@@ -1,4 +1,4 @@
-import { recordedWorkout } from "@bent/fitness-contracts/week";
+import { recordedWorkout, weekDays } from "@bent/fitness-contracts/week";
 import { describe, expect, test } from "bun:test";
 import { createWorkout, defaultSettings, regularSessionId } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
@@ -6,11 +6,12 @@ import {
   activeWorkout,
   chooseWeekDay,
   editStatus,
+  editorMove,
+  weekEditorRows,
   isDay,
   parseRun,
   planAction,
   planRoutine,
-  rotationNote,
   runForm,
   runSummary,
   saveStatus,
@@ -79,12 +80,6 @@ describe("workouts", () => {
     const total = workout.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
     expect(workoutProgress(marked)).toEqual({ handled: 2, total, fraction: 2 / total });
     expect(workoutProgress({ ...workout, exercises: [] }).fraction).toBe(0);
-  });
-
-  test("rotationNote lists the routines", () => {
-    expect(rotationNote(settings)).toStartWith(
-      "Repeating strength days take turns through Strength A, Strength B in calendar order.",
-    );
   });
 
   test("saveStatus follows the sync state", () => {
@@ -281,5 +276,46 @@ describe("choosing a day in the week", () => {
     const { calls, week: current } = week("2026-11-23");
     chooseWeekDay("2026-11-23", current);
     expect(calls).toEqual(["show row", "open sheet"]);
+  });
+});
+
+describe("the week's editor", () => {
+  const today = "2026-11-24";
+  const days = weekDays(monday);
+  const rows = weekEditorRows(settings, days, today, [record(finishedWorkout("2026-11-25", routineB))]);
+  const at = (key: string) => rows.findIndex((row) => row.key === key);
+
+  test("lists each day's header and its sessions, locking past and recorded ones", () => {
+    expect(
+      rows.map((row) => (row.kind === "day" ? row.day.slice(8) : `${row.name}${row.ref ? "" : " (fixed)"}`)),
+    ).toEqual([
+      "23",
+      "Strength A (fixed)",
+      "24",
+      "Easy run",
+      "25",
+      "Strength B (fixed)",
+      "26",
+      "27",
+      "Strength A",
+      "28",
+      "Easy run",
+      "29",
+    ]);
+    expect(rows.find((row) => row.key === "day-2026-11-26")).toMatchObject({ rest: true });
+  });
+
+  test("a drop lands on the day whose header is nearest above it", () => {
+    const friday = at(`2026-11-27:${regularSessionId}`);
+    // Dropped just below Thursday's header: Thursday.
+    expect(editorMove(rows, friday, at("day-2026-11-26") + 1)).toMatchObject({ day: "2026-11-26" });
+    // Dropped at the end of the list: Sunday.
+    expect(editorMove(rows, friday, rows.length)).toMatchObject({ day: "2026-11-29" });
+    // Dropped back under its own header, or above the first one: nothing moves.
+    expect(editorMove(rows, friday, friday + 1)).toBeNull();
+    expect(editorMove(rows, friday, 0)).toBeNull();
+    // Headers and fixed sessions never move.
+    expect(editorMove(rows, at("day-2026-11-24"), rows.length)).toBeNull();
+    expect(editorMove(rows, at(`2026-11-25:${regularSessionId}`), rows.length)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import {
   formatDate,
   formatShortDate,
   maximumExtraSessions,
+  mondayOf,
   multipleSessionsContract,
   plannedSession,
   regularSessionId,
@@ -901,11 +902,8 @@ export function planWeek(
 
 export const sessionCopy = {
   add: "Add session",
-  edit: "Edit sessions",
-  addRun: "Add easy run",
-  addStrength: "Add a strength workout",
-  addStructuredRun: "Add a structured run",
-  remove: (name: string) => `Remove ${name}`,
+  addRun: "Easy run",
+  addStructuredRun: "Structured run",
   unavailable: "This planned session is no longer available.",
   limit: "This date has reached its session limit.",
   past: "Choose today or an upcoming day.",
@@ -1056,6 +1054,231 @@ export function saveExtraSession(
     : { error: parsed.error.issues[0]?.message ?? sessionCopy.failed };
 }
 
+/** One planned session on a date, as the week's editor names it. */
+export type DaySessionRef = {
+  day: string;
+  id: string;
+  plan: ScheduledSession;
+};
+
+/** The key the week's editor gives a session, unique within the week. */
+export const daySessionKey = ({ day, id }: { day: string; id: string }) =>
+  `${day}:${id}`;
+
+/**
+ * The sessions on `day` the week's editor can change. A past day, or one
+ * with a recorded or started session, stays as it is.
+ */
+export function editableDaySessions(
+  settings: Settings,
+  day: string,
+  today: string,
+  records: RecordEntry[],
+): DaySessionRef[] {
+  if (lockedDay(day, today, records)) return [];
+  return removableDaySessions(settings, day, today, records).map(
+    ({ id, plan }) => ({ day, id, plan }),
+  );
+}
+
+/**
+ * Puts a copy of `plan` on `day` under `id`, and says which id it landed
+ * under. A day with no sessions takes it as its own plan for that date, as
+ * a reorganisation does; any other day takes it as an added session.
+ */
+function placeSession(
+  settings: Settings,
+  day: string,
+  today: string,
+  records: RecordEntry[],
+  plan: ScheduledSession,
+  id: string,
+): { settings: Settings; id: string } | { error: string } {
+  if (day < today) return { error: sessionCopy.past };
+  if (plan.type === "strength" && !plan.routine)
+    return { error: sessionCopy.unavailable };
+  if (
+    scheduledSessions(settings, day).length === 0 &&
+    !lockedDay(day, today, records)
+  ) {
+    const parsed = settingsSchema.safeParse({
+      ...settings,
+      dayPlans: {
+        ...settings.dayPlans,
+        [day]: {
+          type: plan.type,
+          routine: plan.type === "strength" ? (plan.routine ?? null) : null,
+          ...(plan.run ? { run: plan.run } : {}),
+        },
+      },
+    });
+    return parsed.success
+      ? { settings: parsed.data, id: regularSessionId }
+      : { error: parsed.error.issues[0]?.message ?? sessionCopy.failed };
+  }
+  const add: ExtraSession =
+    plan.type === "strength" && plan.routine
+      ? { id, type: "strength", routine: plan.routine }
+      : { id, type: "run", ...(plan.run ? { run: plan.run } : {}) };
+  const saved = saveExtraSession(settings, day, today, records, { add });
+  if ("error" in saved) return saved;
+  // A full day reuses its empty regular slot for the session.
+  return {
+    settings: saved.settings,
+    id: saved.settings.extraSessions?.[day]?.some(
+      (session) => session.id === id,
+    )
+      ? id
+      : regularSessionId,
+  };
+}
+
+/**
+ * Moves one session to another day of the week, and says which id it
+ * landed under. Both days must be open: today or later, with nothing
+ * recorded or started, so a result never loses the plan it completed. A
+ * moved added session keeps its id unless the day already uses it; a moved
+ * regular session takes `id` when it lands as an added one.
+ */
+export function moveDaySession(
+  settings: Settings,
+  session: DaySessionRef,
+  to: string,
+  today: string,
+  records: RecordEntry[],
+  id: string,
+): { settings: Settings; id: string } | { error: string } {
+  if (session.day === to) return { settings, id: session.id };
+  if (mondayOf(session.day) !== mondayOf(to))
+    return { error: "Choose a day in the same week." };
+  if (lockedDay(session.day, today, records) || lockedDay(to, today, records))
+    return { error: editCopy.locked };
+  const removed = removeDaySession(
+    settings,
+    session.day,
+    today,
+    records,
+    session,
+  );
+  if ("error" in removed) return removed;
+  const taken =
+    session.id === regularSessionId ||
+    removed.settings.extraSessions?.[to]?.some(
+      (extra) => extra.id === session.id,
+    );
+  return placeSession(
+    removed.settings,
+    to,
+    today,
+    records,
+    session.plan,
+    taken ? id : session.id,
+  );
+}
+
+/**
+ * The sessions in `selection` that the editor can still change as they
+ * were when chosen. One replaced since, such as by another device, drops
+ * out rather than taking its replacement along.
+ */
+export function stillSelected(
+  selection: DaySessionRef[],
+  editable: DaySessionRef[],
+) {
+  return selection.filter((chosen) =>
+    editable.some(
+      (session) =>
+        session.day === chosen.day &&
+        session.id === chosen.id &&
+        sameData(session.plan, chosen.plan),
+    ),
+  );
+}
+
+/** Adds a copy of each session to its own day, with ids from `newId`. */
+export function duplicateDaySessions(
+  settings: Settings,
+  sessions: DaySessionRef[],
+  today: string,
+  records: RecordEntry[],
+  newId: () => string,
+): { settings: Settings } | { error: string } {
+  let next = settings;
+  for (const session of sessions) {
+    if (lockedDay(session.day, today, records))
+      return { error: editCopy.locked };
+    if (!sameData(plannedSession(next, session.day, session.id), session.plan))
+      return { error: sessionCopy.unavailable };
+    const result = placeSession(
+      next,
+      session.day,
+      today,
+      records,
+      session.plan,
+      newId(),
+    );
+    if ("error" in result) return result;
+    next = result.settings;
+  }
+  return { settings: next };
+}
+
+/** Takes each session off its day. */
+export function deleteDaySessions(
+  settings: Settings,
+  sessions: DaySessionRef[],
+  today: string,
+  records: RecordEntry[],
+): { settings: Settings } | { error: string } {
+  let next = settings;
+  for (const session of sessions) {
+    if (lockedDay(session.day, today, records))
+      return { error: editCopy.locked };
+    const result = removeDaySession(next, session.day, today, records, session);
+    if ("error" in result) return result;
+    next = result.settings;
+  }
+  return { settings: next };
+}
+
+/**
+ * The open days in `days` that can take a new session (`>= today`). The
+ * menu offers `defaultDay` first — `selectedDate` when it is open in this
+ * week, otherwise the first open day — and lists the rest under "Other days".
+ */
+export function editorAddDays(
+  days: readonly string[],
+  selectedDate: string,
+  today: string,
+): { defaultDay: string | undefined; otherDays: string[] } {
+  const open = days.filter((day) => day >= today);
+  const defaultDay = open.includes(selectedDate) ? selectedDate : open[0];
+  return {
+    defaultDay,
+    otherDays: defaultDay ? open.filter((day) => day !== defaultDay) : [],
+  };
+}
+
+/** Words for editing a week. Icon buttons use them as their names. */
+export const editCopy = {
+  edit: "Edit week",
+  done: "Done",
+  duplicate: "Duplicate",
+  delete: "Delete",
+  clear: "Clear selection",
+  add: (day: string) => `Add a session to ${day}`,
+  otherDays: "Other days",
+  move: (name: string, day: string) => `Move ${name} on ${day}`,
+  selected: (count: number) =>
+    count === 1 ? "1 session selected" : `${count} sessions selected`,
+  moved: (name: string, day: string) => `${name} moved to ${day}.`,
+  locked:
+    "Past days and days with a recorded or started session stay as they are.",
+  newer:
+    "This change needs a newer version of bent Fitness. Try again after it updates.",
+  help: "Select sessions to duplicate or delete them. Drag a handle to move a session to another day, or focus a handle and use the up and down arrow keys.",
+};
+
 export function extraSessionLocked(
   settings: Settings,
   day: string,
@@ -1142,7 +1365,8 @@ export const weekCopy = {
   results: "Results",
   expand: "Show the day's plan",
   collapse: "Show less",
-  edit: "Edit",
+  reset: "Reset week to repeating plan",
+  schedule: "Edit the repeating schedule",
 };
 
 /**
