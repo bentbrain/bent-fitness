@@ -102,9 +102,7 @@ function SessionRow({
       onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
       onPress={() => {
         haptic("selection");
-        // A run with details opens on its results.
-        if (data.kind === "run" && data.details) navigation.navigate("RunResults", { runId: session.id });
-        else navigation.navigate("HistoryDetail", { recordId: session.id });
+        navigation.navigate("HistoryDetail", { recordId: session.id });
       }}
       className={cn(
         "min-h-14 flex-row items-center gap-3 border-t border-border px-3.5 py-3 active:opacity-70",

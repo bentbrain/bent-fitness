@@ -198,40 +198,40 @@ export function RunResults({
   const back = { runId, from, date: run?.date ?? opened };
   if (!run || !record)
     return <Message back={back}>{runResultsCopy.removed}</Message>;
+  if (run.details && load.state === "deleting")
+    return <Message back={back}>{accountDeletingMessage}</Message>;
   // The run's name in History: the planned run it completed.
   const title =
     runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
-  const actions = <RunActions record={{ ...record, data: run }} back={back} />;
-  // Without its details, the page still shows the run and its actions.
-  const runOnly = (children: ReactNode) => (
-    <RunOnly
-      back={back}
-      when={formatShortDate(run.date)}
-      title={title}
-      facts={
-        <HeaderFacts
-          movingSeconds={run.details?.movingSeconds ?? run.minutes * 60}
-          distanceKm={run.distanceKm}
-        />
-      }
-      actions={actions}
-      notes={run.notes}
-    >
-      {children}
-    </RunOnly>
-  );
-  if (!run.details) return runOnly(<Note>{runResultsCopy.none}</Note>);
-  if (load.state === "loading")
-    return runOnly(
+  const stored =
+    run.details && load.state === "ready" ? load.stored : undefined;
+  const started = stored ? new Date(stored.start) : undefined;
+  const clock =
+    !started || Number.isNaN(started.getTime())
+      ? undefined
+      : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  // The header and actions stay in place while the details load, so a
+  // question the person is answering stays open. Only the content below
+  // them changes.
+  let content: ReactNode;
+  if (stored)
+    content = (
+      <ResultsBody
+        runId={runId}
+        distanceKm={run.distanceKm}
+        details={stored.details}
+        age={settings.age}
+      />
+    );
+  else if (run.details && load.state === "loading")
+    content = (
       <div data-skeleton aria-busy="true">
         <span className="sr-only">Loading run details</span>
         <Skeleton className="h-[420px] w-full rounded-2xl" />
-      </div>,
+      </div>
     );
-  if (load.state === "deleting")
-    return <Message back={back}>{accountDeletingMessage}</Message>;
-  if (load.state === "failed")
-    return runOnly(
+  else if (run.details && load.state === "failed")
+    content = (
       <Note>
         Run details didn't load.{" "}
         <Button
@@ -240,27 +240,31 @@ export function RunResults({
         >
           Try again
         </Button>
-      </Note>,
+      </Note>
     );
-  if (!load.stored) return runOnly(<Note>{runResultsCopy.none}</Note>);
-
-  const started = new Date(load.stored.start);
-  const clock = Number.isNaN(started.getTime())
-    ? undefined
-    : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  else content = <Note>{runResultsCopy.none}</Note>;
   return (
-    <ResultsBody
-      runId={runId}
-      title={title}
+    <RunPage
+      back={back}
       when={[formatShortDate(run.date), clock].filter(Boolean).join(" · ")}
       date={run.date}
-      distanceKm={run.distanceKm}
-      details={load.stored.details}
-      age={settings.age}
-      actions={actions}
+      title={title}
+      facts={
+        <HeaderFacts
+          details={stored?.details}
+          movingSeconds={
+            stored?.details.movingSeconds ??
+            run.details?.movingSeconds ??
+            run.minutes * 60
+          }
+          distanceKm={run.distanceKm}
+        />
+      }
+      actions={<RunActions record={{ ...record, data: run }} back={back} />}
       notes={run.notes}
-      back={back}
-    />
+    >
+      {content}
+    </RunPage>
   );
 }
 
@@ -284,10 +288,11 @@ function Message({ back, children }: { back: Back; children: ReactNode }) {
   );
 }
 
-/** A run whose details aren't shown: its date, name, actions and notes. */
-function RunOnly({
+/** A run's page: its date, name, figures, actions and notes, then its results. */
+function RunPage({
   back,
   when,
+  date,
   title,
   facts,
   actions,
@@ -296,6 +301,7 @@ function RunOnly({
 }: {
   back: Back;
   when: string;
+  date: string;
   title: string;
   facts: ReactNode;
   actions: ReactNode;
@@ -303,11 +309,11 @@ function RunOnly({
   children: ReactNode;
 }) {
   return (
-    <section
+    <article
       // Run figures are health data: feedback never captures them.
       data-feedback-private
       data-feedback-redact
-      className="grid grid-cols-1 gap-6"
+      className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in"
     >
       <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
         <BackLink {...back} />
@@ -319,15 +325,23 @@ function RunOnly({
         >
           {when}
         </p>
-        <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
-          {title}
-        </h1>
+        <div className="flex items-center gap-3 md:gap-4">
+          <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
+            {title}
+          </h1>
+          <StatusCircle
+            state="done"
+            size={24}
+            surface="page"
+            label={`${formatShortDate(date)}, ${title}, done`}
+          />
+        </div>
         {facts}
         <div className="pt-2">{actions}</div>
       </header>
       {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
       {children}
-    </section>
+    </article>
   );
 }
 
@@ -478,28 +492,17 @@ export function RunResultsSkeleton() {
   );
 }
 
+/** A run's results: its charts, planned steps, splits and zones. */
 function ResultsBody({
   runId,
-  title,
-  when,
-  date,
   distanceKm,
   details,
   age,
-  actions,
-  notes,
-  back,
 }: {
   runId: string;
-  title: string;
-  when: string;
-  date: string;
   distanceKm: number;
   details: RunDetails;
   age: number | null | undefined;
-  actions: ReactNode;
-  notes: string | undefined;
-  back: Back;
 }) {
   const track = useMemo(() => runTrack(details), [details]);
   const range = useMemo(() => (track ? paceColourRange(track) : null), [track]);
@@ -507,41 +510,7 @@ function ResultsBody({
   const steps = useMemo(() => stepRows(details), [details]);
   const zones = useMemo(() => heartRateZones(details, age), [details, age]);
   return (
-    <article
-      // Run figures are health data: feedback never captures them.
-      data-feedback-private
-      data-feedback-redact
-      className="grid grid-cols-1 gap-8 motion-safe:animate-open motion-reduce:animate-fade-in"
-    >
-      <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
-        <BackLink {...back} />
-        <p
-          className={cn(
-            "m-0 text-[13px] font-semibold text-muted-foreground",
-            mono,
-          )}
-        >
-          {when}
-        </p>
-        <div className="flex items-center gap-3 md:gap-4">
-          <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
-            {title}
-          </h1>
-          <StatusCircle
-            state="done"
-            size={24}
-            surface="page"
-            label={`${formatShortDate(date)}, ${title}, done`}
-          />
-        </div>
-        <HeaderFacts
-          details={details}
-          movingSeconds={details.movingSeconds}
-          distanceKm={distanceKm}
-        />
-        <div className="pt-2">{actions}</div>
-      </header>
-      {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
+    <>
       {track ? (
         <section
           aria-labelledby={`${runId}-charts`}
@@ -590,7 +559,7 @@ function ResultsBody({
           ) : null}
         </div>
       </div>
-    </article>
+    </>
   );
 }
 
