@@ -81,7 +81,7 @@ export function RunResultsSection() {
       <SectionHeading
         id="run-results-heading"
         eyebrow="Run results"
-        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on, Fitness imports your kilometre splits, heart rate, pace chart and how each segment compared to target."
+        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, Fitness shows the kilometre splits, heart rate, pace chart and segment results that Apple Health has for your run."
       >
         See how each segment of your run went.
       </SectionHeading>
