@@ -77,9 +77,9 @@ describe("Swift colours", () => {
     expect(offending).toEqual([]);
   });
 
-  test("each palette value matches its global.css token", () => {
+  test("each palette value, as a colour or as channels, matches its global.css token", () => {
     const palette = readFileSync(join(swiftRoot, paletteFile), "utf8");
-    const entries = [...palette.matchAll(/rgb\(0x([0-9A-Fa-f]{6})\) \/\/ (light|dark) --color-([\w-]+)/g)];
+    const entries = [...palette.matchAll(/(?:rgb|hex)\(0x([0-9A-Fa-f]{6})\) \/\/ (light|dark) --color-([\w-]+)/g)];
     expect(entries.length).toBeGreaterThan(10);
     for (const [, hex, variant, name] of entries)
       expect({ name, variant, value: `#${hex?.toLowerCase()}` }).toEqual({
@@ -89,10 +89,12 @@ describe("Swift colours", () => {
       });
   });
 
-  test("the extension and the Watch app compile the palette", () => {
+  test("the extension and the Watch app compile the palette and the Food ring channels it names", () => {
     const plugin = readFileSync(join(root, "modules/workout-activity/app.plugin.js"), "utf8");
     const watch = readFileSync(join(root, "modules/workout-activity/watch-target.js"), "utf8");
-    expect(plugin).toContain(`"${paletteFile}"`);
-    expect(watch).toContain(`"../${paletteFile}"`);
+    for (const file of [paletteFile, "Shared/FoodRingLaps.swift"]) {
+      expect(plugin).toContain(`"${file}"`);
+      expect(watch).toContain(`"../${file}"`);
+    }
   });
 });

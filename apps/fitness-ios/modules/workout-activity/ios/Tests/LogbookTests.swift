@@ -64,6 +64,44 @@ final class LogbookTests: XCTestCase {
     XCTAssertEqual(plan.sessionKind, .other)
   }
 
+  func testTodaySnapshotReadsEachSession() throws {
+    let sessions = #""sessions":[{"name":"Strength B","detail":"about 45 min · 6 exercises","state":"planned","#
+      + #""session":"b"},{"name":"Easy run","detail":"5 km · 30:00","state":"done","session":"run","added":true}],"#
+    let snapshot = try TodayStore.decode(Data(todayJSON(session: "", sessions: sessions).utf8))
+    let day = try XCTUnwrap(snapshot.days?.first)
+    XCTAssertEqual(day.daySessions.map(\.name), ["Strength B", "Easy run"])
+    XCTAssertEqual(day.daySessions.map(\.planState), [.planned, .done])
+    XCTAssertEqual(day.daySessions.map(\.sessionKind), [.b, .run])
+    XCTAssertEqual(day.daySessions.map(\.added), [nil, true])
+    XCTAssertEqual(day.daySessions.first?.detail, "about 45 min · 6 exercises")
+    XCTAssertEqual(day.sessionsDone, 1)
+  }
+
+  func testTodaySnapshotWithoutSessionsShowsThePlan() throws {
+    let snapshot = try TodayStore.decode(Data(todayJSON(session: #""session":"b","#).utf8))
+    let day = try XCTUnwrap(snapshot.days?.first)
+    XCTAssertNil(day.sessions)
+    XCTAssertEqual(
+      day.daySessions, [TodaySnapshot.Session(name: "Strength B", detail: nil, state: "planned", session: "b")])
+    XCTAssertEqual(day.sessionsDone, 0)
+  }
+
+  func testAnOlderRestDayHasNoSessions() throws {
+    let json = todayJSON(session: "")
+      .replacingOccurrences(of: #""kind":"strength","title":"Strength B""#, with: #""kind":"rest","title":"Rest day""#)
+      .replacingOccurrences(of: #""state":"planned","status":"Planned""#, with: #""state":"rest","status":"Rest day""#)
+    let day = try XCTUnwrap(try TodayStore.decode(Data(json.utf8)).days?.first)
+    XCTAssertEqual(day.plan.planState, .rest)
+    XCTAssertEqual(day.daySessions, [])
+  }
+
+  func testFoodRingsFollowTheAppsRatioOrTheTarget() throws {
+    let snapshot = try TodayStore.decode(Data(todayJSON(session: "", calories: #","ratio":1.25"#).utf8))
+    let food = try XCTUnwrap(snapshot.days?.first?.food)
+    XCTAssertEqual(food.calories.ringRatio, 1.25)
+    XCTAssertEqual(food.protein.ringRatio, 0.5)
+  }
+
   func testWatchSnapshotReadsTheSessionKind() throws {
     let json = #"{"version":1,"title":"Strength B","ket":"nudge","session":"b","#
       + #""plan":{"day":"2026-01-05","planRevision":1,"exercises":["Squat"]}}"#
@@ -93,13 +131,13 @@ final class LogbookTests: XCTestCase {
     XCTAssertEqual(activeRest.extraStatus, "Activity recorded")
   }
 
-  private func todayJSON(session: String) -> String {
+  private func todayJSON(session: String, sessions: String = "", calories: String = "") -> String {
     """
     {"version":1,"status":"signedIn","timezone":"Australia/Brisbane","days":[{"day":"2026-01-05",\
     "start":0,"end":86400000,"plan":{"kind":"strength","title":"Strength B",\(session)"detail":null,\
-    "state":"planned","status":"Planned","pebble":"nudge"},"food":{"calories":{"label":"Calories",\
-    "unit":"kcal","value":0,"target":2400,"tone":"default"},"protein":{"label":"Protein","unit":"g",\
-    "value":0,"target":120,"tone":"default"},"nutrients":[]},"links":{"week":"","food":""}}]}
+    "state":"planned","status":"Planned","pebble":"nudge"},\(sessions)"food":{"calories":{"label":"Calories",\
+    "unit":"kcal","value":0,"target":2400,"tone":"default"\(calories)},"protein":{"label":"Protein","unit":"g",\
+    "value":60,"target":120,"tone":"default"},"nutrients":[]},"links":{"week":"","food":""}}]}
     """
   }
 }

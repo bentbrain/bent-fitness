@@ -65,7 +65,7 @@ struct TodayWidget: Widget {
       TodayWidgetView(entry: entry)
     }
     .configurationDisplayName("Today")
-    .description("Today's plan, and calories, protein and tracked nutrients against your targets.")
+    .description("Today's sessions, and calories and protein against your targets.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
   }
 }
@@ -79,22 +79,23 @@ struct TodayWidgetView: View {
   }
 }
 
-/// The widget for one family, laid out for its size.
+/// The widget for one family, laid out for its size. The Home Screen
+/// families sit on the app's ink card in light and dark mode.
 struct TodayFamilyView: View {
-  @Environment(\.colorScheme) private var scheme
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let family: WidgetFamily
   let content: TodayEntry.Content
 
   var body: some View {
-    let palette = TodayPalette(scheme)
+    let ink = TodayInk(fullColor: renderingMode == .fullColor)
     // The account's plan and food are redacted where iOS hides private
     // content, such as on the Lock Screen while the iPhone is locked.
     let sensitive = content.showsAccount
     switch family {
     case .systemMedium:
-      TodayMedium(content: content, palette: palette)
+      TodayMedium(content: content, ink: ink)
         .privacySensitive(sensitive)
-        .todayBackground(palette.card, padded: true)
+        .todayCard()
         .widgetURL(content.link(\.week))
     case .accessoryRectangular:
       TodayRectangular(content: content)
@@ -111,9 +112,9 @@ struct TodayFamilyView: View {
         .privacySensitive(sensitive)
         .widgetURL(content.link(\.week))
     default:
-      TodaySmall(content: content, palette: palette)
+      TodaySmall(content: content, ink: ink)
         .privacySensitive(sensitive)
-        .todayBackground(palette.card, padded: true)
+        .todayCard()
         .widgetURL(content.link(\.week))
     }
   }
@@ -121,49 +122,80 @@ struct TodayFamilyView: View {
 
 // MARK: - Families
 
+/// The day in volt, the session ring beside calories and protein, then the
+/// next session and how the day is going.
 struct TodaySmall: View {
   let content: TodayEntry.Content
-  let palette: TodayPalette
+  let ink: TodayInk
 
   var body: some View {
     if case .day(let day) = content {
       VStack(alignment: .leading, spacing: 0) {
-        PlanBlock(plan: day.plan, palette: palette, small: true)
+        DayLabel(text: day.shortLabel, ink: ink)
         Spacer(minLength: 6)
-        VStack(spacing: 5) {
-          AmountRow(amount: day.food.calories, palette: palette)
-          AmountRow(amount: day.food.protein, palette: palette)
+        HStack(alignment: .center, spacing: 10) {
+          SessionRing(day: day, ink: ink, size: 52, stroke: 8)
+          FoodLines(food: day.food, ink: ink)
+        }
+        Spacer(minLength: 6)
+        Text(day.headline)
+          .font(.subheadline.weight(.heavy))
+          .foregroundStyle(ink.text)
+          .lineLimit(1).minimumScaleFactor(0.75)
+        if let line = day.summary {
+          Text(line)
+            .font(.caption2)
+            .foregroundStyle(ink.muted)
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .padding(.top, 1)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel([day.spokenDate, day.spokenSessions, day.food.spoken].joined(separator: ". "))
     } else {
-      MessageView(content: content)
+      MessageView(content: content, ink: ink)
     }
   }
 }
 
+/// The day and each session on the left, opening Week; the Food rings and
+/// the amounts against their targets on the right, opening Food.
 struct TodayMedium: View {
   let content: TodayEntry.Content
-  let palette: TodayPalette
+  let ink: TodayInk
 
   var body: some View {
     if case .day(let day) = content {
-      HStack(alignment: .top, spacing: 14) {
+      HStack(alignment: .center, spacing: 14) {
         link(day.links.week) {
           VStack(alignment: .leading, spacing: 0) {
-            PlanBlock(plan: day.plan, palette: palette, small: false)
+            DayLabel(text: day.mediumLabel, ink: ink)
+            Spacer(minLength: 8)
+            SessionList(rows: day.rows, ink: ink)
             Spacer(minLength: 0)
           }
           .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel([day.spokenDate, day.spokenSessions].joined(separator: ". "))
         }
         link(day.links.food) {
-          FoodColumn(food: day.food, palette: palette)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          VStack(alignment: .center, spacing: 7) {
+            FoodRings(food: day.food, ink: ink, size: 94)
+            VStack(alignment: .leading, spacing: 3) {
+              FoodAmount(amount: day.food.calories, colour: ink.kcal(day.food.calories), ink: ink)
+              FoodAmount(amount: day.food.protein, colour: ink.protein(day.food.protein), ink: ink)
+            }
+          }
+          .fixedSize(horizontal: true, vertical: false)
+          .frame(maxHeight: .infinity)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(day.food.spoken)
         }
       }
     } else {
-      MessageView(content: content)
+      MessageView(content: content, ink: ink)
     }
   }
 
@@ -173,28 +205,6 @@ struct TodayMedium: View {
       Link(destination: destination, label: label)
     } else {
       label()
-    }
-  }
-}
-
-/// Calories, protein and each tracked nutrient, with bars where there is room.
-struct FoodColumn: View {
-  let food: TodaySnapshot.Food
-  let palette: TodayPalette
-
-  var body: some View {
-    let amounts = [food.calories, food.protein] + food.nutrients
-    ViewThatFits(in: .vertical) {
-      VStack(spacing: amounts.count > 3 ? 4 : 7) {
-        ForEach(Array(amounts.enumerated()), id: \.offset) { _, amount in
-          AmountRow(amount: amount, palette: palette)
-        }
-      }
-      VStack(spacing: 2) {
-        ForEach(Array(amounts.enumerated()), id: \.offset) { _, amount in
-          AmountRow(amount: amount, palette: palette, bar: false)
-        }
-      }
     }
   }
 }
@@ -277,44 +287,62 @@ struct TodayInline: View {
 
 // MARK: - Parts
 
-/// The session's colour bar, its name and its status circle, with the length
-/// or next session underneath. The status circle replaces the words, so the
-/// block's label says them instead.
-struct PlanBlock: View {
-  @Environment(\.widgetRenderingMode) private var renderingMode
-  let plan: TodaySnapshot.Plan
-  let palette: TodayPalette
-  /// The small widget: a 17-point name, so a session's name fits one line, and two lines of detail.
-  let small: Bool
+/// The day in small volt capitals, such as "MON 7 · 1 OF 2 DONE".
+struct DayLabel: View {
+  let text: String
+  let ink: TodayInk
 
   var body: some View {
-    let fullColor = renderingMode == .fullColor
-    HStack(alignment: .top, spacing: 8) {
-      if let kind = plan.sessionKind {
-        SessionSwatch(kind: kind, size: .bar(nil))
-          .widgetAccentable()
+    Text(text)
+      .font(.caption2.weight(.bold))
+      .tracking(0.6)
+      .foregroundStyle(ink.volt)
+      .lineLimit(1).minimumScaleFactor(0.8)
+      .widgetAccentable()
+  }
+}
+
+/// A session's name with its facts line, and its status circle, in volt once done.
+struct SessionList: View {
+  let rows: [TodayRow]
+  let ink: TodayInk
+
+  var body: some View {
+    // Every session with its facts, then without, then as many as fit.
+    ViewThatFits(in: .vertical) {
+      list(rows, facts: true)
+      list(rows, facts: false)
+      list(Array(rows.prefix(3)), facts: false, more: rows.count - 3)
+      list(Array(rows.prefix(2)), facts: false, more: rows.count - 2)
+    }
+  }
+
+  private func list(_ shown: [TodayRow], facts: Bool, more: Int = 0) -> some View {
+    VStack(alignment: .leading, spacing: facts ? 10 : 6) {
+      ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
+        HStack(alignment: .center, spacing: 8) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(row.name)
+              .font(.subheadline.weight(.bold))
+              .foregroundStyle(ink.text)
+              .lineLimit(1).minimumScaleFactor(0.8)
+            if facts, let detail = row.detail {
+              Text(detail)
+                .font(.caption2).monospacedDigit()
+                .foregroundStyle(ink.muted)
+                .lineLimit(1).minimumScaleFactor(0.85)
+            }
+          }
+          Spacer(minLength: 4)
+          StatusCircle(
+            state: row.state, added: row.added, size: 18, surface: FitnessPalette.ink, tint: ink.status(row.state),
+            hidden: true)
+        }
       }
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(plan.title)
-            .font(small ? .headline.weight(.bold) : .title3.weight(.bold))
-            .lineLimit(2).minimumScaleFactor(0.7)
-          Spacer(minLength: 0)
-          StatusCircle(state: plan.planState, size: 20, surface: palette.card, tint: fullColor ? nil : .primary, hidden: true)
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-        }
-        if let status = plan.extraStatus {
-          Text(status).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-        }
-        if let detail = plan.detail {
-          Text(detail).font(.caption).foregroundStyle(.secondary)
-            .lineLimit(small ? 2 : 3).minimumScaleFactor(0.8)
-        }
+      if more > 0 {
+        Text("\(more) more").font(.caption2.weight(.semibold)).foregroundStyle(ink.muted)
       }
     }
-    .fixedSize(horizontal: false, vertical: true)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel([plan.spoken, plan.detail].compactMap { $0 }.joined(separator: ". "))
   }
 }
 
@@ -332,86 +360,33 @@ struct InlineStatus: View {
   }
 }
 
-/// "Calories 1125/2400 kcal" with a bar of progress to the target.
-struct AmountRow: View {
-  let amount: TodaySnapshot.Amount
-  let palette: TodayPalette
-  var bar = true
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        Text(amount.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        Spacer(minLength: 2)
-        Text(amount.reading).font(.caption2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-      }
-      if bar, let progress = amount.progress {
-        ProgressBar(progress: progress, fill: palette.tone(amount.tone), track: palette.track)
-      }
-    }
-    .accessibilityElement(children: .combine)
-  }
-}
-
-/// A bar of progress to a target. Where iOS redacts private content, only the track shows.
-struct ProgressBar: View {
-  @Environment(\.redactionReasons) private var redaction
-  let progress: Double
-  let fill: Color
-  let track: Color
-
-  var body: some View {
-    let shown = redaction.contains(.privacy) ? 0 : progress
-    GeometryReader { proxy in
-      ZStack(alignment: .leading) {
-        Capsule().fill(track)
-        Capsule().fill(fill).frame(width: max(proxy.size.width * shown, shown > 0 ? 4 : 0)).widgetAccentable()
-      }
-    }
-    .frame(height: 4)
-    .accessibilityHidden(true)
-  }
-}
-
 /// The widget without a day to show: signed out, not opened yet, or out of date.
 struct MessageView: View {
   let content: TodayEntry.Content
+  let ink: TodayInk
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text("bent Fitness").font(.headline).lineLimit(1)
-      Text(content.message).font(.caption).foregroundStyle(.secondary).lineLimit(4).minimumScaleFactor(0.8)
+      DayLabel(text: "bent Fitness", ink: ink)
+      Text(content.message)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(ink.text)
+        .lineLimit(4).minimumScaleFactor(0.8)
       Spacer(minLength: 0)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .accessibilityElement(children: .combine)
   }
 }
 
 // MARK: - Values
 
-/// The app's semantic colours (global.css) for the light or dark theme.
-struct TodayPalette {
-  let accent: Color
-  let done: Color
-  let missed: Color
-  let card: Color
-  let track: Color
-
-  init(_ scheme: ColorScheme) {
-    accent = FitnessPalette.primary(scheme)
-    done = FitnessPalette.done(scheme)
-    missed = FitnessPalette.missed(scheme)
-    card = FitnessPalette.card(scheme)
-    track = FitnessPalette.track(scheme)
-  }
-
-  func tone(_ tone: String) -> Color {
-    switch tone {
-    case "done": return done
-    case "missed": return missed
-    default: return accent
-    }
-  }
+/// A row on the medium widget: a session, or the rest day.
+struct TodayRow {
+  let name: String
+  let detail: String?
+  let state: PlanState
+  let added: Bool
 }
 
 extension TodayEntry.Content {
@@ -465,8 +440,8 @@ extension TodaySnapshot.Amount {
     target.map { "\(value.whole)/\($0.whole)" } ?? value.whole
   }
 
-  /// "1125/2400 kcal", "57/120 g", or "40 g" without a target.
-  var reading: String { "\(fraction) \(unit)" }
+  /// "626 of 2750 kcal", or "40 g" without a target.
+  var spoken: String { target.map { "\(value.whole) of \($0.whole) \(unit)" } ?? "\(value.whole) \(unit)" }
 }
 
 extension Double {
@@ -479,8 +454,12 @@ extension TodaySnapshot.Day {
   static let sample = TodaySnapshot.Day(
     day: "2026-01-05", start: 0, end: 0,
     plan: TodaySnapshot.Plan(
-      kind: "strength", title: "Strength A", detail: "6 exercises · about 45 min", state: "planned", status: "Planned",
-      session: "a"),
+      kind: "strength", title: "2 sessions", detail: "Strength A · Easy run", state: "planned", status: "Planned",
+      session: "other"),
+    sessions: [
+      TodaySnapshot.Session(name: "Strength A", detail: "45 min · 6 exercises", state: "planned", session: "a"),
+      TodaySnapshot.Session(name: "Easy run", detail: "5 km · 30:00", state: "done", session: "run"),
+    ],
     food: TodaySnapshot.Food(
       calories: TodaySnapshot.Amount(label: "Calories", unit: "kcal", value: 1125, target: 2400, tone: "default"),
       protein: TodaySnapshot.Amount(label: "Protein", unit: "g", value: 57, target: 120, tone: "default"),
@@ -489,6 +468,11 @@ extension TodaySnapshot.Day {
 }
 
 extension View {
+  /// The Home Screen widget's ink card, with the content in the dark theme.
+  func todayCard() -> some View {
+    environment(\.colorScheme, .dark).todayBackground(FitnessPalette.ink, padded: true)
+  }
+
   /// The widget's background: the container background from iOS 17, and
   /// padding with the background before it.
   @ViewBuilder func todayBackground(_ color: Color, padded: Bool) -> some View {
@@ -500,4 +484,82 @@ extension View {
       self
     }
   }
+}
+
+extension TodaySnapshot.Day {
+  /// The calendar day, at midnight UTC so it formats as written.
+  private var calendarDay: Date? { TodayDate.parser.date(from: day) }
+
+  /// "MON 7".
+  var shortLabel: String { calendarDay.map { TodayDate.short.string(from: $0).uppercased() } ?? day }
+
+  /// "Monday 7 December", for VoiceOver.
+  var spokenDate: String { calendarDay.map { TodayDate.spoken.string(from: $0) } ?? day }
+
+  /// "1 of 2 done" for a day of several sessions, or nil.
+  var doneCount: String? {
+    let count = daySessions.count
+    return count > 1 ? "\(sessionsDone) of \(count) done" : nil
+  }
+
+  /// "MON 7 · 1 OF 2 DONE", or "MON 7" for a day of one session or none.
+  var mediumLabel: String { [shortLabel, doneCount?.uppercased()].compactMap { $0 }.joined(separator: " · ") }
+
+  /// The small widget's name: the first session still to finish, or the day's title.
+  var headline: String { daySessions.first { $0.planState != .done }?.name ?? plan.title }
+
+  /// The small widget's line under the name: how many sessions are done, the
+  /// one session's state and facts, or what a rest day has next.
+  var summary: String? {
+    let sessions = daySessions
+    if let doneCount { return doneCount }
+    guard let session = sessions.first else { return plan.extraStatus ?? plan.detail }
+    let state = session.planState == .planned ? nil : session.planState.label
+    let line = [state, session.detail].compactMap { $0 }.joined(separator: " · ")
+    return line.isEmpty ? nil : line
+  }
+
+  /// The medium widget's rows: each session, or the rest day.
+  var rows: [TodayRow] {
+    let sessions = daySessions
+    guard !sessions.isEmpty else {
+      return [TodayRow(name: plan.title, detail: plan.extraStatus ?? plan.detail, state: plan.planState, added: false)]
+    }
+    return sessions.map {
+      TodayRow(name: $0.name, detail: $0.detail, state: $0.planState, added: $0.added ?? false)
+    }
+  }
+
+  /// The sessions in words, such as "1 of 2 sessions done. Strength A, planned,
+  /// about 45 min · 6 exercises. Easy run, done", or "Rest day. Next: Fri 11 Dec · Strength A".
+  var spokenSessions: String {
+    let sessions = daySessions
+    guard !sessions.isEmpty else { return [plan.spoken, plan.detail].compactMap { $0 }.joined(separator: ". ") }
+    let count = sessions.count > 1 ? "\(sessionsDone) of \(sessions.count) sessions done" : nil
+    let each = sessions.map { session in
+      [session.name, session.planState.label(added: session.added ?? false).lowercased(), session.detail]
+        .compactMap { $0 }.joined(separator: ", ")
+    }
+    return ([count].compactMap { $0 } + each).joined(separator: ". ")
+  }
+}
+
+/// How the widget writes a day.
+private enum TodayDate {
+  static let parser = formatter("yyyy-MM-dd")
+  static let short = formatter("EEE d")
+  static let spoken = formatter("EEEE d MMMM")
+
+  private static func formatter(_ format: String) -> DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = format
+    return formatter
+  }
+}
+
+extension TodaySnapshot.Food {
+  /// "626 of 2750 kcal, 22 of 120 g protein".
+  var spoken: String { "\(calories.spoken), \(protein.spoken) protein" }
 }
