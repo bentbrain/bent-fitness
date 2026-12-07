@@ -560,6 +560,19 @@ function edited(data: unknown) {
 export function sameEditedData(a: unknown, b: unknown) {
   return sameData(edited(a), edited(b));
 }
+/**
+ * How a record shows while a change to it waits for Fitness. An edited run
+ * keeps the `details` summary of the version it replaces, which Fitness
+ * keeps when it saves the edit, so the run's results stay in view.
+ */
+export function pendingView(
+  data: Entity,
+  replaced: Entity | undefined,
+): Entity {
+  if (data.kind !== "run" || data.details || replaced?.kind !== "run")
+    return data;
+  return replaced.details ? { ...data, details: replaced.details } : data;
+}
 export const mutationSchema = z
   .object({
     operationId: identifier,

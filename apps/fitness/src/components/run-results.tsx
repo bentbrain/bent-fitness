@@ -198,13 +198,35 @@ export function RunResults({
   const back = { runId, from, date: run?.date ?? opened };
   if (!run || !record)
     return <Message back={back}>{runResultsCopy.removed}</Message>;
-  if (!run.details) return <Message back={back}>{runResultsCopy.none}</Message>;
-  if (load.state === "loading") return <RunResultsSkeleton />;
+  // The run's name in History: the planned run it completed.
+  const title =
+    runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
+  const actions = <RunActions record={{ ...record, data: run }} back={back} />;
+  // Without its details, the page still shows the run and its actions.
+  const runOnly = (children: ReactNode) => (
+    <RunOnly
+      back={back}
+      when={formatShortDate(run.date)}
+      title={title}
+      actions={actions}
+      notes={run.notes}
+    >
+      {children}
+    </RunOnly>
+  );
+  if (!run.details) return runOnly(<Note>{runResultsCopy.none}</Note>);
+  if (load.state === "loading")
+    return runOnly(
+      <div data-skeleton aria-busy="true">
+        <span className="sr-only">Loading run details</span>
+        <Skeleton className="h-[420px] w-full rounded-2xl" />
+      </div>,
+    );
   if (load.state === "deleting")
     return <Message back={back}>{accountDeletingMessage}</Message>;
   if (load.state === "failed")
-    return (
-      <Message back={back}>
+    return runOnly(
+      <Note>
         Run details didn't load.{" "}
         <Button
           className="font-semibold text-foreground underline underline-offset-4"
@@ -212,13 +234,10 @@ export function RunResults({
         >
           Try again
         </Button>
-      </Message>
+      </Note>,
     );
-  if (!load.stored) return <Message back={back}>{runResultsCopy.none}</Message>;
+  if (!load.stored) return runOnly(<Note>{runResultsCopy.none}</Note>);
 
-  // The run's name in History: the planned run it completed.
-  const title =
-    runSessions(settings, sync.records).get(runId)?.name ?? runResultsCopy.run;
   const started = new Date(load.stored.start);
   const clock = Number.isNaN(started.getTime())
     ? undefined
@@ -232,7 +251,7 @@ export function RunResults({
       distanceKm={run.distanceKm}
       details={load.stored.details}
       age={settings.age}
-      actions={<RunActions record={{ ...record, data: run }} back={back} />}
+      actions={actions}
       notes={run.notes}
       back={back}
     />
@@ -242,13 +261,63 @@ export function RunResults({
 /** Where a run's page goes back to: the page that opened it. */
 type Back = { runId: string; from?: RunResultsFrom; date?: string };
 
+function Note({ children }: { children: ReactNode }) {
+  return (
+    <p className="m-0 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
 function Message({ back, children }: { back: Back; children: ReactNode }) {
   return (
     <section className="grid grid-cols-1 gap-4">
       <BackLink {...back} />
-      <p className="m-0 rounded-lg border border-dashed border-border-strong bg-card p-[18px] text-muted-foreground">
-        {children}
-      </p>
+      <Note>{children}</Note>
+    </section>
+  );
+}
+
+/** A run whose details aren't shown: its date, name, actions and notes. */
+function RunOnly({
+  back,
+  when,
+  title,
+  actions,
+  notes,
+  children,
+}: {
+  back: Back;
+  when: string;
+  title: string;
+  actions: ReactNode;
+  notes: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      // Run figures are health data: feedback never captures them.
+      data-feedback-private
+      data-feedback-redact
+      className="grid grid-cols-1 gap-6"
+    >
+      <header className="grid grid-cols-1 gap-3 border-b-4 border-session-run pb-6">
+        <BackLink {...back} />
+        <p
+          className={cn(
+            "m-0 text-[13px] font-semibold text-muted-foreground",
+            mono,
+          )}
+        >
+          {when}
+        </p>
+        <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
+          {title}
+        </h1>
+        <div className="pt-2">{actions}</div>
+      </header>
+      {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
+      {children}
     </section>
   );
 }
@@ -341,6 +410,8 @@ function RunActions({
               from: "results",
               resultsFrom: back.from,
             }}
+            // Going back from the edit returns to this entry.
+            state={{ fitnessEditAfterResults: true }}
             aria-label={`Edit ${label}`}
           />
         }

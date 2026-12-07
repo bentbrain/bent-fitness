@@ -2,7 +2,12 @@ import { legacyWorkoutInputKey, workoutInputKey } from "../storage-keys";
 import { workoutCompletedTitle } from "@bent/fitness-contracts/ket";
 import { Ket } from "./ket";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import { z } from "zod";
 import {
@@ -317,6 +322,13 @@ export function WorkoutScreen({ workoutId }: { workoutId: string }) {
 /** The page that opened a recorded run's edit. Without one, it goes back to the week. */
 export type RunEditFrom = "history" | "results";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The run's results page is the entry before this run edit. */
+    fitnessEditAfterResults?: boolean;
+  }
+}
+
 /** The way back from editing a recorded run: the page the edit opened from. */
 function BackToRun({
   runId,
@@ -330,6 +342,7 @@ function BackToRun({
   resultsFrom?: RunResultsFrom;
 }) {
   const { today } = useAccount();
+  const goBack = useBackToResults();
   return (
     <Button
       className={backButtonClass}
@@ -342,6 +355,9 @@ function BackToRun({
             to="/run-results/$id"
             params={{ id: runId }}
             search={{ from: resultsFrom }}
+            onClick={(event) => {
+              if (goBack()) event.preventDefault();
+            }}
           />
         ) : (
           <Link
@@ -356,6 +372,22 @@ function BackToRun({
       {from === "results" ? "Run results" : "History"}
     </Button>
   );
+}
+
+/**
+ * Returns to the results page when it opened this edit, as the entry
+ * before it, so going back doesn't add another. Reports whether it did.
+ */
+function useBackToResults() {
+  const router = useRouter();
+  const afterResults = useLocation({
+    select: (location) => location.state.fitnessEditAfterResults,
+  });
+  return () => {
+    if (!afterResults) return false;
+    router.history.back();
+    return true;
+  };
 }
 
 type Run = Extract<Entity, { kind: "run" }>;
@@ -401,6 +433,7 @@ export function RunScreen({
   const status = derived === "current" ? checked : derived;
   const day = run?.date || date || selectedDate;
   const navigate = useNavigate();
+  const backToResults = useBackToResults();
   const [error, setError] = useState("");
   if (!z.iso.date().safeParse(day).success || (runId && !editing))
     return <Unavailable title="Run unavailable" />;
@@ -485,14 +518,15 @@ export function RunScreen({
     );
     if (!sync.put(data, id, target?.revision ?? 0)) return;
     // A saved edit goes back to the page the edit opened from.
-    if (target && from === "results")
-      void navigate({
-        to: "/run-results/$id",
-        params: { id },
-        search: { from: resultsFrom },
-        replace: true,
-      });
-    else
+    if (target && from === "results") {
+      if (!backToResults())
+        void navigate({
+          to: "/run-results/$id",
+          params: { id },
+          search: { from: resultsFrom },
+          replace: true,
+        });
+    } else
       void navigate({
         to: "/history",
         search: dateSearch(result.data.date, today),
