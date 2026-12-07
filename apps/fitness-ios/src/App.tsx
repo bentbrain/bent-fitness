@@ -27,6 +27,7 @@ import { clearExports } from "./screens/settings/share";
 import { AssistantSetup } from "./screens/settings/AssistantSetup";
 import { Onboarding } from "./screens/settings/Onboarding";
 import { settingsRevision } from "./screens/settings/rules";
+import { SyncDetails } from "./screens/root/SyncDetails";
 import { planChosen } from "@bent/fitness-contracts/domain";
 import { PendingDeletions, SignInScreen } from "./screens/SignInScreen";
 import { HealthOutsideAccount } from "./screens/health/HealthOutsideAccount";
@@ -299,6 +300,9 @@ function SignedIn() {
   // Without saved settings, onboarding sets up the plan. Offline, its save
   // waits in the queue like any other change. A profile saved without a
   // plan stays in onboarding, apart from assistant setup.
+  // Setup screens have no navigation, so a conflict or refused change while
+  // the account has no plan opens the saving details to resolve it there.
+  if ((!settings || !planChosen(settings)) && (sync.conflict || sync.rejected)) return <SyncDetails />;
   if (!settings) return <Onboarding onContinueWithAssistant={setAssistantEndpoint} />;
   if (assistantEndpoint)
     return <AssistantSetup endpoint={assistantEndpoint} onDone={() => setAssistantEndpoint(null)} />;

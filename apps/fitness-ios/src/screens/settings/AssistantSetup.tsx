@@ -160,10 +160,16 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
               accessibilityHint="Opens the Fitness website"
               onPress={() => {
                 setError("");
-                void openPlanProposal(owner).catch(() => {
-                  haptic("error");
-                  setError(websiteError);
-                });
+                // The review page opens in a browser over the app, so load
+                // the account again when it closes: an accepted proposal
+                // replaces the plan.
+                void openPlanProposal(owner).then(
+                  () => void sync.refresh(),
+                  () => {
+                    haptic("error");
+                    setError(websiteError);
+                  },
+                );
               }}
               testID="review-proposal"
             />

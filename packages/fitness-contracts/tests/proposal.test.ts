@@ -466,3 +466,27 @@ test("a new repeating week keeps a dated plan a corrected workout moved onto", (
   );
   expect(dated.ok).toBe(false);
 });
+
+test("a first plan starts the day it's accepted and must contain a plan", () => {
+  const planless = settingsSchema.parse({
+    ...defaultSettings("2026-11-02", "UTC"),
+    schedule: Array(7).fill("rest"),
+    routines: [],
+  });
+  const first = reviewPlan(planless, storePlan(proposal, ids), today);
+  expect(first.ok).toBe(true);
+  if (first.ok) expect(first.settings.startDate).toBe(today);
+  // An account with a plan keeps its start date.
+  const edit = reviewPlan(current(), storePlan(proposal, ids), today);
+  if (edit.ok) expect(edit.settings.startDate).toBe("2026-11-02");
+  const empty = reviewPlan(
+    planless,
+    storePlan({ summary: "Run draft", weeklyRuns: {} }, ids),
+    today,
+  );
+  expect(empty.ok).toBe(false);
+  if (!empty.ok)
+    expect(empty.errors[0]?.message).toBe(
+      "This account has no plan yet. Propose the repeating week and its routines.",
+    );
+});

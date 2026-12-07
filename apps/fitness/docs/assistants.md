@@ -104,7 +104,7 @@ Then set `FITNESS_TARGETS_SCOPE=enabled` and `FITNESS_PLAN_SCOPE=enabled`, which
 
 ## `/llms.txt`
 
-`/llms.txt` tells an assistant how to connect and what each scope allows. With `FITNESS_PLAN_SCOPE=enabled` it also walks the assistant through setting up training. When the endpoint is also HTTPS on a public domain name, the website offers **Set up with an assistant** during onboarding and in Settings; for other endpoints the guide points to assistants on the same computer or network. If `FITNESS_MCP_URL` isn't a valid endpoint or account services aren't configured, the guide says the connection isn't set up.
+`/llms.txt` tells an assistant how to connect and what each scope allows. With `FITNESS_PLAN_SCOPE=enabled` it also walks the assistant through setting up training. When the endpoint is also HTTPS on a public domain name, the website offers **Plan with an assistant** during onboarding once Fitness stores records contract 13, and **Set up with an assistant** in Settings; for other endpoints the guide points to assistants on the same computer or network. If `FITNESS_MCP_URL` isn't a valid endpoint or account services aren't configured, the guide says the connection isn't set up.
 
 `fitness_help` returns the guide URL and current `schemaVersion`. Tool replies also carry the version in `_meta["fitness/schemaVersion"]`. Clients can refresh their tool list when the version changes.
 

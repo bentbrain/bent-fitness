@@ -67,6 +67,10 @@ describe("validation messages", () => {
       text: "Daily calorie trial: enter a whole number from 800 to 10000 kcal.",
     });
     expect(checkSettings({ ...base(), age: 12 }).error?.id).toBe("age");
+    // A week of runs and rest still keeps a routine in the editors.
+    expect(checkSettings({ ...base(), schedule: Array(7).fill("rest"), routines: [] }).error?.text).toBe(
+      "Keep 1 to 8 routines.",
+    );
     expect(checkSettings({ ...base(), heightCm: Number.NaN }).error?.id).toBe("height");
     expect(checkSettings({ ...base(), timezone: "Nowhere/City" }).error?.id).toBe("timezone");
     expect(checkSettings({ ...base(), introductionWeeks: 9 }).error?.id).toBe("introduction");

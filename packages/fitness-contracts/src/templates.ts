@@ -323,9 +323,8 @@ export function templatePlan(
   });
 }
 
-/** Gentle templates suit people new to training, and rank first from `gentleAge`. */
-function gentleScore(profile: SetupProfile, older: boolean) {
-  if (older) return -3;
+/** Gentle templates suit people new to training more than people returning or experienced. */
+function gentleScore(profile: SetupProfile) {
   return profile.experience === "new" ? 0 : 1;
 }
 
@@ -350,11 +349,17 @@ export function rankTemplates(profile: SetupProfile, contract: number) {
         (template.levels.includes(profile.experience) ? 0 : 4) +
         Math.abs(trainingDays(template.schedule) - profile.days) +
         (template.kit === profile.kit ? 0 : 1) +
-        (template.gentle ? gentleScore(profile, older) : 0);
+        (template.gentle ? gentleScore(profile) : 0);
       return { template, plan, score, index };
     })
     .filter(({ plan }) => plan !== null && requiredContract(plan) <= contract)
-    .sort((a, b) => a.score - b.score || a.index - b.index)
+    .sort(
+      (a, b) =>
+        // From gentleAge, gentle templates come first whatever else matches.
+        (older ? Number(!a.template.gentle) - Number(!b.template.gentle) : 0) ||
+        a.score - b.score ||
+        a.index - b.index,
+    )
     .map(({ template }) => template);
 }
 

@@ -124,6 +124,13 @@ test("ranks templates by experience, days and kit, gentle first from 50", () => 
   expect(
     ids({ ...profile, experience: "returning", days: 5, age: 58 })[0],
   ).toBe("gentle-start");
+  // From 50, Gentle start comes first for every experience, kit and number of days.
+  for (const experience of ["new", "returning", "experienced"] as const)
+    for (const kit of ["dumbbells", "gym"] as const)
+      for (const days of [2, 3, 4, 5, 6])
+        expect(ids({ ...profile, experience, kit, days, age: 55 })[0]).toBe(
+          "gentle-start",
+        );
   // Gym templates use exercises records contract 5 added.
   expect(ids({ ...profile, kit: "gym" }, 4)).not.toContain("gym-machines");
 });
