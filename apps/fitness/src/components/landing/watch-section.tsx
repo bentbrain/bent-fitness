@@ -20,14 +20,14 @@ const runLede =
 /** What the Watch says aloud, word for word. */
 const runCues: [string, string][] = [
   [
-    "Tempo starts",
-    "Tempo. 2 kilometres. Aim for 4 minutes 50 to 5 minutes 5 per kilometre.",
+    "Before tempo",
+    "Next: Tempo. 2 kilometres. Aim for 4 minutes 50 to 5 minutes 5 per kilometre.",
   ],
   ["Kilometre 6", "6 kilometres. 4 minutes 58 per kilometre. You're on pace."],
   ["Halfway", "Halfway through run."],
 ];
 const runNote =
-  "Cues play through your headphones or Apple Watch, with a tap on your wrist at every kilometre and each new segment.";
+  "Cues play through your headphones or Apple Watch. Your wrist taps at every kilometre and counts down into each new segment.";
 
 const watchLabel: Record<WatchMode, string> = {
   strength:
