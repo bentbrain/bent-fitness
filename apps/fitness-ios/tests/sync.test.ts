@@ -1116,7 +1116,7 @@ describe("run plans while Fitness stores records contract 11", () => {
     expect(runPlanDraft(run).blocks.every((block) => block.kind === "step")).toBe(true);
   });
 
-  test("a change with repeats that Fitness refuses stays queued until it is discarded", async () => {
+  test("a change with repeats that Fitness refuses stays queued with its repeats", async () => {
     const fitness = storingEleven();
     const device = memoryStorage();
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });

@@ -1332,28 +1332,38 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await expect(skip).toBeChecked();
 });
 
-test("while Fitness stores contract 11, a run plan with a repeat saves every rep as steps", async ({
-  page,
-}) => {
-  // Only tests lower the stored contract: with its forward-only trigger
-  // off, and with the floor the last raise set moved to match.
-  const store = (contract: number) =>
-    withTestDatabase(async (sql) => {
+test.describe("while Fitness stores contract 11", () => {
+  // The raise sets the contract and its floor back to the newest, as every
+  // run's setup does, so a run stopped before this hook leaves nothing
+  // lowered for the next one. Hooks run after a test times out too.
+  test.afterEach(async () => {
+    const pool = await testDatabase();
+    try {
+      await raiseStored(pool, appContract, null);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  test("a run plan with a repeat saves every rep as steps", async ({
+    page,
+  }) => {
+    // Only tests lower the stored contract: with its forward-only trigger
+    // off, and with the floor the last raise set moved to match.
+    await withTestDatabase(async (sql) => {
       const table = relationName(sql, "fitness_records_contract");
       const floor = relationName(sql, "fitness_contract_floor");
       await sql.unsafe(
         `ALTER TABLE ${table} DISABLE TRIGGER fitness_contract_forward`,
       );
       await sql.unsafe(
-        `CREATE OR REPLACE FUNCTION ${floor}() RETURNS integer LANGUAGE sql IMMUTABLE RETURN ${z.number().int().positive().parse(contract)}`,
+        `CREATE OR REPLACE FUNCTION ${floor}() RETURNS integer LANGUAGE sql IMMUTABLE RETURN 11`,
       );
-      await sql`UPDATE ${sql.unsafe(table)} SET contract = ${contract}`;
+      await sql`UPDATE ${sql.unsafe(table)} SET contract = 11`;
       await sql.unsafe(
         `ALTER TABLE ${table} ENABLE TRIGGER fitness_contract_forward`,
       );
     });
-  await store(11);
-  try {
     const status = page.locator("[data-slot=sync-state]");
     const date = "2027-03-16";
     const url = `/run?date=${date}&editPlan=true`;
@@ -1389,9 +1399,7 @@ test("while Fitness stores contract 11, a run plan with a repeat saves every rep
       /^Fast 1 min → Recovery 1 min → Fast 1 min/,
     );
     await expect(page.getByRole("group", { name: /^Repeat, / })).toHaveCount(0);
-  } finally {
-    await store(appContract);
-  }
+  });
 });
 
 test("history corrects, removes and restores workouts without changing the original, and edits runs", async ({
