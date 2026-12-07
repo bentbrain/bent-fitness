@@ -479,14 +479,26 @@ test("a first plan starts the day it's accepted and must contain a plan", () => 
   // An account with a plan keeps its start date.
   const edit = reviewPlan(current(), storePlan(proposal, ids), today);
   if (edit.ok) expect(edit.settings.startDate).toBe("2026-11-02");
-  const empty = reviewPlan(
-    planless,
-    storePlan({ summary: "Run draft", weeklyRuns: {} }, ids),
-    today,
-  );
-  expect(empty.ok).toBe(false);
-  if (!empty.ok)
-    expect(empty.errors[0]?.message).toBe(
-      "This account has no plan yet. Propose the repeating week and its routines.",
-    );
+  // A first plan needs routines and at least one session.
+  const empty: PlanProposal[] = [
+    { summary: "Run draft", weeklyRuns: {} },
+    { ...proposal, schedule: Array(7).fill("rest") },
+    {
+      summary: "Runs only",
+      weeklyRuns: {
+        Monday: {
+          name: "Easy",
+          steps: [{ name: "Easy", metric: "time", target: 1200 }],
+        },
+      },
+    },
+  ];
+  for (const plan of empty) {
+    const check = reviewPlan(planless, storePlan(plan, ids), today);
+    expect(check.ok).toBe(false);
+    if (!check.ok)
+      expect(check.errors.map(({ message }) => message)).toContain(
+        "This account has no plan yet. Propose a repeating week with at least one session, and its routines.",
+      );
+  }
 });

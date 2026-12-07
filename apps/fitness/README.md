@@ -190,7 +190,7 @@ Profiles without a plan use records contract 13: settings with no routines and r
 2. Send the iPhone build that declares 13 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
 3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 13. The build that declares 13 counts for each of those raises.
 
-Until Fitness stores 13, onboarding on the website and iPhone offers **Start from a template** and **Build it myself**, and a week built from runs alone needs a strength day with a routine. Once Fitness stores 13, onboarding also offers **Plan with an assistant**, and a week of runs alone saves without a routine.
+Until Fitness stores 13, onboarding on the website and iPhone offers **Start from a template** and **Build it myself**. Once Fitness stores 13, onboarding also offers **Plan with an assistant**. A week built in onboarding needs a strength day with a routine.
 
 Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 13. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read", counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
 

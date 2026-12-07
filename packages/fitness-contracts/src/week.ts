@@ -84,13 +84,16 @@ export function sessionName(plan: Plan) {
 
 export type DayState = "done" | "missed" | "planned" | "rest";
 
-/** The planned session's status and any training recorded on the day. */
+/**
+ * The planned session's status and any training recorded on the day. The
+ * repeating week counts from its start date, as the week's rings do.
+ */
 export function dayInfo(
   settings: Settings,
   activity: Map<string, DayActivity>,
   day: string,
   today: string,
-  plans = scheduledSessions(settings, day),
+  plans = scheduledSessionsFromStart(settings, day),
 ) {
   const done = activity.get(day);
   const results = sessionResults(plans, done);

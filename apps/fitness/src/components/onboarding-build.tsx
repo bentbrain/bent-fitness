@@ -76,7 +76,6 @@ export function BuildWeek({
     profile,
     timezone,
     today,
-    Number.MAX_SAFE_INTEGER,
   );
 
   function update(next: BuiltWeek) {
@@ -222,7 +221,7 @@ export function BuildWeek({
         <Button
           appearance="primary"
           onClick={() => {
-            const result = builtPlan(week, profile, timezone, today, contract);
+            const result = builtPlan(week, profile, timezone, today);
             if (result.ok) onSave(result.settings);
             else setError(result.error);
           }}

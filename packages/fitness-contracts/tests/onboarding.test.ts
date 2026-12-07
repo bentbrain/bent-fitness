@@ -160,7 +160,6 @@ test("builds a week from chosen days and exercises", () => {
     profile,
     tz,
     today,
-    12,
   );
   expect(built.ok).toBe(true);
   if (!built.ok) return;
@@ -172,8 +171,8 @@ test("builds a week from chosen days and exercises", () => {
     "2 days · Strength A and Strength B take turns",
   );
   type Day = "rest" | "strength" | "run";
-  const build = (schedule: Day[], routines: string[][], contract = 13) =>
-    builtPlan({ schedule, routines }, profile, tz, today, contract);
+  const build = (schedule: Day[], routines: string[][]) =>
+    builtPlan({ schedule, routines }, profile, tz, today);
   const rest = Array<Day>(7).fill("rest");
   expect(build(rest, [])).toEqual({ ok: false, error: setupErrors.noDays });
   const oneStrength: Day[] = ["strength", ...rest.slice(1)];
@@ -186,11 +185,12 @@ test("builds a week from chosen days and exercises", () => {
     error: setupErrors.emptyRoutine("Strength B"),
   });
   const oneRun: Day[] = ["run", ...rest.slice(1)];
-  expect(build(oneRun, [["squat"]]).ok).toBe(true);
-  expect(build(oneRun, [], 12)).toEqual({
-    ok: false,
-    error: setupErrors.runsOnly,
-  });
+  // Settings keeps at least one routine, so a week needs a strength day.
+  for (const routines of [[], [["squat"]]])
+    expect(build(oneRun, routines)).toEqual({
+      ok: false,
+      error: setupErrors.runsOnly,
+    });
 });
 
 test("lists only the exercises a kit supports", () => {

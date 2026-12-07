@@ -1742,3 +1742,20 @@ describe("the Logbook week", () => {
     ).toBeUndefined();
   });
 });
+
+test("Week counts the repeating plan from its start date, as the rings do", () => {
+  // A plan accepted on Wednesday leaves Monday and Tuesday without sessions.
+  const wednesday = days[2]!;
+  const started = { ...settings, startDate: wednesday };
+  const before = dayInfo(started, new Map(), monday, wednesday);
+  expect(before.state).toBe("rest");
+  expect(before.sessions).toEqual([]);
+  expect(dayInfo(started, new Map(), wednesday, wednesday).state).toBe(
+    "planned",
+  );
+  const rings = weekRings(started, new Map(), monday, wednesday);
+  expect(rings.strength.map(({ state }) => state)).toEqual([
+    "planned",
+    "planned",
+  ]);
+});

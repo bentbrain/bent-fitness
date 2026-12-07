@@ -5,12 +5,7 @@
 import { requiredContract, storedExercises } from "./app";
 import { catalogue, missingEquipment } from "./catalogue";
 import type { EquipmentType } from "./catalogue";
-import {
-  defaultSettings,
-  exercises,
-  planlessContract,
-  settingsSchema,
-} from "./domain";
+import { defaultSettings, exercises, settingsSchema } from "./domain";
 import type { Settings } from "./domain";
 
 export type Experience = NonNullable<Settings["experience"]>;
@@ -393,32 +388,29 @@ export type BuiltWeek = {
 
 /**
  * The plan from a week built in onboarding, or the first problem with it.
- * Strength days take turns through the routines. A week of runs alone has
- * no routines, which Fitness saves from records contract 13.
+ * Strength days take turns through the routines, so the week needs at
+ * least one strength day with a routine.
  */
 export function builtPlan(
   week: BuiltWeek,
   profile: SetupProfile,
   timezone: string,
   today: string,
-  contract: number,
 ): { ok: true; settings: Settings } | { ok: false; error: string } {
   const base = profileSettings(profile, timezone, today);
   if (!base) return { ok: false, error: setupErrors.profile };
   if (trainingDays(week.schedule) === 0)
     return { ok: false, error: setupErrors.noDays };
-  const strength = week.schedule.includes("strength");
-  const routines = strength ? week.routines.slice(0, maximumBuiltRoutines) : [];
-  if (strength && routines.length === 0)
-    return { ok: false, error: setupErrors.noRoutine };
+  if (!week.schedule.includes("strength"))
+    return { ok: false, error: setupErrors.runsOnly };
+  const routines = week.routines.slice(0, maximumBuiltRoutines);
+  if (routines.length === 0) return { ok: false, error: setupErrors.noRoutine };
   const empty = routines.findIndex((ids) => ids.length === 0);
   if (empty >= 0)
     return {
       ok: false,
       error: setupErrors.emptyRoutine(builtRoutineNames[empty] ?? "Strength"),
     };
-  if (routines.length === 0 && contract < planlessContract)
-    return { ok: false, error: setupErrors.runsOnly };
   const parsed = settingsSchema.safeParse({
     ...base,
     schedule: week.schedule,

@@ -636,19 +636,33 @@ export function reviewPlan(
       ),
       warnings,
     };
-  if (first && !planChosen(merged.data))
+  // A first plan needs routines, which Settings keeps, and a session to train.
+  if (first && !firstPlanReady(merged.data))
     return {
       ok: false,
       errors: [
         {
           path: "",
           message:
-            "This account has no plan yet. Propose the repeating week and its routines.",
+            "This account has no plan yet. Propose a repeating week with at least one session, and its routines.",
         },
       ],
       warnings,
     };
   return { ok: true, settings: merged.data, warnings };
+}
+
+function firstPlanReady(settings: Settings) {
+  return (
+    settings.routines.length > 0 &&
+    (settings.schedule.some((day) => day !== "rest") ||
+      Object.values(settings.dayPlans ?? {}).some(
+        (day) => day.type !== "rest",
+      ) ||
+      Object.values(settings.extraSessions ?? {}).some(
+        (sessions) => sessions.length > 0,
+      ))
+  );
 }
 
 function proposalPath<T extends { path: string }>(result: T): T {

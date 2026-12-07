@@ -50,7 +50,6 @@ export function BuildWeek({
     profile,
     timezone,
     today,
-    Number.MAX_SAFE_INTEGER,
   );
 
   function update(next: BuiltWeek) {
@@ -193,7 +192,7 @@ export function BuildWeek({
           label={setupCopy.build.save}
           fullWidth
           onPress={() => {
-            const result = builtPlan(week, profile, timezone, today, contract);
+            const result = builtPlan(week, profile, timezone, today);
             if (result.ok) onSave(result.settings);
             else {
               haptic("error");
