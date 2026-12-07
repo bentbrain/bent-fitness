@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { completedActivity, exercises } from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Workout } from "@bent/fitness-contracts/domain";
+import type { Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { dailyWeights } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { defaultSettings } from "@bent/fitness-contracts/domain";
@@ -185,14 +186,30 @@ describe("progress summary", () => {
       values: [-384, -360],
       spoken: "Easy run pace, 6:00 per kilometre, down 0:24 per kilometre in 8 weeks",
     });
-    expect(runPaceLift([entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
+    expect(runPaceLift(settings, [entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
   });
 
   test("runs on the same day follow the order they were last saved", () => {
     const run = (minutes: number) => ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "" }) as const;
     const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
     const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");
-    expect(runPaces([later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
+    const settings = defaultSettings("2026-10-05", "UTC");
+    expect(runPaces(settings, [later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
+  });
+
+  test("run pace leaves out runs with set steps", () => {
+    // Saturday 21 Nov is a run day; its dated plan has set steps.
+    const threshold = {
+      name: "Threshold: 3 x 8 min",
+      steps: [{ name: "Threshold", metric: "time" as const, target: 480 }],
+    };
+    const settings: Settings = {
+      ...defaultSettings("2026-10-05", "UTC"),
+      dayPlans: { "2026-11-21": { type: "run", routine: null, run: threshold } },
+    };
+    const easy = entry(10, run("2026-11-17"));
+    const hard = entry(11, run("2026-11-21"));
+    expect(runPaces(settings, [easy, hard], "2026-11-27").map(({ id }) => id)).toEqual([easy.id]);
   });
 
   test("scales charts to their range", () => {
@@ -378,7 +395,8 @@ describe("history", () => {
     expect(
       groupByMonth([...sessions, entry(30, run("2025-12-30")) as never], "2026-12-01").map((g) => g.label),
     ).toEqual(["November", "December 2025"]);
-    expect(sessions[0] && sessionLabel(sessions[0])).toBe("Easy run on Tue 3 Nov 2026");
+    const runs = runSessions(defaultSettings("2026-10-05", "UTC"), records);
+    expect(sessions[0] && sessionLabel(sessions[0], runs)).toBe("Easy run on Tue 3 Nov 2026");
   });
 
   test("rows show sets or distance, and mark added sessions", () => {

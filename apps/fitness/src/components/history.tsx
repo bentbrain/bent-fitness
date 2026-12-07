@@ -12,6 +12,8 @@ import {
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
+import { runSessions } from "@bent/fitness-contracts/week";
+import type { RunSession } from "@bent/fitness-contracts/week";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 import { useAccount } from "./account-context";
 import { useAgentCheck } from "./agent-hooks";
@@ -148,8 +150,15 @@ function sessionFactsOf(data: Session["data"]) {
   };
 }
 
+/** A session's name: a run takes the planned run it completed. */
+function recordName(record: Session, runs: Map<string, RunSession>) {
+  return record.data.kind === "run"
+    ? (runs.get(record.id)?.name ?? "Run")
+    : record.data.name;
+}
+
 export function History() {
-  const { sync, date, today } = useAccount();
+  const { sync, settings, date, today } = useAccount();
   const wide = useWide();
   const completedWorkout = useLocation({
     select: (location) => location.state.fitnessCompletedWorkout,
@@ -183,6 +192,8 @@ export function History() {
         b.data.date.localeCompare(a.data.date) ||
         b.updatedAt.localeCompare(a.updatedAt),
     );
+  const runs = runSessions(settings, sync.records);
+  const names = sessions.map((record) => recordName(record, runs));
   const focusedResult = sessions.find(
     ({ id }) => `result-${id}` === target,
   )?.id;
@@ -255,14 +266,13 @@ export function History() {
   // label and question, so each one names a single session.
   const sessionLabels = withPlaces(
     sessions.map(
-      (record) =>
-        `${record.data.kind === "run" ? "Easy run" : record.data.name} on ${formatDate(record.data.date)}`,
+      (record, index) => `${names[index]} on ${formatDate(record.data.date)}`,
     ),
   );
   const sessionApprovals = approvalNames(
-    sessions.map((record) => ({
+    sessions.map((record, index) => ({
       date: record.data.date,
-      name: record.data.kind === "run" ? "Easy run" : record.data.name,
+      name: names[index] ?? "",
     })),
   );
   const restoreQuestion = (name: string) => ({
@@ -312,9 +322,10 @@ export function History() {
     <SessionDetail
       key={selected.id}
       record={selected}
+      name={names[selectedIndex] ?? ""}
       label={sessionLabels[selectedIndex] ?? ""}
       approval={sessionApprovals[selectedIndex] ?? ""}
-      runApproval={runWords(sessions, selectedIndex)}
+      runApproval={runWords(sessions, names, selectedIndex)}
       correction={corrections.get(selected.id)}
       original={originals.get(selected.id)}
       onCorrect={() => {
@@ -437,6 +448,7 @@ export function History() {
                     >
                       <HistoryRow
                         record={record}
+                        name={names[index] ?? ""}
                         place={
                           sessionLabels[index]?.match(
                             / \(\d+ of \d+\)$/,
@@ -483,6 +495,7 @@ export function History() {
 /** One History row: the date, session, facts and status circle. */
 function HistoryRow({
   record,
+  name,
   place,
   corrected,
   selected,
@@ -490,6 +503,7 @@ function HistoryRow({
   onSelect,
 }: {
   record: Session;
+  name: string;
   /** " (2 of 3)" for sessions that read the same. */
   place: string;
   corrected: boolean;
@@ -501,7 +515,6 @@ function HistoryRow({
   const { settings } = useAccount();
   const { data } = record;
   const kind = resultKindOf(settings, data);
-  const name = data.kind === "run" ? "Easy run" : data.name;
   const added = addedSession(data);
   const facts = sessionFactsOf(data);
   const [weekday, day] = formatShortDate(data.date).split(" ");
@@ -592,6 +605,7 @@ function HistoryRow({
 /** The selected session: its header, actions and every set as a circle. */
 function SessionDetail({
   record,
+  name,
   label,
   approval,
   runApproval,
@@ -605,6 +619,7 @@ function SessionDetail({
   removeQuestion,
 }: {
   record: Session;
+  name: string;
   label: string;
   approval: string;
   runApproval: string;
@@ -628,7 +643,6 @@ function SessionDetail({
   const { settings } = useAccount();
   const { data } = record;
   const kind = resultKindOf(settings, data);
-  const name = data.kind === "run" ? "Easy run" : data.name;
   const added = addedSession(data);
   const facts = sessionFactsOf(data);
   const heading = useId();
@@ -1150,17 +1164,18 @@ function CorrectionEditor({
  * among the runs that read the same, so the person can tell which one the
  * assistant means.
  */
-function runWords(records: RecordEntry[], index: number) {
-  const words = ({ data }: RecordEntry) =>
+function runWords(records: RecordEntry[], names: string[], index: number) {
+  const words = records.map(({ data }, at) =>
     data.kind === "run"
-      ? `easy run on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
-      : "";
-  const own = records[index];
-  if (!own) return "run";
-  const same = records.filter((record) => words(record) === words(own));
+      ? `${names[at]} on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
+      : "",
+  );
+  const own = words[index];
+  if (own === undefined) return "run";
+  const same = words.flatMap((item, at) => (item === own ? [at] : []));
   return same.length > 1
-    ? `${words(own)} (${same.indexOf(own) + 1} of ${same.length} that read the same)`
-    : words(own);
+    ? `${own} (${same.indexOf(index) + 1} of ${same.length} that read the same)`
+    : own;
 }
 
 /** Adds " (N of M)" to labels that more than one item shares, in order. */
