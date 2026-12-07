@@ -35,6 +35,13 @@ final class CueVoiceTests: XCTestCase {
     XCTAssertFalse(CueVoice.excluded(identifier: "com.apple.voice.premium.en-AU.Lee"))
   }
 
+  func testHongKongChineseUsesCantoneseVoices() {
+    let voices = [voice("tingting", "zh-CN", 2), voice("meijia", "zh-TW", 1), voice("sinji", "yue-HK", 1)]
+    XCTAssertEqual(CueVoice.pick(voices, language: "zh-HK", fallback: "sinji"), "sinji")
+    XCTAssertEqual(CueVoice.pick(voices + [voice("sinji-legacy", "zh-HK", 1)], language: "zh-HK", fallback: nil), "sinji-legacy")
+    XCTAssertEqual(CueVoice.pick(voices, language: "zh-CN", fallback: nil), "tingting")
+  }
+
   func testLeavesTheDefaultWhenNoVoiceSpeaksTheLanguage() {
     XCTAssertNil(CueVoice.pick([voice("thomas", "fr-FR", 3)], language: "en-AU", fallback: nil))
   }

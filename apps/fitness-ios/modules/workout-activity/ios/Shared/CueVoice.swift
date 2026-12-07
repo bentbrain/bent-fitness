@@ -31,8 +31,8 @@ enum CueVoice {
   /// the device's own region wins among voices of the same quality, then the
   /// language's default voice. Returns nil when no voice speaks the language.
   static func pick(_ options: [Option], language: String, fallback: String?) -> String? {
-    let base = baseLanguage(language)
-    let speaking = options.filter { !$0.excluded && baseLanguage($0.language) == base }
+    let spoken = spokenLanguage(language)
+    let speaking = options.filter { !$0.excluded && spokenLanguage($0.language) == spoken }
     let best = speaking.max { a, b in
       rank(a, language: language, fallback: fallback).lexicographicallyPrecedes(rank(b, language: language, fallback: fallback))
     }
@@ -47,8 +47,13 @@ enum CueVoice {
     ]
   }
 
-  private static func baseLanguage(_ code: String) -> String {
-    String(code.split(separator: "-").first ?? Substring(code)).lowercased()
+  /// The spoken language of a tag. Hong Kong Chinese is Cantonese, which voices
+  /// tag as yue-HK, so zh-HK and yue match each other and not Mandarin.
+  private static func spokenLanguage(_ code: String) -> String {
+    let parts = code.lowercased().split(separator: "-")
+    let base = String(parts.first ?? "")
+    if base == "zh", parts.last == "hk" { return "yue" }
+    return base
   }
 
   /// Voice identifier prefixes of the novelty and older synthesized voices, such as
