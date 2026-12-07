@@ -12,6 +12,7 @@ import {
   setupCopy,
 } from "@bent/fitness-contracts/onboarding";
 import type { AssistantClient } from "@bent/fitness-contracts/onboarding";
+import { planChosen } from "@bent/fitness-contracts/domain";
 import { useAccount } from "../../account/AccountProvider";
 import { useSetupAvailability } from "../../account/setup";
 import { openPlanProposal } from "../../account/website";
@@ -38,7 +39,9 @@ export function AssistantSetupScreen({ route }: StaticScreenProps<{ endpoint: st
  * when it can't be reached, it shows the connector URL it was opened with.
  */
 export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string | null; onDone?: () => void }) {
-  const { owner, sync } = useAccount();
+  const { owner, sync, settings } = useAccount();
+  // An account without a plan yet goes back to choosing how to set one up.
+  const planned = settings ? planChosen(settings) : true;
   const current = useSetupAvailability();
   const endpoint = current.answered ? current.assistantEndpoint : opened;
   const [client, setClient] = useState<AssistantClient>("claude");
@@ -146,7 +149,7 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
           </Step>
 
           <Step number={3} title={review.title}>
-            <AppText>{review.body}</AppText>
+            <AppText>{planned ? review.body : review.empty}</AppText>
             <AppText textRole="footnote" tone="muted">
               {review.website}
             </AppText>
@@ -157,10 +160,16 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
               accessibilityHint="Opens the Fitness website"
               onPress={() => {
                 setError("");
-                void openPlanProposal(owner).catch(() => {
-                  haptic("error");
-                  setError(websiteError);
-                });
+                // The review page opens in a browser over the app, so load
+                // the account again when it closes: an accepted proposal
+                // replaces the plan.
+                void openPlanProposal(owner).then(
+                  () => void sync.refresh(),
+                  () => {
+                    haptic("error");
+                    setError(websiteError);
+                  },
+                );
               }}
               testID="review-proposal"
             />
@@ -174,7 +183,14 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
           {error ? <Notice tone="danger">{error}</Notice> : null}
         </View>
       ) : null}
-      {onDone ? <Button label={assistantSetupCopy.back} tone="plain" onPress={onDone} /> : null}
+      {onDone ? (
+        <Button
+          label={planned ? assistantSetupCopy.back : assistantSetupCopy.choose}
+          tone="plain"
+          onPress={onDone}
+          testID="assistant-setup-done"
+        />
+      ) : null}
     </Screen>
   );
 }

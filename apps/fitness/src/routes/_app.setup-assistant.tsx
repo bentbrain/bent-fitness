@@ -8,6 +8,7 @@ import {
 } from "@bent/fitness-contracts/onboarding";
 import type { AssistantClient } from "@bent/fitness-contracts/onboarding";
 import { useState } from "react";
+import { planChosen } from "@bent/fitness-contracts/domain";
 import { useAccount } from "../components/account-context";
 import { ChoiceField } from "../components/fields";
 import { Page } from "../components/ui/page";
@@ -24,7 +25,8 @@ export const Route = createFileRoute("/_app/setup-assistant")({
 
 function AssistantSetup() {
   const { assistantEndpoint } = useLoaderData({ from: "__root__" });
-  const { sync } = useAccount();
+  const { sync, settings } = useAccount();
+  const planned = planChosen(settings);
   const [client, setClient] = useState<AssistantClient>("claude");
   const [status, setStatus] = useState("");
   const selected = assistantClients.find((item) => item.value === client);
@@ -107,7 +109,7 @@ function AssistantSetup() {
             </li>
             <li>
               <h2 className="m-0">{review.title}</h2>
-              <p className="mb-4">{review.body}</p>
+              <p className="mb-4">{planned ? review.body : review.empty}</p>
               <Button
                 appearance="primary"
                 render={<Link to="/proposal" search={{}} />}
@@ -124,7 +126,7 @@ function AssistantSetup() {
         <p className="mb-4">{assistantSetupCopy.unavailable}</p>
       )}
       <Button className={plainLinkClass} render={<Link to="/" search={{}} />}>
-        {assistantSetupCopy.back}
+        {planned ? assistantSetupCopy.back : assistantSetupCopy.choose}
       </Button>
     </Page>
   );

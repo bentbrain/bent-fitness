@@ -25,7 +25,11 @@ import { Button } from "@bent/ui/sdk/button";
 import { AgentBridge } from "./agent";
 import { ConfirmDialog } from "./confirm";
 import { appContract } from "@bent/fitness-contracts";
-import { localDate, settingsId } from "@bent/fitness-contracts/domain";
+import {
+  localDate,
+  planChosen,
+  settingsId,
+} from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
 import { confirmAccount } from "../server/account-check";
 import {
@@ -416,9 +420,15 @@ function Account({ owner }: { owner: string }) {
       }),
     [router],
   );
-  const navigation = Boolean(settings) || (!sync.ready && !sync.error);
-  const status = saveState(sync, inputPending);
   const location = useLocation();
+  // A profile saved without a plan stays in setup, apart from the pages
+  // that plan with an assistant and review its proposal.
+  const planned = settings !== undefined && planChosen(settings);
+  const settingsRevision =
+    sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
+  const setupPage = handoffPaths.includes(location.pathname.replace(/\/$/, ""));
+  const navigation = planned || (!sync.ready && !sync.error);
+  const status = saveState(sync, inputPending);
   // The notices sit inside Week's full-width panes.
   const inset = isFullBleed(location.pathname, navigation) && "mx-gutter mt-4";
   const account = settings && {
@@ -434,7 +444,8 @@ function Account({ owner }: { owner: string }) {
       navigation={navigation}
       status={status}
       tools={
-        account && (
+        account &&
+        planned && (
           <AccountContext.Provider value={account}>
             <CommandBar />
           </AccountContext.Provider>
@@ -508,11 +519,18 @@ function Account({ owner }: { owner: string }) {
         sync.error ? null : (
           <RouteSkeleton />
         )
-      ) : !account ? (
+      ) : !account || (!planned && !setupPage) ? (
         <Onboarding
+          key={account ? `saved-${settingsRevision}` : "new"}
           sync={sync}
           assistantAvailable={assistantEndpoint !== null}
           betaOpen={betaOpen}
+          saved={
+            account && {
+              settings: account.settings,
+              revision: settingsRevision,
+            }
+          }
         />
       ) : (
         <AccountContext.Provider value={account}>

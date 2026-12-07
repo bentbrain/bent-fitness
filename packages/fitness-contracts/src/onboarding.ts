@@ -1,20 +1,64 @@
-import { defaultSettings, localDate, settingsSchema } from "./domain";
 import type { Settings } from "./domain";
+import type { Experience, SetupProfile } from "./templates";
 
 export const setupCopy = {
-  title: "Set up your training week",
-  profile: "Your profile",
+  title: "Set up your training",
+  profile: "About you",
   goal: "Goal",
+  goalPlaceholder: "Build strength consistently",
   units: "Display units",
-  starter: "Starter plan",
-  starterDescription:
-    "Start with a beginner dumbbell plan. You can change your training days, routines and food targets any time.",
-  save: "Set up my plan",
+  age: "Age · optional",
+  experience: "Experience",
+  days: "Days a week",
+  equipment: "Equipment",
+  gym: "I train at a gym",
+  gymDescription: "Adds barbells, racks, cables and machines.",
+  continue: "Continue",
+  choose: {
+    title: "How do you want to build your plan?",
+    template: {
+      title: "Start from a template",
+      body: "Pick a plan for your experience, days and equipment.",
+    },
+    assistant: {
+      title: "Plan with an assistant",
+      body: "Claude, ChatGPT or another MCP client asks about your training and proposes a plan for you to review.",
+    },
+    manual: {
+      title: "Build it myself",
+      body: "Choose your training days and the exercises in each routine.",
+    },
+    note: "Your week stays empty until you choose a plan. You can change your days, routines and food targets any time.",
+    back: "Edit your details",
+  },
+  templates: {
+    title: "Choose a template",
+    best: "Best match",
+    use: "Use this plan",
+    more: "Show all templates",
+    none: "No template fits this equipment. Choose another way to build your plan.",
+    back: "Choose another way",
+  },
+  build: {
+    title: "Build your week",
+    days: "Training days",
+    routines: "Routines",
+    rotation: "Strength days take turns through your routines.",
+    addRoutine: "Add routine",
+    removeRoutine: "Remove routine",
+    addExercise: "Add exercise",
+    removeExercise: (name: string) => `Remove ${name}`,
+    full: (name: string, count: number) =>
+      `${name} has ${count} exercises, the most a routine keeps.`,
+    save: "Save my plan",
+    back: "Choose another way",
+  },
   assistant: "Set up with an assistant",
   assistantDescription:
     "Use an assistant you choose to plan around your goal, experience, schedule and equipment. Review its proposal in Fitness before it changes your plan.",
   sync: "Your profile needs to sync before your assistant can read it.",
   goalError: "Enter a goal of up to 160 characters.",
+  ageError: "Enter an age from 16 to 120, or leave it blank.",
 };
 
 export const displayUnits: { value: Settings["units"]; label: string }[] = [
@@ -22,30 +66,89 @@ export const displayUnits: { value: Settings["units"]; label: string }[] = [
   { value: "lb", label: "Pounds" },
 ];
 
-/** Build a first plan from the person's profile and their device timezone. */
-export function firstPlan(
-  timezone: string,
-  goal: string,
-  units: Settings["units"],
-) {
-  const parsed = settingsSchema.shape.goal.safeParse(goal.trim());
-  if (!parsed.success) return null;
+export const experienceChoices: { value: Experience; label: string }[] = [
+  { value: "new", label: "New" },
+  { value: "returning", label: "Returning" },
+  { value: "experienced", label: "Experienced" },
+];
+
+/** The day types the week builder cycles through, with their names. */
+export const dayChoices: {
+  value: Settings["schedule"][number];
+  label: string;
+}[] = [
+  { value: "rest", label: "Rest" },
+  { value: "strength", label: "Strength" },
+  { value: "run", label: "Run" },
+];
+
+/** The details onboarding starts with. */
+export function startingProfile(): SetupProfile {
   return {
-    ...defaultSettings(localDate(timezone), timezone),
-    goal: parsed.data,
-    units,
+    goal: "",
+    units: "kg",
+    age: null,
+    experience: "new",
+    days: 3,
+    equipment: ["dumbbells", "adjustable-bench"],
   };
 }
 
-/** The starting plan in the words onboarding uses. */
+/**
+ * The details a saved profile gives onboarding when its owner comes back to
+ * choose another way to set up their plan.
+ */
+export function savedProfile(settings: Settings): SetupProfile {
+  return {
+    goal: settings.goal,
+    units: settings.units,
+    age: settings.age,
+    experience: settings.experience ?? "new",
+    days: 3,
+    equipment: settings.availableEquipment ?? [],
+  };
+}
+
+/** The age field's text as a profile age: null when blank, NaN when not a whole number. */
+export function parseAge(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+}
+
+/** The first problem with the details, or an empty string. */
+export function profileError(profile: SetupProfile) {
+  const goal = profile.goal.trim();
+  if (!goal || goal.length > 160) return setupCopy.goalError;
+  if (
+    profile.age !== null &&
+    !(Number.isInteger(profile.age) && profile.age >= 16 && profile.age <= 120)
+  )
+    return setupCopy.ageError;
+  return "";
+}
+
+/** A plan in the words onboarding uses. */
 export function planSummary(plan: Settings) {
   const strength = plan.schedule.filter((day) => day === "strength").length;
   const runs = plan.schedule.filter((day) => day === "run").length;
+  const names = plan.routines.map((routine) => routine.name);
   return {
-    strength: `${strength} days · ${plan.routines.map((routine) => routine.name).join(" and ")} take turns`,
-    runs: `${runs} easy runs`,
+    strength:
+      strength === 0
+        ? "None"
+        : `${strength} ${strength === 1 ? "day" : "days"} · ${
+            names.length > 1
+              ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} take turns`
+              : (names[0] ?? "")
+          }`,
+    runs: runs === 0 ? "None" : `${runs} easy ${runs === 1 ? "run" : "runs"}`,
+    session: plan.sessionMinutes ? `About ${plan.sessionMinutes} min` : null,
     food: `${plan.calories} kcal · ${plan.protein} g protein`,
-    introduction: `The first ${plan.introductionWeeks} weeks use up to two sets per exercise. Start light and learn the movements before increasing the load.`,
+    introduction:
+      plan.introductionWeeks > 0
+        ? `The first ${plan.introductionWeeks === 1 ? "week uses" : `${plan.introductionWeeks} weeks use`} up to two sets per exercise. Start light and learn the movements before increasing the load.`
+        : "",
   };
 }
 
@@ -89,6 +192,9 @@ export const assistantSetupCopy = {
   review: {
     title: "Review your plan",
     body: "Open the proposal after your assistant sends it. Your current plan stays in place until you accept a proposal.",
+    /** For an account that has no plan yet. */
+    empty:
+      "Open the proposal after your assistant sends it. Your week stays empty until you accept a proposal.",
     action: "Review plan proposal",
     /** The iPhone app opens the proposal on the website. */
     website:
@@ -99,6 +205,8 @@ export const assistantSetupCopy = {
   unavailable:
     "Assistant setup is currently unavailable. You can edit your profile and training week in Settings.",
   back: "Back to week",
+  /** For an account that has no plan yet: back to choosing how to set one up. */
+  choose: "Choose another way",
 };
 
 /**

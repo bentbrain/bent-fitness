@@ -282,7 +282,11 @@ export const settingsSchema = z
       )
       .max(40),
     dumbbellsKg: z.array(finite.positive().max(200)).max(60),
-    routines: z.array(routineSchema).min(1).max(8),
+    /**
+     * The routines strength days take turns through. A profile saved before
+     * its owner chooses a plan has none, and every day is a rest day.
+     */
+    routines: z.array(routineSchema).max(8),
     /**
      * Whether Apple Watch speaks run cues when iPhone can't play them through
      * headphones or Bluetooth audio. Missing means it does. When false, Apple
@@ -336,6 +340,10 @@ export const settingsSchema = z
       .optional(),
   })
   .strict()
+  .refine((settings) => settings.routines.length > 0 || !planned(settings), {
+    message: "Add a routine to plan sessions.",
+    path: ["routines"],
+  })
   .refine(
     (settings) =>
       !settings.extraSessions ||
@@ -616,6 +624,30 @@ export function acknowledgedRecords(
   };
 }
 export const settingsId = "00000000-0000-4000-8000-000000000001";
+/**
+ * Records contract 13 lets settings hold a profile with no plan yet: no
+ * routines, and rest on every day of the repeating week.
+ */
+export const planlessContract = 13;
+/**
+ * Whether the account has a training plan. Onboarding saves a profile
+ * without one while its owner sets up a plan with an assistant.
+ */
+export function planChosen(settings: Settings) {
+  return settings.routines.length > 0 || planned(settings);
+}
+/** Whether any day has a session or a dated plan. */
+function planned(settings: {
+  schedule: readonly string[];
+  dayPlans?: Record<string, unknown>;
+  extraSessions?: Record<string, unknown>;
+}) {
+  return (
+    settings.schedule.some((day) => day !== "rest") ||
+    Object.keys(settings.dayPlans ?? {}).length > 0 ||
+    Object.keys(settings.extraSessions ?? {}).length > 0
+  );
+}
 /** Catalogue prescriptions. Their load type comes from the catalogue entry. */
 export const exercises: Exercise[] = catalogue.map(
   ({ id, name, sets, min, max, side, rest, mode }) => ({

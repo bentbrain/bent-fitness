@@ -99,6 +99,9 @@ export function describeIssue(issue: z.core.$ZodIssue | undefined, draft: Settin
 export function checkSettings(
   candidate: Settings,
 ): { data: Settings; error?: undefined } | { data?: undefined; error: { text: string; id?: string } } {
+  // Settings may hold no routines only while onboarding waits for a first
+  // plan, so the editors keep at least one.
+  if (candidate.routines.length === 0) return { error: { text: "Keep 1 to 8 routines." } };
   const result = settingsSchema.safeParse(candidate);
   if (result.success) return { data: result.data };
   return { error: describeIssue(result.error.issues[0], candidate) };

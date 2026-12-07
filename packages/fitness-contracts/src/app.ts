@@ -14,6 +14,7 @@ import {
   mealDetailsContract,
   multipleSessionsContract,
   nutrients,
+  planlessContract,
   recordSchema,
 } from "./domain";
 import type { Entity, Exercise, Routine } from "./domain";
@@ -42,13 +43,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 11: run details on runs from Apple Health (a `details` summary on the
  *   run, the stored details read on demand) and the run results screens.
  * - 12: the repeats the run planner made (`repeats` on a structured run).
+ * - 13: settings with no routines, for a profile saved before its owner
+ *   chooses a plan.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 12;
+export const appContract = 13;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -175,6 +178,7 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
+    if (data.routines.length === 0) return planlessContract;
     if (settingsRuns(data).some((run) => run.repeats !== undefined))
       return runRepeatsContract;
     if (data.watchSpeech !== undefined) return watchSpeechContract;

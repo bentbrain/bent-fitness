@@ -447,6 +447,13 @@ export function SettingsEditor({
       return dumbbells.error;
     }
     setDumbbellError("");
+    // Settings may hold no routines only while onboarding waits for a first
+    // plan, so the editor keeps at least one.
+    if (draft.routines.length === 0) {
+      const text = "Keep 1 to 8 routines.";
+      showError(text);
+      return text;
+    }
     const result = settingsSchema.safeParse({
       ...draft,
       dumbbellsKg: dumbbells.values,

@@ -104,7 +104,7 @@ Then set `FITNESS_TARGETS_SCOPE=enabled` and `FITNESS_PLAN_SCOPE=enabled`, which
 
 ## `/llms.txt`
 
-`/llms.txt` tells an assistant how to connect and what each scope allows. With `FITNESS_PLAN_SCOPE=enabled` it also walks the assistant through setting up training. When the endpoint is also HTTPS on a public domain name, the website offers **Set up with an assistant** during onboarding and in Settings; for other endpoints the guide points to assistants on the same computer or network. If `FITNESS_MCP_URL` isn't a valid endpoint or account services aren't configured, the guide says the connection isn't set up.
+`/llms.txt` tells an assistant how to connect and what each scope allows. With `FITNESS_PLAN_SCOPE=enabled` it also walks the assistant through setting up training. When the endpoint is also HTTPS on a public domain name, the website offers **Plan with an assistant** during onboarding once Fitness stores records contract 13, and **Set up with an assistant** in Settings; for other endpoints the guide points to assistants on the same computer or network. If `FITNESS_MCP_URL` isn't a valid endpoint or account services aren't configured, the guide says the connection isn't set up.
 
 `fitness_help` returns the guide URL and current `schemaVersion`. Tool replies also carry the version in `_meta["fitness/schemaVersion"]`. Clients can refresh their tool list when the version changes.
 
@@ -114,7 +114,7 @@ The `set_up_training` prompt has the assistant ask about goals, experience, avai
 
 A plan names catalogue exercises by `id` with `sets`, `min` and `max` reps (seconds for timed exercises) and optional `rest` in seconds. A proposal adds a `summary`, the `schedule` from Monday to Sunday, and optionally a `goal`, `dumbbellsKg` and a `profile` with experience, session length, limitations, equipment, kettlebell sizes and weight increments.
 
-`fitness_propose_plan` refuses unknown fields, exercises outside the catalogue and the custom exercises, and rep ranges that aren't whole numbers, listing every problem. Warnings, such as an exercise listed twice or equipment the profile doesn't have, come back with the proposal. The owner must have set up Fitness first, so proposals fail on an account without settings. An account keeps one pending proposal; a new one replaces it.
+`fitness_propose_plan` refuses unknown fields, exercises outside the catalogue and the custom exercises, and rep ranges that aren't whole numbers, listing every problem. Warnings, such as an exercise listed twice or equipment the profile doesn't have, come back with the proposal. The owner must have set up Fitness first, so proposals fail on an account without settings. Choosing **Plan with an assistant** during onboarding saves the owner's details with an empty week: no routines and rest on every day. A proposal for that account needs the whole repeating week and its routines. An account keeps one pending proposal; a new one replaces it.
 
 Send `dryRun: true` to check a draft and preview its dated sessions, the sessions they replace or sit alongside, and dated overrides the draft clears. Dry runs leave the pending proposal in place and can omit `requestId`. `fitness_get_plan_proposal` returns the same preview for a pending proposal or status alone with `includePreview: false`. `checksActivity` indicates whether the preview checks recorded and in-progress training. Fitness checks training history again when the owner accepts the proposal.
 

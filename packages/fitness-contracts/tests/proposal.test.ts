@@ -466,3 +466,55 @@ test("a new repeating week keeps a dated plan a corrected workout moved onto", (
   );
   expect(dated.ok).toBe(false);
 });
+
+test("a first plan starts the day it's accepted and must contain a plan", () => {
+  const planless = settingsSchema.parse({
+    ...defaultSettings("2026-11-02", "UTC"),
+    schedule: Array(7).fill("rest"),
+    routines: [],
+  });
+  const first = reviewPlan(planless, storePlan(proposal, ids), today);
+  expect(first.ok).toBe(true);
+  if (first.ok) expect(first.settings.startDate).toBe(today);
+  // An account with a plan keeps its start date.
+  const edit = reviewPlan(current(), storePlan(proposal, ids), today);
+  if (edit.ok) expect(edit.settings.startDate).toBe("2026-11-02");
+  // A first plan needs routines and a repeating week with a training day.
+  const noPlan =
+    "This account has no plan yet. Propose a repeating week with at least one training day, and its routines.";
+  const empty: [PlanProposal, string][] = [
+    [{ summary: "Run draft", weeklyRuns: {} }, noPlan],
+    [{ ...proposal, schedule: Array(7).fill("rest") }, noPlan],
+    [
+      {
+        summary: "One run",
+        routines: proposal.routines,
+        datedRuns: {
+          "2026-12-02": {
+            name: "Easy",
+            steps: [{ name: "Easy", metric: "time", target: 1200 }],
+          },
+        },
+      },
+      noPlan,
+    ],
+    [
+      {
+        summary: "Runs only",
+        weeklyRuns: {
+          Monday: {
+            name: "Easy",
+            steps: [{ name: "Easy", metric: "time", target: 1200 }],
+          },
+        },
+      },
+      "Add a routine to plan sessions.",
+    ],
+  ];
+  for (const [plan, message] of empty) {
+    const check = reviewPlan(planless, storePlan(plan, ids), today);
+    expect(check.ok).toBe(false);
+    if (!check.ok)
+      expect(check.errors.map(({ message }) => message)).toContain(message);
+  }
+});

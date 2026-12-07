@@ -8,7 +8,7 @@ Plan strength sessions and runs, log workouts with a rest timer, and track food 
 
 Ket, the blue kettlebell, changes expression as you work out.
 
-- **Week.** A repeating week of strength sessions, runs and rest days. New accounts start with an A/B dumbbell plan. Once you're set up, you can accept a plan an assistant proposes for your equipment. Drag sessions to other days, or reset the week to the repeating plan. Days with a started or recorded session stay as they are.
+- **Week.** A repeating week of strength sessions, runs and rest days. Your week stays empty until you choose a plan: start from a template that fits your experience, days and equipment, build your own week, or accept a plan an assistant proposes. Drag sessions to other days, or reset the week to the repeating plan. Days with a started or recorded session stay as they are.
 - **Workouts.** Log each set with weight, reps or seconds and reps in reserve. Rest and session timers keep running across reloads. Once every set reaches the top of its range on each side, at the same load, with control and two or more reps in reserve, Fitness suggests the next step: the next dumbbell or kettlebell size you have, a set increment on a barbell, machine or cable, a stronger band, or a harder variation for timed exercises. Suggestions and Last time prefer the latest session that recorded the exercise the same way: reps or seconds, each side or not, and the same load type.
 - **Exercises.** The catalogue has 30 exercises for dumbbells, barbells, machines, cables and bodyweight. Each has setup steps, form cues and a YouTube tutorial, and 18 have a six-panel AI-generated illustration based on the video, so watch the video before trying a new movement. If a picture looks wrong, Report a problem with this illustration, under it, sends the app owner a reason and an optional note, and the owner checks reported pictures against their videos. When the catalogue has nothing that fits, an assistant can propose an exercise written for your account, using equipment such as a kettlebell or band. It shows as "Written by your assistant", with written steps and a link to find a demonstration on YouTube. When the catalogue adds the same exercise, recorded the same way, its page can offer to switch your routines and planned sessions to the catalogue entry, and earlier results recorded the same way count toward it. [docs/assistants.md](docs/assistants.md#custom-exercises) lists the conditions.
 - **Food.** Calories and protein against your targets, plus carbs, fat and fibre if you track them. Saved meals log in one tap.
@@ -73,7 +73,13 @@ Deployments from before step 4 read only `bytes`, so once photos are in the buck
 
 ## Connect an assistant
 
-Choose **Set up with an assistant** during first-run setup or in Settings. Pick an MCP client, connect Fitness, and paste the setup prompt. The assistant interviews you about your training and proposes a plan. Open the proposal in Fitness to review and accept it.
+On your first visit, enter your goal, age, experience, days a week, equipment and units, then choose how to build your plan:
+
+- **Start from a template** lists plans for your details, best match first. Experience counts most, then the number of training days. From age 50, **Gentle start** ranks first and every template starts with at least three lighter weeks.
+- **Plan with an assistant** saves your details with an empty week and opens assistant setup. Pick an MCP client, connect Fitness, and paste the setup prompt. The assistant interviews you about your training and proposes a plan. Open the proposal in Fitness to review and accept it. **Choose another way** returns to the three choices.
+- **Build it myself** sets each day to rest, strength or a run and adds catalogue exercises for your equipment to up to three routines.
+
+Your week stays empty until you choose a plan. **Set up with an assistant** is also in Settings.
 
 Add `https://fitness.bent.build/api/mcp` as a custom connector in ChatGPT or Claude, then sign in and approve access. Scripts can use an API key from Manage account → API keys, sent as `Authorization: Bearer <key>`.
 
@@ -178,7 +184,17 @@ Repeats in the run planner use records contract 12. A run saved from the run pla
 
 Until Fitness stores 12, the run planner on the website and iPhone saves each run's steps without its repeats, and Fitness refuses any save that includes them, so a saved run reopens with each step on its own. Once Fitness stores 12, a run saved from the run planner reopens with its repeats as they were saved. An assistant's proposal that copies a run's steps unchanged keeps its repeats. A run saved earlier, or whose repeats no longer match its steps, reopens with each step on its own. Builds that declare 11 or earlier are then asked to update, and earlier website deployments can't load or save records.
 
-Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 12. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read", counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
+Profiles without a plan use records contract 13: settings with no routines and rest on every day, which **Plan with an assistant** saves during onboarding. Contract 13 adds no tables or columns, so it needs no migration. To release it:
+
+1. Run or resume **Deploy Vercel** for Fitness. Production's `/api/contract` then reports `highest` 13 and keeps its current `minimum`.
+2. Send the iPhone build that declares 13 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
+3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 13. The build that declares 13 counts for each of those raises.
+
+Until Fitness stores 13, onboarding on the website and iPhone offers **Start from a template** and **Build it myself**. Once Fitness stores 13, onboarding also offers **Plan with an assistant**. A week built in onboarding needs a strength day with a routine.
+
+Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 13. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read", counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
+
+The same applies to a build that declares 12 or earlier installed over the build that declares 13 on an account whose saved profile has no plan yet: it can't read those cached settings, with the same result.
 
 Fitness's tables live in one schema, `FITNESS_DATABASE_SCHEMA`, a lowercase identifier, or `public` when it's unset. Fitness works on the basis that only Fitness deployments and Fitness's own scripts connect to its database, each using that schema. Every database transaction the website, the iPhone API, assistants, Apple Health imports, scheduled jobs, account deletion, exports and the scripts in `scripts/` run starts by setting its search_path to that schema, then `pg_catalog`, then `pg_temp`, and by declaring the records contract its code understands in `fitness.contract`. Both settings last only until the transaction ends, and both are sent with its first query in one round trip. Every query names Fitness's tables qualified with the schema, so a missing table or an unusable schema makes the query fail rather than reach a temporary table or another schema. Every function `schema.sql` defines, apart from the constant `fitness_contract_floor()`, sets its own search_path to `pg_catalog`, then `pg_temp`, and names Fitness's objects qualified with the schema. `bun run db:migrate` creates the tables in that schema and refuses when the database has no schema by that name.
 

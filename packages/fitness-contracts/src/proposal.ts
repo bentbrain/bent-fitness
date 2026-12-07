@@ -21,6 +21,7 @@ import {
   maximumCustomExercises,
   maximumExtraSessions,
   mondayOf,
+  planChosen,
   scheduled,
   scheduledSessions,
   settingsSchema,
@@ -566,7 +567,10 @@ export function reviewPlan(
       ],
       warnings: [],
     };
-  const base: Settings = { ...current };
+  // An account's first plan starts on the day it's accepted, so a profile
+  // saved earlier doesn't backdate its sessions or its lighter weeks.
+  const first = !planChosen(current);
+  const base: Settings = { ...current, ...(first ? { startDate: today } : {}) };
   delete base.customExercises;
   const candidate = {
     ...base,
@@ -632,7 +636,28 @@ export function reviewPlan(
       ),
       warnings,
     };
+  // A first plan needs routines, which Settings keeps, and a repeating week
+  // with at least one training day.
+  if (first && !firstPlanReady(merged.data))
+    return {
+      ok: false,
+      errors: [
+        {
+          path: "",
+          message:
+            "This account has no plan yet. Propose a repeating week with at least one training day, and its routines.",
+        },
+      ],
+      warnings,
+    };
   return { ok: true, settings: merged.data, warnings };
+}
+
+function firstPlanReady(settings: Settings) {
+  return (
+    settings.routines.length > 0 &&
+    settings.schedule.some((day) => day !== "rest")
+  );
 }
 
 function proposalPath<T extends { path: string }>(result: T): T {
