@@ -92,8 +92,7 @@ struct TodayFamilyView: View {
     // The account's plan and food are redacted where iOS hides private
     // content, such as on the Lock Screen while the iPhone is locked.
     let sensitive = content.showsAccount
-    // The Small and Medium cards that hide private content carry no dated link,
-    // so a tap on them opens the app as it was.
+    // A Small or Medium card hiding private content opens the app without a dated link.
     let cardLink = redaction.contains(.privacy) ? nil : content.link(\.week)
     switch family {
     case .systemMedium:
