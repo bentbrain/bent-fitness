@@ -124,20 +124,26 @@ final class SyncFlowTests: XCTestCase {
     let failed = element(app, "sign-in-message")
     let deadline = Date().addingTimeInterval(90)
     var retries = 0
-    while !settings.exists && Date() < deadline {
-      if failed.exists {
-        guard retries < 2, failed.label.contains("The network connection was lost") else { return false }
-        // The button can sit below the screen's edge.
-        for _ in 0..<3 where !signIn.isHittable { app.swipeUp() }
-        signIn.tap()
-        retries += 1
-        // The new sign-in clears the error; until then it is the old one.
-        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: failed)
-        _ = XCTWaiter.wait(for: [cleared], timeout: 10)
+    while !settings.exists {
+      guard deadline.timeIntervalSinceNow > 0 else { return false }
+      guard failed.exists else {
+        _ = settings.waitForExistence(timeout: max(0, min(2, deadline.timeIntervalSinceNow)))
+        continue
       }
-      _ = settings.waitForExistence(timeout: 2)
+      let error = failed.label
+      guard retries < 2, error.contains("The network connection was lost") else { return false }
+      // The button can sit below the screen's edge.
+      for _ in 0..<3 where !signIn.isHittable { app.swipeUp() }
+      guard deadline.timeIntervalSinceNow > 0 else { return false }
+      signIn.tap()
+      retries += 1
+      // The new sign-in clears the error, so until then it is the old one.
+      // Another error in its place ends the wait too.
+      let replaced = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "exists == false OR label != %@", error), object: failed)
+      _ = XCTWaiter.wait(for: [replaced], timeout: max(0, min(10, deadline.timeIntervalSinceNow)))
     }
-    return settings.exists
+    return true
   }
 
   /// Opens Settings from the header's account button, then Apple Health, and starts connecting this iPhone.
