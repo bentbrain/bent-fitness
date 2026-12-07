@@ -23,7 +23,7 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
         <ul className="m-0 grid list-none gap-x-5 gap-y-8 p-0 sm:grid-cols-2">
           <Tile
             name="Live Activity"
-            text="Your next set and rest or hold countdown on the Lock Screen and in the Dynamic Island."
+            text="Your next set and rest or hold countdown on the Lock Screen and in the expanded Dynamic Island."
             label="Lock Screen Live Activity and Dynamic Island showing a 1:24 rest before Goblet squat, set 3 of 4, 22.5 kg for 8 to 10 reps"
             wallpaper="bg-radial-[120%_90%_at_20%_0%] from-wall-night-from via-wall-night-via to-wall-night-to"
           >

@@ -73,7 +73,7 @@ const eyebrowHeading = "m-0 text-eyebrow text-muted-foreground uppercase";
 const steps: { name: string; text: string }[] = [
   {
     name: "Connect",
-    text: "Add the Fitness connector to your assistant, sign in, and approve what it can read and change.",
+    text: "Add the Fitness connector to your assistant, sign in, and approve what it can read and change. Logging and planning need an assistant that lets connectors make changes.",
   },
   {
     name: "Message",
@@ -81,7 +81,7 @@ const steps: { name: string; text: string }[] = [
   },
   {
     name: "Check in Fitness",
-    text: "Meals, runs and weigh-ins show up straight away. Training plans wait on the web for you to review and accept.",
+    text: "Open or refresh Fitness to see the meals, runs and weigh-ins your assistant saved. Training plans wait on the web for you to review and accept.",
   },
 ];
 

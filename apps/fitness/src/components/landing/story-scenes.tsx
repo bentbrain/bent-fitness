@@ -123,7 +123,7 @@ const meals: {
   added?: boolean;
 }[] = [
   { name: "Flat white", note: "Saved meal", kcal: 120, protein: 8 },
-  { name: "Chicken wrap", note: "Yesterday's lunch", kcal: 355, protein: 28 },
+  { name: "Chicken wrap", note: "Saved meal", kcal: 355, protein: 28 },
   {
     name: "Overnight oats with whey",
     note: "Estimated nutrition",
@@ -199,9 +199,9 @@ const planWeek: {
 function PlanScene({ after }: { after: boolean }) {
   if (!after)
     return (
-      <Screen title="Plan">
+      <Screen title="Plan proposal">
         <Panel className="grid gap-1 p-5 text-center">
-          <span className="font-semibold">No plan yet</span>
+          <span className="font-semibold">No plan is waiting for review.</span>
           <span className="text-[0.75rem] text-muted-foreground">
             Ask your assistant to propose one.
           </span>
