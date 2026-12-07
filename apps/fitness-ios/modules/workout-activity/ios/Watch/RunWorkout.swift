@@ -21,7 +21,10 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   var countdown = RunStepCountdown()
   /// System uptime of the last cue haptic.
   var lastCueHaptic = -Double.infinity
-  var lastCueHapticType: WKHapticType?
+  /// True when the last cue haptic was a countdown tap.
+  var lastCueWasCountdown = false
+  /// System uptime of the last wake sent to iPhone.
+  var lastPhoneWake = -Double.infinity
   /// The saved run waiting for an effort score.
   @Published var finishedRun: HKWorkout?
   @Published var voice = UserDefaults.standard.object(forKey: "runVoice") as? Bool ?? true {
@@ -388,6 +391,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     seconds = max(seconds, elapsed)
     updateHalfway(builder, workoutMetres: workoutMetres)
     weather?.update(near: route?.firstLocation)
+    keepPhoneReady()
     if let step, progress.remaining(step, seconds: seconds, metres: metres) <= 0 {
       advanceStep(at: date, ending: .targetReached)
     } else if let step {
