@@ -1,0 +1,48 @@
+{
+  "id": "bird-dog",
+  "video": {
+    "id": "xEDnlOxeJH4",
+    "title": "How to Do the Bird Dog Exercise: A Guide from Physical Therapists",
+    "channel": "Hinge Health",
+    "demo": [16, 54]
+  },
+  "variation": {
+    "title": "Alternating bird dog",
+    "summary": "Bird dog on hands and knees, reaching one arm straight forward and the opposite leg straight back until both line up with the flat back, holding, returning, then switching sides.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "On hands and knees on a mat, hands under the shoulders, knees under the hips, toes tucked under, back flat and level, head in line with the spine and eyes looking down at the floor.",
+    "grip": "No grip. Supporting hand flat on the floor; the reaching hand open with the fingers pointing forward.",
+    "range": "Start: both hands and both knees on the floor. Reach: one arm straight forward at shoulder height and the opposite leg straight back at hip height, forming one level line with the back, then held still. Return: hand and knee back to the floor, then the other arm and the opposite leg reach. The back stays flat and the hips and shoulders stay level throughout.",
+    "views": ["SIDE VIEW", "HIGH THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at hip height showing the flat back, the arm level with the shoulder and the leg level with the hip in one line.",
+      "Camera raised behind and to one side, looking down along the back, showing the level hips and shoulders and that the reaching arm and leg are on opposite sides."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "On hands and knees, hands under shoulders, knees under hips, back flat, eyes on the floor. No arrows."
+      },
+      {
+        "label": "2 · REACH",
+        "pose": "One arm straight forward at shoulder height and the opposite leg straight back at hip height, both level with the flat back; the other hand and knee stay on the floor. An arrow beside the hand points forward and an arrow beside the foot points back."
+      },
+      {
+        "label": "3 · SWITCH",
+        "pose": "Back through the start, now the other arm reaching forward and the other leg reaching back in the same level line with the back. Arrows beside the hand and foot point forward and back as in row 2."
+      }
+    ],
+    "footer": [
+      "Back flat and level",
+      "Opposite arm and leg",
+      "Hips stay square"
+    ],
+    "fixed": "the flat, level back with the hips and shoulders square to the floor"
+  },
+  "checksums": {
+    "guide": "6c96ec8b84d35a994d33ad342a7ebb996ebf97211e2fc452fbbf139fa1f1a0d6",
+    "source": "94e68480ab41d302ccee489ce82f0b209455426149f7331066366d955e17a55f",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

@@ -48,13 +48,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   chooses a plan.
  * - 14: the planned run a run completed (`planned` on a run: its name and
  *   whether it had set steps), kept when the plan changes.
+ * - 15: fifteen more bodyweight catalogue exercises that need only the
+ *   floor, with guides that show their written steps and tutorial video.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 14;
+export const appContract = 15;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -99,6 +101,23 @@ const addedExercises: Record<number, readonly string[]> = {
     "face-pull",
     "cable-fly",
     "pallof-press",
+  ],
+  15: [
+    "bodyweight-squat",
+    "reverse-lunge",
+    "lateral-lunge",
+    "bodyweight-split-squat",
+    "glute-bridge",
+    "single-leg-glute-bridge",
+    "push-up",
+    "knee-push-up",
+    "pike-push-up",
+    "dead-bug",
+    "side-plank",
+    "bird-dog",
+    "hollow-body-hold",
+    "mountain-climber",
+    "prone-back-extension",
   ],
 };
 const exerciseContracts = new Map(
@@ -155,6 +174,11 @@ function exerciseIds(data: Entity): string[] {
       ...data.routines.flatMap(routineIds),
       ...Object.values(data.dayPlans ?? {}).flatMap((plan) =>
         routineIds(plan.routine),
+      ),
+      ...Object.values(data.extraSessions ?? {}).flatMap((sessions) =>
+        sessions.flatMap((session) =>
+          session.type === "strength" ? routineIds(session.routine) : [],
+        ),
       ),
       ...Object.values(data.exerciseLinks ?? {}),
     ];

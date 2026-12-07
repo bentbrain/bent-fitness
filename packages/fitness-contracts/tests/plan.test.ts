@@ -22,6 +22,25 @@ import {
 } from "../src/index";
 import { checkPlan } from "../src/plan";
 
+/** The bodyweight exercises records contract 15 adds. */
+const bodyweightIds = [
+  "bodyweight-squat",
+  "reverse-lunge",
+  "lateral-lunge",
+  "bodyweight-split-squat",
+  "glute-bridge",
+  "single-leg-glute-bridge",
+  "push-up",
+  "knee-push-up",
+  "pike-push-up",
+  "dead-bug",
+  "side-plank",
+  "bird-dog",
+  "hollow-body-hold",
+  "mountain-climber",
+  "prone-back-extension",
+];
+
 /** A fixture value, or a clear failure when the catalogue or defaults lack it. */
 function present<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`Missing fixture: ${what}`);
@@ -501,7 +520,7 @@ describe("plan check", () => {
 
 describe("app contract", () => {
   test("reads the declared contract and treats a missing one as 1", () => {
-    expect(appContract).toBe(14);
+    expect(appContract).toBe(15);
     expect(requestContract(null)).toBe(1);
     expect(requestContract("2")).toBe(2);
     expect(requestContract("two")).toBe(1);
@@ -604,7 +623,9 @@ describe("app contract", () => {
     ).toBe(12);
   });
   test("needs contract 5 for the catalogue exercises it adds", () => {
-    // Every entry after the original ten names the contract that adds it.
+    // Every entry after the original ten names the contract that adds it:
+    // 5, or 15 for the bodyweight exercises that need only the floor.
+    const floor = new Set(bodyweightIds);
     const original = [
       "squat",
       "bench",
@@ -620,7 +641,7 @@ describe("app contract", () => {
     for (const { id } of catalogue)
       expect({ id, contract: exerciseContract(id) }).toEqual({
         id,
-        contract: original.includes(id) ? 1 : 5,
+        contract: original.includes(id) ? 1 : floor.has(id) ? 15 : 5,
       });
     // Guides point to Repeating week only for exercises routines can hold.
     for (const { id } of catalogue) {
@@ -633,7 +654,8 @@ describe("app contract", () => {
             }
           : { addable: true, text: "Add it to a routine from Repeating week." },
       );
-      expect(routineAddition(id, 5).addable).toBe(true);
+      expect(routineAddition(id, 5).addable).toBe(!floor.has(id));
+      expect(routineAddition(id, 15).addable).toBe(true);
     }
     expect(routineAddition("custom-face-pull", 4).addable).toBe(true);
     const settings = base();
@@ -682,6 +704,64 @@ describe("app contract", () => {
         reason: "Wrong exercise",
       }),
     ).toBe(5);
+  });
+  test("needs contract 15 for the bodyweight exercises it adds", () => {
+    // Each is in the catalogue, needs only the floor and has a guide.
+    for (const id of bodyweightIds) {
+      const entry = catalogueEntry(id);
+      expect(entry?.equipment).toEqual([]);
+      expect(entry?.load).toBe("bodyweight");
+      expect(guides.some((guide) => guide.id === id)).toBe(true);
+    }
+    const settings = base();
+    const routine = present(settings.routines[0], "routines");
+    const pushUps = {
+      ...routine,
+      exercises: [
+        {
+          id: "push-up",
+          name: "Push-up",
+          sets: 3,
+          min: 6,
+          max: 12,
+          mode: "reps" as const,
+          side: false,
+          rest: 120,
+        },
+      ],
+    };
+    expect(requiredContract({ ...settings, routines: [pushUps] })).toBe(15);
+    expect(
+      requiredContract({
+        ...settings,
+        exerciseLinks: { "custom-push-up": "push-up" },
+      }),
+    ).toBe(15);
+    // An added strength session counts too.
+    expect(
+      requiredContract({
+        ...settings,
+        extraSessions: {
+          "2026-12-02": [
+            {
+              id: "00000000-0000-4000-8000-000000000915",
+              type: "strength",
+              routine: pushUps,
+            },
+          ],
+        },
+      }),
+    ).toBe(15);
+    const workout = createWorkout(settings, pushUps, "2026-11-30", false, []);
+    expect(requiredContract(workout)).toBe(15);
+    const ids = ["plank", "push-up", "barbell-back-squat"].map((id) => ({
+      id,
+    }));
+    expect(storedExercises(ids, 14).map((item) => item.id)).toEqual([
+      "plank",
+      "barbell-back-squat",
+    ]);
+    expect(storedExercises(ids, 15)).toEqual(ids);
   });
   test("offers the exercises a contract added once Fitness stores it", () => {
     const ids = ["squat", "barbell-back-squat", "custom-high-row"].map(

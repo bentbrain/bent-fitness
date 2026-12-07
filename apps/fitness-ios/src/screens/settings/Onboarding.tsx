@@ -5,6 +5,7 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   displayUnits,
   experienceChoices,
+  noTemplatesText,
   parseAge,
   planSummary,
   profileError,
@@ -453,7 +454,7 @@ function TemplatesStep({
     <View className="gap-3">
       {ranked.length === 0 ? (
         <AppText tone="muted" className="px-4">
-          {setupCopy.templates.none}
+          {noTemplatesText(profile)}
         </AppText>
       ) : null}
       {shown.map((template, index) => {

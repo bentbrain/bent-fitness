@@ -433,9 +433,27 @@ test.skipIf(!configured)(
     );
     expect(four.exercises.map((e) => e.id)).not.toContain("leg-press");
     setMinimumAppContractForTests(5);
+    const five = await list();
+    expect(five.exercises.map((e) => e.id)).toEqual(
+      storedExercises(catalogue, 5).map((e) => e.id),
+    );
+    expect(five.exercises.map((e) => e.id)).toContain("leg-press");
+    expect(five.exercises.map((e) => e.id)).not.toContain("push-up");
+    setMinimumAppContractForTests(15);
     const listed = await list();
     expect(listed.exercises.map((e) => e.id)).toEqual(
       catalogue.map((e) => e.id),
+    );
+    expect(
+      (
+        await call(
+          "fitness_list_exercises",
+          { availableEquipment: [] },
+          z.object({ exercises: z.array(z.object({ id: z.string() })) }),
+        )
+      ).exercises.map((e) => e.id),
+    ).toEqual(
+      catalogue.filter((e) => e.equipment.length === 0).map((e) => e.id),
     );
     expect(listed.exercises.find((e) => e.id === "squat")).toMatchObject({
       aliases: ["Dumbbell goblet squat"],

@@ -1,0 +1,48 @@
+{
+  "id": "prone-back-extension",
+  "video": {
+    "id": "J9zXkxUAfUA",
+    "title": "Core Exercise: Superman",
+    "channel": "Children's Hospital Colorado",
+    "demo": [2, 22]
+  },
+  "variation": {
+    "title": "Prone back extension (superman)",
+    "summary": "Superman on the floor: lying face down with the arms straight overhead, lifting both arms, the chest and both legs a few inches off the floor together, holding for one to two seconds and lowering.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying face down, legs straight and together with the toes pointed, arms straight overhead in front of the head about shoulder width apart with the palms down, forehead near the floor and neck in line with the spine.",
+    "grip": "No grip. Hands open, palms facing the floor.",
+    "range": "Start: arms, chest and legs resting on the floor. Lift: arms, head, chest and both legs raised a few inches off the floor at the same time, arms and legs straight, eyes on the floor, held for one to two seconds. Lower: back down to the floor. The hips and stomach stay on the floor.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the straight arms and legs lifted a few inches off the floor with the hips and stomach down.",
+      "Camera low in front and to one side, showing the arms shoulder width apart with the palms down and the head in line with the spine, eyes on the floor."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying face down, arms straight overhead, legs straight and together, everything resting on the floor. No arrows."
+      },
+      {
+        "label": "2 · LIFT",
+        "pose": "Arms, head, chest and legs lifted a few inches off the floor together, arms and legs straight, eyes down, hips and stomach on the floor. Small arrows beside the hands and the feet point up."
+      },
+      {
+        "label": "3 · LOWER",
+        "pose": "Arms, chest and legs lowered back to the floor. Small arrows beside the hands and the feet point down."
+      }
+    ],
+    "footer": [
+      "Arms and legs together",
+      "Eyes on the floor",
+      "Hold, then lower"
+    ],
+    "fixed": "the hips and stomach on the floor"
+  },
+  "checksums": {
+    "guide": "4b186c00eedce165a68fbd2f19de58589f95b929a75b1dbe89d03ee43956738d",
+    "source": "79b46fabf547cf33439f463db3f3d6065a9ef461f0fcba08412d231dae081844",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

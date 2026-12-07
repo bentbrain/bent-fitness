@@ -1,0 +1,44 @@
+{
+  "id": "knee-push-up",
+  "video": {
+    "id": "RWS6Q4IPO-8",
+    "title": "Knee Push Up Exercise",
+    "channel": "Husky Orthopaedics",
+    "demo": [14, 29]
+  },
+  "variation": {
+    "title": "Knee push-up",
+    "summary": "Push-up from the knees with the toes tucked on the floor, the body straight from knees to head, lowering until the chest is just above the mat and pressing back to straight arms.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Knees on the mat behind the hips, lower legs resting on the floor with the toes tucked under. Hands flat on the mat about shoulder width apart, under the shoulders, fingers pointing forward. Hips extended so the knees, hips, shoulders and head form one straight line, eyes looking at the floor ahead of the hands.",
+    "grip": "Palms flat on the mat, fingers pointing forward, hands about shoulder width apart.",
+    "range": "Top: arms straight, body in one line from knees to head. Bottom: elbows bent and pointing back, chest just above the mat, hips still in line. Knees, toes and hands stay in the same spots for every rep.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the straight line from knees to head, the tucked toes and the chest lowering to just above the mat.",
+      "Camera in front and to one side at low height, showing the hands shoulder width apart, the elbows angled back and both knees on the mat."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Top position on hands and knees with toes tucked, arms straight, hips extended so the body is straight from knees to head. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: elbows bent and pointing back, chest just above the mat, hips still in line with the shoulders and knees. Arrow beside the chest points down."
+      },
+      {
+        "label": "3 · PRESS",
+        "pose": "Pressing back up to straight arms, body moving as one piece from the knees. Arrow beside the chest points up."
+      }
+    ],
+    "footer": ["Knees to head in line", "Elbows back", "Lower slowly"],
+    "fixed": "both knees, the tucked toes and both hands and their exact contact points on the mat"
+  },
+  "checksums": {
+    "guide": "9db4e99f64909d314841a011309da64a2df2ce1545157e0211ca70c5a92f18a4",
+    "source": "dd2022249e75e070ceb985ebfb1996f56001a2168c20c5c8dc5b0c1ceff85fb5",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

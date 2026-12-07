@@ -525,6 +525,261 @@ export const guides: Guide[] = [
     video: "_2xWmYNnFS8",
     credit: "Colossus Fitness · Pallof press",
   },
+  {
+    id: "bodyweight-squat",
+    revision: "",
+    illustrationAlt:
+      "Bodyweight squat from the side and front, showing standing with the arms crossed over the chest, squatting until the thighs are about parallel with the floor and standing back up.",
+    setup:
+      "Stand with your feet about shoulder width apart. Cross your arms over your chest with each hand on the opposite shoulder. Keep your chest up and your shoulders down.",
+    steps: [
+      "Push your hips back and bend your knees to squat down, keeping your back straight.",
+      "Lower until your thighs are about parallel with the floor, with your heels flat and your knees in line with your toes.",
+      "Push through your whole foot to stand up straight.",
+    ],
+    avoid:
+      "Avoid lifting your heels, rounding your back or letting your knees cave inward. To practise, squat only as low as you can control.",
+    video: "m0GcZ24pK6k",
+    credit: "Bupa · Bodyweight squat",
+  },
+  {
+    id: "reverse-lunge",
+    revision: "",
+    illustrationAlt:
+      "Reverse lunge from the side and front three-quarter angle, showing standing with the hands at the chest, stepping back until the back knee nearly touches the floor and returning to standing.",
+    setup:
+      "Stand tall with your feet about hip width apart. Clasp your hands in front of your chest.",
+    steps: [
+      "Take a long step straight back with one foot, landing on the ball of that foot.",
+      "Lower until your back knee nearly touches the floor, with your front knee bent about 90 degrees over your front foot and your torso upright.",
+      "Push through your front foot to stand and bring your back foot forward beside it. Complete both sides.",
+    ],
+    avoid:
+      "Keep your front foot planted and avoid letting your front knee cave inward. Record the reps for each side. To practise, step back a shorter distance and lower only partway.",
+    video: "Ry-wqegeKlE",
+    credit: "Dr. Carl Baird · Reverse lunge",
+  },
+  {
+    id: "lateral-lunge",
+    revision: "",
+    illustrationAlt:
+      "Lateral lunge from the front and front three-quarter angle, showing a wide stance with the hands at the chest, shifting into one bent knee with the other leg straight and pushing back to the middle.",
+    setup:
+      "Stand with your feet about twice hip width apart, toes pointing forward and both feet flat. Clasp your hands in front of your chest.",
+    steps: [
+      "Shift your weight onto one leg and bend that knee, pushing your hips back. Keep the other leg straight.",
+      "Hold briefly with your bent knee in line with your toes, your chest up and both feet flat.",
+      "Push through the bent leg's foot to straighten your knee and return to the middle. Complete both sides.",
+    ],
+    avoid:
+      "Keep both feet flat and avoid letting your bent knee cave inward. Record the reps for each side. To practise, use a narrower stance and bend your knee less.",
+    video: "u1K3p7YS31g",
+    credit: "Hinge Health · Lateral lunge",
+  },
+  {
+    id: "bodyweight-split-squat",
+    revision: "",
+    illustrationAlt:
+      "Bodyweight split squat from the side and front three-quarter angle, showing the split stance with the hands at the chest, lowering the back knee toward the floor and rising with the feet in place.",
+    setup:
+      "Stand with your feet together, then take one step back so your feet are about hip width apart side to side. Keep your front foot flat and your back heel raised. Hold your hands together in front of your chest.",
+    steps: [
+      "Lower your back knee straight down toward the floor, keeping your torso tall.",
+      "Go as low as you can control, until your back knee is just above the floor, with your front knee over your front foot.",
+      "Push through your front foot to stand back up, keeping your feet in place. Complete both sides.",
+    ],
+    avoid:
+      "Avoid placing your feet in one line, which makes balancing harder. Hold a door handle or other support if balance limits you. Record the reps for each side.",
+    video: "PmcMG7iSjpo",
+    credit: "Dr. Carl Baird · Split squat",
+  },
+  {
+    id: "glute-bridge",
+    revision: "",
+    illustrationAlt:
+      "Glute bridge from the side and from beyond the feet, showing lying on the back with knees bent, lifting the hips into a straight line from shoulders to knees and lowering slowly.",
+    setup:
+      "Lie on your back with your knees bent and your feet flat on the floor, hip width apart and close to your bottom. Rest your arms by your sides, palms down.",
+    steps: [
+      "Push through your feet and squeeze your glutes to lift your bottom off the floor.",
+      "Stop when your shoulders, hips and knees form a straight line. Keep your back straight.",
+      "Lower your bottom slowly back to the floor.",
+    ],
+    avoid:
+      "Avoid arching your lower back at the top, pushing up with your arms or letting your knees fall in or out.",
+    video: "XLXGydU5DdU",
+    credit: "Bupa · Glute bridge",
+  },
+  {
+    id: "single-leg-glute-bridge",
+    revision: "",
+    illustrationAlt:
+      "Single-leg glute bridge from the side and from beyond the feet, showing lying on the back with one foot planted and the other leg straight, lifting the hips into a straight line and lowering slowly.",
+    setup:
+      "Lie on your back with your knees bent and your feet flat. Rest your arms by your sides, palms down. Straighten one leg and lift it so your thighs are level.",
+    steps: [
+      "Push through your planted foot and squeeze your glutes to lift your hips until your shoulders, hips and knee form a straight line.",
+      "Hold for a moment with your hips level and your raised leg straight. Use your arms on the floor for balance.",
+      "Lower your hips slowly to the floor. Complete both sides.",
+    ],
+    avoid:
+      "Avoid arching your lower back, letting one hip drop or pushing up with your arms. Record the reps for each side.",
+    video: "AVAXhy6pl7o",
+    credit: "MedStar Health · Single-leg glute bridge",
+  },
+  {
+    id: "push-up",
+    revision: "",
+    illustrationAlt:
+      "Push-up from the side and front three-quarter angle, showing a straight-arm start on the hands and toes, lowering until the chest is just above the floor and pressing back up with the body in one line.",
+    setup:
+      "Place your hands flat on the floor about shoulder width apart, wrists under your shoulders and fingers forward. Step your feet back together onto your toes so your body is straight from head to ankles.",
+    steps: [
+      "Squeeze your glutes and brace your abdomen so your hips stay in line with your shoulders.",
+      "Bend your elbows, keeping them angled back rather than out to the sides, and lower until your chest is just above the floor.",
+      "Push the floor away until your arms are straight, moving your whole body as one piece.",
+    ],
+    avoid:
+      "Avoid letting your hips sag or pike up, flaring your elbows out wide or cutting the range short. To practise, do incline or knee push-ups first.",
+    video: "IODxDxX7oi4",
+    credit: "Calisthenicmovement · Push-up",
+  },
+  {
+    id: "knee-push-up",
+    revision: "",
+    illustrationAlt:
+      "Knee push-up from the side and front three-quarter angle, showing a straight-arm start on the hands and knees with the body in one line, lowering the chest to just above the mat and pressing back up.",
+    setup:
+      "Kneel on a mat and place your hands flat about shoulder width apart, under your shoulders. Walk your hands forward until your body is straight from your knees to your head. Tuck your toes under or rest them flat.",
+    steps: [
+      "Brace your abdomen and keep your hips in line with your knees and shoulders.",
+      "Bend your elbows, keeping them angled back, and lower slowly until your chest is just above the mat.",
+      "Push back up to straight arms, moving your body as one piece.",
+    ],
+    avoid:
+      "Avoid bending at the hips, letting your back sag or flaring your elbows out wide. Lower only as far as you can without pain.",
+    video: "RWS6Q4IPO-8",
+    credit: "Husky Orthopaedics · Knee push-up",
+  },
+  {
+    id: "pike-push-up",
+    revision: "",
+    illustrationAlt:
+      "Pike push-up from the side and front three-quarter angle, showing an inverted V on the hands and toes, lowering the head to just in front of the hands and pressing back up with the hips high.",
+    setup:
+      "Place your hands on the floor a little wider than shoulder width, fingers spread. Walk your feet in, about hip width apart, and push your hips up so your body forms an upside-down V. Rise onto your toes with your legs straight.",
+    steps: [
+      "Push the floor away so your arms and back form one long line from your hands to your hips. Look down at the floor.",
+      "Bend your elbows at about 45 degrees from your body and lower the top of your head to just above the floor, a little in front of your hands.",
+      "Press back up to straight arms, keeping your hips high.",
+    ],
+    avoid:
+      "Avoid letting your hips drop into a push-up, flaring your elbows out wide or lowering your head between or behind your hands. To practise, lower part way.",
+    video: "226O2XfevJ0",
+    credit: "Calixpert · Pike push-up",
+  },
+  {
+    id: "dead-bug",
+    revision: "",
+    illustrationAlt:
+      "Dead bug from the side and a raised three-quarter angle, showing the arms pointing at the ceiling with the hips and knees at 90 degrees, reaching one arm overhead as the opposite leg straightens, and switching sides.",
+    setup:
+      "Lie on your back on a mat. Reach both arms straight up toward the ceiling. Lift your feet off the floor with your hips and knees bent to 90 degrees.",
+    steps: [
+      "Brace your abs and press your lower back flat into the floor.",
+      "Slowly reach one arm overhead as you straighten the opposite leg. Stop with your hand and heel hovering a few inches above the floor.",
+      "Hold briefly, then bring them back to the start. Repeat with the other arm and leg.",
+    ],
+    avoid:
+      "Keep your lower back on the floor; shorten the reach if it starts to arch. Avoid rushing. Each side counts as one rep.",
+    video: "GbSC02oU3To",
+    credit: "Hinge Health · Dead bug",
+  },
+  {
+    id: "side-plank",
+    revision: "",
+    illustrationAlt:
+      "Forearm side plank from the front and the feet end, showing lying on one side propped on the forearm, lifting the hips into a straight line from head to feet and lowering to finish.",
+    setup:
+      "Lie on your side with your legs straight and your feet stacked. Prop yourself on your bottom forearm, elbow under your shoulder and forearm pointing forward. Rest your top hand on your hip.",
+    steps: [
+      "Brace your abs and lift your hips off the floor until your body is straight from head to feet.",
+      "Hold with your weight on your forearm and the side of your bottom foot. Keep your hips stacked and keep breathing.",
+      "Lower your hips to the floor to finish. Turn over and repeat on the other side.",
+    ],
+    avoid:
+      "Avoid letting your hips sag or roll forward. Log seconds, not reps, and record each side. To practise, bend your knees and hold from your knees.",
+    video: "kiVFaQAyZAE",
+    credit: "Canadian Chiropractic Guideline Initiative · Side plank",
+  },
+  {
+    id: "bird-dog",
+    revision: "",
+    illustrationAlt:
+      "Bird dog from the side and a raised three-quarter angle, showing hands and knees with a flat back, reaching one arm forward and the opposite leg back in line with the back, and switching sides.",
+    setup:
+      "Kneel on all fours on a mat. Place your hands under your shoulders and your knees under your hips. Keep your back flat and look down at the floor.",
+    steps: [
+      "Brace your abs. Reach one arm straight forward as you straighten the opposite leg back, until both are level with your back.",
+      "Hold briefly without letting your hips or shoulders tip.",
+      "Bring your hand and knee back to the floor. Repeat with the other arm and leg.",
+    ],
+    avoid:
+      "Avoid arching your back or lifting your leg higher than your hips. Move slowly. Each side counts as one rep.",
+    video: "xEDnlOxeJH4",
+    credit: "Hinge Health · Bird dog",
+  },
+  {
+    id: "hollow-body-hold",
+    revision: "",
+    illustrationAlt:
+      "Hollow body hold from the side and front three-quarter angle, showing lying with the knees bent, holding with the head, shoulders, arms and straight legs lifted off the floor, and lowering to finish.",
+    setup:
+      "Lie on your back on a mat with your knees bent and your feet flat on the floor.",
+    steps: [
+      "Brace your abs and press your lower back into the floor. Lift your head, shoulders and arms, and bring your knees up.",
+      "Straighten your legs out at a low angle and reach your arms overhead. Only your lower back and buttocks touch the floor.",
+      "Hold with your abs tight and keep breathing. Bend your knees and lower your feet to the floor to finish.",
+    ],
+    avoid:
+      "Stop when your lower back starts to lift off the floor. Log seconds, not reps. To practise, hold with your knees bent.",
+    video: "jLxtFNO0r50",
+    credit: "Hinge Health · Hollow body hold",
+  },
+  {
+    id: "mountain-climber",
+    revision: "",
+    illustrationAlt:
+      "Mountain climber from the side and front three-quarter angle, showing the push-up position on straight arms, driving one knee toward the chest and switching legs with the hands planted.",
+    setup:
+      "Start in a push-up position on straight arms, hands about shoulder width apart and feet together behind you.",
+    steps: [
+      "Brace your abs and keep your shoulders over your hands.",
+      "Drive one knee up toward your chest, then send it back as the other knee comes forward.",
+      "Keep switching legs in a quick, steady rhythm for the whole set, with your hands planted.",
+    ],
+    avoid:
+      "Avoid bouncing your hips up and down or letting your shoulders drift behind your hands. Count each knee drive as one rep. To practise, step each foot in slowly.",
+    video: "ixxk9Qfn61o",
+    credit: "Buff Dudes · Mountain climber",
+  },
+  {
+    id: "prone-back-extension",
+    revision: "",
+    illustrationAlt:
+      "Prone back extension from the side and front three-quarter angle, showing lying face down with the arms overhead, lifting the arms, chest and legs a few inches off the floor and lowering.",
+    setup:
+      "Lie face down on a mat with your legs straight and your arms stretched straight out in front of you, palms down.",
+    steps: [
+      "Lift your arms, chest and legs a few inches off the floor at the same time.",
+      "Keep your arms and legs straight and your eyes on the floor. Hold for one to two seconds.",
+      "Lower back to the floor under control.",
+    ],
+    avoid:
+      "Lift only a few inches and avoid craning your neck. If your neck hurts, keep your head closer to the floor.",
+    video: "J9zXkxUAfUA",
+    credit: "Children's Hospital Colorado · Prone back extension",
+  },
 ];
 
 const revisions = new Map(guides.map((guide) => [guide.id, guide.revision]));

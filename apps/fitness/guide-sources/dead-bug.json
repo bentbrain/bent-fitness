@@ -1,0 +1,48 @@
+{
+  "id": "dead-bug",
+  "video": {
+    "id": "GbSC02oU3To",
+    "title": "How to Do a Dead Bug: A Guide from Physical Therapists",
+    "channel": "Hinge Health",
+    "demo": [14, 46]
+  },
+  "variation": {
+    "title": "Alternating dead bug",
+    "summary": "Dead bug lying face up with both arms pointing at the ceiling and the hips and knees at 90 degrees, reaching one arm overhead while the opposite leg straightens, both hovering just above the floor, then switching sides.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying face up on a mat, head resting on the mat, lower back flat. Start: both arms straight and pointing at the ceiling above the shoulders, hips and knees bent to 90 degrees with the thighs vertical and the shins level, feet off the floor.",
+    "grip": "No grip. Hands open, fingers pointing at the ceiling in the start.",
+    "range": "Start: arms vertical, hips and knees at 90 degrees. Reach: one arm lowers past the head until it is nearly level with the floor, hovering a few inches above it, while the opposite leg straightens out long and low with the heel hovering a few inches above the floor. The other arm keeps pointing at the ceiling and the other leg stays at 90 degrees. The arm and leg return to the start, then the other arm and the opposite leg reach. The lower back stays flat on the floor throughout.",
+    "views": ["SIDE VIEW", "HIGH THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the arms pointing up, the 90-degree hips and knees, and the reaching arm and straight leg hovering just above the floor.",
+      "Camera raised above the hips and to one side, looking down, showing that the reaching arm and the straightening leg are on opposite sides and the back flat on the mat."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying on the back, both arms pointing straight at the ceiling, hips and knees at 90 degrees, feet off the floor, lower back flat. No arrows."
+      },
+      {
+        "label": "2 · REACH",
+        "pose": "One arm reaching overhead and the opposite leg straightened, hand and heel hovering a few inches above the floor; the other arm still pointing up and the other knee still at 90 degrees, back flat. An arrow beside the moving hand points overhead and an arrow beside the moving heel points away along the leg."
+      },
+      {
+        "label": "3 · SWITCH",
+        "pose": "Back through the start, now the other arm reaching overhead and the other leg straightened, hand and heel hovering above the floor, back flat. Arrows beside the moving hand and heel point away from the body as in row 2."
+      }
+    ],
+    "footer": [
+      "Back flat on the floor",
+      "Opposite arm and leg",
+      "Hover, don't touch"
+    ],
+    "fixed": "the head, shoulders, lower back and hips resting on the mat"
+  },
+  "checksums": {
+    "guide": "2dc6cdc6f17f9f5d4bcc49c460af8f00c2d5e7907009805b32551469a729a514",
+    "source": "cb64d150cbc1fc368c543d0f3e2ffc94a472a35ec2df14e34da96a1977215ac2",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

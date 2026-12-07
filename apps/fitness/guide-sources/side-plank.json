@@ -1,0 +1,48 @@
+{
+  "id": "side-plank",
+  "video": {
+    "id": "kiVFaQAyZAE",
+    "title": "Side plank",
+    "channel": "Canadian Chiropractic Guideline Initiative (CCGI)",
+    "demo": [26, 38]
+  },
+  "variation": {
+    "title": "Forearm side plank",
+    "summary": "Side plank on one forearm and the side of the bottom foot, feet stacked and top hand on the hip, lifting the hips until the body is one straight line from head to feet, holding, then lowering.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Lying on one side with the legs straight and the feet stacked, propped on the bottom forearm with the elbow directly under the shoulder and the forearm pointing forward, square to the body. Top hand rests on the top hip. In the hold only the forearm and the side of the bottom foot touch the floor, and the head, shoulders, hips, knees and feet form one straight line.",
+    "grip": "Bottom hand in a relaxed loose fist on the floor; top hand resting on the hip.",
+    "range": "Start: hips and legs resting on the floor, propped on the forearm. Hold: hips lifted until the body is straight from head to feet, then held still. Finish: hips lowered back to the floor.",
+    "views": ["FRONT VIEW", "FEET-END THREE-QUARTER"],
+    "viewDetails": [
+      "Camera at floor level facing the front of the body, showing the straight line from head to feet, the elbow under the shoulder and the top hand on the hip.",
+      "Camera low beyond the feet and to the front, showing the stacked feet, the hips stacked over each other and the forearm pointing forward from under the shoulder."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Lying on the side, legs straight and feet stacked, propped on the forearm with the elbow under the shoulder, hips resting on the floor, top hand on the hip. No arrows."
+      },
+      {
+        "label": "2 · HOLD",
+        "pose": "Hips lifted so the body is one straight line from head to feet, resting on the forearm and the side of the bottom foot, top hand on the hip, neck neutral. A small arrow under the hips points up."
+      },
+      {
+        "label": "3 · FINISH",
+        "pose": "Hips lowered back to the floor to end the hold, still propped on the forearm, feet still stacked. A small arrow beside the hips points down."
+      }
+    ],
+    "footer": [
+      "Elbow under shoulder",
+      "Head to feet in line",
+      "Stop when hips sag"
+    ],
+    "fixed": "the bottom forearm and elbow, the stacked feet and their contact points on the floor"
+  },
+  "checksums": {
+    "guide": "dfde07f211afee87c3e3e57428a7ad17f813b5123c667cc3125829739b6c53b7",
+    "source": "cb802a6b8aefb2c0fa34374ba77809a8ed2d75e80aaf008a8d48c0d6c1a5a57c",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

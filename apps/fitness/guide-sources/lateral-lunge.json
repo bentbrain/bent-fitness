@@ -1,0 +1,44 @@
+{
+  "id": "lateral-lunge",
+  "video": {
+    "id": "u1K3p7YS31g",
+    "title": "How to Do Side Lunges: A Guide from Physical Therapists",
+    "channel": "Hinge Health",
+    "demo": [10, 38]
+  },
+  "variation": {
+    "title": "Bodyweight lateral lunge",
+    "summary": "Lateral lunge from a wide stance with the hands clasped at the chest: the weight shifts over one foot, bending that knee and pushing the hips back while the other leg stays straight, then pushes back to the middle.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Wide stance, feet about twice hip width apart, toes pointing forward, both feet flat. Hands clasped together in front of the chest with the elbows bent. Torso tall at the start. The feet stay in the same spots for every rep.",
+    "grip": "No grip. Hands clasped together in front of the chest.",
+    "range": "Start: standing tall in the wide stance with both legs straight. Lunge: weight shifted over one foot, that knee bent and in line with the toes, hips pushed back and lowered, torso leaning slightly forward from the hips, the other leg straight with its foot flat. Return: pushing through the bent leg's foot back to the tall wide stance.",
+    "views": ["FRONT VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Camera directly in front at chest height showing the wide stance, the weight shifted over one bent knee and the other leg straight.",
+      "Camera in front and to one side at hip height showing the hips pushed back, the slight forward lean of the torso and both feet flat."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Wide stance, both legs straight, toes forward, hands clasped at the chest. No arrows."
+      },
+      {
+        "label": "2 · SHIFT",
+        "pose": "Weight over one foot, that knee bent in line with the toes, hips back and lowered, torso leaning slightly forward, other leg straight, both feet flat. Arrow beside the hips points sideways and down toward the bent leg."
+      },
+      {
+        "label": "3 · RETURN",
+        "pose": "Pushing through the bent leg's foot, hips rising back toward the middle of the wide stance. Arrow beside the hips points sideways back toward the middle."
+      }
+    ],
+    "footer": ["Feet stay planted", "Other leg straight", "Hips back"],
+    "fixed": "both feet, flat on the floor in the same wide stance"
+  },
+  "checksums": {
+    "guide": "43b201e4b51c6b66e6ec20780082bc8aaa70541c0bdaf53b6e3e3a6954117923",
+    "source": "c580f13a53ad78e000f3e9e166f1600b15e9f1974062cc26a24318fc55924115",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

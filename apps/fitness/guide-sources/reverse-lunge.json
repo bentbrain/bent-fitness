@@ -1,0 +1,48 @@
+{
+  "id": "reverse-lunge",
+  "video": {
+    "id": "Ry-wqegeKlE",
+    "title": "How To Perform The Reverse Lunge",
+    "channel": "Dr. Carl Baird",
+    "demo": [19, 31]
+  },
+  "variation": {
+    "title": "Bodyweight reverse lunge",
+    "summary": "Reverse lunge with no weights and the hands clasped in front of the chest: from standing, one foot steps straight back, the back knee lowers to just above the floor, then the front leg drives back up to standing.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Starts standing tall, feet about hip width apart, hands clasped together in front of the chest with the elbows bent. One foot takes a long step straight back and lands on the ball of the foot with the heel raised. The front foot stays flat in the same spot for every rep.",
+    "grip": "No grip. Hands clasped together in front of the chest.",
+    "range": "Top: standing tall with the feet side by side. Bottom: back knee lowered to just above the floor, front knee bent about 90 degrees over the front foot with the shin close to vertical, torso upright with a slight forward lean. The stepping foot returns beside the front foot at the top of each rep.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at hip height showing the long step back, the back heel raised, the back knee just above the floor and the front shin close to vertical.",
+      "Camera in front and to one side at hip height showing the hip-width foot spacing, the hands clasped at the chest and the front knee in line with the front foot."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Standing tall, feet hip width apart, hands clasped in front of the chest. No arrows."
+      },
+      {
+        "label": "2 · STEP BACK",
+        "pose": "Bottom: one foot stepped straight back onto the ball of the foot, back knee just above the floor, front knee bent about 90 degrees over the front foot, torso upright with a slight forward lean, hands still at the chest. Arrow beside the back foot points backward."
+      },
+      {
+        "label": "3 · RETURN",
+        "pose": "Pushing through the front foot to rise, back foot swinging forward to land beside the front foot. Arrow beside the moving foot points forward."
+      }
+    ],
+    "footer": [
+      "Step straight back",
+      "Back knee toward floor",
+      "Push through front foot"
+    ],
+    "fixed": "the front foot, flat on the floor in the same spot for every rep"
+  },
+  "checksums": {
+    "guide": "ece5c83d193622fb43e017850b828385f0f0d381eba680c20a9d9c87bc27f69d",
+    "source": "6aa1fe00b4feee8a9eb4a3d7c646349c2dd9cb8b7646e2f8d6f906f25a83a999",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

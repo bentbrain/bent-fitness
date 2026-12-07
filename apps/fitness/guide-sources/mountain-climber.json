@@ -1,0 +1,48 @@
+{
+  "id": "mountain-climber",
+  "video": {
+    "id": "ixxk9Qfn61o",
+    "title": "How To Perform Mountain Climbers - Exercise Tutorial",
+    "channel": "Buff Dudes",
+    "demo": [57, 72]
+  },
+  "variation": {
+    "title": "Mountain climber",
+    "summary": "Fast alternating mountain climbers from a push-up position on straight arms: driving one knee up toward the chest while the other leg stays back, then switching legs in a quick running rhythm with the hands planted.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Push-up position on straight arms, hands flat on the floor about shoulder width apart under or slightly in front of the shoulders, legs back behind on the balls of the feet. Hips held about level with or a little above the shoulders with the upper back slightly rounded, head down in line with the spine.",
+    "grip": "Hands flat on the floor, fingers spread and pointing forward.",
+    "range": "One knee drives forward under the body toward the chest, the foot touching down on the ball under the hips, while the other leg stays extended back. The legs switch in one quick movement so the feet pass each other. The hands stay planted and the shoulders stay over the hands throughout.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at floor level showing the straight arms, the hip height and one knee driven under the body toward the chest with the other leg extended back.",
+      "Camera in front and to one side at hip height, showing the hands shoulder width apart and the knee driving forward under the body."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Push-up position on straight arms, hands under the shoulders, feet together behind on the balls of the feet, hips about level with the shoulders. No arrows."
+      },
+      {
+        "label": "2 · DRIVE",
+        "pose": "One knee driven up toward the chest with the foot on the ball under the hips, the other leg extended back, hands planted. An arrow beside the bent knee points forward toward the chest."
+      },
+      {
+        "label": "3 · SWITCH",
+        "pose": "Legs switched: the first leg now extended back and the other knee driven toward the chest, hands still planted. One arrow beside the forward knee points toward the chest and one beside the back foot points back."
+      }
+    ],
+    "footer": [
+      "Hands stay planted",
+      "Knees toward chest",
+      "Keep a quick rhythm"
+    ],
+    "fixed": "both hands and their contact points on the floor, the straight arms and the shoulders over the hands"
+  },
+  "checksums": {
+    "guide": "8d15486f04e6d508d0db114ba309dee9281c9855d90ccde617d84b9efc1c2056",
+    "source": "6b627667b9304169944556fbe19ae79039cd862a1e57a39d548ea83f2772dd48",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

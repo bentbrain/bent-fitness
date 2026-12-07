@@ -1,4 +1,6 @@
+import { appContract } from "./app";
 import type { Settings } from "./domain";
+import { rankTemplates } from "./templates";
 import type { Experience, SetupProfile } from "./templates";
 
 export const setupCopy = {
@@ -37,6 +39,9 @@ export const setupCopy = {
     use: "Use this plan",
     more: "Show all templates",
     none: "No template fits this equipment. Choose another way to build your plan.",
+    /** When templates fit the equipment but Fitness can't save them yet. */
+    later:
+      "Templates for this equipment aren't available yet. Choose another way to build your plan.",
     back: "Choose another way",
   },
   build: {
@@ -81,6 +86,17 @@ export const dayChoices: {
   { value: "strength", label: "Strength" },
   { value: "run", label: "Run" },
 ];
+
+/**
+ * What the template list says when it offers `profile` no template: that
+ * templates for the equipment aren't available yet when they fit but need a
+ * newer records contract than Fitness stores, or that none fit.
+ */
+export function noTemplatesText(profile: SetupProfile) {
+  return rankTemplates(profile, appContract).length > 0
+    ? setupCopy.templates.later
+    : setupCopy.templates.none;
+}
 
 /** The details onboarding starts with. */
 export function startingProfile(): SetupProfile {

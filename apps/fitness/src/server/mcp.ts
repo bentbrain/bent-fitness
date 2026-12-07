@@ -255,7 +255,7 @@ export function instructions(access: AgentAccess) {
       "To set up or change the user's training, ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then call fitness_get_training_plan and filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
       ...(customExercisesSaved()
         ? [
-            "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and most with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
+            "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and some with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
           ]
         : []),
       "Use dryRun to check the sessions, replacements and warnings. After saving a proposal, send the review link. The plan changes when the user accepts it in Fitness.",

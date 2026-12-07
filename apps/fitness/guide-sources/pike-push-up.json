@@ -1,0 +1,44 @@
+{
+  "id": "pike-push-up",
+  "video": {
+    "id": "226O2XfevJ0",
+    "title": "How To Do Pike Push Ups",
+    "channel": "Calixpert",
+    "demo": [96, 108]
+  },
+  "variation": {
+    "title": "Pike push-up",
+    "summary": "Floor pike push-up with the hips raised high and the legs straight, bending the elbows to lower the top of the head toward the floor in front of the hands and pressing back up.",
+    "equipment": "Floor only, optionally an exercise mat.",
+    "position": "Inverted V: hands flat on the floor a little wider than shoulder width, legs straight with the feet about hip width apart on the toes, hips high above the shoulders. Arms and back in one long line from hands to hips, head between the arms looking down at the floor.",
+    "grip": "Palms flat on the floor, fingers spread with the middle fingers pointing forward, hands a little wider than shoulder width.",
+    "range": "Top: arms straight, hips high, body in an inverted V. Bottom: elbows bent at about 45 degrees from the body, head lowered to just above the floor a little in front of the hands so the head and hands form a triangle, hips still high and legs straight. Hands and feet stay in the same spots.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at hip height showing the inverted V, the straight legs on the toes and the head lowering in front of the hands.",
+      "Camera in front and to one side at low height, showing the hands a little wider than shoulder width, the elbows angled back and the head between and in front of the hands."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Inverted V on hands and toes, arms straight, hips high, legs straight, head between the arms. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: elbows bent, top of the head just above the floor a little in front of the hands, forming a triangle with them, hips still high, legs straight. Arrow beside the head points down and slightly forward."
+      },
+      {
+        "label": "3 · PRESS",
+        "pose": "Pressing back to straight arms, hips staying high. Arrow beside the shoulders points up and slightly back."
+      }
+    ],
+    "footer": ["Hips stay high", "Head ahead of hands", "Elbows at 45 degrees"],
+    "fixed": "both hands and both feet and their exact contact points on the floor, and the straight legs"
+  },
+  "checksums": {
+    "guide": "43c39513c86be6d67892f7d3149e66be6858c39167326df54a9e91efa1cfa90f",
+    "source": "02d195e3ca012a8e440b2b41f71174c0cba3cfa6f765d1cab32444f1755e3641",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}
