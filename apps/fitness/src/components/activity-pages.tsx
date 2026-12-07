@@ -356,7 +356,14 @@ function BackToRun({
             params={{ id: runId }}
             search={{ from: resultsFrom }}
             onClick={(event) => {
-              if (goBack()) event.preventDefault();
+              // A modified click opens the link's address, such as in a new tab.
+              const plain =
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey;
+              if (plain && goBack()) event.preventDefault();
             }}
           />
         ) : (

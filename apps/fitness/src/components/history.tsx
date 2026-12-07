@@ -1,6 +1,11 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useBlocker, useLocation } from "@tanstack/react-router";
+import {
+  Link,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import { TextField } from "./fields";
 import {
@@ -199,6 +204,7 @@ export function runNames(
 export function History() {
   const { sync, settings, date, today } = useAccount();
   const wide = useWide();
+  const navigate = useNavigate();
   const completedWorkout = useLocation({
     select: (location) => location.state.fitnessCompletedWorkout,
   });
@@ -468,6 +474,14 @@ export function History() {
                   const record = sessions[index];
                   if (!record) return null;
                   const isSelected = record.id === selectedId;
+                  // On phones a run with details opens on its results, as
+                  // on the iPhone. Wide screens keep the detail beside the
+                  // list, and a run already open closes as before.
+                  const opensResults =
+                    !wide &&
+                    !isSelected &&
+                    record.data.kind === "run" &&
+                    Boolean(record.data.details);
                   return (
                     <li
                       key={record.id}
@@ -485,12 +499,19 @@ export function History() {
                         corrected={corrections.has(record.id)}
                         selected={isSelected}
                         phone={!wide}
-                        onSelect={() =>
-                          setChosen({
-                            date,
-                            id: isSelected && !wide ? "" : record.id,
-                          })
-                        }
+                        opensResults={opensResults}
+                        onSelect={() => {
+                          if (opensResults)
+                            void navigate({
+                              to: "/run-results/$id",
+                              params: { id: record.id },
+                            });
+                          else
+                            setChosen({
+                              date,
+                              id: isSelected && !wide ? "" : record.id,
+                            });
+                        }}
                       />
                       {!wide && isSelected && detail}
                     </li>
@@ -528,6 +549,7 @@ function HistoryRow({
   corrected,
   selected,
   phone,
+  opensResults,
   onSelect,
 }: {
   record: Session;
@@ -538,6 +560,8 @@ function HistoryRow({
   selected: boolean;
   /** Phones draw the circle at 20px, wide screens at 16px. */
   phone: boolean;
+  /** The row opens the run's results page instead of its detail. */
+  opensResults: boolean;
   onSelect: () => void;
 }) {
   const { settings } = useAccount();
@@ -558,7 +582,7 @@ function HistoryRow({
     <Button
       id={`result-${record.id}`}
       aria-label={label}
-      aria-expanded={selected}
+      aria-expanded={opensResults ? undefined : selected}
       className={cn(
         "flex min-h-13 w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors sm:gap-3",
         selected

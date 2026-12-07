@@ -208,6 +208,12 @@ export function RunResults({
       back={back}
       when={formatShortDate(run.date)}
       title={title}
+      facts={
+        <HeaderFacts
+          movingSeconds={run.details?.movingSeconds ?? run.minutes * 60}
+          distanceKm={run.distanceKm}
+        />
+      }
       actions={actions}
       notes={run.notes}
     >
@@ -283,6 +289,7 @@ function RunOnly({
   back,
   when,
   title,
+  facts,
   actions,
   notes,
   children,
@@ -290,6 +297,7 @@ function RunOnly({
   back: Back;
   when: string;
   title: string;
+  facts: ReactNode;
   actions: ReactNode;
   notes: string | undefined;
   children: ReactNode;
@@ -314,6 +322,7 @@ function RunOnly({
         <h1 className="m-0 text-[30px] leading-none font-bold tracking-tight md:text-[52px]">
           {title}
         </h1>
+        {facts}
         <div className="pt-2">{actions}</div>
       </header>
       {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
@@ -497,7 +506,6 @@ function ResultsBody({
   const splits = useMemo(() => splitRows(details), [details]);
   const steps = useMemo(() => stepRows(details), [details]);
   const zones = useMemo(() => heartRateZones(details, age), [details, age]);
-  const pace = distanceKm > 0 ? details.movingSeconds / distanceKm : undefined;
   return (
     <article
       // Run figures are health data: feedback never captures them.
@@ -526,7 +534,11 @@ function ResultsBody({
             label={`${formatShortDate(date)}, ${title}, done`}
           />
         </div>
-        <HeaderFacts details={details} distanceKm={distanceKm} pace={pace} />
+        <HeaderFacts
+          details={details}
+          movingSeconds={details.movingSeconds}
+          distanceKm={distanceKm}
+        />
         <div className="pt-2">{actions}</div>
       </header>
       {notes ? <p className="m-0 max-w-prose wrap-anywhere">{notes}</p> : null}
@@ -582,15 +594,20 @@ function ResultsBody({
   );
 }
 
+/**
+ * The run's distance, moving time and pace, then the other figures its
+ * details have. Without details, the run's own time stands in.
+ */
 function HeaderFacts({
   details,
+  movingSeconds,
   distanceKm,
-  pace,
 }: {
-  details: RunDetails;
+  details?: RunDetails;
+  movingSeconds: number;
   distanceKm: number;
-  pace: number | undefined;
 }) {
+  const pace = distanceKm > 0 ? movingSeconds / distanceKm : undefined;
   const big = [
     {
       icon: "route" as const,
@@ -600,9 +617,9 @@ function HeaderFacts({
     },
     {
       icon: "timer" as const,
-      value: formatRunClock(details.movingSeconds),
+      value: formatRunClock(movingSeconds),
       unit: "moving",
-      label: `${runResultsCopy.movingTime} ${formatRunClock(details.movingSeconds)}`,
+      label: `${runResultsCopy.movingTime} ${formatRunClock(movingSeconds)}`,
     },
     ...(pace
       ? [
@@ -615,41 +632,45 @@ function HeaderFacts({
         ]
       : []),
   ];
-  const more = [
-    details.heartRate && {
-      icon: "heart" as const,
-      text: `${details.heartRate.average}`,
-      label: `Average heart rate ${details.heartRate.average} bpm`,
-    },
-    details.ascentMetres !== undefined && {
-      icon: "mountain" as const,
-      text: `${Math.round(details.ascentMetres)} m`,
-      label: `Climbed ${Math.round(details.ascentMetres)} metres`,
-    },
-    details.energyKcal !== undefined && {
-      icon: "flame" as const,
-      text: `${Math.round(details.energyKcal)}`,
-      label: `${Math.round(details.energyKcal)} kilocalories`,
-    },
-    details.weather && {
-      icon: "cloud" as const,
-      text: `${Math.round(details.weather.celsius)}°`,
-      label: [
-        details.weather.condition,
-        `${Math.round(details.weather.celsius)} degrees`,
-        details.weather.humidityPercent === undefined
-          ? undefined
-          : `${Math.round(details.weather.humidityPercent)}% humidity`,
-      ]
-        .filter(Boolean)
-        .join(", "),
-    },
-    details.effort !== undefined && {
-      icon: "effort" as const,
-      text: `${Math.round(details.effort)}/10`,
-      label: runResultsCopy.effort(Math.round(details.effort)),
-    },
-  ].filter((fact) => !!fact);
+  const more = (
+    details
+      ? [
+          details.heartRate && {
+            icon: "heart" as const,
+            text: `${details.heartRate.average}`,
+            label: `Average heart rate ${details.heartRate.average} bpm`,
+          },
+          details.ascentMetres !== undefined && {
+            icon: "mountain" as const,
+            text: `${Math.round(details.ascentMetres)} m`,
+            label: `Climbed ${Math.round(details.ascentMetres)} metres`,
+          },
+          details.energyKcal !== undefined && {
+            icon: "flame" as const,
+            text: `${Math.round(details.energyKcal)}`,
+            label: `${Math.round(details.energyKcal)} kilocalories`,
+          },
+          details.weather && {
+            icon: "cloud" as const,
+            text: `${Math.round(details.weather.celsius)}°`,
+            label: [
+              details.weather.condition,
+              `${Math.round(details.weather.celsius)} degrees`,
+              details.weather.humidityPercent === undefined
+                ? undefined
+                : `${Math.round(details.weather.humidityPercent)}% humidity`,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          },
+          details.effort !== undefined && {
+            icon: "effort" as const,
+            text: `${Math.round(details.effort)}/10`,
+            label: runResultsCopy.effort(Math.round(details.effort)),
+          },
+        ]
+      : []
+  ).filter((fact) => !!fact);
   return (
     <div className="mt-3 flex flex-wrap items-end gap-x-10 gap-y-4">
       <dl className="m-0 grid grid-cols-3 gap-3 md:flex md:gap-10">
