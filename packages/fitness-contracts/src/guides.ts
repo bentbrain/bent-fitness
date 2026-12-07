@@ -594,23 +594,6 @@ export const guides: Guide[] = [
     credit: "Dr. Carl Baird · Split squat",
   },
   {
-    id: "wall-sit",
-    revision: "",
-    illustrationAlt:
-      "Wall sit from the side and front three-quarter angle, showing leaning back against a wall, a hold with the thighs parallel with the floor and sliding back up the wall to finish.",
-    setup:
-      "Stand with your back against a wall and walk your feet about two feet out, hip width apart. Brace your core.",
-    steps: [
-      "Slide down the wall until your thighs are about parallel with the floor.",
-      "Adjust your feet so your knees sit directly above your ankles. Keep your back flat against the wall and your hands on your thighs, and keep breathing.",
-      "Hold, then press your hands on the wall to slide back up.",
-    ],
-    avoid:
-      "Log seconds, not reps. Avoid putting your weight in your toes, letting your knees move past your toes or arching your back away from the wall. To practise, slide only partway down.",
-    video: "JaZNYM3zAP0",
-    credit: "Well+Good · Wall sit",
-  },
-  {
     id: "glute-bridge",
     revision: "",
     illustrationAlt:
@@ -645,23 +628,6 @@ export const guides: Guide[] = [
     credit: "MedStar Health · Single-leg glute bridge",
   },
   {
-    id: "single-leg-calf-raise",
-    revision: "",
-    illustrationAlt:
-      "Single-leg calf raise from the side and rear three-quarter angle, showing standing on one foot with a hand on a chair back, rising onto the ball of the foot and lowering slowly.",
-    setup:
-      "Stand just behind a sturdy chair or beside a countertop and rest one hand on it for balance. Point your toes forward and lift one foot off the floor behind you.",
-    steps: [
-      "Breathe out and push up onto the ball of your standing foot as high as you can.",
-      "Keep your knee straight and your ankle in line as you rise. Use your calf rather than swinging your hips.",
-      "Breathe in and lower your heel slowly to the floor. Complete both sides.",
-    ],
-    avoid:
-      "Avoid leaning on your hand, dropping down quickly or letting your ankle roll in or out. Record the reps for each side.",
-    video: "kZSJlG6ntWg",
-    credit: "Wellen · Single-leg calf raise",
-  },
-  {
     id: "push-up",
     revision: "",
     illustrationAlt:
@@ -677,23 +643,6 @@ export const guides: Guide[] = [
       "Avoid letting your hips sag or pike up, flaring your elbows out wide or cutting the range short. To practise, do incline or knee push-ups first.",
     video: "IODxDxX7oi4",
     credit: "Calisthenicmovement · Push-up",
-  },
-  {
-    id: "incline-push-up",
-    revision: "",
-    illustrationAlt:
-      "Incline push-up on a counter-height table from the side and front three-quarter angle, showing a straight-arm lean with the hands on the table edge, lowering the chest to the edge and pressing back.",
-    setup:
-      "Stand facing a sturdy counter or table about hip height. Place your hands on its edge about shoulder width apart, then step your feet back together until your body is straight from head to heels.",
-    steps: [
-      "Brace your abdomen and glutes so your body stays in one line.",
-      "Bend your elbows, keeping them back close to your sides, and lower your chest until it is just above the edge.",
-      "Press through your hands back to straight arms.",
-    ],
-    avoid:
-      "Avoid letting your hips sag or bending at the waist. Use a surface that won't slide. To make it harder, use a lower surface; to make it easier, use a higher one or a wall.",
-    video: "GDTFPZFz960",
-    credit: "Husky Orthopaedics · Counter push-up",
   },
   {
     id: "knee-push-up",

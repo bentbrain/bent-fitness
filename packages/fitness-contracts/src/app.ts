@@ -48,7 +48,7 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   chooses a plan.
  * - 14: the planned run a run completed (`planned` on a run: its name and
  *   whether it had set steps), kept when the plan changes.
- * - 15: eighteen more bodyweight catalogue exercises that need only the
+ * - 15: fifteen more bodyweight catalogue exercises that need only the
  *   floor, with guides that show their written steps and tutorial video.
  *
  * A build declares a contract only once its screens show and keep every
@@ -107,12 +107,9 @@ const addedExercises: Record<number, readonly string[]> = {
     "reverse-lunge",
     "lateral-lunge",
     "bodyweight-split-squat",
-    "wall-sit",
     "glute-bridge",
     "single-leg-glute-bridge",
-    "single-leg-calf-raise",
     "push-up",
-    "incline-push-up",
     "knee-push-up",
     "pike-push-up",
     "dead-bug",

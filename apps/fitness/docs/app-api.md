@@ -19,22 +19,22 @@ Each request sends `X-Fitness-Contract` with the highest records version the bui
 
 It answers `503` with `{"error"}` when the database holds no stored contract, holds one newer than the deployment understands, or the role it connects as lacks a privilege loads and saves need, and until `schema.sql` adds every column it reads, `database_id` and `raise_nonce` included, and the indexes it uses to find receipts.
 
-| Version | Adds                                                                                                                                   |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 2       | Carbs, fat and fibre on meals and saved meals, and the tracked nutrients                                                               |
-| 3       | Load types on custom exercises, and the planning profile in settings                                                                   |
-| 4       | Exercises an assistant wrote for the account (`customExercises`) and those switched to the catalogue (`exerciseLinks`) in settings     |
-| 5       | Routines, dated plans, links and workouts that use the 20 barbell, machine, cable and bodyweight exercises in the catalogue            |
-| 6       | Named runs with ordered time or distance steps and optional pace ranges, either recurring or dated                                     |
-| 7       | Additional planned sessions on a date and their linked results                                                                         |
-| 8       | Nutrition sources and confidence on meals, and serving weights on saved meals                                                          |
-| 9       | Whether Apple Watch speaks run cues (`watchSpeech` in settings)                                                                        |
-| 10      | Photo requests that name their account                                                                                                 |
-| 11      | Run details from Apple Health (`details` on a run) and `GET /api/app/run-details/<id>`                                                 |
-| 12      | Repeats the run planner made (`repeats` on a structured run), over steps that still list every rep                                     |
-| 13      | Settings with no routines and rest on every day: a profile saved before its owner chooses a plan                                       |
-| 14      | The planned run a run completed (`planned` on a run: its name and whether it had set steps), kept when the plan changes                |
-| 15      | Routines, dated plans, added sessions, links and workouts that use the 18 bodyweight exercises in the catalogue that need no equipment |
+| Version | Adds                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 2       | Carbs, fat and fibre on meals and saved meals, and the tracked nutrients                                                                 |
+| 3       | Load types on custom exercises, and the planning profile in settings                                                                     |
+| 4       | Exercises an assistant wrote for the account (`customExercises`) and those switched to the catalogue (`exerciseLinks`) in settings       |
+| 5       | Routines, dated plans, links and workouts that use the 20 barbell, machine, cable and bodyweight exercises in the catalogue              |
+| 6       | Named runs with ordered time or distance steps and optional pace ranges, either recurring or dated                                       |
+| 7       | Additional planned sessions on a date and their linked results                                                                           |
+| 8       | Nutrition sources and confidence on meals, and serving weights on saved meals                                                            |
+| 9       | Whether Apple Watch speaks run cues (`watchSpeech` in settings)                                                                          |
+| 10      | Photo requests that name their account                                                                                                   |
+| 11      | Run details from Apple Health (`details` on a run) and `GET /api/app/run-details/<id>`                                                   |
+| 12      | Repeats the run planner made (`repeats` on a structured run), over steps that still list every rep                                       |
+| 13      | Settings with no routines and rest on every day: a profile saved before its owner chooses a plan                                         |
+| 14      | The planned run a run completed (`planned` on a run: its name and whether it had set steps), kept when the plan changes                  |
+| 15      | Routines, dated plans, added sessions, links and workouts that use the 15 bodyweight exercises in the catalogue that need only the floor |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. Fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 
