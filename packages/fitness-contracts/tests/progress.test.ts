@@ -175,7 +175,7 @@ describe("sessions per week", () => {
     expect(weekPlanDate(current!, today)).toBe(today);
   });
 
-  test("an added session counts apart and never fills a missed planned session", () => {
+  test("a session added to a day counts toward the plan, and a result never fills a missed planned session", () => {
     const easy: ExtraSession = {
       id: "00000000-0000-4000-8000-000000000072",
       type: "run",
@@ -205,12 +205,12 @@ describe("sessions per week", () => {
       ["R done added"],
     ]);
     expect(week?.met).toBe(true);
-    expect(weekPlanCount(week!)).toEqual({ count: "5/5", added: "+2" });
+    expect(weekPlanCount(week!)).toEqual({ count: "6/6", added: "+1" });
     expect(weekPlanCountLabel(week!)).toBe(
-      "5 of 5 planned done, 2 added, plan met",
+      "6 of 6 planned done, 1 added, plan met",
     );
     expect(weekPlanLabel(week!)).toBe(
-      "Week of 23 Nov: 5 of 5 planned done, 2 added, plan met",
+      "Week of 23 Nov: 6 of 6 planned done, 1 added, plan met",
     );
     expect(dayPlanDetail(week!.days[2]!)).toBe(
       "Wed 25 Nov: Strength B, done; Easy run, added, done",
@@ -224,7 +224,7 @@ describe("sessions per week", () => {
       ["R done added"],
     ]);
     expect(missed?.met).toBe(false);
-    expect(weekPlanCount(missed!)).toEqual({ count: "4/5", added: "+2" });
+    expect(weekPlanCount(missed!)).toEqual({ count: "5/6", added: "+1" });
   });
 
   test("a result no session matched takes its routine's letter", () => {
@@ -235,7 +235,13 @@ describe("sessions per week", () => {
       2,
     );
     expect(week?.days[3]?.sessions).toEqual([
-      { kind: "b", name: routineB.name, state: "done", added: true },
+      {
+        kind: "b",
+        name: routineB.name,
+        state: "done",
+        added: true,
+        planned: false,
+      },
     ]);
   });
 

@@ -1190,8 +1190,9 @@ export function segmentState(
 
 /**
  * The week's totals rings: one segment per strength session and per run,
- * in the session's colour. Added sessions and results no session matched
- * count as added. A workout in progress still counts as planned.
+ * in the session's colour. Every session on the plan counts toward it,
+ * including sessions added to a day; results no session matched count as
+ * added. A workout in progress still counts as planned.
  */
 export function weekRings(
   settings: Settings,
@@ -1215,12 +1216,10 @@ export function weekRings(
     for (const session of info.sessions) {
       if (session.plan.type !== "strength" && session.plan.type !== "run")
         continue;
-      const segment: RingSegment = {
+      (session.plan.type === "run" ? runs : strength).push({
         kind: sessionKindOf(settings, session.plan),
         state: segmentState(session, day, active),
-        ...(session.plan.id ? { added: true } : {}),
-      };
-      (session.plan.type === "run" ? runs : strength).push(segment);
+      });
     }
     const extra = info.sessions.length
       ? unmatchedResults(info)

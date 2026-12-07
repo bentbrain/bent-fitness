@@ -128,17 +128,20 @@ export type WeekPlanSession = {
   state: RingSegment["state"];
   /** Added to the day, or recorded without a planned session to complete. */
   added: boolean;
+  /** On the plan, from the repeating week or added to the day, so it counts toward the plan. */
+  planned: boolean;
 };
 export type WeekPlanDay = { date: string; sessions: WeekPlanSession[] };
 export type WeekPlanTotals = {
-  /** Sessions the plan set for the week; added sessions count apart. */
+  /** Sessions the plan set for the week, including sessions added to a day. */
   planned: number;
   /** Planned sessions done. */
   done: number;
-  /** Sessions whose day passed without a result, added ones included. */
+  /** Sessions whose day passed without a result. */
   notRecorded: number;
-  /** Sessions still to do from today, added ones included. */
+  /** Sessions still to do from today. */
   toGo: number;
+  /** Results no planned session matched, which count apart. */
   added: number;
   addedDone: number;
 };
@@ -195,6 +198,7 @@ export function weeklyPlan(
             name: session.name,
             state: segmentState(session, date, active),
             added: Boolean(session.plan.id),
+            planned: true,
           });
       const extra = info.sessions.length
         ? unmatchedResults(info)
@@ -212,13 +216,14 @@ export function weeklyPlan(
           name: result?.kind === "workout" ? result.name : "Run",
           state: "done",
           added: true,
+          planned: false,
         });
       }
       return { date, sessions };
     });
     const sessions = days.flatMap((day) => day.sessions);
-    const planned = sessions.filter((session) => !session.added);
-    const added = sessions.filter((session) => session.added);
+    const planned = sessions.filter((session) => session.planned);
+    const added = sessions.filter((session) => !session.planned);
     const totals: WeekPlanTotals = {
       planned: planned.length,
       done: planned.filter(({ state }) => state === "done").length,
@@ -314,7 +319,13 @@ export function weekPlanCountLabel(week: WeekPlan) {
  * 1 not recorded, 2 to go", in the totals ring's words.
  */
 export function weekPlanLabel(week: WeekPlan) {
-  const segments: RingSegment[] = week.days.flatMap((day) => day.sessions);
+  const segments = week.days.flatMap((day) =>
+    day.sessions.map(({ kind, state, planned }): RingSegment => ({
+      kind,
+      state,
+      ...(planned ? {} : { added: true }),
+    })),
+  );
   return [
     ringLabel(weekPlanTitle(week), segments),
     week.totals.toGo ? `${week.totals.toGo} to go` : undefined,
