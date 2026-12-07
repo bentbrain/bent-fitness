@@ -1,6 +1,6 @@
 # Exercise guide sources
 
-Each catalogue exercise has a guide (`packages/fitness-contracts/src/guides.ts`) and a source record here, and most have an illustration sheet with a thumbnail. Both apps load the sheet and thumbnail from `https://assets.bent.build/fitness/exercise-guides/`, the Fitness asset bucket, as AVIF files (`<id>-<revision>.avif` and `thumbs/<id>-<revision>.avif`). See [Guide pictures](#guide-pictures) for where the files live. The linked video is the reference: the guide text and the sheet show the variation it demonstrates.
+Each catalogue exercise has a guide (`packages/fitness-contracts/src/guides.ts`) and a source record here, and some have an illustration sheet with a thumbnail. Both apps load the sheet and thumbnail from `https://assets.bent.build/fitness/exercise-guides/`, the Fitness asset bucket, as AVIF files (`<id>-<revision>.avif` and `thumbs/<id>-<revision>.avif`). See [Guide pictures](#guide-pictures) for where the files live. The linked video is the reference: the guide text and the sheet show the variation it demonstrates.
 
 A source record holds:
 

@@ -325,7 +325,7 @@ export const planTemplates: readonly PlanTemplate[] = [
     levels: ["returning", "experienced"],
     kit: "bodyweight",
     schedule: [s, o, s, o, s, o, o],
-    sessionMinutes: 40,
+    sessionMinutes: 45,
     introductionWeeks: 2,
     routines: [
       {
@@ -348,7 +348,7 @@ export const planTemplates: readonly PlanTemplate[] = [
     levels: ["returning", "experienced"],
     kit: "bodyweight",
     schedule: [s, r, o, s, o, r, o],
-    sessionMinutes: 40,
+    sessionMinutes: 45,
     introductionWeeks: 2,
     routines: [
       {

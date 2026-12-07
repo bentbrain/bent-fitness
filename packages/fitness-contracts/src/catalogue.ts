@@ -685,7 +685,7 @@ export const catalogue: CatalogueExercise[] = [
   entry({
     id: "knee-push-up",
     name: "Knee push-up",
-    aliases: ["Kneeling push-up", "Modified push-up", "Knee press-up"],
+    aliases: ["Kneeling push-up", "Knee press-up"],
     equipment: [],
     load: "bodyweight",
     pattern: "horizontal-push",
@@ -714,7 +714,7 @@ export const catalogue: CatalogueExercise[] = [
     // Sides alternate; each side counts as a rep.
     id: "dead-bug",
     name: "Dead bug",
-    aliases: ["Deadbug", "Dead bug crunch"],
+    aliases: ["Deadbug"],
     equipment: [],
     load: "bodyweight",
     pattern: "core",
