@@ -153,9 +153,8 @@ describe("theme", () => {
         expect(contrast(value(`session-${session}-soft-foreground`), value("card"))).toBeGreaterThanOrEqual(4.5);
       });
 
-  // The Food rings, legend marks and centre total use the ring colours, which meet 3:1
-  // for graphics and large text. The legend's amounts, notes and the centre caption are
-  // small text in colours that meet 4.5:1.
+  // The Food rings and legend marks use the ring colours, which meet 3:1 for graphics.
+  // The legend's amounts and notes are text in colours that meet 4.5:1.
   for (const variant of variants)
     test(`${variant} Food ring colours read on the page`, () => {
       const value = (name: string) => token(variant, name) ?? "";

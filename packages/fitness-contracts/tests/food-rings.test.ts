@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  centreTotalKeepsRingColour,
   foodRingTracks,
   ringArcPath,
   ringFillAt,
@@ -267,16 +266,5 @@ describe("ring drawing", () => {
     expect(ringFillAt(9, 850)).toBeCloseTo(ringFillAt(4, 850));
     expect(ringFillAt(9, 2099)).toBeLessThan(4);
     expect(ringFillAt(9, 2100)).toBe(9);
-  });
-});
-
-describe("centreTotalKeepsRingColour", () => {
-  test("a total keeps the ring's colour up to six digits", () => {
-    // Large text may use the ring's colour at 3:1; a longer total shrinks and takes the darker shade.
-    expect(centreTotalKeepsRingColour(0)).toBe(true);
-    expect(centreTotalKeepsRingColour(2750)).toBe(true);
-    expect(centreTotalKeepsRingColour(999_999.4)).toBe(true);
-    expect(centreTotalKeepsRingColour(999_999.5)).toBe(false);
-    expect(centreTotalKeepsRingColour(1_000_000)).toBe(false);
   });
 });
