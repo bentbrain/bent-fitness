@@ -2,7 +2,7 @@ import { formatDate, sameEditedData, trainingRecords } from "@bent/fitness-contr
 import type { DayActivity, Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
 import { dayInfo } from "@bent/fitness-contracts/week";
-import type { SessionFacts } from "@bent/fitness-contracts/week";
+import type { RunSession, SessionFacts } from "@bent/fitness-contracts/week";
 
 type Run = Extract<Entity, { kind: "run" }>;
 type Correction = Extract<Entity, { kind: "workoutCorrection" }>;
@@ -61,9 +61,17 @@ export function removedWorkouts(records: RecordEntry[]) {
   });
 }
 
+/**
+ * A session's name, such as "Full body A". A run takes the planned run it
+ * completed, such as "Easy run" or "Threshold: 3 x 8 min", from `runSessions`.
+ */
+export function sessionName(session: SessionEntry, runs: Map<string, RunSession>) {
+  return session.data.kind === "run" ? (runs.get(session.id)?.name ?? "Run") : session.data.name;
+}
+
 /** "Easy run on Fri 20 Nov 2026" or "Full body A on Fri 20 Nov 2026". */
-export function sessionLabel(session: SessionEntry) {
-  return `${session.data.kind === "run" ? "Easy run" : session.data.name} on ${formatDate(session.data.date)}`;
+export function sessionLabel(session: SessionEntry, runs: Map<string, RunSession>) {
+  return `${sessionName(session, runs)} on ${formatDate(session.data.date)}`;
 }
 
 /** The change a workout's Remove action saves: a correction with no replacement. */

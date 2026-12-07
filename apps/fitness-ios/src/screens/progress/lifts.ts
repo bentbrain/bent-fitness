@@ -4,6 +4,7 @@ import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { resultKindOf, strengthSeries } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
+import { runSessions } from "@bent/fitness-contracts/week";
 
 type Units = Settings["units"];
 
@@ -95,13 +96,18 @@ function strengthLifts(settings: Settings, records: RecordEntry[], today: string
   });
 }
 
-/** Seconds per kilometre for each run with a distance in the weeks shown, oldest first. */
-export function runPaces(records: RecordEntry[], today: string) {
+/**
+ * Seconds per kilometre for each easy run with a distance in the weeks shown,
+ * oldest first. Runs with set steps, such as intervals, are left out.
+ */
+export function runPaces(settings: Settings, records: RecordEntry[], today: string) {
   const start = windowStart(today);
+  const runs = runSessions(settings, records);
   return (
     trainingRecords(records)
       .flatMap((record) =>
         record.data.kind === "run" &&
+        !runs.get(record.id)?.structured &&
         record.data.distanceKm > 0 &&
         record.data.date >= start &&
         record.data.date <= today
@@ -123,8 +129,8 @@ export function runPaces(records: RecordEntry[], today: string) {
 }
 
 /** The easy run pace as a key lift: lower is better, so the sparkline draws faster higher. */
-export function runPaceLift(records: RecordEntry[], today: string): KeyLift | null {
-  const paces = runPaces(records, today);
+export function runPaceLift(settings: Settings, records: RecordEntry[], today: string): KeyLift | null {
+  const paces = runPaces(settings, records, today);
   const first = paces[0];
   const last = paces.at(-1);
   if (!first || !last) return null;
@@ -142,6 +148,6 @@ export function runPaceLift(records: RecordEntry[], today: string): KeyLift | nu
 
 /** The key lifts on the overview: the three most recent exercises and the run pace. */
 export function keyLifts(settings: Settings, records: RecordEntry[], today: string): KeyLift[] {
-  const pace = runPaceLift(records, today);
+  const pace = runPaceLift(settings, records, today);
   return [...strengthLifts(settings, records, today).slice(0, 3), ...(pace ? [pace] : [])];
 }

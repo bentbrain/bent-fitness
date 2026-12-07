@@ -20,6 +20,7 @@ import {
   weightTrend,
 } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { useAccount } from "./account-context";
 import { pointText, strengthDetail, weighInDetail } from "./chart-details";
 import { ChartPopover } from "./chart-popover";
@@ -609,9 +610,19 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const workouts = new Map(results.map(({ id, data }) => [id, data]));
   // Oldest first. Runs on the same day keep the order History shows them
   // in, the one saved last being the latest.
+  const named = runSessions(settings, sync.records);
   const runs = results
     .flatMap(({ id, data, updatedAt }) =>
-      data.kind === "run" ? [{ id, updatedAt, ...data }] : [],
+      data.kind === "run"
+        ? [
+            {
+              id,
+              updatedAt,
+              ...data,
+              ...(named.get(id) ?? { name: "Run", structured: false }),
+            },
+          ]
+        : [],
     )
     .sort(
       (a, b) =>
@@ -638,7 +649,9 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
       return row ? [row] : [];
     })
     .slice(0, 4);
-  const pace = paceRow(runs.filter((run) => run.date >= since));
+  const pace = paceRow(
+    runs.filter((run) => !run.structured && run.date >= since),
+  );
   return (
     <Page
       className="gap-6 wrap-normal"
@@ -711,7 +724,13 @@ function RunsView({
   runs,
   pace,
 }: {
-  runs: { id: string; date: string; minutes: number; distanceKm: number }[];
+  runs: {
+    id: string;
+    name: string;
+    date: string;
+    minutes: number;
+    distanceKm: number;
+  }[];
   pace: KeyLift | undefined;
 }) {
   if (!runs.length)
@@ -722,7 +741,7 @@ function RunsView({
   // Runs on one day carry their place before the distance and time, so no
   // run's name begins another's.
   const days = withPlaces(
-    newestFirst.map((run) => `Easy run on ${formatDate(run.date)}`),
+    newestFirst.map((run) => `${run.name} on ${formatDate(run.date)}`),
   );
   const labels = newestFirst.map(
     (run, index) =>
@@ -762,7 +781,7 @@ function RunsView({
                   </span>
                   <SessionSwatch kind="run" />
                   <span className="min-w-0 flex-1 truncate font-semibold">
-                    Easy run
+                    {run.name}
                   </span>
                   <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {km} km

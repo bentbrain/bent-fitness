@@ -82,6 +82,46 @@ export function sessionName(plan: Plan) {
       : "Rest";
 }
 
+/** How Progress and History name a recorded run. */
+export type RunSession = {
+  /**
+   * The planned run it completed, such as "Threshold: 3 x 8 min" or "Easy
+   * run", or "Run" when it completed no planned session.
+   */
+  name: string;
+  /**
+   * It completed a planned run with set steps, such as intervals, so easy
+   * run pace leaves it out.
+   */
+  structured: boolean;
+};
+
+/**
+ * Each run record's session by record ID, matched to the plan the way the
+ * week matches it: a run completes the added session it names, or the
+ * date's regular run.
+ */
+export function runSessions(settings: Settings, records: RecordEntry[]) {
+  const sessions = new Map<string, RunSession>();
+  for (const [date, day] of completedActivity(records)) {
+    if (!day.run) continue;
+    const plans = scheduledSessions(settings, date);
+    const results = sessionResults(plans, day);
+    for (const plan of plans) {
+      const recordId = results.get(plan.id);
+      if (plan.type === "run" && recordId)
+        sessions.set(recordId, {
+          name: sessionName(plan),
+          structured: Boolean(plan.run),
+        });
+    }
+    for (const { recordId, type } of day.sessions ?? [])
+      if (type === "run" && !sessions.has(recordId))
+        sessions.set(recordId, { name: "Run", structured: false });
+  }
+  return sessions;
+}
+
 export type DayState = "done" | "missed" | "planned" | "rest";
 
 /** The planned session's status and any training recorded on the day. */

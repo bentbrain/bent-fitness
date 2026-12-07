@@ -3,6 +3,7 @@ import { completedActivity, formatDate, formatShortDate, setResult } from "@bent
 import { planStateLabels } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
 import { cva } from "class-variance-authority";
 import { View } from "react-native";
@@ -24,6 +25,7 @@ import {
   removalFor,
   sessionAdded,
   sessionLabel,
+  sessionName,
   setState,
   workoutSeconds,
 } from "./history";
@@ -74,7 +76,7 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
   const added = sessionAdded(settings, completedActivity(sync.records), workout, today);
   const correction = correctionsByWorkout(sync.records).get(workout.id);
   const original = finishedOriginals(sync.records).get(workout.id);
-  const label = sessionLabel(workout);
+  const label = `${data.name} on ${formatDate(data.date)}`;
   const sets = data.exercises.flatMap((exercise) => exercise.sets);
   const done = sets.filter((set) => set.done).length;
   const seconds = workoutSeconds(data);
@@ -237,7 +239,9 @@ function RunDetail({ run }: { run: RunEntry }) {
   const { sync, settings, today } = useConfiguredAccount();
   const data = run.data;
   const added = sessionAdded(settings, completedActivity(sync.records), run, today);
-  const label = sessionLabel(run);
+  const runs = runSessions(settings, sync.records);
+  const name = sessionName(run, runs);
+  const label = sessionLabel(run, runs);
   const seconds = Math.round(data.minutes * 60);
   const pace = data.distanceKm > 0 ? Math.round(seconds / data.distanceKm) : undefined;
   return (
@@ -248,7 +252,7 @@ function RunDetail({ run }: { run: RunEntry }) {
         </AppText>
         <View className="flex-row items-center gap-3">
           <AppText weight="bold" accessibilityRole="header" className="shrink text-[30px] leading-9 tracking-tight">
-            Easy run
+            {name}
           </AppText>
           <StatusCircle state="done" added={added} size={24} surface="screen" />
         </View>

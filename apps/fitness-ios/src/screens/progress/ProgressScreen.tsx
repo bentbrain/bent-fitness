@@ -8,6 +8,7 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, strengthSeries, weekPlanCopy, weeklyPlan, weightTrend } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
+import { runSessions } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Badge, Card, EmptyState } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
@@ -20,7 +21,7 @@ import { haptic } from "../../ui/haptics";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { TrendChart } from "./charts";
-import { historySessions } from "./history";
+import { historySessions, sessionName } from "./history";
 import { keyLifts, progressWeeks, runPaceLift, runPaces } from "./lifts";
 import type { KeyLift } from "./lifts";
 import { SessionsChart } from "./SessionsChart";
@@ -323,9 +324,10 @@ function Strength() {
 
 function Runs() {
   const navigation = useTabNavigation<"ProgressTab">();
-  const { sync, today } = useConfiguredAccount();
-  const pace = runPaceLift(sync.records, today);
-  const paces = runPaces(sync.records, today);
+  const { sync, settings, today } = useConfiguredAccount();
+  const pace = runPaceLift(settings, sync.records, today);
+  const paces = runPaces(settings, sync.records, today);
+  const names = runSessions(settings, sync.records);
   const runs = historySessions(sync.records)
     .filter((session) => session.data.kind === "run")
     .slice(0, 8);
@@ -367,18 +369,24 @@ function Runs() {
         </Section>
       ) : null}
       <ListSection title="Recent runs" testID="progress-runs">
-        {runs.map((run) =>
-          run.data.kind === "run" ? (
+        {runs.map((run) => {
+          if (run.data.kind !== "run") return null;
+          const name = sessionName(run, names);
+          const date = formatShortDate(run.data.date);
+          const km = Math.round(run.data.distanceKm * 100) / 100;
+          const minutes = Math.round(run.data.minutes);
+          return (
             <ListRow
               key={run.id}
-              label={formatShortDate(run.data.date)}
-              description={`${Math.round(run.data.distanceKm * 100) / 100} km · ${Math.round(run.data.minutes)} min`}
+              label={name}
+              description={`${date} · ${km} km · ${minutes} min`}
+              accessibilityLabel={`${name}, ${date}, ${km} kilometres, ${minutes} minutes`}
               icon="figure.run"
               navigates
               onPress={() => navigation.navigate("HistoryDetail", { recordId: run.id })}
             />
-          ) : null,
-        )}
+          );
+        })}
       </ListSection>
       <HistoryLink />
     </>

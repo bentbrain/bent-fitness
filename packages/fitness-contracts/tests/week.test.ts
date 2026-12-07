@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addDays,
   completedActivity,
   createWorkout,
   defaultSettings,
@@ -42,6 +43,7 @@ import {
   reorderWeek,
   resetWeek,
   runSessionLink,
+  runSessions,
   saveExtraSession,
   saveRunPlan,
   sessionCopy,
@@ -1819,5 +1821,57 @@ describe("the Logbook week", () => {
       state: "inProgress",
       added: true,
     });
+  });
+});
+
+describe("run sessions", () => {
+  const tuesday = addDays(monday, 1);
+  const thursday = addDays(monday, 3);
+  const saturday = addDays(monday, 5);
+  const threshold = {
+    name: "Threshold: 3 x 8 min",
+    steps: [{ name: "Threshold", metric: "time" as const, target: 480 }],
+  };
+  const tempo: ExtraSession = {
+    id: "00000000-0000-4000-8000-000000000072",
+    type: "run",
+    run: {
+      name: "Tempo 20 min",
+      steps: [{ name: "Tempo", metric: "time", target: 1200 }],
+    },
+  };
+  const planned: Settings = {
+    ...settings,
+    dayPlans: { [saturday]: { type: "run", routine: null, run: threshold } },
+    extraSessions: { [tuesday]: [tempo] },
+  };
+
+  test("names each run after the planned run it completed", () => {
+    const easy = record(run(tuesday));
+    const added = record({ ...run(tuesday), planSessionId: tempo.id });
+    const hard = record(run(saturday));
+    const rest = record(run(thursday));
+    const sessions = runSessions(planned, [easy, added, hard, rest]);
+    expect(sessions.get(easy.id)).toEqual({
+      name: "Easy run",
+      structured: false,
+    });
+    expect(sessions.get(added.id)).toEqual({
+      name: "Tempo 20 min",
+      structured: true,
+    });
+    expect(sessions.get(hard.id)).toEqual({
+      name: "Threshold: 3 x 8 min",
+      structured: true,
+    });
+    expect(sessions.get(rest.id)).toEqual({ name: "Run", structured: false });
+  });
+
+  test("names a second run on a run day a run", () => {
+    const first = record({ ...run(saturday), planSessionId: regularSessionId });
+    const second = record({ ...run(saturday), unplanned: true });
+    const sessions = runSessions(planned, [first, second]);
+    expect(sessions.get(first.id)?.name).toBe("Threshold: 3 x 8 min");
+    expect(sessions.get(second.id)).toEqual({ name: "Run", structured: false });
   });
 });

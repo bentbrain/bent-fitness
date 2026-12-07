@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
-import { sessionFactsText } from "@bent/fitness-contracts/week";
+import { runSessions, sessionFactsText } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
 import { EmptyState, Notice } from "../../ui/Layout";
@@ -28,6 +28,7 @@ import {
   historySessions,
   removedWorkouts,
   sessionAdded,
+  sessionName,
 } from "./history";
 import type { CorrectionEntry, SessionEntry } from "./history";
 import { historyNotice } from "./notice";
@@ -64,12 +65,14 @@ function DateCell({ date, onVolt }: { date: string; onVolt: boolean }) {
  */
 function SessionRow({
   session,
+  name,
   added,
   corrected,
   selected,
   onLayout,
 }: {
   session: SessionEntry;
+  name: string;
   added: boolean;
   corrected: boolean;
   selected: boolean;
@@ -81,7 +84,6 @@ function SessionRow({
   const data = session.data;
   const kind = resultKindOf(settings, data);
   const facts = historyFacts(data);
-  const name = data.kind === "run" ? "Easy run" : data.name;
   const label = [
     formatDate(data.date),
     name,
@@ -247,6 +249,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
 
   const corrections = correctionsByWorkout(sync.records);
   const sessions = historySessions(sync.records);
+  const runs = runSessions(settings, sync.records);
   const groups = groupByMonth(sessions, today);
   const activity = completedActivity(sync.records);
   const completedWorkout = notice?.workoutId;
@@ -339,6 +342,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
                   <SessionRow
                     key={session.id}
                     session={session}
+                    name={sessionName(session, runs)}
                     added={sessionAdded(settings, activity, session, today)}
                     corrected={Boolean(corrections.get(session.id)?.data.replacement)}
                     selected={session.id === chosen?.id}
