@@ -83,6 +83,7 @@ struct TodayWidgetView: View {
 /// families sit on the app's ink card in light and dark mode.
 struct TodayFamilyView: View {
   @Environment(\.widgetRenderingMode) private var renderingMode
+  @Environment(\.redactionReasons) private var redaction
   let family: WidgetFamily
   let content: TodayEntry.Content
 
@@ -91,12 +92,15 @@ struct TodayFamilyView: View {
     // The account's plan and food are redacted where iOS hides private
     // content, such as on the Lock Screen while the iPhone is locked.
     let sensitive = content.showsAccount
+    // The Small and Medium cards that hide private content carry no dated link,
+    // so a tap on them opens the app as it was.
+    let cardLink = redaction.contains(.privacy) ? nil : content.link(\.week)
     switch family {
     case .systemMedium:
       TodayMedium(content: content, ink: ink)
         .privacySensitive(sensitive)
         .todayCard()
-        .widgetURL(content.link(\.week))
+        .widgetURL(cardLink)
     case .accessoryRectangular:
       TodayRectangular(content: content)
         .privacySensitive(sensitive)
@@ -115,7 +119,7 @@ struct TodayFamilyView: View {
       TodaySmall(content: content, ink: ink)
         .privacySensitive(sensitive)
         .todayCard()
-        .widgetURL(content.link(\.week))
+        .widgetURL(cardLink)
     }
   }
 }
