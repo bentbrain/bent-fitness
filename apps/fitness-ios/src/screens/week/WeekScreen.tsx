@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { SafeAreaListener } from "react-native-safe-area-context";
-import { completedActivity, mondayOf, multipleSessionsContract } from "@bent/fitness-contracts/domain";
+import { completedActivity, mondayOf } from "@bent/fitness-contracts/domain";
 import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo, editCopy, weekCopy } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
@@ -11,7 +11,7 @@ import { TabScreen } from "../../ui/TabScreen";
 import { DaySheet } from "./DaySheet";
 import { chooseWeekDay, saveStatus } from "./logic";
 import { useOpenDaySheet } from "./navigation";
-import { WeekEditor } from "./WeekEditor";
+import { useWeekEditor } from "./WeekEditor";
 import type { WeekMessage } from "./WeekEditor";
 import { DateNav } from "../shared/DateNav";
 import { WeekList } from "./WeekList";
@@ -22,8 +22,8 @@ import { useStartWorkout } from "./useStartWorkout";
  * The week: its dates, the totals rings and one row per day, with the
  * selected day in a row above the tab bar. Choosing a day opens its plan
  * in a sheet. Closing the row hides it until a day is chosen or the date
- * changes. Edit turns the days into the week's editor and hides the sheet
- * until editing is done.
+ * changes. Edit turns the days into the week's editor, with its action bar
+ * above the tab bar in place of the sheet until editing is done.
  */
 export function WeekScreen() {
   const { sync, date, setDate, settings, today } = useConfiguredAccount();
@@ -37,6 +37,8 @@ export function WeekScreen() {
   const [closedOn, setClosedOn] = useState<string | null>(null);
   const [message, setMessage] = useState<WeekMessage | null>(null);
   const [editing, setEditing] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
+  const editor = useWeekEditor({ monday, onDone: () => setEditing(false), onMessage: setMessage });
   // A closed sheet opens again for another date.
   if (closedOn !== null && closedOn !== date) setClosedOn(null);
   // Choosing a day opens its plan, and its row is there when the plan closes.
@@ -53,8 +55,6 @@ export function WeekScreen() {
               <IconButton
                 icon="pencil"
                 label={editCopy.edit}
-                // Older stored records contracts can't hold a day's added or removed sessions.
-                disabled={sync.storedContract < multipleSessionsContract}
                 onPress={() => {
                   setMessage(null);
                   setEditing(true);
@@ -80,19 +80,30 @@ export function WeekScreen() {
               </Notice>
             ) : null}
             {editing ? (
-              <WeekEditor key={monday} monday={monday} onDone={() => setEditing(false)} onMessage={setMessage} />
+              editor.list
             ) : (
               <Card className="gap-0 overflow-hidden p-0">
                 <WeekList monday={monday} onChoose={chooseDay} />
               </Card>
             )}
           </Stack>
-          {/* Room for the compact sheet, so the last day scrolls clear of it. */}
+          {/* Room for the compact sheet or the editor's bar, so the last day scrolls clear of it. */}
           <View
             // eslint-disable-next-line no-restricted-syntax -- the sheet's height is measured at runtime.
-            style={{ height: editing ? 0 : sheetHeight }}
+            style={{ height: editing ? barHeight : sheetHeight }}
           />
         </TabScreen>
+        {editing ? (
+          <View
+            className="absolute inset-x-0 rounded-t-[24px] bg-ink shadow-lg border-continuous"
+            // eslint-disable-next-line no-restricted-syntax -- the bar runs behind the tab bar, whose height iOS reports at runtime.
+            style={{ bottom: 0, paddingBottom: bottom }}
+            onLayout={({ nativeEvent: { layout } }) => setBarHeight(Math.max(0, Math.round(layout.height) - bottom))}
+            testID="week-editor-bar"
+          >
+            {editor.bar}
+          </View>
+        ) : null}
         <DaySheet
           day={date}
           workout={workout}

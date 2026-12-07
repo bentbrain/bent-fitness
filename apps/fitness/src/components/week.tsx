@@ -118,12 +118,7 @@ export function WeekScreen() {
             {weekCopy.title}
           </h1>
           {!editing && (
-            <EditWeekButton
-              ref={edit}
-              // Older stored records contracts can't hold a day's added sessions.
-              disabled={sync.storedContract < multipleSessionsContract}
-              onClick={() => toggle(true)}
-            />
+            <EditWeekButton ref={edit} onClick={() => toggle(true)} />
           )}
           {shownMessage && (
             <p

@@ -5,13 +5,13 @@ import { Menu, MenuGroup, MenuSub, MenuTrigger } from "@ui-sdk/react/menu";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import { cva } from "class-variance-authority";
 import { cn } from "@bent/ui/utils";
+import { requiredContract } from "@bent/fitness-contracts";
 import {
   completedActivity,
   dateSearch,
   formatDate,
   formatShortDate,
   regularSessionId,
-  scheduled,
   settingsId,
 } from "@bent/fitness-contracts/domain";
 import type { Routine, Settings } from "@bent/fitness-contracts/domain";
@@ -31,12 +31,13 @@ import {
   saveExtraSession,
   sessionCopy,
   sessionKindOf,
+  stillSelected,
   weekCopy,
   weekDays,
 } from "@bent/fitness-contracts/week";
 import type { DaySessionRef } from "@bent/fitness-contracts/week";
 import { useAccount } from "./account-context";
-import { ConfirmButton } from "./confirm";
+import { ConfirmButton, targetedConfirm } from "./confirm";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { editStatus, seenTarget } from "./record-edit";
@@ -58,6 +59,21 @@ export type WeekMessage = { tone: "status" | "alert"; text: string };
 const dragThreshold = 6;
 /** How long a touch holds still on a handle before it lifts the row, in milliseconds. */
 const holdDelay = 250;
+/** How close to a scrolling edge a drag starts scrolling, in pixels. */
+const scrollEdge = 56;
+
+/** The nearest ancestor that scrolls vertically, or else the page. */
+function scrollParent(element: HTMLElement | null) {
+  for (let node = element?.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      node.scrollHeight > node.clientHeight
+    )
+      return node;
+  }
+  return document.scrollingElement;
+}
 
 type Result = { settings: Settings } | { error: string };
 
@@ -75,6 +91,11 @@ function useApply(onMessage: (message: WeekMessage | null) => void) {
         : { error: sessionCopy.failed };
     if ("error" in result) {
       onMessage({ tone: "alert", text: result.error });
+      return false;
+    }
+    // Fitness only stores what every device reading it understands.
+    if (requiredContract(result.settings) > sync.storedContract) {
+      onMessage({ tone: "alert", text: editCopy.newer });
       return false;
     }
     if (!sync.put(result.settings, settingsId, latest.revision)) {
@@ -238,6 +259,10 @@ type Press = {
   mouse: boolean;
   x: number;
   y: number;
+  /** Where the pointer is now. */
+  at: { x: number; y: number };
+  /** How far the list had scrolled when the press began. */
+  scrolled: number;
   dragging: boolean;
   timer?: ReturnType<typeof setTimeout>;
 };
@@ -262,7 +287,7 @@ export function WeekEditor({
 }) {
   const { sync, settings, today, date } = useAccount();
   const apply = useApply(onMessage);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<DaySessionRef[]>([]);
   const [drag, setDrag] = useState<{ key: string; over?: string }>();
   const [announcement, setAnnouncement] = useState("");
   const rowsRef = useRef(new Map<string, HTMLDivElement>());
@@ -270,6 +295,9 @@ export function WeekEditor({
   const doneButton = useRef<HTMLButtonElement | null>(null);
   const focusKey = useRef("");
   const press = useRef<Press>(undefined);
+  const list = useRef<HTMLOListElement>(null);
+  const header = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
   const activity = completedActivity(sync.records);
   const days = weekDays(monday);
   const { defaultDay, otherDays } = editorAddDays(days, date, today);
@@ -296,7 +324,12 @@ export function WeekEditor({
       edit ? [{ ...session, edit }] : [],
     ),
   );
-  const chosen = editable.filter(({ key }) => selected.includes(key));
+  // Sessions replaced since they were chosen drop out of the selection.
+  const kept = stillSelected(
+    selected,
+    editable.map(({ edit }) => edit),
+  ).map(daySessionKey);
+  const chosen = editable.filter(({ key }) => kept.includes(key));
   const settingsRevision =
     sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
   // The plan the person sees, which a reset must still match.
@@ -307,8 +340,13 @@ export function WeekEditor({
   };
   const weekRange = `${formatShortDate(days[0] ?? monday)} – ${formatShortDate(days[6] ?? monday)}`;
   // Read by the window's pointer listeners between renders.
-  const current = useRef({ rows, move });
-  current.current = { rows, move };
+  const current = useRef<{
+    rows: typeof rows;
+    move: typeof move;
+    lift?: (active: Press) => void;
+  }>({ rows, move });
+  current.current.rows = rows;
+  current.current.move = move;
 
   useLayoutEffect(() => {
     if (!focusKey.current) return;
@@ -339,21 +377,25 @@ export function WeekEditor({
     to: string,
     keyboard = false,
   ) {
-    const id = crypto.randomUUID();
-    // Where the session lands: a resting day's own plan, or an added session.
-    const landed =
-      scheduled(settings, to).type === "rest"
-        ? regularSessionId
-        : session.edit.id === regularSessionId
-          ? id
-          : session.edit.id;
+    let landed = "";
     if (
-      !apply((latest) =>
-        moveDaySession(latest, session.edit, to, today, sync.records, id),
-      )
+      !apply((latest) => {
+        const result = moveDaySession(
+          latest,
+          session.edit,
+          to,
+          today,
+          sync.records,
+          crypto.randomUUID(),
+        );
+        if (!("error" in result)) landed = result.id;
+        return result;
+      })
     )
       return;
-    setSelected((items) => items.filter((key) => key !== session.key));
+    setSelected((items) =>
+      items.filter((item) => daySessionKey(item) !== session.key),
+    );
     setAnnouncement(editCopy.moved(session.name, formatDate(to)));
     if (keyboard) focusKey.current = daySessionKey({ day: to, id: landed });
   }
@@ -362,10 +404,12 @@ export function WeekEditor({
   useEffect(() => {
     const rowElement = () =>
       press.current && rowsRef.current.get(press.current.session.key);
+    const scroller = () => scrollParent(list.current);
     const end = () => {
       const active = press.current;
       if (!active) return;
       clearTimeout(active.timer);
+      cancelAnimationFrame(frame.current);
       const element = rowElement();
       press.current = undefined;
       element?.style.removeProperty("--drag-x");
@@ -379,24 +423,70 @@ export function WeekEditor({
         ?.closest<HTMLElement>("[data-drop]")?.dataset.day;
       return day && day !== active?.session.edit.day ? day : undefined;
     };
-    const pointerMove = (event: globalThis.PointerEvent) => {
-      const active = press.current;
-      if (!active || active.pointer !== event.pointerId) return;
-      const dx = event.clientX - active.x;
-      const dy = event.clientY - active.y;
-      if (!active.dragging) {
-        if (Math.hypot(dx, dy) <= dragThreshold) return;
-        clearTimeout(active.timer);
-        active.dragging = true;
-        setDrag({ key: active.session.key });
-      }
+    // The lifted row follows the pointer, and the list's scroll since the press.
+    const place = (active: Press) => {
+      const scrolled = (scroller()?.scrollTop ?? 0) - active.scrolled;
       const element = rowsRef.current.get(active.session.key);
-      element?.style.setProperty("--drag-x", `${dx}px`);
-      element?.style.setProperty("--drag-y", `${dy}px`);
-      const over = target(event.clientX, event.clientY);
+      element?.style.setProperty("--drag-x", `${active.at.x - active.x}px`);
+      element?.style.setProperty(
+        "--drag-y",
+        `${active.at.y - active.y + scrolled}px`,
+      );
+      const over = target(active.at.x, active.at.y);
       setDrag((before) =>
         before?.over === over ? before : { key: active.session.key, over },
       );
+    };
+    // Holding a drag near the top or bottom of the list's scrolling area
+    // scrolls it, so one drag reaches any day.
+    const autoScroll = () => {
+      const active = press.current;
+      if (!active?.dragging) return;
+      const element = scroller();
+      if (element) {
+        const box =
+          element === document.scrollingElement
+            ? { top: 0, bottom: window.innerHeight }
+            : element.getBoundingClientRect();
+        const top = Math.max(
+          box.top,
+          header.current?.getBoundingClientRect().bottom ?? box.top,
+        );
+        const bottom = Math.min(box.bottom, window.innerHeight);
+        const { y } = active.at;
+        const speed =
+          y < top + scrollEdge
+            ? -Math.ceil((top + scrollEdge - y) / 4)
+            : y > bottom - scrollEdge
+              ? Math.ceil((y - bottom + scrollEdge) / 4)
+              : 0;
+        if (speed) {
+          element.scrollBy(0, speed);
+          place(active);
+        }
+      }
+      frame.current = requestAnimationFrame(autoScroll);
+    };
+    const lift = (active: Press) => {
+      active.dragging = true;
+      setDrag({ key: active.session.key });
+      frame.current = requestAnimationFrame(autoScroll);
+    };
+    current.current.lift = lift;
+    const pointerMove = (event: globalThis.PointerEvent) => {
+      const active = press.current;
+      if (!active || active.pointer !== event.pointerId) return;
+      active.at = { x: event.clientX, y: event.clientY };
+      if (!active.dragging) {
+        const moved = Math.hypot(
+          event.clientX - active.x,
+          event.clientY - active.y,
+        );
+        if (moved <= dragThreshold) return;
+        clearTimeout(active.timer);
+        lift(active);
+      }
+      place(active);
     };
     const pointerUp = (event: globalThis.PointerEvent) => {
       const active = press.current;
@@ -443,13 +533,14 @@ export function WeekEditor({
       mouse: event.pointerType === "mouse",
       x: event.clientX,
       y: event.clientY,
+      at: { x: event.clientX, y: event.clientY },
+      scrolled: scrollParent(list.current)?.scrollTop ?? 0,
       dragging: false,
     };
     if (!active.mouse)
       active.timer = setTimeout(() => {
         if (press.current !== active) return;
-        active.dragging = true;
-        setDrag({ key: session.key });
+        current.current.lift?.(active);
       }, holdDelay);
     press.current = active;
   }
@@ -470,11 +561,12 @@ export function WeekEditor({
     if (row) move(session, row.day, true);
   }
 
-  function toggleSelect(key: string) {
+  function toggleSelect(session: DaySessionRef) {
+    const key = daySessionKey(session);
     setSelected((items) =>
-      items.includes(key)
-        ? items.filter((item) => item !== key)
-        : [...items, key],
+      items.some((item) => daySessionKey(item) === key)
+        ? items.filter((item) => daySessionKey(item) !== key)
+        : [...items, session],
     );
   }
 
@@ -560,10 +652,11 @@ export function WeekEditor({
       aria-describedby="week-editor-help"
       className="grid"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && selected.length) clearSelection();
+        if (event.key === "Escape" && chosen.length) clearSelection();
       }}
     >
       <div
+        ref={header}
         data-slot="week-editor-header"
         className="sticky top-[calc(var(--header)+env(safe-area-inset-top))] z-20 flex min-h-14 items-center gap-1 border-y border-ink-border bg-ink px-gutter py-1.5 text-ink-foreground lg:top-0"
       >
@@ -654,9 +747,14 @@ export function WeekEditor({
             icon="trash"
             tone="danger"
             disabled={chosen.length === 0}
+            // Names exactly the sessions chosen, so an approval for one
+            // selection can't delete another.
             data-agent-confirm={
               chosen.length
-                ? `Deletes ${chosen.map(({ name, edit }) => `${name} on ${formatDate(edit.day)}`).join(", ")} from the plan`
+                ? targetedConfirm(
+                    JSON.stringify(chosen.map(({ edit }) => edit)),
+                    `Deletes ${chosen.map(({ name, edit }) => `${name} on ${formatDate(edit.day)}`).join(", ")} from the plan`,
+                  )
                 : undefined
             }
             onClick={remove}
@@ -715,6 +813,7 @@ export function WeekEditor({
         </div>
       </div>
       <ol
+        ref={list}
         className={cn(
           "m-0 list-none divide-y divide-border border-b border-border p-0",
           dragged && "cursor-grabbing select-none",
@@ -796,7 +895,7 @@ export function WeekEditor({
                         </div>
                       );
                     const editing = { ...session, edit };
-                    const isSelected = selected.includes(session.key);
+                    const isSelected = kept.includes(session.key);
                     return (
                       <div
                         key={session.key}
@@ -821,7 +920,7 @@ export function WeekEditor({
                           aria-pressed={isSelected}
                           aria-label={`${session.name}, ${formatDate(day)}`}
                           className="group/select flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-l-md py-1.5 pr-1 pl-1.5 text-left text-foreground select-none"
-                          onClick={() => toggleSelect(session.key)}
+                          onClick={() => toggleSelect(edit)}
                         >
                           <span
                             aria-hidden="true"

@@ -1065,22 +1065,26 @@ export type DaySessionRef = {
 export const daySessionKey = ({ day, id }: { day: string; id: string }) =>
   `${day}:${id}`;
 
-/** The sessions on `day` the week's editor can change: not started, on today or later. */
+/**
+ * The sessions on `day` the week's editor can change. A past day, or one
+ * with a recorded or started session, stays as it is.
+ */
 export function editableDaySessions(
   settings: Settings,
   day: string,
   today: string,
   records: RecordEntry[],
 ): DaySessionRef[] {
+  if (lockedDay(day, today, records)) return [];
   return removableDaySessions(settings, day, today, records).map(
     ({ id, plan }) => ({ day, id, plan }),
   );
 }
 
 /**
- * Puts a copy of `plan` on `day` under `id`. A day that rests takes it as
- * its own plan for that date, as a reorganisation does; any other day takes
- * it as an added session.
+ * Puts a copy of `plan` on `day` under `id`, and says which id it landed
+ * under. A day with no sessions takes it as its own plan for that date, as
+ * a reorganisation does; any other day takes it as an added session.
  */
 function placeSession(
   settings: Settings,
@@ -1089,12 +1093,12 @@ function placeSession(
   records: RecordEntry[],
   plan: ScheduledSession,
   id: string,
-): { settings: Settings } | { error: string } {
+): { settings: Settings; id: string } | { error: string } {
   if (day < today) return { error: sessionCopy.past };
   if (plan.type === "strength" && !plan.routine)
     return { error: sessionCopy.unavailable };
   if (
-    scheduled(settings, day).type === "rest" &&
+    scheduledSessions(settings, day).length === 0 &&
     !lockedDay(day, today, records)
   ) {
     const parsed = settingsSchema.safeParse({
@@ -1109,21 +1113,32 @@ function placeSession(
       },
     });
     return parsed.success
-      ? { settings: parsed.data }
+      ? { settings: parsed.data, id: regularSessionId }
       : { error: parsed.error.issues[0]?.message ?? sessionCopy.failed };
   }
   const add: ExtraSession =
     plan.type === "strength" && plan.routine
       ? { id, type: "strength", routine: plan.routine }
       : { id, type: "run", ...(plan.run ? { run: plan.run } : {}) };
-  return saveExtraSession(settings, day, today, records, { add });
+  const saved = saveExtraSession(settings, day, today, records, { add });
+  if ("error" in saved) return saved;
+  // A full day reuses its empty regular slot for the session.
+  return {
+    settings: saved.settings,
+    id: saved.settings.extraSessions?.[day]?.some(
+      (session) => session.id === id,
+    )
+      ? id
+      : regularSessionId,
+  };
 }
 
 /**
- * Moves one session to another day of the week. Both days must be open:
- * today or later, with nothing recorded or started, so a result never
- * loses the plan it completed. A moved added session keeps its id; a
- * moved regular session takes `id` when it lands as an added one.
+ * Moves one session to another day of the week, and says which id it
+ * landed under. Both days must be open: today or later, with nothing
+ * recorded or started, so a result never loses the plan it completed. A
+ * moved added session keeps its id unless the day already uses it; a moved
+ * regular session takes `id` when it lands as an added one.
  */
 export function moveDaySession(
   settings: Settings,
@@ -1132,8 +1147,8 @@ export function moveDaySession(
   today: string,
   records: RecordEntry[],
   id: string,
-): { settings: Settings } | { error: string } {
-  if (session.day === to) return { settings };
+): { settings: Settings; id: string } | { error: string } {
+  if (session.day === to) return { settings, id: session.id };
   if (mondayOf(session.day) !== mondayOf(to))
     return { error: "Choose a day in the same week." };
   if (lockedDay(session.day, today, records) || lockedDay(to, today, records))
@@ -1146,13 +1161,37 @@ export function moveDaySession(
     session,
   );
   if ("error" in removed) return removed;
+  const taken =
+    session.id === regularSessionId ||
+    removed.settings.extraSessions?.[to]?.some(
+      (extra) => extra.id === session.id,
+    );
   return placeSession(
     removed.settings,
     to,
     today,
     records,
     session.plan,
-    session.id === regularSessionId ? id : session.id,
+    taken ? id : session.id,
+  );
+}
+
+/**
+ * The sessions in `selection` that the editor can still change as they
+ * were when chosen. One replaced since, such as by another device, drops
+ * out rather than taking its replacement along.
+ */
+export function stillSelected(
+  selection: DaySessionRef[],
+  editable: DaySessionRef[],
+) {
+  return selection.filter((chosen) =>
+    editable.some(
+      (session) =>
+        session.day === chosen.day &&
+        session.id === chosen.id &&
+        sameData(session.plan, chosen.plan),
+    ),
   );
 }
 
@@ -1166,6 +1205,8 @@ export function duplicateDaySessions(
 ): { settings: Settings } | { error: string } {
   let next = settings;
   for (const session of sessions) {
+    if (lockedDay(session.day, today, records))
+      return { error: editCopy.locked };
     if (!sameData(plannedSession(next, session.day, session.id), session.plan))
       return { error: sessionCopy.unavailable };
     const result = placeSession(
@@ -1191,6 +1232,8 @@ export function deleteDaySessions(
 ): { settings: Settings } | { error: string } {
   let next = settings;
   for (const session of sessions) {
+    if (lockedDay(session.day, today, records))
+      return { error: editCopy.locked };
     const result = removeDaySession(next, session.day, today, records, session);
     if ("error" in result) return result;
     next = result.settings;
@@ -1231,6 +1274,8 @@ export const editCopy = {
   moved: (name: string, day: string) => `${name} moved to ${day}.`,
   locked:
     "Past days and days with a recorded or started session stay as they are.",
+  newer:
+    "This change needs a newer version of bent Fitness. Try again after it updates.",
   help: "Select sessions to duplicate or delete them. Drag a handle to move a session to another day, or focus a handle and use the up and down arrow keys.",
 };
 

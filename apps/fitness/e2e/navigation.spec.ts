@@ -3054,7 +3054,10 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
       type: "touchEnd",
       touchPoints: [],
     });
-    await expect(sessions(5)).toHaveText(["Easy run", "Easy run"]);
+    await expect(sessions(5)).toHaveText([
+      "Easy run (1 of 2)",
+      "Easy run (2 of 2)",
+    ]);
   }
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(
@@ -3092,6 +3095,63 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   if (reset?.data.kind !== "settings") throw Error("Missing reset settings");
   expect(reset.data.dayPlans).toEqual({});
   expect(reset.data.extraSessions).toBeUndefined();
+});
+
+test("a touch drag in the week editor scrolls to reach days off screen", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Touch drags run on phones.");
+  const before = exportSchema.parse(await (await accountExport(page)).json());
+  const original = before.records.find((r) => r.data.kind === "settings");
+  if (original?.data.kind !== "settings") throw Error("Missing settings");
+  const monday = addDays(mondayOf(localDate(original.data.timezone)), 7);
+  const routine = scheduled(original.data, monday).routine;
+  if (!routine) throw Error("Missing routine");
+  await page.setViewportSize({ width: 390, height: 480 });
+  await chooseDate(page, monday);
+  const editor = await editWeek(page);
+  const rows = editor.getByRole("listitem");
+  const sunday = rows.nth(6);
+  const handle = rows.nth(0).locator("[data-drag-handle]").first();
+  await handle.scrollIntoViewIfNeeded();
+  const start = await handle.boundingBox();
+  if (!start) throw Error("Missing week editor rows");
+  await expect(sunday).not.toBeInViewport();
+  const touch = await page.context().newCDPSession(page);
+  const x = start.x + start.width / 2;
+  const at = (y: number) => [{ x, y }];
+  const send = (type: "touchStart" | "touchMove", y: number) =>
+    touch.send("Input.dispatchTouchEvent", { type, touchPoints: at(y) });
+  await send("touchStart", start.y + start.height / 2);
+  await page.waitForTimeout(500);
+  // Held near the bottom edge, the drag scrolls the page until Sunday shows.
+  const edge = 480 - 20;
+  for (let y = start.y + start.height / 2; y < edge; y += 20)
+    await send("touchMove", y);
+  await expect
+    .poll(async () => {
+      await send("touchMove", edge);
+      const box = await sunday.boundingBox();
+      return box !== null && box.y + box.height / 2 < 480 - 120;
+    })
+    .toBe(true);
+  const target = await sunday.boundingBox();
+  if (!target) throw Error("Missing Sunday");
+  await send("touchMove", target.y + target.height / 2);
+  await expect(sunday).toHaveAttribute("data-over");
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(sunday.locator("[data-session]")).toHaveText([routine.name]);
+  await expect(rows.nth(0)).toContainText("Rest");
+  await editor
+    .locator("[data-slot=week-edit-actions]")
+    .getByLabel("Reset week to repeating plan", { exact: true })
+    .click();
+  await answer(page, "Reset week");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 });
 
 test("the date card keeps its height when the date changes", async ({
