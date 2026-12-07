@@ -1,7 +1,9 @@
 import { dayKet } from "@bent/fitness-contracts/ket";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
-import type { SessionKind } from "@bent/fitness-contracts/logbook";
-import { sessionKindOf } from "@bent/fitness-contracts/week";
+import type { PlanState, SessionKind } from "@bent/fitness-contracts/logbook";
+import { formatRunClock } from "@bent/fitness-contracts/running";
+import { sessionKindOf, weekSessionRows } from "@bent/fitness-contracts/week";
+import type { SessionFacts } from "@bent/fitness-contracts/week";
 import { addDays, completedActivity, localDate } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { daySummary } from "../screens/food/meals";
@@ -25,8 +27,30 @@ const snapshotVersion = 1;
 
 type Tone = "default" | "done" | "missed";
 
-/** An amount eaten against its daily target. `target` is null for a nutrient tracked without one. */
-type WidgetAmount = { label: string; unit: "kcal" | "g"; value: number; target: number | null; tone: Tone };
+/**
+ * An amount eaten against its daily target. `target` is null for a nutrient
+ * tracked without one. Calories and protein carry `ratio`, how far their
+ * Food ring goes: 1 is one lap, and past the target the ring laps over itself.
+ */
+type WidgetAmount = {
+  label: string;
+  unit: "kcal" | "g";
+  value: number;
+  target: number | null;
+  tone: Tone;
+  ratio?: number;
+};
+
+/** A session on the day, as its Week row shows it. */
+type WidgetSession = {
+  name: string;
+  /** The facts line, such as "about 45 min · 6 exercises", "9.26 km · 46:07" or "7/18 sets". */
+  detail: string | null;
+  state: PlanState;
+  session: SessionKind;
+  /** Present when the session was added to the day. */
+  added?: true;
+};
 
 export type WidgetDay = {
   day: string;
@@ -43,6 +67,11 @@ export type WidgetDay = {
     /** The session's colour. Rest days and older snapshots leave it out, and the widget falls back to the plan's kind. */
     session?: SessionKind;
   };
+  /**
+   * Each session on the day, in the Week list's order; none on a rest day.
+   * Older snapshots leave it out, and the widget shows the plan instead.
+   */
+  sessions: WidgetSession[];
   food: { calories: WidgetAmount; protein: WidgetAmount; nutrients: WidgetAmount[] };
   /** The app links that open the day in the Week and Food tabs. */
   links: { week: string; food: string };
@@ -126,6 +155,62 @@ function dayPlan(settings: Settings, records: RecordEntry[], day: string, today:
   };
 }
 
+/** A session's facts as the widget's line under its name, or null with none. */
+function factsLine(facts: SessionFacts): string | null {
+  switch (facts.kind) {
+    case "sets":
+      return `${facts.done}/${facts.total} sets`;
+    case "run":
+      return `${facts.km} km · ${formatRunClock(facts.seconds)}`;
+    case "plan": {
+      const parts = [
+        facts.minutes === undefined ? undefined : `${facts.approximate ? "about " : ""}${facts.minutes} min`,
+        facts.km === undefined ? undefined : `${facts.km} km`,
+        facts.exercises === undefined
+          ? undefined
+          : `${facts.exercises} ${facts.exercises === 1 ? "exercise" : "exercises"}`,
+        facts.maxSets === undefined ? undefined : `up to ${facts.maxSets} sets`,
+      ].filter(Boolean);
+      return parts.length ? parts.join(" · ") : null;
+    }
+    case "none":
+      return null;
+  }
+}
+
+/**
+ * The day's sessions as the Week list shows them. A session in progress
+ * shows the sets handled so far in its workout. A workout in progress on
+ * the day always appears: one an older records contract saved without its
+ * session link matches the day's regular session, so when that session is
+ * already done, the workout follows it as an added session in progress.
+ */
+function daySessions(settings: Settings, records: RecordEntry[], day: string, today: string): WidgetSession[] {
+  const info = dayInfo(settings, completedActivity(records), day, today);
+  const active = activeWorkout(records)?.data;
+  const rows = weekSessionRows(settings, info, day, records, active);
+  if (active?.kind === "workout" && active.date === day && !rows.some((row) => row.state === "inProgress")) {
+    rows.push({
+      key: "active",
+      name: active.name,
+      kind: workoutSession(settings, active),
+      facts: { kind: "none" },
+      state: "inProgress",
+      added: true,
+    });
+  }
+  return rows.map((row) => {
+    const progress = row.state === "inProgress" && active?.kind === "workout" ? workoutProgress(active) : null;
+    return {
+      name: row.name,
+      detail: progress ? `${progress.handled}/${progress.total} sets` : factsLine(row.facts),
+      state: row.state,
+      session: row.kind,
+      ...(row.added ? { added: true as const } : {}),
+    };
+  });
+}
+
 /** The food part of a day: calories, protein and each tracked nutrient against its target. */
 export function dayFood(settings: Settings, records: RecordEntry[], day: string): WidgetDay["food"] {
   const summary = daySummary(records, day, settings);
@@ -136,6 +221,7 @@ export function dayFood(settings: Settings, records: RecordEntry[], day: string)
       value: summary.calories.value,
       target: summary.calories.target,
       tone: summary.calories.over ? "missed" : "default",
+      ratio: summary.calories.status.ratio,
     },
     protein: {
       label: "Protein",
@@ -143,6 +229,7 @@ export function dayFood(settings: Settings, records: RecordEntry[], day: string)
       value: summary.protein.value,
       target: summary.protein.target,
       tone: summary.protein.reached ? "done" : "default",
+      ratio: summary.protein.status.ratio,
     },
     nutrients: summary.nutrients.map((nutrient) => ({
       label: nutrient.label,
@@ -172,6 +259,7 @@ export function widgetSnapshot(
     start: zonedTime(day, 0, timezone),
     end: zonedTime(addDays(day, 1), 0, timezone),
     plan: dayPlan(settings, records, day, today),
+    sessions: daySessions(settings, records, day, today),
     food: dayFood(settings, records, day),
     links: { week: link(scheme, "week", day), food: link(scheme, "food", day) },
   }));

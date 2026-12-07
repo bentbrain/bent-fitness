@@ -35,6 +35,17 @@ enum FitnessPalette {
   static let sessionRunDark = rgb(0x3DD0F0) // dark --color-session-run
   static let sessionOtherLight = rgb(0x5A6270) // light --color-session-other
   static let sessionOtherDark = rgb(0xA4ACB9) // dark --color-session-other
+  // The Today widget's ink card, the same in light and dark mode.
+  static let ink = rgb(0x141612) // light --color-ink
+  static let inkForeground = rgb(0xF4F4F0) // light --color-ink-foreground
+  static let inkMuted = rgb(0xA7AD9C) // light --color-ink-muted
+  // The Food rings on the ink card, in the dark theme's colours, as channels
+  // for FoodRingLaps. Each lap fades from the ink toward its colour.
+  static let inkRingFade = hex(0x141612) // light --color-ink
+  static let kcalDark = hex(0x38BDF8) // dark --color-kcal
+  static let kcalOverDark = hex(0xFB7185) // dark --color-kcal-over
+  static let proteinDark = hex(0x30D183) // dark --color-protein
+  static let proteinReachedDark = hex(0x30D158) // dark --color-protein-reached
   // The Apple Watch app is always dark.
   static let foregroundDark = rgb(0xF5F6F2) // dark --color-foreground
   static let cardAltDark = rgb(0x22251E) // dark --color-card-alt
@@ -86,6 +97,13 @@ enum FitnessPalette {
     case .missed: return missed(scheme)
     }
   }
+
+  /// A Food ring colour from FoodRingLaps.
+  static func colour(_ channels: RingRGB) -> Color {
+    Color(red: channels.red, green: channels.green, blue: channels.blue)
+  }
+
+  private static func hex(_ value: UInt32) -> RingRGB { RingRGB(hex: value) }
 
   private static func rgb(_ hex: UInt32) -> Color {
     Color(

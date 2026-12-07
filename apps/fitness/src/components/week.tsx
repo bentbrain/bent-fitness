@@ -39,12 +39,12 @@ import {
   sessionFactsText,
   sessionKindOf,
   sessionName,
-  strayActiveWorkout,
   unmatchedRecordedText,
   unmatchedResults,
   weekCopy,
   weekDays,
   weekRings,
+  weekSessionRows,
 } from "@bent/fitness-contracts/week";
 import { useAccount } from "./account-context";
 import { ProposalNotice } from "./plan-proposal";
@@ -162,59 +162,22 @@ function WeekList({ monday }: { monday: string }) {
           const isToday = day === today;
           const [weekday = "", number = ""] = formatShortDate(day).split(" ");
           const surface = selected ? "volt" : "card";
-          const sessions = info.sessions.map((session) => {
-            const facts = sessionFacts(session, sync.records);
-            const state = planStateOf(
-              session.state,
-              isActiveSession(active, day, session.plan),
-            );
-            const added = Boolean(session.plan.id);
-            return {
-              key: session.plan.id ?? "regular",
-              name: session.name,
-              kind: sessionKindOf(settings, session.plan),
-              facts,
-              state,
-              added,
-              spoken: [
-                session.name,
-                planStateLabel(state, added).toLowerCase(),
-                sessionFactsText(facts),
-              ]
-                .filter(Boolean)
-                .join(", "),
-            };
-          });
-          // A workout started from another day's plan shows on its own date.
-          const stray = strayActiveWorkout(
-            active,
+          const sessions = weekSessionRows(
+            settings,
+            info,
             day,
-            info.sessions.map(({ plan }) => plan),
-          );
-          if (stray?.kind === "workout") {
-            const sets = stray.exercises.flatMap((exercise) => exercise.sets);
-            const facts = {
-              kind: "sets",
-              done: sets.filter((set) => set.done).length,
-              total: sets.length,
-            } as const;
-            const routine = settings.routines.find(
-              ({ id }) => id === stray.routineId,
-            );
-            sessions.push({
-              key: "active",
-              name: stray.name,
-              kind: sessionKindOf(settings, { type: "strength", routine }),
-              facts,
-              state: "inProgress",
-              added: true,
-              spoken: [
-                stray.name,
-                planStateLabel("inProgress", true).toLowerCase(),
-                sessionFactsText(facts),
-              ].join(", "),
-            });
-          }
+            sync.records,
+            active,
+          ).map((row) => ({
+            ...row,
+            spoken: [
+              row.name,
+              planStateLabel(row.state, row.added).toLowerCase(),
+              sessionFactsText(row.facts),
+            ]
+              .filter(Boolean)
+              .join(", "),
+          }));
           const label = [
             formatDate(day),
             isToday ? "today" : undefined,

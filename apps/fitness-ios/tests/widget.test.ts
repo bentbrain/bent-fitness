@@ -149,6 +149,72 @@ describe("the widget snapshot", () => {
     expect(first(widgetSnapshot(both, [], at("2026-11-23T06:00:00Z"), scheme)).plan.session).toBe("other");
   });
 
+  test("lists each session with its facts and status circle, as the Week list does", () => {
+    if (!routineA) throw new Error("The default plan has Strength A.");
+    const covered = days(widgetSnapshot(settings, [], at("2026-11-23T06:00:00Z"), scheme));
+    const [strength, easyRun, , rest] = covered;
+    expect(strength?.sessions).toEqual([
+      {
+        name: "Strength A",
+        detail: `${sessionMinutes(routineA, true)} min · ${routineA.exercises.length} exercises · up to 2 sets`,
+        state: "planned",
+        session: "a",
+      },
+    ]);
+    expect(easyRun?.sessions).toEqual([{ name: "Easy run", detail: null, state: "planned", session: "run" }]);
+    expect(rest?.sessions).toEqual([]);
+  });
+
+  test("shows which of two sessions is done", () => {
+    const both: Settings = {
+      ...settings,
+      extraSessions: { [monday]: [{ id: "11111111-1111-4111-8111-111111111111", type: "run" as const }] },
+    };
+    const linked: Entity = {
+      kind: "run",
+      date: monday,
+      minutes: 30,
+      distanceKm: 5,
+      notes: "",
+      planSessionId: "11111111-1111-4111-8111-111111111111",
+    };
+    const day = first(widgetSnapshot(both, [record(linked)], at("2026-11-23T12:00:00Z"), scheme));
+    expect(day.plan).toMatchObject({ title: "2 sessions", state: "planned", session: "other" });
+    expect(day.sessions).toEqual([
+      expect.objectContaining({ name: "Strength A", state: "planned", session: "a" }),
+      { name: "Easy run", detail: "5 km · 30:00", state: "done", session: "run", added: true },
+    ]);
+  });
+
+  test("shows the sets handled for the session in progress", () => {
+    const day = first(widgetSnapshot(settings, [record(workout(monday, false))], at("2026-11-23T12:00:00Z"), scheme));
+    const [session] = day.sessions;
+    expect(session).toMatchObject({ name: "Strength A", state: "inProgress", session: "a" });
+    expect(session?.detail).toMatch(/^0\/\d+ sets$/);
+    const done = first(widgetSnapshot(settings, [record(workout(monday, true))], at("2026-11-23T12:00:00Z"), scheme));
+    expect(done.sessions).toEqual([
+      expect.objectContaining({ state: "done", detail: expect.stringMatching(/ sets$/) }),
+    ]);
+  });
+
+  test("keeps a repeat workout without a session link after the done session it repeats", () => {
+    const repeat = workout(monday, false);
+    expect(repeat).not.toHaveProperty("planSessionId");
+    const records = [record(workout(monday, true)), record(repeat)];
+    const day = first(widgetSnapshot(settings, records, at("2026-11-23T12:00:00Z"), scheme));
+    expect(day.plan).toMatchObject({ title: "Strength A", state: "inProgress" });
+    expect(day.sessions).toEqual([
+      expect.objectContaining({ name: "Strength A", state: "done", session: "a" }),
+      {
+        name: "Strength A",
+        detail: expect.stringMatching(/^0\/\d+ sets$/),
+        state: "inProgress",
+        session: "a",
+        added: true,
+      },
+    ]);
+  });
+
   test("follows dated plans from the Week tab", () => {
     const moved: Settings = { ...settings, dayPlans: { [monday]: { type: "rest", routine: null } } };
     expect(first(widgetSnapshot(moved, [], at("2026-11-23T06:00:00Z"), scheme)).plan).toMatchObject({
@@ -169,8 +235,8 @@ describe("the widget snapshot", () => {
     ];
     const [today, tomorrow] = days(widgetSnapshot(tracked, records, at("2026-11-23T12:00:00Z"), scheme));
     expect(today?.food).toEqual({
-      calories: { label: "Calories", unit: "kcal", value: 1125, target: 2400, tone: "default" },
-      protein: { label: "Protein", unit: "g", value: 57, target: 120, tone: "default" },
+      calories: { label: "Calories", unit: "kcal", value: 1125, target: 2400, tone: "default", ratio: 1125.4 / 2400 },
+      protein: { label: "Protein", unit: "g", value: 57, target: 120, tone: "default", ratio: 57 / 120 },
       nutrients: [
         { label: "Carbs", unit: "g", value: 70, target: 250, tone: "default" },
         { label: "Fat", unit: "g", value: 20, target: null, tone: "default" },
@@ -186,8 +252,8 @@ describe("the widget snapshot", () => {
     tracked = withNutrient(tracked, "fibre", 30);
     const records = [record(meal(monday, 2500, 130, { carbs: 120, fibre: 31 }))];
     const { food } = first(widgetSnapshot(tracked, records, at("2026-11-23T12:00:00Z"), scheme));
-    expect(food.calories.tone).toBe("missed");
-    expect(food.protein.tone).toBe("done");
+    expect(food.calories).toMatchObject({ tone: "missed", ratio: 2500 / 2400 });
+    expect(food.protein).toMatchObject({ tone: "done", ratio: 130 / 120 });
     expect(food.nutrients.map((nutrient) => nutrient.tone)).toEqual(["missed", "done"]);
   });
 

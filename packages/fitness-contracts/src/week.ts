@@ -1172,6 +1172,65 @@ export function sessionFactsText(facts: SessionFacts): string {
   }
 }
 
+/** One session on a Week row: its name, colour, facts and status circle. */
+export type WeekSessionRow = {
+  /** The added session's ID, "regular" for the date's own session, or "active" for a stray workout. */
+  key: string;
+  name: string;
+  kind: SessionKind;
+  facts: SessionFacts;
+  state: PlanState;
+  added: boolean;
+};
+
+/**
+ * The sessions a Week row shows for `day`, in order, each with its facts
+ * and status circle. The workout in progress marks the session it was
+ * started for. A workout started from another day's plan follows the
+ * day's sessions as an added session in progress. A rest day has none.
+ */
+export function weekSessionRows(
+  settings: Settings,
+  info: ReturnType<typeof dayInfo>,
+  day: string,
+  records: RecordEntry[],
+  active?: Entity,
+): WeekSessionRow[] {
+  const rows: WeekSessionRow[] = info.sessions.map((session) => ({
+    key: session.plan.id ?? "regular",
+    name: session.name,
+    kind: sessionKindOf(settings, session.plan),
+    facts: sessionFacts(session, records),
+    state: planStateOf(
+      session.state,
+      isActiveSession(active, day, session.plan),
+    ),
+    added: Boolean(session.plan.id),
+  }));
+  const stray = strayActiveWorkout(
+    active,
+    day,
+    info.sessions.map(({ plan }) => plan),
+  );
+  if (stray?.kind === "workout") {
+    const sets = stray.exercises.flatMap((exercise) => exercise.sets);
+    const routine = settings.routines.find(({ id }) => id === stray.routineId);
+    rows.push({
+      key: "active",
+      name: stray.name,
+      kind: sessionKindOf(settings, { type: "strength", routine }),
+      facts: {
+        kind: "sets",
+        done: sets.filter((set) => set.done).length,
+        total: sets.length,
+      },
+      state: "inProgress",
+      added: true,
+    });
+  }
+  return rows;
+}
+
 /**
  * A planned session as a ring segment's state. A workout still in progress
  * counts as planned, even past its day.

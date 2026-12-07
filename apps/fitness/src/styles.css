@@ -377,6 +377,8 @@
   --color-session-other-soft-foreground: var(--session-other-soft-foreground);
   --color-session-other-bright: var(--session-other-bright);
   --color-backdrop: var(--backdrop);
+  /* The iPhone Today widget's ink card, the same in both themes. */
+  --color-widget-ink: var(--bent-color-widget-ink);
 
   --shadow-card: var(--shadow-card);
   --shadow-lift: var(--shadow-lift);

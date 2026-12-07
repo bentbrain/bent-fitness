@@ -26,6 +26,7 @@ const sourcePaths = [
   "StrengthSessionState.swift",
   "StrengthWorkout.swift",
   "../Shared/FitnessPalette.swift",
+  "../Shared/FoodRingLaps.swift",
   "../Shared/Logbook.swift",
   "../Shared/LogbookMarks.swift",
 ];

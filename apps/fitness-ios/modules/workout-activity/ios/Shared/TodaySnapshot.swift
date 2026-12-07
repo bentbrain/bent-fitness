@@ -19,11 +19,49 @@ public struct TodaySnapshot: Codable, Equatable {
     public var start: Double
     public var end: Double
     public var plan: Plan
+    /// Each session on the day, as the Week list shows it; empty on a rest
+    /// day. Snapshots from older builds leave it out; see `daySessions`.
+    public var sessions: [Session]?
     public var food: Food
     public var links: Links
 
     public var startDate: Date { Date(timeIntervalSince1970: start / 1000) }
     public var endDate: Date { Date(timeIntervalSince1970: end / 1000) }
+
+    /// The day's sessions, or for a snapshot without them, the plan as one
+    /// session unless the day is a rest day.
+    public var daySessions: [Session] {
+      if let sessions { return sessions }
+      guard let kind = plan.sessionKind else { return [] }
+      return [Session(name: plan.title, detail: plan.detail, state: plan.planState.rawValue, session: kind.rawValue)]
+    }
+
+    /// How many of the day's sessions are done.
+    public var sessionsDone: Int { daySessions.filter { $0.planState == .done }.count }
+  }
+
+  /// A session on the day: its name, facts line, status circle and colour.
+  public struct Session: Codable, Equatable {
+    public var name: String
+    /// The facts line, such as "about 45 min · 6 exercises" or "9.26 km · 46:07".
+    public var detail: String?
+    /// The status circle: "planned", "inProgress", "done", "notRecorded" or "skipped".
+    public var state: String
+    /// The session's colour: "a", "b", "c", "run" or "other".
+    public var session: String
+    /// True when the session was added to the day.
+    public var added: Bool?
+
+    public init(name: String, detail: String?, state: String, session: String, added: Bool? = nil) {
+      self.name = name
+      self.detail = detail
+      self.state = state
+      self.session = session
+      self.added = added
+    }
+
+    public var planState: PlanState { PlanState(rawValue: state) ?? .planned }
+    public var sessionKind: SessionKind { SessionKind(rawValue: session) ?? .other }
   }
 
   public struct Plan: Codable, Equatable {
@@ -60,6 +98,15 @@ public struct TodaySnapshot: Codable, Equatable {
     public var target: Double?
     /// "default", "done" or "missed".
     public var tone: String
+    /// How far the Food ring goes, where 1 is one lap. Older snapshots leave it out; see `ringRatio`.
+    public var ratio: Double?
+
+    /// How far the Food ring goes: the app's ratio, or the value over the target.
+    public var ringRatio: Double {
+      if let ratio { return max(ratio, 0) }
+      guard let target, target > 0 else { return 0 }
+      return max(value / target, 0)
+    }
 
     /// How far the value is through its target, from 0 to 1, or nil without a target.
     public var progress: Double? {

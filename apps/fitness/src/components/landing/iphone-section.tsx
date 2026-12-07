@@ -1,5 +1,9 @@
+import { useId } from "react";
 import type { ReactNode } from "react";
+import { designTokens } from "@bent/design-tokens";
+import { ringLaps } from "@bent/fitness-contracts/food-rings";
 import { cn } from "@bent/ui/utils";
+import { ringArcs } from "../ui/totals-ring";
 import { SectionHeading } from "./sections";
 
 /**
@@ -31,8 +35,8 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
           </Tile>
           <Tile
             name="Today widget"
-            text="Today's session, calories and protein on your Home Screen and Lock Screen."
-            label="Home Screen Today widget showing Strength A planned, 6 exercises, about 45 minutes, with calorie and protein progress"
+            text="Today's sessions, and calories and protein against your targets, on your Home Screen and Lock Screen."
+            label="Home Screen Today widget for Friday 4: a session ring with Strength A planned and Easy run done, 1125 of 2400 kcal and 57 of 120 g protein, and Strength A next, 1 of 2 done"
             wallpaper="bg-radial-[120%_90%_at_80%_0%] from-wall-sky-from via-wall-sky-via to-wall-sky-to"
           >
             <TodayWidget />
@@ -141,50 +145,150 @@ function LiveActivity() {
   );
 }
 
-function WidgetAmount({
-  label,
+/**
+ * A Food bar's fill on the widget's ink card: the shades `ringLaps` gives one
+ * lap of the dark theme's ring colour faded from the widget's ink, from its
+ * pale start to full colour at the tip, sampled as gradient stops the way the
+ * widget samples them.
+ */
+function fadeStops(colour: string) {
+  const { arcs } = ringLaps(1, {
+    colour,
+    fade: designTokens.widgetInk,
+    mode: "dark",
+  });
+  return Array.from({ length: 9 }, (_, index) => {
+    const fraction = index / 8;
+    const arc = arcs[Math.round(fraction * (arcs.length - 1))];
+    return { offset: fraction, colour: arc?.colour ?? colour };
+  });
+}
+
+const kcalStops = fadeStops(designTokens.kcalDark);
+const proteinStops = fadeStops(designTokens.proteinDark);
+
+/** "1125/2400 kcal" over a bar to the target that fades pale to full colour. */
+function WidgetFood({
   value,
+  target,
+  unit,
   fill,
+  stops,
 }: {
-  label: string;
   value: string;
+  target: string;
+  unit: string;
   fill: string;
+  stops: { offset: number; colour: string }[];
 }) {
+  const gradient = useId();
   return (
-    <div className="grid gap-[3px]">
-      <div className="flex justify-between text-[10px]">
-        <span className="text-ios-secondary">{label}</span>
-        <b className="font-semibold tabular-nums">{value}</b>
+    <div className="grid gap-1">
+      <div className="text-[11px] whitespace-nowrap text-ink-muted tabular-nums">
+        <b className="text-[12px] font-bold text-ink-foreground">{value}</b>/
+        {target} {unit}
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-ios-track">
-        <span className={cn("block h-full rounded-full bg-ios-label", fill)} />
+      <div className="h-[5px] overflow-hidden rounded-full bg-ink-foreground/10">
+        <svg
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+          className={cn("block h-full rounded-full", fill)}
+        >
+          <defs>
+            <linearGradient id={gradient}>
+              {stops.map((stop) => (
+                <stop
+                  key={stop.offset}
+                  offset={stop.offset}
+                  stopColor={stop.colour}
+                />
+              ))}
+            </linearGradient>
+          </defs>
+          <rect width="1" height="1" fill={`url(#${gradient})`} />
+        </svg>
       </div>
     </div>
   );
 }
 
+/**
+ * The widget's session ring, like the Week totals ring without the count:
+ * one segment per session from 12 o'clock in the dark theme's session colour,
+ * full once done and faint while planned.
+ */
+function WidgetRing() {
+  const size = 48;
+  const stroke = 8;
+  const { radius, arcs } = ringArcs(2, size, stroke);
+  const segments = [
+    "stroke-session-a-bright opacity-30",
+    "stroke-session-run-bright",
+  ];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      fill="none"
+      className="flex-none -rotate-90"
+    >
+      {segments.map((className, index) => (
+        <circle
+          key={className}
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          strokeWidth={stroke}
+          strokeDasharray={arcs[index]?.dasharray}
+          strokeDashoffset={arcs[index]?.dashoffset}
+          className={className}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * The Small Today widget on its ink card: the day in volt, the session ring
+ * beside calories and protein, then the next session and how the day is going.
+ */
 function TodayWidget() {
   return (
     <div
       aria-hidden="true"
-      className="grid size-[150px] grid-rows-[auto_1fr_auto] rounded-[24px] bg-ios-surface p-3.5 text-ios-label"
+      className="grid size-[170px] grid-rows-[auto_1fr] gap-1.5 rounded-[22px] bg-widget-ink p-4"
     >
-      <div className="flex gap-[7px]">
-        <span className="w-1 flex-none rounded-full bg-session-a" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1">
-            <b className="text-[14px]">Strength A</b>
-            <span className="size-[15px] flex-none rounded-full border-[1.8px] border-ios-label" />
-          </div>
-          <div className="mt-0.5 text-[10px] leading-[1.3] text-ios-secondary">
-            6 exercises · about 45 min
+      <div className="text-[11px] leading-none font-bold tracking-[0.06em] text-volt">
+        FRI 4
+      </div>
+      <div className="grid grid-rows-[auto_1fr_auto]">
+        <div className="flex items-center gap-2">
+          <WidgetRing />
+          <div className="grid min-w-0 flex-1 gap-2">
+            <WidgetFood
+              value="1125"
+              target="2400"
+              unit="kcal"
+              fill="w-[47%]"
+              stops={kcalStops}
+            />
+            <WidgetFood
+              value="57"
+              target="120"
+              unit="g"
+              fill="w-[47.5%]"
+              stops={proteinStops}
+            />
           </div>
         </div>
-      </div>
-      <span />
-      <div className="grid gap-[5px]">
-        <WidgetAmount label="Calories" value="1125/2400 kcal" fill="w-[47%]" />
-        <WidgetAmount label="Protein" value="57/120 g" fill="w-[47.5%]" />
+        <span />
+        <div className="grid gap-px">
+          <b className="truncate text-[15px] leading-tight font-extrabold text-ink-foreground">
+            Strength A
+          </b>
+          <span className="text-[11px] text-ink-muted">1 of 2 done</span>
+        </div>
       </div>
     </div>
   );

@@ -16,11 +16,13 @@ const targetName = "WorkoutActivityExtension";
 const sources = [
   "Extension/WorkoutActivityWidget.swift",
   "Extension/TodayWidget.swift",
+  "Extension/TodayRings.swift",
   "Shared/WorkoutActivityAttributes.swift",
   "Shared/TodaySnapshot.swift",
   "Shared/FitnessPalette.swift",
   "Shared/Logbook.swift",
   "Shared/LogbookMarks.swift",
+  "Shared/FoodRingLaps.swift",
 ];
 const deploymentTarget = "16.4";
 const appGroupsKey = "com.apple.security.application-groups";
