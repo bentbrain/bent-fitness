@@ -19,6 +19,7 @@ import type {
   Settings,
 } from "../src/domain";
 import { requiredContract } from "../src/app";
+import { ringCount, ringLabel } from "../src/logbook";
 import { weeklySummary } from "../src/progress";
 import {
   canReorganise,
@@ -1606,6 +1607,28 @@ describe("the Logbook week", () => {
       { kind: "run", state: "done", added: true },
       { kind: "run", state: "planned" },
     ]);
+  });
+
+  test("the rings count a session added to a day as planned", () => {
+    // A run added to Monday beside its strength session, done on the day.
+    const threshold: ExtraSession = {
+      id: "00000000-0000-4000-8000-0000000000b1",
+      type: "run",
+    };
+    const added = { ...settings, extraSessions: { [monday]: [threshold] } };
+    const done = completedActivity([
+      ...records,
+      record({ ...run(monday), planSessionId: threshold.id }),
+    ]);
+    const { runs } = weekRings(added, done, monday, today);
+    expect(runs).toEqual([
+      { kind: "run", state: "done" },
+      { kind: "run", state: "done" },
+      { kind: "run", state: "done", added: true },
+      { kind: "run", state: "planned" },
+    ]);
+    expect(ringCount(runs)).toBe("2/3");
+    expect(ringLabel("Runs", runs)).toBe("Runs: 2 of 3 planned done, 1 added");
   });
 
   test("skipped sets leave the set bar short", () => {
