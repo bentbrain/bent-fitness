@@ -174,15 +174,6 @@ export function WeekSkeleton() {
             </span>
           ))}
         </div>
-        {/* Adding a session, then reorganising and resetting the week, at
-            their widths, so the skeleton wraps where the toolbar does.
-            Adding a session shows from today on, so a past day opened
-            directly on a phone has a one-row toolbar, and the day below the
-            list settles 40px up as the page opens. */}
-        <div className="flex flex-wrap justify-end gap-1 px-gutter py-2.5">
-          <Skeleton className="h-9 w-32.75 rounded-full" />
-          <Skeleton className="h-9 w-86.5 max-w-full rounded-full" />
-        </div>
         <ol className="m-0 list-none divide-y divide-border border-y border-border p-0">
           {weekDays("2026-01-05").map((day) => (
             <li key={day}>
@@ -194,11 +185,6 @@ export function WeekSkeleton() {
             </li>
           ))}
         </ol>
-        {/* The rotation note, which runs to two lines on phones and beside
-            the day. */}
-        <div className="px-gutter py-4 text-meta">
-          <Skeleton className="h-[2lh] w-full sm:h-lh lg:h-[2lh]" />
-        </div>
       </div>
       <div
         data-slot="week-main"

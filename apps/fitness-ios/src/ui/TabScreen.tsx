@@ -32,6 +32,7 @@ function PageTitle({
   motion = true,
   onLayout,
   onPress,
+  accessory,
 }: {
   title: string;
   expression?: KetExpression;
@@ -39,6 +40,8 @@ function PageTitle({
   motion?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
   onPress?: () => void;
+  /** A control at the end of the scrolling title, such as a screen's edit button. */
+  accessory?: ReactNode;
 }) {
   const [pressed, setPressed] = useState(false);
 
@@ -106,6 +109,7 @@ function PageTitle({
       >
         {title}
       </AppText>
+      {accessory ? <View className="ml-auto">{accessory}</View> : null}
     </View>
   );
 }
@@ -115,6 +119,7 @@ export function TabScreen({
   title,
   expression,
   subtitle,
+  accessory,
   children,
   scrollRef,
   ...props
@@ -130,6 +135,8 @@ export function TabScreen({
   title: string;
   expression?: KetExpression;
   subtitle?: ReactNode;
+  /** A control at the end of the scrolling title, such as a screen's edit button. */
+  accessory?: ReactNode;
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const headerHeight = useHeaderHeight();
@@ -230,6 +237,7 @@ export function TabScreen({
             title={title}
             expression={expression}
             motion={!compact}
+            accessory={accessory}
             onLayout={({ nativeEvent: { layout } }) => {
               titleBottom.current = layout.y + layout.height;
               updateTitle();

@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
 
@@ -471,11 +472,11 @@ test("an agent reaches every control by its name, or its region and name", async
   await settled("/");
   await page.getByRole("link", { name: "Next week" }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page.getByRole("button", { name: "Reorganise week" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await check("reorganise week sheet");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await editWeek(page);
+  await page.locator("[data-session]").first().click();
+  await expect(page.getByRole("toolbar")).toBeVisible();
+  await check("week editor");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await settled(plans[0] ?? "/plan");
   await expect(page).toHaveURL(/\/plan\?/);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   clerk,
   clerkSetup,
@@ -20,6 +20,7 @@ import { appContract } from "@bent/fitness-contracts";
 import { catalogue } from "@bent/fitness-contracts/catalogue";
 import {
   addDays,
+  formatDate,
   mondayOf,
   localDate,
   scheduled,
@@ -34,6 +35,7 @@ import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { editWeek, openSchedule, weekAction } from "./week-edit";
 import { chooseDate, dateChooser } from "./date-nav";
 import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
@@ -110,7 +112,7 @@ test.beforeEach(async ({ page, context }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await setUpPlanIfAsked(page);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await page.getByLabel("Plan start date").fill("2026-01-05");
   await page
     .getByRole("button", { name: "Save settings", exact: true })
@@ -515,7 +517,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   page,
 }) => {
   const privateRoutine = "Synthetic private teaching plan";
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await page
     .locator(
       "[data-slot=routine-editor] > .bent-disclosure > .bent-disclosure-trigger",
@@ -2944,134 +2946,144 @@ async function storedTypedValues(page: Page, key: string) {
   return fields;
 }
 
-test("reorganise days manually preserves the next week and recovers after reload", async ({
+test("editing the week moves, duplicates, deletes and adds sessions", async ({
   page,
-}, info) => {
-  await mkdir("private/reorganise", { recursive: true });
-  await page.screenshot({
-    path: `private/reorganise/week-after-${info.project.name}.png`,
-    fullPage: true,
-  });
+  isMobile,
+}) => {
   const before = exportSchema.parse(await (await accountExport(page)).json());
   const original = before.records.find((r) => r.data.kind === "settings");
   if (original?.data.kind !== "settings") throw Error("Missing settings");
   const monday = addDays(mondayOf(localDate(original.data.timezone)), 7);
-  const thursday = addDays(monday, 3);
+  const wednesday = addDays(monday, 2);
+  const sunday = addDays(monday, 6);
   const routine = scheduled(original.data, monday).routine;
-  if (!routine) throw Error("Missing routine");
+  const second = scheduled(original.data, wednesday).routine;
+  if (!routine || !second) throw Error("Missing routines");
   await chooseDate(page, monday);
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const panel = page.getByRole("dialog", { name: "Reorganise week" });
-  const rows = panel.getByRole("listitem");
-  await expect(rows).toHaveCount(7);
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  await expect(panel).toHaveAttribute("data-feedback-redact");
+  const editor = await editWeek(page);
   await expect(
-    panel.getByRole("button", { name: "Save week", exact: true }),
-  ).toBeDisabled();
-  // A mouse drag moves Monday's session down to Wednesday, and a drag back
-  // restores the week.
-  const save = panel.getByRole("button", { name: "Save week", exact: true });
-  const drag = async (from: number, to: number) => {
-    const handle = rows.nth(from).getByRole("button");
-    const source = await handle.boundingBox();
-    const target = await rows.nth(to).boundingBox();
-    if (!source || !target) throw Error("Missing reorganise rows");
-    await page.mouse.move(
-      source.x + source.width / 2,
-      source.y + source.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      source.x + source.width / 2,
-      target.y + target.height / 2,
-      { steps: 8 },
-    );
-    // Save waits until the drag ends, even from the keyboard.
-    await expect(save).toBeDisabled();
-    await panel
-      .locator("form[data-slot=reorganise-actions]")
-      .evaluate((form: HTMLFormElement) => form.requestSubmit());
-    await expect(panel).toBeVisible();
-    await page.mouse.up();
-  };
-  await drag(0, 2);
-  await expect(save).toBeEnabled();
-  await expect(rows.nth(2)).toContainText(routine.name);
-  await drag(2, 0);
-  await expect(rows.nth(0)).toContainText(routine.name);
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // Selecting a handle and then another day's handle moves the session too.
-  await rows.nth(0).getByRole("button").click();
-  await panel
-    .getByRole("button", { name: new RegExp(`^Move ${routine.name} to Tue`) })
-    .click();
-  await expect(rows.nth(1)).toContainText(routine.name);
-  await rows.nth(1).getByRole("button").click();
-  await panel
-    .getByRole("button", { name: new RegExp(`^Move ${routine.name} to Mon`) })
-    .click();
-  await expect(rows.nth(0)).toContainText(routine.name);
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // The arrow keys move a focused session one open day at a time.
-  const handle = panel.getByRole("button", {
-    name: new RegExp(`^Move ${routine.name}, Mon`),
-  });
-  await handle.focus();
-  for (let step = 0; step < 3; step += 1)
-    await page.keyboard.press("ArrowDown");
-  await expect(rows.nth(3)).toContainText(routine.name);
-  await expect(
-    panel.getByRole("button", {
-      name: new RegExp(`^Move ${routine.name}, Thu`),
-    }),
+    page.getByRole("button", { name: "Done", exact: true }),
   ).toBeFocused();
-  await expect(panel.locator("[data-slot=move-preview]")).toHaveText(
-    /^4 days change: Mon \d+, Tue \d+, Wed \d+, Thu \d+\.$/,
+  const rows = editor.getByRole("listitem");
+  const sessions = (day: number) => rows.nth(day).locator("[data-session]");
+  const handles = (day: number) => rows.nth(day).locator("[data-drag-handle]");
+  // A mouse drag by the handle moves Monday's session onto Thursday's rest.
+  const source = await handles(0).first().boundingBox();
+  const target = await rows.nth(3).boundingBox();
+  if (!source || !target) throw Error("Missing week editor rows");
+  await page.mouse.move(
+    source.x + source.width / 2,
+    source.y + source.height / 2,
   );
-  await page.screenshot({
-    path: `private/reorganise/move-${info.project.name}.png`,
-    fullPage: true,
-  });
-  await panel.getByRole("button", { name: "Save week", exact: true }).click();
-  await expect(panel).not.toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(
+    source.x + source.width / 2,
+    target.y + target.height / 2,
+    { steps: 8 },
+  );
+  await expect(rows.nth(3)).toHaveAttribute("data-over");
+  await page.mouse.up();
+  await expect(sessions(3)).toHaveText([routine.name]);
+  await expect(rows.nth(0)).toContainText("Rest");
+  // The arrow keys move a focused handle's session a day at a time, and focus follows it.
+  await handles(3).first().focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(sessions(2)).toHaveText([second.name, routine.name]);
+  await expect(handles(2).nth(1)).toBeFocused();
+  // Selected sessions are duplicated or deleted together from the sticky header toolbar.
+  await sessions(2).nth(1).click();
+  await expect(sessions(2).nth(1)).toHaveAttribute("aria-pressed", "true");
+  const toolbar = editor.getByRole("toolbar");
+  await expect(toolbar).toContainText("1 session selected");
+  await toolbar.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await expect(sessions(2)).toHaveText([
+    second.name,
+    `${routine.name} (1 of 2)`,
+    `${routine.name} (2 of 2)`,
+  ]);
+  await expect(
+    toolbar.getByRole("button", { name: "Duplicate", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    toolbar.getByRole("button", { name: "Clear selection", exact: true }),
+  ).toHaveCount(0);
+  await sessions(2).nth(1).click();
+  await sessions(2).nth(2).click();
+  await expect(toolbar).toContainText("2 sessions selected");
+  await toolbar.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(sessions(2)).toHaveText([second.name]);
+  // The header add menu adds a session to any open day in the week.
+  await toolbar
+    .getByRole("button", { name: "Add session", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", {
+      name: `Add a session to ${formatDate(sunday)}`,
+      exact: true,
+    })
+    .click();
+  await page
+    .locator("[role=menu][data-nested]")
+    .getByRole("menuitem", { name: "Easy run", exact: true })
+    .click();
+  await expect(sessions(6)).toHaveText(["Easy run"]);
+  if (isMobile) {
+    // A held touch on the handle picks Sunday's run up and drops it on Saturday.
+    await handles(6).first().scrollIntoViewIfNeeded();
+    const run = await handles(6).first().boundingBox();
+    const saturday = await rows.nth(5).boundingBox();
+    if (!run || !saturday) throw Error("Missing week editor rows");
+    const touch = await page.context().newCDPSession(page);
+    const x = run.x + run.width / 2;
+    const at = (y: number) => [{ x, y }];
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: at(run.y + run.height / 2),
+    });
+    await page.waitForTimeout(500);
+    for (
+      let y = run.y + run.height / 2;
+      y > saturday.y + saturday.height / 2;
+      y -= 8
+    )
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: at(y),
+      });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(sessions(5)).toHaveText(["Easy run", "Easy run"]);
+  }
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit week", exact: true }),
+  ).toBeFocused();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const exported = exportSchema.parse(await (await accountExport(page)).json());
   const record = exported.records.find((r) => r.data.kind === "settings");
   if (record?.data.kind !== "settings") throw Error("Missing updated settings");
-  // The sessions between Monday and Thursday each move up a day.
-  const wednesday = scheduled(original.data, addDays(monday, 2));
-  expect(scheduled(record.data, monday).type).toBe(
-    scheduled(original.data, addDays(monday, 1)).type,
-  );
-  expect(scheduled(record.data, addDays(monday, 1)).type).toBe(wednesday.type);
-  expect(scheduled(record.data, addDays(monday, 1)).routine?.id).toBe(
-    wednesday.routine?.id,
-  );
-  expect(scheduled(record.data, addDays(monday, 2)).type).toBe("rest");
-  expect(scheduled(record.data, thursday).routine?.id).toBe(routine.id);
-  expect(scheduled(record.data, addDays(monday, 7))).toEqual(
-    scheduled(original.data, addDays(monday, 7)),
+  expect(
+    scheduledSessions(record.data, isMobile ? addDays(monday, 5) : sunday).map(
+      ({ type }) => type,
+    ),
+  ).toEqual(isMobile ? ["run", "run"] : ["run"]);
+  expect(scheduled(record.data, monday).type).toBe("rest");
+  expect(
+    scheduledSessions(record.data, wednesday).map(({ routine }) => routine?.id),
+  ).toEqual([second.id]);
+  expect(scheduled(record.data, addDays(monday, 3)).type).toBe("rest");
+  expect(scheduledSessions(record.data, addDays(monday, 7))).toEqual(
+    scheduledSessions(original.data, addDays(monday, 7)),
   );
   expect(record.data.schedule).toEqual(original.data.schedule);
   expect(exported.records.filter((r) => r.data.kind !== "settings")).toEqual(
     before.records.filter((r) => r.data.kind !== "settings"),
   );
-  await chooseDate(page, thursday);
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    routine.name,
-  );
-  await page.goBack();
-  await page
-    .getByRole("button", { name: "Reset week to repeating plan" })
-    .click();
+  await weekAction(page, "Reset week to repeating plan");
   await answer(page, "Reset week");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const reset = exportSchema
@@ -3079,370 +3091,7 @@ test("reorganise days manually preserves the next week and recovers after reload
     .records.find((r) => r.data.kind === "settings");
   if (reset?.data.kind !== "settings") throw Error("Missing reset settings");
   expect(reset.data.dayPlans).toEqual({});
-});
-
-test("reorganise closes when the week changes and scrolls while dragging by touch", async ({
-  page,
-  isMobile,
-}) => {
-  const monday = addDays(mondayOf(localDate("UTC")), 7);
-  await chooseDate(page, monday);
-  await chooseDate(page, addDays(monday, 14));
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const panel = page.getByRole("dialog", { name: "Reorganise week" });
-  await panel
-    .getByRole("button", { name: /^Move / })
-    .first()
-    .focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(panel.locator("[data-slot=move-preview]")).toHaveText(
-    /^2 days change/,
-  );
-  // Browser Back shows another week, so the unsaved arrangement closes with it.
-  await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`date=${monday}`));
-  await expect(panel).toBeHidden();
-  if (!isMobile) return;
-  // On a short screen, holding a touch drag near the bottom edge scrolls the
-  // sheet, so one gesture reaches Sunday.
-  await page.setViewportSize({ width: 390, height: 480 });
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const rows = panel.getByRole("listitem");
-  const name = (
-    await rows.nth(0).locator("[data-slot=week-order-session]").innerText()
-  ).trim();
-  const handle = await rows.nth(0).getByRole("button").boundingBox();
-  const sheet = await panel.boundingBox();
-  if (!handle || !sheet) throw Error("Missing reorganise sheet");
-  const touch = await page.context().newCDPSession(page);
-  const x = handle.x + handle.width / 2;
-  const at = (y: number) => [{ x, y }];
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: at(handle.y + handle.height / 2),
-  });
-  for (
-    let y = handle.y + handle.height / 2;
-    y < sheet.y + sheet.height - 12;
-    y += 20
-  )
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: at(y),
-    });
-  await expect(rows.nth(6)).toContainText(name);
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  const preview = panel.locator("[data-slot=move-preview]");
-  await expect(preview).toHaveText(/^\d+ days? changes?:/);
-  const kept = await rows.allInnerTexts();
-  // A cancelled touch puts the week back as it was before that drag.
-  await panel.evaluate((element) => {
-    element.scrollTop = 0;
-  });
-  const first = await rows.nth(0).getByRole("button").boundingBox();
-  const third = await rows.nth(2).boundingBox();
-  if (!first || !third) throw Error("Missing reorganise rows");
-  const finger = (y: number, id = 0) => ({ x, y, id });
-  const start = first.y + first.height / 2;
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [finger(start)],
-  });
-  for (let y = start; y < third.y + third.height / 2; y += 10)
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [finger(y)],
-    });
-  await expect.poll(() => rows.allInnerTexts()).not.toEqual(kept);
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchCancel",
-    touchPoints: [],
-  });
-  await expect.poll(() => rows.allInnerTexts()).toEqual(kept);
-  // A second finger on another handle doesn't take over a drag.
-  const second = await rows.nth(3).getByRole("button").boundingBox();
-  if (!second) throw Error("Missing reorganise rows");
-  const other = (y: number) => ({
-    x: second.x + second.width / 2,
-    y,
-    id: 1,
-  });
-  const otherStart = second.y + second.height / 2;
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [finger(start)],
-  });
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [finger(start + 10)],
-  });
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [finger(start + 10), other(otherStart)],
-  });
-  for (let step = 1; step <= 6; step += 1)
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [finger(start + 10), other(otherStart + step * 15)],
-    });
-  await expect.poll(() => rows.allInnerTexts()).toEqual(kept);
-  await touch.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await expect.poll(() => rows.allInnerTexts()).toEqual(kept);
-});
-
-test("reorganise keeps long sessions steady, ignores a release outside the list and keeps the draft on Escape", async ({
-  page,
-  context,
-}) => {
-  // A long routine name without spaces wraps, and every row takes its height.
-  // Another tab renames the routine, so this one opens only the week.
-  const long = `Synthetic${"Longroutinename".repeat(9)}`;
-  const editor = await context.newPage();
-  await editor.goto("/schedule");
-  await editor
-    .locator(
-      "[data-slot=routine-editor] > .bent-disclosure > .bent-disclosure-trigger",
-    )
-    .first()
-    .click();
-  await editor
-    .getByLabel(/^Routine name \(/)
-    .first()
-    .fill(long);
-  await editor
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
-  await expect(editor.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  // The goal under the Week heading can be just as long.
-  await editor.goto("/settings");
-  await editor.locator("#goal").fill(long);
-  await editor
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
-  await expect(editor.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await editor.close();
-  // The name wraps, so no page grows wider than the screen: Exercises, and
-  // each day of the week, including strength days and the rest days before them.
-  const next = addDays(mondayOf(localDate("UTC")), 7);
-  for (const path of [
-    "/guides",
-    ...Array.from(
-      { length: 8 },
-      (_, day) => `/?date=${addDays(next, day - 1)}`,
-    ),
-    "/",
-  ]) {
-    await page.goto(path);
-    await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
-  }
-  await chooseDate(page, addDays(mondayOf(localDate("UTC")), 7));
-  const panel = page.getByRole("dialog", { name: "Reorganise week" });
-  const rows = panel.getByRole("listitem");
-  const center = async (target: Locator) => {
-    const box = await target.boundingBox();
-    if (!box) throw Error("Missing reorganise row");
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  };
-  await page.setViewportSize({ width: 320, height: 1700 });
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  // A press released outside the list starts nothing when the mouse returns.
-  let at = await center(rows.first().getByRole("button"));
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  const heading = await center(panel.getByRole("heading", { level: 2 }));
-  await page.mouse.move(heading.x, heading.y, { steps: 4 });
-  await page.mouse.up();
-  at = await center(rows.nth(1));
-  await page.mouse.move(at.x, at.y, { steps: 4 });
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // Nor does a second press that starts outside the list.
-  at = await center(rows.first().getByRole("button"));
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(heading.x, heading.y, { steps: 4 });
-  await page.mouse.up();
-  await page.mouse.down();
-  at = await center(rows.nth(3));
-  await page.mouse.move(at.x, at.y, { steps: 6 });
-  await page.mouse.up();
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // Every handle stays inside the list.
-  const list = await panel.getByRole("list").boundingBox();
-  if (!list) throw Error("Missing reorganise list");
-  for (const box of await Promise.all(
-    (await rows.getByRole("button").all()).map((handle) =>
-      handle.boundingBox(),
-    ),
-  ))
-    expect((box?.x ?? Infinity) + (box?.width ?? 0)).toBeLessThanOrEqual(
-      list.x + list.width + 1,
-    );
-  // A small movement just past the drag threshold lifts the session and
-  // keeps it on its day.
-  const saturday = rows.nth(5);
-  await saturday.getByRole("button").scrollIntoViewIfNeeded();
-  const before = await saturday.boundingBox();
-  at = await center(saturday.getByRole("button"));
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, at.y + 8, { steps: 2 });
-  await expect(saturday).toHaveAttribute("data-lifted", "true");
-  await page.mouse.move(at.x + 1, at.y + 9);
-  expect(await saturday.boundingBox()).toEqual(before);
-  await page.mouse.up();
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  const first = (await rows.allInnerTexts()).findIndex((text) =>
-    text.includes(long),
-  );
-  expect(first).toBeGreaterThanOrEqual(0);
-  expect(first).toBeLessThan(4);
-  // A drag that changes direction drops the session on the day under the
-  // pointer.
-  at = await center(rows.nth(first).getByRole("button"));
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, at.y + 10, { steps: 2 });
-  at = await center(rows.nth(first + 3));
-  await page.mouse.move(at.x, at.y, { steps: 6 });
-  await expect(rows.nth(first + 3)).toContainText(long);
-  at = await center(rows.nth(first + 1));
-  await page.mouse.move(at.x, at.y, { steps: 6 });
-  // A sideways nudge on the same day keeps the session there.
-  await page.mouse.move(at.x + 1, at.y);
-  await page.mouse.up();
-  await expect(rows.nth(first + 1)).toContainText(long);
-  await expect(rows.nth(first)).not.toContainText(long);
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await page.setViewportSize({ width: 320, height: 340 });
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  // Holding a drag at the bottom edge carries the long session to Sunday
-  // and keeps it there.
-  const handle = rows.filter({ hasText: long }).first().getByRole("button");
-  await handle.scrollIntoViewIfNeeded();
-  at = await center(handle);
-  const sheet = await panel.boundingBox();
-  if (!sheet) throw Error("Missing reorganise sheet");
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, sheet.y + sheet.height - 8, { steps: 10 });
-  await expect(rows.nth(6)).toContainText(long);
-  for (let sample = 0; sample < 5; sample += 1) {
-    await page.waitForTimeout(100);
-    await expect(rows.nth(6)).toContainText(long);
-  }
-  await page.mouse.up();
-  const preview = await panel.locator("[data-slot=move-preview]").innerText();
-  expect(preview).toMatch(/^\d+ days? changes?:/);
-  // Escape first puts a selected session back, from anywhere in the sheet.
-  await rows.first().getByRole("button").press("Enter");
-  await expect(
-    panel.getByRole("button", { name: /^Cancel moving / }),
-  ).toBeVisible();
-  await panel.getByRole("button", { name: "Save week", exact: true }).focus();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeVisible();
-  await expect(
-    panel.getByRole("button", { name: /^Cancel moving / }),
-  ).toHaveCount(0);
-  await expect(panel.locator("[data-slot=move-preview]")).toHaveText(preview);
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  // Only a visible row chooses a day: not the sticky header covering one.
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const head = panel.locator("[data-slot=sheet-header]");
-  await panel.evaluate((sheet) => {
-    const top = sheet
-      .querySelector("[data-slot=sheet-header]")
-      ?.getBoundingClientRect();
-    const row = sheet.querySelectorAll("li")[1]?.getBoundingClientRect();
-    if (top && row) sheet.scrollTop += row.top - top.bottom;
-  });
-  at = await center(rows.nth(1).getByRole("button"));
-  const title = await center(head);
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, at.y + 10, { steps: 2 });
-  await page.mouse.move(title.x, title.y, { steps: 6 });
-  await page.waitForTimeout(300);
-  await page.mouse.up();
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // Tab and the arrow keys keep the focused handle clear of the header.
-  const clear = async () => {
-    const top = await head.boundingBox();
-    const sheet = await panel.boundingBox();
-    // A move handle in a day's row, not another button in the sheet.
-    const focused = await panel
-      .getByRole("listitem")
-      .getByRole("button", { name: /^Move / })
-      .and(panel.locator(":focus"))
-      .boundingBox();
-    if (!top || !sheet || !focused) throw Error("Missing focused handle");
-    expect(focused.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
-    expect(focused.y + focused.height).toBeLessThanOrEqual(
-      sheet.y + sheet.height + 1,
-    );
-  };
-  await panel.evaluate((sheet) => {
-    sheet.scrollTop = sheet.scrollHeight;
-  });
-  await panel
-    .getByRole("button", { name: "Close reorganisation", exact: true })
-    .focus();
-  await page.keyboard.press("Tab");
-  await clear();
-  await page.keyboard.press("ArrowDown");
-  await clear();
-  await page.keyboard.press("ArrowUp");
-  await clear();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  // Over the backdrop, a drag changes nothing.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const wide = await panel.boundingBox();
-  if (!wide) throw Error("Missing reorganise sheet");
-  at = await center(rows.first().getByRole("button"));
-  const thursday = await center(rows.nth(3));
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, at.y + 10, { steps: 2 });
-  await page.mouse.move(wide.x - 20, at.y + 10, { steps: 6 });
-  await page.mouse.move(wide.x - 20, thursday.y, { steps: 6 });
-  await page.mouse.up();
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
-  // A drag that passes over other days and ends outside the list puts the
-  // week back as it was.
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x, thursday.y, { steps: 8 });
-  await expect(panel.locator("[data-slot=move-preview]")).toHaveText(
-    /days? changes?:/,
-  );
-  await page.mouse.move(wide.x - 20, thursday.y, { steps: 6 });
-  await page.mouse.up();
-  await expect(panel.getByText("No changes yet.")).toBeVisible();
+  expect(reset.data.extraSessions).toBeUndefined();
 });
 
 test("the date card keeps its height when the date changes", async ({
@@ -3483,49 +3132,6 @@ test("the date card keeps its height when the date changes", async ({
     ).toBe(true);
     expect((await card.boundingBox())?.height).toBe(week);
   }
-});
-
-test("reorganise rejects a stale plan when another tab saves settings", async ({
-  page,
-  context,
-}) => {
-  const monday = addDays(mondayOf(localDate("UTC")), 7);
-  await chooseDate(page, monday);
-  await page
-    .getByRole("button", { name: "Reorganise week", exact: true })
-    .click();
-  const panel = page.getByRole("dialog", { name: "Reorganise week" });
-  await panel
-    .getByRole("button", { name: /^Move / })
-    .first()
-    .focus();
-  await page.keyboard.press("ArrowDown");
-  const other = await context.newPage();
-  await other.goto("/settings");
-  await other
-    .getByLabel("Goal", { exact: true })
-    .fill("Synthetic changed goal for conflict coverage");
-  await other
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
-  await expect(other.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await panel.getByRole("button", { name: "Save week", exact: true }).click();
-  // The sheet refuses the save once this tab has the other tab's change;
-  // before then, the cloud refuses it as a conflicting edit.
-  await expect(
-    page
-      .getByRole("alert")
-      .filter({ hasText: /Your plan changed|changed on another device/ })
-      .first(),
-  ).toBeVisible();
-  const records = exportSchema.parse(
-    await (await accountExport(page)).json(),
-  ).records;
-  const record = records.find((r) => r.data.kind === "settings");
-  if (record?.data.kind !== "settings") throw Error("Missing settings");
-  expect(record.data.goal).toBe("Synthetic changed goal for conflict coverage");
-  expect(record.data.dayPlans).toEqual({});
-  await other.close();
 });
 
 const highRow: CustomExercise = {
@@ -5562,7 +5168,7 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
 test("the repeating week sits under Settings in the app header", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await expect(page).toHaveURL(/\/schedule$/);
   const header = page.getByRole("banner", { name: "App header" });
   await expect(

@@ -6,7 +6,7 @@ import {
 import { dayKet } from "@bent/fitness-contracts/ket";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import {
@@ -19,7 +19,6 @@ import {
   mondayOf,
   nextSession,
   regularSessionId,
-  settingsId,
   totals,
 } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
@@ -27,14 +26,9 @@ import { elapsedSeconds, formatDuration } from "@bent/fitness-contracts/timing";
 import {
   dayCards,
   dayInfo,
-  daySessionLimitReached,
   isActiveSession,
   planStateOf,
   recordedText,
-  removableDaySessions,
-  removeDaySession,
-  saveExtraSession,
-  sessionCopy,
   sessionFacts,
   sessionFactsText,
   sessionKindOf,
@@ -54,10 +48,11 @@ import { ExerciseHelp, prescriptionText } from "./exercises";
 import { Icon } from "./icons";
 import { Ket } from "./ket";
 import { useStartWorkout } from "./start-workout";
-import { ReorganiseWeek } from "./reorganise-week";
+import { EditWeekButton, WeekEditor } from "./week-editor";
+import type { WeekMessage } from "./week-editor";
 import { SessionFactsLine } from "./session-facts";
 import { cn } from "@bent/ui/utils";
-import { Card, CardHeader, CardTitle } from "./ui/card";
+import { Card } from "./ui/card";
 import { SessionSwatch } from "./ui/session-swatch";
 import { StatusCircle } from "./ui/status-circle";
 import { textLinkVariants } from "./ui/text-link";
@@ -77,6 +72,27 @@ export function WeekScreen() {
   // was, and opens with motion each time another day is chosen.
   const [shown, setShown] = useState({ date, chosen: false });
   if (shown.date !== date) setShown({ date, chosen: true });
+  const [editing, setEditing] = useState(false);
+  // A message belongs to the week it came from.
+  const [message, setMessage] = useState<
+    (WeekMessage & { monday: string }) | null
+  >(null);
+  const shownMessage = message?.monday === monday ? message : null;
+  const showMessage = (next: WeekMessage | null) =>
+    setMessage(next && { ...next, monday });
+  // Focus follows the switch between the Edit and Done buttons.
+  const edit = useRef<HTMLButtonElement>(null);
+  const done = useRef<HTMLButtonElement>(null);
+  const switched = useRef(false);
+  useEffect(() => {
+    if (!switched.current) return;
+    (editing ? done : edit).current?.focus();
+  }, [editing]);
+  const toggle = (next: boolean) => {
+    switched.current = true;
+    setMessage(null);
+    setEditing(next);
+  };
   return (
     <section
       data-slot="page"
@@ -90,7 +106,7 @@ export function WeekScreen() {
       >
         <div
           data-slot="page-title"
-          className="flex h-18 items-center gap-3 px-gutter lg:h-20"
+          className="flex min-h-18 flex-wrap items-center gap-x-3 px-gutter lg:min-h-20"
         >
           <Ket
             expression={dayKet(workout.active ? "inProgress" : info.state)}
@@ -101,14 +117,43 @@ export function WeekScreen() {
           <h1 className="m-0 text-[1.625rem] leading-none font-extrabold tracking-[-0.03em]">
             {weekCopy.title}
           </h1>
+          {!editing && (
+            <EditWeekButton
+              ref={edit}
+              // Older stored records contracts can't hold a day's added sessions.
+              disabled={sync.storedContract < multipleSessionsContract}
+              onClick={() => toggle(true)}
+            />
+          )}
+          {shownMessage && (
+            <p
+              role={shownMessage.tone}
+              className={cn(
+                "m-0 basis-full pb-2 text-meta",
+                shownMessage.tone === "alert"
+                  ? "font-semibold text-missed-soft-foreground"
+                  : "text-done-soft-foreground",
+              )}
+            >
+              {shownMessage.text}
+            </p>
+          )}
         </div>
         <div className="px-gutter pb-3">
           <DateNav path="/" screen="week" />
         </div>
         <WeekTotals monday={monday} records={sync.records} />
-        <WeekToolbar monday={monday} />
-        <WeekList monday={monday} />
-        <RotationNote />
+        {editing ? (
+          <WeekEditor
+            key={monday}
+            monday={monday}
+            doneRef={done}
+            onDone={() => toggle(false)}
+            onMessage={showMessage}
+          />
+        ) : (
+          <WeekList monday={monday} />
+        )}
       </div>
       <div
         data-slot="week-main"
@@ -265,46 +310,6 @@ function WeekList({ monday }: { monday: string }) {
         })}
       </ol>
     </nav>
-  );
-}
-
-/** Adding sessions to the selected day and reorganising the week. */
-function WeekToolbar({ monday }: { monday: string }) {
-  const { sync, date, today } = useAccount();
-  return (
-    <div
-      data-slot="week-toolbar"
-      className="grid gap-3 px-gutter py-2.5 empty:hidden"
-    >
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        {date >= today && sync.storedContract >= multipleSessionsContract && (
-          <SessionActions key={date} day={date} />
-        )}
-        <ReorganiseWeek monday={monday} />
-      </div>
-    </div>
-  );
-}
-
-/** The repeating week's rotation, with a link to change it. */
-function RotationNote() {
-  const { settings } = useAccount();
-  return (
-    <p
-      data-slot="rotation-note"
-      className="m-0 px-gutter py-4 text-meta text-muted-foreground"
-    >
-      Repeating strength days take turns through{" "}
-      {settings.routines.map((routine) => routine.name).join(", ")} in calendar
-      order.{" "}
-      <Button
-        className={cn(textLinkVariants(), "font-semibold text-foreground")}
-        aria-label="Edit repeating week"
-        render={<Link to="/schedule" search={{}} />}
-      >
-        {weekCopy.edit}
-      </Button>
-    </p>
   );
 }
 
@@ -901,153 +906,3 @@ const indexTone = {
   run: "text-session-run-soft-foreground",
   other: "text-session-other-soft-foreground",
 } as const;
-
-function SessionActions({ day }: { day: string }) {
-  const { settings, sync, today } = useAccount();
-  const [mode, setMode] = useState<"add" | "edit" | null>(null);
-  const [error, setError] = useState("");
-  const removable = removableDaySessions(settings, day, today, sync.records);
-  const full = daySessionLimitReached(settings, day);
-  function toggle(next: "add" | "edit") {
-    setError("");
-    setMode(mode === next ? null : next);
-  }
-  function remove(choice: (typeof removable)[number]) {
-    const latest = sync.latest(settingsId);
-    if (latest?.data?.kind !== "settings") return setError(sessionCopy.failed);
-    const result = removeDaySession(
-      latest.data,
-      day,
-      today,
-      sync.records,
-      choice,
-    );
-    if ("error" in result) setError(result.error);
-    else if (!sync.put(result.settings, settingsId, latest.revision))
-      setError(sessionCopy.failed);
-    else setError("");
-  }
-  function add(routine?: (typeof settings.routines)[number]) {
-    const latest = sync.latest(settingsId);
-    if (latest?.data?.kind !== "settings") return setError(sessionCopy.failed);
-    const current =
-      routine && latest.data.routines.find(({ id }) => id === routine.id);
-    if (routine && !current) return setError(sessionCopy.unavailable);
-    const id = crypto.randomUUID();
-    const result = saveExtraSession(latest.data, day, today, sync.records, {
-      add: current
-        ? { id, type: "strength", routine: current }
-        : { id, type: "run" },
-    });
-    if ("error" in result) setError(result.error);
-    else if (!sync.put(result.settings, settingsId, latest.revision))
-      setError(sessionCopy.failed);
-    else {
-      setMode(null);
-      setError("");
-    }
-  }
-  const errorText = error && (
-    <p
-      role="alert"
-      className="m-0 text-meta font-semibold text-missed-soft-foreground"
-    >
-      {error}
-    </p>
-  );
-  return (
-    <div data-slot="day-session-actions" className="contents">
-      <Button
-        appearance="ghost"
-        size="sm"
-        aria-expanded={mode === "add"}
-        onClick={() => toggle("add")}
-      >
-        <Icon name="plus" size={16} />
-        {sessionCopy.add}
-      </Button>
-      {removable.length > 0 && (
-        <Button
-          appearance="ghost"
-          size="sm"
-          aria-expanded={mode === "edit"}
-          onClick={() => toggle("edit")}
-        >
-          {sessionCopy.edit}
-        </Button>
-      )}
-      {mode === "edit" && removable.length > 0 && (
-        <Card
-          as="section"
-          aria-label={sessionCopy.edit}
-          className="order-last basis-full gap-3"
-        >
-          <div className="flex flex-wrap gap-2">
-            {removable.map((choice) => (
-              <Button
-                key={choice.id}
-                appearance="outline"
-                data-agent-confirm={`Removes ${choice.name} from ${formatDate(day)}`}
-                onClick={() => remove(choice)}
-              >
-                {sessionCopy.remove(choice.name)}
-              </Button>
-            ))}
-          </div>
-          {errorText}
-        </Card>
-      )}
-      {mode === "add" && (
-        <Card
-          as="section"
-          aria-label={sessionCopy.add}
-          className="order-last basis-full gap-3"
-        >
-          {full ? (
-            <p className="m-0">{sessionCopy.limit}</p>
-          ) : (
-            <>
-              <CardHeader>
-                <CardTitle level="h2">{sessionCopy.addStrength}</CardTitle>
-              </CardHeader>
-              <div className="flex flex-wrap gap-2">
-                {settings.routines.map((routine) => (
-                  <Button
-                    key={routine.id}
-                    appearance="outline"
-                    onClick={() => add(routine)}
-                  >
-                    <SessionSwatch
-                      kind={sessionKindOf(settings, {
-                        type: "strength",
-                        routine,
-                      })}
-                    />
-                    {routine.name}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button appearance="outline" onClick={() => add()}>
-                  {sessionCopy.addRun}
-                </Button>
-                <Button
-                  appearance="outline"
-                  render={
-                    <Link
-                      to="/run"
-                      search={{ ...dateSearch(day, today), addSession: true }}
-                    />
-                  }
-                >
-                  {sessionCopy.addStructuredRun}
-                </Button>
-              </div>
-            </>
-          )}
-          {errorText}
-        </Card>
-      )}
-    </div>
-  );
-}

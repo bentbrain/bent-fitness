@@ -9,10 +9,10 @@ People use Fitness on the website and on the iPhone, often on the same day. A sc
 
 ## What stays the same
 
-- **Words.** Headings, button labels, status text, empty states, notices and errors use the same wording. "Reorganise week", "Save week", "Back to today" and "No changes yet." read the same on both.
+- **Words.** Headings, button labels, status text, empty states, notices and errors use the same wording. "Edit week", "Add session", "Back to today" and "Clear selection" read the same on both.
 - **Structure.** Screens show the same information in the same order, grouped the same way.
 - **Interaction.** The same task works the same way. Dragging sessions between days on the iPhone means dragging them on the website too.
-- **Rules.** Behaviour that decides what the user sees or saves lives in `@bent/fitness-contracts`, and both apps import it. Weekly plan progress and week reorganisation are in `packages/fitness-contracts/src/week.ts`. Move a rule there before porting the screen that uses it. Never write a second copy in one app.
+- **Rules.** Behaviour that decides what the user sees or saves lives in `@bent/fitness-contracts`, and both apps import it. Weekly plan progress and week editing are in `packages/fitness-contracts/src/week.ts`. Move a rule there before porting the screen that uses it. Never write a second copy in one app.
 - **Meaning of colour and symbols.** Done is green, missed is orange, planned is the accent colour. A met plan shows a check. Progress shows a bar.
 
 ## What follows the platform

@@ -1,9 +1,4 @@
-import {
-  completedActivity,
-  formatDate,
-  formatShortDate,
-  multipleSessionsContract,
-} from "@bent/fitness-contracts/domain";
+import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import {
@@ -32,7 +27,6 @@ import { AppText } from "../../ui/Text";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { DayDetail, usePrimaryAction } from "./DayPanel";
-import { SessionActions } from "./SessionActions";
 import { SessionFactsLine } from "./SessionFactsLine";
 import { RecordedPanel, ResumePanel } from "./parts";
 import { useOpenDaySheet, useWeekNavigation } from "./navigation";
@@ -419,9 +413,6 @@ export function DaySheetScreen() {
           </View>
         ))}
         {unmatchedText && unmatchedId ? <RecordedPanel day={day} text={unmatchedText} resultId={unmatchedId} /> : null}
-        {day >= today && sync.storedContract >= multipleSessionsContract ? (
-          <SessionActions key={day} day={day} />
-        ) : null}
       </AnimatedView>
     </ScrollView>
   );

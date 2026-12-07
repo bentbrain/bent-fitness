@@ -1,23 +1,32 @@
 import { z } from "zod";
 import {
   addDays,
+  completedActivity,
   formatDate,
   formatShortDate,
   nextSession,
+  regularSessionId,
   runSchema,
   sameEditedData,
   scheduled,
   sessionMinutes,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Routine, Settings, Workout } from "@bent/fitness-contracts/domain";
-import { sessionName } from "@bent/fitness-contracts/week";
-import type { dayInfo } from "@bent/fitness-contracts/week";
+import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import {
+  dayInfo as weekDayInfo,
+  daySessionKey,
+  editableDaySessions,
+  sessionKindOf,
+  sessionName,
+} from "@bent/fitness-contracts/week";
+import type { DaySessionRef, dayInfo } from "@bent/fitness-contracts/week";
 import { runText } from "../../logic/format";
 
 /*
  * The Week tab's rules, kept apart from React Native so Bun tests cover them.
  * They follow the Fitness web app's week, plan and run pages. Weekly plan
- * progress and reorganising a week are shared rules in
+ * progress and editing a week are shared rules in
  * `@bent/fitness-contracts/week`.
  */
 
@@ -80,11 +89,6 @@ export function workoutProgress(workout: Workout) {
   const sets = workout.exercises.flatMap((exercise) => exercise.sets);
   const handled = sets.filter((set) => set.done || set.skipped).length;
   return { handled, total: sets.length, fraction: sets.length ? handled / sets.length : 0 };
-}
-
-/** How strength days choose their routine. */
-export function rotationNote(settings: Settings) {
-  return `Repeating strength days take turns through ${settings.routines.map((routine) => routine.name).join(", ")} in calendar order.`;
 }
 
 /** The save state, in the words of the Fitness web header. */
@@ -235,4 +239,62 @@ export function chooseWeekDay(
   if (day === week.date) week.showRow();
   else week.setDate(day);
   week.openSheet();
+}
+
+/**
+ * One row of the week's editor: a day's header, or one of its sessions.
+ * `ref` names a session the editor can change; a started, recorded or past
+ * session has none and stays where it is.
+ */
+export type EditorRow =
+  | { kind: "day"; key: string; day: string; rest: boolean }
+  | {
+      kind: "session";
+      key: string;
+      day: string;
+      name: string;
+      session: SessionKind;
+      ref: DaySessionRef | null;
+    };
+
+/** The week as the editor lists it: each day's header followed by its sessions. */
+export function weekEditorRows(settings: Settings, days: string[], today: string, records: RecordEntry[]): EditorRow[] {
+  const activity = completedActivity(records);
+  return days.flatMap((day): EditorRow[] => {
+    const editable = new Map(editableDaySessions(settings, day, today, records).map((ref) => [ref.id, ref]));
+    const sessions = weekDayInfo(settings, activity, day, today).sessions;
+    return [
+      { kind: "day", key: `day-${day}`, day, rest: sessions.length === 0 },
+      ...sessions.map(({ plan, name }): EditorRow => {
+        const id = plan.id ?? regularSessionId;
+        return {
+          kind: "session",
+          key: daySessionKey({ day, id }),
+          day,
+          name,
+          session: sessionKindOf(settings, plan),
+          ref: editable.get(id) ?? null,
+        };
+      }),
+    ];
+  });
+}
+
+/**
+ * Where a drag in the editor's list puts a session: the day whose header
+ * is nearest above the drop. `destination` counts rows before the moved
+ * one is taken out, as SwiftUI's `onMove` does. A drop on its own day,
+ * above the first header, or of a session that can't change moves nothing.
+ */
+export function editorMove(
+  rows: EditorRow[],
+  source: number,
+  destination: number,
+): { ref: DaySessionRef; day: string } | null {
+  const row = rows[source];
+  if (row?.kind !== "session" || !row.ref) return null;
+  const above = rows.slice(0, destination).filter((_, index) => index !== source);
+  const header = above.findLast((item) => item.kind === "day");
+  if (!header || header.day === row.day) return null;
+  return { ref: row.ref, day: header.day };
 }

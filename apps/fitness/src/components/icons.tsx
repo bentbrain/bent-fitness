@@ -39,6 +39,15 @@ const paths = {
   check: <path d="M4.5 12.5l5 5 10-11" />,
   play: <path d="M7 4.5v15l12-7.5Z" />,
   plus: <path d="M12 4v16M4 12h16" />,
+  trash: (
+    <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" />
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </>
+  ),
   info: (
     <>
       <circle cx="12" cy="12" r="9" />

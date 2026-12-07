@@ -15,6 +15,7 @@ import {
 } from "./test-database";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { openSchedule } from "./week-edit";
 import { serveGuidePictures } from "./guide-pictures";
 import { setUpPlanIfAsked } from "./onboarding";
 
@@ -769,7 +770,7 @@ test("a page opened from outside the app shows its skeleton until the account lo
 
 test("every page hydrates without a mismatch", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await page.getByLabel("Plan start date").fill("2026-01-05");
   await page
     .getByRole("button", { name: "Save settings", exact: true })
@@ -835,7 +836,7 @@ test("History hydrates the state a finished workout leaves and a link to its res
   page,
 }) => {
   await signIn(page);
-  await page.getByRole("link", { name: "Edit repeating week" }).click();
+  await openSchedule(page);
   await page.getByLabel("Plan start date").fill("2026-01-05");
   await page
     .getByRole("button", { name: "Save settings", exact: true })
