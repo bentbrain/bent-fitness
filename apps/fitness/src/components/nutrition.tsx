@@ -44,7 +44,7 @@ import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
 import { ChartCard, spokenDetail, useDismiss } from "./chart-popover";
-import { DateBar } from "./date-bar";
+import { DateNav } from "./date-nav";
 import { foodPageClass } from "./skeletons";
 import { Checkbox } from "@bent/ui/sdk/field";
 import { TextField } from "./fields";
@@ -224,7 +224,7 @@ export function Nutrition({
       <PageHeader className="lg:col-span-full">
         <PageTitle ket="default">Food</PageTitle>
         <PageActions className="sm:justify-end">
-          <DateBar path="/food" step />
+          <DateNav path="/food" screen="food" className="w-full sm:w-88" />
         </PageActions>
       </PageHeader>
       <div className="grid min-w-0 gap-6">

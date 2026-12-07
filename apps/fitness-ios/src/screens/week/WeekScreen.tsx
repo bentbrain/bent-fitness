@@ -13,7 +13,8 @@ import { DaySheet } from "./DaySheet";
 import { rotationNote } from "./logic";
 import { useWeekNavigation } from "./navigation";
 import { ReorganiseWeek } from "./ReorganiseWeek";
-import { WeekList, WeekNav } from "./WeekList";
+import { DateNav } from "../shared/DateNav";
+import { WeekList } from "./WeekList";
 import { WeekRings } from "./WeekRings";
 import { useStartWorkout } from "./useStartWorkout";
 
@@ -54,7 +55,8 @@ export function WeekScreen() {
           }}
         >
           <Stack>
-            <WeekNav monday={monday} />
+            {/* A day chosen in the calendar, the shown day included, shows its closed sheet. */}
+            <DateNav screen="week" onChoose={() => setClosedOn(null)} />
             <WeekRings monday={monday} />
             <Card className="gap-0 overflow-hidden p-0">
               <WeekList monday={monday} onChooseSelected={showDay} />

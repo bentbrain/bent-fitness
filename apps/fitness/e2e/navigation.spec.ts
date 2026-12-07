@@ -34,6 +34,7 @@ import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { chooseDate, dateChooser } from "./date-nav";
 import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
@@ -119,7 +120,7 @@ test.beforeEach(async ({ page, context }) => {
     .getByRole("navigation")
     .getByRole("link", { name: "Week", exact: true })
     .click();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
 });
 test("plan preview is read-only and browser back returns to Today", async ({
@@ -191,7 +192,7 @@ test("main navigation returns to today and the date picker adds browser history 
 }) => {
   await expect(page).toHaveURL(/\/\?date=2026-01-05$/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
-    "Mon 5 Jan 2026",
+    "Mon 5 Jan",
   );
   await expect(
     page.locator("[data-slot=page-title]:has([data-ket-live]) h1"),
@@ -210,36 +211,39 @@ test("main navigation returns to today and the date picker adds browser history 
     page.locator("[data-slot=page-title]:has([data-ket-live=default]) h1"),
   ).toHaveText("Food");
   await expect(page.locator("h1")).toBeFocused();
-  const today = await page.getByLabel("Choose date").inputValue();
   await page.reload();
   await expect(page.getByLabel("Meal or snack")).toBeVisible();
-  await page.getByLabel("Choose date").fill("2026-01-06");
+  await chooseDate(page, "2026-01-06");
   await expect(page).toHaveURL(/date=2026-01-06/);
   await expect(page).toHaveURL(/\/food\?date=2026-01-06/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
-    "Tue 6 Jan 2026",
+    "Tue 6 Jan",
   );
   await expect(
     page.getByRole("heading", { name: "Tue 6 Jan 2026", exact: true }),
   ).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/food$/);
-  await expect(page.getByLabel("Choose date")).toHaveValue(today);
+  await expect(page.locator("[data-slot=date-label]")).toContainText("Today");
   await page.goBack();
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Choose date")).toHaveValue("2026-01-05");
+  await expect(page.locator("[data-slot=date-label]")).toContainText(
+    "Mon 5 Jan",
+  );
   await page.goForward();
   await page.goForward();
   await expect(page.getByLabel("Meal or snack")).toBeVisible();
-  await expect(page.getByLabel("Choose date")).toHaveValue("2026-01-06");
+  await expect(page.locator("[data-slot=date-label]")).toContainText(
+    "Tue 6 Jan",
+  );
   await page.getByRole("link", { name: /^Back to today/ }).click();
   await expect(page).toHaveURL(/\/food$/);
   await page.getByRole("link", { name: "Week", exact: true }).click();
   await page.getByRole("link", { name: "Exercises", exact: true }).click();
   await expect(page).toHaveURL(/\/guides/);
-  await expect(page.getByLabel("Choose date")).toHaveCount(0);
+  await expect(dateChooser(page)).toHaveCount(0);
   await expect(
     page.getByRole("navigation").locator("[aria-current=page]"),
   ).toHaveText("Exercises");
@@ -473,7 +477,7 @@ test("introductory plan matches a custom one-set workout", async ({ page }) => {
     .getByRole("navigation")
     .getByRole("link", { name: "Week", exact: true })
     .click();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
@@ -530,7 +534,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Week", exact: true })
     .click();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await page.route("https://toolbar.bent.build/toolbar?**", async (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -742,13 +746,16 @@ test("week days link to each day, and future plans start today", async ({
   page,
 }) => {
   const week = page.getByRole("navigation", { name: "Training week" });
-  await expect(week.getByRole("link")).toHaveCount(9);
+  await expect(week.getByRole("link")).toHaveCount(7);
   await expect(
     week.getByRole("link", {
       name: "Wed 7 Jan 2026, Strength B, not recorded",
     }),
   ).toBeVisible();
-  await week.getByRole("link", { name: "Next week" }).click();
+  await page
+    .locator("[data-slot=date-nav]")
+    .getByRole("link", { name: /^Next week, / })
+    .click();
   await expect(page).toHaveURL(/\/\?date=2026-01-12/);
   await page.goBack();
   await week
@@ -1413,7 +1420,7 @@ test("food entries can be edited and removed, and the body chart labels recorded
   await expect(
     page.getByRole("heading", { level: 1, name: "Food" }),
   ).toBeVisible();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await expect(
     page.getByText("No food recorded for this date.", { exact: false }),
@@ -2381,7 +2388,7 @@ test("the week board selects days in place, keeps date context and starts today'
   await week.getByRole("link", { name: "Thu 8 Jan 2026, Rest" }).click();
   await expect(page).toHaveURL(/\/\?date=2026-01-08$/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
-    "Thu 8 Jan 2026",
+    "Thu 8 Jan",
   );
   const panel = page.locator("[data-slot=now-panel]");
   await expect(panel.getByRole("heading", { name: "Rest" })).toBeVisible();
@@ -2572,7 +2579,9 @@ test("food steps between days, adds saved meals in one tap and compares the week
   await expect(
     page.getByRole("meter", { name: "Calories toward the daily target" }),
   ).toHaveAttribute("aria-valuetext", /^350 of \d+ kcal\. \d+ kcal left\.$/);
-  await page.getByRole("link", { name: "Next day, Tue 6 Jan 2026" }).click();
+  await page
+    .getByRole("link", { name: /^Next day, Tuesday 6 January/ })
+    .click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-06$/);
   await expect(
     page.locator("[data-slot=entries] [data-slot=list-row]"),
@@ -2760,7 +2769,7 @@ test("reorganise days manually preserves the next week and recovers after reload
   const thursday = addDays(monday, 3);
   const routine = scheduled(original.data, monday).routine;
   if (!routine) throw Error("Missing routine");
-  await page.getByLabel("Choose date").fill(monday);
+  await chooseDate(page, monday);
   await page
     .getByRole("button", { name: "Reorganise week", exact: true })
     .click();
@@ -2862,7 +2871,7 @@ test("reorganise days manually preserves the next week and recovers after reload
   expect(exported.records.filter((r) => r.data.kind !== "settings")).toEqual(
     before.records.filter((r) => r.data.kind !== "settings"),
   );
-  await page.getByLabel("Choose date").fill(thursday);
+  await chooseDate(page, thursday);
   await page
     .getByRole("link", { name: "View workout plan", exact: true })
     .click();
@@ -2887,8 +2896,8 @@ test("reorganise closes when the week changes and scrolls while dragging by touc
   isMobile,
 }) => {
   const monday = addDays(mondayOf(localDate("UTC")), 7);
-  await page.getByLabel("Choose date").fill(monday);
-  await page.getByLabel("Choose date").fill(addDays(monday, 14));
+  await chooseDate(page, monday);
+  await chooseDate(page, addDays(monday, 14));
   await page
     .getByRole("button", { name: "Reorganise week", exact: true })
     .click();
@@ -3049,9 +3058,7 @@ test("reorganise keeps long sessions steady, ignores a release outside the list 
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
   }
-  await page
-    .getByLabel("Choose date")
-    .fill(addDays(mondayOf(localDate("UTC")), 7));
+  await chooseDate(page, addDays(mondayOf(localDate("UTC")), 7));
   const panel = page.getByRole("dialog", { name: "Reorganise week" });
   const rows = panel.getByRole("listitem");
   const center = async (target: Locator) => {
@@ -3248,22 +3255,43 @@ test("reorganise keeps long sessions steady, ignores a release outside the list 
   await expect(panel.getByText("No changes yet.")).toBeVisible();
 });
 
-test("the date bar keeps its height when the date changes", async ({
+test("the date card keeps its height when the date changes", async ({
   page,
 }) => {
   for (const width of [320, 380, 420, 430, 900]) {
     await page.setViewportSize({ width, height: 800 });
+    let week: number | undefined;
     for (const path of ["/", "/food", "/body"]) {
       await page.goto(path);
       await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-      const today = await page.locator("[data-slot=date-bar]").boundingBox();
+      const today = await page.locator("[data-slot=date-nav]").boundingBox();
       await page.goto(`${path}?date=2026-01-06`);
       await expect(
         page.getByRole("link", { name: /^Back to today/ }),
       ).toBeVisible();
-      const other = await page.locator("[data-slot=date-bar]").boundingBox();
+      const other = await page.locator("[data-slot=date-nav]").boundingBox();
       expect(other?.height, `${path} at ${width} px`).toBe(today?.height);
+      if (path === "/") week = today?.height;
     }
+    // Week names a chosen day from another year in full on its own line.
+    await page.goto("/?date=2025-12-31");
+    const card = page.locator("[data-slot=date-nav]");
+    const chosen = card.getByText("Wed 31 Dec 2025 chosen", { exact: true });
+    await expect(chosen).toBeVisible();
+    expect(
+      await chosen.evaluate((line) => line.scrollWidth <= line.clientWidth),
+      `the chosen day at ${width} px`,
+    ).toBe(true);
+    expect((await card.boundingBox())?.height).toBe(week);
+    // A range across two other years shrinks to fit rather than lose its end.
+    await page.goto("/?date=2020-12-30");
+    const range = card.locator("[data-slot=date-label] strong");
+    await expect(range).toHaveText("28 Dec 2020 – 3 Jan 2021");
+    expect(
+      await range.evaluate((title) => title.scrollWidth <= title.clientWidth),
+      `the range at ${width} px`,
+    ).toBe(true);
+    expect((await card.boundingBox())?.height).toBe(week);
   }
 });
 
@@ -3272,7 +3300,7 @@ test("reorganise rejects a stale plan when another tab saves settings", async ({
   context,
 }) => {
   const monday = addDays(mondayOf(localDate("UTC")), 7);
-  await page.getByLabel("Choose date").fill(monday);
+  await chooseDate(page, monday);
   await page
     .getByRole("button", { name: "Reorganise week", exact: true })
     .click();
@@ -5105,22 +5133,208 @@ test("discarding a draft asks again when another tab types into it", async ({
   await other.close();
 });
 
-test("the date picker keeps focus and stays in view while the week changes its day", async ({
+test("the date card keeps focus as it steps, and Back to today moves focus to the date", async ({
   page,
 }) => {
-  // On a short phone screen the picker sits below the day list.
   await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/");
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
-  const picker = page.getByLabel("Choose date");
-  await picker.scrollIntoViewIfNeeded();
-  await picker.focus();
-  for (const day of ["2026-01-06", "2026-01-07"]) {
-    await picker.fill(day);
-    await expect(page).toHaveURL(new RegExp(`date=${day}`));
-    await expect(picker).toBeFocused();
-    await page.waitForTimeout(300);
-    await expect(picker).toBeInViewport();
+  const card = page.locator("[data-slot=date-nav]");
+  await expect(card).toContainText("This week");
+  const next = card.getByRole("link", { name: /^Next week, / });
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?date=/);
+  await expect(card).toContainText("Next week");
+  await expect(card).toContainText("chosen");
+  await expect(next).toBeFocused();
+  await expect(next).toBeInViewport();
+  await expect(card.locator("p[aria-live]")).toHaveText(
+    /^Next week, .+ chosen$/,
+  );
+  await card.getByRole("link", { name: /^Back to today, / }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(dateChooser(page)).toBeFocused();
+  await expect(card.getByRole("link", { name: /^Back to today/ })).toHaveCount(
+    0,
+  );
+});
+
+test("the calendar picks a shortcut, a day or a far month", async ({
+  page,
+}) => {
+  await page.goto("/food");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const card = page.locator("[data-slot=date-nav]");
+  await expect(card.locator("[data-slot=date-label]")).toContainText("Today");
+  await dateChooser(page).click();
+  const sheet = page.getByRole("dialog", { name: "Choose date" });
+  await expect(
+    sheet.getByRole("button", { name: "Today", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.locator("[aria-current=date]")).toHaveCount(1);
+  await sheet.getByRole("button", { name: "Yesterday", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/food\?date=/);
+  await expect(card.locator("[data-slot=date-label]")).toContainText(
+    "Yesterday",
+  );
+  await expect(card.locator("p[aria-live]")).toHaveText(/, yesterday$/);
+  // A far date by keyboard: back a year, January, then the 16th.
+  await dateChooser(page).click();
+  await sheet.getByRole("button", { name: /^Choose month and year, / }).click();
+  await sheet
+    .getByRole("button", { name: "Previous year", exact: true })
+    .click();
+  await sheet.getByRole("button", { name: /^January \d{4}$/ }).focus();
+  await page.keyboard.press("Enter");
+  // The month's grid takes focus on its first day.
+  await expect(
+    sheet.getByRole("button", { name: /^\w+ 1 January/ }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    sheet.getByRole("button", { name: /^\w+ 16 January/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/date=\d{4}-01-16$/);
+  await expect(card.locator("[data-slot=date-label]")).toContainText(
+    "days ago",
+  );
+  // After a month jump, paging the month keeps focus on the paging button.
+  await dateChooser(page).click();
+  await sheet.getByRole("button", { name: /^Choose month and year, / }).click();
+  await sheet.getByRole("button", { name: /^March \d{4}$/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    sheet.getByRole("button", { name: /^\w+ 1 March/ }),
+  ).toBeFocused();
+  const nextMonth = sheet.getByRole("button", {
+    name: "Next month",
+    exact: true,
+  });
+  await nextMonth.click();
+  await expect(sheet.getByRole("grid")).toHaveAccessibleName(/^April /);
+  await expect(nextMonth).toBeFocused();
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
+  await card.getByRole("link", { name: /^Back to today/ }).click();
+  await expect(page).toHaveURL(/\/food$/);
+  // Typed dates keep the sheet open, the field focused and in view.
+  await page.setViewportSize({ width: 390, height: 600 });
+  await dateChooser(page).click();
+  const typed = sheet.getByLabel("Type a date");
+  for (const day of ["2025-03-14", "2025-03-15"]) {
+    await typed.fill(day);
+    await expect(page).toHaveURL(new RegExp(`date=${day}$`));
+    await expect(typed).toHaveValue(day);
+    await expect(typed).toBeFocused();
+    await expect(typed).toBeInViewport();
   }
+  await expect(card.locator("p[aria-live]")).toHaveText(
+    /^Saturday 15 March 2025/,
+  );
+});
+
+test("the date card's steps stop at the ends of the calendar and keep focus", async ({
+  page,
+}) => {
+  const card = page.locator("[data-slot=date-nav]");
+  // A step onto the last day stays focused and becomes unavailable, on a
+  // remounted card (Food) and a lasting one (Week), at both ends.
+  for (const [path, from, to, name, end] of [
+    ["/food", "9999-12-30", "9999-12-31", /^Next day, /, "Next day"],
+    ["/", "9999-12-23", "9999-12-30", /^Next week, /, "Next week"],
+    ["/food", "0001-01-02", "0001-01-01", /^Previous day, /, "Previous day"],
+  ] as const) {
+    await page.goto(`${path}?date=${from}`);
+    await card.getByRole("link", { name }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
+    const step = card.getByRole("link", { name: end, exact: true });
+    await expect(step).toHaveAttribute("aria-disabled", "true");
+    await expect(step).not.toHaveAttribute("href");
+    await expect(step).toBeFocused();
+    // It goes nowhere.
+    await page.keyboard.press("Enter");
+    await step.click({ force: true });
+    await expect(page).toHaveURL(new RegExp(`date=${to}$`));
+    await expect(step).toBeFocused();
+  }
+  await page.goto("/food?date=9999-12-31");
+  await expect(
+    card.getByRole("link", { name: "Previous day, Thursday 30 December 9999" }),
+  ).toBeVisible();
+  await dateChooser(page).click();
+  const sheet = page.getByRole("dialog", { name: "Choose date" });
+  await expect(
+    sheet.getByRole("button", { name: "Next month", exact: true }),
+  ).toBeDisabled();
+  // Arrow keys stop at the calendar's first day.
+  await page.goto("/food?date=0001-01-01");
+  await dateChooser(page).click();
+  const first = sheet.getByRole("button", { name: /^Monday 1 January 1/ });
+  await first.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await expect(sheet.getByRole("grid")).toHaveAccessibleName("January 1");
+});
+
+test("a modified or middle click on the date card leaves focus in its own tab", async ({
+  page,
+  context,
+}) => {
+  // Each click opens a new tab, which the test closes.
+  context.on("page", (opened) => void opened.close());
+  const card = page.locator("[data-slot=date-nav]");
+  for (const [date, name] of [
+    ["2026-01-06", /^Back to today, /],
+    ["9999-12-30", /^Next day, /],
+  ] as const) {
+    await page.goto(`/food?date=${date}`);
+    await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+    const link = card.getByRole("link", { name });
+    const clicks: Parameters<typeof link.click>[0][] = [
+      { modifiers: ["ControlOrMeta"] },
+      { button: "middle" },
+    ];
+    for (const click of clicks) {
+      await link.focus();
+      await link.click(click);
+      await expect(link).toBeFocused();
+      await expect(page).toHaveURL(new RegExp(`date=${date}$`));
+    }
+  }
+});
+
+test("the date card announces the day and keeps focus after the browser's Back and Forward", async ({
+  page,
+}) => {
+  await page.goto("/food");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const card = page.locator("[data-slot=date-nav]");
+  // The day already shown changes nothing, so no stale note is left behind.
+  await dateChooser(page).click();
+  const sheet = page.getByRole("dialog", { name: "Choose date" });
+  await sheet.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/food$/);
+  await card.getByRole("link", { name: /^Previous day, / }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/food\?date=/);
+  await expect(card.locator("p[aria-live]")).toHaveText(/, yesterday$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/food$/);
+  await expect(card.locator("[data-slot=date-label]")).toContainText("Today");
+  await expect(card.locator("p[aria-live]")).toHaveText(/^Today, /);
+  // Focus returns to the step it was on.
+  const previous = card.getByRole("link", { name: /^Previous day, / });
+  await expect(previous).toBeFocused();
+  await page.goForward();
+  await expect(card.locator("p[aria-live]")).toHaveText(/, yesterday$/);
+  await expect(previous).toBeFocused();
 });
 
 test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({

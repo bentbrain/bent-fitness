@@ -17,6 +17,7 @@ import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { chooseDate } from "./date-nav";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
@@ -111,7 +112,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   ).toBeVisible();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await expect(page.locator("[data-feedback-host]")).toBeAttached();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page.getByRole("link", { name: "Edit repeating week" }).click();
   await page.getByLabel("Plan start date").fill("2026-01-05");
@@ -123,7 +124,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     .getByRole("navigation")
     .getByRole("link", { name: "Week", exact: true })
     .click();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await mkdir("private/screenshots", { recursive: true });
   await page.screenshot({
@@ -219,7 +220,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(
     page.getByRole("heading", { level: 1, name: "Food" }),
   ).toBeVisible();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page.getByLabel("Meal or snack").fill("Synthetic lunch");
   await page.getByLabel("Calories · kcal").fill("600");
@@ -230,7 +231,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(
     page.getByRole("heading", { level: 1, name: "Bodyweight" }),
   ).toBeVisible();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page.getByLabel("Weight · kg", { exact: true }).fill("70");
   await page.getByRole("button", { name: "Save weigh-in" }).click();
@@ -320,7 +321,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(
     pageA2.getByRole("heading", { level: 1, name: "Bodyweight" }),
   ).toBeVisible();
-  await pageA2.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(pageA2, "2026-01-05");
   await expect(pageA2).toHaveURL(/date=2026-01-05/);
   await expect(
     pageA2.getByLabel("Date (weigh-in)", { exact: true }),
@@ -332,7 +333,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(
     page.getByRole("heading", { level: 1, name: "Bodyweight" }),
   ).toBeVisible();
-  await page.getByLabel("Choose date").fill("2026-01-05");
+  await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page.getByLabel("Weight · kg", { exact: true }).fill("72");
   await page.getByRole("button", { name: "Save weigh-in" }).click();
@@ -2487,7 +2488,7 @@ test("a page from an earlier release loads, reads, decides and saves nothing for
   const loadA = await loading;
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await openBodyweight(page);
-  await page.getByLabel("Choose date").fill("2026-01-07");
+  await chooseDate(page, "2026-01-07");
   await expect(page).toHaveURL(/date=2026-01-07/);
   await page.getByLabel("Weight · kg", { exact: true }).fill("71");
   const saving = page.waitForRequest((request) => calls(request, "save"));

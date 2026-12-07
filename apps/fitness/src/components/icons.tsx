@@ -34,6 +34,8 @@ const paths = {
   ),
   back: <path d="M15 5l-7 7 7 7" />,
   forward: <path d="M9 5l7 7-7 7" />,
+  down: <path d="M6 9l6 6 6-6" />,
+  return: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,
   play: <path d="M7 4.5v15l12-7.5Z" />,
   plus: <path d="M12 4v16M4 12h16" />,

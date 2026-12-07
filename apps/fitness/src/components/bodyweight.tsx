@@ -11,7 +11,7 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import type { Sync } from "../sync";
 import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
-import { DateBar } from "./date-bar";
+import { DateNav } from "./date-nav";
 import { TextField } from "./fields";
 import { ProgressTabs } from "./progress-screen";
 import { ConfirmButton } from "./confirm";
@@ -91,7 +91,7 @@ export function Bodyweight({
     >
       <ScreenHead>Bodyweight</ScreenHead>
       <ProgressTabs />
-      <DateBar path="/body" step />
+      <DateNav path="/body" screen="body" className="mb-4" />
       <div className={cardClass}>
         <p className="mt-0 mb-1 text-[0.8125rem] font-semibold text-muted-foreground">
           Latest 7 weigh-ins · average
@@ -228,7 +228,7 @@ export function Bodyweight({
       >
         <TextField
           label="Date"
-          // Apart from the date bar's "Choose date".
+          // Apart from the date card's "Choose date".
           context="weigh-in"
           name="date"
           type="date"

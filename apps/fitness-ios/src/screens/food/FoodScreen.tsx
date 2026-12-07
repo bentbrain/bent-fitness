@@ -1,10 +1,9 @@
 import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
-import { addDays, formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
+import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
-import { DateField } from "../../ui/Form";
 import { Notice } from "../../ui/Layout";
 import { Symbol } from "../../ui/Symbol";
 import { TabScreen } from "../../ui/TabScreen";
@@ -13,6 +12,7 @@ import { SelectableChart, useColor, useSelectionColors } from "../../ui/charts";
 import { haptic } from "../../ui/haptics";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
+import { DateNav } from "../shared/DateNav";
 import { FoodRings } from "./FoodRings";
 import {
   blendColor,
@@ -112,7 +112,7 @@ export function FoodScreen(): JSX.Element {
         setRefreshing(true);
         void sync.refresh().finally(() => setRefreshing(false));
       }}
-      subtitle={<DayStepper />}
+      subtitle={<DateNav screen="food" className="mt-2" />}
     >
       <View className="gap-5">
         <FoodRings summary={summary} />
@@ -260,53 +260,6 @@ export function FoodScreen(): JSX.Element {
         testID="food-change-targets"
       />
     </TabScreen>
-  );
-}
-
-/**
- * The day the screen shows, a day at a time or from the date picker. On
- * another day, Today returns to today.
- */
-function DayStepper() {
-  const { date, today, setDate } = useConfiguredAccount();
-  const previous = addDays(date, -1);
-  const next = addDays(date, 1);
-  return (
-    <View className="mt-2 flex-row flex-wrap items-center justify-end gap-1" testID="date-bar">
-      {date === today ? null : (
-        <Button
-          label="Today"
-          tone="plain"
-          size="compact"
-          accessibilityLabel={`Back to today, ${formatDate(today)}`}
-          onPress={() => setDate(today)}
-          testID="date-today"
-        />
-      )}
-      <IconButton
-        icon="chevron.left"
-        tone="plain"
-        size="md"
-        label={`Previous day, ${formatDate(previous)}`}
-        onPress={() => setDate(previous)}
-        testID="date-previous"
-      />
-      <DateField
-        label="Choose date"
-        showLabel={false}
-        value={date}
-        onChange={(value) => setDate(value || today)}
-        testID="date-pick"
-      />
-      <IconButton
-        icon="chevron.right"
-        tone="plain"
-        size="md"
-        label={`Next day, ${formatDate(next)}`}
-        onPress={() => setDate(next)}
-        testID="date-next"
-      />
-    </View>
   );
 }
 

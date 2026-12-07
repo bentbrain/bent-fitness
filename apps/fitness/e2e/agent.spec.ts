@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { dateChooser } from "./date-nav";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -481,7 +482,7 @@ test("an agent reaches every control by its name, or its region and name", async
   await expect(
     page.getByRole("button", { name: /^How to do / }).first(),
   ).toBeVisible();
-  await expect(page.getByLabel("Choose date")).toHaveCount(0);
+  await expect(dateChooser(page)).toHaveCount(0);
   await check("plan");
   await page
     .getByRole("button", { name: /^How to do / })
@@ -1233,8 +1234,9 @@ test("an agent can't enter a date or number the field doesn't take", async ({
   }
   await page.goto("/food?date=2026-11-20");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await dateChooser(page).click();
   const refused = await act(page, [
-    { ref: "Choose date", action: "setValue", args: ["2026-02-30"] },
+    { ref: "Type a date", action: "setValue", args: ["2026-02-30"] },
   ]);
   expect(refused.ok).toBe(false);
   await expect(page).toHaveURL(/date=2026-11-20/);

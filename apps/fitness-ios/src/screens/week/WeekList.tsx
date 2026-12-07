@@ -1,4 +1,4 @@
-import { addDays, completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
+import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import {
   isActiveSession,
@@ -13,7 +13,6 @@ import {
 } from "@bent/fitness-contracts/week";
 import { Pressable, View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { Button, IconButton } from "../../ui/Button";
 import { haptic } from "../../ui/haptics";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { StatusCircle } from "../../ui/StatusCircle";
@@ -22,56 +21,6 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { SessionFactsLine } from "./SessionFactsLine";
 import { activeWorkout } from "./logic";
-
-/** The week's dates with steps to the weeks either side, and a way back to today. */
-export function WeekNav({ monday }: { monday: string }) {
-  const { date, today, setDate } = useConfiguredAccount();
-  const away = date !== today;
-  const large = useLargeText();
-  const range = (
-    <AppText textRole="headline" weight="semibold" accessibilityRole="header" numeric className="shrink">
-      {formatShortDate(monday).replace(/^\S+ /, "")} – {formatShortDate(addDays(monday, 6)).replace(/^\S+ /, "")}
-    </AppText>
-  );
-  return (
-    <View className={cn(large && "gap-1")} testID="week-nav">
-      {/* At accessibility text sizes the dates take their own line above the steps. */}
-      {large ? range : null}
-      <View className="flex-row items-center gap-1">
-        <IconButton
-          icon="chevron.left"
-          label={weekCopy.previousWeek}
-          size="sm"
-          tone="bare"
-          onPress={() => setDate(addDays(date, -7))}
-          testID="week-previous"
-        />
-        {large ? null : range}
-        <IconButton
-          icon="chevron.right"
-          label={weekCopy.nextWeek}
-          size="sm"
-          tone="bare"
-          onPress={() => setDate(addDays(date, 7))}
-          testID="week-next"
-        />
-        {away ? (
-          <Button
-            label={weekCopy.today}
-            tone="secondary"
-            size="compact"
-            className="ml-auto"
-            onPress={() => {
-              haptic("selection");
-              setDate(today);
-            }}
-            testID="date-today"
-          />
-        ) : null}
-      </View>
-    </View>
-  );
-}
 
 /**
  * One row per day: the weekday and date, each session's colour, name and
