@@ -8,10 +8,8 @@ import WidgetKit
 /// colour faint while planned, dashed over the faint stroke while in progress,
 /// and a thin muted line once not recorded or skipped. One session fills
 /// the ring. A rest day is a faint ring, in volt once activity is recorded.
-/// Where iOS redacts private content, every day shows the same unbroken
-/// track. The words around it say the same, so VoiceOver skips it.
+/// The words around it say the same, so VoiceOver skips it.
 struct SessionRing: View {
-  @Environment(\.redactionReasons) private var redaction
   let day: TodaySnapshot.Day
   let ink: TodayInk
   var size: CGFloat = 58
@@ -19,15 +17,13 @@ struct SessionRing: View {
 
   var body: some View {
     let sessions = day.daySessions
-    let hidden = redaction.contains(.privacy)
     let restDone = sessions.isEmpty && day.plan.planState == .done
     Canvas { context, canvas in
       let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
       let radius = (min(canvas.width, canvas.height) - stroke) / 2
       let scale = size / 44
-      guard !sessions.isEmpty, !hidden else {
-        let ring = Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
-        context.stroke(ring, with: .color(restDone && !hidden ? ink.volt : ink.track), lineWidth: stroke)
+      guard !sessions.isEmpty else {
+        context.stroke(ringCircle(centre: centre, radius: radius), with: .color(restDone ? ink.volt : ink.track), lineWidth: stroke)
         return
       }
       let count = Double(sessions.count)
@@ -63,20 +59,17 @@ struct SessionRing: View {
 /// The calorie (outer) and protein (inner) rings as the Food tab draws them:
 /// each lap fades from a pale start to full colour at its round end, laps
 /// blend past the target, and calories turn rose once over. No text sits
-/// inside; the amounts beside them carry the numbers. Where iOS redacts
-/// private content, only the tracks show.
+/// inside; the amounts beside them carry the numbers.
 struct FoodRings: View {
-  @Environment(\.redactionReasons) private var redaction
   let food: TodaySnapshot.Food
   let ink: TodayInk
   var size: CGFloat = 94
 
   var body: some View {
-    let hidden = redaction.contains(.privacy)
     let tracks = FoodRingLaps.tracks(size: Double(size))
     Canvas { context, _ in
-      draw(&context, track: tracks.outer, amount: food.calories, colour: ink.kcal(food.calories), hidden: hidden)
-      draw(&context, track: tracks.inner, amount: food.protein, colour: ink.protein(food.protein), hidden: hidden)
+      draw(&context, track: tracks.outer, amount: food.calories, colour: ink.kcal(food.calories))
+      draw(&context, track: tracks.inner, amount: food.protein, colour: ink.protein(food.protein))
     }
     .frame(width: size, height: size)
     .widgetAccentable()
@@ -84,15 +77,12 @@ struct FoodRings: View {
   }
 
   private func draw(
-    _ context: inout GraphicsContext, track: FoodRingLaps.Track, amount: TodaySnapshot.Amount, colour: RingRGB,
-    hidden: Bool
+    _ context: inout GraphicsContext, track: FoodRingLaps.Track, amount: TodaySnapshot.Amount, colour: RingRGB
   ) {
     let centre = CGPoint(x: size / 2, y: size / 2)
     let radius = CGFloat(track.radius)
     let width = CGFloat(track.width)
-    let ring = Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
-    context.stroke(ring, with: .color(ink.track), lineWidth: width)
-    guard !hidden else { return }
+    context.stroke(ringCircle(centre: centre, radius: radius), with: .color(ink.track), lineWidth: width)
     let laps = FoodRingLaps.laps(
       ratio: amount.ringRatio, colour: colour, fade: FitnessPalette.inkRingFade, dark: true)
     func cap(_ end: FoodRingLaps.Cap) {
@@ -110,6 +100,32 @@ struct FoodRings: View {
   }
 }
 
+/// The Food rings' tracks alone, for the widget where iOS hides private content.
+struct FoodRingTracks: View {
+  let ink: TodayInk
+  var size: CGFloat = 94
+
+  var body: some View {
+    let tracks = FoodRingLaps.tracks(size: Double(size))
+    Canvas { context, _ in
+      let centre = CGPoint(x: size / 2, y: size / 2)
+      for track in [tracks.outer, tracks.inner] {
+        context.stroke(
+          ringCircle(centre: centre, radius: CGFloat(track.radius)), with: .color(ink.track),
+          lineWidth: CGFloat(track.width))
+      }
+    }
+    .frame(width: size, height: size)
+    .widgetAccentable()
+    .accessibilityHidden(true)
+  }
+}
+
+/// A whole ring's circle.
+private func ringCircle(centre: CGPoint, radius: CGFloat) -> Path {
+  Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
+}
+
 /// An arc of a ring from `from` to `to` degrees clockwise from 12 o'clock.
 private func ringArc(centre: CGPoint, radius: CGFloat, from: Double, to: Double) -> Path {
   var path = Path()
@@ -125,10 +141,8 @@ private func ringPoint(centre: CGPoint, radius: CGFloat, angle: Double) -> CGPoi
 }
 
 /// "626/2750 kcal": the amount in bold, its target and unit muted, with a
-/// short mark in its ring's colour. Where iOS redacts private content, the
-/// mark takes the track's colour.
+/// short mark in its ring's colour.
 struct FoodAmount: View {
-  @Environment(\.redactionReasons) private var redaction
   /// How much of the reading shows: the amount with its target and unit in
   /// the usual type, then in smaller type, then without the unit, then the
   /// amount alone.
@@ -146,7 +160,7 @@ struct FoodAmount: View {
     let rest = fit == .full || fit == .small ? "\(target) \(amount.unit)" : target
     HStack(alignment: .firstTextBaseline, spacing: 0) {
       if mark {
-        Capsule().fill(redaction.contains(.privacy) ? ink.track : ink.ring(colour)).frame(width: 10, height: 4)
+        Capsule().fill(ink.ring(colour)).frame(width: 10, height: 4)
           .padding(.trailing, 5)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }
           .widgetAccentable()
@@ -194,22 +208,20 @@ struct FoodLines: View {
   }
 }
 
-/// A bar of progress to a target. Where iOS redacts private content, only the track shows.
+/// A bar of progress to a target.
 struct FoodBar: View {
-  @Environment(\.redactionReasons) private var redaction
   let progress: Double
   let colour: RingRGB
   let ink: TodayInk
 
   var body: some View {
-    let shown = redaction.contains(.privacy) ? 0 : progress
     GeometryReader { proxy in
       ZStack(alignment: .leading) {
         Capsule().fill(ink.track)
-        if shown > 0 {
+        if progress > 0 {
           Capsule()
             .fill(ink.fade(colour))
-            .frame(width: max(proxy.size.width * shown, proxy.size.height))
+            .frame(width: max(proxy.size.width * progress, proxy.size.height))
             .widgetAccentable()
         }
       }

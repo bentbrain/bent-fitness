@@ -126,13 +126,16 @@ struct TodayFamilyView: View {
 /// next session and how the day is going. Where calories and protein don't
 /// fit beside the ring with their targets and units, as on a narrow widget,
 /// the ring sits beside the next session and calories and protein take the
-/// full width below.
+/// full width below. Where iOS hides private content, it shows `PrivateSmall`.
 struct TodaySmall: View {
+  @Environment(\.redactionReasons) private var redaction
   let content: TodayEntry.Content
   let ink: TodayInk
 
   var body: some View {
-    if case .day(let day) = content {
+    if case .day = content, redaction.contains(.privacy) {
+      PrivateSmall(ink: ink)
+    } else if case .day(let day) = content {
       VStack(alignment: .leading, spacing: 0) {
         DayLabel(text: day.shortLabel, ink: ink)
         Spacer(minLength: 6)
@@ -189,13 +192,17 @@ struct TodaySmall: View {
 }
 
 /// The day and each session on the left, opening Week; the Food rings and
-/// the amounts against their targets on the right, opening Food.
+/// the amounts against their targets on the right, opening Food. Where iOS
+/// hides private content, it shows `PrivateMedium`.
 struct TodayMedium: View {
+  @Environment(\.redactionReasons) private var redaction
   let content: TodayEntry.Content
   let ink: TodayInk
 
   var body: some View {
-    if case .day(let day) = content {
+    if case .day = content, redaction.contains(.privacy) {
+      PrivateMedium(ink: ink)
+    } else if case .day(let day) = content {
       HStack(alignment: .center, spacing: 14) {
         link(day.links.week) {
           VStack(alignment: .leading, spacing: 0) {
@@ -332,10 +339,8 @@ struct DayLabel: View {
 }
 
 /// A session's name with its facts line, and its status circle, in volt
-/// once done. Where iOS redacts private content, every row shows the same
-/// empty circle in the track's colour.
+/// once done.
 struct SessionList: View {
-  @Environment(\.redactionReasons) private var redaction
   let rows: [TodayRow]
   let ink: TodayInk
 
@@ -350,8 +355,7 @@ struct SessionList: View {
   }
 
   private func list(_ shown: [TodayRow], facts: Bool, more: Int = 0) -> some View {
-    let hidden = redaction.contains(.privacy)
-    return VStack(alignment: .leading, spacing: facts ? 10 : 6) {
+    VStack(alignment: .leading, spacing: facts ? 10 : 6) {
       ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
         HStack(alignment: .center, spacing: 8) {
           VStack(alignment: .leading, spacing: 1) {
@@ -368,14 +372,106 @@ struct SessionList: View {
           }
           Spacer(minLength: 4)
           StatusCircle(
-            state: hidden ? .planned : row.state, added: hidden ? false : row.added, size: 18,
-            surface: FitnessPalette.ink, tint: hidden ? ink.track : ink.status(row.state), hidden: true)
+            state: row.state, added: row.added, size: 18, surface: FitnessPalette.ink, tint: ink.status(row.state),
+            hidden: true)
         }
       }
       if more > 0 {
         Text("\(more) more").font(.caption2.weight(.semibold)).foregroundStyle(ink.muted)
       }
     }
+  }
+}
+
+// MARK: - Private content
+
+/// The Small widget where iOS hides private content, such as on the Lock
+/// Screen of a locked iPhone: the same card every day, with the day label's
+/// place in volt and grey marks in fixed sizes where the ring, calories,
+/// protein and next session go.
+struct PrivateSmall: View {
+  let ink: TodayInk
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      PlaceholderBar(width: 40, colour: ink.volt).widgetAccentable()
+      Spacer(minLength: 6)
+      HStack(alignment: .center, spacing: 8) {
+        Circle().inset(by: 4).stroke(ink.track, lineWidth: 8).frame(width: 48, height: 48)
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(0..<2, id: \.self) { _ in
+            VStack(alignment: .leading, spacing: 4) {
+              PlaceholderBar(width: 52, colour: ink.track)
+              Capsule().fill(ink.track).frame(height: 5)
+            }
+          }
+        }
+      }
+      Spacer(minLength: 6)
+      VStack(alignment: .leading, spacing: 4) {
+        PlaceholderBar(width: 84, height: 18, colour: ink.track)
+        PlaceholderBar(width: 56, colour: ink.track)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(TodayEntry.Content.privateLabel)
+  }
+}
+
+/// The Medium widget where iOS hides private content: the same card every
+/// day, with the day label's place in volt, two grey session rows with empty
+/// circles, and the Food rings' tracks with grey amounts.
+struct PrivateMedium: View {
+  let ink: TodayInk
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 14) {
+      VStack(alignment: .leading, spacing: 0) {
+        PlaceholderBar(width: 96, colour: ink.volt).widgetAccentable()
+        Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(0..<2, id: \.self) { _ in
+            HStack(alignment: .center, spacing: 8) {
+              VStack(alignment: .leading, spacing: 1) {
+                PlaceholderBar(width: 96, height: 18, colour: ink.track)
+                PlaceholderBar(width: 72, colour: ink.track)
+              }
+              Spacer(minLength: 4)
+              StatusCircle(state: .planned, size: 18, surface: FitnessPalette.ink, tint: ink.track, hidden: true)
+            }
+          }
+        }
+        Spacer(minLength: 0)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      VStack(alignment: .center, spacing: 7) {
+        FoodRingTracks(ink: ink, size: 94)
+        VStack(alignment: .leading, spacing: 3) {
+          ForEach(0..<2, id: \.self) { _ in
+            HStack(alignment: .center, spacing: 5) {
+              Capsule().fill(ink.track).frame(width: 10, height: 4)
+              PlaceholderBar(width: 64, height: 15, colour: ink.track)
+            }
+          }
+        }
+      }
+      .fixedSize(horizontal: true, vertical: false)
+      .frame(maxHeight: .infinity)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(TodayEntry.Content.privateLabel)
+  }
+}
+
+/// A rounded bar standing in for a line of text, centred in the line's height.
+struct PlaceholderBar: View {
+  let width: CGFloat
+  var height: CGFloat = 13
+  let colour: Color
+
+  var body: some View {
+    Capsule().fill(colour).frame(width: width, height: 7).frame(height: height)
   }
 }
 
@@ -423,6 +519,9 @@ struct TodayRow {
 }
 
 extension TodayEntry.Content {
+  /// What VoiceOver reads where iOS hides private content.
+  static let privateLabel = "Today's plan and food are hidden."
+
   /// Whether the widget shows the account's plan and food.
   var showsAccount: Bool {
     if case .day = self { return true }
