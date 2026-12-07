@@ -6,6 +6,7 @@ import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo, weekCopy } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Card, Stack } from "../../ui/Layout";
+import { haptic } from "../../ui/haptics";
 import { TabScreen } from "../../ui/TabScreen";
 import { AppText } from "../../ui/Text";
 import { DaySheet } from "./DaySheet";
@@ -18,7 +19,8 @@ import { useStartWorkout } from "./useStartWorkout";
 
 /**
  * The week: its dates, the totals rings and one row per day, with the
- * selected day in a sheet above the tab bar.
+ * selected day in a sheet above the tab bar. Closing the sheet hides it
+ * until a day is chosen or the date changes.
  */
 export function WeekScreen() {
   const { sync, date, settings, today } = useConfiguredAccount();
@@ -29,6 +31,15 @@ export function WeekScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [bottom, setBottom] = useState(0);
   const [sheetHeight, setSheetHeight] = useState(96);
+  const [closedOn, setClosedOn] = useState<string | null>(null);
+  // A closed sheet opens again for another date.
+  if (closedOn !== null && closedOn !== date) setClosedOn(null);
+  // Choosing the selected day again shows its closed sheet.
+  const showDay = () => {
+    if (closedOn === null) return;
+    haptic("selection");
+    setClosedOn(null);
+  };
   return (
     <SafeAreaListener onChange={({ insets }) => setBottom(insets.bottom)}>
       <View className="flex-1 bg-screen">
@@ -46,7 +57,7 @@ export function WeekScreen() {
             <WeekNav monday={monday} />
             <WeekRings monday={monday} />
             <Card className="gap-0 overflow-hidden p-0">
-              <WeekList monday={monday} />
+              <WeekList monday={monday} onChooseSelected={showDay} />
               <View className="border-t border-border px-4 py-1">
                 <ReorganiseWeek key={monday} monday={monday} />
               </View>
@@ -72,7 +83,14 @@ export function WeekScreen() {
             style={{ height: sheetHeight }}
           />
         </TabScreen>
-        <DaySheet day={date} workout={workout} bottom={bottom} onCompactHeight={setSheetHeight} />
+        <DaySheet
+          day={date}
+          workout={workout}
+          bottom={bottom}
+          open={closedOn !== date}
+          onClose={() => setClosedOn(date)}
+          onCompactHeight={setSheetHeight}
+        />
       </View>
     </SafeAreaListener>
   );
