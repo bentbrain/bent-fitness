@@ -1,0 +1,585 @@
+import type { ComponentProps, ReactNode } from "react";
+import type { PlanState, SessionKind } from "@bent/fitness-contracts/logbook";
+import { cn } from "@bent/ui/utils";
+import { Badge } from "../ui/badge";
+import { ProgressBar } from "../ui/progress-bar";
+import { SessionSwatch } from "../ui/session-swatch";
+import { StatusCircle } from "../ui/status-circle";
+import { clockText, sessionText } from "../session-colours";
+import type { StoryKey } from "./stories";
+
+/**
+ * Small pictures of Fitness screens for the landing page's stories, drawn
+ * with the app's own parts. `after` shows the screen once the assistant's
+ * change has arrived. Each is decorative: the story's text says what it shows.
+ */
+export function StoryScene({
+  story,
+  after,
+}: {
+  story: StoryKey;
+  after: boolean;
+}) {
+  switch (story) {
+    case "food":
+      return <FoodScene after={after} />;
+    case "plan":
+      return <PlanScene after={after} />;
+    case "bodyweight":
+      return <BodyweightScene after={after} />;
+    case "run":
+      return <WeekScene after={after} />;
+    case "pace":
+      return <PaceScene />;
+  }
+}
+
+function Screen({
+  title,
+  meta,
+  children,
+  className,
+}: {
+  title: string;
+  meta?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="scene"
+      aria-hidden="true"
+      className={cn(
+        "grid content-start gap-2.5 rounded-[22px] border border-border bg-background p-3 text-[0.8125rem] text-foreground",
+        className,
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-2 px-0.5 pt-0.5">
+        <span className="text-[1.1875rem] font-extrabold tracking-[-0.03em]">
+          {title}
+        </span>
+        {meta && (
+          <span className="font-mono text-[0.6875rem] text-muted-foreground uppercase">
+            {meta}
+          </span>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Panel({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-[14px] border border-border bg-card",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** Something that just arrived rises in. */
+const rise = "motion-safe:animate-open motion-reduce:animate-fade-in";
+/** A row that just arrived rises in on an accent tint. */
+const arrived = cn("bg-accent", rise);
+
+function Amount({
+  label,
+  value,
+  target,
+  unit,
+}: {
+  label: string;
+  value: number;
+  target: number;
+  unit: string;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex justify-between font-semibold">
+        <span>{label}</span>
+        <span className="font-mono tabular-nums">
+          {value.toLocaleString("en-GB")}
+          {unit}{" "}
+          <span className="text-muted-foreground">
+            / {target.toLocaleString("en-GB")}
+            {unit}
+          </span>
+        </span>
+      </div>
+      <ProgressBar value={value / target} />
+    </div>
+  );
+}
+
+const meals: {
+  name: string;
+  note: string;
+  kcal: number;
+  protein: number;
+  added?: boolean;
+}[] = [
+  { name: "Flat white", note: "Saved meal", kcal: 120, protein: 8 },
+  { name: "Chicken wrap", note: "Saved meal", kcal: 355, protein: 28 },
+  {
+    name: "Overnight oats with whey",
+    note: "Estimated nutrition",
+    kcal: 430,
+    protein: 34,
+    added: true,
+  },
+  {
+    name: "Banana",
+    note: "Estimated nutrition",
+    kcal: 105,
+    protein: 1,
+    added: true,
+  },
+];
+
+function FoodScene({ after }: { after: boolean }) {
+  const shown = meals.filter((meal) => after || !meal.added);
+  const kcal = shown.reduce((sum, meal) => sum + meal.kcal, 0);
+  const protein = shown.reduce((sum, meal) => sum + meal.protein, 0);
+  return (
+    <Screen title="Food" meta="Fri 4 Dec">
+      <Panel className="grid gap-3 p-3">
+        <Amount label="Calories" value={kcal} target={2400} unit="" />
+        <Amount label="Protein" value={protein} target={160} unit="g" />
+      </Panel>
+      <Panel className="divide-y divide-border">
+        {shown.map((meal) => (
+          <div
+            key={meal.name}
+            className={cn(
+              "flex items-center gap-3 px-3 py-2",
+              meal.added && arrived,
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                {meal.name}
+                {meal.added && <Badge variant="volt">New</Badge>}
+              </div>
+              <div className="text-[0.75rem] text-muted-foreground">
+                {meal.note}
+              </div>
+            </div>
+            <div className="text-right font-mono text-[0.75rem] tabular-nums">
+              {meal.kcal} kcal
+              <br />
+              <span className="text-muted-foreground">{meal.protein} g</span>
+            </div>
+          </div>
+        ))}
+      </Panel>
+    </Screen>
+  );
+}
+
+const longRuns = [14, 16, 18, 16, 21, 24, 21, 26, 28, 24, 32, 21, 12];
+const planWeek: {
+  day: string;
+  kind?: SessionKind;
+  tempo?: boolean;
+  name: string;
+}[] = [
+  { day: "M", kind: "a", name: "Strength A" },
+  { day: "T", kind: "run", name: "Easy 8 km" },
+  { day: "W", kind: "b", name: "Strength B" },
+  { day: "T", name: "Rest" },
+  { day: "F", kind: "run", tempo: true, name: "Tempo 10 km" },
+  { day: "S", name: "Rest" },
+  { day: "S", kind: "run", name: "Long 18 km" },
+];
+
+function PlanScene({ after }: { after: boolean }) {
+  if (!after)
+    return (
+      <Screen title="Plan proposal">
+        <Panel className="grid gap-1 p-5 text-center">
+          <span className="font-semibold">No plan is waiting for review.</span>
+          <span className="text-[0.75rem] text-muted-foreground">
+            Ask your assistant to propose one.
+          </span>
+        </Panel>
+      </Screen>
+    );
+  return (
+    <Screen
+      title="Proposed plan"
+      meta={<Badge variant="volt">Ready to review</Badge>}
+    >
+      <Panel className={cn("grid gap-1 p-3", rise)}>
+        <span className="text-eyebrow text-muted-foreground uppercase">
+          Goal
+        </span>
+        <span className="text-[0.9375rem] font-bold">
+          Tokyo Marathon · March
+        </span>
+        <span className="text-[0.75rem] text-muted-foreground">
+          13 weeks · 3 runs and 2 strength sessions a week
+        </span>
+        <svg viewBox="0 0 260 54" className="mt-2 h-[54px] w-full">
+          {longRuns.map((km, index) => (
+            <rect
+              key={index}
+              x={index * 20 + 2}
+              y={50 - km * 1.5}
+              width={14}
+              height={km * 1.5}
+              rx={3}
+              className={index === 10 ? "fill-foreground" : "fill-session-run"}
+            />
+          ))}
+        </svg>
+        <span className="flex justify-between font-mono text-[0.625rem] text-muted-foreground uppercase">
+          <span>Wk 1</span>
+          <span>Long run peaks at 32 km</span>
+          <span>Race</span>
+        </span>
+      </Panel>
+      <Panel className="grid gap-2 p-3">
+        <span className="text-eyebrow text-muted-foreground uppercase">
+          Each week
+        </span>
+        <div className="grid grid-cols-7 gap-1">
+          {planWeek.map((day, index) => (
+            <div
+              key={index}
+              className="grid justify-items-center gap-1"
+              title={day.name}
+            >
+              <span className="font-mono text-[0.6875rem] text-muted-foreground">
+                {day.day}
+              </span>
+              <span
+                className={cn(
+                  "h-5 w-full rounded-[6px]",
+                  !day.kind && "border-[1.5px] border-dashed border-border",
+                  day.kind === "a" && "bg-session-a",
+                  day.kind === "b" && "bg-session-b",
+                  day.kind === "run" &&
+                    (day.tempo ? "bg-run-tempo" : "bg-session-run"),
+                )}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] text-muted-foreground">
+          <Legend className="bg-session-a">Strength A</Legend>
+          <Legend className="bg-session-b">Strength B</Legend>
+          <Legend className="bg-session-run">Easy and long runs</Legend>
+          <Legend className="bg-run-tempo">Tempo</Legend>
+        </div>
+      </Panel>
+      <div className="flex gap-2">
+        <span className="flex h-9 flex-1 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+          Accept plan
+        </span>
+        <span className="flex h-9 items-center rounded-full border border-border-strong bg-card px-4 font-semibold">
+          Dismiss
+        </span>
+      </div>
+    </Screen>
+  );
+}
+
+function Legend({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={cn("size-2.5 rounded-[3px]", className)} />
+      {children}
+    </span>
+  );
+}
+
+const weighIns = [
+  79.5, 79.4, 79.5, 79.6, 79.4, 79.5, 79.2, 79.1, 79.2, 78.9, 78.8, 78.9, 78.6,
+  78.4,
+];
+
+/** The weigh-ins before today's, newest first. */
+const recentWeighIns: [string, string][] = [
+  ["Thu 3 Dec", "78.6"],
+  ["Wed 2 Dec", "78.9"],
+  ["Tue 1 Dec", "78.8"],
+];
+
+function BodyweightScene({ after }: { after: boolean }) {
+  const points = after ? weighIns : weighIns.slice(0, -1);
+  const x = (index: number) => 10 + index * 18;
+  const y = (kg: number) => 8 + (79.8 - kg) * 38;
+  const line = points
+    .map((kg, index) => `${index ? "L" : "M"}${x(index)},${y(kg)}`)
+    .join(" ");
+  const last = points.length - 1;
+  return (
+    <Screen title="Bodyweight" meta="Latest 14 weigh-ins">
+      <Panel className="grid gap-2 p-3">
+        <div className="flex items-baseline justify-between">
+          <div>
+            <span className="text-eyebrow text-muted-foreground uppercase">
+              Today
+            </span>
+            <div className="font-mono text-[1.625rem] font-bold tracking-[-0.02em] tabular-nums">
+              {after ? "78.4" : "—"}
+              <span className="text-[0.8125rem] text-muted-foreground">
+                {" "}
+                kg
+              </span>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-eyebrow text-muted-foreground uppercase">
+              Latest 7 avg
+            </span>
+            <div className="flex items-center justify-end gap-1.5 font-mono font-bold tabular-nums">
+              {after ? "78.8" : "79.0"} kg
+              {after && <Badge variant="done">−0.6</Badge>}
+            </div>
+          </div>
+        </div>
+        <svg viewBox="0 0 260 70" className="h-[84px] w-full overflow-visible">
+          <path
+            d={line}
+            className="fill-none stroke-foreground stroke-2 [stroke-linejoin:round]"
+          />
+          {points.map((kg, index) => (
+            <circle
+              key={index}
+              cx={x(index)}
+              cy={y(kg)}
+              r={after && index === last ? 5 : 2.5}
+              className={
+                after && index === last
+                  ? "[transform-origin:center] fill-volt stroke-foreground stroke-2 [transform-box:fill-box] motion-safe:animate-pop"
+                  : "fill-foreground"
+              }
+            />
+          ))}
+        </svg>
+      </Panel>
+      <Panel className="divide-y divide-border">
+        {after && (
+          <div className={cn("flex items-center gap-2 px-3 py-2", arrived)}>
+            <span className="flex-1 font-semibold">Today</span>
+            <Badge variant="volt">New</Badge>
+            <span className="font-mono tabular-nums">78.4 kg</span>
+          </div>
+        )}
+        {recentWeighIns.map(([day, kg]) => (
+          <div key={day} className="flex items-center gap-2 px-3 py-2">
+            <span className="flex-1 font-semibold">{day}</span>
+            <span className="font-mono text-muted-foreground tabular-nums">
+              {kg} kg
+            </span>
+          </div>
+        ))}
+      </Panel>
+    </Screen>
+  );
+}
+
+const week: {
+  day: string;
+  kind?: SessionKind;
+  name: string;
+  state: PlanState | "rest";
+}[] = [
+  { day: "Mon", kind: "a", name: "Strength A", state: "done" },
+  { day: "Tue", kind: "run", name: "Easy run · 8 km", state: "planned" },
+  { day: "Wed", name: "Rest", state: "rest" },
+  { day: "Thu", kind: "b", name: "Strength B", state: "planned" },
+  { day: "Fri", name: "Rest", state: "rest" },
+  { day: "Sat", kind: "run", name: "Long run · 14 km", state: "planned" },
+  { day: "Sun", name: "Rest", state: "rest" },
+];
+
+function WeekScene({ after }: { after: boolean }) {
+  return (
+    <Screen title="Week" meta={after ? "2 of 4 done" : "1 of 4 done"}>
+      <Panel className="divide-y divide-border">
+        {week.map((row) => {
+          const logged = after && row.day === "Tue";
+          const state = logged ? "done" : row.state;
+          return (
+            <div
+              key={row.day}
+              className={cn(
+                "flex items-center gap-2.5 px-3 py-2",
+                row.day === "Tue" && "bg-accent",
+              )}
+            >
+              <span className="w-8 text-eyebrow text-muted-foreground uppercase">
+                {row.day}
+              </span>
+              {row.kind ? (
+                <SessionSwatch kind={row.kind} />
+              ) : (
+                <span className="size-2.5" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    "block",
+                    row.kind ? "font-semibold" : "text-muted-foreground",
+                  )}
+                >
+                  {row.name}
+                </span>
+                {logged && (
+                  <span className="block font-mono text-[0.6875rem] text-muted-foreground motion-safe:animate-open">
+                    8.0 km · 44:00 · 5:30 /km
+                  </span>
+                )}
+              </span>
+              {state !== "rest" && (
+                <StatusCircle
+                  state={state}
+                  hidden
+                  className={cn(logged && "motion-safe:animate-pop")}
+                />
+              )}
+            </div>
+          );
+        })}
+      </Panel>
+      <ProgressBar value={after ? 0.5 : 0.25} />
+    </Screen>
+  );
+}
+
+/** Easy runs, newest first, as Progress lists them, with seconds per km. */
+const runList: { weekday: string; day: string; km: number; pace: number }[] = [
+  { weekday: "Sat", day: "5 Dec", km: 10, pace: 354 },
+  { weekday: "Thu", day: "3 Dec", km: 6, pace: 384 },
+  { weekday: "Tue", day: "1 Dec", km: 8, pace: 348 },
+  { weekday: "Sat", day: "28 Nov", km: 9, pace: 372 },
+  { weekday: "Thu", day: "26 Nov", km: 6, pace: 378 },
+];
+
+/**
+ * The pace trend across those runs, oldest first, drawn as Progress draws
+ * it: faster is higher, in a 64 by 22 box.
+ */
+const paceTrend = (() => {
+  const paces = runList.map((run) => run.pace).reverse();
+  const slowest = Math.max(...paces);
+  const fastest = Math.min(...paces);
+  const points = paces.map(
+    (pace, index) =>
+      [
+        (index / (paces.length - 1)) * 64,
+        3 + ((pace - fastest) / (slowest - fastest || 1)) * 16,
+      ] as const,
+  );
+  const first = paces[0] ?? 0;
+  const latest = paces.at(-1) ?? 0;
+  return {
+    points,
+    latest,
+    change: latest - first,
+  };
+})();
+
+const progressTabs = ["Overview", "Strength", "Runs", "Bodyweight"];
+
+/**
+ * Progress → Runs, the screen the runs review reads from: the easy run pace
+ * trend and every run, newest first. The comparison with each run's pace
+ * target is the assistant's, so the screen itself stays as it is.
+ */
+function PaceScene() {
+  return (
+    <Screen title="Progress">
+      <div className="flex gap-0.5 rounded-lg bg-muted p-1 font-semibold">
+        {progressTabs.map((tab) => (
+          <span
+            key={tab}
+            className={cn(
+              "grid min-h-7 flex-1 place-items-center rounded-md text-[0.625rem] text-muted-foreground sm:text-[0.6875rem]",
+              tab === "Runs" && "bg-primary text-primary-foreground",
+            )}
+          >
+            {tab}
+          </span>
+        ))}
+      </div>
+      <Panel className="flex items-center gap-3 px-3.5 py-3">
+        <SessionSwatch kind="run" />
+        <span className="min-w-0 flex-1 truncate font-semibold">
+          Easy run pace
+        </span>
+        <svg
+          viewBox="0 0 64 22"
+          className={cn(
+            "h-[22px] w-12 flex-none overflow-visible sm:w-16",
+            sessionText.run,
+          )}
+        >
+          <polyline
+            points={paceTrend.points.map(([x, y]) => `${x},${y}`).join(" ")}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <circle
+            cx={paceTrend.points.at(-1)?.[0]}
+            cy={paceTrend.points.at(-1)?.[1]}
+            r="3"
+            fill="currentColor"
+          />
+        </svg>
+        <span className="w-16 flex-none text-right">
+          <span className="block font-mono font-semibold tabular-nums">
+            {clockText(paceTrend.latest)} /km
+          </span>
+          <span className="block font-mono text-[0.6875rem] text-done-soft-foreground tabular-nums">
+            {paceTrend.change < 0 ? "↓" : "↑"}
+            {clockText(Math.abs(paceTrend.change))}
+          </span>
+        </span>
+      </Panel>
+      <Panel className="divide-y divide-border">
+        {runList.map((run) => (
+          <div
+            key={`${run.weekday} ${run.day}`}
+            className="flex min-h-10 items-center gap-2 px-3 py-2 whitespace-nowrap"
+          >
+            <span className="w-[4.25rem] flex-none">
+              <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">
+                {run.weekday}
+              </span>{" "}
+              <span className="font-mono text-[0.75rem] font-semibold">
+                {run.day}
+              </span>
+            </span>
+            <SessionSwatch kind="run" />
+            <span className="min-w-0 flex-1 truncate font-semibold max-sm:invisible">
+              Easy run
+            </span>
+            <span className="font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums">
+              {run.km} km
+            </span>
+            <span className="w-11 flex-none text-right font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+              {clockText(run.km * run.pace)}
+            </span>
+            <StatusCircle state="done" hidden />
+          </div>
+        ))}
+      </Panel>
+    </Screen>
+  );
+}
