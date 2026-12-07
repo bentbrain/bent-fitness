@@ -15,6 +15,7 @@ import {
 import {
   builtPlan,
   kitExercises,
+  maximumRoutineExercises,
   planTemplates,
   profileOnly,
   rankTemplates,
@@ -249,4 +250,53 @@ test("accepts only an HTTPS Fitness MCP endpoint as the connector URL", () => {
     "HTTPS://Fitness.example.org/api/mcp",
   ])
     expect(assistantConnector(value)).toBeNull();
+});
+
+test("a plan chosen after saving a profile keeps the profile's other settings", () => {
+  const profileSaved = profileOnly(profile, tz, "2026-12-01");
+  if (!profileSaved) throw new Error("profile");
+  // An assistant turned off spoken Watch cues before a plan was chosen.
+  const saved: Settings = { ...profileSaved, watchSpeech: false };
+  const template = planTemplates[0]!;
+  const plan = templatePlan(template, profile, tz, today, saved);
+  expect(plan?.watchSpeech).toBe(false);
+  expect(plan?.startDate).toBe(today);
+  expect(plan?.schedule).toEqual([...template.schedule]);
+  const built = builtPlan(
+    {
+      schedule: ["strength", "rest", "rest", "rest", "rest", "rest", "rest"],
+      routines: [["squat"]],
+    },
+    profile,
+    tz,
+    today,
+    saved,
+  );
+  expect(built.ok && built.settings.watchSpeech).toBe(false);
+  expect(profileOnly(profile, tz, today, saved)?.watchSpeech).toBe(false);
+});
+
+test("a built routine keeps up to the routine limit", () => {
+  const gym = { ...profile, kit: "gym" as const };
+  const ids = kitExercises("gym", 13).map(({ id }) => id);
+  const week = (count: number) => ({
+    schedule: [
+      "strength",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+    ] as Settings["schedule"],
+    routines: [ids.slice(0, count)],
+  });
+  expect(ids.length).toBeGreaterThan(maximumRoutineExercises);
+  expect(builtPlan(week(maximumRoutineExercises), gym, tz, today).ok).toBe(
+    true,
+  );
+  expect(builtPlan(week(maximumRoutineExercises + 1), gym, tz, today)).toEqual({
+    ok: false,
+    error: setupErrors.fullRoutine("Strength A"),
+  });
 });

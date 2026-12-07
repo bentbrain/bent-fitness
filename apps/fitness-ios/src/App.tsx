@@ -303,12 +303,13 @@ function SignedIn() {
   // Setup screens have no navigation, so a conflict or refused change while
   // the account has no plan opens the saving details to resolve it there.
   if ((!settings || !planChosen(settings)) && (sync.conflict || sync.rejected)) return <SyncDetails />;
-  if (!settings) return <Onboarding onContinueWithAssistant={setAssistantEndpoint} />;
+  if (!settings) return <Onboarding key="new" onContinueWithAssistant={setAssistantEndpoint} />;
   if (assistantEndpoint)
     return <AssistantSetup endpoint={assistantEndpoint} onDone={() => setAssistantEndpoint(null)} />;
   if (!planChosen(settings))
     return (
       <Onboarding
+        key="saved"
         saved={{ settings, revision: settingsRevision(sync.records) }}
         onContinueWithAssistant={setAssistantEndpoint}
       />

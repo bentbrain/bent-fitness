@@ -46,6 +46,8 @@ export const setupCopy = {
     removeRoutine: "Remove routine",
     addExercise: "Add exercise",
     removeExercise: (name: string) => `Remove ${name}`,
+    full: (name: string, count: number) =>
+      `${name} has ${count} exercises, the most a routine keeps.`,
     save: "Save my plan",
     back: "Choose another way",
   },

@@ -442,7 +442,8 @@ function Account({ owner }: { owner: string }) {
       navigation={navigation}
       status={status}
       tools={
-        account && (
+        account &&
+        planned && (
           <AccountContext.Provider value={account}>
             <CommandBar />
           </AccountContext.Provider>

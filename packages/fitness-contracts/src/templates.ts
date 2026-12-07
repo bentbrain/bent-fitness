@@ -247,11 +247,16 @@ export function trainingDays(schedule: readonly Day[]) {
   return schedule.filter((day) => day !== "rest").length;
 }
 
-/** The planning profile fields onboarding saves with any plan. */
+/**
+ * The planning profile fields onboarding saves with any plan. `saved` is a
+ * profile saved earlier without a plan: its other settings, such as ones an
+ * assistant changed, carry over, and the plan starts `today`.
+ */
 export function profileSettings(
   profile: SetupProfile,
   timezone: string,
   today: string,
+  saved?: Settings,
 ) {
   const goal = settingsSchema.shape.goal.safeParse(profile.goal.trim());
   if (!goal.success) return null;
@@ -260,7 +265,11 @@ export function profileSettings(
       ? null
       : settingsSchema.shape.age.safeParse(profile.age);
   if (age && !age.success) return null;
-  const base = defaultSettings(today, timezone);
+  const base: Settings = saved
+    ? { ...saved, startDate: today }
+    : defaultSettings(today, timezone);
+  // A saved profile has an empty week, so its repeating runs have no days.
+  delete base.weeklyRuns;
   return {
     ...base,
     goal: goal.data,
@@ -279,8 +288,9 @@ export function profileOnly(
   profile: SetupProfile,
   timezone: string,
   today: string,
+  saved?: Settings,
 ): Settings | null {
-  const base = profileSettings(profile, timezone, today);
+  const base = profileSettings(profile, timezone, today, saved);
   if (!base) return null;
   return settingsSchema.parse({
     ...base,
@@ -295,8 +305,9 @@ export function templatePlan(
   profile: SetupProfile,
   timezone: string,
   today: string,
+  saved?: Settings,
 ): Settings | null {
-  const base = profileSettings(profile, timezone, today);
+  const base = profileSettings(profile, timezone, today, saved);
   if (!base) return null;
   const older = profile.age !== null && profile.age >= gentleAge;
   return settingsSchema.parse({
@@ -360,6 +371,8 @@ export function rankTemplates(profile: SetupProfile, contract: number) {
 
 /** The most routines a plan built in onboarding has. */
 export const maximumBuiltRoutines = 3;
+/** The most exercises a routine keeps. */
+export const maximumRoutineExercises = 15;
 /** The names built routines take, in order, matching their colours. */
 export const builtRoutineNames = ["Strength A", "Strength B", "Strength C"];
 /** Ids for built routines, in order. */
@@ -396,8 +409,9 @@ export function builtPlan(
   profile: SetupProfile,
   timezone: string,
   today: string,
+  saved?: Settings,
 ): { ok: true; settings: Settings } | { ok: false; error: string } {
-  const base = profileSettings(profile, timezone, today);
+  const base = profileSettings(profile, timezone, today, saved);
   if (!base) return { ok: false, error: setupErrors.profile };
   if (trainingDays(week.schedule) === 0)
     return { ok: false, error: setupErrors.noDays };
@@ -405,6 +419,14 @@ export function builtPlan(
     return { ok: false, error: setupErrors.runsOnly };
   const routines = week.routines.slice(0, maximumBuiltRoutines);
   if (routines.length === 0) return { ok: false, error: setupErrors.noRoutine };
+  const full = routines.findIndex(
+    (ids) => ids.length > maximumRoutineExercises,
+  );
+  if (full >= 0)
+    return {
+      ok: false,
+      error: setupErrors.fullRoutine(builtRoutineNames[full] ?? "Strength"),
+    };
   const empty = routines.findIndex((ids) => ids.length === 0);
   if (empty >= 0)
     return {
@@ -435,6 +457,8 @@ export const setupErrors = {
   noRoutine: "Add a routine for your strength days.",
   emptyRoutine: (name: string) => `Add at least one exercise to ${name}.`,
   runsOnly: "Add a strength day with a routine to save this week.",
+  fullRoutine: (name: string) =>
+    `Keep ${name} to ${maximumRoutineExercises} exercises.`,
   invalid: "Check your week and routines, then save again.",
 };
 

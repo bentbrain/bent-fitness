@@ -82,7 +82,10 @@ export function Onboarding({
   // The assistant saves a profile with an empty week, from records contract 13.
   const assistant =
     assistantAvailable && sync.storedContract >= planlessContract;
-  const revision = saved?.revision ?? 0;
+  // The profile and revision this draft started from. A save from an older
+  // draft meets a newer profile as a conflict instead of replacing it.
+  const [base] = useState(saved);
+  const revision = base?.revision ?? 0;
 
   function change(next: Partial<SetupProfile>) {
     setProfile((current) => ({ ...current, ...next }));
@@ -107,7 +110,7 @@ export function Onboarding({
 
   /** Saves the profile with an empty week and opens assistant setup. */
   function planWithAssistant() {
-    const settings = profileOnly(profile, timezone, today);
+    const settings = profileOnly(profile, timezone, today, base?.settings);
     if (!settings) {
       setError(profileError(profile) || setupCopy.goalError);
       return;
@@ -185,6 +188,7 @@ export function Onboarding({
           contract={sync.storedContract}
           timezone={timezone}
           today={today}
+          saved={base?.settings}
           error={error}
           onUse={save}
           onBack={() => go("choose")}
@@ -196,6 +200,7 @@ export function Onboarding({
           contract={sync.storedContract}
           timezone={timezone}
           today={today}
+          saved={base?.settings}
           onSave={save}
           onBack={() => go("choose")}
         />
@@ -379,6 +384,7 @@ function TemplatesStep({
   contract,
   timezone,
   today,
+  saved,
   error,
   onUse,
   onBack,
@@ -387,6 +393,7 @@ function TemplatesStep({
   contract: number;
   timezone: string;
   today: string;
+  saved: Settings | undefined;
   error: string;
   onUse: (plan: Settings | null) => void;
   onBack: () => void;
@@ -398,7 +405,7 @@ function TemplatesStep({
     <div className="grid gap-4">
       <ol className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
         {shown.map((template, index) => {
-          const plan = templatePlan(template, profile, timezone, today);
+          const plan = templatePlan(template, profile, timezone, today, saved);
           if (!plan) return null;
           const summary = planSummary(plan);
           return (

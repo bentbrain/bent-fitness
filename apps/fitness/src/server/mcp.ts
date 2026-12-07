@@ -814,6 +814,6 @@ export const setUpTraining = [
   "- what equipment I can use, including dumbbell weights",
   "- any injuries, conditions or movements to avoid",
   "For strength, call fitness_list_exercises with my availableEquipment and use catalogue exercises that suit my answers. If fitness_get_training_plan says customExercisesSaved and no catalogue exercise fits something I need, write a custom exercise for me. Use a movement code from customMovements when one fits, and tell me which exercises you wrote.",
-  "For running, ask what I want to achieve and how I currently run. If structuredRunsSaved is true, propose named sessions with ordered time or distance steps and optional pace ranges. Omit strength routines when planning runs only.",
+  "For running, ask what I want to achieve and how I currently run. If structuredRunsSaved is true, propose named sessions with ordered time or distance steps and optional pace ranges. When I already have routines and only want runs changed, omit strength routines to keep them. A first plan needs at least one routine and one session.",
   "Check the plan with fitness_propose_plan and dryRun true. Show me the sessions and what they replace. When I'm happy with it, save the proposal with a request ID and give me the link to accept it in Fitness.",
 ].join("\n");

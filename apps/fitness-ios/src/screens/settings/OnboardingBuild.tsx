@@ -8,6 +8,7 @@ import {
   builtRoutineNames,
   kitExercises,
   maximumBuiltRoutines,
+  maximumRoutineExercises,
   startingWeek,
 } from "@bent/fitness-contracts/templates";
 import type { BuiltWeek, SetupProfile } from "@bent/fitness-contracts/templates";
@@ -27,6 +28,7 @@ export function BuildWeek({
   contract,
   timezone,
   today,
+  saved,
   onSave,
   onBack,
 }: {
@@ -34,6 +36,8 @@ export function BuildWeek({
   contract: number;
   timezone: string;
   today: string;
+  /** A profile saved earlier without a plan, whose settings carry over. */
+  saved: Settings | undefined;
   onSave: (plan: Settings) => void;
   onBack: () => void;
 }) {
@@ -50,6 +54,7 @@ export function BuildWeek({
     profile,
     timezone,
     today,
+    saved,
   );
 
   function update(next: BuiltWeek) {
@@ -97,7 +102,8 @@ export function BuildWeek({
           ) : null}
           {week.routines.map((ids, index) => {
             const name = builtRoutineNames[index] ?? "Strength";
-            const available = choices.filter((c) => !ids.includes(c.id));
+            const full = ids.length >= maximumRoutineExercises;
+            const available = full ? [] : choices.filter((c) => !ids.includes(c.id));
             return (
               <Card key={name} className="gap-3" testID={`built-routine-${index}`}>
                 <View className="flex-row items-center justify-between gap-3">
@@ -172,6 +178,11 @@ export function BuildWeek({
                     />
                   )
                 ) : null}
+                {full ? (
+                  <AppText textRole="footnote" tone="muted">
+                    {setupCopy.build.full(name, maximumRoutineExercises)}
+                  </AppText>
+                ) : null}
               </Card>
             );
           })}
@@ -192,7 +203,7 @@ export function BuildWeek({
           label={setupCopy.build.save}
           fullWidth
           onPress={() => {
-            const result = builtPlan(week, profile, timezone, today);
+            const result = builtPlan(week, profile, timezone, today, saved);
             if (result.ok) onSave(result.settings);
             else {
               haptic("error");

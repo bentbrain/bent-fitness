@@ -12,6 +12,7 @@ import {
   builtRoutineNames,
   kitExercises,
   maximumBuiltRoutines,
+  maximumRoutineExercises,
   startingWeek,
 } from "@bent/fitness-contracts/templates";
 import type {
@@ -52,6 +53,7 @@ export function BuildWeek({
   contract,
   timezone,
   today,
+  saved,
   onSave,
   onBack,
 }: {
@@ -59,6 +61,8 @@ export function BuildWeek({
   contract: number;
   timezone: string;
   today: string;
+  /** A profile saved earlier without a plan, whose settings carry over. */
+  saved: Settings | undefined;
   onSave: (plan: Settings) => void;
   onBack: () => void;
 }) {
@@ -76,6 +80,7 @@ export function BuildWeek({
     profile,
     timezone,
     today,
+    saved,
   );
 
   function update(next: BuiltWeek) {
@@ -128,7 +133,10 @@ export function BuildWeek({
           )}
           {week.routines.map((ids, index) => {
             const name = builtRoutineNames[index] ?? "Strength";
-            const available = choices.filter((c) => !ids.includes(c.id));
+            const full = ids.length >= maximumRoutineExercises;
+            const available = full
+              ? []
+              : choices.filter((c) => !ids.includes(c.id));
             return (
               <SettingsCard key={name} aria-label={name}>
                 <SettingsRow className="flex min-h-13 items-center justify-between gap-4 px-4 py-2.5">
@@ -199,6 +207,11 @@ export function BuildWeek({
                     />
                   </SettingsRow>
                 )}
+                {full && (
+                  <SettingsRow className="px-4 py-3 text-meta text-muted-foreground">
+                    {setupCopy.build.full(name, maximumRoutineExercises)}
+                  </SettingsRow>
+                )}
               </SettingsCard>
             );
           })}
@@ -221,7 +234,7 @@ export function BuildWeek({
         <Button
           appearance="primary"
           onClick={() => {
-            const result = builtPlan(week, profile, timezone, today);
+            const result = builtPlan(week, profile, timezone, today, saved);
             if (result.ok) onSave(result.settings);
             else setError(result.error);
           }}
