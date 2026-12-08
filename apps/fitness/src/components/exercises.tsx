@@ -751,7 +751,8 @@ export function ExercisesScreen({
   // the catalogue.
   const tileShown = tiles.some((tile) => tile.id === openId);
   const besideGuide = panel && wide && (
-    <div data-slot="guide-column" className={guideColumnClass}>
+    // Each guide gets its own panel, which starts at its top.
+    <div key={openId} data-slot="guide-column" className={guideColumnClass}>
       <aside
         ref={placeGuide}
         onScroll={(event) => {
