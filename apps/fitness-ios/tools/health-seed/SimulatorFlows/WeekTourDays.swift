@@ -11,8 +11,17 @@ extension ScreenTourTests {
     return action
   }
 
+  /// Waits for the element `id` on the screen a day's action opens, and
+  /// fails naming that screen when it doesn't appear.
+  func opened(_ id: String, _ screen: String, from day: XCUIElement) -> Bool {
+    if element(id).waitForExistence(timeout: 10) { return true }
+    XCTFail("Tapping \(day.identifier)'s action didn't open \(screen).")
+    return false
+  }
+
   /// Taps the week's days until it has captured a run day and a strength day.
-  /// Returns whether any day opened its run or its plan.
+  /// Counts the run or the plan only once its screen appears, and stops when
+  /// one doesn't open. Returns whether any day opened its run or its plan.
   func tourWeekDays() -> Bool {
     let days = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "week-day-"))
     var (sawPlan, sawRun) = (false, false)
@@ -29,9 +38,10 @@ extension ScreenTourTests {
       }
       sleep(1)
       if !sawRun, let run = sheetAction("record-run", in: sheet) {
-        sawRun = true
         capture("week-04-run-day")
         run.tap()
+        guard opened("run-form", "the run form", from: day) else { return false }
+        sawRun = true
         sleep(1)
         capture("week-05-run")
         app.swipeUp()
@@ -40,9 +50,10 @@ extension ScreenTourTests {
       } else if !sawPlan, sheet.descendants(matching: .any)["start-workout"].exists == false,
         let plan = sheetAction("view-plan", in: sheet)
       {
-        sawPlan = true
         capture("week-07-strength-day")
         plan.tap()
+        guard opened("plan-exercises", "the workout plan", from: day) else { return false }
+        sawPlan = true
         sleep(1)
         capture("week-08-plan")
         app.swipeUp()
