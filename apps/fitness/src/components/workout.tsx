@@ -891,13 +891,10 @@ function SetNumber({
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
       )}
-      // A mouse press selects before the last set's blur can show a
-      // message and move this field. A touch selects once its tap
-      // completes, so the field it lands on still takes focus and a
-      // scroll that starts here changes nothing.
-      onPointerDown={(event) => {
-        if (event.pointerType === "mouse") onEdit?.();
-      }}
+      // A press selects before the last set's blur can show a message and
+      // move this field. Touch sends mousedown only for a completed tap, so
+      // a scroll that starts here changes nothing.
+      onMouseDown={onEdit}
       onClick={onEdit}
       aria-label={label}
       type="number"
@@ -1459,8 +1456,14 @@ function WorkoutExercises({
     ei === selected?.exerciseIndex ||
     flagged.has(ei);
   const toggle = (ei: number, open: boolean, source?: string) => {
-    // Focus an agent moved would end the person's typing in a set.
-    if (source !== "agent") focusToggle.current = ei;
+    // Focus an agent moved would end the person's typing in a set, so
+    // after an agent's toggle focus follows only from the control it
+    // replaced.
+    if (
+      source !== "agent" ||
+      document.activeElement?.closest(`[data-exercise-toggle="${ei}"]`)
+    )
+      focusToggle.current = ei;
     setOpened((list) =>
       open ? [...list, ei] : list.filter((index) => index !== ei),
     );
@@ -1783,12 +1786,10 @@ function SetRow({
         <Button
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
-          // A mouse press selects before the last set's blur can show a
-          // message and move this button. A click covers touch, keys and
-          // agents.
-          onPointerDown={(event) => {
-            if (event.pointerType === "mouse") select();
-          }}
+          // A press selects before the last set's blur can show a message
+          // and move this button. Touch sends mousedown only for a completed
+          // tap. A click covers keys and agents.
+          onMouseDown={select}
           onClick={select}
           className="flex min-h-11 w-12 flex-none items-center rounded-md"
         >
