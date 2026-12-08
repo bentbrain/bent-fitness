@@ -1156,7 +1156,7 @@ export function submissionIdFrom(output, { owner, slug }) {
   return [...ids][0];
 }
 
-/** The EAS GraphQL request for one submission, sent by curl in a step with the Expo token. */
+/** The EAS GraphQL request for one submission, which `easSubmissionLookup` sends. */
 export function submissionQuery(submissionId) {
   if (!isUuid(submissionId)) fail("Pass the EAS submission ID.");
   return {
