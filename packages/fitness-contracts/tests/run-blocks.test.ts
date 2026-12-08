@@ -594,7 +594,9 @@ describe("the overview", () => {
     expect(runBlockStepSpoken(repeat.steps[1]!, repeat)).toBe(
       "Jog recovery, 90 sec, No pace, in Repeat, 4 times",
     );
-    expect(runRepeatSpoken(repeat)).toBe("Repeat, 4 times, Fast, Jog recovery");
+    expect(runRepeatSpoken(blocks, repeat)).toBe(
+      "Repeat, position 2, 4 times, Fast, Jog recovery",
+    );
     expect(runDraftPace({ ...repeat.steps[1]!, fast: "4:", slow: "" })).toBe(
       "4:–? /km",
     );

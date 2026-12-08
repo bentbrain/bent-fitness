@@ -1251,16 +1251,21 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
     .press("Alt+ArrowDown");
   // Move repeat up and down move the whole repeat, and focus stays on the
   // button pressed, which turns off at the top of the plan.
-  const repeatUp = page.getByRole("button", {
-    name: "Move repeat up, Repeat, 3 times, Fast, Recovery",
-    exact: true,
-  });
+  const repeatUp = page.locator(
+    "[data-slot=run-plan-repeat] [data-move-repeat=up]",
+  );
+  await expect(repeatUp).toHaveAccessibleName(
+    "Move repeat up, Repeat, position 2, 3 times, Fast, Recovery",
+  );
   await repeatUp.click();
   await expect(page.getByText("Repeat, position 1")).toBeAttached();
   await expect(repeatUp).toBeFocused();
   await expect(repeatUp).toHaveAttribute("aria-disabled", "true");
+  await expect(repeatUp).toHaveAccessibleName(
+    /^Move repeat up, Repeat, position 1, /,
+  );
   await page
-    .getByRole("button", { name: /^Move repeat down, Repeat, / })
+    .getByRole("button", { name: /^Move repeat down, Repeat, position 1, / })
     .click();
   await expect(page.getByText("Repeat, position 2")).toBeAttached();
   await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(

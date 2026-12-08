@@ -697,12 +697,17 @@ export function runBlockStepSpoken(
     .join(", ");
 }
 
-/** A repeat's words for VoiceOver and screen readers: Repeat, 4 times, Fast, Jog recovery. */
+/**
+ * A repeat's words for VoiceOver and screen readers, with its place in the
+ * plan so each repeat reads differently: Repeat, position 2, 4 times, Fast, Jog recovery.
+ */
 export function runRepeatSpoken(
-  repeat: Pick<RunPlanRepeat, "repeats" | "steps">,
+  blocks: readonly RunPlanBlock[],
+  repeat: RunPlanRepeat,
 ) {
   return [
     runCopy.repeat,
+    `position ${blocks.indexOf(repeat) + 1}`,
     runCopy.times(repeat.repeats),
     ...repeat.steps.map((step) => runCopy.stepLabel(step.name)),
   ].join(", ");

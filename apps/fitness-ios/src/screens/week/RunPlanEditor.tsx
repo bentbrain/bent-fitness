@@ -484,7 +484,7 @@ export function RunPlanEditor({
   function repeatGroup(block: RunPlanRepeat) {
     const last = block.steps.at(-1);
     const moves = runBlockMoves(blocks, block.id);
-    const spoken = runRepeatSpoken(block);
+    const spoken = runRepeatSpoken(blocks, block);
     const moveButtons = [
       { key: "up", label: runCopy.repeatUp, can: moves.up },
       { key: "down", label: runCopy.repeatDown, can: moves.down },

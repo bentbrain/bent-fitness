@@ -214,7 +214,10 @@ export function RunPlanEditor({
   );
   const blocks = draft.blocks;
   const [error, setError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
+  // Each announcement is a new element, so a repeated message is read again.
+  const [announcement, setAnnouncementState] = useState({ text: "", key: 0 });
+  const setAnnouncement = (text: string) =>
+    setAnnouncementState((current) => ({ text, key: current.key + 1 }));
   const [editing, setEditing] = useState<string>();
   const [highlight, setHighlight] = useState<string>();
   const [dragging, setDragging] = useState<DragSource>();
@@ -574,7 +577,7 @@ export function RunPlanEditor({
   function repeatGroup(block: RunPlanRepeat) {
     const last = block.steps.at(-1);
     const moves = runBlockMoves(blocks, block.id);
-    const spoken = runRepeatSpoken(block);
+    const spoken = runRepeatSpoken(blocks, block);
     const moveButtons = [
       { key: "up", direction: -1, label: runCopy.repeatUp, can: moves.up },
       { key: "down", direction: 1, label: runCopy.repeatDown, can: moves.down },
@@ -973,7 +976,7 @@ export function RunPlanEditor({
           </div>
         </div>
         <p className="sr-only" aria-live="polite">
-          {announcement}
+          <span key={announcement.key}>{announcement.text}</span>
         </p>
         <div
           ref={ghost}
