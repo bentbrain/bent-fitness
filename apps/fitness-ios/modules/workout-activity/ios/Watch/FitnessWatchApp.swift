@@ -62,7 +62,8 @@ final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
           run.startFailed()
           return
         }
-        await run.start(plan)
+        // iPhone checked the plan, and the Watch checks it again just before recording.
+        await run.startChecked(plan)
       }
     } else if workoutConfiguration.activityType == .traditionalStrengthTraining {
       Task {
@@ -120,6 +121,27 @@ private struct WorkoutView: View {
   }
 
   private var home: some View {
+    homeContent
+      // On the screen rather than the Start button, which goes when a new snapshot drops the run.
+      .confirmationDialog(
+        "Start without checking?",
+        isPresented: Binding(
+          get: { run.uncheckedStart != nil },
+          set: { shown in if !shown { run.uncheckedStart = nil } }
+        ),
+        titleVisibility: .visible
+      ) {
+        Button("Start anyway") {
+          // Dismissing the dialog clears uncheckedStart, so take the run now.
+          if let unchecked = run.uncheckedStart { Task { await run.startUnchecked(unchecked) } }
+        }
+        Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
+      } message: {
+        Text("Fitness couldn't check that this run is still in today's plan.")
+      }
+  }
+
+  private var homeContent: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         if let message = phoneMessage {
@@ -196,22 +218,6 @@ private struct WorkoutView: View {
       }
       .buttonStyle(.borderedProminent)
       .disabled(run.waitingToStart || run.checking)
-      .confirmationDialog(
-        "Start without checking?",
-        isPresented: Binding(
-          get: { run.uncheckedStart != nil },
-          set: { shown in if !shown { run.uncheckedStart = nil } }
-        ),
-        titleVisibility: .visible
-      ) {
-        Button("Start anyway") {
-          // Dismissing the dialog clears uncheckedStart, so take the run now.
-          if let unchecked = run.uncheckedStart { Task { await run.startUnchecked(unchecked) } }
-        }
-        Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
-      } message: {
-        Text("Fitness couldn't check that this run is still in today's plan.")
-      }
     }
     if let food = snapshot.food {
       FoodToday(food: food)

@@ -572,7 +572,12 @@ extension RunWorkout {
     // A reply to a request made before the tap could predate a change, so ask again.
     let replied = await phone.fetchFreshSnapshot(afterNow: true)
     checking = false
-    let confirmed = replied && phone.snapshotFreshness == .confirmed
+    // Without iPhone's reply, the Watch's copy may predate a run iPhone just sent.
+    guard replied else {
+      uncheckedStart = chosen
+      return
+    }
+    let confirmed = phone.snapshotFreshness == .confirmed
     switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
     case .start(let latest):
       await start(latest)
@@ -661,7 +666,8 @@ private extension RunWorkout {
     }
     let run = pendingStart.plan
     clearPendingStart()
-    Task { await start(run) }
+    // The plan may have changed while the run waited, so check it again.
+    Task { await startChecked(run) }
   }
 }
 

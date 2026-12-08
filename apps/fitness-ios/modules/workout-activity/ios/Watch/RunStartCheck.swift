@@ -24,7 +24,9 @@ enum RunStartCheck: Equatable {
     guard let sameAccount = current.sameAccount(as: chosen) else { return .unconfirmed }
     guard sameAccount else { return .removed }
     guard current.sameSession(as: chosen) else {
-      // Another of today's runs comes first. The snapshot names every run's session.
+      // Another of today's runs comes first. Older iPhone builds send only the first.
+      guard latest.runsDay != nil else { return .unconfirmed }
+      // The snapshot names every run's session when the day has more than one.
       guard let id = chosen.planSessionId?.lowercased(),
         latest.runSessionIds?.contains(where: { $0.lowercased() == id }) == true
       else { return .removed }
@@ -52,14 +54,19 @@ extension WorkoutSnapshot {
 }
 
 extension RunPlan {
-  /// The same planned session on the same day. Plans from before sessions had ids match by name.
+  /// The same planned session on the same day. Plans from before sessions had ids match by name,
+  /// and a run without an id is the day's regular session once Fitness gives sessions ids.
   func sameSession(as other: RunPlan) -> Bool {
     guard day == other.day else { return false }
     if planSessionId != nil || other.planSessionId != nil {
-      return planSessionId?.lowercased() == other.planSessionId?.lowercased()
+      return (planSessionId ?? Self.regularSessionId).lowercased()
+        == (other.planSessionId ?? Self.regularSessionId).lowercased()
     }
     return run.name == other.run.name
   }
+
+  /// The id Fitness gives each day's regular session.
+  static let regularSessionId = "00000000-0000-4000-8000-000000000070"
 
   /// Whether both plans come from the same account. The voice scope stays with an account
   /// when iPhone reopens; the sign-in scope changes then. Nil when neither can tell.

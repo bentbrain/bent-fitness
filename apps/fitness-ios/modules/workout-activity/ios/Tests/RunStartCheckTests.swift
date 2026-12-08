@@ -97,6 +97,16 @@ final class RunStartCheckTests: XCTestCase {
     let removed = try snapshot(running: run(added))
     XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed, confirmed: true), .removed)
     XCTAssertEqual(RunStartCheck.refusal(of: chosen, latest: removed), "This run isn't in today's plan any more.")
+    // An older iPhone build sends only the first run, which says nothing about the others.
+    let legacy = try snapshot(running: run(added), runsDay: nil)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: legacy, confirmed: true), .unconfirmed)
+  }
+
+  func testTheRegularRunMatchesOnceFitnessGivesItAnId() throws {
+    let regular = "00000000-0000-4000-8000-000000000070"
+    let chosen = try plan(run(nil))
+    let latest = try snapshot(running: run(regular))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true), .start(try plan(run(regular))))
   }
 
   func testSessionsMatchByIdWhateverTheCase() throws {

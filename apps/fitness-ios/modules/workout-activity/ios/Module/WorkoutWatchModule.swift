@@ -132,7 +132,10 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let scope = fields["scope"] as? String
     else { return nil }
     let options = fields["runningOptions"] as? [[String: Any]] ?? [fields["running"] as? [String: Any]].compactMap { $0 }
-    guard let run = options.first(where: { ($0["planSessionId"] as? String) == sessionId }),
+    // A run without an id is the day's regular session, which has an id from records contract 7.
+    let regular = "00000000-0000-4000-8000-000000000070"
+    let wanted = (sessionId ?? regular).lowercased()
+    guard let run = options.first(where: { (($0["planSessionId"] as? String) ?? regular).lowercased() == wanted }),
       let day = run["day"] as? String,
       let expiresAt = run["expiresAt"] as? Double, expiresAt > Date().timeIntervalSince1970 * 1000,
       let data = try? JSONSerialization.data(withJSONObject: run, options: .sortedKeys)
