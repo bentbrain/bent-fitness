@@ -36,6 +36,31 @@ export function showAccount(owner: string) {
     if (shown === owner) shown = null;
   };
 }
+/**
+ * Marks `owner` as the account this page shows, and asks the server to
+ * confirm it with `confirm` each time the tab comes back into view, until
+ * the returned call. A confirmation the server answers for another account
+ * locks the page, as any answer does.
+ */
+export function watchAccount(
+  owner: string,
+  confirm: (owner: string) => Promise<unknown>,
+  view: Pick<
+    Document,
+    "visibilityState" | "addEventListener" | "removeEventListener"
+  >,
+) {
+  const leave = showAccount(owner);
+  const check = () => {
+    if (view.visibilityState === "visible")
+      void confirm(owner).catch(() => undefined);
+  };
+  view.addEventListener("visibilitychange", check);
+  return () => {
+    view.removeEventListener("visibilitychange", check);
+    leave();
+  };
+}
 /** The account this page shows, or null while it shows none. */
 export function accountShown() {
   return shown;

@@ -292,6 +292,77 @@ test("the server confirms an account only for a page that names it", () => {
   expect(() => checkConfirmation("user_b", "user_a")).toThrow(AccountSwitched);
 });
 
+test("a watched account's page asks the server again as the tab comes back into view, and locks once another account answers", async () => {
+  const guard = await freshGuard("watch");
+  // The page starts on no account.
+  guard.showAccount("user_a")();
+  // The tab, which can go out of view and back.
+  const view = Object.assign(new EventTarget(), {
+    visibilityState: "visible" as DocumentVisibilityState,
+  });
+  const show = (state: DocumentVisibilityState) => {
+    view.visibilityState = state;
+    view.dispatchEvent(new Event("visibilitychange"));
+  };
+  // The account the server finds signed in. Each confirmation runs the
+  // checks the function middleware makes around a server function call.
+  let signedIn = "user_a";
+  const asked: string[] = [];
+  const confirm = async (owner: string) => {
+    asked.push(owner);
+    guard.checkBeforeSending(owner);
+    guard.checkAnswer(owner, signedIn);
+    return null;
+  };
+  let notified = 0;
+  guard.subscribeAccountLock(() => notified++);
+
+  // The view names A once it's watched.
+  const stopA = guard.watchAccount("user_a", confirm, view);
+  expect(guard.accountShown()).toBe("user_a");
+  expect(asked).toEqual([]);
+  // The tab goes out of view and back: only coming back asks.
+  show("hidden");
+  show("visible");
+  await pauseFor(0);
+  expect(asked).toEqual(["user_a"]);
+
+  // Nobody signed in for a moment, as while Clerk refreshes: the page stays.
+  signedIn = "";
+  show("visible");
+  await pauseFor(0);
+  expect(guard.accountLocked()).toBe(false);
+
+  // The tab moves to B on its own: A's view stops asking, and B's asks
+  // for B.
+  stopA();
+  expect(guard.accountShown()).toBeNull();
+  signedIn = "user_b";
+  const stopB = guard.watchAccount("user_b", confirm, view);
+  show("visible");
+  await pauseFor(0);
+  expect(asked).toEqual(["user_a", "user_a", "user_b"]);
+  expect(guard.accountLocked()).toBe(false);
+
+  // Another tab signs in C: the next confirmation locks the page, and the
+  // page asks nothing more.
+  signedIn = "user_c";
+  show("visible");
+  await pauseFor(0);
+  expect(guard.accountLocked()).toBe(true);
+  expect(notified).toBe(1);
+  expect(guard.accountShown()).toBeNull();
+  expect(() => guard.checkBeforeSending("user_b")).toThrow(
+    guard.AccountSwitched,
+  );
+  expect(asked).toEqual(["user_a", "user_a", "user_b", "user_b"]);
+  // Once B's view closes, the tab asks nothing more.
+  stopB();
+  show("visible");
+  await pauseFor(0);
+  expect(asked).toHaveLength(4);
+});
+
 // Runs last: it replaces the guard and the account check for the modules
 // that import them.
 test("account data leaves the page only once the server confirms its account, and pending changes also when no request reaches it", async () => {
