@@ -68,7 +68,7 @@ const settings = defaultSettings("2026-01-01", "UTC");
 const setInputPending = () => {};
 
 function Account() {
-  const sync = useSync(owner, transport);
+  const sync = useSync(owner, transport, "sess_open");
   return createElement(
     AccountContext.Provider,
     {

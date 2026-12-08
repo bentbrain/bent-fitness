@@ -114,6 +114,57 @@ export async function loadServed(owner: string, reader: number) {
   });
 }
 /**
+ * A fingerprint of the records a load reads, from each one's ID, revision
+ * and data, so any change a load would show changes it. Columns come from
+ * the rows the statement reads.
+ */
+const fingerprint = (sql: TransactionSql) =>
+  sql`md5(coalesce(string_agg(id || '/' || revision || '/' || md5(data::text), ',' ORDER BY id), ''))`;
+const versionRow = z.object({ fingerprint: z.string() });
+/**
+ * As `loadServed`, with a version of what it read, which
+ * `servedVersion` reads again later: the minimum contract and a
+ * fingerprint of the records, from the same read.
+ */
+export async function loadServedWithVersion(owner: string, reader: number) {
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    // One statement reads the records and their fingerprint, so both see
+    // the same changes.
+    const rows = await sql`
+      WITH current AS (
+        SELECT id, revision, data, updated_at FROM ${t.records}
+        WHERE owner_id=${owner} AND deleted=false)
+      SELECT f.fingerprint, c.id, c.revision, c.data, c.updated_at
+      FROM (SELECT ${fingerprint(sql)} AS fingerprint FROM current) f
+      LEFT JOIN current c ON true
+      ORDER BY c.updated_at DESC`;
+    const [first] = rows;
+    const { fingerprint: read } = versionRow.parse(first);
+    return {
+      records: rows.filter((row) => row.id !== null).map(entry),
+      contract,
+      version: `${contract}:${read}`,
+    };
+  });
+}
+/**
+ * The version of `owner`'s records a load would read now, for a reader
+ * built for contract `reader`: see `loadServedWithVersion`.
+ */
+export async function servedVersion(owner: string, reader: number) {
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    const [row] =
+      await sql`SELECT ${fingerprint(sql)} AS fingerprint FROM ${t.records} WHERE owner_id=${owner} AND deleted=false`;
+    return `${contract}:${versionRow.parse(row).fingerprint}`;
+  });
+}
+/**
  * Saves one change. With `reader`, the contract the client was built with,
  * a client older than the minimum gets `ReaderOutdated` and nothing saves.
  * The reply carries the stored contract this transaction read.

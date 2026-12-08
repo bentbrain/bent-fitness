@@ -42,6 +42,7 @@ import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
 import { setUpPlanIfAsked } from "./onboarding";
+import { navigateInApp, openFromOutside } from "./open-from-outside";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -4049,7 +4050,8 @@ test("a page whose first load failed loads again by itself once back online, and
     }
     return route.fulfill({ response, body: text });
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => refused).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection comes back; nothing else is done on the page.
@@ -4284,35 +4286,6 @@ test("Fitness refuses a save queued for another account and the change stays in 
     .poll(async () => JSON.stringify(await records(page)))
     .toContain('"date":"2026-01-05","kg":70');
 });
-
-/** Moves to `href` inside the app, as a link does, without reloading. */
-async function navigateInApp(page: Page, href: string) {
-  await page.evaluate(async (target) => {
-    const router: unknown = Reflect.get(window, "__TSR_ROUTER__");
-    const navigate: unknown =
-      router && typeof router === "object"
-        ? Reflect.get(router, "navigate")
-        : undefined;
-    if (typeof navigate !== "function") throw Error("No router on the page");
-    await Reflect.apply(navigate, router, [{ href: target }]);
-  }, href);
-}
-/**
- * Opens `href`, by default the current page, from a page outside the app,
- * with Clerk already open, as after a sign-in.
- */
-async function openFromOutside(page: Page, href?: string) {
-  const target =
-    href ?? new URL(page.url()).pathname + new URL(page.url()).search;
-  await page.goto("/beta");
-  await page.waitForFunction(() => {
-    const clerk: unknown = Reflect.get(window, "Clerk");
-    return typeof clerk === "object" && clerk !== null
-      ? Reflect.get(clerk, "loaded") === true
-      : false;
-  });
-  await navigateInApp(page, target);
-}
 
 test("a load Fitness doesn't answer fails after its deadline, and the next one runs", async ({
   page,
@@ -4719,7 +4692,8 @@ test("a page back online before its first load fails loads again by itself when 
     await route.abort();
     failed += 1;
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => held).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection drops and comes back while those loads are still
