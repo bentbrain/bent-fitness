@@ -181,8 +181,8 @@ function RouteMapBlock({
     () => ({ slow: ramp[0], mid: ramp[1], fast: ramp[2], casing, marker, markerInk, scrub, scrubRing }),
     [ramp, casing, marker, markerInk, scrub, scrubRing],
   );
-  // Clear of the card's rounded corners and the legend.
-  const routeInsets = useMemo(() => ({ top: 20, left: 20, bottom: 52, right: 20 }), []);
+  // Clear of the card's rounded corners, and of the legend at the largest text sizes with the finish marker's radius.
+  const routeInsets = useMemo(() => ({ top: 20, left: 20, bottom: 64, right: 20 }), []);
   // Unknown until the map says whether it found a route.
   const [route, setRoute] = useState<boolean | null>(null);
   const expected = useMemo(() => stored.details.series.some((point) => point.el !== undefined), [stored]);
