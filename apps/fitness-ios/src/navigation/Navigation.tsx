@@ -25,6 +25,7 @@ import { weekScreens } from "../screens/week";
 import { daySheetRouter } from "../screens/week/router";
 import { rootScreens } from "../screens/root";
 import { takeOpenedReminder, useReminderSchedule } from "./reminders";
+import { openTab } from "./tabs";
 import { useAppTaps } from "./taps";
 import { takeLaunchWidgetLink, useWidgetSnapshot } from "./widget";
 
@@ -154,8 +155,7 @@ async function healthStepWaiting() {
 }
 
 function openHealthStep() {
-  if (navigationRef.isReady())
-    navigationRef.navigate("Tabs", { screen: "WeekTab", params: { screen: "HealthSync", initial: false } });
+  if (navigationRef.isReady()) openTab(navigationRef, "health");
 }
 
 /** Opens the Week tab at a reminder's day. */
@@ -164,7 +164,7 @@ function useOpenReminder() {
   const open = useCallback(
     (day: string) => {
       setDate(day);
-      if (navigationRef.isReady()) navigationRef.navigate("Tabs", { screen: "WeekTab", params: { screen: "Week" } });
+      if (navigationRef.isReady()) openTab(navigationRef, "week");
     },
     [setDate],
   );
@@ -177,9 +177,7 @@ function useOpenWidgetLink() {
   return useCallback(
     ({ tab, day }: WidgetLink) => {
       setDate(day);
-      if (!navigationRef.isReady()) return;
-      if (tab === "food") navigationRef.navigate("Tabs", { screen: "FoodTab", params: { screen: "Food" } });
-      else navigationRef.navigate("Tabs", { screen: "WeekTab", params: { screen: "Week" } });
+      if (navigationRef.isReady()) openTab(navigationRef, tab === "food" ? "food" : "week");
     },
     [setDate],
   );

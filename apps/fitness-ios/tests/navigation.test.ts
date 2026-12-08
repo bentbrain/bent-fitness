@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NavigationAction } from "@react-navigation/native";
 import { openInProgress } from "../src/navigation/progress";
+import { openTab } from "../src/navigation/tabs";
 
 type Route = { name: string; state?: { key?: string } };
 
@@ -48,6 +49,58 @@ describe("opening Progress from another tab", () => {
       {
         type: "NAVIGATE",
         payload: { name: "ProgressTab", params: { screen: "History", params: undefined, initial: false } },
+      },
+    ]);
+  });
+});
+
+describe("opening a tab from a reminder, a widget link or the Health step", () => {
+  function open(destination: Parameters<typeof openTab>[1]) {
+    const dispatched: NavigationAction[] = [];
+    openTab({ dispatch: (action) => dispatched.push(action) }, destination);
+    return dispatched;
+  }
+
+  // `pop` returns to the existing tabs route and closes a root sheet above it,
+  // such as the date card's calendar, where a plain navigate adds a second tabs route.
+  test("a reminder returns to the existing tabs at Week", () => {
+    expect(open("week")).toEqual([
+      {
+        type: "NAVIGATE",
+        payload: { name: "Tabs", params: { screen: "WeekTab", params: { screen: "Week" } }, pop: true },
+      },
+    ]);
+  });
+
+  test("a widget link to Food returns to the existing tabs at Food", () => {
+    expect(open("food")).toEqual([
+      {
+        type: "NAVIGATE",
+        payload: { name: "Tabs", params: { screen: "FoodTab", params: { screen: "Food" } }, pop: true },
+      },
+    ]);
+  });
+
+  test("each link sends new params, so a second link to the same tab opens it again", () => {
+    // React Navigation opens a nested screen only for params it hasn't handled, by object.
+    const params = (value: unknown) =>
+      typeof value === "object" && value !== null && "params" in value ? value.params : undefined;
+    const [first] = open("week");
+    const [second] = open("week");
+    expect(second).toEqual(first);
+    expect(params(second?.payload)).not.toBe(params(first?.payload));
+    expect(params(params(second?.payload))).not.toBe(params(params(first?.payload)));
+  });
+
+  test("a waiting Health step opens above Week in the existing tabs", () => {
+    expect(open("health")).toEqual([
+      {
+        type: "NAVIGATE",
+        payload: {
+          name: "Tabs",
+          params: { screen: "WeekTab", params: { screen: "HealthSync", initial: false } },
+          pop: true,
+        },
       },
     ]);
   });

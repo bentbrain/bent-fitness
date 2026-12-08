@@ -4,6 +4,7 @@ import { SignInCancelled, connect } from "../src/logic/connect";
 import { copy, countLines, enrollMessage, fitnessHost, guidance } from "../src/logic/copy";
 import { cutoffFor } from "../src/logic/cutoff";
 import { runText } from "../src/logic/format";
+import { HealthSyncWatch } from "../src/logic/health-sync";
 import { manualRevocationNotice, screenFor } from "../src/logic/screens";
 
 const base: SyncStatus = {
@@ -300,5 +301,82 @@ describe("run text", () => {
   test("rounds duration and distance to two decimals", () => {
     expect(runText({ minutes: 28, distanceKm: 4.2 + 0.4 })).toBe("28 min · 4.6 km");
     expect(runText({ minutes: 31.256, distanceKm: 5 })).toBe("31.26 min · 5 km");
+  });
+});
+
+describe("reloading after an Apple Health sync", () => {
+  const synced = (
+    lastSyncAt: number | null,
+    counts: Record<string, number> = {},
+    enrollmentId = "enrollment-1",
+  ): SyncStatus => ({
+    ...base,
+    state: "active",
+    enrollmentId,
+    lastSyncAt,
+    counts,
+  });
+  // The account's first load started at 1_500.
+  const opened = () => new HealthSyncWatch(1_500);
+
+  test("reloads once when a newer sync added runs or weigh-ins", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "weight.new": 2, "run.already_imported": 1 }))).toBe(false);
+    expect(watch.reports(synced(2_000, { "weight.new": 2, "run.new": 4, "run.already_imported": 1 }))).toBe(true);
+    // The same status again, or an older one, reloads nothing.
+    expect(watch.reports(synced(2_000, { "weight.new": 2, "run.new": 4, "run.already_imported": 1 }))).toBe(false);
+    expect(watch.reports(synced(1_800, { "weight.new": 3 }))).toBe(false);
+  });
+
+  test("leaves the records alone when a sync added nothing", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "run.new": 1 }))).toBe(false);
+    expect(watch.reports(synced(2_000, { "run.new": 1, "run.already_imported": 3 }))).toBe(false);
+    expect(watch.reports(synced(null))).toBe(false);
+  });
+
+  test("reloads when added totals change as older sync runs leave the totals", () => {
+    const watch = opened();
+    watch.reports(synced(1_000, { "run.new": 3 }));
+    expect(watch.reports(synced(2_000, { "run.new": 2 }))).toBe(true);
+  });
+
+  test("a sync finished after the first load started reloads, whichever status reports it first", () => {
+    // The status read as the account opens already shows the newer sync.
+    const read = opened();
+    expect(read.reports(synced(2_000, { "weight.new": 1 }))).toBe(true);
+    expect(read.reports(synced(2_000, { "weight.new": 1 }))).toBe(false);
+    // The sync reports before the status read arrives with the same sync.
+    const reported = opened();
+    expect(reported.reports(synced(2_000, { "weight.new": 1 }))).toBe(true);
+    expect(reported.reports(synced(1_000))).toBe(false);
+    expect(reported.reports(synced(2_000, { "weight.new": 1 }))).toBe(false);
+  });
+
+  test("a sync finished before the first load started is already loaded", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_400, { "weight.new": 2 }))).toBe(false);
+    expect(watch.reports(synced(2_000, { "weight.new": 2 }))).toBe(false);
+  });
+
+  test("a new Apple Health connection starts its totals again and reloads when its sync added records", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "weight.new": 1 }))).toBe(false);
+    // Disconnected, then connected again without signing out of Fitness.
+    expect(watch.reports({ ...base, pendingRevocations: 0 })).toBe(false);
+    expect(watch.reports(synced(null, {}, "enrollment-2"))).toBe(false);
+    // The new connection's first sync added one weigh-in: the same total as before.
+    expect(watch.reports(synced(3_000, { "weight.new": 1 }, "enrollment-2"))).toBe(true);
+    expect(watch.reports(synced(4_000, { "weight.new": 1, "weight.already_imported": 1 }, "enrollment-2"))).toBe(false);
+  });
+
+  test("a new connection's sync that added nothing doesn't reload", () => {
+    const watch = opened();
+    watch.reports(synced(1_000, { "weight.new": 1 }));
+    expect(watch.reports(synced(3_000, { "weight.already_imported": 2 }, "enrollment-2"))).toBe(false);
+  });
+
+  test("a first status after the load started with nothing added doesn't reload", () => {
+    expect(opened().reports(synced(2_000, { "run.already_imported": 2 }))).toBe(false);
   });
 });

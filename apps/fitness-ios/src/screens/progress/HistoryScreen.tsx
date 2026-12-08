@@ -261,6 +261,18 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
     sessions.find(({ id }) => id === recordId) ??
     (date === today ? undefined : sessions.find((session) => session.data.date <= date));
   const key = chosen ? (focusRequest ?? `${chosen.id}:${date}`) : undefined;
+  const shownNotice = notice && visibleNotice ? notice : null;
+  const noticeShown = useRef(shownNotice);
+  // A History reused from further down keeps its scroll position, so a new
+  // notice at the top scrolls back into view. A chosen result still waiting
+  // to scroll into view keeps that scroll instead.
+  useEffect(() => {
+    if (shownNotice === noticeShown.current) return;
+    noticeShown.current = shownNotice;
+    if (!shownNotice || (key && scrolledFor.current !== key)) return;
+    // The transparent header covers the top `headerHeight` points.
+    scroll.current?.scrollTo({ y: -headerHeight, animated: true });
+  }, [shownNotice, key, headerHeight]);
 
   function focusLayout(part: "card" | "group" | "item", y: number) {
     if (!key || scrolledFor.current === key) return;
@@ -305,14 +317,14 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
       onRefresh={() => void refresh()}
       refreshing={refreshing}
     >
-      {notice && visibleNotice ? (
+      {shownNotice ? (
         <Notice
           key={completedWorkout}
           tone="success"
           testID="history-notice"
           ket={completedWorkout ? "celebrate" : undefined}
         >
-          {notice.message}
+          {shownNotice.message}
         </Notice>
       ) : null}
       {!groups.length && !removed ? (
