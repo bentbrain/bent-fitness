@@ -60,6 +60,8 @@ export function useWorkoutInputs({
   // it syncs, so text being typed isn't saved early.
   const persistent = workoutId !== null;
 
+  // Whether this iPhone kept the typed values from the last write.
+  const kept = useRef(true);
   const write = useCallback(
     (next: InputBuffer, replace = false) => {
       latest.current = { ...latest.current, buffer: next };
@@ -69,8 +71,10 @@ export function useWorkoutInputs({
         if (!storage) throw Error("Device storage is unavailable");
         if (replace) storage.clear();
         else storage.write(next);
+        kept.current = true;
         setStorageError("");
       } catch {
+        kept.current = false;
         setStorageError(storageMessage);
       }
     },
@@ -109,6 +113,16 @@ export function useWorkoutInputs({
     if (Object.keys(latest.current.buffer).length) commit({ background: true });
   }, [commit]);
 
+  /**
+   * Saves valid typed values before the screen closes. Returns whether any
+   * typed value is left that is neither saved to the account nor kept on
+   * this iPhone.
+   */
+  const losesOnClose = useCallback(() => {
+    flush();
+    return !kept.current && Object.keys(latest.current.buffer).length > 0;
+  }, [flush]);
+
   // Recovered text from an earlier visit is saved once the editor is shown,
   // and typed text is saved when the person leaves the screen.
   useFocusEffect(
@@ -142,6 +156,9 @@ export function useWorkoutInputs({
   }
   return {
     pending: Object.keys(buffer).length > 0,
+    /** Typed values are held only in memory, because this iPhone couldn't keep them. */
+    memoryOnly: storageError !== "" && Object.keys(buffer).length > 0,
+    losesOnClose,
     errors,
     // A held field the editor no longer shows has nothing to review.
     held: held.filter((key) => !hiddenField(workout, key)),
