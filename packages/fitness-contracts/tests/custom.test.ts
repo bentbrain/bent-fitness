@@ -1250,6 +1250,18 @@ describe("exercise tile names", () => {
     ]);
   });
 
+  test("adds places to names that fold to the same letters", () => {
+    expect(
+      exerciseTileNames([
+        tile("Dumbbell row", "Reps", true),
+        tile("Ðumbbell row", "Reps", true),
+      ]),
+    ).toEqual([
+      "How to do Dumbbell row, Reps, Written by your assistant, 1 of 2",
+      "How to do Ðumbbell row, Reps, Written by your assistant, 2 of 2",
+    ]);
+  });
+
   test("keeps names apart however a written name reads", () => {
     const names = exerciseTileNames([
       tile("Squat"),
@@ -1258,5 +1270,24 @@ describe("exercise tile names", () => {
       tile("Row, Reps, How to do Row"),
     ]);
     expect(apart(names)).toBe(true);
+  });
+
+  test("keeps adding places while a written name repeats one", () => {
+    const repeated = Array.from({ length: 12 }, () => "1 of 2").join(", ");
+    const names = exerciseTileNames([
+      tile("Squat"),
+      tile(`Squat, Reps, ${repeated}`, "Reps", true),
+    ]);
+    expect(apart(names)).toBe(true);
+    expect(names[1]).toBe(
+      `How to do Squat, Reps, ${repeated}, Reps, Written by your assistant`,
+    );
+    // Two written names that repeat each other's places stay apart too.
+    const both = exerciseTileNames([
+      tile("Squat"),
+      tile(`Squat, Reps, ${repeated}`),
+      tile(`Squat, Reps, ${repeated}, Reps, 2 of 3, 2 of 3, 2 of 3`),
+    ]);
+    expect(apart(both)).toBe(true);
   });
 });

@@ -15,28 +15,92 @@ export function placesAmong(keys: readonly string[]) {
   });
 }
 
-// Letters that Unicode normalization leaves whole.
-const folded: Record<string, string> = {
-  ß: "ss",
-  æ: "ae",
-  œ: "oe",
-  ø: "o",
-  ł: "l",
-  đ: "d",
-  ı: "i",
-  þ: "th",
-};
+// The agent bridge's letter folding, from `foldText` in @ui-sdk/core, which
+// the package keeps private. Keep the two the same: the website's tests
+// compare them letter by letter.
+const latinLetters = [..."abcdefghijklmnopqrstuvwxyz"];
+const diacritics = /\p{Diacritic}/gu;
+const latin = /\p{Script=Latin}/u;
+const ascii = /^\p{ASCII}*$/u;
+const specialCase = /^(tr|az|lt)\b/i;
+
+function localeOf(tag: string | undefined) {
+  try {
+    return Intl.getCanonicalLocales(
+      tag ? tag.split(/[.@]/)[0]?.replaceAll("_", "-") : [],
+    )[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The language the bridge folds letters for: the browser's first one. */
+function userLocale() {
+  if (typeof navigator === "undefined") return undefined;
+  return localeOf(navigator.languages?.[0] ?? navigator.language);
+}
+
+function folderFor(locale: string | undefined) {
+  const collator = new Intl.Collator(locale, {
+    sensitivity: "base",
+    usage: "search",
+  });
+  const lower = specialCase.test(locale ?? "")
+    ? (text: string) => text.toLocaleLowerCase(locale)
+    : (text: string) => text.toLowerCase();
+  const chars = new Map<string, string>();
+  const foldChar = (char: string) => {
+    const known = chars.get(char);
+    if (known !== undefined) return known;
+    const lowered = lower(char);
+    if (char < "\x80") {
+      chars.set(char, lowered);
+      return lowered;
+    }
+    const stripped = lower(char.normalize("NFD").replace(diacritics, ""));
+    let folded: string | undefined;
+    if (
+      stripped.length === char.length &&
+      stripped !== lowered &&
+      collator.compare(char, stripped) === 0
+    ) {
+      folded = stripped;
+    } else if (latin.test(char)) {
+      folded = latinLetters.find(
+        (letter) => collator.compare(char, letter) === 0,
+      );
+    }
+    folded ??= lowered.length === char.length ? lowered : char;
+    chars.set(char, folded);
+    return folded;
+  };
+  return (text: string) => {
+    if (ascii.test(text)) return lower(text);
+    let folded = "";
+    for (const char of text) folded += foldChar(char);
+    return folded;
+  };
+}
+
+const folders = new Map<string | undefined, (text: string) => string>();
+
+function foldText(text: string) {
+  const locale = userLocale();
+  let fold = folders.get(locale);
+  if (!fold) {
+    fold = folderFor(locale);
+    folders.set(locale, fold);
+  }
+  return fold(text.replace(/[ßẞ]/g, "ss"));
+}
 
 /**
  * Text as the agent bridge compares labels: by whole words, regardless of
- * case, accents, punctuation and spacing.
+ * case, accents, punctuation and spacing, with letters folded as the bridge
+ * folds them for the browser's language.
  */
 export function matchKey(text: string) {
-  return text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[ßæœøłđıþ]/g, (letter) => folded[letter] ?? letter)
+  return foldText(text)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }

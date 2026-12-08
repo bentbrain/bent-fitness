@@ -25,4 +25,17 @@ describe("places among items that read the same", () => {
     expect(new Set(labels.map(matchKey)).size).toBe(3);
     expect(matchKey("  Péanut,  BUTTER ")).toBe("peanut butter");
   });
+
+  test("folds letters as the agent bridge does", () => {
+    expect(matchKey("Ðumbbell row")).toBe("dumbbell row");
+    expect(matchKey("ðumbbell row")).toBe("dumbbell row");
+    expect(matchKey("Straße")).toBe("strasse");
+    expect(matchKey("STRAẞE")).toBe("strasse");
+    expect(matchKey("Ħammer curl")).toBe("hammer curl");
+    // Meals whose names fold the same carry their place.
+    expect(loggedMealNames(["Ðal", "Dal"])).toEqual([
+      "Ðal, 1 of 2",
+      "Dal, 2 of 2",
+    ]);
+  });
 });
