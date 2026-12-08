@@ -31,11 +31,11 @@ import {
   settingsId,
 } from "@bent/fitness-contracts/domain";
 import { load, save } from "../server/functions";
-import { confirmAccount } from "../server/account-check";
+import { confirmOwner } from "../server/account-check";
 import {
   accountLocked,
-  showAccount,
   subscribeAccountLock,
+  watchAccount,
 } from "../account-guard";
 import { AccountLocked } from "./account-locked";
 import { releaseForAccount } from "../account-release";
@@ -363,15 +363,7 @@ const conflictCodeClass =
 function Account({ owner }: { owner: string }) {
   // Requests from this view name its account, and answers for another lock
   // the page: see account-guard. A tab coming back into view checks too.
-  useLayoutEffect(() => showAccount(owner), [owner]);
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === "visible")
-        void confirmAccount({ data: { owner } }).catch(() => undefined);
-    };
-    document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
-  }, [owner]);
+  useLayoutEffect(() => watchAccount(owner, confirmOwner, document), [owner]);
   const loadCloud = useServerFn(load);
   const saveCloud = useServerFn(save);
   // Requests carry the page's records contract. Saves also carry the owner
