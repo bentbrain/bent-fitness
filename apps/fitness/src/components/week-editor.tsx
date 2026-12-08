@@ -457,11 +457,15 @@ export function WeekEditor({
         );
         const bottom = Math.min(box.bottom, window.innerHeight);
         const { y } = active.at;
+        const up = top + scrollEdge - y;
+        const down = y - bottom + scrollEdge;
+        // Before the header sticks, its bottom can sit low on a short
+        // screen, so the two zones overlap; there the nearer edge wins.
         const speed =
-          y < top + scrollEdge
-            ? -Math.ceil((top + scrollEdge - y) / 4)
-            : y > bottom - scrollEdge
-              ? Math.ceil((y - bottom + scrollEdge) / 4)
+          up > 0 && (down <= 0 || y - top < bottom - y)
+            ? -Math.ceil(up / 4)
+            : down > 0
+              ? Math.ceil(down / 4)
               : 0;
         if (speed) {
           element.scrollBy(0, speed);

@@ -3348,14 +3348,25 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
         (row) => Math.round(row.getBoundingClientRect().top),
       );
       return JSON.stringify({
-        page: [scroller?.scrollTop, scroller?.scrollHeight, scroller?.clientHeight],
+        page: [
+          scroller?.scrollTop,
+          scroller?.scrollHeight,
+          scroller?.clientHeight,
+        ],
         inner: [window.innerWidth, window.innerHeight],
-        visual: [window.visualViewport?.height, window.visualViewport?.offsetTop],
+        visual: [
+          window.visualViewport?.height,
+          window.visualViewport?.offsetTop,
+        ],
         scrollers,
         rows,
         dragging: document.querySelectorAll("[data-dragging]").length,
         over: document.querySelectorAll("[data-over]").length,
-        header: document.querySelector("header")?.getBoundingClientRect().bottom,
+        header: document.querySelector("header")?.getBoundingClientRect()
+          .bottom,
+        editorHeader: document
+          .querySelector("[data-slot=week-editor-header]")
+          ?.getBoundingClientRect().bottom,
       });
     });
   console.log("touch-drag before poll", await report());
@@ -3388,6 +3399,8 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
 test("the date card keeps its height when the date changes", async ({
   page,
 }) => {
+  // Five widths, three pages and several dates each.
+  test.setTimeout(300000);
   for (const width of [320, 380, 420, 430, 900]) {
     await page.setViewportSize({ width, height: 800 });
     let week: number | undefined;
