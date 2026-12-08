@@ -42,6 +42,7 @@ import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
 import { setUpPlanIfAsked } from "./onboarding";
+import { chooseSet } from "./workout-sets";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -305,13 +306,15 @@ test("starting a workout runs elapsed time and preserves timers and draft across
     .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
     .click();
   await expect(rest).not.toContainText("Not running");
-  for (const set of [1, 2])
+  for (const set of [1, 2]) {
+    await chooseSet(page, "Dumbbell Romanian deadlift", set);
     await page
       .getByRole("button", {
         name: `Dumbbell Romanian deadlift set ${set} complete`,
         exact: true,
       })
       .click();
+  }
   await expect(rest.locator("strong")).toHaveText(/^(2:00|1:\d{2})$/);
   if (!(await page.getByLabel("Rest length", { exact: true }).isVisible()))
     await page.getByText("Rest controls", { exact: true }).click();
@@ -359,7 +362,7 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   await expect(page).toHaveURL(url);
   await expect(
     page.getByRole("button", {
-      name: "Goblet squat set 1 completed",
+      name: "Goblet squat set 1, done",
       exact: true,
     }),
   ).toBeVisible();
@@ -399,10 +402,13 @@ test("finishing a workout opens history and browser Back keeps it completed", as
     .click();
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
   const workoutUrl = page.url();
+  await expect(
+    page.locator("[data-slot=set-count] [data-slot=status-circle]"),
+  ).toHaveCount(12);
+  // Done acts on the next set to handle, so twelve presses handle them all.
   const sets = page.getByRole("button", { name: / set \d+ complete$/ });
-  await expect(sets).toHaveCount(12);
-  const count = await sets.count();
-  for (let index = 0; index < count; index++) await sets.first().click();
+  for (let index = 0; index < 12; index++) await sets.click();
+  await expect(sets).toHaveCount(0);
   await page
     .getByRole("button", { name: "Finish workout", exact: true })
     .click();
@@ -898,7 +904,9 @@ test("typed set values save when leaving the set, invalid text stays, sets can b
   });
   // The rest timer stays in view beside the sets.
   await expect(page.locator("[data-slot=workout-timing]")).toBeInViewport();
-  // Skip a set: finishing needs every set done or skipped.
+  // Skip a set: finishing needs every set done or skipped. Typing in set 1
+  // chose it, so set 2 is chosen first.
+  await chooseSet(page, "Goblet squat", 2);
   await page
     .getByRole("button", { name: "Goblet squat set 2 skip", exact: true })
     .click();
@@ -932,7 +940,7 @@ test("typed set values save when leaving the set, invalid text stays, sets can b
     path: `private/screenshots/workout-rest-done-${info.project.name}.png`,
   });
   const remaining = page
-    .locator("[data-slot=set]:not([data-state=skipped])")
+    .locator("[data-slot=set-bar]")
     .getByRole("button", { name: / set \d+ complete$/ });
   while ((await remaining.count()) > 0) await remaining.first().click();
   await expect(finish).toBeEnabled();
@@ -1020,11 +1028,11 @@ test("after a reload, recovered text and a set finished while the page opens sav
     new MutationObserver(() => {
       const content = document.querySelector("main[data-slot=content]");
       const first = document.querySelector(
-        'button[aria-label^="Goblet squat set 1 complete"]',
+        'button[aria-label^="Goblet squat set 1, "]',
       );
       if (!content || !first || content.closest("[inert]")) return;
       seen.editable = true;
-      if (first.getAttribute("aria-label") !== "Goblet squat set 1 completed")
+      if (first.getAttribute("aria-label") !== "Goblet squat set 1, done")
         seen.early = true;
     }).observe(document, {
       subtree: true,

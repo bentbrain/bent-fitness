@@ -29,7 +29,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import { isPublicPage } from "../src/public-pages";
 import { fits } from "../src/components/fields";
-import { setNames } from "../src/components/workout";
+import { markAnnouncement, setNames } from "../src/components/workout";
 import { approvalNames, withPlaces } from "../src/components/history";
 import { approvalWords, withoutTargets } from "../src/components/confirm";
 import {
@@ -1271,6 +1271,31 @@ describe("workout control names", () => {
     expect(
       setNames(named(["Goblet squat", "Goblet  squat", "1. Goblet squat"])),
     ).toEqual(["1. Goblet squat", "2. Goblet  squat", "3. 1. Goblet squat"]);
+  });
+
+  test("Done and Skip announce the mark or the clear, then the next set", () => {
+    const next = { name: "Hammer curl", index: 0 };
+    const done = { done: true, skipped: false };
+    expect(markAnnouncement("Goblet squat set 3", done, next, false)).toBe(
+      "Goblet squat set 3 done. Next: Hammer curl, set 1.",
+    );
+    expect(
+      markAnnouncement(
+        "Goblet squat set 3",
+        { done: false, skipped: true },
+        undefined,
+        false,
+      ),
+    ).toBe("Goblet squat set 3 skipped. Every set is handled.");
+    // A cleared set that is still the one to handle names no next set.
+    expect(
+      markAnnouncement(
+        "Goblet squat set 3",
+        { done: false, skipped: false },
+        { name: "Goblet squat", index: 2 },
+        true,
+      ),
+    ).toBe("Goblet squat set 3: mark cleared.");
   });
 });
 

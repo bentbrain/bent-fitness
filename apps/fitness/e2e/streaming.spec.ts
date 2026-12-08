@@ -850,10 +850,13 @@ test("History hydrates the state a finished workout leaves and a link to its res
     .getByRole("button", { name: "Log workout for Mon 5 Jan 2026" })
     .click();
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(
+    page.locator("[data-slot=set-count] [data-slot=status-circle]"),
+  ).toHaveCount(12);
+  // Done acts on the next set to handle, so twelve presses handle them all.
   const sets = page.getByRole("button", { name: / set \d+ complete$/ });
-  await expect(sets).toHaveCount(12);
-  const count = await sets.count();
-  for (let index = 0; index < count; index++) await sets.first().click();
+  for (let index = 0; index < 12; index++) await sets.click();
+  await expect(sets).toHaveCount(0);
   await page
     .getByRole("button", { name: "Finish workout", exact: true })
     .click();

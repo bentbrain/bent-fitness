@@ -18,6 +18,7 @@ import { hydrateOnNavigation } from "./hydration";
 import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
+import { chooseSet } from "./workout-sets";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -1489,6 +1490,8 @@ test("an agent records a set and notes on the workout screen", async ({
   await expect(
     page.getByLabel("Goblet squat set 1 reps", { exact: true }),
   ).toHaveValue("10");
+  // Done moved on to set 2; choosing set 1 again shows its mark.
+  await chooseSet(page, "Goblet squat", 1);
   await expect(
     page.getByRole("checkbox", { name: "Controlled (Goblet squat set 1)" }),
   ).toBeChecked();
@@ -1570,11 +1573,13 @@ test("an agent records a set and notes on the workout screen", async ({
   await repsField.fill("9");
   await page.locator("h1").click();
   await expect(status).toHaveText("Saved");
+  await chooseSet(page, "Goblet squat", 1);
   const unsure = await act(page, [
     {
       ref:
-        again.find((entry) => entry.label === "Controlled (Goblet squat set 1)")
-          ?.ref ?? "",
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Controlled (Goblet squat set 1)",
+        )?.ref ?? "",
       action: "setChecked",
       args: ["indeterminate"],
     },
