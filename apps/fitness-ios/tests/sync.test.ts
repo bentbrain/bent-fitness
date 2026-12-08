@@ -322,6 +322,43 @@ describe("sync engine", () => {
     expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
   });
 
+  test("a settings conflict shows with Fitness's settings and contract even when storing them fails", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const elsewhere = { ...settings, calories: 1900 };
+    const newer = { ...settingsRecord, revision: 2, data: elsewhere };
+    fitness.transport.save = async () => ({ status: "conflict", current: newer, reason: "week_activity", contract: 7 });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.getState().storedContract).toBe(1);
+    const write = device.storage.writeSnapshot;
+    device.storage.writeSnapshot = () => {
+      throw new Error("disk full");
+    };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(engine.getState()).toMatchObject({ conflict: { reason: "week_activity" }, storedContract: 7 });
+    expect(engine.getState().cloudSettings).toEqual(elsewhere);
+    // Stored, the reply keeps the contract it came under.
+    device.storage.writeSnapshot = write;
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, settings: elsewhere, storedContract: 7 });
+  });
+
+  test("a stored settings conflict keeps the contract its reply came under", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const newer = { ...settingsRecord, revision: 2, data: { ...settings, calories: 1900 } };
+    fitness.transport.save = async () => ({ status: "conflict", current: newer, contract: 7 });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(device.contracts.get(owner)).toBe(7);
+    expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
+  });
+
   test("first-time settings Fitness refuses show that Fitness has none", async () => {
     const fitness = fakeFitness([]);
     const save = fitness.transport.save;

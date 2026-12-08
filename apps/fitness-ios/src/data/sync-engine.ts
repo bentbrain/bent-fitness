@@ -262,16 +262,22 @@ export class SyncEngine {
   }
 
   /**
-   * Keeps the record a conflict reply holds as the cloud copy, on the iPhone
-   * and here, unless a load already holds a newer revision. The reply is how
-   * Fitness has the record now, so the plan checks use it after the conflict
-   * is resolved or the app reopens offline.
+   * Keeps the record a conflict reply holds, with the records contract it
+   * came under, as the cloud copy, unless a load already holds a newer
+   * revision. The reply is how Fitness has the record now, so the plan checks
+   * use it after the conflict is resolved or the app reopens offline.
    */
-  private keepCloud(id: string, current: RecordEntry | null) {
+  private keepCloud(id: string, current: RecordEntry | null, contract: number | undefined) {
     const held = this.cloud.find((r) => sameRecordId(r.id, id));
     if (current && held && held.revision > current.revision) return;
     this.cloud = [...this.cloud.filter((r) => !sameRecordId(r.id, id)), ...(current ? [current] : [])];
-    this.storage.writeSnapshot(this.owner, this.cloud, this.base.storedContract);
+    if (contract !== undefined) this.base = { ...this.base, storedContract: contract };
+    try {
+      this.storage.writeSnapshot(this.owner, this.cloud, this.base.storedContract);
+    } catch {
+      // The conflict still shows, and uses this copy, until the app closes;
+      // the next load stores Fitness's records.
+    }
   }
 
   /** Loads the account and keeps it as the cloud copy. */
@@ -344,7 +350,7 @@ export class SyncEngine {
         if (this.stopped) return;
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
-          if (item.request.id === settingsId) this.keepCloud(settingsId, result.current);
+          if (item.request.id === settingsId) this.keepCloud(settingsId, result.current, result.contract);
           this.emit({
             conflict: result,
             error:
