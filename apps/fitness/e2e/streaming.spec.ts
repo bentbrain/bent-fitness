@@ -111,10 +111,16 @@ test("the first response is the frame and the page's skeleton, with none of the 
     "/FOOD",
     "/Food/",
     "/history/",
+    "/Workout/",
   ]) {
     const html = await (await page.request.get(path)).text();
     const body = html.slice(html.indexOf("<body"));
-    expect(body, path).toContain('aria-label="Main navigation"');
+    // A workout opens with its own bar in the header in place of the
+    // navigation.
+    if (path.toLowerCase().startsWith("/workout")) {
+      expect(body, path).toContain('data-takeover="true"');
+      expect(body, path).not.toContain('aria-label="Main navigation"');
+    } else expect(body, path).toContain('aria-label="Main navigation"');
     expect(body.match(/data-skeleton/g), path).toHaveLength(1);
     expect(body, path).not.toContain('<div hidden id="S:');
     expect(body, path).not.toContain("Loading account");

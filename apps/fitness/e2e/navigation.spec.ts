@@ -385,6 +385,54 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   ).toHaveCount(0);
 });
 
+test("a workout opened directly keeps its header's height from the first paint", async ({
+  page,
+}) => {
+  await page
+    .getByRole("link", { name: "View workout plan", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Log workout for Mon 5 Jan 2026",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.addInitScript(() => {
+    const seen = { shift: 0, heights: [] as number[] };
+    Reflect.set(window, "__header", seen);
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        if (!Reflect.get(entry, "hadRecentInput"))
+          seen.shift += Number(Reflect.get(entry, "value"));
+    }).observe({ type: "layout-shift", buffered: true });
+    // The header's height in each frame from the server's first draw until
+    // the workout's own bar fills it.
+    const sample = () => {
+      const header = document.querySelector("header[aria-label='App header']");
+      if (header) seen.heights.push(header.getBoundingClientRect().height);
+      if (!document.querySelector("[data-slot=workout-bar]"))
+        requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("timer", { name: "Workout elapsed time", exact: true }),
+  ).toBeVisible();
+  const seen = z
+    .object({ shift: z.number(), heights: z.array(z.number()) })
+    .parse(await page.evaluate(() => Reflect.get(window, "__header")));
+  const opened = await page
+    .locator("header[aria-label='App header']")
+    .evaluate((header) => header.getBoundingClientRect().height);
+  expect(seen.heights.length).toBeGreaterThan(0);
+  for (const height of seen.heights)
+    expect(Math.abs(height - opened)).toBeLessThan(1);
+  expect(seen.shift).toBeLessThan(0.05);
+});
+
 test("finishing a workout opens history and browser Back keeps it completed", async ({
   page,
 }) => {
