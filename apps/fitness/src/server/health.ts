@@ -13,6 +13,7 @@ import {
   completedActivity,
   localDate,
   multipleSessionsContract,
+  plannedSession,
   plannedSessionFromStart,
   regularSessionId,
   runSchema,
@@ -293,14 +294,20 @@ async function decide(
   type RunMetrics = { date: string; minutes: number; distanceKm: number };
   const taggedRuns = new Map<
     string,
-    RunMetrics & { id: string; available: boolean }
+    RunMetrics & { id: string; available: boolean; assignable: boolean }
   >();
+  // A tag finds a result already linked to its session on any date. It links
+  // a new result only to a session Week shows, which before the plan's start
+  // date leaves out the repeating week.
   function tagRun(sample: string, run: RunMetrics, id: string | null) {
     if (!id || !sessionsEnabled) return;
+    const plan = settings?.kind === "settings" ? settings : undefined;
     const available =
-      settings?.kind === "settings" &&
-      plannedSessionFromStart(settings, run.date, id)?.type === "run";
-    taggedRuns.set(sample, { ...run, id, available });
+      plan !== undefined && plannedSession(plan, run.date, id)?.type === "run";
+    const assignable =
+      plan !== undefined &&
+      plannedSessionFromStart(plan, run.date, id)?.type === "run";
+    taggedRuns.set(sample, { ...run, id, available, assignable });
   }
   for (const [sample, run] of receivedRuns) {
     const link = links.get(sample);
@@ -385,7 +392,7 @@ async function decide(
     ([first], [second]) => Number(links.has(second)) - Number(links.has(first)),
   );
   for (const [sample, run] of runsForMatching) {
-    const { id, available } = run;
+    const { id, available, assignable } = run;
     let link = links.get(sample);
     const linked = link && live.get(link.recordId);
     // A tag is tied to the live record's date and existing assignment.
@@ -460,7 +467,7 @@ async function decide(
         }
         continue;
       }
-    } else if (available && !reserved.has(slot)) {
+    } else if (assignable && !reserved.has(slot)) {
       reserved.add(slot);
       if (
         link &&
@@ -489,6 +496,9 @@ async function decide(
       }
       sessionIds.set(sample, id);
     }
+    // Before the plan's start date the tag names a session Week doesn't
+    // show, so whatever an earlier sync made of this sample stays.
+    if (available && !assignable) continue;
     if (link?.matched) {
       // A distance-only match did not identify this planned run. Keep the
       // earlier entry and give the sample its own result and ledger link.

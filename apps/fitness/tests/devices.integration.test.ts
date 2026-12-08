@@ -3102,11 +3102,18 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
-    "links no Health run to the repeating week before the plan's start date",
+    "links no new Health run to the repeating week before the plan's start date",
     async () => {
-      // A Tuesday, which the default schedule plans as one run, a week
-      // before the plan starts.
-      const date = "2026-11-17";
+      // Tuesdays, which the default schedule plans as one run, before the
+      // plan starts on 2026-11-24.
+      const [earlier, linkedDay, date] = [
+        "2026-11-03",
+        "2026-11-10",
+        "2026-11-17",
+      ];
+      // A Wednesday with its own dated run and a Thursday with an added run.
+      const [dated, addedDay] = ["2026-11-18", "2026-11-19"];
+      const added = crypto.randomUUID();
       const separate = isolatedSchema("fitness_prestart_run_import", {
         database: true,
       });
@@ -3114,7 +3121,20 @@ describe("device import", () => {
       try {
         await applySchema(database());
         await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
-        const settings = defaultSettings("2026-11-24", timezone);
+        const settings = settingsSchema.parse({
+          ...defaultSettings("2026-11-24", timezone),
+          dayPlans: {
+            [dated]: {
+              type: "run",
+              routine: null,
+              run: {
+                name: "Easy endurance",
+                steps: [{ name: "Easy", metric: "time", target: 1200 }],
+              },
+            },
+          },
+          extraSessions: { [addedDay]: [{ type: "run", id: added }] },
+        });
         expect(scheduled(settings, date).type).toBe("run");
         expect(
           (
@@ -3126,32 +3146,67 @@ describe("device import", () => {
             })
           ).status,
         ).toBe("saved");
+        // Runs entered before the start date moved past them: one linked
+        // to the repeating week's run, one without a link.
+        for (const data of [
+          { date: linkedDay, planSessionId: regularSessionId },
+          { date: earlier },
+        ])
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id: crypto.randomUUID(),
+                revision: 0,
+                data: {
+                  kind: "run",
+                  minutes: 30,
+                  distanceKm: 5,
+                  notes: "",
+                  ...data,
+                },
+              })
+            ).status,
+          ).toBe("saved");
         const key = await deviceKey();
-        const sample = (n: number, km: number) => ({
-          ref: ref("r", n),
+        const sample = (n: number, day: string, km = 5) => ({
+          ref: ref("r", 90 + n),
           name: "Running",
-          start: `${date}T0${n}:00:00+10:00`,
+          start: `${day}T0${n}:00:00+10:00`,
           duration: 30 * 60,
           distance: { qty: km, units: "km" },
         });
+        const runsOn = async (day: string) =>
+          (await loadRecords(owner))
+            .map(({ data }) => data)
+            .filter((data) => data.kind === "run" && data.date === day);
         const imported = await post(key, {
           data: {
             workouts: [
-              { ...sample(6, 5), planSessionId: regularSessionId },
-              sample(7, 6),
-              sample(8, 7),
+              { ...sample(1, date), planSessionId: regularSessionId },
+              sample(2, date, 6),
+              sample(3, date, 7),
+              { ...sample(4, dated), planSessionId: regularSessionId },
+              { ...sample(5, addedDay), planSessionId: added },
+              { ...sample(6, linkedDay), planSessionId: regularSessionId },
+              sample(7, earlier),
             ],
           },
         });
         expect(await imported.json()).toMatchObject({
-          outcomes: [{ code: "new" }, { code: "new" }, { code: "new" }],
+          outcomes: [
+            { code: "new" },
+            { code: "new" },
+            { code: "new" },
+            { code: "new" },
+            { code: "new" },
+            { code: "matched_existing" },
+            { code: "matched_existing" },
+          ],
         });
-        const records = await loadRecords(owner);
-        const runs = records
-          .map(({ data }) => data)
-          .filter((data) => data.kind === "run" && data.date === date);
         // The tag names a session Week doesn't show, and the untagged runs
         // have no regular run to complete or to be counted apart from.
+        const runs = await runsOn(date);
         expect(runs).toHaveLength(3);
         expect(runs).toContainEqual({
           kind: "run",
@@ -3169,6 +3224,52 @@ describe("device import", () => {
             minutes: 30,
             notes: "Apple Health",
           });
+        // A dated plan and an added session count before the start date.
+        expect(await runsOn(dated)).toEqual([
+          {
+            kind: "run",
+            date: dated,
+            distanceKm: 5,
+            minutes: 30,
+            notes: "Apple Health",
+            planSessionId: regularSessionId,
+          },
+        ]);
+        expect(await runsOn(addedDay)).toEqual([
+          {
+            kind: "run",
+            date: addedDay,
+            distanceKm: 5,
+            minutes: 30,
+            notes: "Apple Health",
+            planSessionId: added,
+          },
+        ]);
+        // A late tag keeps the earlier match to the entered run.
+        const late = await post(key, {
+          data: {
+            workouts: [
+              { ...sample(7, earlier), planSessionId: regularSessionId },
+            ],
+          },
+        });
+        expect(await late.json()).toMatchObject({
+          outcomes: [{ code: "matched_existing" }],
+        });
+        for (const [day, link] of [
+          [linkedDay, { planSessionId: regularSessionId }],
+          [earlier, {}],
+        ] as const)
+          expect(await runsOn(day)).toEqual([
+            {
+              kind: "run",
+              date: day,
+              distanceKm: 5,
+              minutes: 30,
+              notes: "",
+              ...link,
+            },
+          ]);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());
