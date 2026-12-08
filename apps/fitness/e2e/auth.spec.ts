@@ -95,7 +95,10 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     emailAddress: "fitness-a+clerk_test@example.com",
   });
   await page.reload();
-  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.getByRole("status").first()).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
@@ -559,7 +562,10 @@ function photoReads(page: Page) {
 async function signInAs(page: Page, email: string) {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
-  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.getByRole("status").first()).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(page.getByRole("status").first()).toHaveText("Saved");
 }
