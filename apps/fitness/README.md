@@ -218,8 +218,8 @@ Until Fitness stores 16, saves keep neither field, and Week and Progress show ev
 
 Accepted release risk ([#104](https://github.com/bentbrain/bent-fitness/issues/104)): the iPhone app keeps its records and unsent changes in the same tables for builds that declare 9 to 16. If someone installs a build that declares 11 or earlier over the build that declares 12, that build can't read a cached run with `repeats`, or an unsent change that includes them. It shows "Saved data on this iPhone could not be read". At launch it reads the unsent changes before the cached records, so the result depends on which one it can't read:
 
-- **Cached records only:** it still counts the unsent changes and exports them with **Export pending changes**. Signing out in it deletes them after a warning that names how many there are.
-- **An unsent change:** it counts and exports none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
+- **Cached records only:** it still counts the unsent changes. Fitness turns that build away, so it stays on **Opening your plan** with **Try again** and **Sign out and clear this iPhone**, and can't export them. Signing out in it deletes them after a warning that names how many there are. Installing a build that declares 12 or later again before signing out keeps them.
+- **An unsent change:** it counts none of the unsent changes, and signing out in it deletes them, including the run plan edits with repeats.
 
 The same applies to a build that declares 12 or earlier installed over the build that declares 13 on an account whose saved profile has no plan yet: it can't read those cached settings, with the same result.
 
