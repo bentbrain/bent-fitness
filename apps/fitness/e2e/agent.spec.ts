@@ -19,6 +19,7 @@ import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
 import { chooseSet, openExercise } from "./workout-sets";
+import { openFromOutside } from "./open-from-outside";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -1038,7 +1039,8 @@ test("the account opens without WebMCP or AbortSignal.any", async ({
     Reflect.deleteProperty(document, "modelContext");
     Reflect.deleteProperty(AbortSignal, "any");
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page, "/");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),

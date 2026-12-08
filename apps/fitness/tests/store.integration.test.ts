@@ -1,7 +1,13 @@
 import { applySchema } from "./apply-schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { database, Pool, setDatabaseForTests } from "../src/server/db";
-import { loadRecords, saveRecord } from "../src/server/store";
+import {
+  loadRecords,
+  loadServedWithVersion,
+  saveRecord,
+  servedVersion,
+} from "../src/server/store";
+import { appContract } from "@bent/fitness-contracts";
 import { raiseStored } from "../scripts/contract-raise";
 import { isolatedSchema } from "./isolated-schema";
 import {
@@ -43,7 +49,8 @@ const ownerA = "integration:" + crypto.randomUUID(),
   ownerC = "integration:" + crypto.randomUUID(),
   ownerD = "integration:" + crypto.randomUUID(),
   ownerE = "integration:" + crypto.randomUUID(),
-  ownerF = "integration:" + crypto.randomUUID();
+  ownerF = "integration:" + crypto.randomUUID(),
+  ownerG = "integration:" + crypto.randomUUID();
 
 test.skipIf(!configured)(
   "serialises changes to a planned session with the result it is linked to",
@@ -591,7 +598,15 @@ test.skipIf(!configured)(
 afterAll(async () => {
   if (!configured) return;
   const sql = database();
-  for (const owner of [ownerA, ownerB, ownerC, ownerD, ownerE, ownerF]) {
+  for (const owner of [
+    ownerA,
+    ownerB,
+    ownerC,
+    ownerD,
+    ownerE,
+    ownerF,
+    ownerG,
+  ]) {
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_accounts WHERE owner_id=${owner}`;
@@ -1166,5 +1181,45 @@ test.skipIf(!configured)(
     await expect(
       write(ownerD, legacyId, 2, { ...updated, date: addDays(tomorrow, 1) }),
     ).rejects.toThrow("Record training on today or an earlier date.");
+  },
+);
+
+test.skipIf(!configured)(
+  "the version of an account's records changes with each change a load would show",
+  async () => {
+    const sql = database();
+    const read = () => loadServedWithVersion(ownerG, appContract);
+    const now = () => servedVersion(ownerG, appContract);
+    const empty = await read();
+    expect(empty.records).toEqual([]);
+    expect(await now()).toBe(empty.version);
+    // A save.
+    const id = crypto.randomUUID();
+    const weight = { kind: "weight", date: "2026-01-05", kg: 70 } as const;
+    await saveRecord(ownerG, {
+      operationId: crypto.randomUUID(),
+      id,
+      revision: 0,
+      data: weight,
+    });
+    const saved = await read();
+    expect(saved.records).toEqual(await loadRecords(ownerG));
+    expect(saved.version).not.toBe(empty.version);
+    expect(await now()).toBe(saved.version);
+    // A change to a record's data that keeps its revision, as a run's
+    // summary refresh makes.
+    await sql`UPDATE fitness_records SET data=jsonb_set(data, '{kg}', '71') WHERE owner_id=${ownerG} AND id=${id}`;
+    expect(await now()).not.toBe(saved.version);
+    const refreshed = await read();
+    expect(await now()).toBe(refreshed.version);
+    // A deletion.
+    await saveRecord(ownerG, {
+      operationId: crypto.randomUUID(),
+      id,
+      revision: 1,
+      data: null,
+    });
+    expect(await now()).not.toBe(refreshed.version);
+    expect((await read()).records).toEqual([]);
   },
 );

@@ -43,6 +43,7 @@ import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
 import { setUpPlanIfAsked } from "./onboarding";
 import { chooseSet, openExercise } from "./workout-sets";
+import { navigateInApp, openFromOutside } from "./open-from-outside";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -4066,7 +4067,8 @@ test("a page whose first load failed loads again by itself once back online, and
     }
     return route.fulfill({ response, body: text });
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => refused).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection comes back; nothing else is done on the page.
@@ -4301,35 +4303,6 @@ test("Fitness refuses a save queued for another account and the change stays in 
     .poll(async () => JSON.stringify(await records(page)))
     .toContain('"date":"2026-01-05","kg":70');
 });
-
-/** Moves to `href` inside the app, as a link does, without reloading. */
-async function navigateInApp(page: Page, href: string) {
-  await page.evaluate(async (target) => {
-    const router: unknown = Reflect.get(window, "__TSR_ROUTER__");
-    const navigate: unknown =
-      router && typeof router === "object"
-        ? Reflect.get(router, "navigate")
-        : undefined;
-    if (typeof navigate !== "function") throw Error("No router on the page");
-    await Reflect.apply(navigate, router, [{ href: target }]);
-  }, href);
-}
-/**
- * Opens `href`, by default the current page, from a page outside the app,
- * with Clerk already open, as after a sign-in.
- */
-async function openFromOutside(page: Page, href?: string) {
-  const target =
-    href ?? new URL(page.url()).pathname + new URL(page.url()).search;
-  await page.goto("/beta");
-  await page.waitForFunction(() => {
-    const clerk: unknown = Reflect.get(window, "Clerk");
-    return typeof clerk === "object" && clerk !== null
-      ? Reflect.get(clerk, "loaded") === true
-      : false;
-  });
-  await navigateInApp(page, target);
-}
 
 test("a load Fitness doesn't answer fails after its deadline, and the next one runs", async ({
   page,
@@ -4736,7 +4709,8 @@ test("a page back online before its first load fails loads again by itself when 
     await route.abort();
     failed += 1;
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => held).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection drops and comes back while those loads are still
@@ -5360,7 +5334,7 @@ test("the date card announces the day and keeps focus after the browser's Back a
   await expect(previous).toBeFocused();
 });
 
-test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({
+test("the command bar opens with its shortcut, finds this week's sessions, opens pages and records a run", async ({
   page,
 }) => {
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
@@ -5373,9 +5347,20 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   const search = bar.getByRole("combobox", { name: "Search, start or go to" });
   await expect(search).toBeFocused();
   await search.fill("Strength B");
-  await bar.getByRole("option", { name: /^Strength B · Wed 7 Jan, / }).click();
+  // This week is the current week, so the session's date moves with the clock.
+  const session = bar
+    .getByRole("option", { name: /^Strength B, \w{3} \d{1,2} \w{3}, / })
+    .first();
+  const day = Number(
+    /^Strength B, \w{3} (\d{1,2}) /.exec(
+      (await session.getAttribute("aria-label")) ?? "",
+    )?.[1],
+  );
+  await session.click();
   await expect(bar).toBeHidden();
-  await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
+  await expect(page).toHaveURL(/\/(\?date=\d{4}-\d{2}-\d{2})?$/);
+  const date = new URL(page.url()).searchParams.get("date");
+  if (date) expect(Number(date.slice(8))).toBe(day);
   await page
     .getByRole("button", { name: "Search, start or go to", exact: true })
     .click();
@@ -5386,6 +5371,15 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   await page.keyboard.press("Enter");
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/guides$/);
+  // Record a run opens a Run form for today.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(bar).toBeVisible();
+  await bar
+    .getByRole("combobox", { name: "Search, start or go to" })
+    .fill("run");
+  await bar.getByRole("option", { name: "Record a run", exact: true }).click();
+  await expect(bar).toBeHidden();
+  await expect(page).toHaveURL(/\/run$/);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");

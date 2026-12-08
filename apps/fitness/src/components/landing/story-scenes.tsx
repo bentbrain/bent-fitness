@@ -1,7 +1,12 @@
 import type { ComponentProps, ReactNode } from "react";
 import { dateNav } from "@bent/fitness-contracts/date-nav";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
-import { formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
+import {
+  addDays,
+  formatDate,
+  formatShortDate,
+} from "@bent/fitness-contracts/domain";
+import { targetStatus } from "@bent/fitness-contracts/food-rings";
 import type {
   PlanState,
   RingSegment,
@@ -11,6 +16,7 @@ import type { RunEffortZone } from "@bent/fitness-contracts/running";
 import type { SessionFacts } from "@bent/fitness-contracts/week";
 import { weekCopy } from "@bent/fitness-contracts/week";
 import { cn } from "@bent/ui/utils";
+import { FoodRings, FoodTotal } from "../food-totals";
 import { Icon } from "../icons";
 import {
   RunBars,
@@ -20,11 +26,16 @@ import {
 } from "../proposal-parts";
 import { SessionFactsLine } from "../session-facts";
 import { Badge } from "../ui/badge";
-import { ProgressBar } from "../ui/progress-bar";
 import { SessionSwatch } from "../ui/session-swatch";
 import { StatusCircle } from "../ui/status-circle";
 import { FoodArc, TotalsRing } from "../ui/totals-ring";
 import { clockText, sessionText } from "../session-colours";
+import {
+  WeightAverage,
+  WeightChartMarks,
+  latestAverage,
+  weightChart,
+} from "../weight-chart";
 import type { StoryKey } from "./stories";
 
 /**
@@ -143,35 +154,6 @@ const rise = "motion-safe:animate-open motion-reduce:animate-fade-in";
 /** A row that just arrived rises in on an accent tint. */
 const arrived = cn("bg-accent", rise);
 
-function Amount({
-  label,
-  value,
-  target,
-  unit,
-}: {
-  label: string;
-  value: number;
-  target: number;
-  unit: string;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <div className="flex justify-between font-semibold">
-        <span>{label}</span>
-        <span className="font-mono tabular-nums">
-          {value.toLocaleString("en-GB")}
-          {unit}{" "}
-          <span className="text-muted-foreground">
-            / {target.toLocaleString("en-GB")}
-            {unit}
-          </span>
-        </span>
-      </div>
-      <ProgressBar value={value / target} />
-    </div>
-  );
-}
-
 const meals: {
   name: string;
   note: string;
@@ -197,17 +179,48 @@ const meals: {
   },
 ];
 
+/** The day's calorie and protein targets in the Breakfast story. */
+const targets = { calories: 2400, protein: 160 };
+
+/**
+ * Food, as the page shows it: the date card, the day's rings beside each
+ * total and its note, and the day's meals.
+ */
 function FoodScene({ after }: { after: boolean }) {
   const shown = meals.filter((meal) => after || !meal.added);
   const kcal = shown.reduce((sum, meal) => sum + meal.kcal, 0);
   const protein = shown.reduce((sum, meal) => sum + meal.protein, 0);
+  const calories = targetStatus(kcal, targets.calories, "calories");
+  const proteinStatus = targetStatus(protein, targets.protein, "protein");
   return (
     <Screen title="Food">
       <DateCard screen="food" date={storyDay} />
-      <Panel className="grid gap-3 p-3">
-        <Amount label="Calories" value={kcal} target={2400} unit="" />
-        <Amount label="Protein" value={protein} target={160} unit="g" />
-      </Panel>
+      <div className="flex items-center gap-4 px-0.5">
+        <FoodRings
+          calorieStatus={calories}
+          proteinStatus={proteinStatus}
+          fill={false}
+          className="size-28 lg:size-28"
+        />
+        <div className="grid gap-2">
+          <div className="grid gap-0.5">
+            <FoodTotal
+              nutrient="calories"
+              value={kcal}
+              target={targets.calories}
+              status={calories}
+            />
+          </div>
+          <div className="grid gap-0.5">
+            <FoodTotal
+              nutrient="protein"
+              value={protein}
+              target={targets.protein}
+              status={proteinStatus}
+            />
+          </div>
+        </div>
+      </div>
       <Panel className="divide-y divide-border">
         {shown.map((meal) => (
           <div
@@ -277,8 +290,8 @@ const proposedWeek: { day: string; type: keyof typeof dayTypes }[] = [
 ];
 
 /**
- * Plan proposal, as the page shows it: the goal, the run block as a strip
- * of weeks with a bar for each run, and the repeating week.
+ * Plan proposal, as the page shows it: the goal, the repeating week, and
+ * the run block as a strip of weeks with a bar for each run.
  */
 function PlanScene({ after }: { after: boolean }) {
   if (!after)
@@ -299,6 +312,22 @@ function PlanScene({ after }: { after: boolean }) {
       description="Tokyo Marathon in March"
       className={rise}
     >
+      <div className="grid gap-1.5">
+        <span className="px-0.5 font-bold">Your week</span>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-1">
+          {proposedWeek.map(({ day, type }) => (
+            <span
+              key={day}
+              className={cn(weekDayVariants({ type }), "gap-0 px-1.5 py-1")}
+            >
+              <span className="text-[0.625rem] text-muted-foreground">
+                {day}
+              </span>
+              <strong className="text-[0.6875rem]">{dayTypes[type]}</strong>
+            </span>
+          ))}
+        </div>
+      </div>
       <div className="grid gap-1.5">
         <div className="grid gap-0.5 px-0.5">
           <span className="font-bold">
@@ -345,22 +374,6 @@ function PlanScene({ after }: { after: boolean }) {
           <Legend className="bg-run-tempo">Tempo</Legend>
         </div>
       </div>
-      <div className="grid gap-1.5">
-        <span className="px-0.5 font-bold">Your week</span>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-1">
-          {proposedWeek.map(({ day, type }) => (
-            <span
-              key={day}
-              className={cn(weekDayVariants({ type }), "gap-0 px-1.5 py-1")}
-            >
-              <span className="text-[0.625rem] text-muted-foreground">
-                {day}
-              </span>
-              <strong className="text-[0.6875rem]">{dayTypes[type]}</strong>
-            </span>
-          ))}
-        </div>
-      </div>
       <div className="flex gap-2">
         <span className="flex h-9 flex-1 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
           Accept plan
@@ -388,91 +401,78 @@ function Legend({
   );
 }
 
+/** A weigh-in each morning for the two weeks up to the story's day. */
 const weighIns = [
   79.5, 79.4, 79.5, 79.6, 79.4, 79.5, 79.2, 79.1, 79.2, 78.9, 78.8, 78.9, 78.6,
   78.4,
-];
+].map((kg, index, all) => ({
+  date: addDays(storyDay, index - all.length + 1),
+  kg,
+}));
 
-/** The weigh-ins before today's, newest first. */
-const recentWeighIns: [string, string][] = [
-  ["Thu 3 Dec", "78.6"],
-  ["Wed 2 Dec", "78.9"],
-  ["Tue 1 Dec", "78.8"],
-];
+/** How many weigh-ins the open All weigh-ins list shows. */
+const listed = 4;
 
+/**
+ * Bodyweight, as the page shows it: the tabs, the date card, the card with
+ * the latest 7 weigh-ins' average over the chart, and the newest weigh-ins
+ * under All weigh-ins, opened.
+ */
 function BodyweightScene({ after }: { after: boolean }) {
   const points = after ? weighIns : weighIns.slice(0, -1);
-  const x = (index: number) => 10 + index * 18;
-  const y = (kg: number) => 8 + (79.8 - kg) * 38;
-  const line = points
-    .map((kg, index) => `${index ? "L" : "M"}${x(index)},${y(kg)}`)
-    .join(" ");
-  const last = points.length - 1;
+  const chart = weightChart(points);
+  const average = latestAverage(points);
+  const today = after ? points.at(-1) : undefined;
   return (
     <Screen title="Bodyweight">
       <ProgressTabs active="Bodyweight" />
       <DateCard screen="body" date={storyDay} />
-      <Panel className="grid gap-2 p-3">
-        <div className="flex items-baseline justify-between">
-          <div>
-            <span className="text-eyebrow text-muted-foreground uppercase">
-              Today
-            </span>
-            <div className="font-mono text-[1.625rem] font-bold tracking-[-0.02em] tabular-nums">
-              {after ? "78.4" : "—"}
-              <span className="text-[0.8125rem] text-muted-foreground">
-                {" "}
-                kg
-              </span>
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="text-eyebrow text-muted-foreground uppercase">
-              Latest 7 avg
-            </span>
-            <div className="flex items-center justify-end gap-1.5 font-mono font-bold tabular-nums">
-              {after ? "78.8" : "79.0"} kg
-              {after && <Badge variant="done">−0.6</Badge>}
-            </div>
-          </div>
-        </div>
-        <svg viewBox="0 0 260 70" className="h-[84px] w-full overflow-visible">
-          <path
-            d={line}
-            className="fill-none stroke-foreground stroke-2 [stroke-linejoin:round]"
+      <Panel className="grid p-3">
+        <WeightAverage value={average?.toFixed(1) ?? null} units="kg" />
+        <svg
+          viewBox="0 0 600 250"
+          className="mt-1 block h-auto w-full overflow-visible text-secondary-foreground"
+        >
+          <WeightChartMarks
+            points={points}
+            chart={chart}
+            shown={(kg) => `${kg.toFixed(1)} kg`}
           />
-          {points.map((kg, index) => (
+          {today && (
             <circle
-              key={index}
-              cx={x(index)}
-              cy={y(kg)}
-              r={after && index === last ? 5 : 2.5}
-              className={
-                after && index === last
-                  ? "[transform-origin:center] fill-volt stroke-foreground stroke-2 [transform-box:fill-box] motion-safe:animate-pop"
-                  : "fill-foreground"
-              }
+              cx={chart.x(today.date)}
+              cy={chart.y(today.kg)}
+              r="9"
+              className="[transform-origin:center] fill-volt stroke-foreground stroke-3 [transform-box:fill-box] motion-safe:animate-pop"
             />
-          ))}
+          )}
         </svg>
       </Panel>
-      <Panel className="divide-y divide-border">
-        {after && (
-          <div className={cn("flex items-center gap-2 px-3 py-2", arrived)}>
-            <span className="flex-1 font-semibold">Today</span>
-            <Badge variant="volt">New</Badge>
-            <span className="font-mono tabular-nums">78.4 kg</span>
-          </div>
-        )}
-        {recentWeighIns.map(([day, kg]) => (
-          <div key={day} className="flex items-center gap-2 px-3 py-2">
-            <span className="flex-1 font-semibold">{day}</span>
-            <span className="font-mono text-muted-foreground tabular-nums">
-              {kg} kg
-            </span>
-          </div>
-        ))}
-      </Panel>
+      <div className="grid px-0.5">
+        <span className="flex items-center gap-2 py-1 font-semibold before:flex-none before:rotate-90 before:border-y-[5px] before:border-l-8 before:border-y-transparent before:border-l-current before:content-['']">
+          All weigh-ins
+        </span>
+        <div className="divide-y divide-border">
+          {points
+            .slice(-listed)
+            .reverse()
+            .map((weighIn) => (
+              <div
+                key={weighIn.date}
+                className={cn(
+                  "-mx-0.5 flex items-center gap-2 px-0.5 py-2",
+                  weighIn === today && arrived,
+                )}
+              >
+                <span className="flex-1">{formatDate(weighIn.date)}</span>
+                {weighIn === today && <Badge variant="volt">New</Badge>}
+                <strong className="font-[650] tabular-nums">
+                  {weighIn.kg} kg
+                </strong>
+              </div>
+            ))}
+        </div>
+      </div>
     </Screen>
   );
 }

@@ -1,12 +1,15 @@
 import {
+  Suspense,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import {
+  Await,
   Link,
   Outlet,
   useLoaderData,
@@ -17,10 +20,14 @@ import {
 } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AccountContext, useAccount } from "./account-context";
-import { sessionCheckFailed, useSessionCheck } from "./session-check";
+import {
+  sessionCheckFailed,
+  useSessionCheck,
+  useSignedInSession,
+} from "./session-check";
 import { pendingDeletionOwner } from "../server/account-functions";
 import { accountDeletingMessage } from "../account-deleting";
-import { UserButton, useAuth } from "@clerk/tanstack-react-start";
+import { UserButton, useAuth, useClerk } from "@clerk/tanstack-react-start";
 import { Button } from "@bent/ui/sdk/button";
 import { AgentBridge } from "./agent";
 import { ConfirmDialog } from "./confirm";
@@ -30,13 +37,16 @@ import {
   planChosen,
   settingsId,
 } from "@bent/fitness-contracts/domain";
-import { load, save } from "../server/functions";
+import { load, save, streamedCurrent } from "../server/functions";
 import { confirmOwner } from "../server/account-check";
 import {
   accountLocked,
+  checkBeforeSending,
+  linkSignals,
   subscribeAccountLock,
   watchAccount,
 } from "../account-guard";
+import { AccountStream, type OpeningRecords } from "../streamed-account";
 import { AccountLocked } from "./account-locked";
 import { releaseForAccount } from "../account-release";
 import { useSync } from "../sync";
@@ -102,6 +112,15 @@ export function AuthenticatedApp() {
     () => false,
   );
   const check = useSessionCheck();
+  const session = useSignedInSession();
+  // The records the server streamed with the page wait here for Clerk to
+  // report a session. Its first report settles them: a view it opens for
+  // their session uses them, and the page drops them either way.
+  const streamed = useLoaderData({ from: "/_app" });
+  const [stream] = useState(() => new AccountStream(streamed));
+  useEffect(() => {
+    if (session !== null) stream.discard();
+  }, [session, stream]);
   const location = useLocation();
   const path = location.pathname.replace(/\/$/, "");
   const handoff = handoffPaths.find((page) => page === path);
@@ -115,9 +134,10 @@ export function AuthenticatedApp() {
   // Clerk has confirmed in the browser which account is signed in.
   useOpenOwnDeletion(userId && check === "confirmed" ? userId : null);
   if (locked) return <AccountLocked />;
-  // The server renders the frame and the page's skeleton, and the
-  // account's data loads in the browser once Clerk has confirmed the
-  // session there. The frame shows while Clerk changes accounts too.
+  // The server renders the frame and the page's skeleton, and streams the
+  // account's records after them. The account shows once Clerk has
+  // confirmed the session in the browser. The frame shows while Clerk
+  // changes accounts too.
   if (!isLoaded || (userId && check !== "confirmed"))
     return check === "failed" ? (
       <AccountFrame
@@ -138,7 +158,12 @@ export function AuthenticatedApp() {
   if (userId && assistantAccount && userId !== assistantAccount)
     return <AccountHandoffMismatch returnPath={returnPath} />;
   return userId ? (
-    <Account key={userId} owner={userId} />
+    <OpenAccount
+      key={userId}
+      owner={userId}
+      session={session}
+      stream={stream}
+    />
   ) : (
     <Welcome afterSignIn={returnPath} />
   );
@@ -350,28 +375,123 @@ function AccountFrame({
     </TakeoverContext.Provider>
   );
 }
+/**
+ * Opens `owner`'s view. When Clerk reports the session the server streamed
+ * the page's records for, the view opens with them once they arrive, and
+ * the page shows its skeleton until then. Otherwise the view reads the
+ * account itself.
+ */
+function OpenAccount({
+  owner,
+  session,
+  stream,
+}: {
+  owner: string;
+  session: string | null;
+  stream: AccountStream;
+}) {
+  // Settled when the view opens, so the view stays the same one whatever
+  // Clerk reports later.
+  const [streamed] = useState(() => stream.claim(owner, session));
+  // A new session while the records are still on their way stops the wait
+  // for good: the view opens and reads the account itself.
+  const [stopWaiting] = useState(() => Promise.resolve(null));
+  const stopped = useRef(false);
+  if (streamed && !streamed.hasArrived && !streamed.readFor(session, owner))
+    stopped.current = true;
+  const waitFor = stopped.current ? stopWaiting : streamed?.arrived;
+  return streamed && !streamed.ready ? (
+    <Suspense
+      fallback={
+        <AccountFrame navigation status={opening}>
+          <RouteSkeleton />
+        </AccountFrame>
+      }
+    >
+      <Await promise={waitFor ?? stopWaiting}>
+        {() => <Account owner={owner} streamed={streamed} />}
+      </Await>
+    </Suspense>
+  ) : (
+    <Account owner={owner} streamed={streamed} />
+  );
+}
 /** A version of the conflicting record, as JSON. */
 const conflictCodeClass =
   "my-3 max-h-60 overflow-auto rounded-sm bg-muted p-2.5 text-xs/[1.4] font-medium";
+/** How long the check that streamed records are current may take. */
+const streamCheckMs = 5_000;
 /**
- * The signed-in app. The frame shows the page's skeleton until the account
- * has loaded in this browser.
+ * The signed-in app. The frame shows the page's skeleton until the
+ * account's records have loaded, from the page's stream or from the
+ * browser's own read.
  */
-function Account({ owner }: { owner: string }) {
+function Account({
+  owner,
+  streamed,
+}: {
+  owner: string;
+  streamed: OpeningRecords | null;
+}) {
   // Requests from this view name its account, and answers for another lock
   // the page: see account-guard. A tab coming back into view checks too.
   useLayoutEffect(() => watchAccount(owner, confirmOwner, document), [owner]);
+  const clerk = useClerk();
   const loadCloud = useServerFn(load);
+  const checkStreamed = useServerFn(streamedCurrent);
   const saveCloud = useServerFn(save);
   // Requests carry the page's records contract. Saves also carry the owner
   // they were queued for, in case the sign-in changes before sending.
   const transport = useMemo<Transport>(
     () => ({
-      load: (signal) => loadCloud({ data: { contract: appContract }, signal }),
+      load: async (signal) => {
+        /**
+         * Whether the streamed records are still current. The check gets
+         * part of the load's time, so a load can still follow it.
+         */
+        const streamedStillCurrent = async (
+          version: string,
+          signal: AbortSignal,
+        ) => {
+          const deadline = new AbortController();
+          const timer = setTimeout(() => deadline.abort(), streamCheckMs);
+          const linked = linkSignals(signal, deadline.signal);
+          try {
+            return await checkStreamed({
+              data: { version, contract: appContract },
+              signal: linked.signal,
+            });
+          } catch {
+            return false;
+          } finally {
+            clearTimeout(timer);
+            linked.release();
+          }
+        };
+        // The view's first load uses the records the server streamed, while
+        // Clerk still reports the session they were read for, Fitness
+        // confirms they are still the signed-in account's records as they
+        // are now, and the page still shows this account. Another window can
+        // sign in as another account before Clerk here hears of it, and an
+        // answer for another account locks the page. Records that changed
+        // since the server read them leave the view to a load.
+        const session = () => clerk.session?.id ?? null;
+        const user = () => clerk.user?.id ?? null;
+        const records = await streamed?.take(session(), user());
+        if (
+          records &&
+          (await streamedStillCurrent(records.version, signal)) &&
+          streamed?.readFor(session(), user())
+        ) {
+          checkBeforeSending(owner);
+          return records;
+        }
+        return loadCloud({ data: { contract: appContract }, signal });
+      },
       save: (request, owner, signal) =>
         saveCloud({ data: { request, contract: appContract, owner }, signal }),
     }),
-    [loadCloud, saveCloud],
+    [checkStreamed, clerk, loadCloud, owner, saveCloud, streamed],
   );
   const sync = useSync(owner, transport);
   // Fitness stops syncing an account whose deletion is under way. The page
