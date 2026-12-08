@@ -977,7 +977,9 @@ export function recordPlanChange(
     before &&
     sameRepeatingWeek(queued, before) &&
     (newest === undefined || newest < queued.until) &&
-    queued.until <= yesterday
+    queued.until <= yesterday &&
+    // The week it closes applied on at least one date of the plan.
+    (queued.until >= before.startDate || queued.until >= after.startDate)
       ? queued.until
       : yesterday;
   if (

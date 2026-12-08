@@ -297,6 +297,11 @@ describe("plan history across a change", () => {
         today,
       ).planHistory,
     ).toEqual(yesterday);
+    // It can't close the week before any date of the plan, which would
+    // drop the week that applied.
+    expect(
+      recordPlanChange(before, sent("2026-10-01"), 16, today).planHistory,
+    ).toEqual(yesterday);
     // It can't come before a week already kept.
     const kept = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
     expect(
