@@ -229,7 +229,8 @@ function WorkoutBarSkeleton() {
  * skeleton bar on /workout, and nothing elsewhere.
  */
 export function openingBar(pathname: string) {
-  return pathname.replace(/\/$/, "") === "/workout" ? (
+  // The router opens the page under any spelling of its path.
+  return pathname.replace(/\/$/, "").toLowerCase() === "/workout" ? (
     <WorkoutBarSkeleton />
   ) : null;
 }

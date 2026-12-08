@@ -80,5 +80,6 @@ test("other pages open with an empty takeover slot", async () => {
     expect(hydrated).toBe(server);
     expect(errors).toEqual([]);
   }
-  expect(openingBar("/workout/")).not.toBeNull();
+  for (const path of ["/workout/", "/Workout", "/WORKOUT/"])
+    expect(openingBar(path), path).not.toBeNull();
 });
