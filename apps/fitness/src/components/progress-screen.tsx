@@ -7,6 +7,7 @@ import {
   formatDate,
   formatShortDate,
   loadTypeWording,
+  recordedTime,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
@@ -609,7 +610,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   );
   const workouts = new Map(results.map(({ id, data }) => [id, data]));
   // Oldest first. Runs on the same day keep the order History shows them
-  // in, the one saved last being the latest, then by ID, as on iPhone.
+  // in, the one recorded last being the latest, then by ID, as on iPhone.
   const named = runSessions(settings, sync.records);
   const runs = results
     .flatMap(({ id, data, updatedAt }) =>
@@ -617,7 +618,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
         ? [
             {
               id,
-              updatedAt,
+              recorded: recordedTime({ data, updatedAt }),
               ...data,
               ...(named.get(id) ?? { name: "Run", structured: false }),
             },
@@ -627,7 +628,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
-        a.updatedAt.localeCompare(b.updatedAt) ||
+        a.recorded.localeCompare(b.recorded) ||
         a.id.localeCompare(b.id),
     );
   const since = addDays(today, -7 * keyWeeks);

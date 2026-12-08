@@ -1,4 +1,4 @@
-import { addDays, displayLoad, mondayOf, trainingRecords } from "@bent/fitness-contracts/domain";
+import { addDays, displayLoad, mondayOf, recordedTime, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { resultKindOf, strengthSeries } from "@bent/fitness-contracts/progress";
@@ -115,16 +115,14 @@ export function runPaces(settings: Settings, records: RecordEntry[], today: stri
               {
                 id: record.id,
                 date: record.data.date,
-                updatedAt: record.updatedAt,
+                recorded: recordedTime(record),
                 seconds: Math.round((record.data.minutes * 60) / record.data.distanceKm),
               },
             ]
           : [],
       )
-      // Runs on the same day follow the order they were last saved.
-      .sort(
-        (a, b) => a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
-      )
+      // Runs on the same day follow the order they were recorded.
+      .sort((a, b) => a.date.localeCompare(b.date) || a.recorded.localeCompare(b.recorded) || a.id.localeCompare(b.id))
   );
 }
 

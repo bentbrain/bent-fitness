@@ -22,6 +22,7 @@ import {
   settingsId,
   settingsSchema,
   weightSchema,
+  withRecordedAt,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
@@ -256,9 +257,11 @@ async function decide(
       ? withPlannedRun(settings, [...live.values()], id, run, storedContract)
       : run;
   }
-  function createdRun(run: Extract<Entity, { kind: "run" }>) {
-    const mutation = created(run);
-    return { ...mutation, data: plannedFor(mutation.id, run) };
+  /** A new run from the Health run that started at `start`. */
+  function createdRun(run: Extract<Entity, { kind: "run" }>, start: string) {
+    const recorded = withRecordedAt(run, null, storedContract, new Date(start));
+    const mutation = created(recorded);
+    return { ...mutation, data: plannedFor(mutation.id, recorded) };
   }
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
@@ -587,6 +590,7 @@ async function decide(
               ? { unplanned: true }
               : {}),
           }),
+          l.sample.slice(runKey("").length),
         ),
       );
       if (!saved) throw new Error("Expected the saved run.");
@@ -662,6 +666,7 @@ async function decide(
           ...(planSessionId ? { planSessionId } : {}),
           ...(unplanned ? { unplanned: true } : {}),
         }),
+        run.start,
       ),
     );
     if (!saved) throw new Error("Expected the saved run.");

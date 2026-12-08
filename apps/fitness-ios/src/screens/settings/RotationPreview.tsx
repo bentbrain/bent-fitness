@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { recordPlanChange } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { runTimeline } from "@bent/fitness-contracts/running";
 import { useAccount } from "../../account/AccountProvider";
@@ -13,8 +14,9 @@ import { rotationPreview } from "./rules";
 
 /** The next two weeks as the edited repeating week would schedule them. */
 export function RotationPreview({ draft }: { draft: Settings }) {
-  const { today } = useAccount();
-  const weeks = rotationPreview(draft, today);
+  const { today, settings, sync } = useAccount();
+  // Days already past this week keep the week that applied then.
+  const weeks = rotationPreview(recordPlanChange(settings, draft, sync.storedContract, today), today);
   if (!weeks) return null;
   return (
     <View className="gap-3" accessibilityLabel="Next two weeks" testID="rotation-preview">

@@ -6,6 +6,7 @@ import {
   recordSchema,
   sameRecordId,
   settingsId,
+  withSaveHistory,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Mutation, RecordEntry, SaveResult, Settings } from "@bent/fitness-contracts/domain";
 import { weekActivityConflict } from "@bent/fitness-contracts/week";
@@ -427,14 +428,23 @@ export class SyncEngine {
       this.emit({ error: "Load your data and resolve conflicting changes before editing." });
       return false;
     }
-    const { revision } = this.latest(id);
+    const { revision, data: previous } = this.latest(id);
     if (expectedRevision !== undefined && revision !== expectedRevision) {
       this.emit({
         error: "This record changed since you opened it. Open it again to load the current version before saving.",
       });
       return false;
     }
-    const parsed = mutationSchema.safeParse({ id, data, revision, operationId: this.uuid() });
+    const saved = data
+      ? withSaveHistory(
+          data,
+          previous,
+          this.base.storedContract,
+          new Date(this.now()),
+          this.cloud.find((r) => sameRecordId(r.id, id))?.updatedAt,
+        )
+      : data;
+    const parsed = mutationSchema.safeParse({ id, data: saved, revision, operationId: this.uuid() });
     if (!parsed.success) {
       this.emit({
         error: `This change was not saved. ${parsed.error.issues[0]?.message ?? "Check the values and try again."}`,

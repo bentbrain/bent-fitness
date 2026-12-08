@@ -3371,6 +3371,59 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
+    "orders new Health runs by when each started from records contract 16",
+    async () => {
+      const date = "2026-11-18";
+      const separate = isolatedSchema("fitness_recorded_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 16, null);
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: defaultSettings("2026-11-02", timezone),
+            })
+          ).status,
+        ).toBe("saved");
+        const key = await deviceKey();
+        const sample = (n: number, km: number) => ({
+          ref: ref("r", 20 + n),
+          name: "Running",
+          start: `${date}T0${n}:00:00+10:00`,
+          duration: 30 * 60,
+          distance: { qty: km, units: "km" },
+        });
+        // The later run arrives first.
+        const batch = await post(key, {
+          data: { workouts: [sample(8, 6), sample(6, 4)] },
+        });
+        expect(await batch.json()).toMatchObject({
+          outcomes: [{ code: "new" }, { code: "new" }],
+        });
+        const runs = (await loadRecords(owner)).flatMap(({ data }) =>
+          data.kind === "run" && data.date === date ? [data] : [],
+        );
+        expect(
+          runs
+            .map(({ distanceKm, recordedAt }) => ({ distanceKm, recordedAt }))
+            .sort((a, b) => a.distanceKm - b.distanceKm),
+        ).toEqual([
+          { distanceKm: 4, recordedAt: `${date.slice(0, 8)}17T20:00:00.000Z` },
+          { distanceKm: 6, recordedAt: `${date.slice(0, 8)}17T22:00:00.000Z` },
+        ]);
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
     "updates a Health run's planned run when its Watch tag arrives later or another run takes its session",
     async () => {
       // Tuesdays, which the default schedule plans as one run.

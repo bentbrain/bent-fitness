@@ -285,3 +285,95 @@ test("a first load that failed runs again once another tab repairs a draft that 
   expect(sync?.error).toBe("");
   await act(async () => root.unmount());
 });
+
+test("from records contract 16, saves keep a run's recorded time and the repeating week they replace", async () => {
+  localStorage.clear();
+  const { defaultSettings, settingsId } =
+    await import("@bent/fitness-contracts/domain");
+  const settings = defaultSettings("2026-01-05", "UTC");
+  type Saved = Parameters<Transport["save"]>[0];
+  const stored = new Map([
+    [
+      settingsId,
+      {
+        id: settingsId,
+        revision: 1,
+        data: settings as NonNullable<Saved["data"]>,
+        updatedAt: "2026-01-05T08:00:00.000Z",
+      },
+    ],
+  ]);
+  const sent: Saved["data"][] = [];
+  const transport: Transport = {
+    load: async () => ({ owner, records: [...stored.values()], contract: 16 }),
+    save: async (request) => {
+      sent.push(request.data);
+      const record = request.data
+        ? {
+            id: request.id,
+            revision: request.revision + 1,
+            data: request.data,
+            updatedAt: new Date().toISOString(),
+          }
+        : null;
+      if (record) stored.set(request.id, record);
+      return { status: "saved", first: true, record, contract: 16 };
+    },
+  };
+  let sync: ReturnType<typeof useSync> | undefined;
+  function Probe() {
+    sync = useSync(owner, transport);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => {
+    root.render(createElement(Probe));
+    await settle();
+  });
+  const run = {
+    kind: "run" as const,
+    date: "2026-01-06",
+    minutes: 30,
+    distanceKm: 5,
+    notes: "",
+  };
+  const id = crypto.randomUUID();
+  const before = Date.now();
+  await act(async () => {
+    sync?.put(run, id);
+    await settle();
+  });
+  const first = sent.at(-1);
+  if (first?.kind !== "run") throw new Error("Expected the run");
+  expect(Date.parse(first.recordedAt ?? "")).toBeGreaterThanOrEqual(
+    before - 1000,
+  );
+  await act(async () => {
+    sync?.put({ ...run, notes: "Windy" }, id);
+    await settle();
+  });
+  expect(sent.at(-1)).toEqual({
+    ...run,
+    notes: "Windy",
+    recordedAt: first.recordedAt,
+  });
+
+  const thursdayRun = {
+    ...settings,
+    schedule: settings.schedule.map((day, i) => (i === 3 ? "run" : day)),
+  };
+  await act(async () => {
+    sync?.put(thursdayRun, settingsId);
+    await settle();
+  });
+  const saved = sent.at(-1);
+  if (saved?.kind !== "settings") throw new Error("Expected settings");
+  expect(saved.schedule).toEqual(thursdayRun.schedule);
+  expect(saved.planHistory).toEqual([
+    {
+      until: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      schedule: settings.schedule,
+    },
+  ]);
+  await act(async () => root.unmount());
+});

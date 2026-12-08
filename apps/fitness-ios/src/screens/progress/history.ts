@@ -1,4 +1,4 @@
-import { formatDate, sameEditedData, trainingRecords } from "@bent/fitness-contracts/domain";
+import { formatDate, recordedTime, sameEditedData, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { DayActivity, Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
 import { dayInfo } from "@bent/fitness-contracts/week";
@@ -51,7 +51,9 @@ export function historySessions(records: RecordEntry[]): SessionEntry[] {
     })
     .sort(
       (a, b) =>
-        b.data.date.localeCompare(a.data.date) || b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+        b.data.date.localeCompare(a.data.date) ||
+        recordedTime(b).localeCompare(recordedTime(a)) ||
+        b.id.localeCompare(a.id),
     );
 }
 
