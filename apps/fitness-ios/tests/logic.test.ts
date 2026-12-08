@@ -3,7 +3,7 @@ import type { EnrollOutcome, SyncStatus } from "../modules/fitness-health";
 import { SignInCancelled, connect } from "../src/logic/connect";
 import { copy, countLines, enrollMessage, fitnessHost, guidance } from "../src/logic/copy";
 import { cutoffFor } from "../src/logic/cutoff";
-import { dateOfDay, dayOfDate, runText } from "../src/logic/format";
+import { pickedDay, pickerDate, runText } from "../src/logic/format";
 import { HealthSyncWatch } from "../src/logic/health-sync";
 import { manualRevocationNotice, screenFor } from "../src/logic/screens";
 
@@ -306,15 +306,23 @@ describe("run text", () => {
 
 describe("date picker days", () => {
   test("keeps years before 100 instead of reading them as 19xx", () => {
-    const date = dateOfDay("0001-01-01", 12);
+    const date = pickerDate("0001-01-01", 12);
     expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([1, 0, 1, 12]);
-    expect(dateOfDay("0099-12-31", 23, 59).getFullYear()).toBe(99);
+    expect(pickerDate("0099-12-31", 23, 59).getFullYear()).toBe(99);
   });
 
   test("writes the picked day with the year padded to four digits", () => {
-    expect(dayOfDate(dateOfDay("0001-01-01", 12))).toBe("0001-01-01");
-    expect(dayOfDate(dateOfDay("0042-03-09", 12))).toBe("0042-03-09");
-    expect(dayOfDate(dateOfDay("2026-12-08", 12))).toBe("2026-12-08");
+    expect(pickedDay(pickerDate("2026-12-08", 12))).toBe("2026-12-08");
+    expect(pickedDay(pickerDate("1582-10-15", 12))).toBe("1582-10-15");
+  });
+
+  // iOS reads ISO text for days before 15 October 1582 in the Julian calendar:
+  // it reads "0001-01-03T02:00:00Z" as -62135589600000 ms, which JavaScript
+  // reads as 1 January 0001. The picker shows and returns those days that way.
+  test("reads days the picker returns before October 1582 in the Julian calendar", () => {
+    expect(pickedDay(pickerDate("0001-01-01", 12))).toBe("0001-01-03");
+    expect(pickedDay(pickerDate("0042-03-07", 12))).toBe("0042-03-09");
+    expect(pickedDay(pickerDate("1582-10-14", 12))).toBe("1582-10-04");
   });
 });
 
@@ -325,38 +333,50 @@ describe("reloading after an Apple Health sync", () => {
     lastSyncAt,
     counts,
   });
+  // The account's first load started at 1_500.
+  const opened = () => new HealthSyncWatch(1_500);
 
   test("reloads once when a newer sync added runs or weigh-ins", () => {
-    const watch = new HealthSyncWatch();
-    watch.baseline(synced(1_000, { "weight.new": 2, "run.already_imported": 1 }));
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "weight.new": 2, "run.already_imported": 1 }))).toBe(false);
     expect(watch.reports(synced(2_000, { "weight.new": 2, "run.new": 4, "run.already_imported": 1 }))).toBe(true);
     // The same status again, or an older one, reloads nothing.
     expect(watch.reports(synced(2_000, { "weight.new": 2, "run.new": 4, "run.already_imported": 1 }))).toBe(false);
-    expect(watch.reports(synced(1_500, { "weight.new": 3 }))).toBe(false);
+    expect(watch.reports(synced(1_800, { "weight.new": 3 }))).toBe(false);
   });
 
   test("leaves the records alone when a sync added nothing", () => {
-    const watch = new HealthSyncWatch();
-    watch.baseline(synced(1_000, { "run.new": 1 }));
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "run.new": 1 }))).toBe(false);
     expect(watch.reports(synced(2_000, { "run.new": 1, "run.already_imported": 3 }))).toBe(false);
     expect(watch.reports(synced(null))).toBe(false);
   });
 
-  test("reloads when added totals change as older sync runs drop out of the totals", () => {
-    const watch = new HealthSyncWatch();
-    watch.baseline(synced(1_000, { "run.new": 3 }));
+  test("reloads when added totals change as older sync runs leave the totals", () => {
+    const watch = opened();
+    watch.reports(synced(1_000, { "run.new": 3 }));
     expect(watch.reports(synced(2_000, { "run.new": 2 }))).toBe(true);
   });
 
-  test("a sync that finishes before the opening status arrives reloads when it added records", () => {
-    const watch = new HealthSyncWatch();
-    expect(watch.reports(synced(2_000, { "weight.new": 1 }))).toBe(true);
-    // The opening status read earlier doesn't replace the newer one.
-    watch.baseline(synced(1_000));
-    expect(watch.reports(synced(3_000, { "weight.new": 1 }))).toBe(false);
+  test("a sync finished after the first load started reloads, whichever status reports it first", () => {
+    // The status read as the account opens already shows the newer sync.
+    const read = opened();
+    expect(read.reports(synced(2_000, { "weight.new": 1 }))).toBe(true);
+    expect(read.reports(synced(2_000, { "weight.new": 1 }))).toBe(false);
+    // The sync reports before the status read arrives with the same sync.
+    const reported = opened();
+    expect(reported.reports(synced(2_000, { "weight.new": 1 }))).toBe(true);
+    expect(reported.reports(synced(1_000))).toBe(false);
+    expect(reported.reports(synced(2_000, { "weight.new": 1 }))).toBe(false);
   });
 
-  test("a first status with nothing added doesn't reload", () => {
-    expect(new HealthSyncWatch().reports(synced(2_000, { "run.already_imported": 2 }))).toBe(false);
+  test("a sync finished before the first load started is already loaded", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_400, { "weight.new": 2 }))).toBe(false);
+    expect(watch.reports(synced(2_000, { "weight.new": 2 }))).toBe(false);
+  });
+
+  test("a first status after the load started with nothing added doesn't reload", () => {
+    expect(opened().reports(synced(2_000, { "run.already_imported": 2 }))).toBe(false);
   });
 });

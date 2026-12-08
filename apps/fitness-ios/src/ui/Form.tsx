@@ -3,7 +3,7 @@ import { datePickerStyle, labelsHidden, pickerStyle, tag } from "@expo/ui/swift-
 import type { ReactNode, Ref } from "react";
 import { View } from "react-native";
 import type { TextInputInstance, TextInputProps } from "react-native";
-import { dateOfDay, dayOfDate } from "../logic/format";
+import { pickedDay, pickerDate } from "../logic/format";
 import { haptic } from "./haptics";
 import { AppText, AppTextInput } from "./Text";
 import { StyledHost } from "./host";
@@ -167,8 +167,8 @@ export function DateField({
   showLabel?: boolean;
   testID?: string;
 }) {
-  const selection = dateOfDay(value, 12);
-  const range = maximum ? { end: dateOfDay(maximum, 23, 59) } : undefined;
+  const selection = pickerDate(value, 12);
+  const range = maximum ? { end: pickerDate(maximum, 23, 59) } : undefined;
   return (
     <View className="flex-row items-center justify-between gap-3">
       {showLabel ? <AppText>{label}</AppText> : null}
@@ -178,7 +178,7 @@ export function DateField({
           selection={selection}
           range={range}
           displayedComponents={["date"]}
-          onDateChange={(date: Date) => onChange(dayOfDate(date))}
+          onDateChange={(date: Date) => onChange(pickedDay(date))}
           modifiers={[datePickerStyle("compact"), labelsHidden()]}
         />
       </Host>

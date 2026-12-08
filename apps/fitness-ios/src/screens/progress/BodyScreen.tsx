@@ -127,7 +127,8 @@ export function BodyScreen() {
   /** Shows a day chosen from All weigh-ins, from the date card at the top. */
   function showDay(day: string) {
     setDate(day);
-    // The list closes as the day changes; the transparent header covers the top `headerHeight` points.
+    // The list closes as the day changes. UIKit rests the top of the
+    // content below the transparent header, at -headerHeight.
     scroll.current?.scrollTo({ y: -headerHeight, animated: true });
   }
   async function refresh() {
@@ -140,7 +141,14 @@ export function BodyScreen() {
   }
 
   return (
-    <Screen testID="screen-body" scrollRef={scroll} onRefresh={() => void refresh()} refreshing={refreshing}>
+    <Screen
+      testID="screen-body"
+      scrollRef={scroll}
+      // Lets a scroll reach the top above the content, under the transparent header.
+      scrollToOverflowEnabled
+      onRefresh={() => void refresh()}
+      refreshing={refreshing}
+    >
       <DateNav screen="body" />
 
       <Card testID="body-chart">

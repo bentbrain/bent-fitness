@@ -12,27 +12,30 @@ function mark(status: SyncStatus): Mark {
 /**
  * Decides when an Apple Health sync should reload the account's records.
  * The native status gives the time of the last finished sync and counts
- * totalled over the latest sync runs, keyed `run.new`, `weight.new` and so
- * on. A newer finish whose added totals changed means the sync sent records
- * to Fitness, so the account loads them once. A sync that added nothing,
- * such as the one each return to the app starts, leaves the totals as they
- * were.
+ * totalled over the latest 30 sync runs, keyed `run.new`, `weight.new` and
+ * so on. A newer finish whose added totals changed means the sync sent
+ * records to Fitness, so the account loads them once. A sync that added
+ * nothing, such as the one each return to the app starts, leaves the totals
+ * as they were.
+ *
+ * The totals cover a rolling window, so a sync that adds exactly what the
+ * run leaving the window had added doesn't reload, and a sync that adds
+ * nothing while an older run with additions leaves can reload once more.
  */
 export class HealthSyncWatch {
   private seen: Mark | undefined;
 
-  /** Keeps the status read as the account opens, which loads the records anyway. */
-  baseline(status: SyncStatus) {
-    this.seen ??= mark(status);
-  }
+  /** `loadStarted`: when the account's first load started; it holds every sync finished before then. */
+  constructor(private readonly loadStarted: number) {}
 
-  /** Whether a status the sync reported should reload the account. */
+  /** Whether a status, read or reported by the sync, should reload the account. */
   reports(status: SyncStatus) {
     const next = mark(status);
     const previous = this.seen;
     if (!next.at || (previous && next.at <= previous.at)) return false;
     this.seen = next;
-    const codes = new Set([...Object.keys(next.added), ...Object.keys(previous?.added ?? {})]);
-    return [...codes].some((code) => (next.added[code] ?? 0) !== (previous?.added[code] ?? 0));
+    if (!previous) return next.at > this.loadStarted && Object.values(next.added).some((count) => count > 0);
+    const codes = new Set([...Object.keys(next.added), ...Object.keys(previous.added)]);
+    return [...codes].some((code) => (next.added[code] ?? 0) !== (previous.added[code] ?? 0));
   }
 }

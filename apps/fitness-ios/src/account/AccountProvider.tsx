@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 import { localDate } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import { FitnessHealth } from "../../modules/fitness-health";
+import type { SyncStatus } from "../../modules/fitness-health";
 import { clerkOAuth, keychainStore, oauthSettings } from "../auth";
 import { ApiError, createApi } from "../data/api";
 import type { Api } from "../data/api";
@@ -155,6 +156,24 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     }
   }, [state.ready, state.loaded, state.pending, state.records, owner]);
 
+  // Runs and weigh-ins an Apple Health sync sends show once it finishes,
+  // including a sync that runs in the background while the app is open.
+  // This runs before the effect that starts the account's first load, which
+  // holds every sync finished before then.
+  useEffect(() => {
+    const watch = new HealthSyncWatch(Date.now());
+    let open = true;
+    const check = (status: SyncStatus) => {
+      if (open && watch.reports(status)) void engine.refresh();
+    };
+    const subscription = FitnessHealth.addListener("onStatus", check);
+    FitnessHealth.getStatus().then(check, () => undefined);
+    return () => {
+      open = false;
+      subscription.remove();
+    };
+  }, [engine]);
+
   useEffect(() => {
     const generation = session.generation();
     const disconnectWatch = connectWatch(
@@ -181,26 +200,6 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       clearInterval(timer);
     };
   }, [engine, owner]);
-
-  // Runs and weigh-ins an Apple Health sync sends show once it finishes,
-  // including a sync that runs in the background while the app is open.
-  useEffect(() => {
-    const watch = new HealthSyncWatch();
-    let open = true;
-    const subscription = FitnessHealth.addListener("onStatus", (status) => {
-      if (watch.reports(status)) void engine.refresh();
-    });
-    FitnessHealth.getStatus().then(
-      (status) => {
-        if (open) watch.baseline(status);
-      },
-      () => undefined,
-    );
-    return () => {
-      open = false;
-      subscription.remove();
-    };
-  }, [engine]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
