@@ -1,10 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { clerk, syntheticUserIds } from "./clerk-backend";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -89,17 +86,10 @@ test.beforeAll(async () => {
  * mid-test leaves none behind for other runs' account cleanup.
  */
 async function removeIllustrationReports() {
-  const response = await fetch(
-    "https://api.clerk.com/v1/users?email_address=" + encodeURIComponent(email),
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
-  );
-  if (!response.ok) throw Error("Synthetic account lookup failed");
-  const users = z
-    .array(z.object({ id: z.string() }))
-    .parse(await response.json());
+  const ids = await syntheticUserIds(email);
   await withTestDatabase(async (sql, t) => {
-    for (const user of users)
-      await sql`DELETE FROM ${t.reports} WHERE owner_id=${user.id}`;
+    for (const id of ids)
+      await sql`DELETE FROM ${t.reports} WHERE owner_id=${id}`;
   });
 }
 test.beforeEach(async ({ page, context }) => {
@@ -109,15 +99,8 @@ test.beforeEach(async ({ page, context }) => {
   page.setDefaultTimeout(10000);
   // The configuration and marker checks run before any lookup or change.
   await (await testDatabase()).end();
-  const response = await fetch(
-    "https://api.clerk.com/v1/users?email_address=" + encodeURIComponent(email),
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
-  );
-  if (!response.ok) throw Error("Synthetic account lookup failed");
-  const users = z
-    .array(z.object({ id: z.string() }))
-    .parse(await response.json());
-  await removeAccounts(users.map((user) => user.id));
+  const ids = await syntheticUserIds(email);
+  await removeAccounts(ids);
   await setupClerkTestingToken({ page });
   await page.goto("/");
   await clerk.signIn({ page, emailAddress: email });
@@ -3330,48 +3313,6 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
   const edge = 480 - 20;
   for (let y = start.y + start.height / 2; y < edge; y += 20)
     await send("touchMove", y);
-  // DIAGNOSTIC: remove before review.
-  const report = () =>
-    page.evaluate(() => {
-      const scroller = document.scrollingElement;
-      const list = document.querySelector("[data-drop]")?.closest("ul,ol");
-      let parent = list?.parentElement ?? null;
-      const scrollers: string[] = [];
-      for (; parent; parent = parent.parentElement) {
-        const style = getComputedStyle(parent);
-        if (/(auto|scroll)/.test(style.overflowY))
-          scrollers.push(
-            `${parent.tagName}.${parent.className.slice(0, 40)} ${parent.scrollTop}/${parent.scrollHeight}/${parent.clientHeight}`,
-          );
-      }
-      const rows = Array.from(document.querySelectorAll("[data-drop]")).map(
-        (row) => Math.round(row.getBoundingClientRect().top),
-      );
-      return JSON.stringify({
-        page: [
-          scroller?.scrollTop,
-          scroller?.scrollHeight,
-          scroller?.clientHeight,
-        ],
-        inner: [window.innerWidth, window.innerHeight],
-        visual: [
-          window.visualViewport?.height,
-          window.visualViewport?.offsetTop,
-        ],
-        scrollers,
-        rows,
-        dragging: document.querySelectorAll("[data-dragging]").length,
-        over: document.querySelectorAll("[data-over]").length,
-        header: document.querySelector("header")?.getBoundingClientRect()
-          .bottom,
-        editorHeader: document
-          .querySelector("[data-slot=week-editor-header]")
-          ?.getBoundingClientRect().bottom,
-      });
-    });
-  console.log("touch-drag before poll", await report());
-  await page.waitForTimeout(2000);
-  console.log("touch-drag after 2s", await report());
   await expect
     .poll(async () => {
       await send("touchMove", edge);

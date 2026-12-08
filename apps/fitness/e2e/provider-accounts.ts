@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { clerkBackend, syntheticUserIds } from "./clerk-backend";
 
 /**
  * The synthetic accounts the provider checks sign in with. Clerk treats
@@ -11,9 +11,6 @@ const providerAccounts = [
   "fitness-denied+clerk_test@example.com",
 ];
 
-const clerkUsers = "https://api.clerk.com/v1/users";
-const userList = z.array(z.object({ id: z.string() }));
-
 /**
  * Creates each synthetic account in the Clerk development application
  * when it's missing, so a new application needs no setup by hand. The
@@ -23,21 +20,13 @@ export default async function createProviderAccounts() {
   const secret = process.env.CLERK_SECRET_KEY ?? "";
   if (!secret.startsWith("sk_test_"))
     throw Error("Provider checks require a Clerk development application.");
-  const headers = { Authorization: `Bearer ${secret}` };
-  const exists = async (email: string) => {
-    const found = await fetch(
-      `${clerkUsers}?email_address=${encodeURIComponent(email)}`,
-      { headers },
-    );
-    if (!found.ok)
-      throw Error(`Clerk answered ${found.status} to the account lookup.`);
-    return userList.parse(await found.json()).length > 0;
-  };
+  const exists = async (email: string) =>
+    (await syntheticUserIds(email)).length > 0;
   for (const email of providerAccounts) {
     if (await exists(email)) continue;
-    const created = await fetch(clerkUsers, {
+    const created = await clerkBackend("/users", {
       method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({
         email_address: [email],
         skip_password_requirement: true,
