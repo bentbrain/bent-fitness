@@ -234,7 +234,7 @@ test("the workout's rest panel follows the exercises in the page, as it is drawn
   const firstSet = document.querySelector("[data-slot=set]");
   if (!timing || !firstSet) throw new Error("Missing the workout");
   // The rest column, drawn beside the exercises from 1024px.
-  const restColumn = timing.parentElement;
+  const restColumn = timing.closest(".lg\\:col-start-2");
   const exerciseColumn = firstSet.closest(".lg\\:col-start-1");
   if (!restColumn || !exerciseColumn)
     throw new Error("Missing a workout column");

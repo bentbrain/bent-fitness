@@ -33,7 +33,8 @@
     "./reports": "./src/reports.ts",
     "./food-rings": "./src/food-rings.ts",
     "./places": "./src/places.ts",
-    "./landing": "./src/landing.ts"
+    "./landing": "./src/landing.ts",
+    "./workout-session": "./src/workout-session.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

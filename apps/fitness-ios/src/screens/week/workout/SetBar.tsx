@@ -8,6 +8,7 @@ import { AppText } from "../../../ui/Text";
 import { haptic } from "../../../ui/haptics";
 import { useMotionAllowed } from "../../../ui/motion";
 import { cn } from "../../../ui/utils";
+import { markChange } from "./session";
 import type { SetEntry, SetPlace } from "./session";
 
 /** Done presses to 96% while held, and stays still with Reduce Motion. */
@@ -66,7 +67,7 @@ export function SetBar({
               onPressIn={press.pressIn}
               onPressOut={press.pressOut}
               onPress={() => {
-                if (act(selected, { done: !set.done, skipped: false })) haptic(set.done ? "selection" : "light");
+                if (act(selected, markChange(set, "done"))) haptic(set.done ? "selection" : "light");
                 else haptic("error");
               }}
               className={cn(
@@ -93,7 +94,7 @@ export function SetBar({
             accessibilityLabel={`${exercise.prescription.name} set ${selected.setIndex + 1} ${set.skipped ? "skipped" : "skip"}`}
             accessibilityState={{ selected: set.skipped }}
             onPress={() => {
-              if (act(selected, { skipped: !set.skipped, done: false })) haptic("selection");
+              if (act(selected, markChange(set, "skipped"))) haptic("selection");
               else haptic("error");
             }}
             className={cn(

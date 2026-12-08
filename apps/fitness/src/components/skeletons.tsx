@@ -253,9 +253,11 @@ export function WorkoutSkeleton() {
         ))}
       </div>
       <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        {/* On phones the timer is pinned to the bottom of the screen, out of
-            the page's flow, so the skeleton leaves it out. */}
+        {/* On phones the timer, Done and Skip are pinned to the bottom of
+            the screen, out of the page's flow, so the skeleton leaves them
+            out. */}
         <Skeleton className="h-56 rounded-xl max-lg:hidden" />
+        <Skeleton className="h-14 rounded-lg max-lg:hidden" />
         <Skeleton className="h-12" />
       </div>
     </SkeletonPage>
