@@ -44,11 +44,20 @@ export function matchKey(text: string) {
 /**
  * How the actions of each logged meal name it: its name, then its place
  * among the day's meals whose names read the same, as in "Oats, 1 of 2".
+ * A meal whose own name reads like another's label, such as one named
+ * "Oats, 1 of 2", adds its place again until every label reads differently.
  */
 export function loggedMealNames(names: readonly string[]) {
-  const places = placesAmong(names.map(matchKey));
-  return names.map((name, index) => {
-    const place = places[index];
-    return place ? `${name}, ${place}` : name;
-  });
+  let labels = [...names];
+  // Each pass lengthens only the labels that still read the same, so the
+  // labels differ after at most one pass per meal.
+  for (let pass = 0; pass <= names.length; pass++) {
+    const places = placesAmong(labels.map(matchKey));
+    if (places.every((place) => place === undefined)) break;
+    labels = labels.map((label, index) => {
+      const place = places[index];
+      return place ? `${label}, ${place}` : label;
+    });
+  }
+  return labels;
 }

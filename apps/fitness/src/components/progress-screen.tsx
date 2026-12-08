@@ -609,7 +609,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   );
   const workouts = new Map(results.map(({ id, data }) => [id, data]));
   // Oldest first. Runs on the same day keep the order History shows them
-  // in, the one saved last being the latest.
+  // in, the one saved last being the latest, then by ID, as on iPhone.
   const named = runSessions(settings, sync.records);
   const runs = results
     .flatMap(({ id, data, updatedAt }) =>
@@ -626,7 +626,9 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
     )
     .sort(
       (a, b) =>
-        a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt),
+        a.date.localeCompare(b.date) ||
+        a.updatedAt.localeCompare(b.updatedAt) ||
+        a.id.localeCompare(b.id),
     );
   const since = addDays(today, -7 * keyWeeks);
   // Key lifts follow the routines' order, then any others.

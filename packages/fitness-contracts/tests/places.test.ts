@@ -20,6 +20,9 @@ describe("places among items that read the same", () => {
       "oats!, 2 of 2",
     ]);
     expect(loggedMealNames(["Oats"])).toEqual(["Oats"]);
+    // A name that reads like another meal's label still gets its own.
+    const labels = loggedMealNames(["Oats", "Oats", "Oats, 1 of 2"]);
+    expect(new Set(labels.map(matchKey)).size).toBe(3);
     expect(matchKey("  Péanut,  BUTTER ")).toBe("peanut butter");
   });
 });
