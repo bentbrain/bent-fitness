@@ -6,13 +6,10 @@ export async function editWeek(page: Page) {
   return page.locator("[data-slot=week-editor]");
 }
 
-/** Starts editing the week and presses the editor action called `name`. */
+/** Starts editing the week and presses the editor button called `name`. */
 export async function weekAction(page: Page, name: string) {
-  await editWeek(page);
-  await page
-    .locator("[data-slot=week-edit-actions]")
-    .getByLabel(name, { exact: true })
-    .click();
+  const editor = await editWeek(page);
+  await editor.getByRole("button", { name, exact: true }).click();
 }
 
 /** Starts editing the week and follows the link to the repeating schedule. */

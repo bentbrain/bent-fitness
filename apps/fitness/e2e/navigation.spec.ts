@@ -3017,6 +3017,22 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   await expect(toolbar).toContainText("2 sessions selected");
   await toolbar.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(sessions(2)).toHaveText([second.name]);
+  // Undo and Redo step back and forward through this session's changes.
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  const redo = editor.getByRole("button", { name: "Redo", exact: true });
+  await expect(redo).toBeDisabled();
+  await undo.click();
+  await expect(sessions(2)).toHaveText([
+    second.name,
+    `${routine.name} (1 of 2)`,
+    `${routine.name} (2 of 2)`,
+  ]);
+  await expect(
+    editor.locator("[data-slot=week-editor-announcement]"),
+  ).toContainText("Change undone.");
+  await redo.click();
+  await expect(sessions(2)).toHaveText([second.name]);
+  await expect(redo).toBeDisabled();
   // The header add menu adds a session to any open day in the week.
   await toolbar
     .getByRole("button", { name: "Add session", exact: true })
@@ -3152,8 +3168,7 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
   await expect(sunday.locator("[data-session]")).toHaveText([routine.name]);
   await expect(rows.nth(0)).toContainText("Rest");
   await editor
-    .locator("[data-slot=week-edit-actions]")
-    .getByLabel("Reset week to repeating plan", { exact: true })
+    .getByRole("button", { name: "Reset week to repeating plan", exact: true })
     .click();
   await answer(page, "Reset week");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");

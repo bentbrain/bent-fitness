@@ -5,9 +5,9 @@ import { completedActivity, mondayOf } from "@bent/fitness-contracts/domain";
 import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo, editCopy, weekCopy } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { IconButton } from "../../ui/Button";
 import { Card, Notice, Stack } from "../../ui/Layout";
 import { TabScreen } from "../../ui/TabScreen";
+import { TextLink } from "../../ui/TextLink";
 import { DaySheet } from "./DaySheet";
 import { chooseWeekDay, saveStatus } from "./logic";
 import { useOpenDaySheet } from "./navigation";
@@ -22,8 +22,9 @@ import { useStartWorkout } from "./useStartWorkout";
  * The week: its dates, the totals rings and one row per day, with the
  * selected day in a row above the tab bar. Choosing a day opens its plan
  * in a sheet. Closing the row hides it until a day is chosen or the date
- * changes. Edit turns the days into the week's editor, with its action bar
- * above the tab bar in place of the sheet until editing is done.
+ * changes. Edit week, under the days, turns them into the week's editor,
+ * with its action bar above the tab bar in place of the sheet until editing
+ * is done.
  */
 export function WeekScreen() {
   const { sync, date, setDate, settings, today } = useConfiguredAccount();
@@ -50,19 +51,6 @@ export function WeekScreen() {
           title={weekCopy.title}
           expression={dayKet(workout.active ? "inProgress" : info.state)}
           testID="screen-week"
-          accessory={
-            editing ? undefined : (
-              <IconButton
-                icon="pencil"
-                label={editCopy.edit}
-                onPress={() => {
-                  setMessage(null);
-                  setEditing(true);
-                }}
-                testID="week-edit"
-              />
-            )
-          }
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
@@ -84,6 +72,16 @@ export function WeekScreen() {
             ) : (
               <Card className="gap-0 overflow-hidden p-0">
                 <WeekList monday={monday} onChoose={chooseDay} />
+                <View className="border-t border-border px-4">
+                  <TextLink
+                    label={editCopy.edit}
+                    onPress={() => {
+                      setMessage(null);
+                      setEditing(true);
+                    }}
+                    testID="week-edit"
+                  />
+                </View>
               </Card>
             )}
           </Stack>

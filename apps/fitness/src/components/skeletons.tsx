@@ -185,6 +185,12 @@ export function WeekSkeleton() {
             </li>
           ))}
         </ol>
+        {/* The Edit week link under the list. */}
+        <div className="px-gutter py-3">
+          <span className="flex min-h-11 items-center">
+            <Skeleton className="h-4 w-18" />
+          </span>
+        </div>
       </div>
       <div
         data-slot="week-main"

@@ -48,7 +48,7 @@ import { ExerciseHelp, prescriptionText } from "./exercises";
 import { Icon } from "./icons";
 import { Ket } from "./ket";
 import { useStartWorkout } from "./start-workout";
-import { EditWeekButton, WeekEditor } from "./week-editor";
+import { EditWeekLink, WeekEditor } from "./week-editor";
 import type { WeekMessage } from "./week-editor";
 import { SessionFactsLine } from "./session-facts";
 import { cn } from "@bent/ui/utils";
@@ -80,7 +80,7 @@ export function WeekScreen() {
   const shownMessage = message?.monday === monday ? message : null;
   const showMessage = (next: WeekMessage | null) =>
     setMessage(next && { ...next, monday });
-  // Focus follows the switch between the Edit and Done buttons.
+  // Focus follows the switch between Edit week and Done.
   const edit = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const switched = useRef(false);
@@ -117,9 +117,6 @@ export function WeekScreen() {
           <h1 className="m-0 text-[1.625rem] leading-none font-extrabold tracking-[-0.03em]">
             {weekCopy.title}
           </h1>
-          {!editing && (
-            <EditWeekButton ref={edit} onClick={() => toggle(true)} />
-          )}
           {shownMessage && (
             <p
               role={shownMessage.tone}
@@ -147,7 +144,12 @@ export function WeekScreen() {
             onMessage={showMessage}
           />
         ) : (
-          <WeekList monday={monday} />
+          <>
+            <WeekList monday={monday} />
+            <div className="px-gutter py-3">
+              <EditWeekLink ref={edit} onClick={() => toggle(true)} />
+            </div>
+          </>
         )}
       </div>
       <div
