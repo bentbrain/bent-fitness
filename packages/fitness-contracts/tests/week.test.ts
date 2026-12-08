@@ -971,6 +971,19 @@ describe("weekly plan progress", () => {
     expect(weekDays("0001-01-01")).toHaveLength(7);
   });
 
+  test("a week before year 1 lists seven days and reads as year 0", () => {
+    expect(weekDays("0000-01-03")).toEqual([
+      "0000-01-03",
+      "0000-01-04",
+      "0000-01-05",
+      "0000-01-06",
+      "0000-01-07",
+      "0000-01-08",
+      "0000-01-09",
+    ]);
+    expect(weekRange("0000-01-03", "2026-12-08")).toBe("3 – 9 Jan 0");
+  });
+
   test("planProgress fills towards the plan and is met once every planned session is done", () => {
     expect(planProgress({ done: 1, planned: 4 })).toEqual({
       met: false,
