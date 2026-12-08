@@ -18,7 +18,7 @@ import { hydrateOnNavigation } from "./hydration";
 import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
-import { chooseSet } from "./workout-sets";
+import { chooseSet, openExercise } from "./workout-sets";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -1640,6 +1640,8 @@ test("an agent records a set and notes on the workout screen", async ({
     .locator("[data-slot=set-bar]")
     .getByRole("button", { name: / skip$/ });
   while ((await skip.count()) > 0) await skip.click();
+  // Every Goblet squat set is handled, so it shows as a closed row.
+  await openExercise(page, "Goblet squat");
   await repsField.fill("");
   const finish = await act(page, [{ ref: "Finish workout", action: "press" }]);
   expect(finish.error?.message).toContain("The workout didn't finish.");

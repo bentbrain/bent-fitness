@@ -842,7 +842,11 @@ function SetNumber({
   step: string;
   /** Draws the field's box; an unselected set's fields show only their values. */
   boxed?: boolean;
-  /** A person pressed the field or typed in it. Moving focus through it isn't an edit. */
+  /**
+   * A person clicked the field or typed in it. Moving focus through it isn't
+   * an edit. A click comes after focus leaves the last field, so that set
+   * saves before the selection moves.
+   */
   onEdit?: () => void;
 }) {
   const limits = `${label} takes a number from 0 to ${max}${step === "1" ? " in whole numbers" : load ? " with up to two decimal places" : ""}, written like ${step === "1" ? "8" : "12.5"}.`;
@@ -881,7 +885,7 @@ function SetNumber({
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
       )}
-      onPointerDown={onEdit}
+      onClick={onEdit}
       aria-label={label}
       type="number"
       inputMode={inputMode}
@@ -1366,11 +1370,15 @@ function WorkoutExercises({
       ...(inputs.message ? [inputs.message.place] : []),
     ].map((key) => Number(key.split(":")[0])),
   );
+  // The exercise whose set holds focus stays open, so a change of selection,
+  // such as an agent's, never removes the field a person is typing in.
+  const [focused, setFocused] = useState<number | null>(null);
   // Open for a reason other than a click on its row, so it has no close.
   const kept = (ei: number) =>
     ei === current ||
     ei === finishing ||
     ei === selected?.exerciseIndex ||
+    ei === focused ||
     flagged.has(ei);
   const toggle = (ei: number, open: boolean, source?: string) => {
     // Focus an agent moved would end the person's typing in a set.
@@ -1391,6 +1399,20 @@ function WorkoutExercises({
               data-open={open || undefined}
               data-current={ei === current || undefined}
               className="border-t border-border first:border-t-0"
+              onFocus={(event) => {
+                if (event.target.closest("[data-slot=set]")) setFocused(ei);
+                else if (focused === ei) setFocused(null);
+              }}
+              onBlur={(event) => {
+                const next = event.relatedTarget;
+                if (
+                  (next instanceof Node &&
+                    event.currentTarget.contains(next)) ||
+                  agentMovedFocus(next)
+                )
+                  return;
+                setFocused((value) => (value === ei ? null : value));
+              }}
             >
               {open ? (
                 <ExerciseCard
