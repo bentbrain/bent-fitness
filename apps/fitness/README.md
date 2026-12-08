@@ -277,4 +277,4 @@ The **Fitness Provider Checks** workflow runs them on pull requests and on `main
 
 After the checks, each job removes the photo objects its database names, even when the checks fail, time out or are cancelled. A job whose runner stops before that step leaves its objects behind, so give the bucket a lifecycle rule that deletes objects a day after they're uploaded.
 
-Pull requests from forks and from Dependabot don't receive the secrets, so their runs skip the checks and say so.
+Pull requests from forks and from Dependabot skip the checks and say so: forks don't receive the secrets, and Dependabot branches run third-party code, including after someone else pushes to them.
