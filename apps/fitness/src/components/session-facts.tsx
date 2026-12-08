@@ -94,7 +94,12 @@ export function SessionFactsLine({
               {facts.minutes} min
             </Fact>
           )}
-          {facts.km !== undefined && <Fact icon="route">{facts.km} km</Fact>}
+          {facts.km !== undefined && (
+            <Fact icon="route">
+              {facts.approximateKm ? "~" : ""}
+              {facts.km} km
+            </Fact>
+          )}
           {facts.exercises !== undefined && (
             <Fact icon="exercises">{facts.exercises}</Fact>
           )}

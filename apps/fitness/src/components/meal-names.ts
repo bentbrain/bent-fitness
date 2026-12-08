@@ -1,5 +1,8 @@
 import { nutrientInfo, nutrients } from "@bent/fitness-contracts/domain";
 import type { Nutrient } from "@bent/fitness-contracts/domain";
+import { matchKey } from "@bent/fitness-contracts/places";
+
+export { matchKey };
 
 type Values = { name: string; calories: number; protein: number } & Partial<
   Record<Nutrient, number>
@@ -15,32 +18,6 @@ function field(value: number | undefined, key: (typeof fields)[number]) {
         : nutrientInfo[key].label.toLowerCase();
   if (value === undefined) return `no ${label}`;
   return key === "calories" ? `${value} kcal` : `${value}g ${label}`;
-}
-
-// Letters that Unicode normalization leaves whole.
-const folded: Record<string, string> = {
-  ß: "ss",
-  æ: "ae",
-  œ: "oe",
-  ø: "o",
-  ł: "l",
-  đ: "d",
-  ı: "i",
-  þ: "th",
-};
-
-/**
- * Text as the agent bridge compares labels: by whole words, regardless of
- * case, accents, punctuation and spacing.
- */
-export function matchKey(text: string) {
-  return text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[ßæœøłđıþ]/g, (letter) => folded[letter] ?? letter)
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
 }
 
 /**

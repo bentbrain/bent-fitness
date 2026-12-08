@@ -1762,16 +1762,18 @@ function RotationPreview({ draft }: { draft: Settings }) {
           <p className="m-0 text-eyebrow text-muted-foreground uppercase">
             Week of {formatShortDate(addDays(monday, offset))}
           </p>
-          <ol className="m-0 grid list-none grid-cols-7 gap-1 p-0">
+          {/* Phones list the days one under another, as on iPhone, so
+              session names wrap between words. */}
+          <ol className="m-0 grid list-none gap-1 p-0 sm:grid-cols-7">
             {weekdays.map((name, index) => {
               const day = addDays(monday, offset + index);
               const plan = scheduled(draft, day);
               return (
                 <li
                   key={day}
-                  className="grid min-w-0 content-start gap-1 rounded-lg border border-border bg-card px-1 py-2 text-center text-[0.6875rem] wrap-anywhere text-muted-foreground"
+                  className="grid min-w-0 grid-cols-[2.5rem_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground sm:grid-cols-1 sm:content-start sm:items-stretch sm:px-1 sm:text-center sm:text-[0.6875rem]"
                 >
-                  <span>{name}</span>
+                  <span className="font-semibold sm:font-normal">{name}</span>
                   <span className="grid h-3 place-items-center">
                     {plan.type === "rest" ? (
                       <StatusCircle state="rest" size={14} hidden />
@@ -1782,25 +1784,28 @@ function RotationPreview({ draft }: { draft: Settings }) {
                       />
                     )}
                   </span>
-                  <b
-                    className={cn(
-                      "text-[0.625rem] font-semibold text-foreground sm:text-[0.75rem]",
-                      plan.type === "rest" && "text-muted-foreground",
+                  <span className="grid min-w-0 gap-1.5 sm:gap-1">
+                    <b
+                      className={cn(
+                        "text-sm font-semibold wrap-break-word text-foreground sm:text-[0.75rem]",
+                        plan.type === "rest" &&
+                          "font-normal text-muted-foreground sm:font-semibold",
+                      )}
+                    >
+                      {plan.type === "strength"
+                        ? (plan.routine?.name ?? "Strength")
+                        : plan.type === "run"
+                          ? (plan.run?.name ?? "Run")
+                          : "Rest"}
+                    </b>
+                    {plan.type === "run" && plan.run && (
+                      <RunTimelineBar
+                        timeline={runTimeline(plan.run)}
+                        size="micro"
+                        interactive={false}
+                      />
                     )}
-                  >
-                    {plan.type === "strength"
-                      ? (plan.routine?.name ?? "Strength")
-                      : plan.type === "run"
-                        ? (plan.run?.name ?? "Run")
-                        : "Rest"}
-                  </b>
-                  {plan.type === "run" && plan.run && (
-                    <RunTimelineBar
-                      timeline={runTimeline(plan.run)}
-                      size="micro"
-                      interactive={false}
-                    />
-                  )}
+                  </span>
                 </li>
               );
             })}

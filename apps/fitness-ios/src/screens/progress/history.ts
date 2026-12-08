@@ -40,7 +40,7 @@ export function finishedOriginals(records: RecordEntry[]) {
   return originals;
 }
 
-/** Completed workouts and runs with corrections applied, newest first. */
+/** Completed workouts and runs with corrections applied, newest first, then by ID, as the website orders them. */
 export function historySessions(records: RecordEntry[]): SessionEntry[] {
   return trainingRecords(records)
     .flatMap((record): SessionEntry[] => {
@@ -49,7 +49,10 @@ export function historySessions(records: RecordEntry[]): SessionEntry[] {
       if (data.kind === "run") return [{ ...record, data }];
       return [];
     })
-    .sort((a, b) => b.data.date.localeCompare(a.data.date) || b.updatedAt.localeCompare(a.updatedAt));
+    .sort(
+      (a, b) =>
+        b.data.date.localeCompare(a.data.date) || b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+    );
 }
 
 /** Workouts hidden from History by a correction, with the correction that hides them. */

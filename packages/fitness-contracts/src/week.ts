@@ -1500,10 +1500,13 @@ export type SessionFacts =
   | {
       kind: "plan";
       minutes?: number;
+      /** The time is an estimate. */
       approximate?: boolean;
       exercises?: number;
       maxSets?: number;
       km?: number;
+      /** The distance is an estimate. */
+      approximateKm?: boolean;
     }
   | { kind: "none" };
 
@@ -1556,6 +1559,9 @@ export function sessionFacts(
         ? { approximate: true }
         : {}),
       ...(metres === undefined ? {} : { km: Math.round(metres / 100) / 10 }),
+      ...(timeline.distanceMetres === undefined && metres !== undefined
+        ? { approximateKm: true }
+        : {}),
     };
   }
   return { kind: "plan" };
@@ -1573,7 +1579,9 @@ export function sessionFactsText(facts: SessionFacts): string {
         facts.minutes === undefined
           ? undefined
           : `${facts.approximate ? "about " : ""}${facts.minutes} min`,
-        facts.km === undefined ? undefined : `${facts.km} km`,
+        facts.km === undefined
+          ? undefined
+          : `${facts.approximateKm ? "about " : ""}${facts.km} km`,
         facts.exercises === undefined
           ? undefined
           : `${facts.exercises} ${facts.exercises === 1 ? "exercise" : "exercises"}`,

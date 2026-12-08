@@ -165,7 +165,7 @@ function factsLine(facts: SessionFacts): string | null {
     case "plan": {
       const parts = [
         facts.minutes === undefined ? undefined : `${facts.approximate ? "about " : ""}${facts.minutes} min`,
-        facts.km === undefined ? undefined : `${facts.km} km`,
+        facts.km === undefined ? undefined : `${facts.approximateKm ? "about " : ""}${facts.km} km`,
         facts.exercises === undefined
           ? undefined
           : `${facts.exercises} ${facts.exercises === 1 ? "exercise" : "exercises"}`,

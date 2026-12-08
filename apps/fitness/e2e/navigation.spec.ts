@@ -1673,8 +1673,17 @@ test("food entries can be edited and removed, and the body chart labels recorded
       name: /^Add saved meal \d+: Synthetic oats to /,
     }),
   ).toHaveCount(1);
-  await page
-    .getByRole("button", { name: "Edit synthetic oats", exact: true })
+  // Meals whose names read the same carry their place in their actions.
+  // Their order follows the save, so the test finds each meal by its row.
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await expect(
+    page.getByRole("button", { name: /^Edit synthetic oats, [12] of 2$/i }),
+  ).toHaveCount(2);
+  const lowercase = page.locator("[data-slot=list-row]", {
+    hasText: /synthetic oats/,
+  });
+  await lowercase
+    .getByRole("button", { name: /^Edit synthetic oats, [12] of 2$/ })
     .click();
   await expect(page.getByLabel("Meal or snack")).toBeFocused();
   await page.getByLabel("Calories · kcal").fill("300");
@@ -1682,20 +1691,23 @@ test("food entries can be edited and removed, and the body chart labels recorded
   await expect(
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toContainText("300 kcal");
-  await page
-    .getByRole("button", { name: "Remove synthetic oats", exact: true })
+  await lowercase
+    .getByRole("button", { name: /^Remove synthetic oats, [12] of 2$/ })
     .click();
   await answer(page, "Cancel");
   await expect(
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toHaveCount(1);
-  await page
-    .getByRole("button", { name: "Remove synthetic oats", exact: true })
+  await lowercase
+    .getByRole("button", { name: /^Remove synthetic oats, [12] of 2$/ })
     .click();
   await answer(page, "Remove");
   await expect(
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Remove Synthetic oats", exact: true }),
+  ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await openBodyweight(page);
   for (const [date, kg] of [

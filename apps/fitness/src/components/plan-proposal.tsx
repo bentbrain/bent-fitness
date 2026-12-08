@@ -13,11 +13,13 @@ import { Button } from "@bent/ui/sdk/button";
 import { DetailSkeleton } from "./skeletons";
 import { cn } from "@bent/ui/utils";
 import { appContract } from "@bent/fitness-contracts";
+import { assistantSetupCopy } from "@bent/fitness-contracts/onboarding";
 import {
   effectivePrescription,
   formatDate,
   formatShortDate,
   localDate,
+  planChosen,
   sessionMinutes,
 } from "@bent/fitness-contracts/domain";
 import type {
@@ -1265,11 +1267,18 @@ export function ProposalNotice() {
   );
 }
 
-const backLink = (
-  <Button className={backLinkClass} render={<Link to="/" />}>
-    <Icon name="back" size={16} /> Back to week
-  </Button>
-);
+/**
+ * Back to the week, or, for an account with no plan yet, back to choosing
+ * how to set one up, which the same page shows.
+ */
+function BackLink({ planned }: { planned: boolean }) {
+  return (
+    <Button className={backLinkClass} render={<Link to="/" />}>
+      <Icon name="back" size={16} />{" "}
+      {planned ? assistantSetupCopy.back : assistantSetupCopy.choose}
+    </Button>
+  );
+}
 
 /** A heading inside a written exercise guide. */
 const cardHeadingClass = "m-0 text-card-title";
@@ -1278,6 +1287,7 @@ export function ProposalScreen() {
   const { sync, today, settings, owner } = useAccount();
   const navigate = useNavigate();
   const { review, error: loadError, reload, retry } = usePendingProposal(owner);
+  const planned = planChosen(settings);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   /** Set once Fitness confirmed the decision but the new plan didn't load. */
@@ -1328,7 +1338,7 @@ export function ProposalScreen() {
   if (loadError)
     return (
       <Page className="gap-4">
-        {backLink}
+        <BackLink planned={planned} />
         <Alert variant="missed" role="alert">
           <AlertDescription>
             <p>{loadError}</p>
@@ -1347,7 +1357,7 @@ export function ProposalScreen() {
   if (!proposal)
     return (
       <Page className="gap-4">
-        {backLink}
+        <BackLink planned={planned} />
         <PageHeader>
           <PageTitle>Plan proposal</PageTitle>
         </PageHeader>
@@ -1395,7 +1405,7 @@ export function ProposalScreen() {
   return (
     <Page data-feedback-private data-feedback-redact>
       <div className="grid gap-3">
-        {backLink}
+        <BackLink planned={planned} />
         <PageHeader>
           <PageTitle
             eyebrow={`Plan proposal · ${formatDate(
