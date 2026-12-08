@@ -315,11 +315,15 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 300
     environment:
       name: fitness-ios-production
     env:
       RELEASE_SHA: ${{ github.sha }}
+    # The submission this job started or took over: its EAS submission ID, the build number
+    # and the archive's SHA-256.
+    outputs:
+      submission: ${{ steps.record.outputs.submission }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -473,11 +477,17 @@ jobs:
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs check-no-submissions --build-list "$RUNNER_TEMP/eas-existing.json"
           --sha "$RELEASE_SHA" --file "$RUNNER_TEMP/eas-existing-submissions.json"
+      # A rerun of this job takes over the submission an earlier attempt of this run started for
+      # this archive, which that attempt's log records, and waits for it instead of submitting
+      # again. Any other earlier submission of the commit is refused.
       - name: Require again that no earlier release run submitted the commit
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node apps/fitness-ios/scripts/release-ios.mjs check-no-earlier-submit --sha "$RELEASE_SHA"
+        run: >-
+          node apps/fitness-ios/scripts/release-ios.mjs adopt-submission --sha "$RELEASE_SHA"
+          --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json"
+          --out "$RUNNER_TEMP/eas-adopted.json"
       - name: Require production to still serve the build's guide pictures
         timeout-minutes: 5
         run: node apps/fitness/scripts/check-guide-assets.ts https://fitness.bent.build
@@ -520,8 +530,8 @@ jobs:
           set -euo pipefail
           node scripts/require-release-checks.mjs --sha "$RELEASE_SHA" --previous "$(cat "$RUNNER_TEMP/previous-release.txt")" > "$RUNNER_TEMP/quality-submit.json"
           node apps/fitness-ios/scripts/release-ios.mjs same-quality --initial "$RUNNER_TEMP/quality-initial.json" --current "$RUNNER_TEMP/quality-submit.json"
-      - name: Submit the build to TestFlight
-        timeout-minutes: 60
+      - name: Start the TestFlight submission
+        timeout-minutes: 30
         working-directory: ${{ runner.temp }}/eas-static
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -532,39 +542,36 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [[ -e "$RUNNER_TEMP/eas-adopted.json" ]]; then
+            echo "An earlier attempt of this run started the submission; this job waits for it."
+            exit 0
+          fi
           status=0
           node "$RUNNER_TEMP/eas-toolchain/node_modules/eas-cli/bin/run" submit --profile production --platform ios \
-            --path "$RUNNER_TEMP/ipa/app.ipa" --no-auto-testflight-setup --non-interactive --wait \
+            --path "$RUNNER_TEMP/ipa/app.ipa" --no-auto-testflight-setup --non-interactive --no-wait \
             > "$RUNNER_TEMP/eas-submit.out" 2> "$RUNNER_TEMP/eas-submit.err" || status=$?
           if [[ "$status" -ne 0 ]]; then
             echo "eas submit failed (exit $status)." >&2
             exit 1
           fi
-      - name: Prepare the lookup of the submission
+      # The job log, the job output and the run summary record the submission, so a rerun of this
+      # job can take it over.
+      - name: Record the submission
+        id: record
         run: >-
-          node apps/fitness-ios/scripts/release-ios.mjs submission-query --submit-output "$RUNNER_TEMP/eas-submit.out"
-          --out "$RUNNER_TEMP/eas-submission-query.json"
-      - name: Read the submission's status
-        timeout-minutes: 5
+          node apps/fitness-ios/scripts/release-ios.mjs record-submission --submit-output "$RUNNER_TEMP/eas-submit.out"
+          --adopted "$RUNNER_TEMP/eas-adopted.json" --archive "$RUNNER_TEMP/ipa/app.ipa"
+          --expected "$RUNNER_TEMP/build-job.json" --out "$RUNNER_TEMP/eas-submission.json"
+          --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      # The release counts once this step succeeds, which it does only when EAS reports the
+      # submission finished. It reports the queue state while it waits.
+      - name: Submit the build to TestFlight
+        timeout-minutes: 185
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          umask 077
-          status=0
-          printf 'Authorization: Bearer %s\n' "$EXPO_TOKEN" | curl -q --fail --silent --proto '=https' \
-            --retry 2 --retry-max-time 180 --connect-timeout 10 --max-time 60 \
-            --header @- --header 'Content-Type: application/json' \
-            --data "@$RUNNER_TEMP/eas-submission-query.json" https://api.expo.dev/graphql \
-            --output "$RUNNER_TEMP/eas-submitted.json" 2>/dev/null || status=$?
-          if [[ "$status" -ne 0 ]]; then
-            echo "EAS could not read the submission (curl exit $status)." >&2
-            exit 1
-          fi
-      - name: Report the submission
         run: >-
-          node apps/fitness-ios/scripts/release-ios.mjs submission-status
-          --query "$RUNNER_TEMP/eas-submission-query.json" --file "$RUNNER_TEMP/eas-submitted.json"
+          node apps/fitness-ios/scripts/release-ios.mjs wait-submission
+          --submission "$RUNNER_TEMP/eas-submission.json" --limit-minutes 180
       - name: Summarize the release
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs summary --file "$RUNNER_TEMP/verified.json"
@@ -577,5 +584,5 @@ jobs:
           "$RUNNER_TEMP/eas-env-final.err" "$RUNNER_TEMP/oauth-final.json" "$RUNNER_TEMP/eas-existing.json"
           "$RUNNER_TEMP/eas-existing.err" "$RUNNER_TEMP/eas-existing-query.json"
           "$RUNNER_TEMP/eas-existing-submissions.json" "$RUNNER_TEMP/eas-submit.out" "$RUNNER_TEMP/eas-submit.err"
-          "$RUNNER_TEMP/eas-submission-query.json" "$RUNNER_TEMP/eas-submitted.json" "$RUNNER_TEMP/oauth.json"
+          "$RUNNER_TEMP/eas-adopted.json" "$RUNNER_TEMP/eas-submission.json" "$RUNNER_TEMP/oauth.json"
           "$RUNNER_TEMP/eas-toolchain" "$RUNNER_TEMP/eas-static" "$RUNNER_TEMP/previous-release.txt"
