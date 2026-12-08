@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NavigationAction } from "@react-navigation/native";
 import { openInProgress } from "../src/navigation/progress";
+import { openNewRun } from "../src/navigation/run";
 import { openTab } from "../src/navigation/tabs";
 
 type Route = { name: string; state?: { key?: string } };
@@ -50,6 +51,25 @@ describe("opening Progress from another tab", () => {
         type: "NAVIGATE",
         payload: { name: "ProgressTab", params: { screen: "History", params: undefined, initial: false } },
       },
+    ]);
+  });
+});
+
+describe("opening a new Run form from Search", () => {
+  test("pushes a new form onto the open Week stack, so a Run form already open there is never reused", () => {
+    const { navigation, dispatched } = searchScreen({ name: "ProgressTab" });
+    openNewRun(navigation, { date: "2026-12-05", sessionId: "session-1" });
+    openNewRun(navigation, { date: "2026-12-02" });
+    // Navigating would update the params of a Run form on top of the stack and keep its fields.
+    expect(dispatched).toEqual([
+      { type: "NAVIGATE", payload: { name: "WeekTab" } },
+      {
+        type: "PUSH",
+        payload: { name: "Run", params: { date: "2026-12-05", sessionId: "session-1" } },
+        target: "week-stack",
+      },
+      { type: "NAVIGATE", payload: { name: "WeekTab" } },
+      { type: "PUSH", payload: { name: "Run", params: { date: "2026-12-02" } }, target: "week-stack" },
     ]);
   });
 });

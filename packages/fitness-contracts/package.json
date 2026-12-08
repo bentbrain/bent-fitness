@@ -9,6 +9,8 @@
     "./appearance": "./src/appearance.ts",
     "./domain": "./src/domain.ts",
     "./progress": "./src/progress.ts",
+    "./key-lifts": "./src/key-lifts.ts",
+    "./search": "./src/search.ts",
     "./guides": "./src/guides.ts",
     "./timing": "./src/timing.ts",
     "./catalogue": "./src/catalogue.ts",
@@ -51,5 +53,5 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1"
   },
-  "description": "Shared Fitness schemas, domain rules, exercise catalogue, custom exercises, plan checks and proposals, progress summaries, exercise guides and API contracts."
+  "description": "Shared Fitness schemas, domain rules, exercise catalogue, custom exercises, plan checks and proposals, progress summaries and key lifts, search results, exercise guides and API contracts."
 }

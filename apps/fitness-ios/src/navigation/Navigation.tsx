@@ -58,7 +58,7 @@ const ProgressStack = createNativeStackNavigator({
   screenOptions,
   screens: { ...progressScreens, ...settingsScreens },
 });
-const SearchStack = createNativeStackNavigator({ screenOptions, screens: searchScreens });
+const SearchStack = createNativeStackNavigator({ screenOptions, screens: { ...searchScreens, ...settingsScreens } });
 
 const Tabs = createNativeBottomTabNavigator({
   screenOptions: { headerShown: false },

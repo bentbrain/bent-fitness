@@ -14,10 +14,10 @@ export type ProgressNavigation = {
   dispatch(action: NavigationAction): void;
 };
 
-/** The Progress tab's stack, once the tab has opened. */
-function progressStack(navigation: ProgressNavigation) {
+/** A tab's stack, once the tab has opened. */
+export function tabStack(navigation: ProgressNavigation, name: "ProgressTab" | "WeekTab") {
   for (let parent = navigation.getParent(); parent; parent = parent.getParent()) {
-    const tab = parent.getState()?.routes.find((route) => route.name === "ProgressTab");
+    const tab = parent.getState()?.routes.find((route) => route.name === name);
     if (tab) return tab.state?.key;
   }
   return undefined;
@@ -34,7 +34,7 @@ export function openInProgress<Screen extends ProgressScreen>(
   screen: Screen,
   params?: StackParams<"ProgressTab">[Screen],
 ) {
-  const stack = progressStack(navigation);
+  const stack = tabStack(navigation, "ProgressTab");
   if (!stack) {
     // Nothing in Progress can be lost before the tab first opens.
     navigation.dispatch({
