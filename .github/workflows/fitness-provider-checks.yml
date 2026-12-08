@@ -1,0 +1,150 @@
+name: Fitness Provider Checks
+# The website's signed-in browser checks (playwright.provider.config.ts),
+# with a Clerk development application, a development photo bucket and a
+# disposable Postgres database for each shard.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/fitness/**
+      - packages/**
+      - package.json
+      - bun.lock
+      - .github/actions/setup/**
+      - .github/workflows/fitness-provider-checks.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/fitness/**
+      - packages/**
+      - package.json
+      - bun.lock
+      - .github/actions/setup/**
+      - .github/workflows/fitness-provider-checks.yml
+permissions:
+  contents: read
+concurrency:
+  group: fitness-provider-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  secrets:
+    name: Provider secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        name: Check the provider secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+          ACTOR: ${{ github.actor }}
+          HAS_CLERK_PUBLISHABLE_KEY: ${{ secrets.FITNESS_PROVIDER_CLERK_PUBLISHABLE_KEY != '' }}
+          HAS_CLERK_SECRET_KEY: ${{ secrets.FITNESS_PROVIDER_CLERK_SECRET_KEY != '' }}
+          HAS_R2_ACCOUNT_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCOUNT_ID != '' }}
+          HAS_R2_ACCESS_KEY_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCESS_KEY_ID != '' }}
+          HAS_R2_SECRET_ACCESS_KEY: ${{ secrets.FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY != '' }}
+          HAS_PHOTOS_BUCKET: ${{ secrets.FITNESS_PROVIDER_PHOTOS_BUCKET != '' }}
+        run: |
+          missing=()
+          [[ "$HAS_CLERK_PUBLISHABLE_KEY" == true ]] || missing+=(FITNESS_PROVIDER_CLERK_PUBLISHABLE_KEY)
+          [[ "$HAS_CLERK_SECRET_KEY" == true ]] || missing+=(FITNESS_PROVIDER_CLERK_SECRET_KEY)
+          [[ "$HAS_R2_ACCOUNT_ID" == true ]] || missing+=(FITNESS_PROVIDER_R2_ACCOUNT_ID)
+          [[ "$HAS_R2_ACCESS_KEY_ID" == true ]] || missing+=(FITNESS_PROVIDER_R2_ACCESS_KEY_ID)
+          [[ "$HAS_R2_SECRET_ACCESS_KEY" == true ]] || missing+=(FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY)
+          [[ "$HAS_PHOTOS_BUCKET" == true ]] || missing+=(FITNESS_PROVIDER_PHOTOS_BUCKET)
+          if [[ ${#missing[@]} -eq 0 ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          # Pull requests from forks and from Dependabot get no repository
+          # secrets, so their runs skip the checks.
+          if [[ "$EVENT" == pull_request && ( "$FORK" == true || "$ACTOR" == "dependabot[bot]" ) ]]; then
+            message="Skipped: secrets are unavailable to pull requests from forks and Dependabot. The checks run on branches of this repository."
+            echo "::notice title=Provider checks skipped::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error title=Provider secrets missing::Add these repository secrets: ${missing[*]}"
+          exit 1
+
+  provider:
+    name: provider checks (${{ matrix.shard }}/8)
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: fitness_provider
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    defaults:
+      run:
+        working-directory: apps/fitness
+    env:
+      # A disposable database, kept for these checks alone.
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/fitness_provider
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Prepare the test database
+        run: |
+          bun run db:migrate
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "COMMENT ON DATABASE fitness_provider IS 'fitness:test-database'"
+      - name: Run the provider checks
+        env:
+          SHARD: ${{ matrix.shard }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.FITNESS_PROVIDER_CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.FITNESS_PROVIDER_CLERK_SECRET_KEY }}
+          FITNESS_R2_ACCOUNT_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCOUNT_ID }}
+          FITNESS_R2_ACCESS_KEY_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCESS_KEY_ID }}
+          FITNESS_R2_SECRET_ACCESS_KEY: ${{ secrets.FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY }}
+          FITNESS_PHOTOS_BUCKET: ${{ secrets.FITNESS_PROVIDER_PHOTOS_BUCKET }}
+          FITNESS_ALLOWED_EMAILS: fitness-a+clerk_test@example.com,fitness-b+clerk_test@example.com
+          FITNESS_PUBLIC_SIGNUP: ""
+        run: bunx playwright test -c playwright.provider.config.ts --shard="$SHARD/8"
+
+  result:
+    # One context that reports every shard, or the skip.
+    name: Fitness provider checks
+    if: always()
+    needs: [secrets, provider]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require every shard
+        env:
+          SECRETS_RESULT: ${{ needs.secrets.result }}
+          READY: ${{ needs.secrets.outputs.ready }}
+          PROVIDER_RESULT: ${{ needs.provider.result }}
+        run: |
+          if [[ "$SECRETS_RESULT" != success ]]; then
+            echo "::error::The provider secrets check didn't pass."
+            exit 1
+          fi
+          if [[ "$READY" != true ]]; then
+            echo "Skipped: secrets are unavailable to this run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$PROVIDER_RESULT" != success ]]; then
+            echo "::error::A provider check shard didn't pass."
+            exit 1
+          fi

@@ -6,6 +6,7 @@
     "tests/**/*.test.ts",
     "tests/preload.ts",
     "e2e/**/*.spec.ts",
+    "e2e/provider-accounts.ts",
     "scripts/*.ts"
   ],
   "project": [
