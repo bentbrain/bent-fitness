@@ -31,6 +31,7 @@ import type {
   SearchResult,
   SearchTarget,
 } from "@bent/fitness-contracts/search";
+import { planRoutine } from "@bent/fitness-contracts/week";
 import { cn } from "@bent/ui/utils";
 import { useAccount } from "./account-context";
 import { Icon } from "./icons";
@@ -161,9 +162,13 @@ function useOpen(close: () => void) {
         });
         return;
       case "start": {
-        const routine = settings.routines.find(
-          (item) => item.id === target.routineId,
-        );
+        // The planned session's own routine, as Week starts it.
+        const routine = planRoutine(
+          settings,
+          target.date,
+          target.routineId,
+          target.sessionId,
+        )?.routine;
         if (routine) start(routine, target.date, target.sessionId);
         return;
       }

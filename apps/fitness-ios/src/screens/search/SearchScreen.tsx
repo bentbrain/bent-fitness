@@ -16,6 +16,7 @@ import type { SearchIcon, SearchResult, SearchTarget } from "@bent/fitness-contr
 import { openInProgress } from "../../navigation/progress";
 import { openNewRun } from "../../navigation/run";
 import { useStartWorkout } from "../week/useStartWorkout";
+import { planRoutine } from "@bent/fitness-contracts/week";
 
 const leadIcons: Record<SearchIcon, SFSymbol> = {
   play: "play.fill",
@@ -46,7 +47,8 @@ function useOpen() {
         openWorkout(target.workoutId);
         return;
       case "start": {
-        const routine = settings.routines.find((item) => item.id === target.routineId);
+        // The planned session's own routine, as Week starts it.
+        const routine = planRoutine(settings, target.date, target.routineId, target.sessionId)?.routine;
         if (routine) start(routine, target.date, target.sessionId);
         return;
       }

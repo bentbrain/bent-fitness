@@ -6,8 +6,9 @@ import {
   multipleSessionsContract,
   regularSessionId,
 } from "../src/domain";
-import type { Entity, RecordEntry } from "../src/domain";
+import type { Entity, ExtraSession, RecordEntry } from "../src/domain";
 import { runningContract } from "../src/running";
+import { planRoutine } from "../src/week";
 import { matchRange, searchGroups } from "../src/search";
 import type { SearchGroup } from "../src/search";
 
@@ -190,6 +191,46 @@ describe("search results", () => {
       ["Strength B", "Fri 4 Dec", "planned"],
       ["Easy run", "Sat 5 Dec", "planned"],
     ]);
+  });
+
+  test("Start workout finds each session's own routine, as Week starts it", () => {
+    // An added session with a routine of its own, and one that reuses
+    // Strength A's ID with fewer exercises.
+    const own: ExtraSession = {
+      id: "00000000-0000-4000-8000-000000000071",
+      type: "strength",
+      routine: {
+        ...routineA,
+        id: "00000000-0000-4000-8000-0000000000c1",
+        name: "Hotel workout",
+      },
+    };
+    const reused: ExtraSession = {
+      id: "00000000-0000-4000-8000-000000000072",
+      type: "strength",
+      routine: { ...routineA, exercises: routineA.exercises.slice(0, 2) },
+    };
+    const added = { ...settings, extraSessions: { [today]: [own, reused] } };
+    const starts = searchGroups({
+      settings: added,
+      records,
+      today,
+      query: "start workout",
+      storedContract: appContract,
+    })[0]?.results.flatMap(({ target }) =>
+      target.to === "start" ? [target] : [],
+    );
+    expect(starts?.map(({ sessionId }) => sessionId)).toEqual([
+      regularSessionId,
+      own.id,
+      reused.id,
+    ]);
+    expect(
+      starts?.map(
+        ({ date, routineId, sessionId }) =>
+          planRoutine(added, date, routineId, sessionId)?.routine,
+      ),
+    ).toEqual([routineA, own.routine, reused.routine]);
   });
 
   test("before linked sessions, plans and runs open without a session", () => {

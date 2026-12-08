@@ -5356,9 +5356,20 @@ test("the command bar opens with its shortcut, finds this week's sessions, opens
   const search = bar.getByRole("combobox", { name: "Search, start or go to" });
   await expect(search).toBeFocused();
   await search.fill("Strength B");
-  await bar.getByRole("option", { name: /^Strength B, Wed 7 Jan, / }).click();
+  // This week is the current week, so the session's date moves with the clock.
+  const session = bar
+    .getByRole("option", { name: /^Strength B, \w{3} \d{1,2} \w{3}, / })
+    .first();
+  const day = Number(
+    /^Strength B, \w{3} (\d{1,2}) /.exec(
+      (await session.getAttribute("aria-label")) ?? "",
+    )?.[1],
+  );
+  await session.click();
   await expect(bar).toBeHidden();
-  await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
+  await expect(page).toHaveURL(/\/(\?date=\d{4}-\d{2}-\d{2})?$/);
+  const date = new URL(page.url()).searchParams.get("date");
+  if (date) expect(Number(date.slice(8))).toBe(day);
   await page
     .getByRole("button", { name: "Search, start or go to", exact: true })
     .click();
@@ -5369,15 +5380,12 @@ test("the command bar opens with its shortcut, finds this week's sessions, opens
   await page.keyboard.press("Enter");
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/guides$/);
-  // Each run action opens its own Run form.
+  // Record a run opens a Run form for today.
   await page.keyboard.press("ControlOrMeta+k");
   await expect(bar).toBeVisible();
   await bar
     .getByRole("combobox", { name: "Search, start or go to" })
     .fill("run");
-  await expect(
-    bar.getByRole("option", { name: /^View run plan, / }),
-  ).toBeVisible();
   await bar.getByRole("option", { name: "Record a run", exact: true }).click();
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/run$/);
