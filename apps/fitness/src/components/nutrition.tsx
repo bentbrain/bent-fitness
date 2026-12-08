@@ -663,11 +663,7 @@ export function Nutrition({
             </Disclosure>
           )}
         </section>
-        <section
-          aria-labelledby={`${described}-week`}
-          // The week leads the side column on wide screens.
-          className="lg:order-first"
-        >
+        <section aria-labelledby={`${described}-week`}>
           <h2 id={`${described}-week`} className={eyebrowClass}>
             Last 7 days
           </h2>
