@@ -19,6 +19,10 @@ const configured = {
 const port = Number(process.env.FITNESS_TEST_PORT || 3025);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("FITNESS_TEST_PORT must be a port number.");
+if (port === 3026)
+  throw new Error(
+    "FITNESS_TEST_PORT can't be 3026, which the configured server uses.",
+  );
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,

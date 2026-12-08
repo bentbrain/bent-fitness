@@ -116,7 +116,7 @@ export function dayLabel(date: string, today: string) {
  * 31 December 9999.
  */
 export function weekRange(monday: string, today: string) {
-  const sunday = stepDay(monday, 6) ?? lastDay;
+  const sunday = weekDates(monday).at(-1) ?? monday;
   const a = parts(monday);
   const b = parts(sunday);
   const end = `${b.day} ${shortName(months[b.month] ?? "")}${yearOf(sunday, today)}`;
@@ -256,6 +256,19 @@ export function dateShortcuts(screen: DateScreen, date: string, today: string) {
  * a Monday, to 31 December 9999.
  */
 const lastDay = "9999-12-31";
+/**
+ * The days of the week starting on `monday`: seven, except in the last week
+ * of the calendar, which stops at 31 December 9999.
+ */
+export function weekDates(monday: string) {
+  const days: string[] = [];
+  for (let index = 0; index < 7; index += 1) {
+    const day = addDays(monday, index);
+    days.push(day);
+    if (day === lastDay) break;
+  }
+  return days;
+}
 /** The ISO day at a UTC time, or null outside the calendar. */
 function dayAt(time: number) {
   const at = new Date(time);

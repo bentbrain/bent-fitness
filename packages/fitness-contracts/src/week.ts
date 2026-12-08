@@ -18,7 +18,7 @@ import {
   trainingRecords,
   unplannedWorkoutSessionId,
 } from "./domain";
-import { stepDay } from "./date-nav";
+import { weekDates } from "./date-nav";
 import type { PlanState, RingSegment, SessionKind } from "./logbook";
 import {
   plannedRunContract,
@@ -75,14 +75,9 @@ export function runSessionLink(
   return multiple ? { planSessionId: regularSessionId } : {};
 }
 
-/**
- * The days of the week starting on `monday`: seven, except in the last week
- * of the calendar, which stops at 31 December 9999.
- */
+/** The days Week lists for the week starting on `monday`, as `weekDates`. */
 export function weekDays(monday: string) {
-  return Array.from({ length: 7 }, (_, index) => stepDay(monday, index)).filter(
-    (day): day is string => day !== null,
-  );
+  return weekDates(monday);
 }
 
 /** "Strength A", "Easy run" or "Rest" for a planned day. */
