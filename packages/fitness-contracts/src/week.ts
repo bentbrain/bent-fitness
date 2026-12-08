@@ -1259,10 +1259,93 @@ export function editorAddDays(
   };
 }
 
+/** One saved change in the week's editor: the plan before and after it. */
+export type WeekEdit = { before: Settings; after: Settings };
+
+/** The changes made since the editor opened, and those undone since. */
+export type WeekEditHistory = { done: WeekEdit[]; undone: WeekEdit[] };
+
+export const emptyWeekEditHistory: WeekEditHistory = { done: [], undone: [] };
+
+/** Adds a saved change to the history. A new change can't be redone over. */
+export function recordWeekEdit(
+  history: WeekEditHistory,
+  before: Settings,
+  after: Settings,
+): WeekEditHistory {
+  return { done: [...history.done, { before, after }], undone: [] };
+}
+
+/**
+ * Steps back or forward one change. It goes ahead only while the plan is
+ * still as that change left it, and leaves past days and days with a
+ * recorded or started session as they are.
+ */
+function stepWeekEdit(
+  history: WeekEditHistory,
+  direction: "undo" | "redo",
+  latest: Settings,
+  days: readonly string[],
+  today: string,
+  records: RecordEntry[],
+): { settings: Settings; history: WeekEditHistory } | { error: string } {
+  const from = direction === "undo" ? history.done : history.undone;
+  const edit = from.at(-1);
+  if (!edit) return { error: editCopy.nothing };
+  const [current, target] =
+    direction === "undo"
+      ? [edit.after, edit.before]
+      : [edit.before, edit.after];
+  if (!sameData(latest, current)) return { error: editCopy.changed };
+  if (
+    days.some(
+      (day) =>
+        !sameData(
+          scheduledSessions(current, day),
+          scheduledSessions(target, day),
+        ) && lockedDay(day, today, records),
+    )
+  )
+    return { error: editCopy.locked };
+  const rest = from.slice(0, -1);
+  return {
+    settings: target,
+    history:
+      direction === "undo"
+        ? { done: rest, undone: [...history.undone, edit] }
+        : { done: [...history.done, edit], undone: rest },
+  };
+}
+
+/** Takes back the latest change in `days`. */
+export const undoWeekEdit = (
+  history: WeekEditHistory,
+  latest: Settings,
+  days: readonly string[],
+  today: string,
+  records: RecordEntry[],
+) => stepWeekEdit(history, "undo", latest, days, today, records);
+
+/** Makes the latest undone change again. */
+export const redoWeekEdit = (
+  history: WeekEditHistory,
+  latest: Settings,
+  days: readonly string[],
+  today: string,
+  records: RecordEntry[],
+) => stepWeekEdit(history, "redo", latest, days, today, records);
+
 /** Words for editing a week. Icon buttons use them as their names. */
 export const editCopy = {
   edit: "Edit week",
   done: "Done",
+  undo: "Undo",
+  redo: "Redo",
+  undone: "Change undone.",
+  redone: "Change redone.",
+  nothing: "There's nothing to undo or redo.",
+  changed:
+    "The week has changed since, so that change can't be undone or redone.",
   duplicate: "Duplicate",
   delete: "Delete",
   clear: "Clear selection",
