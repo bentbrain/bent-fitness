@@ -44,7 +44,7 @@ export function runBarHeight(value: number, max: number) {
 
 const runBarVariants = cva("block rounded-t-[3px] rounded-b-[1px]", {
   variants: {
-    size: { default: "w-2.25", compact: "w-1" },
+    size: { default: "w-2.25", compact: "w-[3px]" },
   },
   defaultVariants: { size: "default" },
 });

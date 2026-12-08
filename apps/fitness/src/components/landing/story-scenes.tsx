@@ -611,7 +611,9 @@ function WeekScene({ after }: { after: boolean }) {
               {session ? (
                 <>
                   <SessionSwatch kind={session.kind} />
-                  <span className="truncate font-semibold">{session.name}</span>
+                  <span className="leading-tight font-semibold wrap-anywhere">
+                    {session.name}
+                  </span>
                   <StatusCircle
                     state={logged ? "done" : session.state}
                     surface={today ? "volt" : "card"}
