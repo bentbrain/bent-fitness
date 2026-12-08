@@ -226,23 +226,25 @@ export function WorkoutSkeleton() {
         <Skeleton className="order-7 h-5 w-14 lg:order-4" />
         <Skeleton className="order-4 h-10 w-20 lg:order-5" />
       </TakeoverBar>
-      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        {/* On phones the timer is pinned to the bottom of the screen, out of
-            the page's flow, so the skeleton leaves it out. */}
-        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
-        <Skeleton className="h-12" />
-      </div>
       <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
         <Skeleton className="h-5 w-3/4" />
         {[0, 1, 2].map((card) => (
           <Skeleton key={card} className="h-48 rounded-lg" />
         ))}
       </div>
+      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
+        {/* On phones the timer, Done and Skip are pinned to the bottom of
+            the screen, out of the page's flow, so the skeleton leaves them
+            out. */}
+        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
+        <Skeleton className="h-14 rounded-lg max-lg:hidden" />
+        <Skeleton className="h-12" />
+      </div>
     </SkeletonPage>
   );
 }
 
-/** The Food page: the day, with the last 7 days and saved meals beside it from 1024px. */
+/** The Food page: the day, with saved meals and the last 7 days beside it from 1024px. */
 export const foodPageClass =
   "gap-6 wrap-normal lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-8";
 
@@ -269,7 +271,7 @@ export const historyDetailColumnClass =
 /** The exercise catalogue's cards: one column on phones, two from 640px. */
 export const exerciseGridClass = "m-0 grid list-none gap-3 p-0 sm:grid-cols-2";
 
-/** Food in its own layout: rings and totals, the form and the day's meals, with the week beside them. */
+/** Food in its own layout: rings and totals, the form and the day's meals, then saved meals and the week, beside them from 1024px. */
 export function FoodSkeleton() {
   return (
     <SkeletonPage className={foodPageClass}>
@@ -298,13 +300,13 @@ export function FoodSkeleton() {
         </div>
       </div>
       <div data-part="food-side" className="flex min-w-0 flex-col gap-6">
-        <div className="lg:order-first">
-          <EyebrowSkeleton />
-          <Skeleton className="h-36 w-full rounded-xl lg:h-48" />
-        </div>
         <div>
           <EyebrowSkeleton />
           <Skeleton className="h-20 w-full rounded-xl" />
+        </div>
+        <div>
+          <EyebrowSkeleton />
+          <Skeleton className="h-36 w-full rounded-xl lg:h-48" />
         </div>
       </div>
     </SkeletonPage>

@@ -14,13 +14,16 @@ import type {
   Settings,
 } from "@bent/fitness-contracts/domain";
 import {
+  catalogueFacts,
   catalogueLinkFor,
   customExerciseFor,
   demonstrationSearchUrl,
   guideExerciseId,
   exerciseNameFor,
+  exerciseTileNames,
   libraryExercises,
   linkToCatalogue,
+  writtenLabel,
 } from "@bent/fitness-contracts/custom";
 import {
   guideIllustrated,
@@ -55,8 +58,6 @@ import { textLinkVariants } from "./ui/text-link";
 const guideFor = (id: string) => guides.find((guide) => guide.id === id);
 const nameFor = (settings: Settings, id: string) =>
   exerciseNameFor(settings, id) ?? "Exercise";
-/** How exercises an assistant wrote for the account are labelled. */
-export const writtenLabel = "Written by your assistant";
 
 /** "3 × 8–12 reps each side · 2:00 rest" */
 export function prescriptionText(exercise: Exercise) {
@@ -571,20 +572,6 @@ export function ExerciseHelp({
   );
 }
 
-/** "2 × 8–12 each side", or "2 × 30–45 s" for a timed hold. */
-/**
- * An exercise's short facts, as the iPhone app words them: "2 × 8–12 each
- * side" from a routine's prescription, "Reps" for one in no routine, or
- * "Timed hold".
- */
-function shortFacts(exercise: Exercise, planned: boolean) {
-  const side = exercise.side ? " each side" : "";
-  if (exercise.mode === "seconds") return `Timed hold${side}`;
-  return planned
-    ? `${exercise.sets} × ${exercise.min}–${exercise.max}${side}`
-    : `Reps${side}`;
-}
-
 /** Which exercises the catalogue shows: all, one routine's or none of them. */
 type Filter = "all" | "none" | { routine: string };
 
@@ -626,7 +613,7 @@ function HowToPanel({
               )}
               {[
                 routines.map((item) => item.name).join(", "),
-                shortFacts(measured, Boolean(routine)),
+                catalogueFacts(measured, Boolean(routine)),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -699,6 +686,32 @@ export function ExercisesScreen({
         routine.exercises.some((e) => e.id === id),
     );
   });
+  const tiles = shown.flatMap((id) => {
+    const base = library.find((item) => item.id === id);
+    if (!base) return [];
+    const written = !guideFor(id) && Boolean(customExerciseFor(settings, id));
+    const routines = settings.routines.filter((routine) =>
+      routine.exercises.some((e) => e.id === id),
+    );
+    // Under a routine's filter, the tile shows that routine's prescription.
+    const filtered =
+      typeof filter === "object"
+        ? routines.find((routine) => routine.id === filter.routine)
+        : undefined;
+    const planned =
+      (filtered ?? routines[0])?.exercises.find((e) => e.id === id) ?? base;
+    const facts = catalogueFacts(planned, routines.length > 0);
+    return [{ id, base, written, routines, facts }];
+  });
+  // Each tile's name holds no other tile's whole name, so an agent can open
+  // any tile by its name.
+  const tileNames = exerciseTileNames(
+    tiles.map(({ base, facts, written }) => ({
+      name: base.name,
+      facts,
+      written,
+    })),
+  );
   const filterClass =
     "flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-xs font-semibold text-foreground ring-1 ring-border-strong transition-colors hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:ring-primary";
   const panel = openId && (
@@ -790,22 +803,7 @@ export function ExercisesScreen({
             !(wide && openId) && "xl:grid-cols-3",
           )}
         >
-          {shown.map((id) => {
-            const base = library.find((item) => item.id === id);
-            if (!base) return null;
-            const written = !guideFor(id) && customExerciseFor(settings, id);
-            const routines = settings.routines.filter((routine) =>
-              routine.exercises.some((e) => e.id === id),
-            );
-            // Under a routine's filter, the tile shows that routine's
-            // prescription.
-            const filtered =
-              typeof filter === "object"
-                ? routines.find((routine) => routine.id === filter.routine)
-                : undefined;
-            const planned =
-              (filtered ?? routines[0])?.exercises.find((e) => e.id === id) ??
-              base;
+          {tiles.map(({ id, base, written, routines, facts }, index) => {
             const isOpen = id === openId;
             return (
               <li key={id} data-slot="exercise-tile" className="flex min-w-0">
@@ -825,13 +823,7 @@ export function ExercisesScreen({
                       resetScroll={!wide}
                       id={`${tileIds}-tile-${id}`}
                       aria-current={isOpen ? "true" : undefined}
-                      aria-label={[
-                        base.name,
-                        shortFacts(planned, routines.length > 0),
-                        written ? writtenLabel : "",
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
+                      aria-label={tileNames[index]}
                       aria-describedby={
                         routines.length ? `${tileIds}-${id}` : undefined
                       }
@@ -847,7 +839,7 @@ export function ExercisesScreen({
                       {base.name}
                     </strong>
                     <span className="text-xs text-muted-foreground">
-                      {shortFacts(planned, routines.length > 0)}
+                      {facts}
                     </span>
                     {written && (
                       <span className="text-xs font-semibold text-emphasis">

@@ -31,7 +31,7 @@ const runCues: [string, string][] = [
   ["Halfway", "Halfway. Turn around here if you're retracing your route."],
 ];
 const runNote =
-  "Apple Watch taps for kilometre splits and step changes. With Voice on, the cues play through headphones connected to iPhone, or on Apple Watch. To keep Apple Watch silent, iPhone speaks them instead while it's in reach.";
+  "Apple Watch taps for kilometre splits and step changes. With Voice on, the cues play through headphones or other Bluetooth audio connected to iPhone, or on Apple Watch. To keep Apple Watch silent, iPhone speaks them instead while it's in reach.";
 
 const watchLabel: Record<WatchMode, string> = {
   strength:
@@ -226,15 +226,12 @@ const secondary = "text-watch-secondary";
 function WatchHeader() {
   return (
     <>
-      <div
-        className={cn(
-          "flex items-center gap-[3px] text-[8.5px] whitespace-nowrap",
-          secondary,
-        )}
-      >
-        <span className="text-watch-heart">♥</span>112 bpm
-        <span>· Apple Health</span>
-        <span>· 38 kcal</span>
+      {/* The heart rate once the Watch has a reading; until then it says
+          Apple Health in its place. */}
+      <div className="flex items-center gap-[3px] text-[8.5px] whitespace-nowrap">
+        <span className="text-watch-heart">♥</span>
+        <span className="tabular-nums">112 bpm</span>
+        <span className={secondary}>· 38 kcal</span>
       </div>
       <div className="flex items-center gap-[5px] text-[11px] font-semibold">
         <span className="size-2 flex-none rounded-[2.5px] bg-session-a-bright" />

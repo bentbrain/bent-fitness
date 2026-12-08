@@ -85,10 +85,16 @@ export type WidgetDay = {
 
 export type WidgetSnapshot =
   | { version: typeof snapshotVersion; status: "signedIn"; timezone: string; days: WidgetDay[] }
-  | { version: typeof snapshotVersion; status: "signedOut" };
+  | { version: typeof snapshotVersion; status: "settingUp" | "signedOut" };
 
 /** The snapshot while signed out. It holds no account data, so the widget asks to sign in. */
 export const signedOutSnapshot: WidgetSnapshot = { version: snapshotVersion, status: "signedOut" };
+
+/**
+ * The snapshot while a signed-in account sets up its plan. It holds no
+ * account data, so the widget asks to choose a plan.
+ */
+export const settingUpSnapshot: WidgetSnapshot = { version: snapshotVersion, status: "settingUp" };
 
 /** The link to `tab` at `day`, such as build.bent.fitness://food?day=2026-11-28. */
 function link(scheme: string, tab: WidgetTab, day: string) {

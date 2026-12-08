@@ -3,7 +3,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { AppState } from "react-native";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { drafts } from "../../../data/storage";
-import { WorkoutInputStore, hiddenField, planCommit, savedBase, savedText, shownText, unconfirmedKeys } from "./inputs";
+import {
+  WorkoutInputStore,
+  hiddenField,
+  planCommit,
+  savedBase,
+  savedText,
+  shownText,
+  unconfirmedKeys,
+  unkeptKeys,
+} from "./inputs";
 import type { CommitOptions, DraftBackend, InputBuffer, Units } from "./inputs";
 
 /** The drafts table for one account, as the input store uses it. */
@@ -60,6 +69,8 @@ export function useWorkoutInputs({
   // it syncs, so text being typed isn't saved early.
   const persistent = workoutId !== null;
 
+  // The typed values as this iPhone last kept them.
+  const stored = useRef<InputBuffer>(storage?.buffer ?? {});
   const write = useCallback(
     (next: InputBuffer, replace = false) => {
       latest.current = { ...latest.current, buffer: next };
@@ -69,6 +80,7 @@ export function useWorkoutInputs({
         if (!storage) throw Error("Device storage is unavailable");
         if (replace) storage.clear();
         else storage.write(next);
+        stored.current = replace ? {} : next;
         setStorageError("");
       } catch {
         setStorageError(storageMessage);
@@ -109,6 +121,16 @@ export function useWorkoutInputs({
     if (Object.keys(latest.current.buffer).length) commit({ background: true });
   }, [commit]);
 
+  /**
+   * Saves valid typed values before the screen closes. Returns whether any
+   * typed value is left that is neither saved to the account nor kept on
+   * this iPhone.
+   */
+  const losesOnClose = useCallback(() => {
+    flush();
+    return unkeptKeys(latest.current.buffer, stored.current).length > 0;
+  }, [flush]);
+
   // Recovered text from an earlier visit is saved once the editor is shown,
   // and typed text is saved when the person leaves the screen.
   useFocusEffect(
@@ -142,6 +164,9 @@ export function useWorkoutInputs({
   }
   return {
     pending: Object.keys(buffer).length > 0,
+    /** Typed values are held only in memory, because this iPhone couldn't keep them. */
+    memoryOnly: storageError !== "" && Object.keys(buffer).length > 0,
+    losesOnClose,
     errors,
     // A held field the editor no longer shows has nothing to review.
     held: held.filter((key) => !hiddenField(workout, key)),

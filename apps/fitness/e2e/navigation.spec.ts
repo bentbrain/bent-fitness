@@ -1259,6 +1259,28 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await page
     .getByRole("button", { name: /^Cool down, .*Edit step$/ })
     .press("Alt+ArrowDown");
+  // Move repeat up and down move the whole repeat, and focus stays on the
+  // button pressed, which turns off at the top of the plan.
+  const repeatUp = page.locator(
+    "[data-slot=run-plan-repeat] [data-move-repeat=up]",
+  );
+  await expect(repeatUp).toHaveAccessibleName(
+    "Move repeat up, Repeat, position 2, 3 times, Fast, Recovery",
+  );
+  await repeatUp.click();
+  await expect(page.getByText("Repeat, position 1")).toBeAttached();
+  await expect(repeatUp).toBeFocused();
+  await expect(repeatUp).toHaveAttribute("aria-disabled", "true");
+  await expect(repeatUp).toHaveAccessibleName(
+    /^Move repeat up, Repeat, position 1, /,
+  );
+  await page
+    .getByRole("button", { name: /^Move repeat down, Repeat, position 1, / })
+    .click();
+  await expect(page.getByText("Repeat, position 2")).toBeAttached();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    /^Warm up 10 min → 3 × Fast 1 min/,
+  );
   // A block dragged from Add a block lands where the line shows.
   const easy = page.getByRole("button", { name: "Add Easy", exact: true });
   // Below the sticky overview, with the top of the plan in view too.
@@ -2736,7 +2758,9 @@ test("plan actions stay in reach and exercise guides keep session values", async
   await expect(page.locator("[data-slot=exercise-tile]")).toHaveCount(
     catalogue.length,
   );
-  const rowTile = page.getByRole("link", { name: /^Supported one-arm row/ });
+  const rowTile = page.getByRole("link", {
+    name: /^How to do Supported one-arm row,/,
+  });
   // On phones, Tab from the tile that opened a guide reaches the guide
   // before the header, and closing it returns focus to the tile.
   if ((page.viewportSize()?.width ?? 0) < 1024) {
@@ -3339,7 +3363,7 @@ test("exercises an assistant wrote show their guide and switch to an illustrated
   await writeCustomExercises(page, [highRow, sideRaise]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Cable high row/ });
+  const tile = page.getByRole("link", { name: /^How to do Cable high row,/ });
   await expect(tile).toContainText("Written by your assistant");
   await tile.click();
   await expect(page).toHaveURL(/exercise=custom-cable-high-row/);
@@ -4756,7 +4780,7 @@ test("catalogue exercises without an illustration show their written guide and v
   await writeCustomExercises(page, [facePull]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Seated leg press/ });
+  const tile = page.getByRole("link", { name: /^How to do Seated leg press,/ });
   await expect(
     tile.locator("[data-slot=exercise-thumb][data-empty]"),
   ).toHaveCount(1);

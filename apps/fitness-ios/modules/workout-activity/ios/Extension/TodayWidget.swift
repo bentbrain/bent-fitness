@@ -8,6 +8,8 @@ struct TodayEntry: TimelineEntry {
     case day(TodaySnapshot.Day)
     /// Signed out: no account data, a prompt to sign in.
     case signedOut
+    /// Signed in with no plan chosen yet: no account data, a prompt to choose a plan.
+    case settingUp
     /// The app hasn't written a snapshot yet.
     case missing
     /// The snapshot's days have all passed.
@@ -25,7 +27,7 @@ enum TodayTimeline {
   static func entries(_ snapshot: TodaySnapshot?, now: Date) -> [TodayEntry] {
     guard let snapshot else { return [TodayEntry(date: now, content: .missing)] }
     guard snapshot.signedIn, let days = snapshot.days?.sorted(by: { $0.start < $1.start }), let last = days.last
-    else { return [TodayEntry(date: now, content: .signedOut)] }
+    else { return [TodayEntry(date: now, content: snapshot.settingUp ? .settingUp : .signedOut)] }
     guard now < last.endDate else { return [TodayEntry(date: now, content: .outOfDate)] }
     // The day under way, or the first day when the clock is behind the snapshot.
     let current = days.last { $0.startDate <= now } ?? days.first
@@ -534,13 +536,14 @@ extension TodayEntry.Content {
   var message: String {
     switch self {
     case .signedOut: return "Sign in to see today's plan and food."
+    case .settingUp: return "Choose a plan in bent Fitness to see today's plan and food."
     case .outOfDate: return "Open bent Fitness to update today's plan."
     default: return "Open bent Fitness to see today's plan and food."
     }
   }
 
   var shortMessage: String {
-    self == .signedOut ? "Sign in to bent Fitness" : "Open bent Fitness"
+    self == .signedOut ? "Sign in to bent Fitness" : self == .settingUp ? "Choose a plan in bent Fitness" : "Open bent Fitness"
   }
 
   /// What VoiceOver reads for the plan on the Lock Screen, or nil to read the text as shown.
@@ -571,9 +574,7 @@ extension TodaySnapshot.Plan {
 
 extension TodaySnapshot.Amount {
   /// "1125/2400", or "40" without a target.
-  var fraction: String {
-    target.map { "\(value.whole)/\($0.whole)" } ?? value.whole
-  }
+  var fraction: String { target.map { "\(value.whole)/\($0.whole)" } ?? value.whole }
 
   /// "626 of 2750 kcal", or "40 g" without a target.
   var spoken: String { target.map { "\(value.whole) of \($0.whole) \(unit)" } ?? "\(value.whole) \(unit)" }
@@ -632,10 +633,7 @@ extension TodaySnapshot.Day {
   var spokenDate: String { calendarDay.map { TodayDate.spoken.string(from: $0) } ?? day }
 
   /// "1 of 2 done" for a day of several planned sessions, or nil.
-  var doneCount: String? {
-    let count = plannedSessions.count
-    return count > 1 ? "\(sessionsDone) of \(count) done" : nil
-  }
+  var doneCount: String? { plannedSessions.count > 1 ? "\(sessionsDone) of \(plannedSessions.count) done" : nil }
 
   /// "MON 7 · 1 OF 2 DONE", or "MON 7" for a day of one session or none.
   var mediumLabel: String { [shortLabel, doneCount?.uppercased()].compactMap { $0 }.joined(separator: " · ") }

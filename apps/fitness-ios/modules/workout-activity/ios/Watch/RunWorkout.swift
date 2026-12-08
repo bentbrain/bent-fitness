@@ -7,6 +7,10 @@ import WatchKit
 final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
   @Published private(set) var plan: RunPlan?
   @Published private(set) var starting = false
+  /// True while iPhone loads today's plan before a run starts.
+  @Published private(set) var checking = false
+  /// A run Fitness couldn't check, waiting for the runner to start it anyway or cancel.
+  @Published var uncheckedStart: RunPlan?
   @Published private(set) var waitingToStart = false
   @Published private(set) var paused = false
   @Published private(set) var saving = false
@@ -343,14 +347,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  func dismissMessage() {
-    message = nil
-  }
-
-  func report(_ text: String) {
-    message = text
-  }
-
   private func updateHalfway(_ builder: HKLiveWorkoutBuilder, workoutMetres: Double) {
     guard let session, session.state == .running, !pauseRequested,
       let tracking = halfway, !tracking.announced else { return }
@@ -556,6 +552,48 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   ) {}
 }
 
+extension RunWorkout {
+  func dismissMessage() {
+    message = nil
+  }
+
+  func report(_ text: String) {
+    message = text
+  }
+
+  /// Starts the run the Watch shows once iPhone has loaded today's plan from Fitness and it
+  /// still has this run, unchanged. A run the plan no longer has never starts. When iPhone
+  /// can't load the plan, the runner chooses whether to start it anyway.
+  func startChecked(_ chosen: RunPlan, phone: WatchConnection = .shared) async {
+    guard !checking, !starting, session == nil, !saving else { return }
+    checking = true
+    message = nil
+    uncheckedStart = nil
+    // A reply to a request made before the tap could predate a change, so ask again.
+    let answer = await phone.requestSnapshot(afterNow: true)
+    checking = false
+    // Without iPhone's reply, the Watch's copy may predate a run iPhone just sent. A reply
+    // from an iPhone that couldn't reach Fitness still shows a change iPhone knows about.
+    guard answer.answered else {
+      uncheckedStart = chosen
+      return
+    }
+    let confirmed = answer.fresh && phone.snapshotFreshness == .confirmed
+    let decision = RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed)
+    switch decision {
+    case .start(let latest): await start(latest)
+    case .unconfirmed(let latest): uncheckedStart = latest
+    default: message = decision.refusal
+    }
+  }
+
+  /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
+  func startUnchecked(_ run: RunPlan) async {
+    uncheckedStart = nil
+    await start(run)
+  }
+}
+
 private extension RunWorkout {
   func queuePendingStart(_ run: RunPlan, waitingForSession: Bool, expiresAt: Date? = nil) {
     pendingStartTimer?.cancel()
@@ -586,6 +624,12 @@ private extension RunWorkout {
   func readyToStart(_ run: RunPlan) -> Bool {
     if let snapshot = WatchConnection.shared.snapshot, snapshot.scope != run.scope {
       message = "Open Fitness on iPhone to load today's run."
+      return false
+    }
+    // iPhone may have sent a newer plan while the run waited to start.
+    if let refusal = RunStartCheck.refusal(of: run, latest: WatchConnection.shared.snapshot) {
+      clearPendingStart()
+      message = refusal
       return false
     }
     guard watchForeground else {
@@ -619,7 +663,8 @@ private extension RunWorkout {
     }
     let run = pendingStart.plan
     clearPendingStart()
-    Task { await start(run) }
+    // The plan may have changed while the run waited, so check it again.
+    Task { await startChecked(run) }
   }
 }
 

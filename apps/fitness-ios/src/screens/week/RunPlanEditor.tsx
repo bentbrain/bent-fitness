@@ -30,6 +30,7 @@ import {
   runDraftTarget,
   runPlanDraft,
   runRepeatCanSkipLast,
+  runRepeatSpoken,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
@@ -274,6 +275,24 @@ export function RunPlanEditor({
   }
   const moveSaid = (id: string, change: RunBlocksChange) => apply(change, runBlockPlace(change.blocks, id));
 
+  const repeatMoves = useRef(new Map<string, ViewInstance>());
+  const focusAfter = useRef<{ key: string; said: string }>(undefined);
+  /** Moves a repeat from its Move repeat buttons, keeping VoiceOver on the button pressed. */
+  function moveRepeat(id: string, key: "up" | "down") {
+    const change = moveRunBlock(blocksRef.current, id, key === "up" ? -1 : 1);
+    if (apply(change)) focusAfter.current = { key: `${id}:${key}`, said: runBlockPlace(change.blocks, id) };
+  }
+  // The moved repeat's views mount again in their new place, so VoiceOver
+  // returns to the button pressed, then hears where the repeat is now.
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (!target) return;
+    focusAfter.current = undefined;
+    const view = repeatMoves.current.get(target.key);
+    if (view) AccessibilityInfo.sendAccessibilityEvent(view, "focus");
+    AccessibilityInfo.announceForAccessibilityWithOptions(target.said, { queue: true });
+  });
+
   useEffect(() => {
     control.current = {
       begin(source, pageX, pageY) {
@@ -465,6 +484,11 @@ export function RunPlanEditor({
   function repeatGroup(block: RunPlanRepeat) {
     const last = block.steps.at(-1);
     const moves = runBlockMoves(blocks, block.id);
+    const spoken = runRepeatSpoken(blocks, block);
+    const moveButtons = [
+      { key: "up", label: runCopy.repeatUp, can: moves.up },
+      { key: "down", label: runCopy.repeatDown, can: moves.down },
+    ] as const;
     const setCount = (repeats: number) => {
       if (repeats >= 1) apply(setRunRepeatCount(blocks, block.id, repeats), runCopy.times(repeats));
     };
@@ -532,6 +556,23 @@ export function RunPlanEditor({
             />
           </View>
         ) : null}
+        <View className="flex-row flex-wrap gap-2 px-1 pt-1.5 pb-0.5">
+          {moveButtons.map(({ key, label, can }) => (
+            <Button
+              key={key}
+              buttonRef={(view) => {
+                if (view) repeatMoves.current.set(`${block.id}:${key}`, view);
+                else repeatMoves.current.delete(`${block.id}:${key}`);
+              }}
+              label={label}
+              accessibilityLabel={`${label}, ${spoken}`}
+              tone="secondary"
+              size="compact"
+              disabled={!can}
+              onPress={() => moveRepeat(block.id, key)}
+            />
+          ))}
+        </View>
       </View>
     );
   }

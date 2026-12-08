@@ -27,7 +27,7 @@ import { rootScreens } from "../screens/root";
 import { takeOpenedReminder, useReminderSchedule } from "./reminders";
 import { openTab } from "./tabs";
 import { useAppTaps } from "./taps";
-import { takeLaunchWidgetLink, useWidgetSnapshot } from "./widget";
+import { takeLaunchWidgetLink } from "./widget";
 
 /*
  * Status bar text that contrasts with the app's appearance. The screens'
@@ -233,7 +233,6 @@ function useColor(name: string, fallback: string) {
 export function Navigation() {
   useConflictReview();
   useReminderSchedule();
-  useWidgetSnapshot();
   const ready = useLaunchRouting();
   const dark = useColorScheme() === "dark";
   const base = dark ? DarkTheme : DefaultTheme;

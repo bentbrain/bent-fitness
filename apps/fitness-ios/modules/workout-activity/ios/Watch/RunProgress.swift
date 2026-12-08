@@ -1,6 +1,6 @@
 import Foundation
 
-struct RunPlan: Codable {
+struct RunPlan: Codable, Equatable {
   let scope: String
   let voiceScope: String?
   let day: String
@@ -14,17 +14,17 @@ struct RunPlan: Codable {
 
   var speaksOnWatch: Bool { watchSpeech != false }
 
-  struct Workout: Codable {
+  struct Workout: Codable, Equatable {
     let name: String
     let steps: [Step]
   }
 
-  struct Step: Codable {
+  struct Step: Codable, Equatable {
     enum Metric: String, Codable {
       case time, distance
     }
 
-    struct Pace: Codable {
+    struct Pace: Codable, Equatable {
       let fast: Int
       let slow: Int
     }

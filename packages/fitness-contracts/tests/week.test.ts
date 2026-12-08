@@ -76,6 +76,7 @@ import {
   weekSlots,
   workoutPlanResultId,
   workoutSessionLink,
+  plannedRunStatus,
 } from "../src/week";
 
 // Synthetic plan: Monday 23 Nov 2026 starts a week of
@@ -969,6 +970,19 @@ describe("weekly plan progress", () => {
     ]);
     expect(weekRange("9999-12-27", "2026-12-08")).toBe("27 – 31 Dec 9999");
     expect(weekDays("0001-01-01")).toHaveLength(7);
+  });
+
+  test("a week before year 1 lists seven days and reads as year 0", () => {
+    expect(weekDays("0000-01-03")).toEqual([
+      "0000-01-03",
+      "0000-01-04",
+      "0000-01-05",
+      "0000-01-06",
+      "0000-01-07",
+      "0000-01-08",
+      "0000-01-09",
+    ]);
+    expect(weekRange("0000-01-03", "2026-12-08")).toBe("3 – 9 Jan 0");
   });
 
   test("planProgress fills towards the plan and is met once every planned session is done", () => {
@@ -2690,5 +2704,85 @@ describe("the plan's start date", () => {
     expect(
       runSessionLink(started, tue, undefined, [], plannedRunContract),
     ).toEqual({});
+  });
+});
+
+describe("starting a planned run on Apple Watch", () => {
+  const tuesday = "2026-11-24";
+  const addedId = "00000000-0000-4000-8000-000000000301";
+  const easy = {
+    name: "Easy 8 km",
+    steps: [{ name: "Easy", metric: "distance" as const, target: 8000 }],
+  };
+  const shorter = {
+    ...easy,
+    steps: [{ name: "Easy", metric: "distance" as const, target: 6000 }],
+  };
+  const withAdded = (run = easy) => ({
+    ...settings,
+    extraSessions: { [tuesday]: [{ id: addedId, type: "run" as const, run }] },
+  });
+
+  test("an added run starts only while the latest plan still has it unchanged", () => {
+    expect(plannedRunStatus(withAdded(), withAdded(), tuesday, addedId)).toBe(
+      "current",
+    );
+    expect(
+      plannedRunStatus(withAdded(), withAdded(shorter), tuesday, addedId),
+    ).toBe("changed");
+    // Removed on another device, or the account's settings didn't load.
+    expect(plannedRunStatus(withAdded(), settings, tuesday, addedId)).toBe(
+      "removed",
+    );
+    expect(plannedRunStatus(withAdded(), undefined, tuesday, addedId)).toBe(
+      "removed",
+    );
+  });
+
+  test("a repeating run before the plan's new start date is removed", () => {
+    const weekly = { ...settings, startDate: tuesday };
+    expect(plannedRunStatus(weekly, weekly, tuesday)).toBe("current");
+    // Fitness moved the plan's start to Wednesday.
+    const later = { ...weekly, startDate: "2026-11-25" };
+    expect(plannedRunStatus(weekly, later, tuesday)).toBe("removed");
+    // A run added to the date still counts on its own date.
+    expect(
+      plannedRunStatus(
+        { ...withAdded(), startDate: tuesday },
+        { ...withAdded(), startDate: "2026-11-25" },
+        tuesday,
+        addedId,
+      ),
+    ).toBe("current");
+  });
+
+  test("a run on a day that is over in Fitness's time zone is removed", () => {
+    const late = Date.parse(`${tuesday}T18:00:00Z`);
+    const utc = { ...withAdded(), timezone: "UTC" };
+    expect(plannedRunStatus(utc, utc, tuesday, addedId, late)).toBe("current");
+    // Fitness moved the account to Brisbane, where it is already Wednesday.
+    const brisbane = { ...utc, timezone: "Australia/Brisbane" };
+    expect(plannedRunStatus(utc, brisbane, tuesday, addedId, late)).toBe(
+      "removed",
+    );
+  });
+
+  test("the regular run is checked by the day's plan", () => {
+    expect(plannedRunStatus(settings, settings, tuesday)).toBe("current");
+    expect(
+      plannedRunStatus(settings, settings, tuesday, regularSessionId),
+    ).toBe("current");
+    const rest = {
+      ...settings,
+      dayPlans: { [tuesday]: { type: "rest" as const, routine: null } },
+    };
+    expect(plannedRunStatus(settings, rest, tuesday)).toBe("removed");
+    const dated = {
+      ...settings,
+      dayPlans: {
+        [tuesday]: { type: "run" as const, routine: null, run: shorter },
+      },
+    };
+    expect(plannedRunStatus(settings, dated, tuesday)).toBe("changed");
   });
 });

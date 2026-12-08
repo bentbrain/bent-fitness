@@ -374,79 +374,6 @@ export function WorkoutEditor({
         data-feedback-redact
         data-feedback-private
       >
-        <div className="grid min-w-0 content-start gap-4 lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top)+1.5rem)] lg:col-start-2 lg:row-start-1">
-          <WorkoutDock>
-            <RestPanel
-              rest={rest}
-              restDone={restDone}
-              restDuration={restDuration}
-              nextSet={nextSet}
-              message={
-                inputs.message?.place === "timer" ? inputs.message.text : ""
-              }
-              onShift={shift}
-              onSkip={(source) => setRest(null, source)}
-            />
-            <SetBar
-              workout={workout}
-              names={names}
-              selected={selected}
-              act={act}
-            />
-            <p className="sr-only" role="status">
-              {announcement}
-            </p>
-          </WorkoutDock>
-          <Disclosure
-            className="rounded-md border border-border bg-card px-4 [&>button]:text-[0.9375rem]"
-            summary="Rest controls"
-          >
-            <div className="grid gap-3 pb-4">
-              <div className="flex flex-wrap items-end gap-2">
-                <SelectField
-                  label="Rest length"
-                  required
-                  items={[
-                    {
-                      value: "prescribed",
-                      label: prescribedRestLabel(prescribedRest),
-                    },
-                    ...restOptions.map((seconds) => ({
-                      value: String(seconds),
-                      label: formatDuration(seconds),
-                    })),
-                  ]}
-                  value={
-                    restOverride === null ? "prescribed" : String(restOverride)
-                  }
-                  onValueChange={(value) => {
-                    if (value === "prescribed") {
-                      clearRestOverride();
-                      return;
-                    }
-                    const seconds = Number(value);
-                    // Only an offered length; a blank one would make a 0:00 rest.
-                    if (value && restOptions.includes(seconds))
-                      setRestLength(seconds);
-                  }}
-                />
-                <Button
-                  appearance="ghost"
-                  className="bg-accent text-accent-foreground"
-                  onClick={(_event, details) =>
-                    setRest(Date.now() + restDuration * 1000, details.source)
-                  }
-                >
-                  Start new {formatDuration(restDuration)} rest
-                </Button>
-              </div>
-              <p className="m-0 text-sm text-muted-foreground">
-                Applies to sets marked Done in this workout on this device. Rest
-                starts when you mark a set Done.
-              </p>
-            </div>
-          </Disclosure>
-        </div>
         <div className="grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-1">
           {inputs.message?.place === "finish" && (
             <p
@@ -525,6 +452,83 @@ export function WorkoutEditor({
               >
                 Discard draft
               </ConfirmButton>
+            </div>
+          </Disclosure>
+        </div>
+        {/* The rest panel, Done and Skip, and Rest controls follow the
+            exercises in the page, as they are drawn: in the column beside
+            them from 1024px, with the rest panel, Done and Skip docked at
+            the bottom of the screen on phones. */}
+        <div className="grid min-w-0 content-start gap-4 lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top)+1.5rem)] lg:col-start-2 lg:row-start-1">
+          <WorkoutDock>
+            <RestPanel
+              rest={rest}
+              restDone={restDone}
+              restDuration={restDuration}
+              nextSet={nextSet}
+              message={
+                inputs.message?.place === "timer" ? inputs.message.text : ""
+              }
+              onShift={shift}
+              onSkip={(source) => setRest(null, source)}
+            />
+            <SetBar
+              workout={workout}
+              names={names}
+              selected={selected}
+              act={act}
+            />
+            <p className="sr-only" role="status">
+              {announcement}
+            </p>
+          </WorkoutDock>
+          <Disclosure
+            className="rounded-md border border-border bg-card px-4 [&>button]:text-[0.9375rem]"
+            summary="Rest controls"
+          >
+            <div className="grid gap-3 pb-4">
+              <div className="flex flex-wrap items-end gap-2">
+                <SelectField
+                  label="Rest length"
+                  required
+                  items={[
+                    {
+                      value: "prescribed",
+                      label: prescribedRestLabel(prescribedRest),
+                    },
+                    ...restOptions.map((seconds) => ({
+                      value: String(seconds),
+                      label: formatDuration(seconds),
+                    })),
+                  ]}
+                  value={
+                    restOverride === null ? "prescribed" : String(restOverride)
+                  }
+                  onValueChange={(value) => {
+                    if (value === "prescribed") {
+                      clearRestOverride();
+                      return;
+                    }
+                    const seconds = Number(value);
+                    // Only an offered length; a blank one would make a 0:00 rest.
+                    if (value && restOptions.includes(seconds))
+                      setRestLength(seconds);
+                  }}
+                />
+                <Button
+                  appearance="ghost"
+                  className="bg-accent text-accent-foreground"
+                  onClick={(_event, details) =>
+                    setRest(Date.now() + restDuration * 1000, details.source)
+                  }
+                >
+                  Start new {formatDuration(restDuration)} rest
+                </Button>
+              </div>
+              <p className="m-0 text-sm text-muted-foreground">
+                Applies to sets marked Done in this workout on this device. Rest
+                starts when you mark a set Done.
+              </p>
             </div>
           </Disclosure>
         </div>

@@ -5,7 +5,8 @@ import Foundation
 public struct TodaySnapshot: Codable, Equatable {
   /// The format version. The extension reads version 1.
   public var version: Int
-  /// "signedIn" or "signedOut". A signed-out snapshot has no days.
+  /// "signedIn", "settingUp" or "signedOut". Only a signed-in snapshot has days;
+  /// "settingUp" means signed in with no plan chosen yet.
   public var status: String
   public var timezone: String?
   public var days: [Day]?
@@ -132,6 +133,7 @@ public struct TodaySnapshot: Codable, Equatable {
   }
 
   public var signedIn: Bool { status == "signedIn" }
+  public var settingUp: Bool { status == "settingUp" }
 }
 
 /// The snapshot file in the App Group container that the app and the widget

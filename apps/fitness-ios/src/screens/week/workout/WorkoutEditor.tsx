@@ -1,4 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
+import { useIsFocused, useNavigation, usePreventRemove } from "@react-navigation/native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
@@ -72,6 +72,21 @@ export function WorkoutEditor({
       expected.current += 1;
       return true;
     },
+  });
+  // Closing the screen asks first while typed values are held only in memory
+  // and can't be saved to the account, whether by Back, the swipe or a link.
+  const navigation = useNavigation();
+  usePreventRemove(inputs.memoryOnly, ({ data }) => {
+    if (!inputs.losesOnClose()) return navigation.dispatch(data.action);
+    haptic("warning");
+    Alert.alert(
+      "Leave without saving typed values?",
+      "Some typed values could not be saved to your account or kept on this device.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      ],
+    );
   });
   // The header's sync status says when typed values wait on this iPhone.
   const { setInputPending } = useAccount();

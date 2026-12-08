@@ -553,8 +553,6 @@ export const runResultsCopy = {
   time: "Time",
   wholeRun: "Whole run",
   selectedAt: "Selected",
-  chartLayout: "Chart layout",
-  layouts: { pace: "Pace", heartRate: "Heart rate", both: "Both" },
   paceAndHeartRate: "Pace and heart rate",
   paceKey: "per km, faster is higher",
   heartRateKey: (maxHeartRate: number | null) =>
@@ -568,11 +566,18 @@ export const runResultsCopy = {
   run: "Run",
   routeLabel: (distanceKm: number, slow: string, fast: string) =>
     `Route map, ${distanceKm} km, coloured by pace from ${slow} (lightest) to ${fast} a kilometre (deepest), with start and finish`,
-  climb: "Climb",
   faster: "faster",
   zoneNames: ["Recovery", "Easy", "Aerobic", "Threshold", "Maximum"],
   share: "Share",
   movingTime: "Moving time",
   distance: "Distance",
   averagePace: "Average pace",
+  kilometres: "km",
+  minutes: "min",
+  // What screen readers say for a moment on the charts; `{value}` is the figure.
+  distanceValue: "{value} km",
+  paceValue: "{value} a kilometre",
+  heartRateValue: "{value} bpm",
+  elevationValue: "{value} metres",
+  cadenceValue: "{value} steps a minute",
 };

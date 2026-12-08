@@ -135,7 +135,7 @@ test("an agent finds every control by name on each screen", async ({
 }) => {
   const screens: [string, string[]][] = [
     ["/", ["Week", "Exercises", "Food", "Progress", "Settings"]],
-    ["/guides", ["Goblet squat"]],
+    ["/guides", ["How to do Goblet squat"]],
     [
       "/guides?exercise=squat",
       ["Close guide", "Report a problem with this illustration"],

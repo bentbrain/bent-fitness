@@ -30,7 +30,8 @@ let package = Package(
       ],
       sources: [
         "Watch/RunEffort.swift", "Watch/RunElevation.swift", "Watch/RunProgress.swift", "Watch/RunSplits.swift",
-        "Watch/RunStepCountdown.swift", "Watch/RunWeather.swift", "Watch/StrengthSessionState.swift", "Watch/WorkoutSnapshot.swift",
+        "Watch/RunStartCheck.swift", "Watch/RunStepCountdown.swift", "Watch/RunWeather.swift",
+        "Watch/StrengthSessionState.swift", "Watch/WorkoutSnapshot.swift",
         "Shared/CueVoice.swift", "Shared/Logbook.swift", "Shared/TodaySnapshot.swift", "Shared/FoodRingLaps.swift",
       ]
     ),
