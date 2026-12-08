@@ -15,6 +15,7 @@ import {
   sameData,
   trainingRecords,
   unplannedWorkoutSessionId,
+  withSaveHistory,
 } from "@bent/fitness-contracts/domain";
 import type {
   Entity,
@@ -26,7 +27,7 @@ import type {
 } from "@bent/fitness-contracts/domain";
 import {
   planProposalRecordSchema,
-  proposalPageVersion,
+  proposalPageNeeded,
   proposalStatuses,
   reviewPlan,
 } from "@bent/fitness-contracts/proposal";
@@ -113,6 +114,57 @@ export async function loadServed(owner: string, reader: number) {
   });
 }
 /**
+ * A fingerprint of the records a load reads, from each one's ID, revision
+ * and data, so any change a load would show changes it. Columns come from
+ * the rows the statement reads.
+ */
+const fingerprint = (sql: TransactionSql) =>
+  sql`md5(coalesce(string_agg(id || '/' || revision || '/' || md5(data::text), ',' ORDER BY id), ''))`;
+const versionRow = z.object({ fingerprint: z.string() });
+/**
+ * As `loadServed`, with a version of what it read, which
+ * `servedVersion` reads again later: the minimum contract and a
+ * fingerprint of the records, from the same read.
+ */
+export async function loadServedWithVersion(owner: string, reader: number) {
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    // One statement reads the records and their fingerprint, so both see
+    // the same changes.
+    const rows = await sql`
+      WITH current AS (
+        SELECT id, revision, data, updated_at FROM ${t.records}
+        WHERE owner_id=${owner} AND deleted=false)
+      SELECT f.fingerprint, c.id, c.revision, c.data, c.updated_at
+      FROM (SELECT ${fingerprint(sql)} AS fingerprint FROM current) f
+      LEFT JOIN current c ON true
+      ORDER BY c.updated_at DESC`;
+    const [first] = rows;
+    const { fingerprint: read } = versionRow.parse(first);
+    return {
+      records: rows.filter((row) => row.id !== null).map(entry),
+      contract,
+      version: `${contract}:${read}`,
+    };
+  });
+}
+/**
+ * The version of `owner`'s records a load would read now, for a reader
+ * built for contract `reader`: see `loadServedWithVersion`.
+ */
+export async function servedVersion(owner: string, reader: number) {
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    const [row] =
+      await sql`SELECT ${fingerprint(sql)} AS fingerprint FROM ${t.records} WHERE owner_id=${owner} AND deleted=false`;
+    return `${contract}:${versionRow.parse(row).fingerprint}`;
+  });
+}
+/**
  * Saves one change. With `reader`, the contract the client was built with,
  * a client older than the minimum gets `ReaderOutdated` and nothing saves.
  * The reply carries the stored contract this transaction read.
@@ -169,6 +221,7 @@ const proposalRow = z.object({
   status: z.enum(proposalStatuses),
   plan: z.unknown(),
   plan_details: z.unknown().optional(),
+  plan_changes: z.unknown().optional(),
   created_at: z.coerce.date(),
   decided_at: z.coerce.date().nullable(),
 });
@@ -177,13 +230,13 @@ export function proposalOf(row: unknown): PlanProposalRecord {
   return planProposalRecordSchema.parse({
     id: r.id,
     status: r.status,
-    plan: r.plan_details ?? r.plan,
+    plan: r.plan_changes ?? r.plan_details ?? r.plan,
     createdAt: r.created_at.toISOString(),
     decidedAt: r.decided_at?.toISOString() ?? null,
   });
 }
 export const proposalColumns = (sql: TransactionSql) =>
-  sql`id, status, plan, plan_details, created_at, decided_at`;
+  sql`id, status, plan, plan_details, plan_changes, created_at, decided_at`;
 function planProposals(sql: TransactionSql, owner: string): PlanProposals {
   return {
     async propose(plan, movements) {
@@ -191,12 +244,18 @@ function planProposals(sql: TransactionSql, owner: string): PlanProposals {
       await sql`UPDATE ${t.proposals} SET status='replaced', decided_at=now() WHERE owner_id=${owner} AND status='pending'`;
       // Earlier deployments can still read the summary. Their review rejects
       // it as incomplete, so only a reader of the full plan can accept it.
-      const details = plan.additionalSessions ? sql.json(plan) : null;
+      // Deployments that read plan_details but not plan_changes read changes
+      // to added sessions as that summary too.
+      const changes = plan.sessionChanges ? sql.json(plan) : null;
+      const details =
+        plan.additionalSessions && !plan.sessionChanges ? sql.json(plan) : null;
       const summary = sql.json(
-        plan.additionalSessions ? { summary: plan.summary } : plan,
+        plan.additionalSessions || plan.sessionChanges
+          ? { summary: plan.summary }
+          : plan,
       );
       const [row] =
-        await sql`INSERT INTO ${t.proposals}(owner_id,id,plan,plan_details,custom_exercise_movements) VALUES(${owner},${crypto.randomUUID()},${summary},${details},${sql.json(movements)}) RETURNING ${proposalColumns(sql)}`;
+        await sql`INSERT INTO ${t.proposals}(owner_id,id,plan,plan_details,plan_changes,custom_exercise_movements) VALUES(${owner},${crypto.randomUUID()},${summary},${details},${changes},${sql.json(movements)}) RETURNING ${proposalColumns(sql)}`;
       return proposalOf(row);
     },
   };
@@ -213,8 +272,7 @@ export async function proposalServed(
   return transaction(async (sql) => {
     requireReader(reader, (await storedContract(sql)).minimum);
     const proposal = await pendingProposal(owner, sql);
-    if (proposal?.plan.additionalSessions)
-      requireReader(version, proposalPageVersion);
+    if (proposal) requireReader(version, proposalPageNeeded(proposal.plan));
     return {
       proposal,
       records: proposal ? await loadRecords(owner, sql) : [],
@@ -311,8 +369,8 @@ export async function decideProposal(
         `This plan proposal was ${decisionNames[proposal.status]}.`,
       );
     if (decision.status === "accepted") {
-      if (reader !== undefined && proposal.plan.additionalSessions)
-        requireReader(version, proposalPageVersion);
+      if (reader !== undefined)
+        requireReader(version, proposalPageNeeded(proposal.plan));
       const [row] =
         await sql`SELECT id,revision,data,updated_at FROM ${t.records} WHERE owner_id=${owner} AND id=${settingsId} AND deleted=false`;
       const record = row ? entry(row) : null;
@@ -1783,8 +1841,16 @@ async function saveWithin(
     throw new StoreRuleError("Settings must remain available.");
   if (current && request.data && current.data.kind !== request.data.kind)
     throw new StoreRuleError("Record type cannot change.");
-  if (current?.data.kind === "settings" && request.data?.kind === "settings") {
-    const days = movedWeekDays(current.data, request.data);
+  // Fitness keeps the repeating weeks a plan replaced, whatever the save
+  // sends, and a run keeps the time it was first recorded.
+  let data = request.data
+    ? withSaveHistory(request.data, current?.data, minimum, new Date(), {
+        previousSavedAt: current?.updatedAt,
+        queued,
+      })
+    : null;
+  if (current?.data.kind === "settings" && data?.kind === "settings") {
+    const days = movedWeekDays(current.data, data);
     if (days.length) {
       // A workout or run has its own revision. The account lock makes this
       // check and the settings write one decision, even across devices.
@@ -1803,7 +1869,7 @@ async function saveWithin(
           reason: weekActivityConflict.reason,
         };
     }
-    if (await planChangeInUse(sql, owner, current.data, request.data))
+    if (await planChangeInUse(sql, owner, current.data, data))
       return {
         status: "conflict",
         current,
@@ -1812,7 +1878,6 @@ async function saveWithin(
   }
   if (current?.data.kind === "workout" && current.data.finishedAt)
     throw new StoreRuleError("Completed workouts keep their original results.");
-  let data = request.data;
   // A run's details summary always describes the run details Fitness
   // stores, so a save that leaves it out or sends an older one keeps it.
   if (data?.kind === "run")

@@ -10,9 +10,9 @@ const PENDING_STATUSES = new Set(["queued", "in_progress"]);
 // One jobs read makes two `gh api` calls, each stopped after 15 seconds.
 const GH_TIMEOUT_MS = 15_000;
 const READ_MS = 2 * GH_TIMEOUT_MS;
-// Every read and pause fits in this budget, which leaves the 3-minute
-// `browser` job time for its checkout.
-const READ_BUDGET_MS = 150_000;
+// Every read and pause fits in this budget, which leaves the 5-minute
+// `browser` job time for a checkout that retries its fetch.
+export const READ_BUDGET_MS = 150_000;
 
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);

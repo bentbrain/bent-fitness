@@ -13,6 +13,7 @@ export default defineConfig({
     "navigation.spec.ts",
     "agent.spec.ts",
     "streaming.spec.ts",
+    "streamed-account.spec.ts",
   ],
   // The provider checks run on the browser projects against the main server.
   projects: config.projects

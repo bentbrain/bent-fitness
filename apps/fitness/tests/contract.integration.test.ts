@@ -268,13 +268,15 @@ test.skipIf(!configured)(
   "/api/contract requires the proposal details migration before release",
   async () => {
     const sql = database();
-    await sql`ALTER TABLE fitness_plan_proposals RENAME COLUMN plan_details TO old_details_column`;
-    try {
-      expect((await handleContractStatus()).status).toBe(503);
-    } finally {
-      await sql`ALTER TABLE fitness_plan_proposals RENAME COLUMN old_details_column TO plan_details`;
+    for (const column of ["plan_details", "plan_changes"]) {
+      await sql`ALTER TABLE fitness_plan_proposals RENAME COLUMN ${sql(column)} TO old_details_column`;
+      try {
+        expect((await handleContractStatus()).status).toBe(503);
+      } finally {
+        await sql`ALTER TABLE fitness_plan_proposals RENAME COLUMN old_details_column TO ${sql(column)}`;
+      }
+      expect((await handleContractStatus()).status).toBe(200);
     }
-    expect((await handleContractStatus()).status).toBe(200);
   },
 );
 
@@ -1503,7 +1505,9 @@ test.skipIf(!configured)(
     const role = () =>
       "fitness_legacy_" + crypto.randomUUID().replaceAll("-", "");
     await rolledBack(async (tx) => {
-      // The placeholders as main created them before this release.
+      // The placeholders as main created them before this release, when the
+      // proposals table had no plan_changes column.
+      await tx`ALTER TABLE fitness_plan_proposals DROP COLUMN plan_changes`;
       for (const base of [
         "fitness_records",
         "fitness_operations",

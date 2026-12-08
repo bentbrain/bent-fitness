@@ -74,6 +74,9 @@ export type Sync = SyncState & {
   put: (data: Entity | null, id?: string, expectedRevision?: number) => boolean;
   latest: SyncEngine["latest"];
   getRecords: () => SyncState["records"];
+  getCloudSettings: () => SyncState["cloudSettings"];
+  /** Whether a settings change on this iPhone hasn't reached Fitness yet. */
+  getProfilePending: () => boolean;
   retry: () => Promise<boolean>;
   refresh: () => Promise<boolean>;
   useCloud: () => Promise<void>;
@@ -156,10 +159,11 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     }
   }, [state.ready, state.loaded, state.pending, state.records, owner]);
 
-  // Runs and weigh-ins an Apple Health sync sends show once it finishes,
-  // including a sync that runs in the background while the app is open.
-  // This runs before the effect that starts the account's first load, which
-  // holds every sync finished before then.
+  // Runs and weigh-ins an Apple Health sync sends show once its run ends,
+  // including a run that stops early on a retryable failure and one that
+  // runs in the background while the app is open. This runs before the
+  // effect that starts the account's first load, which holds every run that
+  // ended before then.
   useEffect(() => {
     const watch = new HealthSyncWatch(Date.now());
     let open = true;
@@ -217,6 +221,8 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       put: (data, id, expectedRevision) => engine.put(data, id, expectedRevision),
       latest: (id) => engine.latest(id),
       getRecords: () => engine.getState().records,
+      getCloudSettings: () => engine.getState().cloudSettings,
+      getProfilePending: () => engine.getState().profilePending,
       retry: () => engine.retry(),
       refresh: () => engine.refresh(),
       useCloud: () => engine.useCloud(),

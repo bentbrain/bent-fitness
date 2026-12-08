@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   createWorkout,
   defaultSettings,
+  multipleSessionsContract,
+  regularSessionId,
   settingsId,
   settingsSchema,
   withNutrient,
@@ -428,6 +430,50 @@ test("the Watch receives today's structured run with a sign-in scope and an expi
       now,
     ),
   ).not.toHaveProperty("running");
+});
+
+test("the Watch learns every run today, and none Fitness removed behind a queued settings change", () => {
+  const { context } = setup();
+  const easy = { name: "Easy", steps: [{ name: "Easy", metric: "time", target: 1800 }] };
+  const tempo = { name: "Tempo", steps: [{ name: "Tempo", metric: "time", target: 1200 }] };
+  const added = "015b773b-464e-440f-8337-af9c40020005";
+  const settings = settingsSchema.parse({
+    ...context.state.settings,
+    dayPlans: { [day]: { type: "run", routine: null, run: easy } },
+    extraSessions: { [day]: [{ id: added, type: "run", run: tempo }] },
+  });
+  const state: SyncState = { ...context.state, settings, records: [], storedContract: multipleSessionsContract };
+  expect(watchSnapshot(state, scope, null, now)).toMatchObject({
+    runsDay: day,
+    running: { run: easy, planSessionId: regularSessionId },
+    runSessionIds: [regularSessionId, added],
+  });
+  // Fitness removed the added run while a settings change waited on this iPhone.
+  const cloudSettings = settingsSchema.parse({ ...settings, extraSessions: {} });
+  const hidden = watchSnapshot({ ...state, cloudSettings }, scope, null, now);
+  expect(hidden).toMatchObject({ runsDay: day, running: { run: easy } });
+  expect(hidden).not.toHaveProperty("runSessionIds");
+  // And changed the regular run.
+  const changed = settingsSchema.parse({
+    ...cloudSettings,
+    dayPlans: { [day]: { type: "run", routine: null, run: tempo } },
+  });
+  const neither = watchSnapshot({ ...state, cloudSettings: changed }, scope, null, now);
+  expect(neither).toMatchObject({ runsDay: day });
+  expect(neither).not.toHaveProperty("running");
+  // And moved the account to a time zone where it is already tomorrow.
+  const ahead = settingsSchema.parse({ ...settings, timezone: "Pacific/Kiritimati" });
+  const late = Date.parse(`${day}T15:00:00Z`);
+  const tomorrow = watchSnapshot({ ...state, cloudSettings: ahead }, scope, null, late);
+  expect(tomorrow).toMatchObject({ runsDay: "2026-01-06" });
+  expect(tomorrow).not.toHaveProperty("running");
+  // Fitness refused first-time settings, so it has no plan.
+  const none = watchSnapshot({ ...state, cloudSettings: null }, scope, null, now);
+  expect(none).toMatchObject({ runsDay: day });
+  expect(none).not.toHaveProperty("running");
+  // A change waiting to send keeps today's runs, and tells the Watch it is waiting.
+  const waiting = watchSnapshot({ ...state, profilePending: true, pendingRecordIds: [settingsId] }, scope, null, now);
+  expect(waiting).toMatchObject({ running: { run: easy }, pendingWorkoutIds: [settingsId] });
 });
 
 test("finished strength workout IDs are shared with the Watch so it saves finished sessions and discards deleted drafts", () => {

@@ -56,7 +56,7 @@ import { Card } from "./ui/card";
 import { SessionSwatch } from "./ui/session-swatch";
 import { StatusCircle } from "./ui/status-circle";
 import { textLinkVariants } from "./ui/text-link";
-import { TotalsRing } from "./ui/totals-ring";
+import { FoodArc, TotalsRing } from "./ui/totals-ring";
 
 /**
  * The week: a dense list of days beside the selected day. From 1024px the
@@ -313,49 +313,6 @@ function WeekList({ monday }: { monday: string }) {
 const ringSize = 44;
 const ringStroke = 5;
 
-/** The day's food as one arc in the emphasis colour, with the kcal inside. */
-function FoodArc({ calories, target }: { calories: number; target: number }) {
-  const radius = (ringSize - ringStroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const share = target > 0 ? Math.min(1, calories / target) : 0;
-  const centre = ringSize / 2;
-  return (
-    <span className="relative inline-grid flex-none place-items-center">
-      <svg
-        width={ringSize}
-        height={ringSize}
-        viewBox={`0 0 ${ringSize} ${ringSize}`}
-        fill="none"
-        aria-hidden="true"
-        focusable="false"
-        className="col-start-1 row-start-1 -rotate-90"
-      >
-        <circle
-          cx={centre}
-          cy={centre}
-          r={radius}
-          strokeWidth={ringStroke}
-          className="stroke-border"
-        />
-        {share > 0 && (
-          <circle
-            cx={centre}
-            cy={centre}
-            r={radius}
-            strokeWidth={ringStroke}
-            strokeLinecap="round"
-            strokeDasharray={`${share * circumference} ${circumference}`}
-            className="stroke-emphasis"
-          />
-        )}
-      </svg>
-      <span className="col-start-1 row-start-1 font-mono text-[0.6875rem] leading-none font-semibold tabular-nums">
-        {Math.round(calories)}
-      </span>
-    </span>
-  );
-}
-
 const ringNameClass =
   "text-xs font-medium text-secondary-foreground max-sm:mt-0.5";
 const ringItemClass = "flex flex-col items-center gap-1 sm:flex-row sm:gap-2.5";
@@ -420,7 +377,12 @@ function WeekTotals({
         aria-label={`Food ${date === today ? "today" : formatShortDate(date)}: ${Math.round(food.calories)} of ${settings.calories} kcal, ${Math.round(food.protein)} of ${settings.protein} g protein`}
         render={<Link to="/food" search={dateSearch(date, today)} />}
       >
-        <FoodArc calories={food.calories} target={settings.calories} />
+        <FoodArc
+          calories={food.calories}
+          target={settings.calories}
+          size={ringSize}
+          stroke={ringStroke}
+        />
         <span className={ringNameClass}>{weekCopy.kcal}</span>
       </Button>
     </section>

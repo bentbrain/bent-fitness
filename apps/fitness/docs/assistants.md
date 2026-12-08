@@ -135,6 +135,12 @@ The owner reviews the steps on the website before accepting. A running-only prop
 
 When `fitness_get_training_plan` returns `additionalSessionsSaved: true`, a proposal can add sessions alongside the current plan with `additionalSessions`. Leave out `schedule` and `routines`. Key each entry by a date written as `YYYY-MM-DD`, today or later, with a list of sessions: a run with `type: "run"` and its `run` steps, or a strength session with `type: "strength"` and its own `routine`. A date holds up to 7 added sessions, counting those already planned, and a proposal adds up to 180. Accepting keeps the repeating week, its routines and the sessions already planned on those dates. Warnings and errors name these sessions by their place in `additionalSessions`.
 
+### Changing added sessions
+
+A run from `datedRuns` takes the place of the date's regular session. Sessions added to that date stay beside it, so the dry run lists them under `alongside` for each dated run, and a date left with more than one run gets a warning.
+
+To take a session off a date it was added to, send `sessionChanges`, keyed by a date written as `YYYY-MM-DD`, today or later. Each entry names the session by its `id`, from `additionalSessions` in `fitness_get_training_plan`, or from `fitness_list_schedule` or `fitness_get_day` with read access, with `remove: true`. To change an added run, remove it and add the new run to the same date with `additionalSessions`; a removal frees its place for an addition. When the new run keeps the removed run's steps, copy the removed run's `repeats` into it so the run planner keeps its repeat groups. Fitness refuses an id that isn't added to that date, the regular session's id and a session with a started or recorded result. The dry run lists each removal in `datedSessions` with what it `removes`. The review page lists each removed session with its steps, numbered like the week when names repeat, and accepting checks the sessions again.
+
 ### Custom exercises
 
 When no catalogue exercise fits, a proposal can carry `customExercises`: up to 10 exercises written for the account. Each has an `id` of `custom-` followed by lowercase words joined by hyphens, which catalogue ids never use, and a `name`, `equipment`, `load`, `pattern`, `muscles`, optional `level`, `mode`, `side`, a starting `sets`, `min`, `max` and `rest`, and a written guide: `setup`, one to six `steps` and `avoid`. Routines name it by `id` and take its name, mode, sides and load type. A routine can also name a custom exercise the account already has.

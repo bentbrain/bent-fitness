@@ -303,9 +303,7 @@ const motions: Motion[] = [
         key={run}
         className="rounded-lg border border-border-strong bg-popover p-2 shadow-lift motion-safe:animate-palette motion-reduce:animate-fade-in"
       >
-        <p className="m-0 text-sm text-muted-foreground">
-          Search, start or ask…
-        </p>
+        <p className="m-0 text-sm text-muted-foreground">Search or start…</p>
       </div>
     ),
   },

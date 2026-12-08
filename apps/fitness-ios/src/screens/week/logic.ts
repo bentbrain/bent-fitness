@@ -30,7 +30,7 @@ import { runText } from "../../logic/format";
  * `@bent/fitness-contracts/week`.
  */
 
-export { dayInfo, planRoutine } from "@bent/fitness-contracts/week";
+export { dayInfo, planRoutine, plannedRunStatus } from "@bent/fitness-contracts/week";
 
 /** Whether a value is a calendar day such as 2026-11-27. */
 export function isDay(value: string | undefined): value is string {

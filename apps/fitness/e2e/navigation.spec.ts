@@ -51,6 +51,7 @@ import {
   targetStatus,
   type RingMode,
 } from "@bent/fitness-contracts/food-rings";
+import { navigateInApp, openFromOutside } from "./open-from-outside";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -381,6 +382,54 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   await expect(
     page.getByRole("link", { name: "Resume workout", exact: true }),
   ).toHaveCount(0);
+});
+
+test("a workout opened directly keeps its header's height from the first paint", async ({
+  page,
+}) => {
+  await page
+    .getByRole("link", { name: "View workout plan", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Log workout for Mon 5 Jan 2026",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.addInitScript(() => {
+    const seen = { shift: 0, heights: [] as number[] };
+    Reflect.set(window, "__header", seen);
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        if (!Reflect.get(entry, "hadRecentInput"))
+          seen.shift += Number(Reflect.get(entry, "value"));
+    }).observe({ type: "layout-shift", buffered: true });
+    // The header's height in each frame from the server's first draw until
+    // the workout's own bar fills it.
+    const sample = () => {
+      const header = document.querySelector("header[aria-label='App header']");
+      if (header) seen.heights.push(header.getBoundingClientRect().height);
+      if (!document.querySelector("[data-slot=workout-bar]"))
+        requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("timer", { name: "Workout elapsed time", exact: true }),
+  ).toBeVisible();
+  const seen = z
+    .object({ shift: z.number(), heights: z.array(z.number()) })
+    .parse(await page.evaluate(() => Reflect.get(window, "__header")));
+  const opened = await page
+    .locator("header[aria-label='App header']")
+    .evaluate((header) => header.getBoundingClientRect().height);
+  expect(seen.heights.length).toBeGreaterThan(0);
+  for (const height of seen.heights)
+    expect(Math.abs(height - opened)).toBeLessThan(1);
+  expect(seen.shift).toBeLessThan(0.05);
 });
 
 test("finishing a workout opens history and browser Back keeps it completed", async ({
@@ -1247,6 +1296,28 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await page
     .getByRole("button", { name: /^Cool down, .*Edit step$/ })
     .press("Alt+ArrowDown");
+  // Move repeat up and down move the whole repeat, and focus stays on the
+  // button pressed, which turns off at the top of the plan.
+  const repeatUp = page.locator(
+    "[data-slot=run-plan-repeat] [data-move-repeat=up]",
+  );
+  await expect(repeatUp).toHaveAccessibleName(
+    "Move repeat up, Repeat, position 2, 3 times, Fast, Recovery",
+  );
+  await repeatUp.click();
+  await expect(page.getByText("Repeat, position 1")).toBeAttached();
+  await expect(repeatUp).toBeFocused();
+  await expect(repeatUp).toHaveAttribute("aria-disabled", "true");
+  await expect(repeatUp).toHaveAccessibleName(
+    /^Move repeat up, Repeat, position 1, /,
+  );
+  await page
+    .getByRole("button", { name: /^Move repeat down, Repeat, position 1, / })
+    .click();
+  await expect(page.getByText("Repeat, position 2")).toBeAttached();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    /^Warm up 10 min → 3 × Fast 1 min/,
+  );
   // A block dragged from Add a block lands where the line shows.
   const easy = page.getByRole("button", { name: "Add Easy", exact: true });
   // Below the sticky overview, with the top of the plan in view too.
@@ -2722,25 +2793,125 @@ test("plan actions stay in reach and exercise guides keep session values", async
   await expect(page.locator("[data-slot=exercise-tile]")).toHaveCount(
     catalogue.length,
   );
-  const rowTile = page.getByRole("link", { name: /^Supported one-arm row/ });
-  // On phones, Tab from the tile that opened a guide reaches the guide
-  // before the header, and closing it returns focus to the tile.
-  if ((page.viewportSize()?.width ?? 0) < 1024) {
+  const rowTile = page.getByRole("link", {
+    name: /^How to do Supported one-arm row,/,
+  });
+  const guideTitle = page.locator("[data-slot=guide-title]");
+  // Routine filters end in "routine", so none shares a fixed filter's name.
+  const filters = page.getByRole("group", { name: "Show exercises" });
+  for (const name of ["All", "Strength A routine", "Not in your routines"])
+    await expect(
+      filters.getByRole("button", { name, exact: true }),
+    ).toHaveCount(1);
+  const phone = (page.viewportSize()?.width ?? 0) < 1024;
+  if (phone) {
+    // On phones, a tile moves focus to the guide's title, which shows the
+    // focus outline in both themes. Tab reaches the guide before the
+    // header, and closing it returns focus to the tile.
     await rowTile.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/guides\?exercise=row$/);
     await expect(
       page.getByRole("group", { name: "Supported one-arm row" }),
     ).toBeVisible();
+    await expect(guideTitle).toBeFocused();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(
+        await guideTitle.evaluate((title) => {
+          const style = getComputedStyle(title);
+          return [
+            title.matches(":focus-visible"),
+            style.outlineStyle,
+            style.outlineWidth,
+          ];
+        }),
+      ).toEqual([true, "solid", "2px"]);
+    }
+    await page.emulateMedia({ colorScheme: null });
     await page.keyboard.press("Tab");
     const focused = page.locator(":focus");
     await expect(focused).toHaveAccessibleName("Close guide");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/guides$/);
     await expect(rowTile).toBeFocused();
+    // A tile opened in another tab leaves this one as it was, and Back to
+    // the earlier guide leaves focus where it is.
+    const [other] = await Promise.all([
+      page.context().waitForEvent("page"),
+      page
+        .getByRole("link", { name: /^How to do Goblet squat,/ })
+        .click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await other.close();
+    await expect(page).toHaveURL(/\/guides$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(guideTitle).toBeVisible();
+    await expect(guideTitle).not.toBeFocused();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/guides$/);
+  } else {
+    // Clicking the tile of a guide that's already open, such as one opened
+    // from a link, adds no history entry.
+    await page.goto("/guides?exercise=row");
+    const entries = await page.evaluate(() => history.length);
+    await rowTile.click();
+    await expect(rowTile).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.getByRole("link", { name: "Close guide" }).click();
+    await expect(page).toHaveURL(/\/guides$/);
+    // From 1024px the catalogue narrows to two columns beside a guide, and
+    // the opened tile scrolls back into view.
+    const tiles = page.locator("[data-slot=exercise-tile] a");
+    const low = tiles.nth(Math.floor(catalogue.length / 2) + 2);
+    await low.evaluate((tile) => tile.scrollIntoView({ block: "end" }));
+    await low.click();
+    await expect(page).toHaveURL(/\/guides\?exercise=/);
+    await expect(low).toBeInViewport({ ratio: 1 });
+    await expect(low).toBeFocused();
+    // Clicking the open tile again, then narrowing the window, leaves
+    // focus on the tile.
+    await low.click();
+    const viewport = page.viewportSize();
+    if (!viewport) throw Error("Missing viewport");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(guideTitle).toBeVisible();
+    await expect(guideTitle).not.toBeFocused();
+    await page.setViewportSize(viewport);
+    await page.getByRole("link", { name: "Close guide" }).click();
+    await expect(page).toHaveURL(/\/guides$/);
   }
   await rowTile.click();
   await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+  if (phone) {
+    // Back to a guide keeps the reading position the router restores and
+    // leaves focus where it is.
+    await expect(guideTitle).toBeFocused();
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Week", exact: true })
+      .click();
+    await expect(page).not.toHaveURL(/\/guides/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await expect(guideTitle).not.toBeFocused();
+    // So does Forward to it after a reload.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides$/);
+    await page.reload();
+    // The catalogue finishes opening first, so the router restores the
+    // position against the full list rather than its placeholder.
+    await expect(rowTile).toBeVisible();
+    await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await expect(guideTitle).not.toBeFocused();
+  }
   // The How to opens beside the list on wide screens and in its place on phones.
   const howTo = page.getByRole("group", { name: "Supported one-arm row" });
   await expect(howTo).toBeVisible();
@@ -3437,7 +3608,7 @@ test("exercises an assistant wrote show their guide and switch to an illustrated
   await writeCustomExercises(page, [highRow, sideRaise]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Cable high row/ });
+  const tile = page.getByRole("link", { name: /^How to do Cable high row,/ });
   await expect(tile).toContainText("Written by your assistant");
   await tile.click();
   await expect(page).toHaveURL(/exercise=custom-cable-high-row/);
@@ -4087,7 +4258,8 @@ test("a page whose first load failed loads again by itself once back online, and
     }
     return route.fulfill({ response, body: text });
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => refused).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection comes back; nothing else is done on the page.
@@ -4322,35 +4494,6 @@ test("Fitness refuses a save queued for another account and the change stays in 
     .poll(async () => JSON.stringify(await records(page)))
     .toContain('"date":"2026-01-05","kg":70');
 });
-
-/** Moves to `href` inside the app, as a link does, without reloading. */
-async function navigateInApp(page: Page, href: string) {
-  await page.evaluate(async (target) => {
-    const router: unknown = Reflect.get(window, "__TSR_ROUTER__");
-    const navigate: unknown =
-      router && typeof router === "object"
-        ? Reflect.get(router, "navigate")
-        : undefined;
-    if (typeof navigate !== "function") throw Error("No router on the page");
-    await Reflect.apply(navigate, router, [{ href: target }]);
-  }, href);
-}
-/**
- * Opens `href`, by default the current page, from a page outside the app,
- * with Clerk already open, as after a sign-in.
- */
-async function openFromOutside(page: Page, href?: string) {
-  const target =
-    href ?? new URL(page.url()).pathname + new URL(page.url()).search;
-  await page.goto("/beta");
-  await page.waitForFunction(() => {
-    const clerk: unknown = Reflect.get(window, "Clerk");
-    return typeof clerk === "object" && clerk !== null
-      ? Reflect.get(clerk, "loaded") === true
-      : false;
-  });
-  await navigateInApp(page, target);
-}
 
 test("a load Fitness doesn't answer fails after its deadline, and the next one runs", async ({
   page,
@@ -4757,7 +4900,8 @@ test("a page back online before its first load fails loads again by itself when 
     await route.abort();
     failed += 1;
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page);
   await expect.poll(() => held).toBeGreaterThan(0);
   await expect.poll(q.pendingKeys).toHaveLength(1);
   // The connection drops and comes back while those loads are still
@@ -4854,7 +4998,7 @@ test("catalogue exercises without an illustration show their written guide and v
   await writeCustomExercises(page, [facePull]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Seated leg press/ });
+  const tile = page.getByRole("link", { name: /^How to do Seated leg press,/ });
   await expect(
     tile.locator("[data-slot=exercise-thumb][data-empty]"),
   ).toHaveCount(1);
@@ -5381,7 +5525,7 @@ test("the date card announces the day and keeps focus after the browser's Back a
   await expect(previous).toBeFocused();
 });
 
-test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({
+test("the command bar opens with its shortcut, finds this week's sessions, opens pages and records a run", async ({
   page,
 }) => {
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
@@ -5394,9 +5538,21 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   const search = bar.getByRole("combobox", { name: "Search, start or go to" });
   await expect(search).toBeFocused();
   await search.fill("Strength B");
-  await bar.getByRole("option", { name: /^Strength B · Wed 7 Jan, / }).click();
+  // This week is the current week, so the session's date moves with the clock.
+  // Month names vary in length, such as "Sept" for September.
+  const session = bar
+    .getByRole("option", { name: /^Strength B, \p{L}+ \d{1,2} \p{L}+\.?, /u })
+    .first();
+  const day = Number(
+    /^Strength B, \p{L}+ (\d{1,2}) /u.exec(
+      (await session.getAttribute("aria-label")) ?? "",
+    )?.[1],
+  );
+  await session.click();
   await expect(bar).toBeHidden();
-  await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
+  await expect(page).toHaveURL(/\/(\?date=\d{4}-\d{2}-\d{2})?$/);
+  const date = new URL(page.url()).searchParams.get("date");
+  if (date) expect(Number(date.slice(8))).toBe(day);
   await page
     .getByRole("button", { name: "Search, start or go to", exact: true })
     .click();
@@ -5407,6 +5563,15 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   await page.keyboard.press("Enter");
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/guides$/);
+  // Record a run opens a Run form for today.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(bar).toBeVisible();
+  await bar
+    .getByRole("combobox", { name: "Search, start or go to" })
+    .fill("run");
+  await bar.getByRole("option", { name: "Record a run", exact: true }).click();
+  await expect(bar).toBeHidden();
+  await expect(page).toHaveURL(/\/run$/);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");

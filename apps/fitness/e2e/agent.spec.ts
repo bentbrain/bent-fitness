@@ -15,6 +15,7 @@ import { hydrateOnNavigation } from "./hydration";
 import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
+import { openFromOutside } from "./open-from-outside";
 
 const email = "fitness-a+clerk_test@example.com";
 const entrySchema = z.object({
@@ -127,7 +128,7 @@ test("an agent finds every control by name on each screen", async ({
 }) => {
   const screens: [string, string[]][] = [
     ["/", ["Week", "Exercises", "Food", "Progress", "Settings"]],
-    ["/guides", ["Goblet squat"]],
+    ["/guides", ["How to do Goblet squat"]],
     [
       "/guides?exercise=squat",
       ["Close guide", "Report a problem with this illustration"],
@@ -1030,7 +1031,8 @@ test("the account opens without WebMCP or AbortSignal.any", async ({
     Reflect.deleteProperty(document, "modelContext");
     Reflect.deleteProperty(AbortSignal, "any");
   });
-  await page.reload();
+  // Opened from outside the app, the page reads the account itself.
+  await openFromOutside(page, "/");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),

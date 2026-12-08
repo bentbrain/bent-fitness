@@ -1,6 +1,6 @@
 import { lastExercise, setResult } from "@bent/fitness-contracts/domain";
 import type { Exercise, RecordEntry, Routine, Settings } from "@bent/fitness-contracts/domain";
-import { demonstrationSearchUrl, libraryExercises } from "@bent/fitness-contracts/custom";
+import { catalogueFacts, demonstrationSearchUrl, libraryExercises } from "@bent/fitness-contracts/custom";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 
@@ -89,15 +89,7 @@ export function filterCatalogue(library: Exercise[], routines: Routine[], filter
   return library;
 }
 
-/**
- * An exercise's short facts for the catalogue: "2 × 8–12 each side" from
- * the routine's prescription, "Reps" for one in no routine, or "Timed hold".
- */
-export function catalogueFacts(exercise: Exercise, planned: boolean) {
-  const side = exercise.side ? " each side" : "";
-  if (exercise.mode === "seconds") return `Timed hold${side}`;
-  return planned ? `${exercise.sets} × ${exercise.min}–${exercise.max}${side}` : `Reps${side}`;
-}
+export { catalogueFacts };
 
 /**
  * The line above a How to sheet's title: the routines that use the exercise,

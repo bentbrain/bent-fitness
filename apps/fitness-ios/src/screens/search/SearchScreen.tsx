@@ -11,26 +11,47 @@ import { AppText, Eyebrow } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
-import { activeWorkout } from "../week/logic";
-import { matchRange, searchGroups } from "./results";
-import type { SearchLead, SearchResult, SearchTarget } from "./results";
+import { matchRange, searchCopy, searchGroups } from "@bent/fitness-contracts/search";
+import type { SearchIcon, SearchResult, SearchTarget } from "@bent/fitness-contracts/search";
 import { openInProgress } from "../../navigation/progress";
+import { openNewRun } from "../../navigation/run";
+import { useStartWorkout } from "../week/useStartWorkout";
+import { planRoutine } from "@bent/fitness-contracts/week";
 
-const leadIcons: Record<Extract<SearchLead, { icon: string }>["icon"], SFSymbol> = {
-  calendar: "calendar",
-  chart: "chart.line.uptrend.xyaxis",
-  history: "clock.arrow.circlepath",
-  scale: "scalemass",
+const leadIcons: Record<SearchIcon, SFSymbol> = {
+  play: "play.fill",
+  plus: "plus",
   food: "fork.knife",
+  scale: "scalemass",
+  chart: "chart.line.uptrend.xyaxis",
+  week: "calendar",
+  exercises: "dumbbell",
+  progress: "chart.line.uptrend.xyaxis",
+  history: "clock.arrow.circlepath",
+  schedule: "repeat",
+  settings: "gearshape",
+  info: "info.circle",
 };
 
 /** Opens a result's screen, in its own tab. */
 function useOpen() {
   const navigation = useTabNavigation<"SearchTab">();
-  const { setDate } = useConfiguredAccount();
+  const { settings, setDate } = useConfiguredAccount();
+  const openWorkout = (workoutId: string) =>
+    navigation.navigate("WeekTab", { screen: "Workout", params: { workoutId }, initial: false });
+  const { start } = useStartWorkout(openWorkout);
   return (target: SearchTarget) => {
     haptic("selection");
     switch (target.to) {
+      case "resume":
+        openWorkout(target.workoutId);
+        return;
+      case "start": {
+        // The planned session's own routine, as Week starts it.
+        const routine = planRoutine(settings, target.date, target.routineId, target.sessionId)?.routine;
+        if (routine) start(routine, target.date, target.sessionId);
+        return;
+      }
       case "plan":
         navigation.navigate("WeekTab", {
           screen: "Plan",
@@ -38,12 +59,35 @@ function useOpen() {
           initial: false,
         });
         return;
+      case "runPlan":
+        openNewRun(navigation, { date: target.date, sessionId: target.sessionId });
+        return;
+      case "recordRun":
+        openNewRun(navigation, { date: target.date });
+        return;
+      case "weighIn":
+        navigation.navigate("ProgressTab", { screen: "Body", initial: false });
+        return;
       case "day":
         setDate(target.date);
         navigation.navigate("WeekTab", { screen: "Week" });
         return;
-      case "weighIn":
-        navigation.navigate("ProgressTab", { screen: "Body", initial: false });
+      case "guide":
+        navigation.navigate("ExerciseGuide", { id: target.exerciseId });
+        return;
+      case "page":
+        openPage(target.page);
+        return;
+    }
+  };
+
+  function openPage(page: Extract<SearchTarget, { to: "page" }>["page"]) {
+    switch (page) {
+      case "week":
+        navigation.navigate("WeekTab", { screen: "Week" });
+        return;
+      case "exercises":
+        navigation.navigate("ExercisesTab", { screen: "Exercises" });
         return;
       case "food":
         navigation.navigate("FoodTab", { screen: "Food" });
@@ -54,8 +98,15 @@ function useOpen() {
       case "history":
         openInProgress(navigation, "History");
         return;
+      // Settings and the repeating week open over Search, as the account button opens them over any tab.
+      case "schedule":
+        navigation.navigate("PlanSettings");
+        return;
+      case "settings":
+        navigation.navigate("Settings");
+        return;
     }
-  };
+  }
 }
 
 /** Text with the query marked. */
@@ -145,21 +196,16 @@ function ResultRow({
 }
 
 /**
- * The Search tab: the command bar's results on iPhone. Type to find an
- * action, a session this week or a lift; an empty search lists them all.
+ * The Search tab: the command bar's results on iPhone, from the shared
+ * search rules. Type to find an action, a session this week, a lift, a page
+ * or an exercise's guide; an empty search lists them all.
  */
 export function SearchScreen() {
   const navigation = useTabNavigation<"SearchTab">();
   const { settings, sync, today } = useConfiguredAccount();
   const [query, setQuery] = useState("");
   const open = useOpen();
-  const groups = searchGroups({
-    settings,
-    records: sync.records,
-    today,
-    query,
-    active: activeWorkout(sync.records)?.data,
-  });
+  const groups = searchGroups({ settings, records: sync.records, today, query, storedContract: sync.storedContract });
   const first = query.trim() ? groups[0]?.results[0] : undefined;
   // The Search key opens the result shown first when it's pressed.
   const openFirst = useRef(() => {});
@@ -196,7 +242,7 @@ export function SearchScreen() {
           </View>
         ))
       ) : (
-        <EmptyState icon="magnifyingglass" title="No results" body={`Nothing matches “${query.trim()}”.`} />
+        <EmptyState icon="magnifyingglass" title="No results" body={searchCopy.empty} />
       )}
     </Screen>
   );

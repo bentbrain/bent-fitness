@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NavigationAction } from "@react-navigation/native";
 import { openInProgress } from "../src/navigation/progress";
+import { openNewRun } from "../src/navigation/run";
 import { openTab } from "../src/navigation/tabs";
 
 type Route = { name: string; state?: { key?: string } };
@@ -54,16 +55,93 @@ describe("opening Progress from another tab", () => {
   });
 });
 
+describe("opening a new Run form from Search", () => {
+  test("pushes a new form onto the open Week stack, so a Run form already open there is never reused", () => {
+    const { navigation, dispatched } = searchScreen({ name: "ProgressTab" });
+    openNewRun(navigation, { date: "2026-12-05", sessionId: "session-1" });
+    openNewRun(navigation, { date: "2026-12-02" });
+    // Navigating would update the params of a Run form on top of the stack and keep its fields.
+    expect(dispatched).toEqual([
+      { type: "NAVIGATE", payload: { name: "WeekTab" } },
+      {
+        type: "PUSH",
+        payload: { name: "Run", params: { date: "2026-12-05", sessionId: "session-1" } },
+        target: "week-stack",
+      },
+      { type: "NAVIGATE", payload: { name: "WeekTab" } },
+      { type: "PUSH", payload: { name: "Run", params: { date: "2026-12-02" } }, target: "week-stack" },
+    ]);
+  });
+});
+
 describe("opening a tab from a reminder, a widget link or the Health step", () => {
-  function open(destination: Parameters<typeof openTab>[1]) {
+  type Tab = { name: string; state?: { key: string; routes: { name: string }[] } };
+  // The tabs as the app opens: Week has opened and Food hasn't yet.
+  const fresh: Tab[] = [
+    { name: "WeekTab", state: { key: "week-stack", routes: [{ name: "Week" }] } },
+    { name: "FoodTab" },
+  ];
+
+  function open(destination: Parameters<typeof openTab>[1], tabs: Tab[] = [{ name: "WeekTab" }, { name: "FoodTab" }]) {
     const dispatched: NavigationAction[] = [];
-    openTab({ dispatch: (action) => dispatched.push(action) }, destination);
+    openTab(
+      {
+        dispatch: (action) => dispatched.push(action),
+        getRootState: () => ({ routes: [{ name: "Tabs", state: { routes: tabs } }, { name: "ExerciseGuide" }] }),
+      },
+      destination,
+    );
     return dispatched;
   }
 
+  test("an opened Week tab goes back to its Week screen instead of pushing a second one", () => {
+    // A workout pushed above Week asks before it closes only when typed values
+    // remain that are neither saved to the account nor kept on the iPhone.
+    const week: Tab = {
+      name: "WeekTab",
+      state: { key: "week-stack", routes: [{ name: "Week" }, { name: "Workout" }] },
+    };
+    expect(open("week", [week, { name: "FoodTab" }])).toEqual([
+      { type: "NAVIGATE", payload: { name: "Tabs", params: { screen: "WeekTab" }, pop: true } },
+      { type: "NAVIGATE", payload: { name: "Week", pop: true }, target: "week-stack" },
+    ]);
+  });
+
+  test("with a second tabs route above a root sheet, the link uses the topmost one's stack", () => {
+    // The exercise guide's Open in Exercises adds a tabs route above the guide.
+    const dispatched: NavigationAction[] = [];
+    const week = (key: string): Tab => ({ name: "WeekTab", state: { key, routes: [{ name: "Week" }] } });
+    openTab(
+      {
+        dispatch: (action) => dispatched.push(action),
+        getRootState: () => ({
+          routes: [
+            { name: "Tabs", state: { routes: [week("week-stack-1")] } },
+            { name: "ExerciseGuide" },
+            { name: "Tabs", state: { routes: [week("week-stack-2")] } },
+          ],
+        }),
+      },
+      "week",
+    );
+    expect(dispatched.at(-1)).toMatchObject({ target: "week-stack-2" });
+  });
+
+  test("an opened Food tab goes back to its Food screen the same way", () => {
+    const food: Tab = {
+      name: "FoodTab",
+      state: { key: "food-stack", routes: [{ name: "Food" }, { name: "FoodSavedMeals" }] },
+    };
+    expect(open("food", [fresh[0]!, food]).at(-1)).toEqual({
+      type: "NAVIGATE",
+      payload: { name: "Food", pop: true },
+      target: "food-stack",
+    });
+  });
+
   // `pop` returns to the existing tabs route and closes a root sheet above it,
   // such as the date card's calendar, where a plain navigate adds a second tabs route.
-  test("a reminder returns to the existing tabs at Week", () => {
+  test("before the Week tab opens, a reminder opens it in the existing tabs", () => {
     expect(open("week")).toEqual([
       {
         type: "NAVIGATE",
@@ -72,8 +150,8 @@ describe("opening a tab from a reminder, a widget link or the Health step", () =
     ]);
   });
 
-  test("a widget link to Food returns to the existing tabs at Food", () => {
-    expect(open("food")).toEqual([
+  test("before the Food tab opens, a widget link opens it at Food in the existing tabs", () => {
+    expect(open("food", fresh)).toEqual([
       {
         type: "NAVIGATE",
         payload: { name: "Tabs", params: { screen: "FoodTab", params: { screen: "Food" } }, pop: true },
@@ -93,7 +171,7 @@ describe("opening a tab from a reminder, a widget link or the Health step", () =
   });
 
   test("a waiting Health step opens above Week in the existing tabs", () => {
-    expect(open("health")).toEqual([
+    expect(open("health", fresh)).toEqual([
       {
         type: "NAVIGATE",
         payload: {

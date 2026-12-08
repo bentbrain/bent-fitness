@@ -115,14 +115,14 @@ final class SyncFlowTests: XCTestCase {
     XCTAssertEqual(atHealthStep.imports, 0)
   }
 
-  /// Waits up to 90 seconds for sign-in to finish. On a slow Simulator a
+  /// Waits up to 150 seconds for sign-in to finish. On a slow Simulator a
   /// sign-in request can fail with "The network connection was lost": the
   /// sign-in screen shows that error, and the flow signs in again, up to
   /// twice, as someone would. Any other sign-in error ends the flow.
   private func signedIn(_ app: XCUIApplication, signIn: XCUIElement) -> Bool {
     let settings = element(app, "open-settings")
     let failed = element(app, "sign-in-message")
-    let deadline = Date().addingTimeInterval(90)
+    let deadline = Date().addingTimeInterval(150)
     var retries = 0
     while !settings.exists {
       guard deadline.timeIntervalSinceNow > 0 else { return false }

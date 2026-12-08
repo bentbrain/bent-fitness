@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { createWorkout, defaultSettings, sessionMinutes, withNutrient } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
-import { WidgetPublisher, signedOutSnapshot, widgetDays, widgetLink, widgetSnapshot } from "../src/logic/widget";
+import {
+  WidgetPublisher,
+  settingUpSnapshot,
+  signedOutSnapshot,
+  widgetDays,
+  widgetLink,
+  widgetSnapshot,
+} from "../src/logic/widget";
 import type { WidgetDay, WidgetSnapshot, WidgetStore } from "../src/logic/widget";
 
 // Synthetic plan: Monday 23 Nov 2026 starts a week of
@@ -283,6 +290,10 @@ describe("the widget snapshot", () => {
   test("signed out, holds no account data", () => {
     expect(signedOutSnapshot).toEqual({ version: 1, status: "signedOut" });
   });
+
+  test("while the plan is set up, holds no account data", () => {
+    expect(settingUpSnapshot).toEqual({ version: 1, status: "settingUp" });
+  });
 });
 
 describe("widget links", () => {
@@ -342,6 +353,16 @@ describe("WidgetPublisher", () => {
     expect(await publisher.publish(snapshot(at("2026-11-23T07:00:00Z")), 1)).toBe("unchanged");
     expect(await publisher.publish(snapshot(at("2026-11-24T06:00:00Z")), 1)).toBe("saved");
     expect(target.files).toHaveLength(2);
+  });
+
+  test("the setup snapshot replaces an earlier signed-out one, and the account's replaces it", async () => {
+    const target = store();
+    const publisher = new WidgetPublisher(target.value);
+    expect(await publisher.signOut(1)).toBe("saved");
+    expect(await publisher.publish(settingUpSnapshot, 1)).toBe("saved");
+    expect(target.current()).toBe(JSON.stringify(settingUpSnapshot));
+    expect(await publisher.publish(snapshot(at("2026-11-23T06:00:00Z")), 1)).toBe("saved");
+    expect(JSON.parse(target.current() ?? "null")).toMatchObject({ status: "signedIn" });
   });
 
   test("signing out drops waiting snapshots and writes the signed-out one last", async () => {

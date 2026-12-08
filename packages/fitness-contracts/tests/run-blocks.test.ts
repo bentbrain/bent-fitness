@@ -28,6 +28,7 @@ import {
   runPlanDraft,
   runRepeatCanSkipLast,
   runRepeats,
+  runRepeatSpoken,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
@@ -403,6 +404,25 @@ describe("moving steps", () => {
       "Warm up",
       "Cool down",
     ]);
+    // Move repeat up and Move repeat down stop at the plan's ends.
+    const top = moveRunBlock(blocks, repeatId, -1).blocks;
+    expect(runBlockPlace(top, repeatId)).toBe("Repeat, position 1");
+    expect(runBlockMoves(top, repeatId)).toMatchObject({
+      up: false,
+      down: true,
+    });
+    expect(moveRunBlock(top, repeatId, -1).blocks).toBe(top);
+    const bottom = moveRunBlock(blocks, repeatId, 1).blocks;
+    expect(names(bottom)).toEqual([
+      "Warm up",
+      "Cool down",
+      "4×[Fast,Jog recovery]",
+    ]);
+    expect(runBlockMoves(bottom, repeatId)).toMatchObject({
+      up: true,
+      down: false,
+    });
+    expect(moveRunBlock(bottom, repeatId, 1).blocks).toBe(bottom);
   });
 
   test("Move into repeat and Move out of repeat need no drag", () => {
@@ -573,6 +593,9 @@ describe("the overview", () => {
     );
     expect(runBlockStepSpoken(repeat.steps[1]!, repeat)).toBe(
       "Jog recovery, 90 sec, No pace, in Repeat, 4 times",
+    );
+    expect(runRepeatSpoken(blocks, repeat)).toBe(
+      "Repeat, position 2, 4 times, Fast, Jog recovery",
     );
     expect(runDraftPace({ ...repeat.steps[1]!, fast: "4:", slow: "" })).toBe(
       "4:–? /km",

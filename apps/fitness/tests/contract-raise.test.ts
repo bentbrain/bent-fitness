@@ -181,6 +181,29 @@ test("a newer run whose TestFlight log can't be read is ruled out, and older run
   ).rejects.toThrow(
     "The readable Deploy Fitness iOS logs don't confirm TestFlight build 16 for records contract 5. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
   );
+  // A baseline build comes from the repository's record, so the refusal
+  // names it apart from the builds the readable logs show.
+  const baseline = {
+    sha: sha("8"),
+    buildNumber: 41,
+    recordsContract: 9,
+    url: "https://github.com/bentbrain/bent-mono/actions/runs/7",
+  };
+  await expect(
+    checkTestFlight(
+      5,
+      16,
+      github([run(sha("c"), 3)], {
+        [sha("c")]: { contract: 5, build: "16", unreadableLog: true },
+      }).gh,
+      baseline,
+    ),
+  ).rejects.toThrow(
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 16 for records contract 5. The release baseline records build 41. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+  );
+  await expect(checkTestFlight(5, 14, gh, baseline)).rejects.toThrow(
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 14 for records contract 5. They show builds 15. The release baseline records build 41. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+  );
 });
 
 test("the baseline's TestFlight release counts as evidence", async () => {

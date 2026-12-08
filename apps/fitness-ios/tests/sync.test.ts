@@ -239,6 +239,148 @@ describe("sync engine", () => {
     expect([...fitness.records.values()].some((r) => r.data.kind === "meal")).toBe(true);
   });
 
+  test("a queued settings change shows Fitness's settings once Fitness has newer ones", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    fitness.state.offline = true;
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    // The change is waiting to send, so Fitness's answer is still to come.
+    expect(engine.getState()).toMatchObject({ profilePending: true, pendingRecordIds: [settingsId] });
+    expect(engine.getState().cloudSettings).toBeUndefined();
+    const elsewhere = { ...settings, calories: 1900 };
+    fitness.records.set(settingsId, { ...settingsRecord, revision: 2, data: elsewhere });
+    fitness.state.offline = false;
+    await engine.refresh();
+    const state = engine.getState();
+    expect(state.settings?.calories).toBe(2500);
+    expect(state.cloudSettings).toEqual(elsewhere);
+  });
+
+  test("a settings save whose reply is lost leaves Fitness's answer to come", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    const save = fitness.transport.save;
+    fitness.transport.save = async (request) => {
+      await save(request);
+      fitness.state.offline = true;
+      throw new OfflineError();
+    };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(await engine.refresh()).toBe(false);
+    expect(fitness.records.get(settingsId)?.data).toMatchObject({ calories: 2500 });
+    expect(engine.getState()).toMatchObject({ profilePending: true, rejected: null, conflict: null });
+    expect(engine.getState().cloudSettings).toBeUndefined();
+  });
+
+  test("a settings change Fitness refuses or conflicts with shows Fitness's settings at the same revision", async () => {
+    const refusing = fakeFitness([settingsRecord]);
+    refusing.transport.save = async () => {
+      throw new RejectedChange("Today has recorded activity.");
+    };
+    const refused = new SyncEngine({ owner, transport: refusing.transport, storage: memoryStorage().storage });
+    await refused.start();
+    expect(refused.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await refused.refresh();
+    expect(refused.getState()).toMatchObject({ rejected: { message: "Today has recorded activity." } });
+    expect(refused.getState().settings?.calories).toBe(2500);
+    expect(refused.getState().cloudSettings).toEqual(settings);
+
+    const conflicting = fakeFitness([settingsRecord]);
+    conflicting.transport.save = async () => ({ status: "conflict", current: settingsRecord, reason: "week_activity" });
+    const conflicted = new SyncEngine({ owner, transport: conflicting.transport, storage: memoryStorage().storage });
+    await conflicted.start();
+    expect(conflicted.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await conflicted.flush();
+    // Offline right after, the conflict still shows Fitness's settings.
+    conflicting.state.offline = true;
+    await conflicted.refresh();
+    expect(conflicted.getState().cloudSettings).toEqual(settings);
+  });
+
+  test("Fitness's settings from a conflict stay the cloud copy when the cloud version is chosen offline", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    // Another device removed today's run; this iPhone's change was based on the older plan.
+    const elsewhere = { ...settings, calories: 1900 };
+    const newer = { ...settingsRecord, revision: 2, data: elsewhere };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    fitness.records.set(settingsId, newer);
+    await engine.flush();
+    expect(engine.getState().conflict?.current).toEqual(newer);
+    expect(engine.getState().cloudSettings).toEqual(elsewhere);
+    fitness.state.offline = true;
+    await engine.useCloud();
+    const state = engine.getState();
+    expect(state).toMatchObject({ conflict: null, pending: 0, profilePending: false });
+    expect(state.settings).toEqual(elsewhere);
+    expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
+  });
+
+  test("a settings conflict shows with Fitness's settings and contract even when storing them fails", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const elsewhere = { ...settings, calories: 1900 };
+    const newer = { ...settingsRecord, revision: 2, data: elsewhere };
+    fitness.transport.save = async () => ({ status: "conflict", current: newer, reason: "week_activity", contract: 7 });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.getState().storedContract).toBe(1);
+    const write = device.storage.writeSnapshot;
+    device.storage.writeSnapshot = () => {
+      throw new Error("disk full");
+    };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(engine.getState()).toMatchObject({ conflict: { reason: "week_activity" }, storedContract: 7 });
+    expect(engine.getState().cloudSettings).toEqual(elsewhere);
+    // Stored, the reply keeps the contract it came under.
+    device.storage.writeSnapshot = write;
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, settings: elsewhere, storedContract: 7 });
+  });
+
+  test("a stored settings conflict keeps the contract its reply came under", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const newer = { ...settingsRecord, revision: 2, data: { ...settings, calories: 1900 } };
+    fitness.transport.save = async () => ({ status: "conflict", current: newer, contract: 7 });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(device.contracts.get(owner)).toBe(7);
+    expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
+  });
+
+  test("first-time settings Fitness refuses show that Fitness has none", async () => {
+    const fitness = fakeFitness([]);
+    const save = fitness.transport.save;
+    let refuse = false;
+    fitness.transport.save = async (request) => {
+      if (refuse) throw new RejectedChange("Refused.");
+      return save(request);
+    };
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    fitness.state.offline = true;
+    expect(engine.put(settings, settingsId)).toBe(true);
+    await engine.refresh();
+    // Offline, the first save is still to come.
+    expect(engine.getState()).toMatchObject({ profilePending: true, pendingRecordIds: [settingsId] });
+    expect(engine.getState().cloudSettings).toBeUndefined();
+    fitness.state.offline = false;
+    refuse = true;
+    await engine.refresh();
+    expect(engine.getState().cloudSettings).toBeNull();
+  });
+
   test("a conflict stops the queue until the cloud version is chosen", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
@@ -1132,5 +1274,62 @@ describe("run plans while Fitness stores records contract 11", () => {
     const queued = device.pending.get(owner)?.[0]?.request.data;
     expect(queued?.kind === "settings" && queued.dayPlans?.["2026-11-03"]?.run?.repeats).toBeTruthy();
     expect(fitness.records.get(settingsId)?.revision).toBe(settingsRecord.revision);
+  });
+});
+
+describe("plan history and recorded runs from records contract 16", () => {
+  const run = { kind: "run" as const, date: "2026-11-20", minutes: 30, distanceKm: 5, notes: "" };
+  const thursdayRun = { ...settings, schedule: settings.schedule.map((day, i) => (i === 3 ? "run" : day)) };
+  const clock = Date.parse("2026-11-25T08:00:00.000Z");
+
+  async function engineAt(contract: number) {
+    const fitness = fakeFitness([settingsRecord]);
+    const load = fitness.transport.load;
+    fitness.transport.load = async () => ({ ...(await load()), contract });
+    const engine = new SyncEngine({
+      owner,
+      transport: fitness.transport,
+      storage: memoryStorage().storage,
+      now: () => clock,
+    });
+    await engine.start();
+    return { engine, fitness };
+  }
+
+  test("a new run keeps the time it was recorded, and edits keep it", async () => {
+    const { engine, fitness } = await engineAt(16);
+    const id = "00000000-0000-4000-8000-0000000000a1";
+    expect(engine.put(run, id)).toBe(true);
+    await engine.flush();
+    expect(fitness.state.saves.at(-1)?.data).toEqual({ ...run, recordedAt: "2026-11-25T08:00:00.000Z" });
+    expect(engine.put({ ...run, notes: "Windy" }, id)).toBe(true);
+    await engine.flush();
+    expect(fitness.state.saves.at(-1)?.data).toEqual({
+      ...run,
+      notes: "Windy",
+      recordedAt: "2026-11-25T08:00:00.000Z",
+    });
+  });
+
+  test("changing the repeating week keeps the week it replaces", async () => {
+    const { engine, fitness } = await engineAt(16);
+    expect(engine.put(thursdayRun, settingsId)).toBe(true);
+    await engine.flush();
+    // 25 Nov in Brisbane: the earlier week applied until 24 Nov.
+    expect(fitness.state.saves.at(-1)?.data).toEqual({
+      ...thursdayRun,
+      planHistory: [{ until: "2026-11-24", schedule: settings.schedule }],
+      planChangedOn: "2026-11-25",
+    });
+  });
+
+  test("saves add neither while Fitness stores an earlier contract", async () => {
+    const { engine, fitness } = await engineAt(15);
+    expect(engine.put(run)).toBe(true);
+    expect(engine.put(thursdayRun, settingsId)).toBe(true);
+    await engine.flush();
+    const sent = fitness.state.saves.map(({ data }) => data);
+    expect(sent).toEqual([run, thursdayRun]);
+    for (const data of sent) if (data) expect(requiredContract(data)).toBeLessThan(16);
   });
 });
