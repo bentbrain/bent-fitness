@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page, Request } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
-import { z } from "zod";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { settingsId } from "@bent/fitness-contracts/domain";
 import {
   ownerId,
@@ -17,6 +12,7 @@ import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
+import { clerk, syntheticUserIds } from "./clerk-backend";
 
 // Playwright turns the back/forward cache off unless asked. Launch options
 // apply to a whole file, and only the back/forward cache tests below go back
@@ -35,20 +31,8 @@ const secret = "A goal only account A holds";
 
 /** Removes the synthetic accounts' rows and their photos' objects. */
 async function removeSyntheticAccounts() {
-  for (const email of syntheticEmails) {
-    const response = await fetch(
-      "https://api.clerk.com/v1/users?email_address=" +
-        encodeURIComponent(email),
-      {
-        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
-      },
-    );
-    if (!response.ok) throw new Error("Could not load synthetic users.");
-    const users = z
-      .array(z.object({ id: z.string() }))
-      .parse(await response.json());
-    await removeAccounts(users.map((user) => user.id));
-  }
+  for (const email of syntheticEmails)
+    await removeAccounts(await syntheticUserIds(email));
 }
 test.beforeAll(async () => {
   await clerkSetup({ publishableKey: process.env.VITE_CLERK_PUBLISHABLE_KEY });
