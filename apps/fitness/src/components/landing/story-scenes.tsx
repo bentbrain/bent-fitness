@@ -260,9 +260,9 @@ const blockWeeks: [easy: number, tempo: number, long: number][] = [
 ];
 const blockZones: RunEffortZone[] = ["easy", "tempo", "easy"];
 const blockMax = Math.max(...blockWeeks.flat());
-/** The block runs from the Monday after the proposal to race day. */
+/** The block runs from the first run, the Tuesday after the proposal, to race day. */
 const proposedOn = "2026-12-04";
-const blockStart = "2026-12-07";
+const blockStart = "2026-12-08";
 const blockEnd = "2027-03-07";
 
 /** The proposed repeating week, Monday first, as the proposal lists it. */
