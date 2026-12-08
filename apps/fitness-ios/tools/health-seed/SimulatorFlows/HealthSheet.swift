@@ -39,15 +39,26 @@ enum HealthSheet {
     app.cells[selectAll].waitForExistence(timeout: timeout)
   }
 
-  /// Turns on every requested type and allows access.
+  /// Turns on every requested type and allows access. A tap while the
+  /// sheet is still settling can leave the switches off, so Turn On All is
+  /// tapped again while a switch is off and the button doesn't yet read
+  /// Turn Off All, which would turn them all off.
   static func allowAll(in app: XCUIApplication, history: History = .all, timeout: TimeInterval = 15) {
     guard appears(in: app, timeout: timeout) else {
       XCTFail("The Health access sheet did not appear.\n\(app.debugDescription)")
       return
     }
     let all = app.cells[selectAll]
+    let off = app.switches.matching(NSPredicate(format: "value == '0'")).firstMatch
+    let allOn = NSPredicate(format: "exists == false")
     waitUntilStill(all)
     all.tap()
+    for _ in 0..<2 {
+      let on = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: allOn, object: off)], timeout: 5)
+      if on == .completed || all.staticTexts["Turn Off All"].exists { break }
+      all.tap()
+    }
+    if off.exists { XCTFail("The \(off.label) switch stayed off.\n\(app.debugDescription)") }
     // iOS 27 labels the button Continue for read-only requests.
     tapLabel(["Allow", "Continue"], in: app)
     // Read requests can then ask how much history to share.
