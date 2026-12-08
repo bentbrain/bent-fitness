@@ -13,6 +13,7 @@ import { Button } from "@bent/ui/sdk/button";
 import { DetailSkeleton } from "./skeletons";
 import { cn } from "@bent/ui/utils";
 import { appContract } from "@bent/fitness-contracts";
+import { writtenLabel } from "@bent/fitness-contracts/custom";
 import { assistantSetupCopy } from "@bent/fitness-contracts/onboarding";
 import {
   effectivePrescription,
@@ -48,7 +49,7 @@ import {
   proposalNotice,
 } from "../server/proposals";
 import { useAccount } from "./account-context";
-import { ExerciseThumb, prescriptionText, writtenLabel } from "./exercises";
+import { ExerciseThumb, prescriptionText } from "./exercises";
 import {
   formatRunDuration,
   formatRunSummaryStats,

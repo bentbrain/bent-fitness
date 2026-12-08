@@ -11,8 +11,7 @@ import { cn } from "../../ui/utils";
 export const guideFor = (id: string) => guides.find((guide) => guide.id === id);
 type WithCustom = Pick<Settings, "customExercises"> | null | undefined;
 export const nameFor = (id: string, settings?: WithCustom) => exerciseNameFor(settings, id) ?? "Exercise";
-/** How exercises an assistant wrote for the account are labelled. */
-export const writtenLabel = "Written by your assistant";
+export { writtenLabel } from "@bent/fitness-contracts/custom";
 /** Whether an exercise has a page in Exercises: a catalogue guide or a written exercise. */
 export const isListed = (id: string, settings: WithCustom) => Boolean(guideFor(id) ?? customExerciseFor(settings, id));
 /** The exercise's name, or the prescription's name for an exercise outside the library. */

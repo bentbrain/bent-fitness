@@ -2746,7 +2746,9 @@ test("plan actions stay in reach and exercise guides keep session values", async
   await expect(page.locator("[data-slot=exercise-tile]")).toHaveCount(
     catalogue.length,
   );
-  const rowTile = page.getByRole("link", { name: /^Supported one-arm row/ });
+  const rowTile = page.getByRole("link", {
+    name: /^How to do Supported one-arm row,/,
+  });
   // On phones, Tab from the tile that opened a guide reaches the guide
   // before the header, and closing it returns focus to the tile.
   if ((page.viewportSize()?.width ?? 0) < 1024) {
@@ -3349,7 +3351,7 @@ test("exercises an assistant wrote show their guide and switch to an illustrated
   await writeCustomExercises(page, [highRow, sideRaise]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Cable high row/ });
+  const tile = page.getByRole("link", { name: /^How to do Cable high row,/ });
   await expect(tile).toContainText("Written by your assistant");
   await tile.click();
   await expect(page).toHaveURL(/exercise=custom-cable-high-row/);
@@ -4766,7 +4768,7 @@ test("catalogue exercises without an illustration show their written guide and v
   await writeCustomExercises(page, [facePull]);
   await page.goto("/guides");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  const tile = page.getByRole("link", { name: /^Seated leg press/ });
+  const tile = page.getByRole("link", { name: /^How to do Seated leg press,/ });
   await expect(
     tile.locator("[data-slot=exercise-thumb][data-empty]"),
   ).toHaveCount(1);
