@@ -436,13 +436,9 @@ export class SyncEngine {
       return false;
     }
     const saved = data
-      ? withSaveHistory(
-          data,
-          previous,
-          this.base.storedContract,
-          new Date(this.now()),
-          this.cloud.find((r) => sameRecordId(r.id, id))?.updatedAt,
-        )
+      ? withSaveHistory(data, previous, this.base.storedContract, new Date(this.now()), {
+          previousSavedAt: this.cloud.find((r) => sameRecordId(r.id, id))?.updatedAt,
+        })
       : data;
     const parsed = mutationSchema.safeParse({ id, data: saved, revision, operationId: this.uuid() });
     if (!parsed.success) {

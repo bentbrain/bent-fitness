@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addDays,
   defaultSettings,
   maximumPlanHistory,
   planHistoryContract,
@@ -85,6 +86,7 @@ describe("plan history", () => {
   test("Fitness keeps no history until it stores records contract 16", () => {
     const saved = recordPlanChange(before, withThursdayRun, 15, today);
     expect(saved.planHistory).toBeUndefined();
+    expect(saved.planChangedOn).toBeUndefined();
     expect(requiredContract(saved)).toBeLessThan(16);
     // A save can't add history to a contract 15 record either.
     const sent = { ...withThursdayRun, planHistory: [] as never };
@@ -257,68 +259,154 @@ describe("plan history across a change", () => {
     );
   });
 
+  const queued = { queued: true };
+  const untils = (settings: Settings) =>
+    settings.planHistory?.map(({ until }) => until);
+
   test("a change queued on an earlier day keeps the date it was made", () => {
     // Made offline on Monday, sent on Wednesday.
-    const queued = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
-    expect(queued.planHistory?.[0]?.until).toBe("2026-12-06");
-    expect(recordPlanChange(before, queued, 16, today).planHistory).toEqual(
-      queued.planHistory,
-    );
+    const device = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
+    expect(device.planChangedOn).toBe("2026-12-07");
+    expect(requiredContract({ ...before, planChangedOn: today })).toBe(16);
+    const saved = recordPlanChange(before, device, 16, today, queued);
+    expect(untils(saved)).toEqual(["2026-12-06"]);
+    expect(saved.planChangedOn).toBe("2026-12-07");
     // A second change queued on Tuesday follows it.
     const next = recordPlanChange(
-      queued,
-      { ...queued, schedule: before.schedule },
+      device,
+      { ...device, schedule: before.schedule },
       16,
       "2026-12-08",
     );
+    expect(untils(recordPlanChange(saved, next, 16, today, queued))).toEqual([
+      "2026-12-06",
+      "2026-12-07",
+    ]);
+    // A save that isn't from a device's queue, such as an accepted
+    // assistant plan, takes effect today, whatever date it carries.
+    expect(untils(recordPlanChange(before, device, 16, today))).toEqual([
+      "2026-12-08",
+    ]);
     expect(
-      recordPlanChange(queued, next, 16, today).planHistory?.map(
-        ({ until }) => until,
+      untils(
+        recordPlanChange(
+          saved,
+          { ...saved, schedule: before.schedule },
+          16,
+          today,
+        ),
       ),
-    ).toEqual(["2026-12-06", "2026-12-07"]);
+    ).toEqual(["2026-12-06", "2026-12-08"]);
   });
 
-  test("a queued date must follow the kept history and come before today", () => {
-    const sent = (until: string, schedule = before.schedule) => ({
-      ...withThursdayRun,
-      planHistory: [{ until, schedule }],
-    });
-    const yesterday = [{ until: "2026-12-08", schedule: before.schedule }];
-    // Today or later is not a past date.
-    expect(
-      recordPlanChange(before, sent(today), 16, today).planHistory,
-    ).toEqual(yesterday);
-    // The week it names must be the one the change replaces.
-    expect(
+  test("a run day added and removed offline on one day leaves past dates as they were", () => {
+    // On Thursday, offline, a run is added to Thursday and removed again.
+    const thursday = "2026-12-03";
+    const added = recordPlanChange(before, withThursdayRun, 16, thursday);
+    const removed = recordPlanChange(
+      added,
+      { ...added, schedule: before.schedule },
+      16,
+      thursday,
+    );
+    expect(untils(removed)).toEqual(["2026-12-02"]);
+    // Both arrive on Monday.
+    const monday = "2026-12-07";
+    const first = recordPlanChange(before, added, 16, monday, queued);
+    const second = recordPlanChange(first, removed, 16, monday, queued);
+    expect(untils(second)).toEqual(["2026-12-02"]);
+    expect(second.planChangedOn).toBe(thursday);
+    for (const date of ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"])
+      expect(types(second, date)).toEqual(types(before, date));
+  });
+
+  test("a queued change keeps its date when the device dropped the oldest week", () => {
+    const full: Settings = {
+      ...before,
+      planHistory: Array.from({ length: maximumPlanHistory }, (_, i) => ({
+        until: addDays("2020-01-01", i),
+        schedule: before.schedule,
+      })),
+    };
+    const device = recordPlanChange(full, withThursdayRun, 16, "2026-12-03");
+    expect(device.planHistory).toHaveLength(maximumPlanHistory);
+    const saved = recordPlanChange(full, device, 16, "2026-12-07", queued);
+    expect(saved.planHistory?.at(-1)?.until).toBe("2026-12-02");
+    expect(saved.planHistory?.[0]?.until).toBe("2020-01-02");
+  });
+
+  test("a queued date can't be after today or before the current week took effect", () => {
+    const change = (planChangedOn: string, from: Settings = before) =>
       recordPlanChange(
-        before,
-        sent("2026-12-01", withThursdayRun.schedule),
-        16,
-        today,
-      ).planHistory,
-    ).toEqual(yesterday);
-    // It can't close the week before any date of the plan, which would
-    // drop the week that applied.
-    expect(
-      recordPlanChange(before, sent("2026-10-01"), 16, today).planHistory,
-    ).toEqual(yesterday);
-    // It can't come before a week already kept.
-    const kept = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
-    expect(
-      recordPlanChange(
-        kept,
+        from,
         {
-          ...kept,
-          schedule: before.schedule,
-          planHistory: [
-            ...kept.planHistory!,
-            { until: "2026-12-05", schedule: withThursdayRun.schedule },
-          ],
+          ...from,
+          schedule: withThursdayRun.schedule,
+          planChangedOn,
         },
         16,
         today,
-      ).planHistory?.map(({ until }) => until),
-    ).toEqual(["2026-12-06", "2026-12-08"]);
+        queued,
+      );
+    expect(untils(change("2026-12-10"))).toEqual(["2026-12-08"]);
+    // Before any date of the plan, the week it replaces would apply on no
+    // date, so it would be lost.
+    expect(untils(change("2026-10-01"))).toEqual(["2026-12-08"]);
+    // Before the current week took effect.
+    const kept = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
+    const back = recordPlanChange(
+      kept,
+      { ...kept, schedule: before.schedule, planChangedOn: "2026-12-05" },
+      16,
+      today,
+      queued,
+    );
+    expect(untils(back)).toEqual(["2026-12-06", "2026-12-08"]);
+    expect(back.planChangedOn).toBe(today);
+  });
+
+  test("dropping the oldest weeks keeps the routines on the weeks that stay", () => {
+    // A hundred weeks that alternate two and three strength days.
+    const start = "2025-01-06"; // a Monday
+    const full: Settings = {
+      ...twoDays,
+      startDate: start,
+      planHistory: Array.from({ length: maximumPlanHistory }, (_, i) => ({
+        until: addDays(start, 7 * (i + 1) - 1),
+        schedule: (i % 2 ? threeDays : twoDays).schedule,
+      })),
+    };
+    const changed = recordPlanChange(
+      full,
+      { ...full, schedule: threeDays.schedule },
+      16,
+      today,
+    );
+    expect(changed.planHistory).toHaveLength(maximumPlanHistory);
+    expect(changed.planHistory?.[0]?.until).toBe(addDays(start, 13));
+    expect(changed.droppedStrengthDays).toEqual({
+      startDate: start,
+      until: addDays(start, 6),
+      count: 2,
+    });
+    expect(
+      requiredContract({
+        ...twoDays,
+        droppedStrengthDays: changed.droppedStrengthDays,
+      }),
+    ).toBe(16);
+    for (let day = 7; day < 700; day += 1) {
+      const date = addDays(start, day);
+      expect(routineOn(changed, date)).toBe(routineOn(full, date));
+    }
+    // From another start date the count no longer applies.
+    const moved = { ...changed, startDate: addDays(start, 1) };
+    expect(routineOn(moved, addDays(start, 15))).toBe(
+      routineOn(
+        { ...moved, droppedStrengthDays: undefined },
+        addDays(start, 15),
+      ),
+    );
   });
 
   test("earlier weeks don't count toward the size an edit may reach", () => {

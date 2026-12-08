@@ -1793,13 +1793,10 @@ async function saveWithin(
   // Fitness keeps the repeating weeks a plan replaced, whatever the save
   // sends, and a run keeps the time it was first recorded.
   let data = request.data
-    ? withSaveHistory(
-        request.data,
-        current?.data,
-        minimum,
-        new Date(),
-        current?.updatedAt,
-      )
+    ? withSaveHistory(request.data, current?.data, minimum, new Date(), {
+        previousSavedAt: current?.updatedAt,
+        queued,
+      })
     : null;
   if (current?.data.kind === "settings" && data?.kind === "settings") {
     const days = movedWeekDays(current.data, data);

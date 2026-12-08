@@ -51,9 +51,10 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   whether it had set steps), kept when the plan changes.
  * - 15: fifteen more bodyweight catalogue exercises that need only the
  *   floor, with guides that show their written steps and tutorial video.
- * - 16: the repeating weeks a plan replaced (`planHistory` in settings),
- *   so earlier dates keep their sessions, and when each run was first
- *   recorded (`recordedAt` on a run), which orders runs on one date.
+ * - 16: the repeating weeks a plan replaced (`planHistory`,
+ *   `planChangedOn` and `droppedStrengthDays` in settings), so earlier
+ *   dates keep their sessions, and when each run was first recorded
+ *   (`recordedAt` on a run), which orders runs on one date.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
@@ -209,7 +210,12 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
-    if (data.planHistory !== undefined) return planHistoryContract;
+    if (
+      data.planHistory !== undefined ||
+      data.planChangedOn !== undefined ||
+      data.droppedStrengthDays !== undefined
+    )
+      return planHistoryContract;
     if (data.routines.length === 0) return planlessContract;
     if (settingsRuns(data).some((run) => run.repeats !== undefined))
       return runRepeatsContract;

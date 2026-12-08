@@ -534,17 +534,21 @@ test.skipIf(!configured)(
       );
 
       // History starts with the plan as it was: the first change keeps it.
-      // A change an iPhone queued offline three days ago keeps that date.
+      // A change an iPhone queued offline two days ago keeps that date.
       const queued = {
         until: addDays(today, -3),
         schedule: thursdayRun.schedule,
       };
       expect(
-        await save({ ...settings, planHistory: [queued] }, settingsId),
+        await save(
+          { ...settings, planChangedOn: addDays(today, -2) },
+          settingsId,
+        ),
       ).toMatchObject({ status: "saved" });
       const kept = (await current(settingsId)).data;
       if (kept.kind !== "settings") throw Error("Expected settings");
       expect(kept.planHistory).toEqual([queued]);
+      expect(kept.planChangedOn).toBe(addDays(today, -2));
       // A change sent without a date takes yesterday.
       expect(await save(thursdayRun, settingsId)).toMatchObject({
         status: "saved",

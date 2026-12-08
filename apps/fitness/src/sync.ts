@@ -673,13 +673,9 @@ export function useSync(owner: string, transport: Transport) {
     const parsed = mutationSchema.safeParse({
       id,
       data: data
-        ? withSaveHistory(
-            data,
-            previous,
-            storedContract,
-            new Date(),
-            cloud.current.find((r) => r.id === id)?.updatedAt,
-          )
+        ? withSaveHistory(data, previous, storedContract, new Date(), {
+            previousSavedAt: cloud.current.find((r) => r.id === id)?.updatedAt,
+          })
         : data,
       revision,
       operationId: crypto.randomUUID(),

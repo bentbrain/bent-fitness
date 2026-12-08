@@ -369,6 +369,7 @@ test("from records contract 16, saves keep a run's recorded time and the repeati
   const saved = sent.at(-1);
   if (saved?.kind !== "settings") throw new Error("Expected settings");
   expect(saved.schedule).toEqual(thursdayRun.schedule);
+  expect(saved.planChangedOn).toBe(new Date().toISOString().slice(0, 10));
   expect(saved.planHistory).toEqual([
     {
       until: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),

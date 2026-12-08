@@ -1319,6 +1319,7 @@ describe("plan history and recorded runs from records contract 16", () => {
     expect(fitness.state.saves.at(-1)?.data).toEqual({
       ...thursdayRun,
       planHistory: [{ until: "2026-11-24", schedule: settings.schedule }],
+      planChangedOn: "2026-11-25",
     });
   });
 
