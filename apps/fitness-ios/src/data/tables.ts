@@ -462,6 +462,8 @@ const mirroredRow = z.object({ owner: z.string(), records: z.string(), contract:
  * those builds can't read, and the copies for builds before them may too.
  * Each such account's copies are made again from that snapshot, the
  * newest one those builds saved, with the contract they saved it under.
+ * A snapshot without settings, such as before onboarding, stays as it is:
+ * those builds read it, and it would otherwise leave no copy.
  */
 function remirror(db: Database) {
   const rows = db.getAllSync(
@@ -478,7 +480,7 @@ function remirror(db: Database) {
     }
     // Records a build that declares 9 to 16 saved are ones this build reads.
     const result = z.array(recordSchema).safeParse(parsed);
-    if (result.success) mirror(db, owner, result.data, records, contract);
+    if (result.success && hasSettings(result.data)) mirror(db, owner, result.data, records, contract);
   }
 }
 

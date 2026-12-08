@@ -420,6 +420,26 @@ describe("device storage", () => {
     expect(rows("snapshots_v5")).toHaveLength(1);
   });
 
+  test("reopening keeps an earlier build's snapshot without settings", () => {
+    const { db, sqlite, rows } = device();
+    // The build that declares 16 loaded an account before onboarding.
+    sqlite.exec(`
+      CREATE TABLE snapshots_v6 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE contracts_v6 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
+    `);
+    sqlite.query("INSERT INTO snapshots_v6 VALUES (?, '[]')").run(owner);
+    sqlite.query("INSERT INTO contracts_v6 VALUES (?, 16)").run(owner);
+    sqlite.query("INSERT INTO drafts VALUES (?, 'fitness:records:v6', '')").run(owner);
+
+    openTables(db);
+    expect(tableStorage(() => db).readSnapshot(owner)).toEqual([]);
+    expect(rows("snapshots_v6")).toEqual([{ owner, records: "[]" }]);
+    expect(rows("contracts_v6")).toEqual([{ owner, contract: 16 }]);
+    openTables(db);
+    expect(rows("snapshots_v6")).toEqual([{ owner, records: "[]" }]);
+  });
+
   test("a load keeps contract 16 records out of every older copy, and earlier records as they are", () => {
     const { db, sqlite, rows } = device();
     openTables(db);
