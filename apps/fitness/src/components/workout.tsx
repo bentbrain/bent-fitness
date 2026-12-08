@@ -891,7 +891,14 @@ function SetNumber({
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
       )}
-      onPointerDown={onEdit}
+      // A mouse press selects before the last set's blur can show a
+      // message and move this field. A touch selects once its tap
+      // completes, so the field it lands on still takes focus and a
+      // scroll that starts here changes nothing.
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse") onEdit?.();
+      }}
+      onClick={onEdit}
       aria-label={label}
       type="number"
       inputMode={inputMode}
@@ -1426,8 +1433,9 @@ function WorkoutExercises({
     ].map((key) => Number(key.split(":")[0])),
   );
   // An exercise holding focus stays open, so a change of selection, such
-  // as an agent's, never removes the field a person is typing in. Its
-  // open and close control doesn't count, so it can still close.
+  // as an agent's, never removes the field a person is typing in. Focus
+  // on its open and close control keeps a hold it has but doesn't start
+  // one, so the control can still close it.
   const [focused, setFocused] = useState<readonly number[]>([]);
   const holdsFocus = (ei: number) => {
     const active = document.activeElement;
@@ -1456,7 +1464,10 @@ function WorkoutExercises({
     setOpened((list) =>
       open ? [...list, ei] : list.filter((index) => index !== ei),
     );
-    if (!open) setFocused((list) => list.filter((index) => index !== ei));
+    // An agent's close leaves the focus hold, so an exercise the person
+    // is in closes when they leave it.
+    if (!open && source !== "agent")
+      setFocused((list) => list.filter((index) => index !== ei));
   };
   return (
     <div ref={list}>
@@ -1472,8 +1483,10 @@ function WorkoutExercises({
               data-current={ei === current || undefined}
               className="border-t border-border first:border-t-0"
               onFocus={(event) => {
-                if (event.target.closest("[data-exercise-toggle]")) leave(ei);
-                else if (!focused.includes(ei))
+                if (
+                  !event.target.closest("[data-exercise-toggle]") &&
+                  !focused.includes(ei)
+                )
                   setFocused((list) => [...list, ei]);
               }}
               // How to's guide opens from the card, so the card stays open
@@ -1770,9 +1783,12 @@ function SetRow({
         <Button
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
-          // A press selects before the last set's blur can show a message
-          // and move this button; a click covers keys and agents.
-          onPointerDown={select}
+          // A mouse press selects before the last set's blur can show a
+          // message and move this button. A click covers touch, keys and
+          // agents.
+          onPointerDown={(event) => {
+            if (event.pointerType === "mouse") select();
+          }}
           onClick={select}
           className="flex min-h-11 w-12 flex-none items-center rounded-md"
         >
