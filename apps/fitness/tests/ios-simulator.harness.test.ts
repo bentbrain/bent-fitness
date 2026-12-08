@@ -15,7 +15,8 @@ import { applySchema } from "./apply-schema";
  * those imports carried. `POST /__reset` starts
  * the next flow from an empty account and zero counts, and
  * `POST /__reset?settings=none` from one without settings, which opens on
- * onboarding. `POST /__seed`
+ * onboarding. `POST /__reset?today=run` plans a run for today, so Week and
+ * Search offer a run on any day of the week. `POST /__seed`
  * fills the account with three weeks of synthetic training, food and
  * weigh-ins for screenshots. Start it with
  * `apps/fitness-ios/scripts/flows.mjs`.
@@ -169,19 +170,31 @@ async function seed() {
   }
 }
 
-async function prepare(withSettings = true) {
+async function prepare(withSettings = true, runToday = false) {
   await isolated.create();
   await applySchema(isolated.pool());
   fake.reset();
   devices.setEnrollmentBudget(1000, 1000);
   devices.setSharedEnrollmentLimit(100_000);
   if (!withSettings) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const timezone = process.env.FITNESS_IOS_SIM_TIMEZONE ?? "UTC";
+  const settings = defaultSettings(
+    new Date().toISOString().slice(0, 10),
+    timezone,
+  );
   await saveRecord(syntheticOwner.id, {
     operationId: crypto.randomUUID(),
     id: settingsId,
     revision: 0,
-    data: defaultSettings(today, process.env.FITNESS_IOS_SIM_TIMEZONE ?? "UTC"),
+    // A run planned for the app's today, in the Simulator's timezone.
+    data: runToday
+      ? {
+          ...settings,
+          dayPlans: {
+            [localDate(timezone)]: { type: "run" as const, routine: null },
+          },
+        }
+      : settings,
   });
 }
 
@@ -383,7 +396,11 @@ test.skipIf(!configured)(
         if (request.method === "POST" && path === "/__reset") {
           await isolated.drop();
           // `?settings=none` leaves the account without settings, so the app opens on onboarding.
-          await prepare(url.searchParams.get("settings") !== "none");
+          // `?today=run` plans a run for today.
+          await prepare(
+            url.searchParams.get("settings") !== "none",
+            url.searchParams.get("today") === "run",
+          );
           grants.clear();
           refreshTokens.clear();
           for (const key of Object.keys(requests)) delete requests[key];

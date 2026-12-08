@@ -578,6 +578,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     ["denied", "testDeniedHealthAccessSendsNothing"],
     ["allowed", "testAllowedHealthAccessSyncsTheSeededHistory"],
     ["partial", "testPartialHealthAccessHoldsRunsWithoutDistance"],
+    ["search", "testSearchRunActionsKeepTheOpenRunForm"],
   ]) {
     assert.ok(
       flows.includes(
@@ -780,7 +781,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
   assert.deepEqual(jobs["simulator-flow"].needs, ["simulator-build"]);
   assert.deepEqual(jobs["codeql-swift-app"].needs, ["codeql-swift-build"]);
   assert.deepEqual(jobs["codeql-swift-modules"].needs, ["codeql-swift-build"]);
-  assert.equal(jobs["simulator-flow"].runners, 3);
+  assert.equal(jobs["simulator-flow"].runners, 4);
   assert.ok(!source.includes("max-parallel"));
   assert.deepEqual(
     jobs.verification.needs,

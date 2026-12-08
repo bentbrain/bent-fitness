@@ -43,7 +43,7 @@ concurrency:
 # build and the Simulator flow build start together on four of the
 # repository's five macOS runners. CodeQL Swift (app) and (modules) start when
 # the CodeQL build finishes and replay its logged compile commands, and the
-# three Simulator flows start when the flow build finishes and run its app
+# four Simulator flows start when the flow build finishes and run its app
 # and seeder, each as a runner is free. The production build also runs
 # SwiftLint, the module's XCTest suite and the contract round trip. CodeQL
 # Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs at 32,
@@ -569,7 +569,7 @@ jobs:
           if [ -n "${POSTGRES_BIN:-}" ]; then "$POSTGRES_BIN/pg_ctl" -D "$RUNNER_TEMP/postgres" -w stop; fi
   simulator-build:
     # Builds the development app against the local harness and the seeder
-    # once, for the three flow shards.
+    # once, for the four flow shards.
     name: Simulator flow build
     runs-on: macos-26
     timeout-minutes: 20
@@ -624,6 +624,8 @@ jobs:
             flow: testAllowedHealthAccessSyncsTheSeededHistory
           - label: partial
             flow: testPartialHealthAccessHoldsRunsWithoutDistance
+          - label: search
+            flow: testSearchRunActionsKeepTheOpenRunForm
     defaults:
       run:
         working-directory: apps/fitness-ios
