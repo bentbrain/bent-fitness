@@ -1256,7 +1256,7 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
-  "a proposal changes the run added to today instead of adding a second",
+  "a proposal swaps the run added to today instead of adding a second",
   async () => {
     const pace = { fast: 330, slow: 390 };
     const easyId = crypto.randomUUID();
@@ -1312,10 +1312,16 @@ test.skipIf(!configured)(
         message: expect.stringContaining("will have 2 runs"),
       });
 
-      const sessionChanges = { [today]: [{ id: easyId, run: cooldown }] };
+      const sessionChanges = { [today]: [{ id: easyId, remove: true }] };
+      const additionalSessions = { [today]: [{ type: "run", run: cooldown }] };
+      const swap = {
+        summary: "Today's run.",
+        sessionChanges,
+        additionalSessions,
+      };
       const draft = await call(
         "fitness_propose_plan",
-        { dryRun: true, summary: "Today's run.", sessionChanges },
+        { dryRun: true, ...swap },
         schema,
       );
       expect(draft.preview).toMatchObject({
@@ -1325,14 +1331,14 @@ test.skipIf(!configured)(
           {
             date: today,
             id: easyId,
-            run: cooldown,
-            replaces: { type: "run", name: "Easy 8 km" },
+            removes: { type: "run", name: "Easy 8 km" },
           },
+          { date: today, run: cooldown },
         ],
       });
       const saved = await call(
         "fitness_propose_plan",
-        { requestId: key(), summary: "Today's run.", sessionChanges },
+        { requestId: key(), ...swap },
         proposed,
       );
       // Deployments that read plan_details but not plan_changes see only the
@@ -1342,7 +1348,7 @@ test.skipIf(!configured)(
       expect(stored).toMatchObject({
         plan: { summary: "Today's run." },
         plan_details: null,
-        plan_changes: { sessionChanges },
+        plan_changes: { sessionChanges, additionalSessions },
       });
       const before = await settingsOf(changer);
       if (before?.data.kind !== "settings")
@@ -1369,8 +1375,9 @@ test.skipIf(!configured)(
       if (after?.data.kind !== "settings")
         throw new Error("Expected settings.");
       expect(after.data.extraSessions?.[today]).toEqual([
-        { id: easyId, type: "run", run: cooldown },
+        { id: expect.any(String), type: "run", run: cooldown },
       ]);
+      expect(after.data.extraSessions?.[today]?.[0]?.id).not.toBe(easyId);
       expect(after.data.dayPlans).toEqual(before.data.dayPlans);
     } finally {
       await storeContractForTests(4);

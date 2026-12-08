@@ -14,7 +14,6 @@ import {
   planningProfile,
   planProposalSchema,
   proposalPageNeeded,
-  proposalRunSchedule,
   reviewPlan,
   storePlan,
   storedPlanSchema,
@@ -557,36 +556,47 @@ describe("changes to added sessions", () => {
     sessionChanges: NonNullable<PlanProposal["sessionChanges"]>,
   ) => storePlan({ summary: "Today's run.", sessionChanges }, ids);
 
-  test("new steps replace an added run and keep its id", () => {
+  test("removing an added run and adding the new one leaves one run", () => {
     const settings = withAdded();
-    const plan = changes({ [tuesday]: [{ id: easyId, run: cooldown }] });
+    const plan = storePlan(
+      {
+        summary: "Today's run.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
     const check = reviewPlan(settings, plan, today);
     if (!check.ok) throw new Error(JSON.stringify(check.errors));
     // Tuesday's regular session is the repeating week's easy run.
     const runs = scheduledSessions(check.settings, tuesday).filter(
       ({ type, id }) => type === "run" && id !== undefined,
     );
-    expect(runs.map(({ id, run }) => ({ id, run }))).toEqual([
-      { id: easyId, run: cooldown },
-    ]);
+    expect(runs.map(({ run }) => run)).toEqual([cooldown]);
+    expect(runs[0]?.id).not.toBe(easyId);
     expect(planChanges(settings, plan, check.settings)).toContainEqual({
       label: "Easy 8 km on Tue 1 Dec",
       from: "Easy 8 km · 8 km total · Easy 8 km · 5:30–6:30 /km",
-      to: "Easy with strides · Easy 6 km · 5:30–6:30 /km, Strides 2 min, Cooldown 2 km · 5:30–6:30 /km",
+      to: "Removed",
     });
-    const schedule = proposalRunSchedule(settings, plan, today, check.settings);
-    expect(
-      schedule.weeks
-        .flatMap((week) => week.runs)
-        .filter(({ date }) => date === tuesday),
-    ).toEqual([
-      expect.objectContaining({
-        run: cooldown,
-        source: "dated",
-        replacesLabel: "Easy 8 km",
-      }),
-    ]);
     expect(proposalPageNeeded(plan)).toBe(3);
+  });
+
+  test("removals of same-name sessions are numbered as the week numbers them", () => {
+    const base = withAdded();
+    const twin = "00000000-0000-4000-8000-000000000503";
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [
+          ...(base.extraSessions?.[tuesday] ?? []),
+          { id: twin, type: "run", run: easy },
+        ],
+      },
+    });
+    const plan = changes({ [tuesday]: [{ id: twin, remove: true }] });
+    const labels = planChanges(settings, plan).map(({ label }) => label);
+    expect(labels).toEqual(["Easy 8 km (2 of 2) on Tue 1 Dec"]);
   });
 
   test("removing every added session clears the date", () => {
@@ -655,8 +665,7 @@ describe("changes to added sessions", () => {
       changes({
         [tuesday]: [
           { id: unknown, remove: true },
-          { id: regularSessionId, run: cooldown },
-          { id: strengthId, run: cooldown },
+          { id: regularSessionId, remove: true },
         ],
         "2026-11-27": [{ id: easyId, remove: true }],
       }),
@@ -666,7 +675,6 @@ describe("changes to added sessions", () => {
     expect(refused.ok ? [] : refused.errors.map(({ path }) => path)).toEqual([
       "sessionChanges.2026-12-01.0.id",
       "sessionChanges.2026-12-01.1.id",
-      "sessionChanges.2026-12-01.2.run",
       "sessionChanges.2026-11-27",
     ]);
     const recorded: RecordEntry[] = [
@@ -684,13 +692,13 @@ describe("changes to added sessions", () => {
         },
       },
     ];
-    const plan = changes({ [tuesday]: [{ id: easyId, run: cooldown }] });
+    const plan = changes({ [tuesday]: [{ id: easyId, remove: true }] });
     const locked = reviewPlan(settings, plan, today, recorded);
     expect(locked.ok ? [] : locked.errors).toEqual([
       {
         path: "sessionChanges.2026-12-01.0",
         message:
-          "Easy 8 km on Tue 1 Dec has a started or recorded result, so it can't change.",
+          "Easy 8 km on Tue 1 Dec has a started or recorded result, so it stays.",
       },
     ]);
     // A planning-only connection can't read activity; acceptance checks it.

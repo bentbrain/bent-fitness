@@ -502,14 +502,8 @@ function ProposalRuns({ schedule }: { schedule: ProposalRunSchedule }) {
     Math.max(0, schedule.weeks.length - 1),
   );
   const activeWeek = schedule.weeks[safeWeekIndex];
-  // Added runs, new or changed, sit beside the repeating week rather than
-  // replacing it.
   const hasAddedRuns = schedule.weeks.some((week) =>
-    week.runs.some(
-      (item) =>
-        item.alongsideLabels !== undefined ||
-        (item.source === "dated" && item.additional === true),
-    ),
+    week.runs.some((item) => item.alongsideLabels !== undefined),
   );
   // Runs the plan already has beside a day's session stay alongside it.
   const keptBeside = schedule.weeks.some(
@@ -1411,7 +1405,9 @@ export function ProposalScreen() {
           !plan.sessionChanges
         ? "Accepting adds these sessions to your current plan."
         : plan.sessionChanges && !plan.weeklyRuns && !plan.datedRuns
-          ? "Accepting changes these planned sessions."
+          ? plan.additionalSessions
+            ? "Accepting removes and adds these sessions."
+            : "Accepting removes these sessions."
           : "Accepting updates your run schedule.";
   return (
     <Page data-feedback-private data-feedback-redact>

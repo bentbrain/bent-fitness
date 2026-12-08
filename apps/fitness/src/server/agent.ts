@@ -2053,27 +2053,19 @@ function proposalPreview(
       };
     },
   );
-  const changed = Object.entries(plan.sessionChanges ?? {}).flatMap(
+  const removals = Object.entries(plan.sessionChanges ?? {}).flatMap(
     ([date, changes]) =>
-      changes.map((change) => {
+      changes.map(({ id }) => {
         const previous = settings.extraSessions?.[date]?.find(
-          ({ id }) => id === change.id,
+          (session) => session.id === id,
         );
-        const was = previous
-          ? { type: previous.type, name: addedSessionName(previous) }
-          : null;
-        return "remove" in change
-          ? { date, id: change.id, removes: was }
-          : {
-              date,
-              id: change.id,
-              type: "run",
-              run: change.run,
-              replaces: was,
-              alongside: scheduledSessions(accepted, date)
-                .filter(({ id }) => id !== change.id)
-                .map(sessionName),
-            };
+        return {
+          date,
+          id,
+          removes: previous
+            ? { type: previous.type, name: addedSessionName(previous) }
+            : null,
+        };
       }),
   );
   const additions = proposalAdditions(accepted, plan).map(
@@ -2114,7 +2106,7 @@ function proposalPreview(
     checksActivity,
     errors: check.ok ? [] : check.errors,
     warnings: check.warnings,
-    datedSessions: [...replacements, ...changed, ...additions].sort((a, b) =>
+    datedSessions: [...replacements, ...removals, ...additions].sort((a, b) =>
       a.date.localeCompare(b.date),
     ),
     clearedOverrides,
