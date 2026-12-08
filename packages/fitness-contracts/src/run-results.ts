@@ -551,7 +551,6 @@ export const runResultsCopy = {
   removed: "This run is no longer in your records.",
   fastest: "Fastest",
   time: "Time",
-  wholeRun: "Whole run",
   selectedAt: "Selected",
   paceAndHeartRate: "Pace and heart rate",
   paceKey: "per km, faster is higher",
