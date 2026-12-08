@@ -595,6 +595,18 @@ function HowToPanel({
   );
 }
 
+/**
+ * The guide's column from 1024px, matching the second column of the page's
+ * grid while a guide is open: 27.5rem, or the width less the 1.5rem gap when
+ * narrower. The guide follows its tile in the page, and this places it beside
+ * the catalogue, where it stays in view while the catalogue scrolls. The
+ * column and the guide's bottom margin reach 4rem past the catalogue, into
+ * the page's bottom padding, so a guide taller than a short catalogue keeps
+ * that space below it.
+ */
+const guideColumnClass =
+  "lg:absolute lg:top-0 lg:right-0 lg:min-h-[calc(100%+4rem)] lg:w-[min(27.5rem,100%-1.5rem)] lg:*:mb-16";
+
 /** The exercise library, with one exercise's How to open when `exercise` is set. */
 export function ExercisesScreen({
   exercise: requested,
@@ -721,13 +733,30 @@ export function ExercisesScreen({
   const own = custom
     ? { "data-feedback-private": true, "data-feedback-redact": true }
     : {};
+  // From 1024px the guide is drawn in the column beside the catalogue. It
+  // follows the opened tile in the page, so Tab moves from the tile into the
+  // guide and Shift+Tab back. A guide whose tile the filter hides follows
+  // the catalogue.
+  const tileShown = tiles.some((tile) => tile.id === openId);
+  const besideGuide = panel && wide && (
+    <div data-slot="guide-column" className={guideColumnClass}>
+      <aside
+        aria-label="How to"
+        className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
+        {...own}
+      >
+        {panel}
+      </aside>
+    </div>
+  );
   return (
     <Page
       className={cn(
         "gap-6",
+        // The guide column is placed against this grid from 1024px.
         wide &&
           openId &&
-          "lg:grid-cols-[minmax(0,1fr)_minmax(0,27.5rem)] lg:items-start",
+          "lg:relative lg:grid-cols-[minmax(0,1fr)_minmax(0,27.5rem)] lg:items-start",
       )}
       data-feedback-private
       data-feedback-redact
@@ -856,10 +885,12 @@ export function ExercisesScreen({
                     )}
                   </span>
                 </Button>
+                {isOpen && besideGuide}
               </li>
             );
           })}
         </ul>
+        {!tileShown && besideGuide}
         {/* Below 1024px a guide takes the catalogue's place, so a report
             on it is the only dialog. It follows the hidden tiles, so Tab
             from the tile that opened it reaches the guide next. */}
@@ -873,15 +904,6 @@ export function ExercisesScreen({
           </section>
         )}
       </div>
-      {panel && wide && (
-        <aside
-          aria-label="How to"
-          className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
-          {...own}
-        >
-          {panel}
-        </aside>
-      )}
     </Page>
   );
 }

@@ -1,9 +1,9 @@
 import { Window } from "happy-dom";
 import { afterAll, expect, test } from "bun:test";
 
-// Food and the workout run in a browser; happy-dom supplies the document,
-// storage and media queries. Tab follows document order, which these checks
-// compare with the order the screens draw.
+// Food, Exercises and the workout run in a browser; happy-dom supplies the
+// document, storage and media queries. Tab follows document order, which
+// these checks compare with the order the screens draw.
 const browser = new Window({
   url: "https://fitness.bent.build/food",
   width: 1280,
@@ -52,6 +52,7 @@ const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
 const { createWorkout, defaultSettings } =
   await import("@bent/fitness-contracts/domain");
 const { AccountContext } = await import("../src/components/account-context");
+const { ExercisesScreen } = await import("../src/components/exercises");
 const { Nutrition } = await import("../src/components/nutrition");
 const { WorkoutEditor } = await import("../src/components/workout");
 const { useSync } = await import("../src/sync");
@@ -263,5 +264,42 @@ test("the workout's rest panel follows the exercises in the page, as it is drawn
   // The rest timer's announcements still come from the panel.
   expect(timing.querySelector("[role=timer]")).not.toBeNull();
   expect(timing.querySelector("[role=status]")).not.toBeNull();
+  await close();
+});
+
+test("from 1024px, Tab goes from the tile that opened a guide into the guide, then to the next tile", async () => {
+  expect(matchMedia("(min-width: 1024px)").matches).toBe(true);
+  const close = await render("/guides?exercise=squat", () =>
+    createElement(ExercisesScreen, { exercise: "squat" }),
+  );
+  const tiles = [
+    ...document.querySelectorAll<HTMLElement>("[data-slot=exercise-tile] > a"),
+  ];
+  const opened = tiles.find(
+    (tile) => tile.getAttribute("href") === "/guides?exercise=squat",
+  );
+  if (!opened) throw new Error("Missing the opened tile");
+  const next = tiles[tiles.indexOf(opened) + 1];
+  if (!next) throw new Error("Missing the next tile");
+  // One guide, in the opened tile's list item, drawn in the column placed
+  // against the page's grid beside the catalogue.
+  const guides = document.querySelectorAll("aside[aria-label='How to']");
+  expect(guides).toHaveLength(1);
+  const guide = guides[0];
+  const column = guide?.parentElement;
+  if (!guide || !column) throw new Error("Missing the guide");
+  expect(opened.parentElement?.contains(guide)).toBe(true);
+  expect(column.getAttribute("data-slot")).toBe("guide-column");
+  expect(column.classList.contains("lg:absolute")).toBe(true);
+  expect(
+    column.closest("[data-slot=page]")?.classList.contains("lg:relative"),
+  ).toBe(true);
+  // Tab runs from the tile through the guide's controls to the next tile.
+  const order = tabOrder();
+  const inGuide = order.filter((element) => guide.contains(element));
+  expect(inGuide[0]?.getAttribute("aria-label")).toBe("Close guide");
+  const at = order.indexOf(opened);
+  expect(order.slice(at + 1, at + 1 + inGuide.length)).toEqual(inGuide);
+  expect(order[at + 1 + inGuide.length]).toBe(next);
   await close();
 });

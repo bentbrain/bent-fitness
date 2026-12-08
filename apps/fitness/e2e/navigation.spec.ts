@@ -2832,13 +2832,34 @@ test("plan actions stay in reach and exercise guides keep session values", async
     await expect(page).toHaveURL(/\/guides$/);
     // From 1024px the catalogue narrows to two columns beside a guide, and
     // the opened tile scrolls back into view.
-    const tiles = page.locator("[data-slot=exercise-tile] a");
-    const low = tiles.nth(Math.floor(catalogue.length / 2) + 2);
+    const tiles = page.locator("[data-slot=exercise-tile] > a");
+    const lowIndex = Math.floor(catalogue.length / 2) + 2;
+    const low = tiles.nth(lowIndex);
     await low.evaluate((tile) => tile.scrollIntoView({ block: "end" }));
     await low.click();
     await expect(page).toHaveURL(/\/guides\?exercise=/);
     await expect(low).toBeInViewport({ ratio: 1 });
     await expect(low).toBeFocused();
+    // The guide follows its tile in the page and is drawn beside the
+    // catalogue, in view. Tab from the tile reaches the guide next,
+    // Shift+Tab returns to the tile, and Tab after the guide's last control
+    // reaches the next tile.
+    const guide = page.getByRole("complementary", { name: "How to" });
+    await expect(guide).toBeInViewport();
+    const grid = await page.locator("[data-slot=exercise-grid]").boundingBox();
+    const pane = await guide.boundingBox();
+    if (!grid || !pane) throw Error("Missing layout");
+    expect(pane.x).toBeGreaterThanOrEqual(grid.x + grid.width);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(":focus")).toHaveAccessibleName("Close guide");
+    await page.keyboard.press("Shift+Tab");
+    await expect(low).toBeFocused();
+    const inGuide = () =>
+      guide.evaluate((element) => element.contains(document.activeElement));
+    await page.keyboard.press("Tab");
+    for (let step = 0; step < 20 && (await inGuide()); step++)
+      await page.keyboard.press("Tab");
+    await expect(tiles.nth(lowIndex + 1)).toBeFocused();
     // Clicking the open tile again, then narrowing the window, leaves
     // focus on the tile.
     await low.click();
