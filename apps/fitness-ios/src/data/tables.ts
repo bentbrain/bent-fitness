@@ -453,31 +453,32 @@ export function openTables(db: Database) {
   });
 }
 
-const mirroredRow = z.object({ owner: z.string(), records: z.string() });
+const mirroredRow = z.object({ owner: z.string(), records: z.string(), contract: z.number().int().positive() });
 
 /**
  * Builds that declare 9 to 16 keep their own records in `snapshots_v6`,
- * with the contract Fitness stored, so a copy there that names a contract
- * after its mirror's `maximum` can hold fields the earlier of those builds
- * can't read, and the copies for builds before them may too. Each such
- * account's copies are made again from this build's snapshot.
+ * with the contract Fitness stored, so a snapshot there that names a
+ * contract after the copy's `maximum` can hold fields the earlier of
+ * those builds can't read, and the copies for builds before them may too.
+ * Each such account's copies are made again from that snapshot, the
+ * newest one those builds saved, with the contract they saved it under.
  */
 function remirror(db: Database) {
   const rows = db.getAllSync(
-    "SELECT owner, records FROM snapshots_v7 WHERE owner IN (SELECT owner FROM contracts_v6 WHERE contract > ?)",
+    "SELECT s.owner, s.records, c.contract FROM snapshots_v6 s JOIN contracts_v6 c ON c.owner = s.owner WHERE c.contract > ?",
     contractNineMaximum,
   );
   for (const row of rows) {
-    const { owner, records } = mirroredRow.parse(row);
+    const { owner, records, contract } = mirroredRow.parse(row);
     let parsed: unknown;
     try {
       parsed = JSON.parse(records);
     } catch {
       continue;
     }
+    // Records a build that declares 9 to 16 saved are ones this build reads.
     const result = z.array(recordSchema).safeParse(parsed);
-    // This build shows its own error for a snapshot it can't read.
-    if (result.success) mirror(db, owner, result.data, records);
+    if (result.success) mirror(db, owner, result.data, records, contract);
   }
 }
 

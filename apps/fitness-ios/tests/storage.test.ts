@@ -396,6 +396,30 @@ describe("device storage", () => {
     for (const version of [3, 4, 5, 6]) expect(rows(`snapshots_v${version}`)).toEqual([]);
   });
 
+  test("reopening keeps the snapshot an earlier build saved since, as a copy it can read", () => {
+    const { db, sqlite, rows } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    // This build opens an account with no records yet.
+    storage.writeSnapshot(owner, [], 16);
+    expect(rows("snapshots_v6")).toEqual([]);
+    // The build that declares 16 then saves a first plan in its own tables.
+    sqlite.query("INSERT INTO snapshots_v6 VALUES (?, ?)").run(owner, JSON.stringify(contractSixteenRecords));
+    sqlite.query("INSERT INTO contracts_v6 VALUES (?, 16)").run(owner);
+    sqlite.query("INSERT OR IGNORE INTO drafts VALUES (?, 'fitness:records:v6', '')").run(owner);
+
+    // This build opens again offline, keeping its own snapshot.
+    openTables(db);
+    expect(storage.readSnapshot(owner)).toEqual([]);
+    const copy = JSON.parse(
+      String(sqlite.query("SELECT records FROM snapshots_v6 WHERE owner = ?").values(owner)[0]?.[0]),
+    ) as RecordEntry[];
+    expect(copy.map(({ id }) => id)).toEqual(contractSixteenRecords.map(({ id }) => id));
+    expect(copy.every(({ data }) => requiredContract(data) <= 10)).toBe(true);
+    expect(rows("contracts_v6")).toEqual([{ owner, contract: 10 }]);
+    expect(rows("snapshots_v5")).toHaveLength(1);
+  });
+
   test("a load keeps contract 16 records out of every older copy, and earlier records as they are", () => {
     const { db, sqlite, rows } = device();
     openTables(db);
