@@ -1702,6 +1702,10 @@ test("a click in another exercise reaches its set after an agent moves the selec
     }),
   ).toBeVisible();
   await expect(status).toHaveText("Saved");
+  // Goblet squat closes to its row once focus has left it.
+  await expect(
+    page.getByRole("button", { name: /^Goblet squat, done, / }),
+  ).toBeVisible();
   await openExercise(page, "Goblet squat");
   await expect(goblet).toHaveValue("11");
   expect(failures).toEqual([]);

@@ -3,7 +3,13 @@ import {
   workoutInputKey,
   workoutRestKey,
 } from "../storage-keys";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { FocusEvent, ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
 import { Button, Toggle } from "@bent/ui/sdk/button";
@@ -843,9 +849,9 @@ function SetNumber({
   /** Draws the field's box; an unselected set's fields show only their values. */
   boxed?: boolean;
   /**
-   * A person clicked the field or typed in it. Moving focus through it isn't
-   * an edit. A click comes after focus leaves the last field, so that set
-   * saves before the selection moves.
+   * A person pressed the field or typed in it. Moving focus through it
+   * isn't an edit. A press selects before the last set's blur can show a
+   * message and move the field.
    */
   onEdit?: () => void;
 }) {
@@ -885,7 +891,7 @@ function SetNumber({
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
       )}
-      onClick={onEdit}
+      onPointerDown={onEdit}
       aria-label={label}
       type="number"
       inputMode={inputMode}
@@ -1339,14 +1345,63 @@ function WorkoutExercises({
     setShownCurrent(current);
     setFinishing(shownCurrent >= 0 ? shownCurrent : null);
   }
+  // An exercise closing during a click would move the page between the
+  // press and the click, so it waits for the press to end.
+  const pressing = useRef(false);
+  const waiting = useRef(new Set<() => void>());
+  useEffect(() => {
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+    };
+    const pending = waiting.current;
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      for (const cancel of pending) cancel();
+      pending.clear();
+    };
+  }, []);
+  const afterPress = useCallback((run: () => void) => {
+    if (!pressing.current) return run();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = () => {
+      window.removeEventListener("pointerup", finished);
+      window.removeEventListener("pointercancel", finished);
+      clearTimeout(timer);
+      waiting.current.delete(cancel);
+    };
+    const finished = () => {
+      window.removeEventListener("pointerup", finished);
+      window.removeEventListener("pointercancel", finished);
+      // After the click, which follows the release in the same task.
+      timer = setTimeout(() => {
+        cancel();
+        run();
+      }, 0);
+    };
+    waiting.current.add(cancel);
+    window.addEventListener("pointerup", finished);
+    window.addEventListener("pointercancel", finished);
+  }, []);
   useEffect(() => {
     if (finishing === null) return;
-    const timer = setTimeout(() => {
-      setClosed(finishing);
-      setFinishing(null);
-    }, 800);
+    const timer = setTimeout(
+      () =>
+        afterPress(() => {
+          setClosed(finishing);
+          setFinishing((value) => (value === finishing ? null : value));
+        }),
+      800,
+    );
     return () => clearTimeout(timer);
-  }, [finishing]);
+  }, [finishing, afterPress]);
   // Opening or closing an exercise swaps its row for its card, so focus
   // moves to the new control.
   const list = useRef<HTMLDivElement>(null);
@@ -1370,55 +1425,30 @@ function WorkoutExercises({
       ...(inputs.message ? [inputs.message.place] : []),
     ].map((key) => Number(key.split(":")[0])),
   );
-  // The exercise whose set holds focus stays open, so a change of selection,
-  // such as an agent's, never removes the field a person is typing in.
+  // An exercise holding focus stays open, so a change of selection, such
+  // as an agent's, never removes the field a person is typing in. Its
+  // open and close control doesn't count, so it can still close.
   const [focused, setFocused] = useState<readonly number[]>([]);
-  // A click that takes focus out of that exercise finishes before it
-  // closes, so the page doesn't move between the press and the click.
-  const pressing = useRef(false);
-  useEffect(() => {
-    const down = () => {
-      pressing.current = true;
-    };
-    const up = () => {
-      pressing.current = false;
-    };
-    window.addEventListener("pointerdown", down, true);
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("pointercancel", up, true);
-    return () => {
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("pointercancel", up, true);
-    };
-  }, []);
-  const leave = (ei: number) => {
-    const close = () =>
-      setFocused((list) => {
-        const active = document.activeElement;
-        const inside =
-          active?.closest("[data-slot=set]") &&
-          active
-            .closest("[data-slot=exercise]")
-            ?.getAttribute("data-exercise") === String(ei);
-        return inside ? list : list.filter((index) => index !== ei);
-      });
-    if (!pressing.current) return close();
-    const finished = () => {
-      window.removeEventListener("pointerup", finished);
-      window.removeEventListener("pointercancel", finished);
-      // After the click, which follows the release in the same task.
-      setTimeout(close, 0);
-    };
-    window.addEventListener("pointerup", finished);
-    window.addEventListener("pointercancel", finished);
+  const holdsFocus = (ei: number) => {
+    const active = document.activeElement;
+    return (
+      active instanceof Element &&
+      !active.closest("[data-exercise-toggle]") &&
+      active.closest("[data-slot=exercise]")?.getAttribute("data-exercise") ===
+        String(ei)
+    );
   };
+  const leave = (ei: number) =>
+    afterPress(() =>
+      setFocused((list) =>
+        holdsFocus(ei) ? list : list.filter((index) => index !== ei),
+      ),
+    );
   // Open for a reason other than a click on its row, so it has no close.
   const kept = (ei: number) =>
     ei === current ||
     ei === finishing ||
     ei === selected?.exerciseIndex ||
-    focused.includes(ei) ||
     flagged.has(ei);
   const toggle = (ei: number, open: boolean, source?: string) => {
     // Focus an agent moved would end the person's typing in a set.
@@ -1426,12 +1456,13 @@ function WorkoutExercises({
     setOpened((list) =>
       open ? [...list, ei] : list.filter((index) => index !== ei),
     );
+    if (!open) setFocused((list) => list.filter((index) => index !== ei));
   };
   return (
     <div ref={list}>
       <Card className="gap-0 overflow-hidden p-0 sm:p-0">
         {workout.exercises.map((exercise, ei) => {
-          const open = kept(ei) || opened.includes(ei);
+          const open = kept(ei) || focused.includes(ei) || opened.includes(ei);
           return (
             <section
               key={ei}
@@ -1441,9 +1472,19 @@ function WorkoutExercises({
               data-current={ei === current || undefined}
               className="border-t border-border first:border-t-0"
               onFocus={(event) => {
-                if (!event.target.closest("[data-slot=set]")) leave(ei);
+                if (event.target.closest("[data-exercise-toggle]")) leave(ei);
                 else if (!focused.includes(ei))
                   setFocused((list) => [...list, ei]);
+              }}
+              // How to's guide opens from the card, so the card stays open
+              // for it and for the focus it returns.
+              onClickCapture={(event) => {
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest("[aria-haspopup=dialog]") &&
+                  !opened.includes(ei)
+                )
+                  setOpened((list) => [...list, ei]);
               }}
               onBlur={(event) => {
                 const next = event.relatedTarget;
@@ -1729,6 +1770,9 @@ function SetRow({
         <Button
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
+          // A press selects before the last set's blur can show a message
+          // and move this button; a click covers keys and agents.
+          onPointerDown={select}
           onClick={select}
           className="flex min-h-11 w-12 flex-none items-center rounded-md"
         >
