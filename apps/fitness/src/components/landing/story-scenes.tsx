@@ -309,7 +309,7 @@ function PlanScene({ after }: { after: boolean }) {
             {blockWeeks.length * 3} dated runs
           </span>
         </div>
-        <Panel className="grid grid-cols-[repeat(13,minmax(0,1fr))] gap-px p-1">
+        <Panel className="@container grid grid-cols-[repeat(13,minmax(0,1fr))] gap-px p-1">
           {blockWeeks.map((runs, index) => (
             <span
               key={index}
@@ -333,7 +333,9 @@ function PlanScene({ after }: { after: boolean }) {
                   index !== 0 && "text-secondary-foreground",
                 )}
               >
-                W{index + 1}
+                {/* A narrow strip drops the W so W10 to W13 fit. */}
+                <span className="@max-[17rem]:hidden">W</span>
+                {index + 1}
               </span>
             </span>
           ))}
@@ -579,11 +581,16 @@ function WeekScene({ after }: { after: boolean }) {
             <div
               key={day}
               className={cn(
-                "flex items-center gap-2.5 px-3 py-1.5",
+                "grid grid-cols-[3.5rem_0.625rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-1.5",
                 today && "bg-volt text-volt-foreground",
               )}
             >
-              <span className="flex w-14 flex-none items-center gap-1">
+              <span
+                className={cn(
+                  "flex items-center gap-1",
+                  session && "row-span-2",
+                )}
+              >
                 <span
                   className={cn(
                     "w-7 text-[0.625rem] font-semibold tracking-wider uppercase",
@@ -604,32 +611,30 @@ function WeekScene({ after }: { after: boolean }) {
               {session ? (
                 <>
                   <SessionSwatch kind={session.kind} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate font-semibold">
-                      {session.name}
-                    </span>
-                    <SessionFactsLine
-                      key={logged ? "logged" : "planned"}
-                      facts={logged ? loggedRun : session.facts}
-                      kind={session.kind}
-                      className={cn(
-                        "text-[0.6875rem]",
-                        !today && "text-muted-foreground",
-                        logged && "motion-safe:animate-open",
-                      )}
-                    />
-                  </span>
+                  <span className="truncate font-semibold">{session.name}</span>
                   <StatusCircle
                     state={logged ? "done" : session.state}
                     surface={today ? "volt" : "card"}
                     hidden
                     className={cn(logged && "motion-safe:animate-pop")}
                   />
+                  {/* The facts take the line below, from the swatch to the
+                      status circle, so they fit a narrow phone. */}
+                  <SessionFactsLine
+                    key={logged ? "logged" : "planned"}
+                    facts={logged ? loggedRun : session.facts}
+                    kind={session.kind}
+                    className={cn(
+                      "col-span-3 col-start-2 text-[0.6875rem]",
+                      !today && "text-muted-foreground",
+                      logged && "motion-safe:animate-open",
+                    )}
+                  />
                 </>
               ) : (
                 <>
-                  <span className="size-2.5 flex-none" />
-                  <span className="flex-1 font-semibold text-muted-foreground">
+                  <span />
+                  <span className="font-semibold text-muted-foreground">
                     {weekCopy.rest}
                   </span>
                   <StatusCircle state="rest" hidden />
