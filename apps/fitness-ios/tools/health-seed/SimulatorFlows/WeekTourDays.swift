@@ -12,10 +12,10 @@ extension ScreenTourTests {
   }
 
   /// Taps the week's days until it has captured a run day and a strength day.
-  func tourWeekDays() {
+  /// Returns whether any day opened its run or its plan.
+  func tourWeekDays() -> Bool {
     let days = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "week-day-"))
-    var sawPlan = false
-    var sawRun = false
+    var (sawPlan, sawRun) = (false, false)
     for index in 0..<min(days.count, 7) where !(sawPlan && sawRun) {
       let day = days.element(boundBy: index)
       guard day.exists else { continue }
@@ -54,5 +54,6 @@ extension ScreenTourTests {
         sleep(1)
       }
     }
+    return sawRun || sawPlan
   }
 }

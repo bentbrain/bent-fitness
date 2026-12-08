@@ -52,6 +52,17 @@ describe("search results", () => {
     expect(actions[0]?.spoken).toBe("View Strength A plan, Wed 2 Dec, planned");
   });
 
+  test("in the week the plan starts, lists sessions from the start date", () => {
+    const started = { ...settings, startDate: today };
+    const groups = searchGroups({ settings: started, records: [], today, query: "" });
+    const week = groups.find((group) => group.title === "This week");
+    expect(week?.results.map((result) => [result.title, result.detail, result.state])).toEqual([
+      ["Strength A", "Wed 2 Dec", "planned"],
+      ["Strength B", "Fri 4 Dec", "planned"],
+      ["Easy run", "Sat 5 Dec", "planned"],
+    ]);
+  });
+
   test("a query matches dates too, and nothing matching leaves no groups", () => {
     const groups = searchGroups({ settings, records, today, query: "mon 30" });
     expect(groups.map((group) => group.title)).toEqual(["This week"]);

@@ -13,3 +13,6 @@ export const confirmAccount = createServerFn({ method: "GET" })
     checkConfirmation(context.pageAccount, data.owner);
     return null;
   });
+/** Asks the server to confirm `owner` is signed in, as `confirmAccount`. */
+export const confirmOwner = (owner: string) =>
+  confirmAccount({ data: { owner } });

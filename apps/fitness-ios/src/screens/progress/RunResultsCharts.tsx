@@ -109,7 +109,8 @@ function useChartsSpec(
         xTitle: track.axis === "distance" ? copy.distance : copy.movingTime,
         kilometres: "km",
         minutes: "min",
-        xValue: track.axis === "distance" ? "{value} km" : "{value} minutes",
+        // The time axis reads its moving time in words, such as "15 minutes, 1 second".
+        xValue: track.axis === "distance" ? "{value} km" : "{value}",
         paceValue: "{value} a kilometre",
         heartRateValue: "{value} bpm",
         elevationValue: "{value} metres",

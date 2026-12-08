@@ -23,6 +23,12 @@ type ActivityState = {
   exercise: string;
   /** "Set 2 of 3 · 12 kg × 8–12 reps" */
   detail: string;
+  /**
+   * During a hold, the set alone, "Set 2 of 3". The Lock Screen shows it on
+   * the one line beside a running hold's timer, which shows the seconds, and
+   * VoiceOver reads the full detail.
+   */
+  setLabel?: string;
   /** Shown once a rest or hold has ended without the app updating it. */
   doneTitle: string;
   doneDetail: string;
@@ -124,15 +130,17 @@ export function activityContent(
     // records it. Its alert stays as it was, so the one already shown stays.
     const done = phase.kind === "done";
     const holding = phase.kind === "hold";
+    const setLabel = `Set ${hold.setIndex + 1} of ${exercise?.sets.length ?? hold.setIndex + 1}`;
     return content(
       {
         ...base,
         phase: holding || done ? "hold" : "ready",
         title: phaseTitle(phase),
         exercise: hold.name,
-        detail: `Set ${hold.setIndex + 1} of ${exercise?.sets.length ?? hold.setIndex + 1} · ${
+        detail: `${setLabel} · ${
           hold.right === null ? `${hold.seconds} s` : `${hold.seconds} s left, ${hold.right} s right`
         }`,
+        setLabel,
         doneTitle: "Hold done",
         doneDetail: `${hold.name}, set ${hold.setIndex + 1}. Open the workout to record it.`,
         timerStart: done ? end : holding ? phase.startedAt : now,

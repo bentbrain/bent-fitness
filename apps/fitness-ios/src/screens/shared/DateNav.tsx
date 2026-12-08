@@ -235,12 +235,28 @@ export function DateCalendar({ route }: StaticScreenProps<{ screen: DateScreen }
   const change = useChangeDate(screen);
   useLayoutEffect(() => {
     navigation.setOptions({
+      // The title grows with the text size up to 1.4 times, as Done does, and
+      // shrinks to keep one line beside Done on the narrowest iPhones.
+      headerTitle: () => (
+        <AppText
+          weight="semibold"
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          maxFontSizeMultiplier={1.4}
+          className="shrink text-[17px]"
+          testID="date-sheet-title"
+        >
+          {dateNavCopy.chooseDate}
+        </AppText>
+      ),
       headerRight: () => (
         <Pressable
           accessibilityRole="button"
           hitSlop={8}
           onPress={() => navigation.goBack()}
-          className="min-h-11 justify-center px-1 active:opacity-60"
+          className="min-h-11 min-w-11 items-center justify-center px-1 active:opacity-60"
           testID="date-sheet-done"
         >
           <AppText weight="semibold" maxFontSizeMultiplier={1.4}>

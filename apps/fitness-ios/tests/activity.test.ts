@@ -330,6 +330,22 @@ test("a hold that ended unrecorded shows Hold done, retries a failed update and 
   expect(calls.filter((call) => !call.startsWith("show"))).toEqual([]);
 });
 
+test("a hold names its set alone for the Lock Screen and keeps each side's seconds in its detail", () => {
+  const settings = defaultSettings(day, "UTC");
+  const routine = settings.routines[0];
+  if (!routine) throw new Error("Missing routine");
+  const workout = createWorkout(settings, routine, day, false, []);
+  const sets = workout.exercises[0]?.sets.length;
+  const hold: Hold = { exerciseIndex: 0, setIndex: 1, name: "Side plank", startedAt: now, seconds: 30, right: 25 };
+  const holding = activityContent(workoutId, workout, hold, settings.units, now + 10_000);
+  expect(holding?.state).toMatchObject({
+    setLabel: `Set 2 of ${sets}`,
+    detail: `Set 2 of ${sets} · 30 s left, 25 s right`,
+  });
+  // Rests and lifts keep their one detail.
+  expect(activityContent(workoutId, workout, null, settings.units, now)?.state.setLabel).toBeUndefined();
+});
+
 test("a hold recorded before its end cancels its alert", () => {
   const settings = defaultSettings(day, "UTC");
   const routine = settings.routines[0];

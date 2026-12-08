@@ -19,9 +19,10 @@ import {
   loadNote,
   loadWording,
   progression,
-  plannedSession,
+  plannedSessionFromStart,
   runSchema,
   scheduled,
+  scheduledFromStart,
   regularSessionId,
   multipleSessionsContract,
   sessionMinutes,
@@ -445,11 +446,11 @@ export function RunScreen({
   if (!z.iso.date().safeParse(day).success || (runId && !editing))
     return <Unavailable title="Run unavailable" />;
   const selected = sessionId
-    ? plannedSession(settings, day, sessionId)
+    ? plannedSessionFromStart(settings, day, sessionId)
     : undefined;
   if (sessionId && selected?.type !== "run")
     return <Unavailable title={sessionCopy.unavailable} />;
-  const plan = selected ?? scheduled(settings, day);
+  const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;
   const runLink = runSessionLink(
     settings,

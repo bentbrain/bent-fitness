@@ -2215,6 +2215,83 @@ test("a page left on one account locks once another signs in from another tab, a
   }
 });
 
+/** The synthetic accounts' profiles, as Clerk holds them. */
+async function syntheticProfiles() {
+  const profiles = [];
+  for (const email of syntheticEmails) {
+    const r = await fetch(
+      "https://api.clerk.com/v1/users?email_address=" +
+        encodeURIComponent(email),
+      {
+        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
+      },
+    );
+    if (!r.ok) throw new Error("Could not load synthetic users.");
+    profiles.push(
+      z
+        .array(
+          z.object({
+            id: z.string(),
+            first_name: z.string().nullable(),
+            last_name: z.string().nullable(),
+            username: z.string().nullable(),
+            primary_email_address_id: z.string().nullable(),
+            email_addresses: z.array(z.object({ id: z.string() })),
+            password_enabled: z.boolean(),
+            two_factor_enabled: z.boolean(),
+          }),
+        )
+        .parse(await r.json()),
+    );
+  }
+  return profiles;
+}
+test("Manage account left on one account locks once another signs in from another tab, and changes neither account", async ({
+  page,
+}) => {
+  // This page hears about the other tab's sign-in only when Clerk next
+  // checks, so it still shows A's profile while B is signed in.
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await signInAs(page, syntheticEmails[0] ?? "");
+  await page.goto("/account");
+  const emailA = page.getByText(syntheticEmails[0] ?? "", { exact: true });
+  const deleteAccount = page.getByRole("link", {
+    name: "Delete account",
+    exact: true,
+  });
+  await expect(emailA.first()).toBeVisible();
+  await expect(deleteAccount).toBeVisible();
+  const locked = page.getByText(
+    "You're signed in as a different account in another tab. Reload to continue.",
+  );
+  await expect(locked).toHaveCount(0);
+
+  const ownerB = await signInFromAnotherTab(page);
+  // Fitness answers for B, while A's tab still shows A's profile.
+  expect(ownerB).toMatch(/^user_/);
+  await expect(emailA.first()).toBeVisible();
+  await expect(locked).toHaveCount(0);
+  // Each synthetic account's name, username, email addresses, password and
+  // second factor, as Clerk holds them.
+  const profiles = await syntheticProfiles();
+  expect(profiles.map((users) => users.length)).toEqual([1, 1]);
+  // A's tab opens the profile's security section.
+  await page.getByRole("button", { name: "Security", exact: true }).click();
+  await expect(locked).toBeVisible();
+  await expect(emailA).toHaveCount(0);
+  await expect(deleteAccount).toHaveCount(0);
+  await expect(page.locator(".cl-rootBox")).toHaveCount(0);
+  // The page stays locked, and neither account changed.
+  await page.waitForTimeout(1000);
+  await expect(locked).toBeVisible();
+  await expect(emailA).toHaveCount(0);
+  expect(await syntheticProfiles()).toEqual(profiles);
+});
+
 test("an export started in one account never downloads after another signs in", async ({
   page,
 }) => {

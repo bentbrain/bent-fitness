@@ -50,6 +50,12 @@ type WidgetSession = {
   session: SessionKind;
   /** Present when the session was added to the day. */
   added?: true;
+  /**
+   * Present for a workout in progress that no planned session matches, such
+   * as a repeat of a done session. The widget lists it but measures the
+   * day's progress against planned sessions, as the Week rings do.
+   */
+  unplanned?: true;
 };
 
 export type WidgetDay = {
@@ -207,6 +213,7 @@ function daySessions(settings: Settings, records: RecordEntry[], day: string, to
       state: row.state,
       session: row.kind,
       ...(row.added ? { added: true as const } : {}),
+      ...(row.key === "active" ? { unplanned: true as const } : {}),
     };
   });
 }

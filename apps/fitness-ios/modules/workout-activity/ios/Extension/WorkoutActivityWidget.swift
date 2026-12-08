@@ -222,7 +222,15 @@ struct LockScreenView: View {
         HStack(alignment: .center, spacing: 12) {
           VStack(alignment: .leading, spacing: 2) {
             headline
-            subline(lines: view.finalTimer == nil ? 2 : 1)
+            if view.finalTimer != nil {
+              // A running hold: the set alone fits its one line at large text sizes, as the
+              // timer beside it and the line below show the seconds. VoiceOver reads the full detail.
+              Text(view.state.setLabel ?? view.subline).font(.footnote).foregroundStyle(FitnessPalette.muted(scheme))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityLabel(view.subline)
+            } else {
+              subline(lines: 2)
+            }
             holdEnds
           }
           .frame(maxWidth: .infinity, alignment: .leading)

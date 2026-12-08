@@ -188,44 +188,66 @@ function ExerciseEditor({
   onRemove: () => void;
 }) {
   const track = useCSSVariable("--color-primary");
-  // At accessibility text sizes the number fields stack, one per row, so their labels keep whole words.
+  // At accessibility text sizes the heading and the number fields stack, so their words stay whole.
   const large = useLargeText();
   const key = `${routineIndex}-${position}`;
+  const thumb = <ExerciseThumb id={exercise.id} width={64} />;
+  const heading = (
+    <View className={cn("min-w-0 gap-0.5", !large && "flex-1")}>
+      <AppText weight="semibold" accessibilityRole="header">
+        {position + 1}. {exercise.name}
+      </AppText>
+      <AppText textRole="caption" tone="muted">
+        {Number.isFinite(exercise.sets) &&
+        Number.isFinite(exercise.min) &&
+        Number.isFinite(exercise.max) &&
+        Number.isFinite(exercise.rest)
+          ? prescriptionText(exercise)
+          : "Enter the sets, range and rest"}
+      </AppText>
+    </View>
+  );
+  const moves = (
+    <>
+      <IconButton
+        icon="chevron.up"
+        label={`Move ${exercise.name} up`}
+        size="md"
+        disabled={position === 0}
+        onPress={() => onMove(-1)}
+      />
+      <IconButton
+        icon="chevron.down"
+        label={`Move ${exercise.name} down`}
+        size="md"
+        disabled={position === count - 1}
+        onPress={() => onMove(1)}
+      />
+    </>
+  );
   return (
     <View
       className="gap-3 rounded-control border border-border bg-card-alt p-3 border-continuous"
       testID={`exercise-${key}`}
     >
-      <View className="flex-row items-center gap-3">
-        <ExerciseThumb id={exercise.id} width={64} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <AppText weight="semibold" accessibilityRole="header">
-            {position + 1}. {exercise.name}
-          </AppText>
-          <AppText textRole="caption" tone="muted">
-            {Number.isFinite(exercise.sets) &&
-            Number.isFinite(exercise.min) &&
-            Number.isFinite(exercise.max) &&
-            Number.isFinite(exercise.rest)
-              ? prescriptionText(exercise)
-              : "Enter the sets, range and rest"}
-          </AppText>
+      {large ? (
+        // At accessibility text sizes the name takes the full width and the
+        // picture and move buttons sit below it, so words stay whole.
+        <>
+          {heading}
+          <View className="flex-row items-center gap-3">
+            {thumb}
+            <View className="flex-1" />
+            {moves}
+          </View>
+        </>
+      ) : (
+        <View className="flex-row items-center gap-3">
+          {thumb}
+          {heading}
+          {moves}
         </View>
-        <IconButton
-          icon="chevron.up"
-          label={`Move ${exercise.name} up`}
-          size="md"
-          disabled={position === 0}
-          onPress={() => onMove(-1)}
-        />
-        <IconButton
-          icon="chevron.down"
-          label={`Move ${exercise.name} down`}
-          size="md"
-          disabled={position === count - 1}
-          onPress={() => onMove(1)}
-        />
-      </View>
+      )}
       <View className={cn("flex-row gap-3", large && "flex-col")}>
         <NumberInput
           label="Sets"
@@ -279,7 +301,7 @@ function ExerciseEditor({
           testID={`mode-${key}`}
         />
       </View>
-      <View className="flex-row items-center justify-between gap-3">
+      <View className={cn("flex-row items-center justify-between gap-3", large && "flex-col items-start gap-2")}>
         <AppText>Log both sides</AppText>
         <Switch
           accessibilityLabel={`Log both sides for ${exercise.name}`}
