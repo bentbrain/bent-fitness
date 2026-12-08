@@ -98,8 +98,8 @@ export type SyncState = {
   editorReset: number;
   settings: Settings | undefined;
   /**
-   * Fitness's settings, when a queued settings change on this iPhone hides
-   * changes Fitness has from elsewhere.
+   * Fitness's settings, while a settings change queued on this iPhone
+   * overlays them. Fitness may have changed them since, or may refuse the change.
    */
   cloudSettings?: Settings;
   /** The queued change Fitness refused, which holds the queue until it is discarded. */
@@ -181,10 +181,9 @@ export class SyncEngine {
     const pendingRecordIds = [...new Set(this.queue.map((item) => item.request.id))];
     const queuedSettings = this.queue.find((p) => p.acknowledgedAt === undefined && p.request.id === settingsId);
     const cloudSettings = this.cloud.find((r) => r.id === settingsId);
-    const hidden =
-      queuedSettings && cloudSettings && cloudSettings.revision > queuedSettings.request.revision
-        ? cloudSettings.data
-        : undefined;
+    // Fitness's settings, while an unsent change overlays them: Fitness may
+    // have changed them since, or may refuse the change.
+    const hidden = queuedSettings && cloudSettings ? cloudSettings.data : undefined;
     return {
       ...this.base,
       records,

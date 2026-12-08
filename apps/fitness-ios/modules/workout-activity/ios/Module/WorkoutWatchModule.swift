@@ -450,7 +450,10 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           return
         }
         self.runStart = nil
-        replyHandler(["run": run.data])
+        // The plan the run came from, so the Watch checks it against the same plan.
+        var reply = self.packet
+        reply["run"] = run.data
+        replyHandler(reply)
         pending.answer(true)
         return
       }

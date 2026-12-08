@@ -239,15 +239,16 @@ describe("sync engine", () => {
     expect([...fitness.records.values()].some((r) => r.data.kind === "meal")).toBe(true);
   });
 
-  test("a queued settings change shows Fitness's settings once another device changed them", async () => {
+  test("a queued settings change keeps Fitness's settings in view", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
     await engine.start();
+    expect(engine.getState().cloudSettings).toBeUndefined();
     fitness.state.offline = true;
     expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
     await engine.flush();
-    // Fitness has nothing newer, so this iPhone's change is the plan.
-    expect(engine.getState().cloudSettings).toBeUndefined();
+    // Fitness hasn't accepted the change yet, so its settings stay in view.
+    expect(engine.getState().cloudSettings).toEqual(settings);
     const elsewhere = { ...settings, calories: 1900 };
     fitness.records.set(settingsId, { ...settingsRecord, revision: 2, data: elsewhere });
     fitness.state.offline = false;
@@ -255,6 +256,24 @@ describe("sync engine", () => {
     const state = engine.getState();
     expect(state.settings?.calories).toBe(2500);
     expect(state.cloudSettings).toEqual(elsewhere);
+  });
+
+  test("a settings change Fitness refuses leaves Fitness's settings in view at the same revision", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const save = fitness.transport.save;
+    fitness.transport.save = async (request) => {
+      if (request.id === settingsId) throw new RejectedChange("Today has recorded activity.");
+      return save(request);
+    };
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.refresh();
+    const state = engine.getState();
+    expect(state.rejected?.message).toBe("Today has recorded activity.");
+    expect(state.settings?.calories).toBe(2500);
+    expect(fitness.records.get(settingsId)?.revision).toBe(settingsRecord.revision);
+    expect(state.cloudSettings).toEqual(settings);
   });
 
   test("a conflict stops the queue until the cloud version is chosen", async () => {

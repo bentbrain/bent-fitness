@@ -329,9 +329,14 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         return await withCheckedContinuation { continuation in
           session.sendMessage(
             ["takeRunStart": true],
-            replyHandler: { fields in
+            replyHandler: { [weak self] fields in
+              let packet = PhonePacket(fields)
               let run = (fields["run"] as? Data).flatMap { try? JSONDecoder().decode(RunPlan.self, from: $0) }
-              continuation.resume(returning: run)
+              Task { @MainActor in
+                // iPhone's plan behind the run, which a later check compares it with.
+                if run != nil { self?.apply(packet, freshness: .cached) }
+                continuation.resume(returning: run)
+              }
             },
             errorHandler: { _ in continuation.resume(returning: nil) }
           )
