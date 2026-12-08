@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { auth } from "@clerk/tanstack-react-start/server";
+import { activeAccount } from "./session";
 import {
   deleteFitnessAccount,
   hasPendingDeletion,
@@ -34,7 +35,7 @@ export const pendingDeletionOwner = createServerFn({ method: "GET" })
       !process.env.VITE_CLERK_PUBLISHABLE_KEY
     )
       return null;
-    const { userId } = await auth();
+    const userId = await activeAccount();
     return userId === data.owner && (await hasPendingDeletion(userId))
       ? userId
       : null;

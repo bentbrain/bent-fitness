@@ -1,4 +1,4 @@
-import { auth, clerkMiddleware } from "@clerk/tanstack-react-start/server";
+import { clerkMiddleware } from "@clerk/tanstack-react-start/server";
 import {
   createMiddleware,
   createCsrfMiddleware,
@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
+import { activeAccount, SessionUnconfirmed } from "./server/session";
 import {
   AccountSwitched,
   accountHeader,
@@ -149,12 +150,19 @@ const accountGuard = createMiddleware({ type: "function" })
     const pageAccount = context?.pageAccount ?? null;
     let answeredFor: string | null = null;
     if (pageAccount !== null) {
-      answeredFor = sessionsConfigured()
-        ? ((await auth()).userId ?? null)
-        : null;
+      // An ended session answers for nobody, though its token is still
+      // valid: see activeAccount. So does a session Clerk can't confirm
+      // right now, which the page can retry.
+      let confirmed = true;
+      try {
+        answeredFor = sessionsConfigured() ? await activeAccount() : null;
+      } catch (error) {
+        if (!(error instanceof SessionUnconfirmed)) throw error;
+        confirmed = false;
+      }
       if (pageAccount !== answeredFor)
         throw new Response(accountSwitchedMessage, {
-          status: 409,
+          status: confirmed ? 409 : 503,
           headers: {
             "Cache-Control": "no-store",
             [accountHeader]: answeredFor ?? "",

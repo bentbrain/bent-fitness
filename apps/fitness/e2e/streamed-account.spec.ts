@@ -339,9 +339,12 @@ test("a page streamed for one account shows none of it when another signs in fro
   expect(await secretShown(page)).toEqual({ shown: false });
 });
 
-test("records streamed for one account show none of it when another signs in from another tab before they arrive", async ({
-  page,
-}) => {
+/**
+ * Opens A's Food page while A's records are still on their way, and signs
+ * A out and B in from another tab once Clerk on the page reports A. Returns
+ * the checks the page sends that the streamed records are current.
+ */
+async function switchWhileRecordsArrive(page: Page) {
   await page.goto("/");
   await signInAs(page, emailA);
   await giveSecretMeal(await ownerId(page));
@@ -381,20 +384,59 @@ test("records streamed for one account show none of it when another signs in fro
   await opening;
   // The server read A's records, with the session the page was opened in.
   expect(await sent).toContain(secretMeal);
-  // Fitness confirms who is signed in before A's records show, so the
-  // page locks, or opens B's account if Clerk here has heard of B by then.
-  await expect(onboarding(page).or(lockedMessage(page))).toBeVisible({
+  return checks;
+}
+/** The signed-out landing page. */
+const signedOutLanding = (page: Page) =>
+  page.getByRole("button", { name: "Sign in" }).first();
+
+test("records streamed for one account show none of it when another signs in from another tab before they arrive", async ({
+  page,
+}) => {
+  const checks = await switchWhileRecordsArrive(page);
+  // Fitness confirms who is signed in before A's records show, so the page
+  // locks. It opens B's account if Clerk here has heard of B by then, or
+  // the signed-out landing page if Clerk here has heard of A's sign-out.
+  await expect(
+    onboarding(page).or(lockedMessage(page)).or(signedOutLanding(page)),
+  ).toBeVisible({ timeout: 20000 });
+  expect(await secretShown(page)).toEqual({ shown: false });
+  const outcome = (await lockedMessage(page).isVisible())
+    ? `Fitness's check locked the page (${checks.length} sent)`
+    : (await signedOutLanding(page).isVisible())
+      ? "Clerk on the page heard of A's sign-out first"
+      : "Clerk on the page heard of B first";
+  test
+    .info()
+    .annotations.push({ type: "account switch", description: outcome });
+  if (await lockedMessage(page).isVisible())
+    expect(checks.length).toBeGreaterThan(0);
+});
+
+test("records streamed for one account show none of it when a page that misses the other tab's sign-out still sends A's session", async ({
+  page,
+}) => {
+  // This page hears about the other tab's sign-out and sign-in only when
+  // Clerk next checks, so Clerk on it still reports A, and still writes
+  // A's session token, once B is signed in.
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const checks = await switchWhileRecordsArrive(page);
+  // Fitness confirms the session is still active, and who is signed in,
+  // before A's records show. A's session has ended, so the page locks, or
+  // goes to the signed-out landing page once Clerk here hears of it.
+  await expect(lockedMessage(page).or(signedOutLanding(page))).toBeVisible({
     timeout: 20000,
   });
+  expect(checks.length).toBeGreaterThan(0);
   expect(await secretShown(page)).toEqual({ shown: false });
-  const pageLocked = await lockedMessage(page).isVisible();
   test.info().annotations.push({
     type: "account switch",
-    description: pageLocked
+    description: (await lockedMessage(page).isVisible())
       ? `Fitness's check locked the page (${checks.length} sent)`
-      : "Clerk on the page heard of B first",
+      : "Clerk on the page heard of A's sign-out",
   });
-  if (pageLocked) expect(checks.length).toBeGreaterThan(0);
 });
 
 test("a session refresh for the same account keeps the streamed view and what is typed in it", async ({
