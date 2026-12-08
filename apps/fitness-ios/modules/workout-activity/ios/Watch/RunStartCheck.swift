@@ -11,36 +11,37 @@ enum RunStartCheck: Equatable {
   /// The latest plan has this session with other steps, name or distance.
   case changed
   /// iPhone couldn't load the plan from Fitness or has a plan change Fitness hasn't saved,
-  /// and its copy still has this run or doesn't list today's runs.
-  case unconfirmed
+  /// and its copy still has this run or doesn't list today's runs. Start anyway starts the
+  /// copy it holds: iPhone's latest when that matches, which carries the current sign-in.
+  case unconfirmed(RunPlan)
   /// iPhone has a workout in progress, which it finishes before a run starts.
   case workoutInProgress
 
   /// Decides from the run the Watch showed (`chosen`), the newest snapshot it has (`latest`)
   /// and whether iPhone loaded that snapshot's plan from Fitness (`confirmed`).
   static func decide(chosen: RunPlan, latest: WorkoutSnapshot?, confirmed: Bool) -> RunStartCheck {
-    guard let latest else { return .unconfirmed }
+    guard let latest else { return .unconfirmed(chosen) }
     if latest.workout != nil { return .workoutInProgress }
     // A plan change iPhone hasn't sent to Fitness leaves the plan unconfirmed.
     let confirmed = confirmed && !latest.hasUnsentPlan
     // Today is another day for the account, such as after a time zone change.
     if let runsDay = latest.runsDay, runsDay != chosen.day { return .removed }
     // A snapshot from before iPhone loaded the plan says nothing about today's runs.
-    guard latest.listsRuns(on: chosen.day) else { return .unconfirmed }
+    guard latest.listsRuns(on: chosen.day) else { return .unconfirmed(chosen) }
     guard let current = latest.running, current.isCurrent, current.day == chosen.day else { return .removed }
-    guard let sameAccount = current.sameAccount(as: chosen) else { return .unconfirmed }
+    guard let sameAccount = current.sameAccount(as: chosen) else { return .unconfirmed(chosen) }
     guard sameAccount else { return .removed }
     guard current.sameSession(as: chosen) else {
       // Another of today's runs comes first. Older iPhone builds send only the first.
-      guard latest.runsDay != nil else { return .unconfirmed }
+      guard latest.runsDay != nil else { return .unconfirmed(chosen) }
       // The snapshot names every run's session when the day has more than one.
       guard let id = chosen.planSessionId?.lowercased(),
         latest.runSessionIds?.contains(where: { $0.lowercased() == id }) == true
       else { return .removed }
-      return confirmed ? .start(chosen) : .unconfirmed
+      return confirmed ? .start(chosen) : .unconfirmed(chosen)
     }
     guard current.samePlan(as: chosen) else { return .changed }
-    return confirmed ? .start(current) : .unconfirmed
+    return confirmed ? .start(current) : .unconfirmed(current)
   }
 
   /// What the Watch says when it won't start the run, or nil when it starts or asks first.

@@ -189,11 +189,6 @@ export class SyncEngine {
       (conflict ||
         this.base.rejected?.operationId === queuedSettings.request.operationId ||
         (loadedSettings && loadedSettings.revision > queuedSettings.request.revision));
-    // Fitness's settings as it last said, when it has newer ones or turned the change down.
-    const fitness =
-      conflict && !(conflict.current && loadedSettings && loadedSettings.revision > conflict.current.revision)
-        ? conflict.current
-        : loadedSettings;
     return {
       ...this.base,
       records,
@@ -201,7 +196,8 @@ export class SyncEngine {
       pendingRecordIds,
       profilePending: this.queue.some((item) => item.request.id === settingsId),
       settings: settings?.kind === "settings" ? settings : undefined,
-      ...(settled ? { cloudSettings: fitness?.data.kind === "settings" ? fitness.data : null } : {}),
+      // Fitness's settings as it last said, when it has newer ones or turned the change down.
+      ...(settled ? { cloudSettings: loadedSettings?.data.kind === "settings" ? loadedSettings.data : null } : {}),
     };
   }
 
@@ -263,6 +259,19 @@ export class SyncEngine {
     }
     await this.flush();
     return true;
+  }
+
+  /**
+   * Keeps the record a conflict reply holds as the cloud copy, on the iPhone
+   * and here, unless a load already holds a newer revision. The reply is how
+   * Fitness has the record now, so the plan checks use it after the conflict
+   * is resolved or the app reopens offline.
+   */
+  private keepCloud(id: string, current: RecordEntry | null) {
+    const held = this.cloud.find((r) => sameRecordId(r.id, id));
+    if (current && held && held.revision > current.revision) return;
+    this.cloud = [...this.cloud.filter((r) => !sameRecordId(r.id, id)), ...(current ? [current] : [])];
+    this.storage.writeSnapshot(this.owner, this.cloud, this.base.storedContract);
   }
 
   /** Loads the account and keeps it as the cloud copy. */
@@ -335,6 +344,7 @@ export class SyncEngine {
         if (this.stopped) return;
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
+          if (item.request.id === settingsId) this.keepCloud(settingsId, result.current);
           this.emit({
             conflict: result,
             error:

@@ -580,12 +580,10 @@ extension RunWorkout {
     }
     let confirmed = answer.fresh && phone.snapshotFreshness == .confirmed
     let decision = RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed)
-    if case .start(let latest) = decision {
-      await start(latest)
-    } else if let refusal = decision.refusal {
-      message = refusal
-    } else {
-      uncheckedStart = chosen
+    switch decision {
+    case .start(let latest): await start(latest)
+    case .unconfirmed(let latest): uncheckedStart = latest
+    default: message = decision.refusal
     }
   }
 

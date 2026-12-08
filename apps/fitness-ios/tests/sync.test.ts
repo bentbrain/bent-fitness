@@ -301,6 +301,27 @@ describe("sync engine", () => {
     expect(conflicted.getState().cloudSettings).toEqual(settings);
   });
 
+  test("Fitness's settings from a conflict stay the cloud copy when the cloud version is chosen offline", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    // Another device removed today's run; this iPhone's change was based on the older plan.
+    const elsewhere = { ...settings, calories: 1900 };
+    const newer = { ...settingsRecord, revision: 2, data: elsewhere };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    fitness.records.set(settingsId, newer);
+    await engine.flush();
+    expect(engine.getState().conflict?.current).toEqual(newer);
+    expect(engine.getState().cloudSettings).toEqual(elsewhere);
+    fitness.state.offline = true;
+    await engine.useCloud();
+    const state = engine.getState();
+    expect(state).toMatchObject({ conflict: null, pending: 0, profilePending: false });
+    expect(state.settings).toEqual(elsewhere);
+    expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
+  });
+
   test("first-time settings Fitness refuses show that Fitness has none", async () => {
     const fitness = fakeFitness([]);
     const save = fitness.transport.save;

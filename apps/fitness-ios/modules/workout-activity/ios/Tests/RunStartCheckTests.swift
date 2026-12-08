@@ -74,18 +74,18 @@ final class RunStartCheckTests: XCTestCase {
   func testAPlanFitnessCouldNotCheckAsksFirst() throws {
     let chosen = try plan(run(added))
     let cached = try snapshot(running: run(added))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: cached, confirmed: false), .unconfirmed)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nil, confirmed: false), .unconfirmed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: cached, confirmed: false), .unconfirmed(chosen))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nil, confirmed: false), .unconfirmed(chosen))
     // iPhone sends a placeholder before it loads the plan. It doesn't say the run was removed.
     let loading = try snapshot(running: nil, runsDay: nil)
     for confirmed in [true, false] {
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: loading, confirmed: confirmed), .unconfirmed)
+      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: loading, confirmed: confirmed), .unconfirmed(chosen))
     }
     XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: loading))
     // Without a voice scope, a new sign-in scope can't tell an iPhone restart from another account.
     let unscoped = try plan(run(added, voice: nil))
     let reopened = try snapshot(running: run(added, scope: "second", voice: nil), scope: "second")
-    XCTAssertEqual(RunStartCheck.decide(chosen: unscoped, latest: reopened, confirmed: true), .unconfirmed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: unscoped, latest: reopened, confirmed: true), .unconfirmed(unscoped))
   }
 
   func testAnotherAccountsMatchingRunNeverStarts() throws {
@@ -104,7 +104,7 @@ final class RunStartCheckTests: XCTestCase {
     XCTAssertEqual(RunStartCheck.refusal(of: chosen, latest: removed), "This run isn't in today's plan any more.")
     // An older iPhone build sends only the first run, which says nothing about the others.
     let legacy = try snapshot(running: run(added), runsDay: nil)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: legacy, confirmed: true), .unconfirmed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: legacy, confirmed: true), .unconfirmed(chosen))
   }
 
   func testTheRegularRunMatchesOnceFitnessGivesItAnId() throws {
@@ -151,11 +151,16 @@ final class RunStartCheckTests: XCTestCase {
     let chosen = try plan(run(added))
     let unsent = ["00000000-0000-4000-8000-000000000001".uppercased()]
     let same = try snapshot(running: run(added), pending: unsent)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same, confirmed: true), .unconfirmed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same, confirmed: true), .unconfirmed(chosen))
     // Start anyway still goes ahead, and a run iPhone's copy left out still never starts.
     XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: same))
     let restDay = try snapshot(running: nil, pending: unsent)
     XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay, confirmed: true), .removed)
+    // After iPhone reopens, Start anyway starts iPhone's copy, which carries the new sign-in.
+    let reopened = try snapshot(running: run(added, scope: "second"), scope: "second", pending: unsent)
+    XCTAssertEqual(
+      RunStartCheck.decide(chosen: chosen, latest: reopened, confirmed: true), .unconfirmed(try plan(run(added, scope: "second")))
+    )
     // Another record waiting to send leaves the plan confirmed.
     let workout = try snapshot(running: run(added), pending: [other])
     XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: workout, confirmed: true), .start(try plan(run(added))))
