@@ -5429,11 +5429,12 @@ test("the command bar opens with its shortcut, finds this week's sessions, opens
   await expect(search).toBeFocused();
   await search.fill("Strength B");
   // This week is the current week, so the session's date moves with the clock.
+  // Month names vary in length, such as "Sept" for September.
   const session = bar
-    .getByRole("option", { name: /^Strength B, \w{3} \d{1,2} \w{3}, / })
+    .getByRole("option", { name: /^Strength B, \p{L}+ \d{1,2} \p{L}+\.?, /u })
     .first();
   const day = Number(
-    /^Strength B, \w{3} (\d{1,2}) /.exec(
+    /^Strength B, \p{L}+ (\d{1,2}) /u.exec(
       (await session.getAttribute("aria-label")) ?? "",
     )?.[1],
   );
