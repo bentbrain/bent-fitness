@@ -11,6 +11,7 @@ import type { HeartRateZone } from "@bent/fitness-contracts/run-results";
 import { memo, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { Skeleton } from "../../ui/Skeleton";
 import { StatusCircle } from "../../ui/StatusCircle";
 import { Symbol } from "../../ui/Symbol";
 import type { SFSymbol } from "../../ui/Symbol";
@@ -180,6 +181,7 @@ export function RunHeader({
   distanceKm,
   movingSeconds,
   details,
+  factsLoading,
   onTitleLayout,
   children,
 }: {
@@ -188,6 +190,8 @@ export function RunHeader({
   distanceKm: number;
   movingSeconds: number;
   details?: RunDetails;
+  /** Holds the other figures' line while the details load, so the actions below stay put. */
+  factsLoading?: boolean;
   /** Where the title ends, so the bar can show it once it scrolls away. */
   onTitleLayout?: (bottom: number) => void;
   /** Below the figures, such as the run's actions. */
@@ -251,6 +255,8 @@ export function RunHeader({
             </View>
           ))}
         </View>
+      ) : factsLoading ? (
+        <Skeleton className="mt-3 h-4 w-48" />
       ) : null}
       {children}
     </View>
