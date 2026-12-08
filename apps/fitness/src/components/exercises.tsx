@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
@@ -679,12 +679,24 @@ export function ExercisesScreen({
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
+  // How far the open guide is scrolled from 1024px. A filter that hides or
+  // shows its tile moves the guide in the page, and it keeps its place.
+  const guideScroll = useRef<{ id?: string; top: number }>({ top: 0 });
+  const placeGuide = useCallback(
+    (guide: HTMLElement | null) => {
+      if (guide && guideScroll.current.id === openId)
+        guide.scrollTop = guideScroll.current.top;
+    },
+    [openId],
+  );
   // Closing a guide returns focus to its tile, when the closed panel or
   // sheet took focus with it.
   const shownGuide = useRef(openId);
   useEffect(() => {
     const closed = shownGuide.current;
     shownGuide.current = openId;
+    // Another guide, or the same one opened again, starts at its top.
+    guideScroll.current = { top: 0 };
     if (!closed || openId) return;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body)
@@ -741,6 +753,13 @@ export function ExercisesScreen({
   const besideGuide = panel && wide && (
     <div data-slot="guide-column" className={guideColumnClass}>
       <aside
+        ref={placeGuide}
+        onScroll={(event) => {
+          guideScroll.current = {
+            id: openId,
+            top: event.currentTarget.scrollTop,
+          };
+        }}
         aria-label="How to"
         className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
         {...own}

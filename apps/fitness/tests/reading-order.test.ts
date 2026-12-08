@@ -301,5 +301,26 @@ test("from 1024px, Tab goes from the tile that opened a guide into the guide, th
   const at = order.indexOf(opened);
   expect(order.slice(at + 1, at + 1 + inGuide.length)).toEqual(inGuide);
   expect(order[at + 1 + inGuide.length]).toBe(next);
+  // A filter that hides the tile moves the guide after the catalogue, and
+  // showing the tile again moves it back. It keeps its place each time.
+  guide.scrollTop = 250;
+  guide.dispatchEvent(new Event("scroll"));
+  const filter = (name: string) =>
+    act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent === name)
+        ?.click();
+      await settle();
+    });
+  await filter("Not in your routines");
+  const moved = document.querySelector<HTMLElement>("aside");
+  expect(moved?.parentElement?.closest("li")).toBeNull();
+  expect(moved?.scrollTop).toBe(250);
+  await filter("All");
+  const back = document.querySelector<HTMLElement>("aside");
+  expect(back?.closest("li")?.querySelector("a")?.getAttribute("href")).toBe(
+    "/guides?exercise=squat",
+  );
+  expect(back?.scrollTop).toBe(250);
   await close();
 });
