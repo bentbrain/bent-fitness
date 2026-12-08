@@ -1,5 +1,7 @@
 /** Synthetic GitHub and Vercel replies for the contract raise's checks. */
 
+import { RaiseRefused } from "../scripts/contract-raise";
+
 export const sha = (digit: string) => digit.repeat(40);
 
 /** A Deploy Fitness iOS job log, in GitHub's format, that built `build`. */
@@ -30,6 +32,8 @@ type Commit = {
   submitted?: boolean;
   /** The job that submits: `submit`, beside a `build` job, or `release` alone in earlier runs. */
   job?: string;
+  /** GitHub refuses to serve the submit job's log. */
+  unreadableLog?: boolean;
 };
 
 /** `gh api` over the listed runs, by the commit each built. */
@@ -86,6 +90,12 @@ export function github(
       );
     }
     const logs = /actions\/jobs\/(\d+)\/logs$/.exec(path);
+    if (logs?.[1] && raw && commitOf(Number(logs[1]) / 10)?.unreadableLog)
+      return Promise.reject(
+        new RaiseRefused(
+          "GitHub returned HTTP 503 for the TestFlight job log.",
+        ),
+      );
     if (logs?.[1] && raw)
       return Promise.resolve(
         releaseLog(commitOf(Number(logs[1]) / 10)?.build ?? ""),

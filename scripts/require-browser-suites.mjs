@@ -3,14 +3,17 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RETRY_DELAYS_MS = [5_000, 10_000];
+// The check-runs API can report a just-finished job as queued or in progress
+// for a few seconds after the matrix result is already `success`.
+const PENDING_DELAYS_MS = [3_000, 6_000, 12_000, 24_000];
+const PENDING_STATUSES = new Set(["queued", "in_progress"]);
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 
 /** Runs a read, retrying after a failure with growing pauses. */
-export function withRetries(
-  read,
-  delays = RETRY_DELAYS_MS,
-  pause = (ms) =>
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
-) {
+export function withRetries(read, delays = RETRY_DELAYS_MS, pause = sleep) {
   for (let attempt = 0; ; attempt++) {
     try {
       return read();
@@ -78,7 +81,11 @@ export function workflowJobs(environment) {
   });
 }
 
-export function requireBrowserSuites(environment, readJobs = workflowJobs) {
+export function requireBrowserSuites(
+  environment,
+  readJobs = workflowJobs,
+  { pendingDelays = PENDING_DELAYS_MS, pause = sleep } = {},
+) {
   const {
     SCOPE_RESULT,
     HAS_WORK,
@@ -110,7 +117,22 @@ export function requireBrowserSuites(environment, readJobs = workflowJobs) {
 
   // A successful matrix result can omit a cancelled runner. Check each job
   // in the current run before reporting success to branch protection.
-  const jobs = readJobs(environment);
+  for (let attempt = 0; ; attempt++) {
+    const pending = checkJobs(names, readJobs(environment), GITHUB_RUN_ID);
+    if (!pending) break;
+    if (attempt >= pendingDelays.length)
+      throw new Error(
+        `${pending.name} did not pass (${pending.status}, ${pending.conclusion}).`,
+      );
+    pause(pendingDelays[attempt]);
+  }
+  return `All ${names.length} selected browser jobs passed.`;
+}
+
+// Throws for any selected job that failed or belongs to another run, and
+// returns the first job still reading as queued or in progress.
+function checkJobs(names, jobs, runId) {
+  let pending = null;
   for (const name of names) {
     const matches = jobs.filter((job) => job?.name === name);
     if (matches.length !== 1)
@@ -119,16 +141,22 @@ export function requireBrowserSuites(environment, readJobs = workflowJobs) {
       );
     const [job] = matches;
     if (
-      String(job.run_id) !== GITHUB_RUN_ID ||
-      job.status !== "completed" ||
-      job.conclusion !== "success"
+      String(job.run_id) === runId &&
+      job.status === "completed" &&
+      job.conclusion === "success"
+    )
+      continue;
+    if (
+      String(job.run_id) === runId &&
+      PENDING_STATUSES.has(job.status) &&
+      job.conclusion === null
     ) {
-      throw new Error(
-        `${name} did not pass (${job.status}, ${job.conclusion}).`,
-      );
+      pending ??= { name, status: job.status, conclusion: job.conclusion };
+      continue;
     }
+    throw new Error(`${name} did not pass (${job.status}, ${job.conclusion}).`);
   }
-  return `All ${names.length} selected browser jobs passed.`;
+  return pending;
 }
 
 if (

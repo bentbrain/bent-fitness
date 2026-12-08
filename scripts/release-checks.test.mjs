@@ -766,6 +766,7 @@ test("a successful matrix summary still requires one completed success for every
     () => requireBrowserSuites(env, () => [first, second, second]),
     /found 2/,
   );
+  const noWait = { pause: () => {} };
   for (const override of [
     { conclusion: "cancelled" },
     { conclusion: "failure" },
@@ -775,7 +776,11 @@ test("a successful matrix summary still requires one completed success for every
   ]) {
     assert.throws(
       () =>
-        requireBrowserSuites(env, () => [first, { ...second, ...override }]),
+        requireBrowserSuites(
+          env,
+          () => [first, { ...second, ...override }],
+          noWait,
+        ),
       /Browser jp \(2\/2\) did not pass/,
     );
   }
@@ -788,6 +793,92 @@ test("a successful matrix summary still requires one completed success for every
         ]),
       /validation incomplete/,
     );
+});
+test("browser validation rereads a selected job that still reads as queued or in progress", () => {
+  const include = ["Browser jp (1/2)", "Browser jp (2/2)"].map((name) => ({
+    name,
+  }));
+  const env = {
+    SCOPE_RESULT: "success",
+    HAS_WORK: "true",
+    SUITE_RESULT: "success",
+    BROWSER_MATRIX: JSON.stringify({ include }),
+    GITHUB_RUN_ID: "23",
+  };
+  const [first, second] = include.map(({ name }) => ({
+    name,
+    run_id: 23,
+    status: "completed",
+    conclusion: "success",
+  }));
+  const replies = (...seconds) => {
+    let reads = 0;
+    return {
+      read: () => [first, seconds[Math.min(reads++, seconds.length - 1)]],
+      count: () => reads,
+    };
+  };
+  const queued = { ...second, status: "queued", conclusion: null };
+  const running = { ...second, status: "in_progress", conclusion: null };
+
+  let pauses = [];
+  const pause = (ms) => pauses.push(ms);
+  const settled = replies(queued, running, second);
+  assert.equal(
+    requireBrowserSuites(env, settled.read, {
+      pendingDelays: [1, 2, 3],
+      pause,
+    }),
+    "All 2 selected browser jobs passed.",
+  );
+  assert.equal(settled.count(), 3);
+  assert.deepEqual(pauses, [1, 2]);
+
+  pauses = [];
+  const stuck = replies(running);
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, stuck.read, { pendingDelays: [1, 2], pause }),
+    /Browser jp \(2\/2\) did not pass \(in_progress, null\)/,
+  );
+  assert.equal(stuck.count(), 3);
+  assert.deepEqual(pauses, [1, 2]);
+
+  for (const conclusion of ["failure", "cancelled", "skipped", "timed_out"]) {
+    pauses = [];
+    const failed = replies(running, { ...second, conclusion });
+    assert.throws(
+      () =>
+        requireBrowserSuites(env, failed.read, {
+          pendingDelays: [1, 2, 3],
+          pause,
+        }),
+      new RegExp(`did not pass \\(completed, ${conclusion}\\)`),
+    );
+    assert.equal(failed.count(), 2);
+  }
+
+  pauses = [];
+  const otherFailed = {
+    read: () => [{ ...first, conclusion: "failure" }, running],
+  };
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, otherFailed.read, {
+        pendingDelays: [1, 2],
+        pause,
+      }),
+    /Browser jp \(1\/2\) did not pass \(completed, failure\)/,
+  );
+  assert.deepEqual(pauses, [], "A completed failure fails without waiting.");
+
+  const otherRun = replies({ ...running, run_id: 22 });
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, otherRun.read, { pendingDelays: [1], pause }),
+    /did not pass/,
+  );
+  assert.equal(otherRun.count(), 1);
 });
 test("browser validation reads the run's check suite through gh and judges each shard's newest attempt", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-"));
