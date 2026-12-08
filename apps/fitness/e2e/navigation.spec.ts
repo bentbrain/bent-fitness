@@ -5387,6 +5387,11 @@ test("the date card announces the day and keeps focus after the browser's Back a
 test("the command bar opens with its shortcut, finds this week's sessions, opens pages and records a run", async ({
   page,
 }) => {
+  // The app and this test read today from one instant, so the expected
+  // date holds across midnight.
+  const now = new Date();
+  await page.clock.setFixedTime(now);
+  await page.reload();
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const bar = page.getByRole("dialog", { name: "Command bar" });
@@ -5410,7 +5415,7 @@ test("the command bar opens with its shortcut, finds this week's sessions, opens
   // The day of the month names one date in the account's current week.
   const settings = (await records(page)).find((r) => r.id === settingsId)?.data;
   if (settings?.kind !== "settings") throw Error("Missing settings");
-  const today = localDate(settings.timezone);
+  const today = localDate(settings.timezone, now);
   const week = Array.from({ length: 7 }, (_, offset) =>
     addDays(mondayOf(today), offset),
   );
