@@ -254,6 +254,18 @@ export const progressColumnsClass =
 export const historyColumnsClass =
   "grid items-start gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]";
 
+/**
+ * History's second column from 1024px, matching `historyColumnsClass`: the
+ * first column is 28rem, or the width less the 1.5rem gap when narrower.
+ * The selected session's detail follows its row in the page, so Tab moves
+ * from the row into the detail, and this places it in the column beside the
+ * list, so the detail can stay in view while the list scrolls. The column
+ * and the detail's bottom margin reach 4rem past the list, into the page's
+ * bottom padding, so a detail taller than the list keeps that space below it.
+ */
+export const historyDetailColumnClass =
+  "lg:absolute lg:top-0 lg:right-0 lg:left-[calc(min(28rem,100%-1.5rem)+1.5rem)] lg:min-h-[calc(100%+4rem)] lg:*:mb-16";
+
 /** The exercise catalogue's cards: one column on phones, two from 640px. */
 export const exerciseGridClass = "m-0 grid list-none gap-3 p-0 sm:grid-cols-2";
 
