@@ -569,22 +569,27 @@ describe("correction inputs", () => {
 });
 
 describe("history notice", () => {
-  test("notifies subscribers of new messages and distinct workout completions", () => {
+  test("makes each message a new notice, repeats included, so History shows and announces it again", () => {
     const notice = createNotice();
     let calls = 0;
     const stop = notice.subscribe(() => calls++);
-    notice.set("Saved");
-    notice.set("Saved");
-    expect(notice.get()?.message).toBe("Saved");
-    expect(calls).toBe(1);
-    notice.set("Workout completed", "workout-a");
+    notice.set("Restored Upper A.");
+    const first = notice.get();
+    expect(notice.get()).toBe(first);
+    notice.set("Restored Upper A.");
+    expect(notice.get()?.message).toBe("Restored Upper A.");
+    expect(notice.get()).not.toBe(first);
+    expect(calls).toBe(2);
     notice.set("Workout completed", "workout-a");
     notice.set("Workout completed", "workout-b");
     expect(notice.get()).toEqual({ message: "Workout completed", workoutId: "workout-b" });
-    expect(calls).toBe(3);
-    stop();
+    expect(calls).toBe(4);
+    notice.set("");
     notice.set("");
     expect(notice.get()).toBeNull();
-    expect(calls).toBe(3);
+    expect(calls).toBe(5);
+    stop();
+    notice.set("Removed Upper A.");
+    expect(calls).toBe(5);
   });
 });
