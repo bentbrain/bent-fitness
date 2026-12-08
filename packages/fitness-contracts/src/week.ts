@@ -1427,9 +1427,10 @@ export function plannedRunStatus(
   )
     return "removed";
   const find = (settings: Settings) => {
+    // As Week shows the day: the repeating week starts on the start date.
     const session = sessionId
-      ? plannedSession(settings, day, sessionId)
-      : scheduled(settings, day);
+      ? plannedSessionFromStart(settings, day, sessionId)
+      : scheduledFromStart(settings, day);
     return session?.type === "run" ? session : undefined;
   };
   const after = latest && find(latest);

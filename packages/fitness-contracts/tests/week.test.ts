@@ -2739,6 +2739,23 @@ describe("starting a planned run on Apple Watch", () => {
     );
   });
 
+  test("a repeating run before the plan's new start date is removed", () => {
+    const weekly = { ...settings, startDate: tuesday };
+    expect(plannedRunStatus(weekly, weekly, tuesday)).toBe("current");
+    // Fitness moved the plan's start to Wednesday.
+    const later = { ...weekly, startDate: "2026-11-25" };
+    expect(plannedRunStatus(weekly, later, tuesday)).toBe("removed");
+    // A run added to the date still counts on its own date.
+    expect(
+      plannedRunStatus(
+        { ...withAdded(), startDate: tuesday },
+        { ...withAdded(), startDate: "2026-11-25" },
+        tuesday,
+        addedId,
+      ),
+    ).toBe("current");
+  });
+
   test("a run on a day that is over in Fitness's time zone is removed", () => {
     const late = Date.parse(`${tuesday}T18:00:00Z`);
     const utc = { ...withAdded(), timezone: "UTC" };
