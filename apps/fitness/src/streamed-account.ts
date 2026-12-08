@@ -142,12 +142,3 @@ export class AccountStream {
     this.#records = null;
   }
 }
-
-/**
- * Whether Clerk moved from one session to a new one, so an open view reads
- * its account's records again. `""` means nobody is signed in, and null
- * that Clerk hasn't loaded yet.
- */
-export function sessionRenewed(previous: string | null, next: string | null) {
-  return Boolean(previous && next && previous !== next);
-}

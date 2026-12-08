@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   AccountStream,
-  sessionRenewed,
   streamAccount,
   type StreamedAccount,
   type StreamedRecords,
@@ -138,13 +137,4 @@ test("a page without a stream, or a stream cut short, opens nothing from it", as
     streamedForA(Promise.reject(new Error("The stream ended early."))),
   ).claim("user_a", "sess_a");
   expect(await cut?.arrived).toBeNull();
-});
-
-test("only a move from one session to another reads the records again", () => {
-  expect(sessionRenewed("sess_a", "sess_b")).toBe(true);
-  expect(sessionRenewed("sess_a", "sess_a")).toBe(false);
-  expect(sessionRenewed(null, "sess_a")).toBe(false);
-  expect(sessionRenewed("", "sess_a")).toBe(false);
-  expect(sessionRenewed("sess_a", "")).toBe(false);
-  expect(sessionRenewed("sess_a", null)).toBe(false);
 });

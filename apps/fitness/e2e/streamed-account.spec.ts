@@ -424,8 +424,9 @@ test("a session refresh for the same account keeps the streamed view and what is
   });
   expect(refreshed).toBe("refreshed");
   await page.waitForTimeout(1000);
-  // The view and the unsaved change stay.
+  // The view and the unsaved change stay, and the page reads nothing.
   await expect(goal).toHaveValue("A goal not saved yet");
+  expect(loads).toEqual([]);
   expect(
     await page.evaluate(() => {
       const shell = document.querySelector("[data-slot=app-shell]");

@@ -121,7 +121,7 @@ async function render(
     save: async () => ({ status: "saved", first: true, record: null }),
   };
   function Account() {
-    const sync = useSync(owner, transport, "sess_open");
+    const sync = useSync(owner, transport);
     return createElement(
       AccountContext.Provider,
       {

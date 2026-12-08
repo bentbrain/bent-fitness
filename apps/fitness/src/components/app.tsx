@@ -47,7 +47,6 @@ import {
   watchAccount,
 } from "../account-guard";
 import { AccountStream, type OpeningRecords } from "../streamed-account";
-import { usePageTyping } from "./typed-fields";
 import { AccountLocked } from "./account-locked";
 import { releaseForAccount } from "../account-release";
 import { useSync } from "../sync";
@@ -494,20 +493,7 @@ function Account({
     }),
     [checkStreamed, clerk, loadCloud, owner, saveCloud, streamed],
   );
-  const session = useSignedInSession();
-  // A read can change what a form shows, and open it again empty: onboarding
-  // opens again for each new revision of the profile, and pages such as
-  // Food for a new date. While onboarding shows, a workout holds unsaved
-  // values, or the page holds typed values, a new session waits to read the
-  // records again, so what is typed stays.
-  const [onboarding, setOnboarding] = useState(false);
-  const [inputPending, setInputPending] = useState(false);
-  const typing = usePageTyping();
-  const sync = useSync(
-    owner,
-    transport,
-    onboarding || inputPending || typing ? null : session,
-  );
+  const sync = useSync(owner, transport);
   // Fitness stops syncing an account whose deletion is under way. The page
   // checks that the deletion is this account's before opening its page.
   useOpenOwnDeletion(sync.error === accountDeletingMessage ? owner : null);
@@ -525,6 +511,7 @@ function Account({
     new Date(now),
   );
   const date = selectedDate || today;
+  const [inputPending, setInputPending] = useState(false);
   const router = useRouter();
   useEffect(
     () =>
@@ -561,8 +548,6 @@ function Account({
     owner,
     setInputPending,
   };
-  const showsOnboarding = sync.ready && (!account || (!planned && !setupPage));
-  useEffect(() => setOnboarding(showsOnboarding), [showsOnboarding]);
   return (
     <AccountFrame
       navigation={navigation}
@@ -643,7 +628,7 @@ function Account({
         sync.error ? null : (
           <RouteSkeleton />
         )
-      ) : showsOnboarding ? (
+      ) : !account || (!planned && !setupPage) ? (
         <Onboarding
           key={account ? `saved-${settingsRevision}` : "new"}
           sync={sync}

@@ -24,7 +24,6 @@ import type {
 import { weekActivityConflict } from "@bent/fitness-contracts/week";
 import { pageOutdatedMessage } from "./page-outdated";
 import { accountDeletingMessage } from "./account-deleting";
-import { sessionRenewed } from "./streamed-account";
 /**
  * A queued change and when it was queued. `acknowledgedAt` is when Fitness
  * answered it without saying whether the reply was a first save or a
@@ -69,8 +68,6 @@ export type Transport = {
 const deadlineMs = 30_000;
 /** Thrown for work an account's lane no longer runs. */
 class LaneClosed extends Error {}
-/** Thrown for a read a new session asked for while the view holds it. */
-class RenewalHeld extends Error {}
 /**
  * A signal for one request that aborts when `lane` does or after
  * `deadlineMs`, without `AbortSignal.any` or `AbortSignal.timeout`, which
@@ -99,17 +96,7 @@ function requestSignal(lane: AbortSignal) {
 function stopIfAborted(signal: AbortSignal) {
   if (signal.aborted) throw new LaneClosed();
 }
-/**
- * The account's records, with this device's queued changes over them.
- * `session` is the Clerk session signed in on the page: a new one for the
- * same account reads the records again, and the view's drafts stay. Null
- * holds that read until the page passes a session again.
- */
-export function useSync(
-  owner: string,
-  transport: Transport,
-  session: string | null,
-) {
+export function useSync(owner: string, transport: Transport) {
   const [records, setRecords] = useState<RecordEntry[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   // `ready` once the first load has finished, and `opened` once it has
@@ -146,10 +133,6 @@ export function useSync(
     connectionError = useRef(false),
     // Whether a load has succeeded since the page opened.
     loaded = useRef(false),
-    // Whether a new session's read is due, and the session the view passes
-    // now, null while it holds that read.
-    renewalDue = useRef(false),
-    sessionNow = useRef(session),
     // Whether a first load is in flight, and whether the page came back
     // online while it was, so a late failure still runs it again.
     opening = useRef(false),
@@ -274,12 +257,6 @@ export function useSync(
         // this page reads.
         if (typeof result.contract !== "number")
           throw new Error(pageOutdatedMessage);
-        // The read a new session asked for waits while the view holds it,
-        // even when the view starts holding it during the read, and stays
-        // due until the view passes a session again.
-        if (loaded.current && renewalDue.current && sessionNow.current === null)
-          throw new RenewalHeld();
-        renewalDue.current = false;
         cloud.current = z.array(recordSchema).parse(result.records);
         setRecords(cloud.current);
         setStoredContract(result.contract);
@@ -483,8 +460,6 @@ export function useSync(
         if (problem) setError(problem);
         return !problem;
       } catch (error) {
-        // A held read runs once the view passes a session again.
-        if (error instanceof RenewalHeld) return false;
         needsRefresh.current = true;
         throw error;
       }
@@ -633,18 +608,6 @@ export function useSync(
   useEffect(() => {
     if (!error) void flush();
   }, [pending, flush, error, sendAgain]);
-  // A new session reads the records again once the queue has sent. A pass
-  // that can't run yet, or a view that holds the read, leaves it due.
-  const sessionRead = useRef(session);
-  useEffect(() => {
-    sessionNow.current = session;
-    const previous = sessionRead.current;
-    if (session) sessionRead.current = session;
-    if (sessionRenewed(previous, session)) renewalDue.current = true;
-    if (!session || !renewalDue.current) return;
-    needsRefresh.current = true;
-    void flush();
-  }, [session, flush]);
   // Changes waiting for a load stay out of view: the load shows how
   // Fitness has them.
   const visible = pending.reduce((list, p) => {
@@ -783,7 +746,6 @@ export function useSync(
       opening.current = false;
       if (e instanceof LaneClosed) return false;
       if (due) needsRefresh.current = true;
-      if (e instanceof RenewalHeld) return false;
       setError(e instanceof Error ? e.message : "Could not load your account.");
       if (first) openingFailed(e);
       else

@@ -85,7 +85,7 @@ test("uploads resume once another tab removes an unreadable draft", async () => 
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const container = document.createElement("div");
@@ -137,7 +137,7 @@ test("an open conflict shows again once another tab removes an unreadable draft"
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const container = document.createElement("div");
@@ -182,7 +182,7 @@ test("a first load that failed runs again once another tab removes an unreadable
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const container = document.createElement("div");
@@ -224,7 +224,7 @@ test("the draft warning clears once another tab clears browser storage", async (
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const container = document.createElement("div");
@@ -267,7 +267,7 @@ test("a first load that failed runs again once another tab repairs a draft that 
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -322,7 +322,7 @@ test("from records contract 16, saves keep a run's recorded time and the repeati
   };
   let sync: ReturnType<typeof useSync> | undefined;
   function Probe() {
-    sync = useSync(owner, transport, "sess_open");
+    sync = useSync(owner, transport);
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -376,193 +376,5 @@ test("from records contract 16, saves keep a run's recorded time and the repeati
       schedule: settings.schedule,
     },
   ]);
-  await act(async () => root.unmount());
-});
-
-test("a new session for the same account reads the records again and keeps the changes waiting on the device", async () => {
-  localStorage.clear();
-  const lunch = {
-    id: crypto.randomUUID(),
-    revision: 1,
-    data: {
-      kind: "meal",
-      date: "2026-12-01",
-      name: "Lunch",
-      calories: 500,
-      protein: 30,
-    },
-    updatedAt: new Date().toISOString(),
-  } as const;
-  let loads = 0;
-  let release: () => void = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  const transport: Transport = {
-    load: async () => {
-      loads += 1;
-      return { owner, records: [lunch], contract: 8 };
-    },
-    // A save waits, so its change stays queued while the session changes.
-    save: async (request) => {
-      await released;
-      return {
-        status: "saved",
-        first: true,
-        record: request.data
-          ? {
-              id: request.id,
-              revision: request.revision + 1,
-              data: request.data,
-              updatedAt: new Date().toISOString(),
-            }
-          : null,
-      };
-    },
-  };
-  let sync: ReturnType<typeof useSync> | undefined;
-  function Probe({ session }: { session: string }) {
-    sync = useSync(owner, transport, session);
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  const render = (session: string) =>
-    act(async () => {
-      root.render(createElement(Probe, { session }));
-      await settle();
-    });
-  await render("sess_first");
-  expect(loads).toBe(1);
-  // The same session, rendered again, reads nothing more.
-  await render("sess_first");
-  expect(loads).toBe(1);
-  // Clerk moves the account to a new session: the records are read again.
-  await render("sess_second");
-  expect(loads).toBe(2);
-  // Signed out, and back in to the session the view read for, reads
-  // nothing more.
-  await render("");
-  await render("sess_second");
-  expect(loads).toBe(2);
-
-  // A change waits on the device while the session changes again.
-  await act(async () => {
-    sync?.put({
-      kind: "meal",
-      date: "2026-12-01",
-      name: "Dinner",
-      calories: 700,
-      protein: 40,
-    });
-    await settle();
-  });
-  await render("sess_third");
-  expect(sync?.pending).toBe(1);
-  expect(sync?.records.map((record) => record.data?.kind)).toEqual([
-    "meal",
-    "meal",
-  ]);
-  // Once it sends, the records are read again.
-  await act(async () => {
-    release();
-    await settle();
-  });
-  expect(sync?.pending).toBe(0);
-  expect(loads).toBeGreaterThan(2);
-  await act(async () => root.unmount());
-});
-
-test("a new session waits to read the records again while the view holds it", async () => {
-  localStorage.clear();
-  let loads = 0;
-  const transport: Transport = {
-    load: async () => {
-      loads += 1;
-      return { owner, records: [], contract: 8 };
-    },
-    save: async () => {
-      throw new Error("Nothing is sent.");
-    },
-  };
-  function Probe({ session }: { session: string | null }) {
-    useSync(owner, transport, session);
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  const render = (session: string | null) =>
-    act(async () => {
-      root.render(createElement(Probe, { session }));
-      await settle();
-    });
-  await render("sess_first");
-  expect(loads).toBe(1);
-  // While the view holds it, a new session reads nothing.
-  await render(null);
-  expect(loads).toBe(1);
-  // Released on the session the view last read for, nothing more is read.
-  await render("sess_first");
-  expect(loads).toBe(1);
-  // Released on a new session, the records are read again.
-  await render(null);
-  await render("sess_second");
-  expect(loads).toBe(2);
-  await act(async () => root.unmount());
-});
-
-test("a new session's read that lands while the view holds it waits, and runs again once the view lets it", async () => {
-  localStorage.clear();
-  const lunch = {
-    id: crypto.randomUUID(),
-    revision: 1,
-    data: {
-      kind: "meal",
-      date: "2026-12-01",
-      name: "Lunch",
-      calories: 500,
-      protein: 30,
-    },
-    updatedAt: new Date().toISOString(),
-  } as const;
-  let loads = 0;
-  let answer: () => void = () => {};
-  const transport: Transport = {
-    load: async () => {
-      loads += 1;
-      if (loads === 2) await new Promise<void>((resolve) => (answer = resolve));
-      return {
-        owner,
-        records: loads === 1 ? [] : [lunch],
-        contract: 8,
-      };
-    },
-    save: async () => {
-      throw new Error("Nothing is sent.");
-    },
-  };
-  let sync: ReturnType<typeof useSync> | undefined;
-  function Probe({ session }: { session: string | null }) {
-    sync = useSync(owner, transport, session);
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  const render = (session: string | null) =>
-    act(async () => {
-      root.render(createElement(Probe, { session }));
-      await settle();
-    });
-  await render("sess_first");
-  expect(loads).toBe(1);
-  // A new session starts a read, and the view holds it before it lands.
-  await render("sess_second");
-  expect(loads).toBe(2);
-  await render(null);
-  await act(async () => {
-    answer();
-    await settle();
-  });
-  expect(sync?.records).toEqual([]);
-  expect(sync?.error).toBe("");
-  // Once the view lets it, the read runs again and shows what it finds.
-  await render("sess_second");
-  expect(loads).toBe(3);
-  expect(sync?.records.map((record) => record.id)).toEqual([lunch.id]);
   await act(async () => root.unmount());
 });
