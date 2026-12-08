@@ -3330,6 +3330,37 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
   const edge = 480 - 20;
   for (let y = start.y + start.height / 2; y < edge; y += 20)
     await send("touchMove", y);
+  // DIAGNOSTIC: remove before review.
+  const report = () =>
+    page.evaluate(() => {
+      const scroller = document.scrollingElement;
+      const list = document.querySelector("[data-drop]")?.closest("ul,ol");
+      let parent = list?.parentElement ?? null;
+      const scrollers: string[] = [];
+      for (; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (/(auto|scroll)/.test(style.overflowY))
+          scrollers.push(
+            `${parent.tagName}.${parent.className.slice(0, 40)} ${parent.scrollTop}/${parent.scrollHeight}/${parent.clientHeight}`,
+          );
+      }
+      const rows = Array.from(document.querySelectorAll("[data-drop]")).map(
+        (row) => Math.round(row.getBoundingClientRect().top),
+      );
+      return JSON.stringify({
+        page: [scroller?.scrollTop, scroller?.scrollHeight, scroller?.clientHeight],
+        inner: [window.innerWidth, window.innerHeight],
+        visual: [window.visualViewport?.height, window.visualViewport?.offsetTop],
+        scrollers,
+        rows,
+        dragging: document.querySelectorAll("[data-dragging]").length,
+        over: document.querySelectorAll("[data-over]").length,
+        header: document.querySelector("header")?.getBoundingClientRect().bottom,
+      });
+    });
+  console.log("touch-drag before poll", await report());
+  await page.waitForTimeout(2000);
+  console.log("touch-drag after 2s", await report());
   await expect
     .poll(async () => {
       await send("touchMove", edge);
