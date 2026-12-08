@@ -132,7 +132,13 @@ export function requireReader(reader: number | undefined, minimum: number) {
 const contract = z.number().int().positive();
 /** Pages from releases before the records contract was sent call with nothing. */
 export const pageLoad = z.object({ contract }).strict().optional();
-const proposalVersion = z.literal(proposalPageVersion).optional();
+/** Pages from earlier releases send an earlier version, or none. */
+const proposalVersion = z
+  .number()
+  .int()
+  .min(2)
+  .max(proposalPageVersion)
+  .optional();
 export const proposalPageLoad = pageLoad
   .unwrap()
   .extend({ proposalVersion })
@@ -383,15 +389,18 @@ export function healthSessionTagColumn(sql: TransactionSql) {
     )`;
 }
 
-/** Stores a full additive plan alongside the summary earlier deployments read. */
+/**
+ * Stores a full additive plan, or one that changes added sessions, alongside
+ * the summary earlier deployments read.
+ */
 export function proposalDetailsColumn(sql: TransactionSql) {
   const proposals = relationName(sql, "fitness_plan_proposals");
-  return sql`EXISTS (
-      SELECT 1 FROM pg_catalog.pg_attribute
+  return sql`(
+      SELECT count(*) FROM pg_catalog.pg_attribute
       WHERE attrelid = pg_catalog.to_regclass(${proposals})
-        AND attname = 'plan_details'
+        AND attname IN ('plan_details', 'plan_changes')
         AND atttypid = 'jsonb'::regtype AND NOT attisdropped AND NOT attnotnull
-    )`;
+    ) = 2`;
 }
 /** The Vercel deployment serving this request, when Vercel says. */
 function deploymentId() {

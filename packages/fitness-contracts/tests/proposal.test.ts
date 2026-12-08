@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   createWorkout,
   defaultSettings,
@@ -13,11 +13,14 @@ import {
   planChanges,
   planningProfile,
   planProposalSchema,
+  proposalPageNeeded,
+  proposalRunSchedule,
   reviewPlan,
   storePlan,
   storedPlanSchema,
 } from "../src/proposal";
 import type { PlanProposal } from "../src/proposal";
+import type { StructuredRun } from "../src/running";
 import { removeDaySession, saveExtraSession } from "../src/week";
 
 const today = "2026-11-30";
@@ -517,4 +520,289 @@ test("a first plan starts the day it's accepted and must contain a plan", () => 
     if (!check.ok)
       expect(check.errors.map(({ message }) => message)).toContain(message);
   }
+});
+
+describe("changes to added sessions", () => {
+  const tuesday = "2026-12-01";
+  const easyId = "00000000-0000-4000-8000-000000000501";
+  const strengthId = "00000000-0000-4000-8000-000000000502";
+  const pace = { fast: 330, slow: 390 };
+  const easy: StructuredRun = {
+    name: "Easy 8 km",
+    steps: [{ name: "Easy", metric: "distance", target: 8000, pace }],
+  };
+  const cooldown: StructuredRun = {
+    name: "Easy with strides",
+    steps: [
+      { name: "Easy", metric: "distance", target: 6000, pace },
+      { name: "Strides", metric: "time", target: 120 },
+      { name: "Cooldown", metric: "distance", target: 2000, pace },
+    ],
+  };
+  function withAdded(): Settings {
+    const base = defaultSettings("2026-11-02", "UTC");
+    const routine = base.routines[0];
+    if (!routine) throw Error("Expected a routine");
+    return settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [
+          { id: easyId, type: "run", run: easy },
+          { id: strengthId, type: "strength", routine },
+        ],
+      },
+    });
+  }
+  const changes = (
+    sessionChanges: NonNullable<PlanProposal["sessionChanges"]>,
+  ) => storePlan({ summary: "Today's run.", sessionChanges }, ids);
+
+  test("removing an added run and adding the new one leaves one run", () => {
+    const settings = withAdded();
+    const plan = storePlan(
+      {
+        summary: "Today's run.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    // Tuesday's regular session is the repeating week's easy run.
+    const runs = scheduledSessions(check.settings, tuesday).filter(
+      ({ type, id }) => type === "run" && id !== undefined,
+    );
+    expect(runs.map(({ run }) => run)).toEqual([cooldown]);
+    expect(runs[0]?.id).not.toBe(easyId);
+    expect(planChanges(settings, plan, check.settings)).toContainEqual({
+      label: "Easy 8 km on Tue 1 Dec",
+      from: "Easy 8 km · 8 km total · Easy 8 km · 5:30–6:30 /km",
+      to: "Removed",
+    });
+    expect(proposalPageNeeded(plan)).toBe(3);
+  });
+
+  test("a renamed copy of a removed run saves and previews the repeats it carries", () => {
+    const base = withAdded();
+    const steps = [
+      { name: "Fast", metric: "distance" as const, target: 400 },
+      { name: "Jog", metric: "time" as const, target: 90 },
+      { name: "Fast", metric: "distance" as const, target: 400 },
+    ];
+    const repeats = [{ first: 0, length: 2, count: 2, skipLast: true }];
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [
+          { id: easyId, type: "run", run: { name: "Track", steps, repeats } },
+        ],
+      },
+    });
+    const plan = storePlan(
+      {
+        summary: "Rename the track session.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: {
+          [tuesday]: [
+            { type: "run", run: { name: "Track 400s", steps, repeats } },
+          ],
+        },
+      },
+      ids,
+    );
+    const renamed = { name: "Track 400s", steps, repeats };
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.extraSessions?.[tuesday]).toEqual([
+      { id: expect.any(String), type: "run", run: renamed },
+    ]);
+    // The review page shows the run as it will be saved.
+    const shown = proposalRunSchedule(settings, plan, today, check.settings)
+      .weeks.flatMap((week) => week.runs)
+      .filter(({ date, additional }) => date === tuesday && additional);
+    expect(shown.map(({ run }) => run)).toEqual([renamed]);
+  });
+
+  test("a stale swap's preview leaves out the run it removes", () => {
+    const settings = withAdded();
+    const missing = "00000000-0000-4000-8000-000000000599";
+    const plan = storePlan(
+      {
+        summary: "Swap two runs.",
+        sessionChanges: {
+          [tuesday]: [{ id: easyId, remove: true }],
+          "2026-12-02": [{ id: missing, remove: true }],
+        },
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
+    // The Wednesday session was removed before the review, so the proposal no
+    // longer passes, and the preview falls back to the current plan.
+    expect(reviewPlan(settings, plan, today).ok).toBe(false);
+    const tuesdayRuns = proposalRunSchedule(settings, plan, today)
+      .weeks.flatMap((week) => week.runs)
+      .filter(({ date, additional }) => date === tuesday && additional);
+    expect(tuesdayRuns.map(({ run }) => run)).toEqual([cooldown]);
+  });
+
+  test("removals of same-name sessions are numbered as the week numbers them", () => {
+    const base = withAdded();
+    const twin = "00000000-0000-4000-8000-000000000503";
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [
+          ...(base.extraSessions?.[tuesday] ?? []),
+          { id: twin, type: "run", run: easy },
+        ],
+      },
+    });
+    const plan = changes({ [tuesday]: [{ id: twin, remove: true }] });
+    const labels = planChanges(settings, plan).map(({ label }) => label);
+    expect(labels).toEqual(["Easy 8 km (2 of 2) on Tue 1 Dec"]);
+  });
+
+  test("removing every added session clears the date", () => {
+    const settings = withAdded();
+    const plan = changes({
+      [tuesday]: [
+        { id: easyId, remove: true },
+        { id: strengthId, remove: true },
+      ],
+    });
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.extraSessions?.[tuesday]).toBeUndefined();
+    expect(planChanges(settings, plan, check.settings)).toContainEqual({
+      label: "Easy 8 km on Tue 1 Dec",
+      from: "Easy 8 km · 8 km total · Easy 8 km · 5:30–6:30 /km",
+      to: "Removed",
+    });
+  });
+
+  test("a removal frees its place for an addition on a full date", () => {
+    const base = withAdded();
+    const others = Array.from(
+      { length: maximumExtraSessions - 2 },
+      (_, index) => ({
+        id: `00000000-0000-4000-8000-0000000006${String(index).padStart(2, "0")}`,
+        type: "run" as const,
+        run: easy,
+      }),
+    );
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [...(base.extraSessions?.[tuesday] ?? []), ...others],
+      },
+    });
+    const plan = storePlan(
+      {
+        summary: "Swap a run.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: {
+          [tuesday]: [{ type: "run", run: cooldown }],
+        },
+      },
+      ids,
+    );
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.extraSessions?.[tuesday]).toHaveLength(
+      maximumExtraSessions,
+    );
+  });
+
+  test("sessionChanges names at least one date", () => {
+    expect(
+      planProposalSchema.safeParse({ summary: "Nothing.", sessionChanges: {} })
+        .success,
+    ).toBe(false);
+  });
+
+  test("a change names an added session that can still change", () => {
+    const settings = withAdded();
+    const unknown = "00000000-0000-4000-8000-000000000599";
+    const refused = reviewPlan(
+      settings,
+      changes({
+        [tuesday]: [
+          { id: unknown, remove: true },
+          { id: regularSessionId, remove: true },
+        ],
+        "2026-11-27": [{ id: easyId, remove: true }],
+      }),
+      today,
+    );
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? [] : refused.errors.map(({ path }) => path)).toEqual([
+      "sessionChanges.2026-12-01.0.id",
+      "sessionChanges.2026-12-01.1.id",
+      "sessionChanges.2026-11-27",
+    ]);
+    const recorded: RecordEntry[] = [
+      {
+        id: "00000000-0000-4000-8000-000000000598",
+        revision: 1,
+        updatedAt: "2026-11-30T00:00:00.000Z",
+        data: {
+          kind: "run",
+          date: tuesday,
+          minutes: 50,
+          distanceKm: 8,
+          notes: "",
+          planSessionId: easyId,
+        },
+      },
+    ];
+    const plan = changes({ [tuesday]: [{ id: easyId, remove: true }] });
+    const locked = reviewPlan(settings, plan, today, recorded);
+    expect(locked.ok ? [] : locked.errors).toEqual([
+      {
+        path: "sessionChanges.2026-12-01.0",
+        message:
+          "Easy 8 km on Tue 1 Dec has a started or recorded result, so it stays.",
+      },
+    ]);
+    // A planning-only connection can't read activity; acceptance checks it.
+    expect(
+      reviewPlan(settings, plan, today, recorded, { checkActivity: false }).ok,
+    ).toBe(true);
+  });
+
+  test("a dated run on a date with an added run warns that both stay", () => {
+    const settings = withAdded();
+    const check = reviewPlan(
+      settings,
+      storePlan(
+        { summary: "Today's run.", datedRuns: { [tuesday]: cooldown } },
+        ids,
+      ),
+      today,
+    );
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.warnings).toContainEqual({
+      path: `datedRuns.${tuesday}`,
+      message: "Tue 1 Dec will have 2 runs: Easy with strides, Easy 8 km.",
+    });
+    // Removing the added run in the same proposal leaves one.
+    const single = reviewPlan(
+      settings,
+      storePlan(
+        {
+          summary: "Today's run.",
+          datedRuns: { [tuesday]: cooldown },
+          sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        },
+        ids,
+      ),
+      today,
+    );
+    if (!single.ok) throw new Error(JSON.stringify(single.errors));
+    expect(single.warnings.map(({ path }) => path)).not.toContain(
+      `datedRuns.${tuesday}`,
+    );
+  });
 });

@@ -82,7 +82,9 @@ import {
   withPlannedRun,
 } from "@bent/fitness-contracts/week";
 import {
+  addedSessionName,
   proposalAdditions,
+  proposalPreviewSettings,
   reviewPlan,
   storePlan,
 } from "@bent/fitness-contracts/proposal";
@@ -1999,9 +2001,12 @@ function checkProposal(
     throw new AgentError(
       "Fitness can't save custom exercises yet. Propose the plan with catalogue exercises only.",
     );
-  if (plan.additionalSessions && contract < multipleSessionsContract)
+  if (
+    (plan.additionalSessions || plan.sessionChanges) &&
+    contract < multipleSessionsContract
+  )
     throw new AgentError(
-      "Additional sessions are available when Fitness stores records contract 7.",
+      "Additional sessions and session changes are available when Fitness stores records contract 7.",
     );
   if ((plan.weeklyRuns || plan.datedRuns) && contract < runningContract)
     throw new AgentError(
@@ -2030,7 +2035,19 @@ function proposalPreview(
   { settings, today, check }: ReturnType<typeof checkProposal>,
   checksActivity: boolean,
 ) {
-  const accepted = check.ok ? check.settings : settings;
+  // A draft that no longer passes shows its removals, so it never lists a
+  // session as both removed and staying.
+  const accepted = check.ok
+    ? check.settings
+    : plan.sessionChanges
+      ? proposalPreviewSettings(settings, plan, today)
+      : settings;
+  // Sessions added to a date stay beside a dated run, which takes the
+  // regular session's place only.
+  const addedTo = (date: string) =>
+    scheduledSessions(accepted, date)
+      .filter(({ id }) => id !== undefined)
+      .map(sessionName);
   const replacements = Object.entries(plan.datedRuns ?? {}).map(
     ([date, run]) => {
       const previous = scheduled(settings, date);
@@ -2039,8 +2056,24 @@ function proposalPreview(
         type: "run",
         run,
         replaces: { type: previous.type, name: sessionName(previous) },
+        alongside: addedTo(date),
       };
     },
+  );
+  const removals = Object.entries(plan.sessionChanges ?? {}).flatMap(
+    ([date, changes]) =>
+      changes.map(({ id }) => {
+        const previous = settings.extraSessions?.[date]?.find(
+          (session) => session.id === id,
+        );
+        return {
+          date,
+          id,
+          removes: previous
+            ? { type: previous.type, name: addedSessionName(previous) }
+            : null,
+        };
+      }),
   );
   const additions = proposalAdditions(accepted, plan).map(
     ({ date, session, alongsideLabels, intro }) => {
@@ -2080,7 +2113,7 @@ function proposalPreview(
     checksActivity,
     errors: check.ok ? [] : check.errors,
     warnings: check.warnings,
-    datedSessions: [...replacements, ...additions].sort((a, b) =>
+    datedSessions: [...replacements, ...removals, ...additions].sort((a, b) =>
       a.date.localeCompare(b.date),
     ),
     clearedOverrides,

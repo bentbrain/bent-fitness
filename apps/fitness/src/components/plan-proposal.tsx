@@ -1399,9 +1399,16 @@ export function ProposalScreen() {
   const acceptText =
     plan.routines || plan.schedule
       ? `Accepting applies the changes above and resets future dated overrides for strength, easy runs and rest from ${formatDate(today)}, except on dates with added sessions.`
-      : plan.additionalSessions && !plan.weeklyRuns && !plan.datedRuns
+      : plan.additionalSessions &&
+          !plan.weeklyRuns &&
+          !plan.datedRuns &&
+          !plan.sessionChanges
         ? "Accepting adds these sessions to your current plan."
-        : "Accepting updates your run schedule.";
+        : plan.sessionChanges && !plan.weeklyRuns && !plan.datedRuns
+          ? plan.additionalSessions
+            ? "Accepting removes and adds these sessions."
+            : "Accepting removes these sessions."
+          : "Accepting updates your run schedule.";
   return (
     <Page data-feedback-private data-feedback-redact>
       <div className="grid gap-3">
@@ -1544,9 +1551,9 @@ export function ProposalScreen() {
             Also changes
           </CardTitle>
           <dl className="m-0 grid gap-3">
-            {changes.map((change) => (
+            {changes.map((change, index) => (
               <div
-                key={change.label}
+                key={`${index}:${change.label}`}
                 className="grid gap-0.5 border-t border-border pt-3 first:border-t-0 first:pt-0"
               >
                 <dt className="text-meta text-muted-foreground">
