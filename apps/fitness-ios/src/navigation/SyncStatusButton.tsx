@@ -61,7 +61,7 @@ export function SyncStatusButton() {
         navigation.navigate("SyncDetails");
       }}
       className={cn(
-        "h-8 flex-row items-center gap-1.5 rounded-full active:opacity-70",
+        "min-h-8 flex-row items-center gap-1.5 rounded-full py-1 active:opacity-70",
         liquidGlass ? "px-0.5" : ["px-3", surfaces[status.tone]],
       )}
     >
@@ -72,7 +72,8 @@ export function SyncStatusButton() {
           <ActivityIndicator size="small" className="scale-60" />
         )}
       </View>
-      <AppText textRole="caption" weight="semibold" tone={texts[status.tone]}>
+      {/* Header controls grow less with Larger Text, so the label stays whole in the bar. */}
+      <AppText textRole="caption" weight="semibold" tone={texts[status.tone]} maxFontSizeMultiplier={1.4}>
         {status.label}
       </AppText>
     </Pressable>

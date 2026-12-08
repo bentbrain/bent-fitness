@@ -25,12 +25,13 @@ struct ActivityStateRecord: Record {
   @Field var timerEnd: Double?
   @Field var finalEnd: Double?
   @Field var session: String?
+  @Field var setLabel: String?
 
   var content: WorkoutActivityAttributes.ContentState {
     WorkoutActivityAttributes.ContentState(
       phase: phase, title: title, exercise: exercise, detail: detail, doneTitle: doneTitle, doneDetail: doneDetail,
       completed: completed, total: total, timerStart: timerStart.map(date), timerEnd: timerEnd.map(date),
-      finalEnd: finalEnd.map(date), session: session)
+      finalEnd: finalEnd.map(date), session: session, setLabel: setLabel)
   }
 }
 

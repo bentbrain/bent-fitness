@@ -200,8 +200,9 @@ enum RunChartsSpeech {
     return String(format: "%d:%02d", whole / 60, whole % 60)
   }
 
+  /// A distance-axis position in kilometres, to two places.
   static func x(_ value: Double, _ spec: RunChartsSpec) -> String {
-    fill(spec.text.xValue, spec.axis == "distance" ? String(format: "%.2f", value) : "\(Int(value.rounded()))")
+    fill(spec.text.xValue, String(format: "%.2f", value))
   }
 
   /// The selected moment's values for one chart, or the chart's summary with nothing selected.
@@ -267,13 +268,18 @@ enum RunChartsSpeech {
       format = { fill(text.cadenceValue, "\(Int($0.rounded()))") }
       summary = text.cadenceSummary
     }
-    let values = spec.points.compactMap { point in measure(point).map { (x: point.x, y: $0) } }
+    // A time axis plays each point at its moving seconds and reads them to the second, such as
+    // "15 minutes, 1 second", as the selected value does; a distance axis plays kilometres.
+    let time = spec.axis != "distance"
+    let values = spec.points.compactMap { point in measure(point).map { (x: time ? point.t : point.x, y: $0) } }
     guard let low = values.map(\.y).min(), let high = values.map(\.y).max() else { return nil }
     let points = values.map { AXDataPoint(x: $0.x, y: $0.y) }
     let title = title(kind, text)
+    // The time axis ends at the last moment's seconds, so its end reads as that moment does.
+    let end = time ? spec.points.last?.t ?? spec.end * 60 : spec.end
     let xAxis = AXNumericDataAxisDescriptor(
-      title: text.xTitle, range: ChartAudioGraph.range(0, spec.end), gridlinePositions: []
-    ) { x($0, spec) }
+      title: text.xTitle, range: ChartAudioGraph.range(0, end), gridlinePositions: []
+    ) { time ? fill(text.xValue, spokenTime($0) ?? pace($0)) : x($0, spec) }
     let yAxis = AXNumericDataAxisDescriptor(
       title: title, range: ChartAudioGraph.range(low, high), gridlinePositions: [], valueDescriptionProvider: format
     )

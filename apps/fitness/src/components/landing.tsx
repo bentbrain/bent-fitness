@@ -1,5 +1,6 @@
 import { Link, useLoaderData } from "@tanstack/react-router";
 import { SignInButton, SignUpButton } from "@clerk/tanstack-react-start";
+import { landingCopy } from "@bent/fitness-contracts/landing";
 import { Button } from "@bent/ui/sdk/button";
 import { Alert, AlertDescription } from "./ui/alert";
 import { sessionCheckFailed, useSessionCheck } from "./session-check";
@@ -95,7 +96,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
                   id="landing-title"
                   className="m-0 max-w-[11ch] text-[length:clamp(2.75rem,1.9rem+4vw,4.75rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
                 >
-                  Fitness has entered the chat
+                  {landingCopy.headline}
                 </h1>
                 {assistant ? (
                   <>
@@ -105,7 +106,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
                       draft your next training plan.
                     </p>
                     <p className="m-0 text-meta text-ink-muted">
-                      AI is optional. You can do all of it by hand in the app.
+                      {landingCopy.aiOptional}
                     </p>
                   </>
                 ) : (
