@@ -167,7 +167,7 @@ test("a newer run whose TestFlight log can't be read is ruled out, and older run
   // When no readable run submitted the build, the refusal names the run
   // whose log GitHub didn't serve.
   await expect(checkTestFlight(5, 14, gh, noBaseline)).rejects.toThrow(
-    "TestFlight build 14 isn't one a successful Deploy Fitness iOS run submitted for records contract 5. Those runs submitted 15. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 14 for records contract 5. They show builds 15. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
   );
   await expect(
     checkTestFlight(
@@ -179,7 +179,7 @@ test("a newer run whose TestFlight log can't be read is ruled out, and older run
       noBaseline,
     ),
   ).rejects.toThrow(
-    "GitHub has no readable submission of TestFlight build 16 for records contract 5. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 16 for records contract 5. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
   );
 });
 

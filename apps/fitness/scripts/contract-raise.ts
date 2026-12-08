@@ -282,12 +282,14 @@ export async function checkTestFlight(
   const unread = unreadable.length
     ? ` GitHub didn't serve the TestFlight job log of run ${unreadable.join(", ")}. Run the raise again once GitHub serves it.`
     : "";
+  if (unreadable.length)
+    throw new RaiseRefused(
+      `The readable Deploy Fitness iOS logs don't confirm TestFlight build ${buildNumber} for records contract ${target}.${submitted.length ? ` They show builds ${submitted.join(", ")}.` : ""}${unread}`,
+    );
   throw new RaiseRefused(
     submitted.length
-      ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.${unread}`
-      : unreadable.length
-        ? `GitHub has no readable submission of TestFlight build ${buildNumber} for records contract ${target}.${unread}`
-        : `GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract ${target}.`,
+      ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.`
+      : `GitHub has no successful Deploy Fitness iOS run of a main commit that declares records contract ${target}.`,
   );
 }
 

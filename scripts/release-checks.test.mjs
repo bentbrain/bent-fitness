@@ -882,6 +882,67 @@ test("browser validation rereads a selected job that still reads as queued or in
   );
   assert.equal(otherRun.count(), 1);
 });
+test("browser read retries and status rereads share one time budget", () => {
+  const name = "Browser jp (1/1)";
+  const env = {
+    SCOPE_RESULT: "success",
+    HAS_WORK: "true",
+    SUITE_RESULT: "success",
+    BROWSER_MATRIX: JSON.stringify({ include: [{ name }] }),
+    GITHUB_RUN_ID: "23",
+  };
+  const running = { name, run_id: 23, status: "in_progress", conclusion: null };
+  // Every read fails twice after a full 30-second wait, then reads the job as
+  // still running, as a slow API would.
+  let clock = 0;
+  const now = () => clock;
+  const pause = (ms) => {
+    clock += ms;
+  };
+  const reads = [];
+  const readJobs = (_environment, budgetedPause) =>
+    withRetries(
+      () => {
+        reads.push(clock);
+        clock += 30_000;
+        if (reads.length % 3 !== 0) throw new Error("gh: timed out");
+        return [running];
+      },
+      [5_000, 10_000],
+      budgetedPause,
+    );
+  // The budget ends on whichever comes first: a read retry or a reread.
+  assert.throws(
+    () => requireBrowserSuites(env, readJobs, { pause, now }),
+    /gh: timed out|did not pass \(in_progress, null\)/,
+  );
+  assert.ok(reads.length > 3, "the running job was read again");
+  assert.ok(clock <= 150_000, `the reads took ${clock / 1000} seconds`);
+
+  // A slow read that ends in an error keeps that error.
+  clock = 0;
+  reads.length = 0;
+  assert.throws(
+    () =>
+      requireBrowserSuites(
+        env,
+        (_environment, budgetedPause) =>
+          withRetries(
+            () => {
+              reads.push(clock);
+              clock += 30_000;
+              throw new Error("gh: timed out");
+            },
+            [5_000, 10_000],
+            budgetedPause,
+          ),
+        { pause, now, budget: 60_000 },
+      ),
+    /timed out/,
+  );
+  assert.deepEqual(reads, [0], "no retry starts without room for its read");
+});
+
 test("browser validation reads the run's check suite through gh and judges each shard's newest attempt", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-"));
   try {
