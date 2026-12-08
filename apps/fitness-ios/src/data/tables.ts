@@ -271,7 +271,9 @@ function mirror(db: Database, owner: string, records: RecordEntry[], text: strin
   const [row] = db.getAllSync("SELECT contract FROM contracts_v7 WHERE owner = ?", owner);
   const stored = contract ?? (row ? contractRow.parse(row).contract : 1);
   for (const replica of mirrors) {
-    if (!hasSettings(records)) {
+    // Builds that declare 9 to 16 open onboarding from a snapshot without
+    // settings, so their copy keeps one. Earlier builds get none.
+    if (!hasSettings(records) && replica.version < 6) {
       db.runSync(`DELETE FROM snapshots_v${replica.version} WHERE owner = ?`, owner);
       db.runSync(`DELETE FROM contracts_v${replica.version} WHERE owner = ?`, owner);
       continue;
@@ -462,8 +464,6 @@ const mirroredRow = z.object({ owner: z.string(), records: z.string(), contract:
  * those builds can't read, and the copies for builds before them may too.
  * Each such account's copies are made again from that snapshot, the
  * newest one those builds saved, with the contract they saved it under.
- * A snapshot without settings, such as before onboarding, stays as it is:
- * those builds read it, and it would otherwise leave no copy.
  */
 function remirror(db: Database) {
   const rows = db.getAllSync(
@@ -480,7 +480,7 @@ function remirror(db: Database) {
     }
     // Records a build that declares 9 to 16 saved are ones this build reads.
     const result = z.array(recordSchema).safeParse(parsed);
-    if (result.success && hasSettings(result.data)) mirror(db, owner, result.data, records, contract);
+    if (result.success) mirror(db, owner, result.data, records, contract);
   }
 }
 

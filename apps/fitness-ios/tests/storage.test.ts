@@ -402,10 +402,12 @@ describe("device storage", () => {
     const storage = tableStorage(() => db);
     // This build opens an account with no records yet.
     storage.writeSnapshot(owner, [], 16);
-    expect(rows("snapshots_v6")).toEqual([]);
+    expect(rows("snapshots_v6")).toEqual([{ owner, records: "[]" }]);
     // The build that declares 16 then saves a first plan in its own tables.
-    sqlite.query("INSERT INTO snapshots_v6 VALUES (?, ?)").run(owner, JSON.stringify(contractSixteenRecords));
-    sqlite.query("INSERT INTO contracts_v6 VALUES (?, 16)").run(owner);
+    sqlite
+      .query("UPDATE snapshots_v6 SET records = ? WHERE owner = ?")
+      .run(JSON.stringify(contractSixteenRecords), owner);
+    sqlite.query("UPDATE contracts_v6 SET contract = 16 WHERE owner = ?").run(owner);
     sqlite.query("INSERT OR IGNORE INTO drafts VALUES (?, 'fitness:records:v6', '')").run(owner);
 
     // This build opens again offline, keeping its own snapshot.
@@ -420,7 +422,7 @@ describe("device storage", () => {
     expect(rows("snapshots_v5")).toHaveLength(1);
   });
 
-  test("reopening keeps an earlier build's snapshot without settings", () => {
+  test("builds that declare 9 to 16 keep a snapshot without settings, before and after a load", () => {
     const { db, sqlite, rows } = device();
     // The build that declares 16 loaded an account before onboarding.
     sqlite.exec(`
@@ -433,11 +435,16 @@ describe("device storage", () => {
     sqlite.query("INSERT INTO drafts VALUES (?, 'fitness:records:v6', '')").run(owner);
 
     openTables(db);
-    expect(tableStorage(() => db).readSnapshot(owner)).toEqual([]);
+    const storage = tableStorage(() => db);
+    expect(storage.readSnapshot(owner)).toEqual([]);
     expect(rows("snapshots_v6")).toEqual([{ owner, records: "[]" }]);
-    expect(rows("contracts_v6")).toEqual([{ owner, contract: 16 }]);
-    openTables(db);
+    expect(rows("contracts_v6")).toEqual([{ owner, contract: 10 }]);
+    // A load before onboarding keeps it too, so those builds open
+    // onboarding offline. Builds before 9 get no copy.
+    storage.writeSnapshot(owner, [], 16);
     expect(rows("snapshots_v6")).toEqual([{ owner, records: "[]" }]);
+    expect(rows("contracts_v6")).toEqual([{ owner, contract: 10 }]);
+    for (const version of [3, 4, 5]) expect(rows(`snapshots_v${version}`)).toEqual([]);
   });
 
   test("a load keeps contract 16 records out of every older copy, and earlier records as they are", () => {
