@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { WorkoutWatch } from "../../../modules/workout-activity";
@@ -12,6 +12,7 @@ import {
   scheduledFromStart,
   scheduledSessionsFromStart,
   sessionResults,
+  settingsId,
 } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
@@ -20,7 +21,7 @@ import { haptic } from "../../ui/haptics";
 import { Card, Notice, Screen } from "../../ui/Layout";
 import type { ScrollHandle } from "../../ui/Layout";
 import { AppText, Eyebrow } from "../../ui/Text";
-import { activeWorkout, editStatus, isDay, parseRun, runForm, runSummary } from "./logic";
+import { activeWorkout, editStatus, isDay, parseRun, plannedRunStatus, runForm, runSummary } from "./logic";
 import type { Opened, Run } from "./logic";
 import { useWeekNavigation } from "./navigation";
 import { Unavailable } from "./parts";
@@ -42,6 +43,8 @@ import { openInProgress } from "../../navigation/progress";
  * matches the version the form opened with, so a change made on another
  * device is never overwritten without a choice.
  */
+const removedNotice = "This run isn't in today's plan any more.";
+
 export function RunScreen({
   route,
 }: StaticScreenProps<{ date: string; runId?: string; editPlan?: boolean; sessionId?: string; addSession?: boolean }>) {
@@ -76,13 +79,35 @@ export function RunScreen({
       ),
   );
   const [openingWatch, setOpeningWatch] = useState(false);
-  const [watchStatus, setWatchStatus] = useState<"delivered" | "failed">();
+  const [watchStatus, setWatchStatus] = useState<"delivered" | "failed" | "removed" | "changed">();
 
   async function startRun() {
     if (openingWatch || !WorkoutWatch) return;
     setOpeningWatch(true);
     setWatchStatus(undefined);
     try {
+      // Load today's plan from Fitness first, so a run removed or changed
+      // on another device never starts.
+      const shown = settings;
+      const check = () => {
+        const latest = sync.getRecords().find((record) => record.id === settingsId)?.data;
+        // Fitness's plan, when it has a newer one than a queued change or turned the change down.
+        const cloud = sync.getCloudSettings();
+        const plans = [
+          latest?.kind === "settings" ? latest : undefined,
+          ...(cloud !== undefined ? [cloud ?? undefined] : []),
+        ];
+        const status = plans
+          .map((plan) => plannedRunStatus(shown, plan, day, sessionId, Date.now()))
+          .find((result) => result !== "current");
+        if (status) setWatchStatus(status);
+        return !status;
+      };
+      // A plan change Fitness hasn't saved yet leaves the run unconfirmed.
+      const confirmed = (await sync.refresh()) && !sync.getProfilePending();
+      if (!check()) return;
+      // The plan can sync while the question is open, so compare it again after.
+      if (!confirmed && (!(await startWithoutCheck()) || !check())) return;
       const delivered = await WorkoutWatch.startRun(day, runLink.planSessionId);
       setWatchStatus(delivered ? "delivered" : "failed");
     } catch {
@@ -95,7 +120,8 @@ export function RunScreen({
   if (!isDay(day) || (runId && !editing)) return <Unavailable title="Run unavailable" />;
 
   const selected = sessionId ? plannedSessionFromStart(settings, day, sessionId) : undefined;
-  if (sessionId && selected?.type !== "run") return <Unavailable title={sessionCopy.unavailable} />;
+  if (sessionId && selected?.type !== "run")
+    return <Unavailable title={watchStatus === "removed" ? removedNotice : sessionCopy.unavailable} />;
   const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;
   const sessionDone = sessionResults(
@@ -221,10 +247,16 @@ export function RunScreen({
           />
           {watchStatus === "failed" ? (
             <Notice tone="danger">Open Fitness on Apple Watch and try again.</Notice>
+          ) : watchStatus === "removed" ? (
+            <Notice tone="danger">{removedNotice}</Notice>
+          ) : watchStatus === "changed" ? (
+            <Notice tone="danger">Today's run changed. Check it, then start again.</Notice>
           ) : watchStatus === "delivered" ? (
             <Notice>Open Fitness on Apple Watch within 45 seconds to begin recording.</Notice>
           ) : null}
         </Card>
+      ) : watchStatus === "removed" ? (
+        <Notice tone="danger">{removedNotice}</Notice>
       ) : null}
       {editingPlan ? (
         <RunPlanEditor
@@ -333,5 +365,20 @@ export function RunScreen({
         </Card>
       ) : null}
     </Screen>
+  );
+}
+
+/** Asks whether to start a run Fitness couldn't check against today's plan. */
+function startWithoutCheck() {
+  return new Promise<boolean>((resolve) =>
+    Alert.alert(
+      "Start without checking?",
+      "Fitness couldn't check that this run is still in today's plan.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Start anyway", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
   );
 }

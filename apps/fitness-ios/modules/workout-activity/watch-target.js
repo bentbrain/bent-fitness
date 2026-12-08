@@ -19,6 +19,7 @@ const sourcePaths = [
   "RunRoute.swift",
   "RunSpeech.swift",
   "RunSplits.swift",
+  "RunStartCheck.swift",
   "RunStepCountdown.swift",
   "RunWeather.swift",
   "RunWorkout.swift",

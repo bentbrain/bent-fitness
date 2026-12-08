@@ -97,6 +97,13 @@ export type SyncState = {
   /** Changes when editors should drop their local state and reload. */
   editorReset: number;
   settings: Settings | undefined;
+  /**
+   * Fitness's settings, once Fitness has a newer version than a settings
+   * change queued on this iPhone, or conflicted with or refused it. Null when
+   * Fitness has no settings. Absent otherwise, including while the change
+   * waits to send.
+   */
+  cloudSettings?: Settings | null;
   /** The queued change Fitness refused, which holds the queue until it is discarded. */
   rejected: { operationId: string; message: string } | null;
 };
@@ -174,6 +181,14 @@ export class SyncEngine {
     }, this.cloud);
     const settings = records.find((r) => r.id === settingsId)?.data;
     const pendingRecordIds = [...new Set(this.queue.map((item) => item.request.id))];
+    const queuedSettings = this.queue.find((p) => p.acknowledgedAt === undefined && p.request.id === settingsId);
+    const loadedSettings = this.cloud.find((r) => r.id === settingsId);
+    const conflict = this.conflictId === settingsId ? this.base.conflict : null;
+    const settled =
+      queuedSettings &&
+      (conflict ||
+        this.base.rejected?.operationId === queuedSettings.request.operationId ||
+        (loadedSettings && loadedSettings.revision > queuedSettings.request.revision));
     return {
       ...this.base,
       records,
@@ -181,6 +196,8 @@ export class SyncEngine {
       pendingRecordIds,
       profilePending: this.queue.some((item) => item.request.id === settingsId),
       settings: settings?.kind === "settings" ? settings : undefined,
+      // Fitness's settings as it last said, when it has newer ones or turned the change down.
+      ...(settled ? { cloudSettings: loadedSettings?.data.kind === "settings" ? loadedSettings.data : null } : {}),
     };
   }
 
@@ -242,6 +259,25 @@ export class SyncEngine {
     }
     await this.flush();
     return true;
+  }
+
+  /**
+   * Keeps the record a conflict reply holds, with the records contract it
+   * came under, as the cloud copy, unless a load already holds a newer
+   * revision. The reply is how Fitness has the record now, so the plan checks
+   * use it after the conflict is resolved or the app reopens offline.
+   */
+  private keepCloud(id: string, current: RecordEntry | null, contract: number | undefined) {
+    const held = this.cloud.find((r) => sameRecordId(r.id, id));
+    if (current && held && held.revision > current.revision) return;
+    this.cloud = [...this.cloud.filter((r) => !sameRecordId(r.id, id)), ...(current ? [current] : [])];
+    if (contract !== undefined) this.base = { ...this.base, storedContract: contract };
+    try {
+      this.storage.writeSnapshot(this.owner, this.cloud, this.base.storedContract);
+    } catch {
+      // The conflict still shows, and uses this copy, until the app closes;
+      // the next load stores Fitness's records.
+    }
   }
 
   /** Loads the account and keeps it as the cloud copy. */
@@ -314,6 +350,7 @@ export class SyncEngine {
         if (this.stopped) return;
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
+          if (item.request.id === settingsId) this.keepCloud(settingsId, result.current, result.contract);
           this.emit({
             conflict: result,
             error:

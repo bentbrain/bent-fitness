@@ -3,6 +3,7 @@ import {
   completedActivity,
   formatDate,
   formatShortDate,
+  localDate,
   maximumExtraSessions,
   mondayOf,
   multipleSessionsContract,
@@ -1404,6 +1405,40 @@ export function extraSessionLocked(
       completedActivity(records).get(day),
     ).has(regular ? undefined : id)
   );
+}
+
+/**
+ * Whether the run a screen showed from `shown` is still planned on `day` in
+ * the `latest` settings Fitness sent, with the same steps. `sessionId` names
+ * an added session; without it, the day's regular session. With `now`, a
+ * `day` that is no longer today in `latest`'s time zone counts as removed.
+ */
+export function plannedRunStatus(
+  shown: Settings,
+  latest: Settings | undefined,
+  day: string,
+  sessionId?: string,
+  now?: number,
+): "current" | "changed" | "removed" {
+  if (
+    latest &&
+    now !== undefined &&
+    localDate(latest.timezone, new Date(now)) !== day
+  )
+    return "removed";
+  const find = (settings: Settings) => {
+    // As Week shows the day: the repeating week starts on the start date.
+    const session = sessionId
+      ? plannedSessionFromStart(settings, day, sessionId)
+      : scheduledFromStart(settings, day);
+    return session?.type === "run" ? session : undefined;
+  };
+  const after = latest && find(latest);
+  if (!after) return "removed";
+  return JSON.stringify(find(shown)?.run ?? null) ===
+    JSON.stringify(after.run ?? null)
+    ? "current"
+    : "changed";
 }
 
 /** Updates one calendar date or its weekday's repeating run. */

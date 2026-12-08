@@ -14,7 +14,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { dayKet } from "@bent/fitness-contracts/ket";
-import { dayInfo } from "@bent/fitness-contracts/week";
+import { dayInfo, plannedRunStatus } from "@bent/fitness-contracts/week";
 import { z } from "zod";
 import { zonedTime } from "../logic/reminders";
 import { dayFood, daySession, workoutSession } from "../logic/widget";
@@ -151,8 +151,13 @@ export function watchSnapshot(
   if (record?.data.kind !== "workout") {
     const plan = todayPlan(state, now);
     if (!plan) return { ...readyBase, title: "Open Fitness on iPhone" };
+    const cloud = state.cloudSettings;
     const runs = plan.info.sessions.flatMap(({ name, plan: session, state: sessionState }) =>
-      session.run && sessionState !== "done"
+      session.run &&
+      sessionState !== "done" &&
+      // A queued settings change can hide a run Fitness removed or changed elsewhere.
+      (cloud === undefined ||
+        plannedRunStatus(settings, cloud ?? undefined, plan.day, session.id ?? regularSessionId, now) === "current")
         ? [
             {
               scope,
@@ -174,7 +179,13 @@ export function watchSnapshot(
     return {
       ...readyBase,
       title: plan.info.name,
+      // The Watch gets the first run, and the session ids of every run today:
+      // today as Fitness has it, when a queued change hides a new time zone.
+      runsDay: cloud ? localDate(cloud.timezone, new Date(now)) : plan.day,
       ...(running ? { running, ...(runs.length > 1 ? { runningOptions: runs } : {}) } : {}),
+      ...(runs.length > 1 && runs.every((item) => item.planSessionId)
+        ? { runSessionIds: runs.map((item) => item.planSessionId) }
+        : {}),
       ket: dayKet(plan.info.state),
       status: plan.info.state === "done" ? plan.info.status : undefined,
       session: daySession(settings, plan.info),

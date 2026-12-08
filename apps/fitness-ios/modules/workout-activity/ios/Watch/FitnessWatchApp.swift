@@ -62,7 +62,8 @@ final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
           run.startFailed()
           return
         }
-        await run.start(plan)
+        // iPhone checked the plan, and the Watch checks it again just before recording.
+        await run.startChecked(plan)
       }
     } else if workoutConfiguration.activityType == .traditionalStrengthTraining {
       Task {
@@ -81,7 +82,9 @@ private struct WorkoutView: View {
   private var phoneMessage: String? { run.plan == nil ? phone.message : nil }
 
   private var runMessage: String? {
-    guard run.plan == nil, run.finishedRun == nil, phone.snapshot?.workout == nil, phoneMessage == nil else {
+    guard run.plan == nil, run.finishedRun == nil, phoneMessage == nil else { return nil }
+    // A workout iPhone is recording hides other run messages, but not the one about it.
+    guard phone.snapshot?.workout == nil || run.message == RunStartCheck.workoutInProgress.refusal else {
       return nil
     }
     return run.message
@@ -120,6 +123,27 @@ private struct WorkoutView: View {
   }
 
   private var home: some View {
+    homeContent
+      // On the screen rather than the Start button, which goes when a new snapshot drops the run.
+      .confirmationDialog(
+        "Start without checking?",
+        isPresented: Binding(
+          get: { run.uncheckedStart != nil },
+          set: { shown in if !shown { run.uncheckedStart = nil } }
+        ),
+        titleVisibility: .visible
+      ) {
+        Button("Start anyway") {
+          // Dismissing the dialog clears uncheckedStart, so take the run now.
+          if let unchecked = run.uncheckedStart { Task { await run.startUnchecked(unchecked) } }
+        }
+        Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
+      } message: {
+        Text("Fitness couldn't check that this run is still in today's plan.")
+      }
+  }
+
+  private var homeContent: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         if let message = phoneMessage {
@@ -190,18 +214,23 @@ private struct WorkoutView: View {
     if let plan = snapshot.running, plan.isCurrent {
       Button {
         strength.dismissMessage()
-        Task { await run.start(plan) }
+        Task { await run.startChecked(plan) }
       } label: {
-        Text(run.waitingToStart ? "Waiting for previous workout…" : "Start \(plan.label ?? plan.run.name)")
-          .foregroundStyle(watchPrimaryInk)
+        Text(startLabel(plan)).foregroundStyle(watchPrimaryInk)
       }
       .buttonStyle(.borderedProminent)
-      .disabled(run.waitingToStart)
+      .disabled(run.waitingToStart || run.checking)
     }
     if let food = snapshot.food {
       FoodToday(food: food)
         .id(food.end)
     }
+  }
+
+  private func startLabel(_ plan: RunPlan) -> String {
+    if run.checking { return "Checking today's run…" }
+    if run.waitingToStart { return "Waiting for previous workout…" }
+    return "Start \(plan.label ?? plan.run.name)"
   }
 
   private func activeWorkout(_ workout: WorkoutSnapshot.Workout, snapshot: WorkoutSnapshot) -> some View {

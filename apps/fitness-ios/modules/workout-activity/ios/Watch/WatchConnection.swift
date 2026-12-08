@@ -122,7 +122,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   private var refreshing = false
   private var refreshingEpoch = 0
   private var refreshingWorkoutId: String?
-  private var refreshWaiters: [(Bool) -> Void] = []
+  private var refreshWaiters: [(SnapshotAnswer) -> Void] = []
   private let disconnected = "Open Fitness on iPhone and try again."
 
   override init() {
@@ -329,9 +329,14 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         return await withCheckedContinuation { continuation in
           session.sendMessage(
             ["takeRunStart": true],
-            replyHandler: { fields in
+            replyHandler: { [weak self] fields in
+              let packet = PhonePacket(fields)
               let run = (fields["run"] as? Data).flatMap { try? JSONDecoder().decode(RunPlan.self, from: $0) }
-              continuation.resume(returning: run)
+              Task { @MainActor in
+                // iPhone's plan behind the run, which a later check compares it with.
+                if run != nil { self?.apply(packet, freshness: .cached) }
+                continuation.resume(returning: run)
+              }
             },
             errorHandler: { _ in continuation.resume(returning: nil) }
           )
@@ -380,8 +385,28 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
 
   /// Requests the latest snapshot from iPhone and returns true if iPhone replied.
   func fetchFreshSnapshot(workoutId: String? = nil) async -> Bool {
+    await requestSnapshot(workoutId: workoutId).fresh
+  }
+
+  /// How iPhone answered one snapshot request: whether it answered at all, and whether its
+  /// answer was fresh.
+  struct SnapshotAnswer {
+    let fresh: Bool
+    let answered: Bool
+    static let unanswered = SnapshotAnswer(fresh: false, answered: false)
+  }
+
+  /// Requests the latest snapshot from iPhone. With `afterNow`, a request already in flight
+  /// doesn't count: this waits for it, then asks again.
+  func requestSnapshot(workoutId: String? = nil, afterNow: Bool = false) async -> SnapshotAnswer {
     let session = WCSession.default
-    guard reachable, !sending else { return false }
+    guard reachable, !sending else { return .unanswered }
+    if refreshing && afterNow {
+      _ = await withCheckedContinuation { continuation in
+        refreshWaiters.append { continuation.resume(returning: $0) }
+      }
+      return await requestSnapshot(workoutId: workoutId)
+    }
     if refreshing {
       let matchesRequest =
         refreshingEpoch == freshnessEpoch && (workoutId == nil || refreshingWorkoutId == workoutId)
@@ -389,8 +414,8 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         refreshWaiters.append { continuation.resume(returning: $0) }
       }
       if matchesRequest { return result }
-      guard reachable, !sending else { return false }
-      return await fetchFreshSnapshot(workoutId: workoutId)
+      guard reachable, !sending else { return .unanswered }
+      return await requestSnapshot(workoutId: workoutId)
     }
     refreshing = true
     let watchToken = UUID().uuidString
@@ -423,7 +448,8 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             }
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            for waiter in waiters { waiter(freshness != .cached) }
+            let answer = SnapshotAnswer(fresh: freshness != .cached, answered: true)
+            for waiter in waiters { waiter(answer) }
           }
         },
         errorHandler: { [weak self] _ in
@@ -434,7 +460,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             self.refreshTracker.completeDirectReply(token: watchToken, keepForLatePush: false)
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            for waiter in waiters { waiter(false) }
+            for waiter in waiters { waiter(.unanswered) }
           }
         }
       )
