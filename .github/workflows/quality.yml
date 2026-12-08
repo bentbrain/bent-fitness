@@ -297,8 +297,13 @@ jobs:
     env:
       APP_VARIANT: production
       # The runner and its Simulator are Apple silicon, so the builds make
-      # only the arm64 slice, which shortens the native builds.
-      XCODEBUILD_SETTINGS: ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+      # only the arm64 slice, which shortens the native builds. Xcode's
+      # compilation cache stores each Swift and C compile under a key made
+      # from the contents of its inputs, so a changed source always compiles
+      # again; xcodebuild reads NATIVE_BUILD_DIR from the environment.
+      XCODEBUILD_SETTINGS: >-
+        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES
+        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache
     steps:
       - name: Keep native build output outside the checkout
         working-directory: .
@@ -327,10 +332,49 @@ jobs:
           mkdir -p "$RUNNER_TEMP/swiftlint" && unzip -q "$archive" -d "$RUNNER_TEMP/swiftlint"
           echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
       - run: node scripts/native.mjs lint
+      # React Native's prebuilt tarballs, which pod install checks against
+      # their published checksums, for this React Native version.
+      - name: Restore the React Native and CocoaPods downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/Library/Caches/ReactNative
+            ~/Library/Caches/CocoaPods
+          key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
       - run: node scripts/native.mjs prebuild
+      # A pull request's cache stays in that pull request's scope, so a cache
+      # saved here never reaches main or another pull request. Main's cache
+      # comes from Fitness iOS Verification's production build.
+      - name: Save the React Native and CocoaPods downloads
+        if: github.event_name != 'merge_group' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/Library/Caches/ReactNative
+            ~/Library/Caches/CocoaPods
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+      - name: Restore the compilation cache
+        id: compilation-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-
+            fitness-ios-compilation-cache-v1-xcode-26.6-
       - run: node scripts/native.mjs build
       - run: node scripts/native.mjs artifact
       - run: node scripts/native.mjs seeder
+      # Saves only when no cache for these dependencies was restored.
+      - name: Save the compilation cache
+        if: >-
+          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,
+          format('fitness-ios-compilation-cache-v1-xcode-26.6-{0}-', hashFiles('bun.lock')))
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
       - run: node scripts/native.mjs core-test
       - name: Start a temporary Postgres for the round trip
         run: |
