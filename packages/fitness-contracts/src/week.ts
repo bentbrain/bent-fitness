@@ -1406,6 +1406,31 @@ export function extraSessionLocked(
   );
 }
 
+/**
+ * Whether the run a screen showed from `shown` is still planned on `day` in
+ * the `latest` settings Fitness sent, with the same steps. `sessionId` names
+ * an added session; without it, the day's regular session.
+ */
+export function plannedRunStatus(
+  shown: Settings,
+  latest: Settings | undefined,
+  day: string,
+  sessionId?: string,
+): "current" | "changed" | "removed" {
+  const find = (settings: Settings) => {
+    const session = sessionId
+      ? plannedSession(settings, day, sessionId)
+      : scheduled(settings, day);
+    return session?.type === "run" ? session : undefined;
+  };
+  const after = latest && find(latest);
+  if (!after) return "removed";
+  return JSON.stringify(find(shown)?.run ?? null) ===
+    JSON.stringify(after.run ?? null)
+    ? "current"
+    : "changed";
+}
+
 /** Updates one calendar date or its weekday's repeating run. */
 export function saveRunPlan(
   settings: Settings,

@@ -190,18 +190,36 @@ private struct WorkoutView: View {
     if let plan = snapshot.running, plan.isCurrent {
       Button {
         strength.dismissMessage()
-        Task { await run.start(plan) }
+        Task { await run.startChecked(plan) }
       } label: {
-        Text(run.waitingToStart ? "Waiting for previous workout…" : "Start \(plan.label ?? plan.run.name)")
-          .foregroundStyle(watchPrimaryInk)
+        Text(startLabel(plan)).foregroundStyle(watchPrimaryInk)
       }
       .buttonStyle(.borderedProminent)
-      .disabled(run.waitingToStart)
+      .disabled(run.waitingToStart || run.checking)
+      .confirmationDialog(
+        "Start without checking?",
+        isPresented: Binding(
+          get: { run.uncheckedStart != nil },
+          set: { shown in if !shown { run.uncheckedStart = nil } }
+        ),
+        titleVisibility: .visible
+      ) {
+        Button("Start anyway") { Task { await run.startUnchecked() } }
+        Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
+      } message: {
+        Text("Fitness couldn't check that this run is still in today's plan.")
+      }
     }
     if let food = snapshot.food {
       FoodToday(food: food)
         .id(food.end)
     }
+  }
+
+  private func startLabel(_ plan: RunPlan) -> String {
+    if run.checking { return "Checking today's run…" }
+    if run.waitingToStart { return "Waiting for previous workout…" }
+    return "Start \(plan.label ?? plan.run.name)"
   }
 
   private func activeWorkout(_ workout: WorkoutSnapshot.Workout, snapshot: WorkoutSnapshot) -> some View {

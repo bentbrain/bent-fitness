@@ -76,6 +76,7 @@ import {
   weekSlots,
   workoutPlanResultId,
   workoutSessionLink,
+  plannedRunStatus,
 } from "../src/week";
 
 // Synthetic plan: Monday 23 Nov 2026 starts a week of
@@ -2703,5 +2704,57 @@ describe("the plan's start date", () => {
     expect(
       runSessionLink(started, tue, undefined, [], plannedRunContract),
     ).toEqual({});
+  });
+});
+
+describe("starting a planned run on Apple Watch", () => {
+  const tuesday = "2026-11-24";
+  const addedId = "00000000-0000-4000-8000-000000000301";
+  const easy = {
+    name: "Easy 8 km",
+    steps: [{ name: "Easy", metric: "distance" as const, target: 8000 }],
+  };
+  const shorter = {
+    ...easy,
+    steps: [{ name: "Easy", metric: "distance" as const, target: 6000 }],
+  };
+  const withAdded = (run = easy) => ({
+    ...settings,
+    extraSessions: { [tuesday]: [{ id: addedId, type: "run" as const, run }] },
+  });
+
+  test("an added run starts only while the latest plan still has it unchanged", () => {
+    expect(plannedRunStatus(withAdded(), withAdded(), tuesday, addedId)).toBe(
+      "current",
+    );
+    expect(
+      plannedRunStatus(withAdded(), withAdded(shorter), tuesday, addedId),
+    ).toBe("changed");
+    // Removed on another device, or the account's settings didn't load.
+    expect(plannedRunStatus(withAdded(), settings, tuesday, addedId)).toBe(
+      "removed",
+    );
+    expect(plannedRunStatus(withAdded(), undefined, tuesday, addedId)).toBe(
+      "removed",
+    );
+  });
+
+  test("the regular run is checked by the day's plan", () => {
+    expect(plannedRunStatus(settings, settings, tuesday)).toBe("current");
+    expect(
+      plannedRunStatus(settings, settings, tuesday, regularSessionId),
+    ).toBe("current");
+    const rest = {
+      ...settings,
+      dayPlans: { [tuesday]: { type: "rest" as const, routine: null } },
+    };
+    expect(plannedRunStatus(settings, rest, tuesday)).toBe("removed");
+    const dated = {
+      ...settings,
+      dayPlans: {
+        [tuesday]: { type: "run" as const, routine: null, run: shorter },
+      },
+    };
+    expect(plannedRunStatus(settings, dated, tuesday)).toBe("changed");
   });
 });

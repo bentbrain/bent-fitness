@@ -7,6 +7,10 @@ import WatchKit
 final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
   @Published private(set) var plan: RunPlan?
   @Published private(set) var starting = false
+  /// True while iPhone loads today's plan before a run starts.
+  @Published private(set) var checking = false
+  /// A run Fitness couldn't check, waiting for the runner to start it anyway or cancel.
+  @Published var uncheckedStart: RunPlan?
   @Published private(set) var waitingToStart = false
   @Published private(set) var paused = false
   @Published private(set) var saving = false
@@ -105,6 +109,36 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     coordinator.onIdle { [weak self] in
       self?.startPendingRun()
     }
+  }
+
+  /// Starts the run the Watch shows once iPhone has loaded today's plan from Fitness and it
+  /// still has this run, unchanged. A run the plan no longer has never starts. When iPhone
+  /// can't load the plan, the runner chooses whether to start it anyway.
+  func startChecked(_ chosen: RunPlan, phone: WatchConnection = .shared) async {
+    guard !checking, !starting, session == nil, !saving else { return }
+    checking = true
+    message = nil
+    uncheckedStart = nil
+    let replied = await phone.fetchFreshSnapshot()
+    checking = false
+    let confirmed = replied && phone.snapshotFreshness == .confirmed
+    switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
+    case .start(let latest):
+      await start(latest)
+    case .removed:
+      message = "This run isn't in today's plan any more."
+    case .changed:
+      message = "Today's run changed. Check it, then start again."
+    case .unconfirmed:
+      uncheckedStart = chosen
+    }
+  }
+
+  /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
+  func startUnchecked() async {
+    guard let run = uncheckedStart else { return }
+    uncheckedStart = nil
+    await start(run)
   }
 
   func start(_ run: RunPlan) async {
