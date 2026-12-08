@@ -178,11 +178,7 @@ const expoModulesJsiRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
   "          path: node_modules/expo-modules-jsi/apple/Products\n" +
-  "          key: >-\n" +
-  "            fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json',\n" +
-  "            'node_modules/expo-modules-jsi/apple/Package.swift', 'node_modules/expo-modules-jsi/apple/Sources/**',\n" +
-  "            'node_modules/expo-modules-jsi/apple/APINotes/**', 'node_modules/expo-modules-jsi/apple/scripts/**',\n" +
-  "            'node_modules/react-native/package.json', 'node_modules/react-native/ReactCommon/**/*.h') }}\n";
+  "          key: fitness-ios-expo-modules-jsi-v2-xcode-26.6-${{ hashFiles('bun.lock', 'package.json', 'patches/**') }}\n";
 
 test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
   const quality = qualityJob(await qualitySource(), "fitness-ios-native-suite");
