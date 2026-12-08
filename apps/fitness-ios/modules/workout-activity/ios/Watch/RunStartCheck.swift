@@ -10,8 +10,8 @@ enum RunStartCheck: Equatable {
   case removed
   /// The latest plan has this session with other steps, name or distance.
   case changed
-  /// iPhone couldn't load the plan from Fitness, and its copy still has this run or doesn't
-  /// list today's runs.
+  /// iPhone couldn't load the plan from Fitness or has a plan change Fitness hasn't saved,
+  /// and its copy still has this run or doesn't list today's runs.
   case unconfirmed
   /// iPhone has a workout in progress, which it finishes before a run starts.
   case workoutInProgress
@@ -21,6 +21,8 @@ enum RunStartCheck: Equatable {
   static func decide(chosen: RunPlan, latest: WorkoutSnapshot?, confirmed: Bool) -> RunStartCheck {
     guard let latest else { return .unconfirmed }
     if latest.workout != nil { return .workoutInProgress }
+    // A plan change iPhone hasn't sent to Fitness leaves the plan unconfirmed.
+    let confirmed = confirmed && !latest.hasUnsentPlan
     // Today is another day for the account, such as after a time zone change.
     if let runsDay = latest.runsDay, runsDay != chosen.day { return .removed }
     // A snapshot from before iPhone loaded the plan says nothing about today's runs.
@@ -58,6 +60,14 @@ enum RunStartCheck: Equatable {
 }
 
 extension WorkoutSnapshot {
+  /// The id of the record that holds the plan.
+  static let settingsId = "00000000-0000-4000-8000-000000000001"
+
+  /// Whether iPhone has a plan change that hasn't reached Fitness.
+  var hasUnsentPlan: Bool {
+    pendingWorkoutIds?.contains { $0.lowercased() == Self.settingsId } == true
+  }
+
   /// Whether this snapshot lists the planned runs for `day`, so a run it leaves out was removed.
   func listsRuns(on day: String) -> Bool {
     running != nil || runsDay == day

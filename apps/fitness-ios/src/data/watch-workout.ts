@@ -156,7 +156,8 @@ export function watchSnapshot(
       session.run &&
       sessionState !== "done" &&
       // A queued settings change can hide a run Fitness removed or changed elsewhere.
-      (!cloud || plannedRunStatus(settings, cloud, plan.day, session.id ?? regularSessionId, now) === "current")
+      (cloud === undefined ||
+        plannedRunStatus(settings, cloud ?? undefined, plan.day, session.id ?? regularSessionId, now) === "current")
         ? [
             {
               scope,

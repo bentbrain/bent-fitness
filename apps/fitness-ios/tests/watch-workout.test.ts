@@ -467,6 +467,13 @@ test("the Watch learns every run today, and none Fitness removed behind a queued
   const tomorrow = watchSnapshot({ ...state, cloudSettings: ahead }, scope, null, late);
   expect(tomorrow).toMatchObject({ runsDay: "2026-01-06" });
   expect(tomorrow).not.toHaveProperty("running");
+  // Fitness refused first-time settings, so it has no plan.
+  const none = watchSnapshot({ ...state, cloudSettings: null }, scope, null, now);
+  expect(none).toMatchObject({ runsDay: day });
+  expect(none).not.toHaveProperty("running");
+  // A change waiting to send keeps today's runs, and tells the Watch it is waiting.
+  const waiting = watchSnapshot({ ...state, profilePending: true, pendingRecordIds: [settingsId] }, scope, null, now);
+  expect(waiting).toMatchObject({ running: { run: easy }, pendingWorkoutIds: [settingsId] });
 });
 
 test("finished strength workout IDs are shared with the Watch so it saves finished sessions and discards deleted drafts", () => {

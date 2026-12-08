@@ -27,7 +27,7 @@ final class RunStartCheckTests: XCTestCase {
 
   private func snapshot(
     running: [String: Any]?, scope: String = "first", runsDay: String? = "2026-12-08", ids: [String]? = nil,
-    workout: Bool = false
+    workout: Bool = false, pending: [String]? = nil
   ) throws -> WorkoutSnapshot {
     var fields: [String: Any] = ["version": 1, "scope": scope, "title": "Tuesday"]
     if let running { fields["running"] = running }
@@ -36,6 +36,7 @@ final class RunStartCheckTests: XCTestCase {
     }
     if let runsDay { fields["runsDay"] = runsDay }
     if let ids { fields["runSessionIds"] = ids }
+    if let pending { fields["pendingWorkoutIds"] = pending }
     return try JSONDecoder().decode(WorkoutSnapshot.self, from: JSONSerialization.data(withJSONObject: fields))
   }
 
@@ -144,5 +145,19 @@ final class RunStartCheckTests: XCTestCase {
     XCTAssertEqual(
       RunStartCheck.refusal(of: chosen, latest: busy), "Finish the workout in progress on iPhone, then start the run."
     )
+  }
+
+  func testAPlanChangeFitnessHasNotSavedAsksFirst() throws {
+    let chosen = try plan(run(added))
+    let unsent = ["00000000-0000-4000-8000-000000000001".uppercased()]
+    let same = try snapshot(running: run(added), pending: unsent)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same, confirmed: true), .unconfirmed)
+    // Start anyway still goes ahead, and a run iPhone's copy left out still never starts.
+    XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: same))
+    let restDay = try snapshot(running: nil, pending: unsent)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay, confirmed: true), .removed)
+    // Another record waiting to send leaves the plan confirmed.
+    let workout = try snapshot(running: run(added), pending: [other])
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: workout, confirmed: true), .start(try plan(run(added))))
   }
 }

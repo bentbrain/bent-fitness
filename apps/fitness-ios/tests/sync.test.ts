@@ -239,16 +239,16 @@ describe("sync engine", () => {
     expect([...fitness.records.values()].some((r) => r.data.kind === "meal")).toBe(true);
   });
 
-  test("a queued settings change keeps Fitness's settings in view", async () => {
+  test("a queued settings change shows Fitness's settings once Fitness has newer ones", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
     await engine.start();
-    expect(engine.getState().cloudSettings).toBeUndefined();
     fitness.state.offline = true;
     expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
     await engine.flush();
-    // Fitness hasn't accepted the change yet, so its settings stay in view.
-    expect(engine.getState().cloudSettings).toEqual(settings);
+    // The change is waiting to send, so Fitness's answer is still to come.
+    expect(engine.getState()).toMatchObject({ profilePending: true, pendingRecordIds: [settingsId] });
+    expect(engine.getState().cloudSettings).toBeUndefined();
     const elsewhere = { ...settings, calories: 1900 };
     fitness.records.set(settingsId, { ...settingsRecord, revision: 2, data: elsewhere });
     fitness.state.offline = false;
@@ -258,22 +258,69 @@ describe("sync engine", () => {
     expect(state.cloudSettings).toEqual(elsewhere);
   });
 
-  test("a settings change Fitness refuses leaves Fitness's settings in view at the same revision", async () => {
+  test("a settings save whose reply is lost leaves Fitness's answer to come", async () => {
     const fitness = fakeFitness([settingsRecord]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
     const save = fitness.transport.save;
     fitness.transport.save = async (request) => {
-      if (request.id === settingsId) throw new RejectedChange("Today has recorded activity.");
+      await save(request);
+      fitness.state.offline = true;
+      throw new OfflineError();
+    };
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    expect(await engine.refresh()).toBe(false);
+    expect(fitness.records.get(settingsId)?.data).toMatchObject({ calories: 2500 });
+    expect(engine.getState()).toMatchObject({ profilePending: true, rejected: null, conflict: null });
+    expect(engine.getState().cloudSettings).toBeUndefined();
+  });
+
+  test("a settings change Fitness refuses or conflicts with shows Fitness's settings at the same revision", async () => {
+    const refusing = fakeFitness([settingsRecord]);
+    refusing.transport.save = async () => {
+      throw new RejectedChange("Today has recorded activity.");
+    };
+    const refused = new SyncEngine({ owner, transport: refusing.transport, storage: memoryStorage().storage });
+    await refused.start();
+    expect(refused.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await refused.refresh();
+    expect(refused.getState()).toMatchObject({ rejected: { message: "Today has recorded activity." } });
+    expect(refused.getState().settings?.calories).toBe(2500);
+    expect(refused.getState().cloudSettings).toEqual(settings);
+
+    const conflicting = fakeFitness([settingsRecord]);
+    conflicting.transport.save = async () => ({ status: "conflict", current: settingsRecord, reason: "week_activity" });
+    const conflicted = new SyncEngine({ owner, transport: conflicting.transport, storage: memoryStorage().storage });
+    await conflicted.start();
+    expect(conflicted.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await conflicted.flush();
+    // Offline right after, the conflict still shows Fitness's settings.
+    conflicting.state.offline = true;
+    await conflicted.refresh();
+    expect(conflicted.getState().cloudSettings).toEqual(settings);
+  });
+
+  test("first-time settings Fitness refuses show that Fitness has none", async () => {
+    const fitness = fakeFitness([]);
+    const save = fitness.transport.save;
+    let refuse = false;
+    fitness.transport.save = async (request) => {
+      if (refuse) throw new RejectedChange("Refused.");
       return save(request);
     };
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
     await engine.start();
-    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    fitness.state.offline = true;
+    expect(engine.put(settings, settingsId)).toBe(true);
     await engine.refresh();
-    const state = engine.getState();
-    expect(state.rejected?.message).toBe("Today has recorded activity.");
-    expect(state.settings?.calories).toBe(2500);
-    expect(fitness.records.get(settingsId)?.revision).toBe(settingsRecord.revision);
-    expect(state.cloudSettings).toEqual(settings);
+    // Offline, the first save is still to come.
+    expect(engine.getState()).toMatchObject({ profilePending: true, pendingRecordIds: [settingsId] });
+    expect(engine.getState().cloudSettings).toBeUndefined();
+    fitness.state.offline = false;
+    refuse = true;
+    await engine.refresh();
+    expect(engine.getState().cloudSettings).toBeNull();
   });
 
   test("a conflict stops the queue until the cloud version is chosen", async () => {

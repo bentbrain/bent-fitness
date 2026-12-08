@@ -98,10 +98,12 @@ export type SyncState = {
   editorReset: number;
   settings: Settings | undefined;
   /**
-   * Fitness's settings, while a settings change queued on this iPhone
-   * overlays them. Fitness may have changed them since, or may refuse the change.
+   * Fitness's settings, once Fitness has a newer version than a settings
+   * change queued on this iPhone, or conflicted with or refused it. Null when
+   * Fitness has no settings. Absent otherwise, including while the change
+   * waits to send.
    */
-  cloudSettings?: Settings;
+  cloudSettings?: Settings | null;
   /** The queued change Fitness refused, which holds the queue until it is discarded. */
   rejected: { operationId: string; message: string } | null;
 };
@@ -180,10 +182,18 @@ export class SyncEngine {
     const settings = records.find((r) => r.id === settingsId)?.data;
     const pendingRecordIds = [...new Set(this.queue.map((item) => item.request.id))];
     const queuedSettings = this.queue.find((p) => p.acknowledgedAt === undefined && p.request.id === settingsId);
-    const cloudSettings = this.cloud.find((r) => r.id === settingsId);
-    // Fitness's settings, while an unsent change overlays them: Fitness may
-    // have changed them since, or may refuse the change.
-    const hidden = queuedSettings && cloudSettings ? cloudSettings.data : undefined;
+    const loadedSettings = this.cloud.find((r) => r.id === settingsId);
+    const conflict = this.conflictId === settingsId ? this.base.conflict : null;
+    const settled =
+      queuedSettings &&
+      (conflict ||
+        this.base.rejected?.operationId === queuedSettings.request.operationId ||
+        (loadedSettings && loadedSettings.revision > queuedSettings.request.revision));
+    // Fitness's settings as it last said, when it has newer ones or turned the change down.
+    const fitness =
+      conflict && !(conflict.current && loadedSettings && loadedSettings.revision > conflict.current.revision)
+        ? conflict.current
+        : loadedSettings;
     return {
       ...this.base,
       records,
@@ -191,7 +201,7 @@ export class SyncEngine {
       pendingRecordIds,
       profilePending: this.queue.some((item) => item.request.id === settingsId),
       settings: settings?.kind === "settings" ? settings : undefined,
-      ...(hidden?.kind === "settings" ? { cloudSettings: hidden } : {}),
+      ...(settled ? { cloudSettings: fitness?.data.kind === "settings" ? fitness.data : null } : {}),
     };
   }
 

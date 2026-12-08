@@ -91,19 +91,23 @@ export function RunScreen({
       const shown = settings;
       const check = () => {
         const latest = sync.getRecords().find((record) => record.id === settingsId)?.data;
-        // A queued settings change can hide one Fitness has from elsewhere.
+        // Fitness's plan, when it has a newer one than a queued change or turned the change down.
         const cloud = sync.getCloudSettings();
-        const plans = [latest?.kind === "settings" ? latest : undefined, ...(cloud ? [cloud] : [])];
+        const plans = [
+          latest?.kind === "settings" ? latest : undefined,
+          ...(cloud !== undefined ? [cloud ?? undefined] : []),
+        ];
         const status = plans
           .map((plan) => plannedRunStatus(shown, plan, day, sessionId, Date.now()))
           .find((result) => result !== "current");
         if (status) setWatchStatus(status);
         return !status;
       };
-      const loaded = await sync.refresh();
+      // A plan change Fitness hasn't saved yet leaves the run unconfirmed.
+      const confirmed = (await sync.refresh()) && !sync.getProfilePending();
       if (!check()) return;
       // The plan can sync while the question is open, so compare it again after.
-      if (!loaded && (!(await startWithoutCheck()) || !check())) return;
+      if (!confirmed && (!(await startWithoutCheck()) || !check())) return;
       const delivered = await WorkoutWatch.startRun(day, runLink.planSessionId);
       setWatchStatus(delivered ? "delivered" : "failed");
     } catch {
