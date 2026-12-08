@@ -1,5 +1,5 @@
-import { useLayoutEffect } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect } from "react";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import {
   SignInButton,
   UserProfile,
@@ -44,11 +44,15 @@ function Account() {
  * into view, and with each move between the profile's pages.
  */
 function Profile({ owner }: { owner: string }) {
-  useLayoutEffect(() => {
-    const stop = watchAccount(owner, confirmOwner, document);
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  useLayoutEffect(() => watchAccount(owner, confirmOwner, document), [owner]);
+  // The profile's pages share this view, so a move between them, such as
+  // to /account/security, asks the server here.
+  useEffect(() => {
     void confirmOwner(owner).catch(() => undefined);
-    return stop;
-  }, [owner]);
+  }, [owner, pathname]);
   return (
     <>
       <UserProfile routing="path" path="/account" />

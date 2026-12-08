@@ -2277,8 +2277,15 @@ test("Manage account left on one account locks once another signs in from anothe
   );
   await expect(locked).toHaveCount(0);
 
-  await signInFromAnotherTab(page);
+  const ownerB = await signInFromAnotherTab(page);
+  // Fitness answers for B, while A's tab still shows A's profile.
+  expect(ownerB).toMatch(/^user_/);
+  await expect(emailA.first()).toBeVisible();
+  await expect(locked).toHaveCount(0);
+  // Each synthetic account's name, username, email addresses, password and
+  // second factor, as Clerk holds them.
   const profiles = await syntheticProfiles();
+  expect(profiles.map((users) => users.length)).toEqual([1, 1]);
   // A's tab opens the profile's security section.
   await page.getByRole("button", { name: "Security", exact: true }).click();
   await expect(locked).toBeVisible();
