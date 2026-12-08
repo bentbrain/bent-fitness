@@ -1594,6 +1594,14 @@ test("history corrects, removes and restores workouts without changing the origi
     await expect(
       runDetail.getByRole("button", { name: `Remove ${run}` }),
     ).toBeFocused();
+    // Tab from the last row leaves the columns, and Shift+Tab back in
+    // returns to that row.
+    await rows.last().focus();
+    await page.keyboard.press("Tab");
+    await expect(runDetail.locator(":focus")).toHaveCount(0);
+    await expect(rows.last()).not.toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(rows.last()).toBeFocused();
   }
   await page.getByRole("button", { name: `Remove ${run}` }).click();
   await answer(page, "Remove");
@@ -2870,6 +2878,15 @@ test("plan actions stay in reach and exercise guides keep session values", async
     await page.goForward();
     await expect(page).toHaveURL(/\/guides$/);
   } else {
+    // Clicking the tile of a guide that's already open, such as one opened
+    // from a link, adds no history entry.
+    await page.goto("/guides?exercise=row");
+    const entries = await page.evaluate(() => history.length);
+    await rowTile.click();
+    await expect(rowTile).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.getByRole("link", { name: "Close guide" }).click();
+    await expect(page).toHaveURL(/\/guides$/);
     // From 1024px the catalogue narrows to two columns beside a guide, and
     // the opened tile scrolls back into view.
     const tiles = page.locator("[data-slot=exercise-tile] a");
@@ -2905,6 +2922,14 @@ test("plan actions stay in reach and exercise guides keep session values", async
       .click();
     await expect(page).not.toHaveURL(/\/guides/);
     await page.goBack();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await expect(guideTitle).not.toBeFocused();
+    // So does Forward to it after a reload.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides$/);
+    await page.reload();
+    await page.goForward();
     await expect(page).toHaveURL(/\/guides\?exercise=row$/);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
     await expect(guideTitle).not.toBeFocused();

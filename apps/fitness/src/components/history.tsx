@@ -120,24 +120,27 @@ function tabStops(root: Element) {
  * follows it in the page. Tab moves from the selected row into its detail
  * and on to the next row, the order phones show them in.
  */
-function followSelectedRow(event: KeyboardEvent<HTMLElement>) {
-  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
-    return;
-  const columns = event.currentTarget;
+function columnsOrder(columns: Element) {
   const list = columns.querySelector("[data-slot=history-list]");
   const detail = columns.querySelector("[data-slot=history-detail]");
-  if (!list || !detail || !(event.target instanceof HTMLElement)) return;
+  if (!list || !detail) return [];
   const rows = tabStops(list);
-  const actions = tabStops(detail);
   const selected = rows.findIndex(
     (element) => element.getAttribute("aria-expanded") === "true",
   );
-  if (selected < 0) return;
-  const order = [
+  if (selected < 0) return [];
+  return [
     ...rows.slice(0, selected + 1),
-    ...actions,
+    ...tabStops(detail),
     ...rows.slice(selected + 1),
   ];
+}
+
+function followSelectedRow(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+    return;
+  if (!(event.target instanceof HTMLElement)) return;
+  const order = columnsOrder(event.currentTarget);
   const at = order.indexOf(event.target);
   if (at < 0) return;
   const next = order[at + (event.shiftKey ? -1 : 1)];
@@ -146,11 +149,12 @@ function followSelectedRow(event: KeyboardEvent<HTMLElement>) {
     next.focus();
     return;
   }
-  // Past the last row, Tab leaves the columns from their last control, so
-  // it skips the detail it has already passed.
-  const last = actions.at(-1);
-  if (!event.shiftKey && last && last !== event.target)
-    last.focus({ preventScroll: true });
+  // Past the last stop, Tab leaves from the columns' end, so it skips the
+  // detail it has already passed.
+  if (!event.shiftKey)
+    event.currentTarget
+      .querySelector<HTMLElement>("[data-slot=history-tab-end]")
+      ?.focus({ preventScroll: true });
 }
 
 /** A workout's length from start to finish, in seconds. */

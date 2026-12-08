@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
   lastExercise,
@@ -61,13 +66,6 @@ declare module "@tanstack/react-router" {
     fitnessGuideFromTile?: boolean;
   }
 }
-
-/**
- * History entries whose guide has already opened in this page, so Back,
- * Forward or a return to Exercises leaves focus and scroll where the
- * browser restores them.
- */
-const openedEntries = new Set<string>();
 
 const guideFor = (id: string) => guides.find((guide) => guide.id === id);
 const nameFor = (settings: Settings, id: string) =>
@@ -754,27 +752,30 @@ export function ExercisesScreen({
   }, [openId, tileIds]);
   // A tile opening a guide moves focus to its title below 1024px, where the
   // guide takes the catalogue's place. From 1024px the catalogue narrows
-  // beside the guide, so the opened tile scrolls back into view. Each
-  // history entry does this once: Back and Forward keep the restored
-  // position, and a click that opens no guide in this tab changes nothing.
+  // beside the guide, so the opened tile scrolls back into view. Only the
+  // entry a tile pushes in this tab does this, once: Back, Forward and a
+  // reload keep the position the browser restores.
+  const router = useRouter();
+  const pushed = useRef<string>(undefined);
+  useEffect(
+    () =>
+      router.history.subscribe(({ location, action }) => {
+        pushed.current =
+          action.type === "PUSH" && location.state.fitnessGuideFromTile
+            ? location.state.__TSR_key
+            : undefined;
+      }),
+    [router],
+  );
   // The router changes its location before the page renders the new entry,
   // so this follows the location the page shows.
   const entry = useRouterState({
     select: (state) => state.resolvedLocation?.state.__TSR_key,
   });
-  const fromTile = useRouterState({
-    select: (state) =>
-      state.resolvedLocation?.state.fitnessGuideFromTile === true,
-  });
-  // The entry the page loads or returns to opens nothing.
-  const arrived = useRef(false);
   useEffect(() => {
-    if (!entry) return;
-    const first = !arrived.current;
-    arrived.current = true;
-    if (openedEntries.has(entry)) return;
-    openedEntries.add(entry);
-    if (first || !fromTile || !openId) return;
+    if (!entry || entry !== pushed.current) return;
+    pushed.current = undefined;
+    if (!openId) return;
     if (wide)
       document
         .getElementById(`${tileIds}-tile-${openId}`)
@@ -783,7 +784,7 @@ export function ExercisesScreen({
       document
         .querySelector<HTMLElement>("[data-slot=guide-title]")
         ?.focus({ preventScroll: true });
-  }, [entry, fromTile, openId, wide, tileIds]);
+  }, [entry, openId, wide, tileIds]);
   // A written exercise's name and id belong to the account, so feedback
   // captures leave its guide out.
   const own = custom
@@ -869,7 +870,9 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
-                      state={{ fitnessGuideFromTile: true }}
+                      // The open tile keeps its entry, so clicking it again
+                      // adds no history.
+                      state={isOpen ? true : { fitnessGuideFromTile: true }}
                       // Beside the catalogue, opening a guide keeps it where
                       // it was. In its place, the guide opens at the top.
                       resetScroll={!wide}
