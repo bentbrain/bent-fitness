@@ -258,8 +258,9 @@ export function instructions(access: AgentAccess) {
             "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and some with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
           ]
         : []),
-      "Use dryRun to check the sessions, replacements and warnings. After saving a proposal, send the review link. The plan changes when the user accepts it in Fitness.",
+      "Use dryRun to check the sessions, replacements and warnings. Tell the user what each dated run replaces, which sessions stay beside it and every warning. After saving a proposal, send the review link. The plan changes when the user accepts it in Fitness.",
       "To add runs or strength exercises on specific dates and keep existing sessions, use additionalSessions in fitness_propose_plan and omit schedule and routines. Check additionalSessionsSaved in fitness_get_training_plan first.",
+      "To change a session that was added to a date, read the date's sessions with fitness_list_schedule or fitness_get_day, then use sessionChanges with that session's id: new run steps, or remove: true. datedRuns changes only the date's regular session, and added sessions stay beside it.",
       "Use fitness_update_run_cues when the user wants Apple Watch to speak run cues or stay silent during runs. Check runCuesSaved in fitness_get_training_plan first.",
     );
   if (access.write || access.targets || access.plan)
@@ -763,7 +764,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Propose a training plan",
         description:
-          "Draft a plan for the owner to accept. Use dryRun to check sessions and replacements without saving. To save, send a request ID. Use additionalSessions to add sessions alongside the plan and datedRuns to replace regular sessions on specific dates.",
+          "Draft a plan for the owner to accept. Use dryRun to check sessions and replacements without saving. To save, send a request ID. Use additionalSessions to add sessions alongside the plan, datedRuns to replace the regular session on specific dates, and sessionChanges to change or remove sessions already added to a date.",
         inputSchema: proposalInput,
         annotations: add,
       },

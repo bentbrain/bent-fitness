@@ -85,6 +85,7 @@ const [
   string,
 ];
 const previewOwner = "integration:" + crypto.randomUUID();
+const changer = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 // The fixtures below and the server both read today's date. Freezing the
 // clock at 10:00 in Brisbane keeps them on the same date when a run crosses
@@ -180,7 +181,7 @@ afterAll(async () => {
   setSystemTime();
   if (!configured) return;
   const sql = database();
-  for (const owner of [...owners, previewOwner]) {
+  for (const owner of [...owners, previewOwner, changer]) {
     await sql`DELETE FROM fitness_plan_proposals WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
@@ -1248,6 +1249,120 @@ test.skipIf(!configured)(
       expect(exported.planProposals).toEqual([
         expect.objectContaining({ status: "accepted", plan: pending.plan }),
       ]);
+    } finally {
+      await storeContractForTests(4);
+    }
+  },
+);
+
+test.skipIf(!configured)(
+  "a proposal changes the run added to today instead of adding a second",
+  async () => {
+    const pace = { fast: 330, slow: 390 };
+    const easyId = crypto.randomUUID();
+    const easy: StructuredRun = {
+      name: "Easy 8 km",
+      steps: [{ name: "Easy", metric: "distance", target: 8000, pace }],
+    };
+    const cooldown: StructuredRun = {
+      name: "Easy with strides",
+      steps: [
+        { name: "Easy", metric: "distance", target: 6000, pace },
+        { name: "Strides", metric: "time", target: 120 },
+        { name: "Cooldown", metric: "distance", target: 2000, pace },
+      ],
+    };
+    const schema = z.object({
+      preview: z.object({
+        valid: z.boolean(),
+        warnings: z.array(z.object({ path: z.string(), message: z.string() })),
+        datedSessions: z.array(z.record(z.string(), z.unknown())),
+      }),
+    });
+    await storeContractForTests(7);
+    try {
+      await saveRecord(changer, {
+        operationId: crypto.randomUUID(),
+        id: settingsId,
+        revision: 0,
+        data: {
+          ...settings(),
+          extraSessions: {
+            [today]: [{ id: easyId, type: "run" as const, run: easy }],
+          },
+        },
+      });
+      const { call } = await connect(changer, { ...plan, read: true });
+      // A dated run takes the regular session's place, so the added run
+      // stays beside it, and the draft says so.
+      const dated = await call(
+        "fitness_propose_plan",
+        {
+          dryRun: true,
+          summary: "Today's run.",
+          datedRuns: { [today]: cooldown },
+        },
+        schema,
+      );
+      expect(dated.preview.datedSessions).toMatchObject([
+        { date: today, run: cooldown, alongside: ["Easy 8 km"] },
+      ]);
+      expect(dated.preview.warnings).toContainEqual({
+        path: `datedRuns.${today}`,
+        message: expect.stringContaining("will have 2 runs"),
+      });
+
+      const sessionChanges = { [today]: [{ id: easyId, run: cooldown }] };
+      const draft = await call(
+        "fitness_propose_plan",
+        { dryRun: true, summary: "Today's run.", sessionChanges },
+        schema,
+      );
+      expect(draft.preview).toMatchObject({
+        valid: true,
+        warnings: [],
+        datedSessions: [
+          {
+            date: today,
+            id: easyId,
+            run: cooldown,
+            replaces: { type: "run", name: "Easy 8 km" },
+          },
+        ],
+      });
+      const saved = await call(
+        "fitness_propose_plan",
+        { requestId: key(), summary: "Today's run.", sessionChanges },
+        proposed,
+      );
+      const before = await settingsOf(changer);
+      if (before?.data.kind !== "settings")
+        throw new Error("Expected settings.");
+      // A page that can't show session changes can't accept them.
+      await expect(proposalServed(changer, 7, 2)).rejects.toThrow(
+        ReaderOutdated,
+      );
+      const decision = {
+        status: "accepted" as const,
+        reviewedRevision: before.revision,
+      };
+      await expect(
+        decideProposal(changer, saved.proposal.id, decision, 7, 2),
+      ).rejects.toThrow(ReaderOutdated);
+      await decideProposal(
+        changer,
+        saved.proposal.id,
+        decision,
+        7,
+        proposalPageVersion,
+      );
+      const after = await settingsOf(changer);
+      if (after?.data.kind !== "settings")
+        throw new Error("Expected settings.");
+      expect(after.data.extraSessions?.[today]).toEqual([
+        { id: easyId, type: "run", run: cooldown },
+      ]);
+      expect(after.data.dayPlans).toEqual(before.data.dayPlans);
     } finally {
       await storeContractForTests(4);
     }

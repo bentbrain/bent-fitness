@@ -82,6 +82,7 @@ import {
   withPlannedRun,
 } from "@bent/fitness-contracts/week";
 import {
+  addedSessionName,
   proposalAdditions,
   reviewPlan,
   storePlan,
@@ -1999,9 +2000,12 @@ function checkProposal(
     throw new AgentError(
       "Fitness can't save custom exercises yet. Propose the plan with catalogue exercises only.",
     );
-  if (plan.additionalSessions && contract < multipleSessionsContract)
+  if (
+    (plan.additionalSessions || plan.sessionChanges) &&
+    contract < multipleSessionsContract
+  )
     throw new AgentError(
-      "Additional sessions are available when Fitness stores records contract 7.",
+      "Additional sessions and session changes are available when Fitness stores records contract 7.",
     );
   if ((plan.weeklyRuns || plan.datedRuns) && contract < runningContract)
     throw new AgentError(
@@ -2031,6 +2035,12 @@ function proposalPreview(
   checksActivity: boolean,
 ) {
   const accepted = check.ok ? check.settings : settings;
+  // Sessions added to a date stay beside a dated run, which takes the
+  // regular session's place only.
+  const addedTo = (date: string) =>
+    scheduledSessions(accepted, date)
+      .filter(({ id }) => id !== undefined)
+      .map(sessionName);
   const replacements = Object.entries(plan.datedRuns ?? {}).map(
     ([date, run]) => {
       const previous = scheduled(settings, date);
@@ -2039,8 +2049,32 @@ function proposalPreview(
         type: "run",
         run,
         replaces: { type: previous.type, name: sessionName(previous) },
+        alongside: addedTo(date),
       };
     },
+  );
+  const changed = Object.entries(plan.sessionChanges ?? {}).flatMap(
+    ([date, changes]) =>
+      changes.map((change) => {
+        const previous = settings.extraSessions?.[date]?.find(
+          ({ id }) => id === change.id,
+        );
+        const was = previous
+          ? { type: previous.type, name: addedSessionName(previous) }
+          : null;
+        return "remove" in change
+          ? { date, id: change.id, removes: was }
+          : {
+              date,
+              id: change.id,
+              type: "run",
+              run: change.run,
+              replaces: was,
+              alongside: scheduledSessions(accepted, date)
+                .filter(({ id }) => id !== change.id)
+                .map(sessionName),
+            };
+      }),
   );
   const additions = proposalAdditions(accepted, plan).map(
     ({ date, session, alongsideLabels, intro }) => {
@@ -2080,7 +2114,7 @@ function proposalPreview(
     checksActivity,
     errors: check.ok ? [] : check.errors,
     warnings: check.warnings,
-    datedSessions: [...replacements, ...additions].sort((a, b) =>
+    datedSessions: [...replacements, ...changed, ...additions].sort((a, b) =>
       a.date.localeCompare(b.date),
     ),
     clearedOverrides,

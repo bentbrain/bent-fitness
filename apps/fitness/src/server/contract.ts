@@ -132,7 +132,13 @@ export function requireReader(reader: number | undefined, minimum: number) {
 const contract = z.number().int().positive();
 /** Pages from releases before the records contract was sent call with nothing. */
 export const pageLoad = z.object({ contract }).strict().optional();
-const proposalVersion = z.literal(proposalPageVersion).optional();
+/** Pages from earlier releases send an earlier version, or none. */
+const proposalVersion = z
+  .number()
+  .int()
+  .min(2)
+  .max(proposalPageVersion)
+  .optional();
 export const proposalPageLoad = pageLoad
   .unwrap()
   .extend({ proposalVersion })

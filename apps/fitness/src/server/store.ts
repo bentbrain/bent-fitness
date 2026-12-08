@@ -26,7 +26,7 @@ import type {
 } from "@bent/fitness-contracts/domain";
 import {
   planProposalRecordSchema,
-  proposalPageVersion,
+  proposalPageNeeded,
   proposalStatuses,
   reviewPlan,
 } from "@bent/fitness-contracts/proposal";
@@ -191,10 +191,9 @@ function planProposals(sql: TransactionSql, owner: string): PlanProposals {
       await sql`UPDATE ${t.proposals} SET status='replaced', decided_at=now() WHERE owner_id=${owner} AND status='pending'`;
       // Earlier deployments can still read the summary. Their review rejects
       // it as incomplete, so only a reader of the full plan can accept it.
-      const details = plan.additionalSessions ? sql.json(plan) : null;
-      const summary = sql.json(
-        plan.additionalSessions ? { summary: plan.summary } : plan,
-      );
+      const later = plan.additionalSessions || plan.sessionChanges;
+      const details = later ? sql.json(plan) : null;
+      const summary = sql.json(later ? { summary: plan.summary } : plan);
       const [row] =
         await sql`INSERT INTO ${t.proposals}(owner_id,id,plan,plan_details,custom_exercise_movements) VALUES(${owner},${crypto.randomUUID()},${summary},${details},${sql.json(movements)}) RETURNING ${proposalColumns(sql)}`;
       return proposalOf(row);
@@ -213,8 +212,7 @@ export async function proposalServed(
   return transaction(async (sql) => {
     requireReader(reader, (await storedContract(sql)).minimum);
     const proposal = await pendingProposal(owner, sql);
-    if (proposal?.plan.additionalSessions)
-      requireReader(version, proposalPageVersion);
+    if (proposal) requireReader(version, proposalPageNeeded(proposal.plan));
     return {
       proposal,
       records: proposal ? await loadRecords(owner, sql) : [],
@@ -311,8 +309,8 @@ export async function decideProposal(
         `This plan proposal was ${decisionNames[proposal.status]}.`,
       );
     if (decision.status === "accepted") {
-      if (reader !== undefined && proposal.plan.additionalSessions)
-        requireReader(version, proposalPageVersion);
+      if (reader !== undefined)
+        requireReader(version, proposalPageNeeded(proposal.plan));
       const [row] =
         await sql`SELECT id,revision,data,updated_at FROM ${t.records} WHERE owner_id=${owner} AND id=${settingsId} AND deleted=false`;
       const record = row ? entry(row) : null;
