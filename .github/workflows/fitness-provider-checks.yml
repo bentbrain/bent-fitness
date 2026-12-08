@@ -105,6 +105,7 @@ jobs:
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
       - name: Prepare the test database
+        id: database
         run: |
           bun run db:migrate
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
@@ -121,6 +122,17 @@ jobs:
           FITNESS_ALLOWED_EMAILS: fitness-a+clerk_test@example.com,fitness-b+clerk_test@example.com
           FITNESS_PUBLIC_SIGNUP: ""
         run: bunx playwright test -c playwright.provider.config.ts --shard="$SHARD/8"
+      - name: Remove the checks' photos from the bucket
+        # Runs after failed, timed-out or cancelled checks too, while this
+        # job's database still holds the photo objects' keys.
+        if: always() && steps.database.outcome == 'success'
+        env:
+          CLERK_SECRET_KEY: ${{ secrets.FITNESS_PROVIDER_CLERK_SECRET_KEY }}
+          FITNESS_R2_ACCOUNT_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCOUNT_ID }}
+          FITNESS_R2_ACCESS_KEY_ID: ${{ secrets.FITNESS_PROVIDER_R2_ACCESS_KEY_ID }}
+          FITNESS_R2_SECRET_ACCESS_KEY: ${{ secrets.FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY }}
+          FITNESS_PHOTOS_BUCKET: ${{ secrets.FITNESS_PROVIDER_PHOTOS_BUCKET }}
+        run: bun e2e/remove-photo-objects.ts
 
   result:
     # One context that reports every shard, or the skip.

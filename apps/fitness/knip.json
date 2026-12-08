@@ -7,6 +7,7 @@
     "tests/preload.ts",
     "e2e/**/*.spec.ts",
     "e2e/provider-accounts.ts",
+    "e2e/remove-photo-objects.ts",
     "scripts/*.ts"
   ],
   "project": [

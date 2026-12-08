@@ -273,6 +273,8 @@ Before the checks start, they create their synthetic accounts in the Clerk devel
 The **Fitness Provider Checks** workflow runs them on pull requests and on `main` when the website or a shared package changes. It splits them across eight jobs, each with a new Postgres database that it migrates and marks, and reads these repository secrets:
 
 - `FITNESS_PROVIDER_CLERK_PUBLISHABLE_KEY` and `FITNESS_PROVIDER_CLERK_SECRET_KEY`: the Clerk development application's `pk_test_` and `sk_test_` keys.
-- `FITNESS_PROVIDER_R2_ACCOUNT_ID`, `FITNESS_PROVIDER_R2_ACCESS_KEY_ID`, `FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY` and `FITNESS_PROVIDER_PHOTOS_BUCKET`: a development R2 bucket and an API token limited to it.
+- `FITNESS_PROVIDER_R2_ACCOUNT_ID`, `FITNESS_PROVIDER_R2_ACCESS_KEY_ID`, `FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY` and `FITNESS_PROVIDER_PHOTOS_BUCKET`: an R2 bucket kept for these checks and an API token limited to it.
+
+After the checks, each job removes the photo objects its database names, even when the checks fail, time out or are cancelled. A job whose runner stops before that step leaves its objects behind, so give the bucket a lifecycle rule that deletes objects a day after they're uploaded.
 
 Pull requests from forks and from Dependabot don't receive the secrets, so their runs skip the checks and say so.

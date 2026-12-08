@@ -5478,9 +5478,10 @@ async function storeRunDetails(
 
 /**
  * Stores an Apple Health run on `date` for the signed-in account, as an
- * iPhone sync saves a run no planned session matches. Returns its ID.
+ * iPhone sync saves a run no planned session matches, last changed
+ * `minutesAgo` minutes ago. Returns its ID.
  */
-async function storeHealthRun(page: Page, date: string) {
+async function storeHealthRun(page: Page, date: string, minutesAgo = 0) {
   const owner = await ownerId(page);
   const id = crypto.randomUUID();
   const run = runSchema.parse({
@@ -5492,7 +5493,7 @@ async function storeHealthRun(page: Page, date: string) {
   });
   await withDatabase(
     (sql, t) =>
-      sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted) VALUES(${owner},${id},1,${sql.json(run)},false)`,
+      sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted,updated_at) VALUES(${owner},${id},1,${sql.json(run)},false,now() - make_interval(mins => ${minutesAgo}))`,
   );
   return id;
 }
@@ -5569,9 +5570,10 @@ test("Week shows runs no session matched apart from the day's session and opens 
     start: "2026-01-04T20:00:00.000Z",
     matched: false,
   });
-  // Two Apple Health runs without details on the next strength day.
-  const first = await storeHealthRun(page, "2026-01-12");
-  const second = await storeHealthRun(page, "2026-01-12");
+  // Two Apple Health runs without details on the next strength day. Fitness
+  // loads the most recently changed record first.
+  const older = await storeHealthRun(page, "2026-01-12", 1);
+  const newer = await storeHealthRun(page, "2026-01-12");
   await page.reload();
   await expect(status).toHaveText("Saved");
   await chooseDate(page, "2026-01-05");
@@ -5601,7 +5603,9 @@ test("Week shows runs no session matched apart from the day's session and opens 
   // Two runs share one line, and View results opens the first in History.
   await chooseDate(page, "2026-01-12");
   await expect(panel).toHaveCount(1);
-  await expect(panel).toContainText("Run recorded on Mon 12 Jan 2026.");
+  await expect(panel.locator("p")).toHaveText([
+    "Run recorded on Mon 12 Jan 2026.",
+  ]);
   await panel
     .getByRole("link", {
       name: "View results: Run recorded on Mon 12 Jan 2026.",
@@ -5609,6 +5613,9 @@ test("Week shows runs no session matched apart from the day's session and opens 
     })
     .click();
   await expect(page).toHaveURL(
-    new RegExp(`/history\\?date=2026-01-12#result-(${first}|${second})$`),
+    new RegExp(`/history\\?date=2026-01-12#result-${newer}$`),
   );
+  // History lists both runs.
+  await expect(page.locator(`[id="result-${newer}"]`)).toBeAttached();
+  await expect(page.locator(`[id="result-${older}"]`)).toBeAttached();
 });
