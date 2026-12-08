@@ -498,12 +498,27 @@ export function reviewPlan(
   const routines = plan.routines?.map((routine, r) =>
     resolveRoutine(routine, routine.id, `routines.${r}`),
   );
+  // A run added in place of a removed one with the same steps keeps the
+  // removed run's saved repeats, as a proposed weekly or dated run does.
+  const removedRuns = (date: string) =>
+    (plan.sessionChanges?.[date] ?? []).flatMap(({ id }) => {
+      const session = current.extraSessions?.[date]?.find(
+        (item) => item.id === id,
+      );
+      return session?.type === "run" && session.run ? [session.run] : [];
+    });
   const additions = Object.fromEntries(
     additionEntries.map(([date, sessions]) => [
       date,
       sessions.map((session, index): ExtraSession =>
         session.type === "run"
-          ? session
+          ? {
+              ...session,
+              run: removedRuns(date).reduce(
+                (run, saved) => withSavedRepeats(run, saved),
+                session.run,
+              ),
+            }
           : {
               id: session.id,
               type: "strength",
@@ -1142,7 +1157,12 @@ function daysBetweenDates(start: string, end: string) {
   return Math.round((b - a) / 86_400_000);
 }
 
-function previewSettingsForProposal(
+/**
+ * The settings a proposal's preview shows: the accepted settings, or, for a
+ * proposal that no longer passes review, the current settings with its runs
+ * and removals applied.
+ */
+export function proposalPreviewSettings(
   current: Settings,
   plan: StoredPlan,
   today: string,
@@ -1175,6 +1195,11 @@ function previewSettingsForProposal(
     schedule,
     ...(plan.weeklyRuns === undefined ? {} : { weeklyRuns: plan.weeklyRuns }),
     dayPlans: datedPlans,
+    // Removed sessions leave the preview, so it never shows a session as
+    // both removed and still planned.
+    ...(plan.sessionChanges
+      ? { extraSessions: changedExtraSessions(current, plan, {}) }
+      : {}),
   };
 }
 
@@ -1236,7 +1261,7 @@ export function proposalRunSchedule(
   accepted?: Settings,
   records: readonly RecordEntry[] = [],
 ): ProposalRunSchedule {
-  const preview = previewSettingsForProposal(
+  const preview = proposalPreviewSettings(
     current,
     plan,
     today,

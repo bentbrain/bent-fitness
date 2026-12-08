@@ -14,6 +14,7 @@ import {
   planningProfile,
   planProposalSchema,
   proposalPageNeeded,
+  proposalRunSchedule,
   reviewPlan,
   storePlan,
   storedPlanSchema,
@@ -580,6 +581,66 @@ describe("changes to added sessions", () => {
       to: "Removed",
     });
     expect(proposalPageNeeded(plan)).toBe(3);
+  });
+
+  test("a renamed copy of a removed run keeps its saved repeats", () => {
+    const base = withAdded();
+    const steps = [
+      { name: "Fast", metric: "distance" as const, target: 400 },
+      { name: "Jog", metric: "time" as const, target: 90 },
+      { name: "Fast", metric: "distance" as const, target: 400 },
+    ];
+    const repeats = [{ first: 0, length: 2, count: 2, skipLast: true }];
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [
+          { id: easyId, type: "run", run: { name: "Track", steps, repeats } },
+        ],
+      },
+    });
+    const plan = storePlan(
+      {
+        summary: "Rename the track session.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: {
+          [tuesday]: [{ type: "run", run: { name: "Track 400s", steps } }],
+        },
+      },
+      ids,
+    );
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.extraSessions?.[tuesday]).toEqual([
+      {
+        id: expect.any(String),
+        type: "run",
+        run: { name: "Track 400s", steps, repeats },
+      },
+    ]);
+  });
+
+  test("a stale swap's preview leaves out the run it removes", () => {
+    const settings = withAdded();
+    const missing = "00000000-0000-4000-8000-000000000599";
+    const plan = storePlan(
+      {
+        summary: "Swap two runs.",
+        sessionChanges: {
+          [tuesday]: [{ id: easyId, remove: true }],
+          "2026-12-02": [{ id: missing, remove: true }],
+        },
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
+    // The Wednesday session was removed before the review, so the proposal no
+    // longer passes, and the preview falls back to the current plan.
+    expect(reviewPlan(settings, plan, today).ok).toBe(false);
+    const tuesdayRuns = proposalRunSchedule(settings, plan, today)
+      .weeks.flatMap((week) => week.runs)
+      .filter(({ date, additional }) => date === tuesday && additional);
+    expect(tuesdayRuns.map(({ run }) => run)).toEqual([cooldown]);
   });
 
   test("removals of same-name sessions are numbered as the week numbers them", () => {

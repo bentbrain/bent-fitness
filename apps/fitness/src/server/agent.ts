@@ -84,6 +84,7 @@ import {
 import {
   addedSessionName,
   proposalAdditions,
+  proposalPreviewSettings,
   reviewPlan,
   storePlan,
 } from "@bent/fitness-contracts/proposal";
@@ -2034,7 +2035,9 @@ function proposalPreview(
   { settings, today, check }: ReturnType<typeof checkProposal>,
   checksActivity: boolean,
 ) {
-  const accepted = check.ok ? check.settings : settings;
+  const accepted = check.ok
+    ? check.settings
+    : proposalPreviewSettings(settings, plan, today);
   // Sessions added to a date stay beside a dated run, which takes the
   // regular session's place only.
   const addedTo = (date: string) =>
