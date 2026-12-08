@@ -275,8 +275,10 @@ enum RunChartsSpeech {
     guard let low = values.map(\.y).min(), let high = values.map(\.y).max() else { return nil }
     let points = values.map { AXDataPoint(x: $0.x, y: $0.y) }
     let title = title(kind, text)
+    // The time axis ends at the last moment's seconds, so its end reads as that moment does.
+    let end = time ? spec.points.last?.t ?? spec.end * 60 : spec.end
     let xAxis = AXNumericDataAxisDescriptor(
-      title: text.xTitle, range: ChartAudioGraph.range(0, time ? spec.end * 60 : spec.end), gridlinePositions: []
+      title: text.xTitle, range: ChartAudioGraph.range(0, end), gridlinePositions: []
     ) { time ? fill(text.xValue, spokenTime($0) ?? pace($0)) : x($0, spec) }
     let yAxis = AXNumericDataAxisDescriptor(
       title: title, range: ChartAudioGraph.range(low, high), gridlinePositions: [], valueDescriptionProvider: format
