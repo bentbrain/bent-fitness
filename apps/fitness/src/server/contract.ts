@@ -389,15 +389,18 @@ export function healthSessionTagColumn(sql: TransactionSql) {
     )`;
 }
 
-/** Stores a full additive plan alongside the summary earlier deployments read. */
+/**
+ * Stores a full additive plan, or one that changes added sessions, alongside
+ * the summary earlier deployments read.
+ */
 export function proposalDetailsColumn(sql: TransactionSql) {
   const proposals = relationName(sql, "fitness_plan_proposals");
-  return sql`EXISTS (
-      SELECT 1 FROM pg_catalog.pg_attribute
+  return sql`(
+      SELECT count(*) FROM pg_catalog.pg_attribute
       WHERE attrelid = pg_catalog.to_regclass(${proposals})
-        AND attname = 'plan_details'
+        AND attname IN ('plan_details', 'plan_changes')
         AND atttypid = 'jsonb'::regtype AND NOT attisdropped AND NOT attnotnull
-    )`;
+    ) = 2`;
 }
 /** The Vercel deployment serving this request, when Vercel says. */
 function deploymentId() {

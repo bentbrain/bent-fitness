@@ -602,9 +602,49 @@ describe("changes to added sessions", () => {
     expect(check.settings.extraSessions?.[tuesday]).toBeUndefined();
     expect(planChanges(settings, plan, check.settings)).toContainEqual({
       label: "Easy 8 km on Tue 1 Dec",
-      from: "Easy 8 km",
+      from: "Easy 8 km · 8 km total · Easy 8 km · 5:30–6:30 /km",
       to: "Removed",
     });
+  });
+
+  test("a removal frees its place for an addition on a full date", () => {
+    const base = withAdded();
+    const others = Array.from(
+      { length: maximumExtraSessions - 2 },
+      (_, index) => ({
+        id: `00000000-0000-4000-8000-0000000006${String(index).padStart(2, "0")}`,
+        type: "run" as const,
+        run: easy,
+      }),
+    );
+    const settings = settingsSchema.parse({
+      ...base,
+      extraSessions: {
+        [tuesday]: [...(base.extraSessions?.[tuesday] ?? []), ...others],
+      },
+    });
+    const plan = storePlan(
+      {
+        summary: "Swap a run.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: {
+          [tuesday]: [{ type: "run", run: cooldown }],
+        },
+      },
+      ids,
+    );
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    expect(check.settings.extraSessions?.[tuesday]).toHaveLength(
+      maximumExtraSessions,
+    );
+  });
+
+  test("sessionChanges names at least one date", () => {
+    expect(
+      planProposalSchema.safeParse({ summary: "Nothing.", sessionChanges: {} })
+        .success,
+    ).toBe(false);
   });
 
   test("a change names an added session that can still change", () => {

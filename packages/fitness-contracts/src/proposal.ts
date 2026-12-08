@@ -196,6 +196,9 @@ const proposalFields = {
       z.iso.date(),
       z.array(sessionChangeSchema).min(1).max(maximumExtraSessions),
     )
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Add at least one date, or omit sessionChanges.",
+    })
     .optional()
     .describe(
       "Changes to sessions already added to a date, keyed by YYYY-MM-DD, today or later. Name each session by the id fitness_list_schedule or fitness_get_day returns. Send run with new steps to change an added run, or remove: true to take an added session off its date. Use datedRuns for the date's regular session.",
@@ -532,12 +535,29 @@ export function reviewPlan(
           "Choose today or a future day without a started workout or recorded run.",
       });
   }
+  const changeEntries = Object.entries(plan.sessionChanges ?? {});
+  // Removals free their places before additions take them.
+  const removed = new Map(
+    changeEntries.map(([date, changes]) => [
+      date,
+      new Set(
+        changes.flatMap((change) =>
+          "remove" in change &&
+          current.extraSessions?.[date]?.some(({ id }) => id === change.id)
+            ? [change.id]
+            : [],
+        ),
+      ).size,
+    ]),
+  );
   for (const [date, sessions] of additionEntries) {
     const path = `additionalSessions.${date}`;
     if (date < today)
       errors.push({ path, message: "Choose today or a future date." });
     if (
-      (current.extraSessions?.[date]?.length ?? 0) + sessions.length >
+      (current.extraSessions?.[date]?.length ?? 0) -
+        (removed.get(date) ?? 0) +
+        sessions.length >
       maximumExtraSessions
     )
       errors.push({
@@ -545,7 +565,6 @@ export function reviewPlan(
         message: `A date can have up to ${maximumExtraSessions} added sessions.`,
       });
   }
-  const changeEntries = Object.entries(plan.sessionChanges ?? {});
   for (const [date, changes] of changeEntries) {
     const path = `sessionChanges.${date}`;
     if (date < today) {
@@ -881,7 +900,12 @@ export function planChanges(
       if (!session) continue;
       const name = addedSessionName(session);
       const label = `${name} on ${formatShortDate(date)}`;
-      if ("remove" in change) add(label, name, "Removed");
+      if ("remove" in change)
+        add(
+          label,
+          session.type === "run" ? describeRun(session.run) : name,
+          "Removed",
+        );
       else if (session.type === "run")
         add(label, describeRun(session.run), describeRun(change.run));
     }

@@ -502,8 +502,14 @@ function ProposalRuns({ schedule }: { schedule: ProposalRunSchedule }) {
     Math.max(0, schedule.weeks.length - 1),
   );
   const activeWeek = schedule.weeks[safeWeekIndex];
+  // Added runs, new or changed, sit beside the repeating week rather than
+  // replacing it.
   const hasAddedRuns = schedule.weeks.some((week) =>
-    week.runs.some((item) => item.alongsideLabels !== undefined),
+    week.runs.some(
+      (item) =>
+        item.alongsideLabels !== undefined ||
+        (item.source === "dated" && item.additional === true),
+    ),
   );
   // Runs the plan already has beside a day's session stay alongside it.
   const keptBeside = schedule.weeks.some(
@@ -1549,9 +1555,9 @@ export function ProposalScreen() {
             Also changes
           </CardTitle>
           <dl className="m-0 grid gap-3">
-            {changes.map((change) => (
+            {changes.map((change, index) => (
               <div
-                key={change.label}
+                key={`${index}:${change.label}`}
                 className="grid gap-0.5 border-t border-border pt-3 first:border-t-0 first:pt-0"
               >
                 <dt className="text-meta text-muted-foreground">

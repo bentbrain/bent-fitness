@@ -169,6 +169,7 @@ const proposalRow = z.object({
   status: z.enum(proposalStatuses),
   plan: z.unknown(),
   plan_details: z.unknown().optional(),
+  plan_changes: z.unknown().optional(),
   created_at: z.coerce.date(),
   decided_at: z.coerce.date().nullable(),
 });
@@ -177,13 +178,13 @@ export function proposalOf(row: unknown): PlanProposalRecord {
   return planProposalRecordSchema.parse({
     id: r.id,
     status: r.status,
-    plan: r.plan_details ?? r.plan,
+    plan: r.plan_changes ?? r.plan_details ?? r.plan,
     createdAt: r.created_at.toISOString(),
     decidedAt: r.decided_at?.toISOString() ?? null,
   });
 }
 export const proposalColumns = (sql: TransactionSql) =>
-  sql`id, status, plan, plan_details, created_at, decided_at`;
+  sql`id, status, plan, plan_details, plan_changes, created_at, decided_at`;
 function planProposals(sql: TransactionSql, owner: string): PlanProposals {
   return {
     async propose(plan, movements) {
@@ -191,11 +192,18 @@ function planProposals(sql: TransactionSql, owner: string): PlanProposals {
       await sql`UPDATE ${t.proposals} SET status='replaced', decided_at=now() WHERE owner_id=${owner} AND status='pending'`;
       // Earlier deployments can still read the summary. Their review rejects
       // it as incomplete, so only a reader of the full plan can accept it.
-      const later = plan.additionalSessions || plan.sessionChanges;
-      const details = later ? sql.json(plan) : null;
-      const summary = sql.json(later ? { summary: plan.summary } : plan);
+      // Deployments that read plan_details but not plan_changes read changes
+      // to added sessions as that summary too.
+      const changes = plan.sessionChanges ? sql.json(plan) : null;
+      const details =
+        plan.additionalSessions && !plan.sessionChanges ? sql.json(plan) : null;
+      const summary = sql.json(
+        plan.additionalSessions || plan.sessionChanges
+          ? { summary: plan.summary }
+          : plan,
+      );
       const [row] =
-        await sql`INSERT INTO ${t.proposals}(owner_id,id,plan,plan_details,custom_exercise_movements) VALUES(${owner},${crypto.randomUUID()},${summary},${details},${sql.json(movements)}) RETURNING ${proposalColumns(sql)}`;
+        await sql`INSERT INTO ${t.proposals}(owner_id,id,plan,plan_details,plan_changes,custom_exercise_movements) VALUES(${owner},${crypto.randomUUID()},${summary},${details},${changes},${sql.json(movements)}) RETURNING ${proposalColumns(sql)}`;
       return proposalOf(row);
     },
   };

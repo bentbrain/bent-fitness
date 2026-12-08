@@ -1335,6 +1335,15 @@ test.skipIf(!configured)(
         { requestId: key(), summary: "Today's run.", sessionChanges },
         proposed,
       );
+      // Deployments that read plan_details but not plan_changes see only the
+      // summary, so they can neither misread nor accept the changes.
+      const [stored] =
+        await database()`SELECT plan, plan_details, plan_changes FROM fitness_plan_proposals WHERE owner_id=${changer} AND id=${saved.proposal.id}`;
+      expect(stored).toMatchObject({
+        plan: { summary: "Today's run." },
+        plan_details: null,
+        plan_changes: { sessionChanges },
+      });
       const before = await settingsOf(changer);
       if (before?.data.kind !== "settings")
         throw new Error("Expected settings.");
