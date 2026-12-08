@@ -178,7 +178,7 @@ const expoModulesJsiRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
   "          path: node_modules/expo-modules-jsi/apple/Products\n" +
-  "          key: fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json', 'node_modules/react-native/package.json') }}\n";
+  "          key: fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json', 'node_modules/react-native/package.json', 'node_modules/react-native/ReactCommon/jsi/**') }}\n";
 
 test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
   const quality = qualityJob(await qualitySource(), "fitness-ios-native-suite");
