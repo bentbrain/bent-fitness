@@ -147,8 +147,10 @@ function ExerciseRow({ row, name }: { row: ReturnType<typeof rowOf>; name: strin
     <Pressable
       testID={`exercise-row-${exercise.id}`}
       accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityHint={`${where}. Opens How to`}
+      // VoiceOver reads the routines after the shared name, as the website
+      // reads them as the tile's description.
+      accessibilityLabel={`${name}. ${where}`}
+      accessibilityHint="Opens How to"
       onPress={() => {
         haptic("selection");
         navigation.navigate("Tabs", {
