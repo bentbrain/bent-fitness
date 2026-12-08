@@ -1,12 +1,12 @@
 import type { SyncStatus } from "../../modules/fitness-health";
 
-type Mark = { at: number; added: Record<string, number> };
+type Mark = { at: number; enrollment: string | undefined; added: Record<string, number> };
 
-/** When the status says the sync last finished, and its added-record totals by type. */
+/** The connection, when its sync last finished, and its added-record totals by type. */
 function mark(status: SyncStatus): Mark {
   const added: Record<string, number> = {};
   for (const [code, count] of Object.entries(status.counts ?? {})) if (code.endsWith(".new")) added[code] = count;
-  return { at: status.lastSyncAt ?? 0, added };
+  return { at: status.lastSyncAt ?? 0, enrollment: status.enrollmentId, added };
 }
 
 /**
@@ -16,7 +16,8 @@ function mark(status: SyncStatus): Mark {
  * so on. A newer finish whose added totals changed means the sync sent
  * records to Fitness, so the account loads them once. A sync that added
  * nothing, such as the one each return to the app starts, leaves the totals
- * as they were.
+ * as they were. A new Apple Health connection starts its totals again, so
+ * its first finished sync reloads when it added any records.
  *
  * The totals cover a rolling window, so a sync that adds exactly what the
  * run leaving the window had added doesn't reload, and a sync that adds
@@ -34,7 +35,9 @@ export class HealthSyncWatch {
     const previous = this.seen;
     if (!next.at || (previous && next.at <= previous.at)) return false;
     this.seen = next;
-    if (!previous) return next.at > this.loadStarted && Object.values(next.added).some((count) => count > 0);
+    const added = Object.values(next.added).some((count) => count > 0);
+    if (!previous) return next.at > this.loadStarted && added;
+    if (next.enrollment !== previous.enrollment) return added;
     const codes = new Set([...Object.keys(next.added), ...Object.keys(previous.added)]);
     return [...codes].some((code) => (next.added[code] ?? 0) !== (previous.added[code] ?? 0));
   }

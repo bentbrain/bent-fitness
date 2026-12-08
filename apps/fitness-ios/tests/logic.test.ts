@@ -305,9 +305,14 @@ describe("run text", () => {
 });
 
 describe("reloading after an Apple Health sync", () => {
-  const synced = (lastSyncAt: number | null, counts: Record<string, number> = {}): SyncStatus => ({
+  const synced = (
+    lastSyncAt: number | null,
+    counts: Record<string, number> = {},
+    enrollmentId = "enrollment-1",
+  ): SyncStatus => ({
     ...base,
     state: "active",
+    enrollmentId,
     lastSyncAt,
     counts,
   });
@@ -352,6 +357,23 @@ describe("reloading after an Apple Health sync", () => {
     const watch = opened();
     expect(watch.reports(synced(1_400, { "weight.new": 2 }))).toBe(false);
     expect(watch.reports(synced(2_000, { "weight.new": 2 }))).toBe(false);
+  });
+
+  test("a new Apple Health connection starts its totals again and reloads when its sync added records", () => {
+    const watch = opened();
+    expect(watch.reports(synced(1_000, { "weight.new": 1 }))).toBe(false);
+    // Disconnected, then connected again without signing out of Fitness.
+    expect(watch.reports({ ...base, pendingRevocations: 0 })).toBe(false);
+    expect(watch.reports(synced(null, {}, "enrollment-2"))).toBe(false);
+    // The new connection's first sync added one weigh-in: the same total as before.
+    expect(watch.reports(synced(3_000, { "weight.new": 1 }, "enrollment-2"))).toBe(true);
+    expect(watch.reports(synced(4_000, { "weight.new": 1, "weight.already_imported": 1 }, "enrollment-2"))).toBe(false);
+  });
+
+  test("a new connection's sync that added nothing doesn't reload", () => {
+    const watch = opened();
+    watch.reports(synced(1_000, { "weight.new": 1 }));
+    expect(watch.reports(synced(3_000, { "weight.already_imported": 2 }, "enrollment-2"))).toBe(false);
   });
 
   test("a first status after the load started with nothing added doesn't reload", () => {
