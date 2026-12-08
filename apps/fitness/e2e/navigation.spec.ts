@@ -1579,6 +1579,22 @@ test("history corrects, removes and restores workouts without changing the origi
   });
   await expect(runDetail).toContainText("30:00");
   await expect(runDetail).toContainText("4 km");
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // Beside the list, Tab moves from the selected row into its detail and
+    // then on to the next row.
+    const rows = page.locator("[data-slot=history-entry] > button");
+    await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(runDetail.locator(":focus")).toHaveCount(1);
+    await runDetail.getByRole("button", { name: `Remove ${run}` }).focus();
+    await page.keyboard.press("Tab");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      runDetail.getByRole("button", { name: `Remove ${run}` }),
+    ).toBeFocused();
+  }
   await page.getByRole("button", { name: `Remove ${run}` }).click();
   await answer(page, "Remove");
   await expect(runDetail).toHaveCount(0);
@@ -2798,24 +2814,101 @@ test("plan actions stay in reach and exercise guides keep session values", async
   const rowTile = page.getByRole("link", {
     name: /^How to do Supported one-arm row,/,
   });
-  // On phones, Tab from the tile that opened a guide reaches the guide
-  // before the header, and closing it returns focus to the tile.
-  if ((page.viewportSize()?.width ?? 0) < 1024) {
+  const guideTitle = page.locator("[data-slot=guide-title]");
+  // Routine filters end in "routine", so none shares a fixed filter's name.
+  const filters = page.getByRole("group", { name: "Show exercises" });
+  for (const name of ["All", "Strength A routine", "Not in your routines"])
+    await expect(
+      filters.getByRole("button", { name, exact: true }),
+    ).toHaveCount(1);
+  const phone = (page.viewportSize()?.width ?? 0) < 1024;
+  if (phone) {
+    // On phones, a tile moves focus to the guide's title, which shows the
+    // focus outline in both themes. Tab reaches the guide before the
+    // header, and closing it returns focus to the tile.
     await rowTile.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/guides\?exercise=row$/);
     await expect(
       page.getByRole("group", { name: "Supported one-arm row" }),
     ).toBeVisible();
+    await expect(guideTitle).toBeFocused();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(
+        await guideTitle.evaluate((title) => {
+          const style = getComputedStyle(title);
+          return [
+            title.matches(":focus-visible"),
+            style.outlineStyle,
+            style.outlineWidth,
+          ];
+        }),
+      ).toEqual([true, "solid", "2px"]);
+    }
+    await page.emulateMedia({ colorScheme: null });
     await page.keyboard.press("Tab");
     const focused = page.locator(":focus");
     await expect(focused).toHaveAccessibleName("Close guide");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/guides$/);
     await expect(rowTile).toBeFocused();
+    // A tile opened in another tab leaves this one as it was, and Back to
+    // the earlier guide leaves focus where it is.
+    const [other] = await Promise.all([
+      page.context().waitForEvent("page"),
+      page
+        .getByRole("link", { name: /^Goblet squat/ })
+        .click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await other.close();
+    await expect(page).toHaveURL(/\/guides$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(guideTitle).toBeVisible();
+    await expect(guideTitle).not.toBeFocused();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/guides$/);
+  } else {
+    // From 1024px the catalogue narrows to two columns beside a guide, and
+    // the opened tile scrolls back into view.
+    const tiles = page.locator("[data-slot=exercise-tile] a");
+    const low = tiles.nth(Math.floor(catalogue.length / 2) + 2);
+    await low.evaluate((tile) => tile.scrollIntoView({ block: "end" }));
+    await low.click();
+    await expect(page).toHaveURL(/\/guides\?exercise=/);
+    await expect(low).toBeInViewport({ ratio: 1 });
+    await expect(low).toBeFocused();
+    // Clicking the open tile again, then narrowing the window, leaves
+    // focus on the tile.
+    await low.click();
+    const viewport = page.viewportSize();
+    if (!viewport) throw Error("Missing viewport");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(guideTitle).toBeVisible();
+    await expect(guideTitle).not.toBeFocused();
+    await page.setViewportSize(viewport);
+    await page.getByRole("link", { name: "Close guide" }).click();
+    await expect(page).toHaveURL(/\/guides$/);
   }
   await rowTile.click();
   await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+  if (phone) {
+    // Back to a guide keeps the reading position the router restores and
+    // leaves focus where it is.
+    await expect(guideTitle).toBeFocused();
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Week", exact: true })
+      .click();
+    await expect(page).not.toHaveURL(/\/guides/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+    await expect(guideTitle).not.toBeFocused();
+  }
   // The How to opens beside the list on wide screens and in its place on phones.
   const howTo = page.getByRole("group", { name: "Supported one-arm row" });
   await expect(howTo).toBeVisible();
