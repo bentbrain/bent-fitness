@@ -5407,11 +5407,22 @@ test("the command bar opens with its shortcut, finds this week's sessions, opens
       (await session.getAttribute("aria-label")) ?? "",
     )?.[1],
   );
+  // The day of the month names one date in the account's current week.
+  const settings = (await records(page)).find((r) => r.id === settingsId)?.data;
+  if (settings?.kind !== "settings") throw Error("Missing settings");
+  const today = localDate(settings.timezone);
+  const week = Array.from({ length: 7 }, (_, offset) =>
+    addDays(mondayOf(today), offset),
+  );
+  const dates = week.filter((date) => Number(date.slice(8)) === day);
+  expect(dates).toHaveLength(1);
+  const date = dates[0];
   await session.click();
   await expect(bar).toBeHidden();
-  await expect(page).toHaveURL(/\/(\?date=\d{4}-\d{2}-\d{2})?$/);
-  const date = new URL(page.url()).searchParams.get("date");
-  if (date) expect(Number(date.slice(8))).toBe(day);
+  // Today's Week leaves the date out of the URL, as dateSearch does.
+  await expect(page).toHaveURL(
+    new URL(date === today ? "/" : `/?date=${date}`, page.url()).href,
+  );
   await page
     .getByRole("button", { name: "Search, start or go to", exact: true })
     .click();
