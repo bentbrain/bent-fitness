@@ -316,8 +316,10 @@ function AccountFrame({
             className={cn(
               "flex min-w-0 flex-initial items-center justify-end gap-1 sm:gap-2",
               // On phones the workout's title keeps most of the bar, and a
-              // long save state truncates.
-              takeover && "max-lg:max-w-24",
+              // long save state truncates. The width stays the same whatever
+              // the save state says, so the bar's set circles keep their rows
+              // and the workout below stays in place as it saves.
+              takeover && "max-lg:w-24 max-lg:flex-none",
             )}
             data-feedback-private
             data-feedback-redact
