@@ -204,7 +204,10 @@ private struct WorkoutView: View {
         ),
         titleVisibility: .visible
       ) {
-        Button("Start anyway") { Task { await run.startUnchecked() } }
+        Button("Start anyway") {
+          // Dismissing the dialog clears uncheckedStart, so take the run now.
+          if let unchecked = run.uncheckedStart { Task { await run.startUnchecked(unchecked) } }
+        }
         Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
       } message: {
         Text("Fitness couldn't check that this run is still in today's plan.")

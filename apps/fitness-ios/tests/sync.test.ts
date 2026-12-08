@@ -239,6 +239,24 @@ describe("sync engine", () => {
     expect([...fitness.records.values()].some((r) => r.data.kind === "meal")).toBe(true);
   });
 
+  test("a queued settings change shows Fitness's settings once another device changed them", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    fitness.state.offline = true;
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    // Fitness has nothing newer, so this iPhone's change is the plan.
+    expect(engine.getState().cloudSettings).toBeUndefined();
+    const elsewhere = { ...settings, calories: 1900 };
+    fitness.records.set(settingsId, { ...settingsRecord, revision: 2, data: elsewhere });
+    fitness.state.offline = false;
+    await engine.refresh();
+    const state = engine.getState();
+    expect(state.settings?.calories).toBe(2500);
+    expect(state.cloudSettings).toEqual(elsewhere);
+  });
+
   test("a conflict stops the queue until the cloud version is chosen", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });

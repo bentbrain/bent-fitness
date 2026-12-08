@@ -569,7 +569,8 @@ extension RunWorkout {
     checking = true
     message = nil
     uncheckedStart = nil
-    let replied = await phone.fetchFreshSnapshot()
+    // A reply to a request made before the tap could predate a change, so ask again.
+    let replied = await phone.fetchFreshSnapshot(afterNow: true)
     checking = false
     let confirmed = replied && phone.snapshotFreshness == .confirmed
     switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
@@ -585,8 +586,7 @@ extension RunWorkout {
   }
 
   /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
-  func startUnchecked() async {
-    guard let run = uncheckedStart else { return }
+  func startUnchecked(_ run: RunPlan) async {
     uncheckedStart = nil
     await start(run)
   }
@@ -622,6 +622,12 @@ private extension RunWorkout {
   func readyToStart(_ run: RunPlan) -> Bool {
     if let snapshot = WatchConnection.shared.snapshot, snapshot.scope != run.scope {
       message = "Open Fitness on iPhone to load today's run."
+      return false
+    }
+    // iPhone may have sent a newer plan while the run waited to start.
+    if let refusal = RunStartCheck.refusal(of: run, latest: WatchConnection.shared.snapshot) {
+      clearPendingStart()
+      message = refusal
       return false
     }
     guard watchForeground else {

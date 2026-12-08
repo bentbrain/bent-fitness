@@ -97,6 +97,11 @@ export type SyncState = {
   /** Changes when editors should drop their local state and reload. */
   editorReset: number;
   settings: Settings | undefined;
+  /**
+   * Fitness's settings, when a queued settings change on this iPhone hides
+   * changes Fitness has from elsewhere.
+   */
+  cloudSettings?: Settings;
   /** The queued change Fitness refused, which holds the queue until it is discarded. */
   rejected: { operationId: string; message: string } | null;
 };
@@ -174,6 +179,12 @@ export class SyncEngine {
     }, this.cloud);
     const settings = records.find((r) => r.id === settingsId)?.data;
     const pendingRecordIds = [...new Set(this.queue.map((item) => item.request.id))];
+    const queuedSettings = this.queue.find((p) => p.acknowledgedAt === undefined && p.request.id === settingsId);
+    const cloudSettings = this.cloud.find((r) => r.id === settingsId);
+    const hidden =
+      queuedSettings && cloudSettings && cloudSettings.revision > queuedSettings.request.revision
+        ? cloudSettings.data
+        : undefined;
     return {
       ...this.base,
       records,
@@ -181,6 +192,7 @@ export class SyncEngine {
       pendingRecordIds,
       profilePending: this.queue.some((item) => item.request.id === settingsId),
       settings: settings?.kind === "settings" ? settings : undefined,
+      ...(hidden?.kind === "settings" ? { cloudSettings: hidden } : {}),
     };
   }
 

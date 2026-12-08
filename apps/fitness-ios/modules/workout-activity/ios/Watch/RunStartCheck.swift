@@ -6,22 +6,48 @@ enum RunStartCheck: Equatable {
   /// iPhone loaded the plan from Fitness and it still has this run. Start the latest copy,
   /// which carries the current sign-in and cue settings.
   case start(RunPlan)
-  /// The latest plan doesn't have this run for today.
+  /// The latest plan doesn't have this run for today, or belongs to another account.
   case removed
   /// The latest plan has this session with other steps, name or distance.
   case changed
-  /// iPhone couldn't load the plan from Fitness, and its copy still has this run.
+  /// iPhone couldn't load the plan from Fitness, and its copy still has this run or doesn't
+  /// list today's runs.
   case unconfirmed
 
   /// Decides from the run the Watch showed (`chosen`), the newest snapshot it has (`latest`)
   /// and whether iPhone loaded that snapshot's plan from Fitness (`confirmed`).
   static func decide(chosen: RunPlan, latest: WorkoutSnapshot?, confirmed: Bool) -> RunStartCheck {
-    guard let latest else { return .unconfirmed }
-    guard let current = latest.running, current.isCurrent, current.sameSession(as: chosen) else {
-      return .removed
+    // A snapshot from before iPhone loaded the plan, or one showing a workout, says nothing
+    // about today's runs.
+    guard let latest, latest.listsRuns(on: chosen.day) else { return .unconfirmed }
+    guard let current = latest.running, current.isCurrent, current.day == chosen.day else { return .removed }
+    guard let sameAccount = current.sameAccount(as: chosen) else { return .unconfirmed }
+    guard sameAccount else { return .removed }
+    guard current.sameSession(as: chosen) else {
+      // Another of today's runs comes first. The snapshot names every run's session.
+      guard let id = chosen.planSessionId?.lowercased(),
+        latest.runSessionIds?.contains(where: { $0.lowercased() == id }) == true
+      else { return .removed }
+      return confirmed ? .start(chosen) : .unconfirmed
     }
     guard current.samePlan(as: chosen) else { return .changed }
     return confirmed ? .start(current) : .unconfirmed
+  }
+
+  /// Why the Watch won't start `run`, when the newest snapshot shows it was removed or changed.
+  static func refusal(of run: RunPlan, latest: WorkoutSnapshot?) -> String? {
+    switch decide(chosen: run, latest: latest, confirmed: true) {
+    case .removed: return "This run isn't in today's plan any more."
+    case .changed: return "Today's run changed. Check it, then start again."
+    case .start, .unconfirmed: return nil
+    }
+  }
+}
+
+extension WorkoutSnapshot {
+  /// Whether this snapshot lists the planned runs for `day`, so a run it leaves out was removed.
+  func listsRuns(on day: String) -> Bool {
+    running != nil || runsDay == day
   }
 }
 
@@ -33,6 +59,13 @@ extension RunPlan {
       return planSessionId?.lowercased() == other.planSessionId?.lowercased()
     }
     return run.name == other.run.name
+  }
+
+  /// Whether both plans come from the same account. The voice scope stays with an account
+  /// when iPhone reopens; the sign-in scope changes then. Nil when neither can tell.
+  func sameAccount(as other: RunPlan) -> Bool? {
+    if let voiceScope, let otherVoice = other.voiceScope { return voiceScope == otherVoice }
+    return scope == other.scope ? true : nil
   }
 
   /// The same name, steps and halfway distance, which decide what the run records and says.

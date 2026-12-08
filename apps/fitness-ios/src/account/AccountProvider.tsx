@@ -74,6 +74,7 @@ export type Sync = SyncState & {
   put: (data: Entity | null, id?: string, expectedRevision?: number) => boolean;
   latest: SyncEngine["latest"];
   getRecords: () => SyncState["records"];
+  getCloudSettings: () => SyncState["cloudSettings"];
   retry: () => Promise<boolean>;
   refresh: () => Promise<boolean>;
   useCloud: () => Promise<void>;
@@ -218,6 +219,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       put: (data, id, expectedRevision) => engine.put(data, id, expectedRevision),
       latest: (id) => engine.latest(id),
       getRecords: () => engine.getState().records,
+      getCloudSettings: () => engine.getState().cloudSettings,
       retry: () => engine.retry(),
       refresh: () => engine.refresh(),
       useCloud: () => engine.useCloud(),

@@ -378,10 +378,17 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     Task { _ = await fetchFreshSnapshot() }
   }
 
-  /// Requests the latest snapshot from iPhone and returns true if iPhone replied.
-  func fetchFreshSnapshot(workoutId: String? = nil) async -> Bool {
+  /// Requests the latest snapshot from iPhone and returns true if iPhone replied. With
+  /// `afterNow`, a request already in flight doesn't count: this waits for it, then asks again.
+  func fetchFreshSnapshot(workoutId: String? = nil, afterNow: Bool = false) async -> Bool {
     let session = WCSession.default
     guard reachable, !sending else { return false }
+    if refreshing && afterNow {
+      _ = await withCheckedContinuation { continuation in
+        refreshWaiters.append { continuation.resume(returning: $0) }
+      }
+      return await fetchFreshSnapshot(workoutId: workoutId)
+    }
     if refreshing {
       let matchesRequest =
         refreshingEpoch == freshnessEpoch && (workoutId == nil || refreshingWorkoutId == workoutId)

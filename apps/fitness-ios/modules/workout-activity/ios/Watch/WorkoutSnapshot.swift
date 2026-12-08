@@ -2,6 +2,10 @@ import Foundation
 
 struct WorkoutSnapshot: Decodable {
   let running: RunPlan?
+  /// The day whose planned runs this snapshot lists. Older iPhone builds leave it out.
+  let runsDay: String?
+  /// The session ids of that day's runs, when it has more than one.
+  let runSessionIds: [String]?
   let version: Int
   let scope: String?
   let identity: String?

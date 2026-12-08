@@ -43,6 +43,8 @@ import { openInProgress } from "../../navigation/progress";
  * matches the version the form opened with, so a change made on another
  * device is never overwritten without a choice.
  */
+const removedNotice = "This run isn't in today's plan any more.";
+
 export function RunScreen({
   route,
 }: StaticScreenProps<{ date: string; runId?: string; editPlan?: boolean; sessionId?: string; addSession?: boolean }>) {
@@ -89,7 +91,12 @@ export function RunScreen({
       const shown = settings;
       const loaded = await sync.refresh();
       const latest = sync.getRecords().find((record) => record.id === settingsId)?.data;
-      const status = plannedRunStatus(shown, latest?.kind === "settings" ? latest : undefined, day, sessionId);
+      // A queued settings change can hide one Fitness has from elsewhere.
+      const cloud = sync.getCloudSettings();
+      const plans = [latest?.kind === "settings" ? latest : undefined, ...(cloud ? [cloud] : [])];
+      const status =
+        plans.map((plan) => plannedRunStatus(shown, plan, day, sessionId)).find((result) => result !== "current") ??
+        "current";
       if (status !== "current") {
         setWatchStatus(status);
         return;
@@ -107,7 +114,8 @@ export function RunScreen({
   if (!isDay(day) || (runId && !editing)) return <Unavailable title="Run unavailable" />;
 
   const selected = sessionId ? plannedSessionFromStart(settings, day, sessionId) : undefined;
-  if (sessionId && selected?.type !== "run") return <Unavailable title={sessionCopy.unavailable} />;
+  if (sessionId && selected?.type !== "run")
+    return <Unavailable title={watchStatus === "removed" ? removedNotice : sessionCopy.unavailable} />;
   const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;
   const sessionDone = sessionResults(
@@ -234,13 +242,15 @@ export function RunScreen({
           {watchStatus === "failed" ? (
             <Notice tone="danger">Open Fitness on Apple Watch and try again.</Notice>
           ) : watchStatus === "removed" ? (
-            <Notice tone="danger">This run isn't in today's plan any more.</Notice>
+            <Notice tone="danger">{removedNotice}</Notice>
           ) : watchStatus === "changed" ? (
             <Notice tone="danger">Today's run changed. Check it, then start again.</Notice>
           ) : watchStatus === "delivered" ? (
             <Notice>Open Fitness on Apple Watch within 45 seconds to begin recording.</Notice>
           ) : null}
         </Card>
+      ) : watchStatus === "removed" ? (
+        <Notice tone="danger">{removedNotice}</Notice>
       ) : null}
       {editingPlan ? (
         <RunPlanEditor
