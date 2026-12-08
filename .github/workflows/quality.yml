@@ -345,14 +345,20 @@ jobs:
           key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
       # Expo's build phase builds ExpoModulesJSI.xcframework again whenever
       # a hash of its sources, the JSI headers, React Native and Xcode differs
-      # from the one stored beside each slice. The key adds every JSI header,
-      # since that hash covers only jsi.h and jsi-inl.h.
+      # from the one stored beside each slice. That hash reads only some of
+      # the React Native headers the framework compiles against, so the key
+      # covers Expo's build inputs and every React Native header in
+      # ReactCommon; the React Native version pins the prebuilt headers.
       - name: Restore the ExpoModulesJSI framework
         id: expo-modules-jsi
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: node_modules/expo-modules-jsi/apple/Products
-          key: fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json', 'node_modules/react-native/package.json', 'node_modules/react-native/ReactCommon/jsi/**') }}
+          key: >-
+            fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json',
+            'node_modules/expo-modules-jsi/apple/Package.swift', 'node_modules/expo-modules-jsi/apple/Sources/**',
+            'node_modules/expo-modules-jsi/apple/APINotes/**', 'node_modules/expo-modules-jsi/apple/scripts/**',
+            'node_modules/react-native/package.json', 'node_modules/react-native/ReactCommon/**/*.h') }}
       - run: node scripts/native.mjs prebuild
       # A pull request's cache stays in that pull request's scope, so a cache
       # saved here never reaches main or another pull request. Main's cache
