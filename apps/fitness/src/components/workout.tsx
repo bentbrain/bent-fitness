@@ -213,12 +213,27 @@ export function WorkoutEditor({
   const selected = selectedSet(workout, chosen);
   const names = setNames(workout);
   const [announcement, setAnnouncement] = useState("");
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    const action = refocus.current;
+    if (action === null) return;
+    refocus.current = null;
+    (
+      document.querySelector<HTMLElement>(
+        `[data-slot=set-bar] [data-action=${action}]`,
+      ) ??
+      document.querySelector<HTMLElement>(
+        "[data-slot=workout-bar] [data-finish-workout]",
+      )
+    )?.focus();
+  });
   /**
    * Saves a set action (Controlled, Done or Skip). A person's action saves
    * the set's typed values too; an agent's leaves them on the device for
-   * the person. Marking a set Done starts its exercise's rest. Once the
-   * chosen set is marked or cleared, Done and Skip move on to the next set
-   * to handle.
+   * the person. Marking a set Done starts its exercise's rest. Once a
+   * person marks or clears the chosen set, Done and Skip move on to the next
+   * set to handle. An agent's mark keeps its set selected, so the agent
+   * sees the mark it made and chooses the next set by its number.
    */
   function act(place: SetPlace, change: Partial<SetEntry>, source?: string) {
     const { exerciseIndex: ei, setIndex: si } = place;
@@ -243,8 +258,17 @@ export function WorkoutEditor({
       return;
     }
     if (change.done === undefined && change.skipped === undefined) return;
-    const nextChosen = chosenAfterMark(chosen, place);
+    const nextChosen = agent ? place : chosenAfterMark(chosen, place);
     setChosen(nextChosen);
+    // Done and Skip belong to their set, so the pressed one is replaced:
+    // focus moves to its successor, or to Finish once every set is handled.
+    const pressed = document.activeElement;
+    if (
+      !agent &&
+      pressed instanceof HTMLElement &&
+      pressed.closest("[data-slot=set-bar]")
+    )
+      refocus.current = pressed.dataset.action ?? "done";
     const after = applySetChange(workout, ei, si, change, {
       startRest: false,
       now: at,
@@ -328,6 +352,7 @@ export function WorkoutEditor({
           <Button
             appearance="outline"
             className="order-4 min-h-10 px-3.5 lg:order-5"
+            data-finish-workout
             aria-label="Finish workout"
             disabled={nextSet !== undefined}
             onClick={(_event, details) => finish(details.source)}
@@ -803,7 +828,7 @@ function SetNumber({
   max,
   step,
   boxed = true,
-  onFocus,
+  onEdit,
 }: {
   inputs: WorkoutInputs;
   field: string;
@@ -817,7 +842,8 @@ function SetNumber({
   step: string;
   /** Draws the field's box; an unselected set's fields show only their values. */
   boxed?: boolean;
-  onFocus?: () => void;
+  /** A person pressed the field or typed in it. Moving focus through it isn't an edit. */
+  onEdit?: () => void;
 }) {
   const limits = `${label} takes a number from 0 to ${max}${step === "1" ? " in whole numbers" : load ? " with up to two decimal places" : ""}, written like ${step === "1" ? "8" : "12.5"}.`;
   // A value saves as a number, so the agent's text must be how the field
@@ -855,7 +881,7 @@ function SetNumber({
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
       )}
-      onFocus={onFocus}
+      onPointerDown={onEdit}
       aria-label={label}
       type="number"
       inputMode={inputMode}
@@ -867,7 +893,10 @@ function SetNumber({
       value={inputs.text(field)}
       onValueChange={(next, details) => {
         if (details.source === "agent") take(next);
-        else inputs.setText(field, next);
+        else {
+          onEdit?.();
+          inputs.setText(field, next);
+        }
       }}
     />
   );
@@ -1011,7 +1040,7 @@ function SetInput({
   set,
   spec,
   boxed,
-  onFocus,
+  onEdit,
 }: {
   inputs: WorkoutInputs;
   place: SetPlace;
@@ -1019,7 +1048,7 @@ function SetInput({
   set: string;
   spec: SetField;
   boxed?: boolean;
-  onFocus?: () => void;
+  onEdit?: () => void;
 }) {
   const key = fieldKey(ei, si, spec.field);
   return (
@@ -1038,7 +1067,7 @@ function SetInput({
       max={spec.max}
       step={spec.step}
       boxed={boxed}
-      onFocus={onFocus}
+      onEdit={onEdit}
     />
   );
 }
@@ -1343,8 +1372,9 @@ function WorkoutExercises({
     ei === finishing ||
     ei === selected?.exerciseIndex ||
     flagged.has(ei);
-  const toggle = (ei: number, open: boolean) => {
-    focusToggle.current = ei;
+  const toggle = (ei: number, open: boolean, source?: string) => {
+    // Focus an agent moved would end the person's typing in a set.
+    if (source !== "agent") focusToggle.current = ei;
     setOpened((list) =>
       open ? [...list, ei] : list.filter((index) => index !== ei),
     );
@@ -1378,7 +1408,9 @@ function WorkoutExercises({
                   }
                   onSelect={onSelect}
                   act={act}
-                  onClose={kept(ei) ? undefined : () => toggle(ei, false)}
+                  onClose={
+                    kept(ei) ? undefined : (source) => toggle(ei, false, source)
+                  }
                 />
               ) : (
                 <ExerciseRow
@@ -1386,7 +1418,7 @@ function WorkoutExercises({
                   exerciseIndex={ei}
                   kind={kind}
                   fade={ei === closed}
-                  onOpen={() => toggle(ei, true)}
+                  onOpen={(source) => toggle(ei, true, source)}
                 />
               )}
             </section>
@@ -1410,7 +1442,7 @@ function ExerciseRow({
   kind: SessionKind;
   /** Fades in, as the exercise just finished closes to its row. */
   fade: boolean;
-  onOpen: () => void;
+  onOpen: (source?: string) => void;
 }) {
   const state = exerciseState(exercise, false);
   const done = exercise.sets.filter((set) => set.done).length;
@@ -1421,7 +1453,7 @@ function ExerciseRow({
         data-exercise-toggle={ei}
         aria-expanded={false}
         aria-label={`${exercise.prescription.name}, ${planStateLabel(state).toLowerCase()}, ${done} of ${exercise.sets.length} sets done`}
-        onClick={onOpen}
+        onClick={(_event, details) => onOpen(details.source)}
         className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2"
       >
         <StatusCircle state={state} size={20} hidden />
@@ -1478,7 +1510,7 @@ function ExerciseCard({
   onSelect: (place: SetPlace) => void;
   act: (place: SetPlace, change: Partial<SetEntry>, source?: string) => void;
   /** Closes an exercise opened by a click; absent for one kept open. */
-  onClose?: () => void;
+  onClose?: (source?: string) => void;
 }) {
   const exercise = workout.exercises[ei];
   if (!exercise) return null;
@@ -1523,7 +1555,7 @@ function ExerciseCard({
                 data-exercise-toggle={ei}
                 aria-expanded
                 aria-label={`${spoken}, ${prescriptionText(p)}`}
-                onClick={onClose}
+                onClick={(_event, details) => onClose(details.source)}
                 className="flex w-full items-start gap-3 rounded-md text-left"
               >
                 {circle}
@@ -1646,7 +1678,7 @@ function SetRow({
               set={name}
               spec={spec}
               boxed={selected}
-              onFocus={select}
+              onEdit={select}
             />
           </div>
         ))}
@@ -1706,6 +1738,8 @@ function SetBar({
   return (
     <div data-slot="set-bar" className="flex gap-2">
       <Toggle
+        key={`done:${selected.exerciseIndex}:${selected.setIndex}`}
+        data-action="done"
         appearance="primary"
         className={cn(
           "min-h-14 flex-1 rounded-lg text-lg font-bold transition-transform motion-safe:active:scale-96 max-lg:shadow-lift",
@@ -1722,6 +1756,8 @@ function SetBar({
         Done
       </Toggle>
       <Toggle
+        key={`skip:${selected.exerciseIndex}:${selected.setIndex}`}
+        data-action="skip"
         appearance="outline"
         className={cn(
           "min-h-14 rounded-lg px-5 max-lg:shadow-lift",

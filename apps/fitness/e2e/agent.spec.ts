@@ -1634,19 +1634,12 @@ test("an agent records a set and notes on the workout screen", async ({
   await expect(page.getByLabel("Session notes")).toHaveValue("");
   await expect(repsField).toHaveValue("10");
   await expect(weight).toHaveValue("7");
-  // Finishing fails with the reason when a typed value can't save.
-  const skips = (await snapshot(page)).filter((entry) =>
-    / skip$/.test(entry.label ?? ""),
-  );
-  const skipped = await act(
-    page,
-    skips.map((entry) => ({
-      ref: entry.ref,
-      action: "setPressed",
-      args: [true],
-    })),
-  );
-  expect(skipped.ok, skipped.error?.message).toBe(true);
+  // Finishing fails with the reason when a typed value can't save. The
+  // person skips every set left; Skip moves on to the next set each time.
+  const skip = page
+    .locator("[data-slot=set-bar]")
+    .getByRole("button", { name: / skip$/ });
+  while ((await skip.count()) > 0) await skip.click();
   await repsField.fill("");
   const finish = await act(page, [{ ref: "Finish workout", action: "press" }]);
   expect(finish.error?.message).toContain("The workout didn't finish.");

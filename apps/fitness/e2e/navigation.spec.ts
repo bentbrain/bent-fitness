@@ -42,7 +42,7 @@ import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
 import { setUpPlanIfAsked } from "./onboarding";
-import { chooseSet } from "./workout-sets";
+import { chooseSet, openExercise } from "./workout-sets";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -360,6 +360,8 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   expect(after.records).toEqual(before.records);
   await page.getByRole("link", { name: "Resume workout", exact: true }).click();
   await expect(page).toHaveURL(url);
+  // Both Goblet squat sets are handled, so it shows as a closed row.
+  await openExercise(page, "Goblet squat");
   await expect(
     page.getByRole("button", {
       name: "Goblet squat set 1, done",
@@ -2505,6 +2507,8 @@ test("a partial migration failure cannot restore input after Skip", async ({
   });
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  // Both sets are handled, so Goblet squat shows as a closed row.
+  await openExercise(page, "Goblet squat");
   for (const set of [1, 2]) {
     await expect(
       page.getByRole("spinbutton", {
@@ -2514,7 +2518,7 @@ test("a partial migration failure cannot restore input after Skip", async ({
     ).not.toHaveValue("");
     await expect(
       page.getByRole("button", {
-        name: `Goblet squat set ${set} skipped`,
+        name: `Goblet squat set ${set}, skipped`,
         exact: true,
       }),
     ).toBeVisible();
