@@ -2842,7 +2842,7 @@ test("plan actions stay in reach and exercise guides keep session values", async
     const [other] = await Promise.all([
       page.context().waitForEvent("page"),
       page
-        .getByRole("link", { name: /^Goblet squat/ })
+        .getByRole("link", { name: /^How to do Goblet squat,/ })
         .click({ modifiers: ["ControlOrMeta"] }),
     ]);
     await other.close();
