@@ -1673,8 +1673,15 @@ test("food entries can be edited and removed, and the body chart labels recorded
       name: /^Add saved meal \d+: Synthetic oats to /,
     }),
   ).toHaveCount(1);
+  // Meals whose names read the same carry their place in their actions.
+  await expect(
+    page.getByRole("button", {
+      name: "Edit Synthetic oats, 1 of 2",
+      exact: true,
+    }),
+  ).toBeVisible();
   await page
-    .getByRole("button", { name: "Edit synthetic oats", exact: true })
+    .getByRole("button", { name: "Edit synthetic oats, 2 of 2", exact: true })
     .click();
   await expect(page.getByLabel("Meal or snack")).toBeFocused();
   await page.getByLabel("Calories · kcal").fill("300");
@@ -1683,19 +1690,28 @@ test("food entries can be edited and removed, and the body chart labels recorded
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toContainText("300 kcal");
   await page
-    .getByRole("button", { name: "Remove synthetic oats", exact: true })
+    .getByRole("button", {
+      name: "Remove synthetic oats, 2 of 2",
+      exact: true,
+    })
     .click();
   await answer(page, "Cancel");
   await expect(
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toHaveCount(1);
   await page
-    .getByRole("button", { name: "Remove synthetic oats", exact: true })
+    .getByRole("button", {
+      name: "Remove synthetic oats, 2 of 2",
+      exact: true,
+    })
     .click();
   await answer(page, "Remove");
   await expect(
     page.locator("[data-slot=list-row]", { hasText: /synthetic oats/ }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Remove Synthetic oats", exact: true }),
+  ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await openBodyweight(page);
   for (const [date, kg] of [

@@ -22,6 +22,7 @@ import type {
 } from "../src/domain";
 import { requiredContract } from "../src/app";
 import { plannedRunContract } from "../src/running";
+import type { RunStep } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
 import { weeklySummary } from "../src/progress";
 import {
@@ -1584,6 +1585,52 @@ describe("the Logbook week", () => {
     ).toBe("other");
     expect(sessionKindOf(settings, { type: "run" })).toBe("run");
     expect(sessionKindOf(settings, { type: "rest" })).toBe("other");
+  });
+
+  test("a planned run marks an estimated time and distance as approximate", () => {
+    const facts = (steps: RunStep[]) =>
+      sessionFacts(
+        {
+          plan: {
+            type: "run",
+            routine: undefined,
+            run: { name: "Run", steps },
+            intro: false,
+          },
+          state: "planned",
+        },
+        [],
+      );
+    // Time steps at a set pace: the distance is an estimate.
+    expect(
+      facts([
+        {
+          name: "Steady",
+          metric: "time",
+          target: 1800,
+          pace: { fast: 360, slow: 360 },
+        },
+      ]),
+    ).toEqual({ kind: "plan", minutes: 30, km: 5, approximateKm: true });
+    // Distance steps at a set pace: the time is an estimate.
+    expect(
+      facts([
+        {
+          name: "Steady",
+          metric: "distance",
+          target: 5000,
+          pace: { fast: 360, slow: 360 },
+        },
+      ]),
+    ).toEqual({ kind: "plan", minutes: 30, approximate: true, km: 5 });
+    expect(
+      sessionFactsText({
+        kind: "plan",
+        minutes: 30,
+        km: 5,
+        approximateKm: true,
+      }),
+    ).toBe("30 min, about 5 km");
   });
 
   test("day states become status circle states", () => {

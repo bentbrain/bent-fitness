@@ -88,7 +88,11 @@ export function SessionFactsLine({
             <Fact icon="timer" text={`${facts.approximate ? "~" : ""}${facts.minutes} min`} onVolt={onVolt} />
           )}
           {facts.km === undefined ? null : (
-            <Fact icon="point.topleft.down.to.point.bottomright.curvepath" text={`${facts.km} km`} onVolt={onVolt} />
+            <Fact
+              icon="point.topleft.down.to.point.bottomright.curvepath"
+              text={`${facts.approximateKm ? "~" : ""}${facts.km} km`}
+              onVolt={onVolt}
+            />
           )}
           {facts.exercises === undefined ? null : (
             <Fact icon="dumbbell" text={String(facts.exercises)} onVolt={onVolt} />

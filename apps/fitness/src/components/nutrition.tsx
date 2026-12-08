@@ -39,6 +39,7 @@ import {
   targetStatus,
 } from "@bent/fitness-contracts/food-rings";
 import type { TargetStatus } from "@bent/fitness-contracts/food-rings";
+import { loggedMealNames } from "@bent/fitness-contracts/places";
 import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
@@ -204,6 +205,9 @@ export function Nutrition({
     record.data.kind === "regular" ? [{ ...record, data: record.data }] : [],
   );
   const labels = savedMealLabels(regulars, formatDate(date));
+  const mealNames = loggedMealNames(
+    meals.map((r) => (r.data.kind === "meal" ? r.data.name : "")),
+  );
   const dayStatus = {
     calories: targetStatus(total.calories, settings.calories, "calories"),
     protein: targetStatus(total.protein, settings.protein, "protein"),
@@ -532,7 +536,7 @@ export function Nutrition({
                         appearance="ghost"
                         size="icon"
                         className="size-9 text-muted-foreground"
-                        aria-label={`Edit ${r.data.name}`}
+                        aria-label={`Edit ${mealNames[index]}`}
                         onClick={() =>
                           r.data.kind === "meal" &&
                           open({ id: r.id, revision: r.revision, data: r.data })
@@ -544,7 +548,7 @@ export function Nutrition({
                         appearance="ghost"
                         size="icon"
                         className="size-9 text-muted-foreground"
-                        aria-label={`Remove ${r.data.name}`}
+                        aria-label={`Remove ${mealNames[index]}`}
                         question={{
                           title: `Remove ${r.data.name}?`,
                           confirm: "Remove",

@@ -11,6 +11,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import { placesAmong } from "@bent/fitness-contracts/places";
 import {
   dailyWeights,
   resultKindOf,
@@ -29,7 +30,6 @@ import { PageRegion } from "./page-region";
 import type { ChartDetail } from "./chart-popover";
 import { progressColumnsClass } from "./skeletons";
 import { cn } from "@bent/ui/utils";
-import { withPlaces } from "./history";
 import { clockText, clockWords, sessionText } from "./session-colours";
 import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
 import { MeasureNote, emptyClass, mutedTextClass } from "./ui/screen-parts";
@@ -739,14 +739,14 @@ function RunsView({
       <p className={emptyClass}>Record a run to see your pace and distance.</p>
     );
   const newestFirst = [...runs].reverse();
-  // Runs on one day carry their place before the distance and time, so no
-  // run's name begins another's.
-  const days = withPlaces(
+  // Runs with the same name on one day show their place, and carry it before
+  // the distance and time, so no run's name begins another's.
+  const places = placesAmong(
     newestFirst.map((run) => `${run.name} on ${formatDate(run.date)}`),
   );
   const labels = newestFirst.map(
     (run, index) =>
-      `${days[index]}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
+      `${run.name} on ${formatDate(run.date)}${places[index] ? ` (${places[index]})` : ""}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
   );
   return (
     <div className="grid max-w-3xl gap-6">
@@ -791,8 +791,18 @@ function RunsView({
                     </span>
                   </span>
                   <SessionSwatch kind="run" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">
-                    {run.name}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                    <span className="min-w-0 truncate font-semibold">
+                      {run.name}
+                    </span>
+                    {places[index] && (
+                      <span
+                        data-slot="run-place"
+                        className="flex-none text-xs whitespace-nowrap text-muted-foreground"
+                      >
+                        {places[index]}
+                      </span>
+                    )}
                   </span>
                   <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {km} km

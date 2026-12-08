@@ -8,6 +8,7 @@ import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, strengthSeries, weekPlanCopy, weeklyPlan, weightTrend } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
+import { placesAmong } from "@bent/fitness-contracts/places";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Badge, Card, EmptyState } from "../../ui/Layout";
@@ -21,7 +22,7 @@ import { haptic } from "../../ui/haptics";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { TrendChart } from "./charts";
-import { historySessions, sessionName } from "./history";
+import { historySessions, sessionLabel, sessionName } from "./history";
 import { keyLifts, progressWeeks, runPaceLift, runPaces } from "./lifts";
 import type { KeyLift } from "./lifts";
 import { SessionsChart } from "./SessionsChart";
@@ -328,9 +329,10 @@ function Runs() {
   const pace = runPaceLift(settings, sync.records, today);
   const paces = runPaces(settings, sync.records, today);
   const names = runSessions(settings, sync.records);
-  const runs = historySessions(sync.records)
-    .filter((session) => session.data.kind === "run")
-    .slice(0, 8);
+  const allRuns = historySessions(sync.records).filter((session) => session.data.kind === "run");
+  // Runs with the same name on one day show their place among them.
+  const places = placesAmong(allRuns.map((run) => sessionLabel(run, names)));
+  const runs = allRuns.slice(0, 8);
   if (!runs.length)
     return (
       <Card>
@@ -369,8 +371,9 @@ function Runs() {
         </Section>
       ) : null}
       <ListSection title="Recent runs" testID="progress-runs">
-        {runs.map((run) => {
+        {runs.map((run, index) => {
           if (run.data.kind !== "run") return null;
+          const place = places[index];
           const name = sessionName(run, names);
           const date = formatShortDate(run.data.date);
           const km = Math.round(run.data.distanceKm * 100) / 100;
@@ -380,7 +383,8 @@ function Runs() {
               key={run.id}
               label={name}
               description={`${date} · ${km} km · ${minutes} min`}
-              accessibilityLabel={`${name}, ${date}, ${km} kilometres, ${minutes} minutes`}
+              detail={place}
+              accessibilityLabel={`${name}, ${date}${place ? `, ${place}` : ""}, ${km} kilometres, ${minutes} minutes`}
               icon="figure.run"
               navigates
               // A run with details opens on its results.

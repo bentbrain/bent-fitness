@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
 import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
+import { loggedMealNames } from "@bent/fitness-contracts/places";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
 import { Notice } from "../../ui/Layout";
@@ -58,6 +59,8 @@ export function FoodScreen(): JSX.Element {
   const meals = mealsOn(sync.records, date);
   const saved = regulars(sync.records);
   const week = lastSevenDays(sync.records, date, settings.calories);
+
+  const mealNames = loggedMealNames(meals.map((meal) => meal.data.name));
 
   function attempt(changed: boolean) {
     setFailed(!changed);
@@ -175,6 +178,7 @@ export function FoodScreen(): JSX.Element {
                 {index > 0 ? <View className="ml-4 h-px bg-separator" /> : null}
                 <MealRow
                   name={meal.data.name}
+                  spokenName={mealNames[index] ?? meal.data.name}
                   calories={Math.round(meal.data.calories)}
                   protein={Math.round(meal.data.protein)}
                   summary={mealSummary(meal.data, tracked)}
@@ -274,8 +278,11 @@ function MealRow({
   onActions,
   onRemove,
   index,
+  spokenName,
 }: {
   name: string;
+  /** The name its actions use, with its place among meals whose names read the same, as in "Oats, 1 of 2". */
+  spokenName: string;
   calories: number;
   protein: number;
   summary: string;
@@ -291,7 +298,7 @@ function MealRow({
     <View className="flex-row items-center gap-1 pr-2">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}, ${summary}`}
+        accessibilityLabel={`${spokenName}, ${summary}`}
         accessibilityHint="Edits this food"
         accessibilityActions={[{ name: "remove", label: "Remove" }]}
         onAccessibilityAction={(event) => {
@@ -328,7 +335,7 @@ function MealRow({
         icon="ellipsis"
         tone="plain"
         size="sm"
-        label={`More for ${name}`}
+        label={`More for ${spokenName}`}
         onPress={onActions}
         testID={`meal-more-${index}`}
       />
