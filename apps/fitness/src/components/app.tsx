@@ -52,8 +52,8 @@ import { History } from "./history";
 import { Icon } from "./icons";
 import { PageRegion } from "./page-region";
 import { CommandBar } from "./command-bar";
-import { RouteSkeleton } from "./skeletons";
-import { TakeoverContext } from "./takeover";
+import { openingBar, RouteSkeleton } from "./skeletons";
+import { TakeoverContext, useTakeoverSlot } from "./takeover";
 import type { IconName } from "./icons";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
@@ -202,18 +202,13 @@ function AccountFrame({
   children,
 }: Frame & { children: ReactNode }) {
   const location = useLocation();
-  const [takeoverTarget, setTakeoverTarget] = useState<HTMLElement | null>(
-    null,
-  );
-  const [takeoverActive, setTakeoverActive] = useState(false);
-  const takeoverContext = useMemo(
-    () => ({ target: takeoverTarget, setActive: setTakeoverActive }),
-    [takeoverTarget],
-  );
-  const takeover = navigation && takeoverActive;
+  // The server draws a workout's bar too, so the header keeps its height
+  // when the page opens in the browser.
+  const slot = useTakeoverSlot(navigation && openingBar(location.pathname));
+  const takeover = navigation && slot.active;
   const fullBleed = isFullBleed(location.pathname, navigation);
   return (
-    <TakeoverContext.Provider value={takeoverContext}>
+    <TakeoverContext.Provider value={slot.context}>
       <div
         data-slot="app-shell"
         data-takeover={takeover || undefined}
@@ -231,13 +226,15 @@ function AccountFrame({
           aria-label="App header"
         >
           <div
-            ref={setTakeoverTarget}
+            ref={slot.ref}
             data-slot="takeover-bar"
             className={cn(
               "flex h-full min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3 lg:flex-nowrap",
               !takeover && "hidden",
             )}
-          />
+          >
+            {slot.placeholder}
+          </div>
           {!takeover && (
             <>
               <Button
