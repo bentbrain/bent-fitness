@@ -219,7 +219,9 @@ function WorkoutBarSkeleton() {
       <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
       <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
       <Skeleton className="order-7 h-5 w-14 lg:order-4" />
-      <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+      {/* As wide as Finish on phones, so the save state beside it breaks
+          onto its own line at the same widths as on the workout's bar. */}
+      <Skeleton className="order-4 h-10 w-18.5 sm:w-20 lg:order-5" />
     </>
   );
 }
