@@ -1,6 +1,5 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
 import { Link, useBlocker, useLocation } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import { TextField } from "./fields";
@@ -99,62 +98,6 @@ function addedSession(data: Session["data"]) {
 function setCounts(workout: Workout) {
   const sets = workout.exercises.flatMap((exercise) => exercise.sets);
   return { done: sets.filter((set) => set.done).length, total: sets.length };
-}
-
-/** The controls Tab reaches inside an element, in document order. */
-function tabStops(root: Element) {
-  return [
-    ...root.querySelectorAll<HTMLElement>(
-      "a[href], button, input, select, textarea, [tabindex]",
-    ),
-  ].filter(
-    (element) =>
-      element.tabIndex >= 0 &&
-      !element.matches(":disabled") &&
-      element.getClientRects().length > 0,
-  );
-}
-
-/**
- * From 1024px the selected session's detail sits beside the list but
- * follows it in the page. Tab moves from the selected row into its detail
- * and on to the next row, the order phones show them in.
- */
-function columnsOrder(columns: Element) {
-  const list = columns.querySelector("[data-slot=history-list]");
-  const detail = columns.querySelector("[data-slot=history-detail]");
-  if (!list || !detail) return [];
-  const rows = tabStops(list);
-  const selected = rows.findIndex(
-    (element) => element.getAttribute("aria-expanded") === "true",
-  );
-  if (selected < 0) return [];
-  return [
-    ...rows.slice(0, selected + 1),
-    ...tabStops(detail),
-    ...rows.slice(selected + 1),
-  ];
-}
-
-function followSelectedRow(event: KeyboardEvent<HTMLElement>) {
-  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
-    return;
-  if (!(event.target instanceof HTMLElement)) return;
-  const order = columnsOrder(event.currentTarget);
-  const at = order.indexOf(event.target);
-  if (at < 0) return;
-  const next = order[at + (event.shiftKey ? -1 : 1)];
-  if (next) {
-    event.preventDefault();
-    next.focus();
-    return;
-  }
-  // Past the last stop, Tab leaves from the columns' end, so it skips the
-  // detail it has already passed.
-  if (!event.shiftKey)
-    event.currentTarget
-      .querySelector<HTMLElement>("[data-slot=history-tab-end]")
-      ?.focus({ preventScroll: true });
 }
 
 /** A workout's length from start to finish, in seconds. */

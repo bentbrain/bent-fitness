@@ -1579,30 +1579,6 @@ test("history corrects, removes and restores workouts without changing the origi
   });
   await expect(runDetail).toContainText("30:00");
   await expect(runDetail).toContainText("4 km");
-  if ((page.viewportSize()?.width ?? 0) >= 1024) {
-    // Beside the list, Tab moves from the selected row into its detail and
-    // then on to the next row.
-    const rows = page.locator("[data-slot=history-entry] > button");
-    await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
-    await rows.first().focus();
-    await page.keyboard.press("Tab");
-    await expect(runDetail.locator(":focus")).toHaveCount(1);
-    await runDetail.getByRole("button", { name: `Remove ${run}` }).focus();
-    await page.keyboard.press("Tab");
-    await expect(rows.nth(1)).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(
-      runDetail.getByRole("button", { name: `Remove ${run}` }),
-    ).toBeFocused();
-    // Tab from the last row leaves the columns, and Shift+Tab back in
-    // returns to that row.
-    await rows.last().focus();
-    await page.keyboard.press("Tab");
-    await expect(runDetail.locator(":focus")).toHaveCount(0);
-    await expect(rows.last()).not.toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(rows.last()).toBeFocused();
-  }
   await page.getByRole("button", { name: `Remove ${run}` }).click();
   await answer(page, "Remove");
   await expect(runDetail).toHaveCount(0);
