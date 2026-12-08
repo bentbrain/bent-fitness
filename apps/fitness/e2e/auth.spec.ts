@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page, Request, Route } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
-import { clerk, syntheticUserIds } from "./clerk-backend";
+import { clerk, clerkBackend, syntheticUserIds } from "./clerk-backend";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -2219,12 +2219,8 @@ test("a page left on one account locks once another signs in from another tab, a
 async function syntheticProfiles() {
   const profiles = [];
   for (const email of syntheticEmails) {
-    const r = await fetch(
-      "https://api.clerk.com/v1/users?email_address=" +
-        encodeURIComponent(email),
-      {
-        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
-      },
+    const r = await clerkBackend(
+      `/users?email_address=${encodeURIComponent(email)}`,
     );
     if (!r.ok) throw new Error("Could not load synthetic users.");
     profiles.push(
