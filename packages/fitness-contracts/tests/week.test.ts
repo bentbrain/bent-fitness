@@ -2739,6 +2739,17 @@ describe("starting a planned run on Apple Watch", () => {
     );
   });
 
+  test("a run on a day that is over in Fitness's time zone is removed", () => {
+    const late = Date.parse(`${tuesday}T18:00:00Z`);
+    const utc = { ...withAdded(), timezone: "UTC" };
+    expect(plannedRunStatus(utc, utc, tuesday, addedId, late)).toBe("current");
+    // Fitness moved the account to Brisbane, where it is already Wednesday.
+    const brisbane = { ...utc, timezone: "Australia/Brisbane" };
+    expect(plannedRunStatus(utc, brisbane, tuesday, addedId, late)).toBe(
+      "removed",
+    );
+  });
+
   test("the regular run is checked by the day's plan", () => {
     expect(plannedRunStatus(settings, settings, tuesday)).toBe("current");
     expect(

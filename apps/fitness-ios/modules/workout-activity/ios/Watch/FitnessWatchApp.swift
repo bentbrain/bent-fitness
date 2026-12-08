@@ -82,7 +82,9 @@ private struct WorkoutView: View {
   private var phoneMessage: String? { run.plan == nil ? phone.message : nil }
 
   private var runMessage: String? {
-    guard run.plan == nil, run.finishedRun == nil, phone.snapshot?.workout == nil, phoneMessage == nil else {
+    guard run.plan == nil, run.finishedRun == nil, phoneMessage == nil else { return nil }
+    // A workout iPhone is recording hides other run messages, but not the one about it.
+    guard phone.snapshot?.workout == nil || run.message == RunStartCheck.workoutInProgress.refusal else {
       return nil
     }
     return run.message

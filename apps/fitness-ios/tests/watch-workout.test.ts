@@ -461,6 +461,12 @@ test("the Watch learns every run today, and none Fitness removed behind a queued
   const neither = watchSnapshot({ ...state, cloudSettings: changed }, scope, null, now);
   expect(neither).toMatchObject({ runsDay: day });
   expect(neither).not.toHaveProperty("running");
+  // And moved the account to a time zone where it is already tomorrow.
+  const ahead = settingsSchema.parse({ ...settings, timezone: "Pacific/Kiritimati" });
+  const late = Date.parse(`${day}T15:00:00Z`);
+  const tomorrow = watchSnapshot({ ...state, cloudSettings: ahead }, scope, null, late);
+  expect(tomorrow).toMatchObject({ runsDay: "2026-01-06" });
+  expect(tomorrow).not.toHaveProperty("running");
 });
 
 test("finished strength workout IDs are shared with the Watch so it saves finished sessions and discards deleted drafts", () => {

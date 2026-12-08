@@ -156,7 +156,7 @@ export function watchSnapshot(
       session.run &&
       sessionState !== "done" &&
       // A queued settings change can hide a run Fitness removed or changed elsewhere.
-      (!cloud || plannedRunStatus(settings, cloud, plan.day, session.id ?? regularSessionId) === "current")
+      (!cloud || plannedRunStatus(settings, cloud, plan.day, session.id ?? regularSessionId, now) === "current")
         ? [
             {
               scope,
@@ -178,8 +178,9 @@ export function watchSnapshot(
     return {
       ...readyBase,
       title: plan.info.name,
-      // The Watch gets the first run, and the session ids of every run today.
-      runsDay: plan.day,
+      // The Watch gets the first run, and the session ids of every run today:
+      // today as Fitness has it, when a queued change hides a new time zone.
+      runsDay: cloud ? localDate(cloud.timezone, new Date(now)) : plan.day,
       ...(running ? { running, ...(runs.length > 1 ? { runningOptions: runs } : {}) } : {}),
       ...(runs.length > 1 && runs.every((item) => item.planSessionId)
         ? { runSessionIds: runs.map((item) => item.planSessionId) }

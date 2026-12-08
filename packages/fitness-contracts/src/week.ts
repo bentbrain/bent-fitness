@@ -3,6 +3,7 @@ import {
   completedActivity,
   formatDate,
   formatShortDate,
+  localDate,
   maximumExtraSessions,
   mondayOf,
   multipleSessionsContract,
@@ -1409,14 +1410,22 @@ export function extraSessionLocked(
 /**
  * Whether the run a screen showed from `shown` is still planned on `day` in
  * the `latest` settings Fitness sent, with the same steps. `sessionId` names
- * an added session; without it, the day's regular session.
+ * an added session; without it, the day's regular session. With `now`, a
+ * `day` that is no longer today in `latest`'s time zone counts as removed.
  */
 export function plannedRunStatus(
   shown: Settings,
   latest: Settings | undefined,
   day: string,
   sessionId?: string,
+  now?: number,
 ): "current" | "changed" | "removed" {
+  if (
+    latest &&
+    now !== undefined &&
+    localDate(latest.timezone, new Date(now)) !== day
+  )
+    return "removed";
   const find = (settings: Settings) => {
     const session = sessionId
       ? plannedSession(settings, day, sessionId)

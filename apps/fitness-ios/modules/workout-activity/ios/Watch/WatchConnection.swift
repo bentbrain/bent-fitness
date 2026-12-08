@@ -118,13 +118,11 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   private var refreshTracker = WatchRefreshTracker()
   private var freshnessEpoch: Int { refreshTracker.epoch }
   private var sequence = 0.0
-  /// Whether iPhone answered the last snapshot request, even without reaching Fitness.
-  private(set) var lastRefreshAnswered = false
   private var retry: WorkoutRequest?
   private var refreshing = false
   private var refreshingEpoch = 0
   private var refreshingWorkoutId: String?
-  private var refreshWaiters: [(Bool) -> Void] = []
+  private var refreshWaiters: [(SnapshotAnswer) -> Void] = []
   private let disconnected = "Open Fitness on iPhone and try again."
 
   override init() {
@@ -380,17 +378,29 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     Task { _ = await fetchFreshSnapshot() }
   }
 
-  /// Requests the latest snapshot from iPhone and returns true if iPhone replied. With
-  /// `afterNow`, a request already in flight doesn't count: this waits for it, then asks again.
-  func fetchFreshSnapshot(workoutId: String? = nil, afterNow: Bool = false) async -> Bool {
+  /// Requests the latest snapshot from iPhone and returns true if iPhone replied.
+  func fetchFreshSnapshot(workoutId: String? = nil) async -> Bool {
+    await requestSnapshot(workoutId: workoutId).fresh
+  }
+
+  /// How iPhone answered one snapshot request: whether it answered at all, and whether its
+  /// answer was fresh.
+  struct SnapshotAnswer {
+    let fresh: Bool
+    let answered: Bool
+    static let unanswered = SnapshotAnswer(fresh: false, answered: false)
+  }
+
+  /// Requests the latest snapshot from iPhone. With `afterNow`, a request already in flight
+  /// doesn't count: this waits for it, then asks again.
+  func requestSnapshot(workoutId: String? = nil, afterNow: Bool = false) async -> SnapshotAnswer {
     let session = WCSession.default
-    lastRefreshAnswered = false
-    guard reachable, !sending else { return false }
+    guard reachable, !sending else { return .unanswered }
     if refreshing && afterNow {
       _ = await withCheckedContinuation { continuation in
         refreshWaiters.append { continuation.resume(returning: $0) }
       }
-      return await fetchFreshSnapshot(workoutId: workoutId)
+      return await requestSnapshot(workoutId: workoutId)
     }
     if refreshing {
       let matchesRequest =
@@ -399,8 +409,8 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         refreshWaiters.append { continuation.resume(returning: $0) }
       }
       if matchesRequest { return result }
-      guard reachable, !sending else { return false }
-      return await fetchFreshSnapshot(workoutId: workoutId)
+      guard reachable, !sending else { return .unanswered }
+      return await requestSnapshot(workoutId: workoutId)
     }
     refreshing = true
     let watchToken = UUID().uuidString
@@ -431,10 +441,10 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             if !(timedOut && sameEpoch && self.confirmedFresh && packet.sequence <= self.sequence) {
               self.apply(packet, freshness: freshness, checkedDisposition: freshness == .confirmed ? checked : nil)
             }
-            self.lastRefreshAnswered = true
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            for waiter in waiters { waiter(freshness != .cached) }
+            let answer = SnapshotAnswer(fresh: freshness != .cached, answered: true)
+            for waiter in waiters { waiter(answer) }
           }
         },
         errorHandler: { [weak self] _ in
@@ -443,10 +453,9 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             self.refreshing = false
             self.refreshingWorkoutId = nil
             self.refreshTracker.completeDirectReply(token: watchToken, keepForLatePush: false)
-            self.lastRefreshAnswered = false
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            for waiter in waiters { waiter(false) }
+            for waiter in waiters { waiter(.unanswered) }
           }
         }
       )

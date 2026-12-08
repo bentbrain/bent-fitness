@@ -66,8 +66,8 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let scope: String
     let day: String
     let data: Data
-    /// The run without its label, which can number runs that share a name, or the regular
-    /// session's id, which Fitness adds from records contract 7.
+    /// The run's day, steps and halfway distance, which decide what it records. Its label, cue
+    /// setting and session id format can change without changing the run.
     let plan: Data
   }
   private struct RunStart {
@@ -144,9 +144,9 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let expiresAt = run["expiresAt"] as? Double, expiresAt > Date().timeIntervalSince1970 * 1000,
       let data = try? JSONSerialization.data(withJSONObject: run, options: .sortedKeys)
     else { return nil }
-    var planFields = run
-    planFields["label"] = nil
-    if (run["planSessionId"] as? String)?.lowercased() == regular { planFields["planSessionId"] = nil }
+    let planFields: [String: Any] = [
+      "day": day, "run": run["run"] ?? NSNull(), "distanceGoalMetres": run["distanceGoalMetres"] ?? NSNull(),
+    ]
     guard let plan = try? JSONSerialization.data(withJSONObject: planFields, options: .sortedKeys) else { return nil }
     return PublishedRun(scope: scope, day: day, data: data, plan: plan)
   }

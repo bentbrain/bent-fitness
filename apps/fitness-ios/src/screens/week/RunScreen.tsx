@@ -95,7 +95,7 @@ export function RunScreen({
         const cloud = sync.getCloudSettings();
         const plans = [latest?.kind === "settings" ? latest : undefined, ...(cloud ? [cloud] : [])];
         const status = plans
-          .map((plan) => plannedRunStatus(shown, plan, day, sessionId))
+          .map((plan) => plannedRunStatus(shown, plan, day, sessionId, Date.now()))
           .find((result) => result !== "current");
         if (status) setWatchStatus(status);
         return !status;
