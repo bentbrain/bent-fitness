@@ -34,10 +34,16 @@ function localeOf(tag: string | undefined) {
   }
 }
 
-/** The language the bridge folds letters for: the browser's first one. */
+/**
+ * The language letters fold for: the browser's first one, as the bridge
+ * uses, or the device's where `navigator` names none, as in the iPhone app.
+ */
 function userLocale() {
-  if (typeof navigator === "undefined") return undefined;
-  return localeOf(navigator.languages?.[0] ?? navigator.language);
+  const tag =
+    typeof navigator === "undefined"
+      ? undefined
+      : (navigator.languages?.[0] ?? navigator.language);
+  return localeOf(tag ?? Intl.DateTimeFormat().resolvedOptions().locale);
 }
 
 function folderFor(locale: string | undefined) {
@@ -97,7 +103,7 @@ function foldText(text: string) {
 /**
  * Text as the agent bridge compares labels: by whole words, regardless of
  * case, accents, punctuation and spacing, with letters folded as the bridge
- * folds them for the browser's language.
+ * folds them for the person's language.
  */
 export function matchKey(text: string) {
   return foldText(text)
