@@ -278,14 +278,13 @@ export async function checkTestFlight(
       url: `https://github.com/${repository}/actions/runs/${run.id}`,
     };
   }
-  if (baselineCounts) submitted.push(String(baseline.buildNumber));
-  const unread = unreadable.length
-    ? ` GitHub didn't serve the TestFlight job log of run ${unreadable.join(", ")}. Run the raise again once GitHub serves it.`
-    : "";
   if (unreadable.length)
+    // The baseline's build comes from the repository's release record, not
+    // from a log, so the refusal names it separately.
     throw new RaiseRefused(
-      `The readable Deploy Fitness iOS logs don't confirm TestFlight build ${buildNumber} for records contract ${target}.${submitted.length ? ` They show builds ${submitted.join(", ")}.` : ""}${unread}`,
+      `The readable Deploy Fitness iOS logs don't confirm TestFlight build ${buildNumber} for records contract ${target}.${submitted.length ? ` They show builds ${submitted.join(", ")}.` : ""}${baselineCounts ? ` The release baseline records build ${baseline.buildNumber}.` : ""} GitHub didn't serve the TestFlight job log of run ${unreadable.join(", ")}. Run the raise again once GitHub serves it.`,
     );
+  if (baselineCounts) submitted.push(String(baseline.buildNumber));
   throw new RaiseRefused(
     submitted.length
       ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.`

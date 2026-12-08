@@ -12,6 +12,7 @@ import {
   validateReleaseEvent,
 } from "./require-release-checks.mjs";
 import {
+  READ_BUDGET_MS,
   requireBrowserSuites,
   withRetries,
 } from "./require-browser-suites.mjs";
@@ -614,6 +615,12 @@ test("every Quality job stops within 20 minutes, the native iPhone suite within 
     );
   }
   assert.equal(limits["browser-suite"].minutes, 15);
+  // The browser gate's checkout can pause up to 40 seconds between fetch
+  // retries, so the job keeps two minutes beyond the gate's read budget.
+  assert.ok(
+    limits.browser.minutes * 60_000 - READ_BUDGET_MS >= 120_000,
+    "The browser job needs two minutes beyond the suite gate's read budget",
+  );
   const needs = (body) => jobDependencies(body) ?? [];
   const longest = (name) =>
     limits[name].minutes +
