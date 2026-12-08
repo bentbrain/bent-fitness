@@ -17,8 +17,10 @@ import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { appOrigin } from "./origin";
 import { openSchedule } from "./week-edit";
 import { chooseDate } from "./date-nav";
+import { fromCrossJSON } from "seroval";
 import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
@@ -299,7 +301,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     ).status(),
   ).toBe(403);
   const contextA2 = await browser.newContext({
-    baseURL: "http://localhost:3025",
+    baseURL: appOrigin(),
   });
   hydrateOnNavigation(contextA2);
   const pageA2 = await contextA2.newPage();
@@ -465,11 +467,10 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     "[data-slot=week-board]",
     "[data-slot=content] > section",
   ]) {
-    await panel.evaluate(() =>
-      window.parent.postMessage(
-        { type: "feedback:select" },
-        "http://localhost:3025",
-      ),
+    await panel.evaluate(
+      (origin) =>
+        window.parent.postMessage({ type: "feedback:select" }, origin),
+      appOrigin(),
     );
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(selector).dispatchEvent("click");
@@ -484,7 +485,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   }
 
   const contextB = await browser.newContext({
-    baseURL: "http://localhost:3025",
+    baseURL: appOrigin(),
   });
   hydrateOnNavigation(contextB);
   const pageB = await contextB.newPage();
@@ -496,7 +497,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   // The photo's URL names the account it was shown for, so B's request is
   // refused. Under B's own account no such photo exists.
   expect((await pageB.request.get(photoUrl)).status()).toBe(409);
-  const photoForB = new URL(photoUrl, "http://localhost:3025");
+  const photoForB = new URL(photoUrl, appOrigin());
   photoForB.searchParams.set("owner", await ownerId(pageB));
   expect((await pageB.request.get(photoForB.href)).status()).toBe(404);
   const otherExport = z
@@ -1567,7 +1568,7 @@ test("a deletion check from a page showing no account yet learns nothing of anot
       sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${later})`,
   );
   // The check, sent again with B's session, answers about A only: it
-  // succeeds and names no account.
+  // succeeds with no result and names no account.
   const answer = await page.evaluate(
     async ({ url, headers }) => {
       const reply = await fetch(url, { headers });
@@ -1581,6 +1582,10 @@ test("a deletion check from a page showing no account yet learns nothing of anot
     },
   );
   expect(answer.ok).toBe(true);
+  const decoded: unknown = fromCrossJSON(JSON.parse(answer.text), {
+    refs: new Map(),
+  });
+  expect(decoded).toHaveProperty("result", null);
   expect(answer.text).not.toContain(later);
   expect(answer.text).not.toContain("user_");
   // B's own page still opens B's deletion.

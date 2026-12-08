@@ -1,5 +1,12 @@
 import { applySchema } from "./apply-schema";
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
@@ -79,6 +86,10 @@ const [
 ];
 const previewOwner = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
+// The fixtures below and the server both read today's date. Freezing the
+// clock at 10:00 in Brisbane keeps them on the same date when a run crosses
+// midnight there. Brisbane keeps UTC+10 all year.
+setSystemTime(new Date(`${localDate(timezone)}T10:00:00+10:00`));
 const today = localDate(timezone);
 const yesterday = addDays(today, -1);
 const plan: AgentAccess = {
@@ -166,6 +177,7 @@ beforeAll(async () => {
 });
 afterEach(() => setMinimumAppContractForTests());
 afterAll(async () => {
+  setSystemTime();
   if (!configured) return;
   const sql = database();
   for (const owner of [...owners, previewOwner]) {

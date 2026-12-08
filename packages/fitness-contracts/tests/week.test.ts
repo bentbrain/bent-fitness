@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { weekRange } from "../src/date-nav";
 import {
   addDays,
   completedActivity,
@@ -952,6 +953,19 @@ describe("weekly plan progress", () => {
       "2026-11-28",
       "2026-11-29",
     ]);
+  });
+
+  test("the calendar's last week stops at 31 December 9999 in its rows and range", () => {
+    const last = weekDays("9999-12-27");
+    expect(last).toEqual([
+      "9999-12-27",
+      "9999-12-28",
+      "9999-12-29",
+      "9999-12-30",
+      "9999-12-31",
+    ]);
+    expect(weekRange("9999-12-27", "2026-12-08")).toBe("27 – 31 Dec 9999");
+    expect(weekDays("0001-01-01")).toHaveLength(7);
   });
 
   test("planProgress fills towards the plan and is met once every planned session is done", () => {

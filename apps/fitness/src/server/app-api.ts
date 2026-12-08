@@ -316,10 +316,11 @@ export async function handlePhotoList(request: Request) {
 
 /**
  * The refusal for a photo request that doesn't name its account, from a
- * build that declares `photoAccountContract` or later.
+ * build that declares `photoAccountContract` or later. An empty name counts
+ * as none.
  */
 function photoAccountMissing(named: string | null, reader: number) {
-  return named === null && reader >= photoAccountContract
+  return !named && reader >= photoAccountContract
     ? failure(photoAccountMissingMessage, "invalid_request", 400)
     : undefined;
 }

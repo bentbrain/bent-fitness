@@ -703,6 +703,10 @@ describe.skipIf(!configured)("app API", () => {
 
   test("a photo request for another account is refused, one from contract 10 must name its account, and earlier builds that name none still work", async () => {
     const id = crypto.randomUUID();
+    // Contract 10 itself and this build's contract must name the account.
+    const naming = ["10", String(appContract)];
+    // An empty account name counts as none.
+    const unnamedAccounts = [undefined, ""];
     // Requests declare this build's contract unless a test names another.
     const declared = (contract?: string): Record<string, string> =>
       contract === undefined ? {} : { "X-Fitness-Contract": contract };
@@ -727,14 +731,16 @@ describe.skipIf(!configured)("app API", () => {
           "/api/app/photos",
         ),
       );
-    const remove = (madeIn?: string) =>
+    const remove = (madeIn?: string, contract?: string) =>
       api.handlePhotoDelete(
         bearer(
           token(),
           {
             method: "DELETE",
-            headers:
-              madeIn === undefined ? {} : { "X-Fitness-Made-In": madeIn },
+            headers: {
+              ...(madeIn === undefined ? {} : { "X-Fitness-Made-In": madeIn }),
+              ...declared(contract),
+            },
           },
           `/api/app/photos/${id}`,
         ),
@@ -764,10 +770,13 @@ describe.skipIf(!configured)("app API", () => {
     expect(await stored()).toEqual([]);
 
     // From contract 10, a photo change names the account it was made in.
-    const unnamed = await upload();
-    expect(unnamed.status).toBe(400);
-    expect(await body(unnamed)).toEqual(missing);
-    expect(await stored()).toEqual([]);
+    for (const contract of naming)
+      for (const madeIn of unnamedAccounts) {
+        const unnamed = await upload(madeIn, contract);
+        expect(unnamed.status).toBe(400);
+        expect(await body(unnamed)).toEqual(missing);
+        expect(await stored()).toEqual([]);
+      }
 
     // Builds released before contract 10 send none, and still save.
     expect(await body(await upload(undefined, "9"))).toEqual({ saved: true });
@@ -794,20 +803,26 @@ describe.skipIf(!configured)("app API", () => {
       code: "other_account",
     });
     expect((await read(`?owner=${owner}`)).status).toBe(200);
-    const unnamedRead = await read("");
-    expect(unnamedRead.status).toBe(400);
-    expect(unnamedRead.headers.get("content-type")).not.toBe("image/png");
-    expect(await body(unnamedRead)).toEqual(missing);
+    for (const contract of naming)
+      for (const query of ["", "?owner="]) {
+        const unnamedRead = await read(query, contract);
+        expect(unnamedRead.status).toBe(400);
+        expect(unnamedRead.headers.get("content-type")).not.toBe("image/png");
+        expect(await body(unnamedRead)).toEqual(missing);
+      }
     expect((await read("", "9")).status).toBe(200);
 
     const removedElsewhere = await remove("user_another_account");
     expect(removedElsewhere.status).toBe(409);
     expect(await body(removedElsewhere)).toEqual(refusal);
     expect(await stored()).toEqual([id]);
-    const removedUnnamed = await remove();
-    expect(removedUnnamed.status).toBe(400);
-    expect(await body(removedUnnamed)).toEqual(missing);
-    expect(await stored()).toEqual([id]);
+    for (const contract of naming)
+      for (const madeIn of unnamedAccounts) {
+        const removedUnnamed = await remove(madeIn, contract);
+        expect(removedUnnamed.status).toBe(400);
+        expect(await body(removedUnnamed)).toEqual(missing);
+        expect(await stored()).toEqual([id]);
+      }
 
     expect(await body(await upload(owner))).toEqual({ saved: true });
     expect(await body(await remove(owner))).toEqual({ deleted: true });

@@ -341,7 +341,7 @@ export function WeekEditor({
     revision: settingsRevision,
     data: settings,
   };
-  const weekRange = `${formatShortDate(days[0] ?? monday)} – ${formatShortDate(days[6] ?? monday)}`;
+  const weekRange = `${formatShortDate(days[0] ?? monday)} – ${formatShortDate(days.at(-1) ?? monday)}`;
   // Read by the window's pointer listeners between renders.
   const current = useRef<{
     rows: typeof rows;

@@ -15,6 +15,14 @@ const configured = {
   FITNESS_DEVICE_ENROLLMENT: "",
   FITNESS_DEVICE_CLIENT_IDS: "",
 };
+/** The main server's port: FITNESS_TEST_PORT, or 3025. */
+const port = Number(process.env.FITNESS_TEST_PORT || 3025);
+if (!Number.isInteger(port) || port < 1 || port > 65535)
+  throw new Error("FITNESS_TEST_PORT must be a port number.");
+if (port === 3026)
+  throw new Error(
+    "FITNESS_TEST_PORT can't be 3026, which the configured server uses.",
+  );
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
@@ -28,7 +36,7 @@ export default defineConfig({
   workers: 1,
   timeout: 60000,
   use: {
-    baseURL: "http://localhost:3025",
+    baseURL: `http://localhost:${port}`,
     channel: "chromium",
     trace: "retain-on-failure",
   },
@@ -51,8 +59,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "bun run dev",
-      url: "http://localhost:3025",
+      command: `bunx vite --host 127.0.0.1 --port ${port} --strictPort`,
+      url: `http://localhost:${port}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60000,
     },

@@ -15,6 +15,7 @@ import type { AssistantClient } from "@bent/fitness-contracts/onboarding";
 import { planChosen } from "@bent/fitness-contracts/domain";
 import { useAccount } from "../../account/AccountProvider";
 import { useSetupAvailability } from "../../account/setup";
+import { shownConnector } from "../../account/setup-availability";
 import { openPlanProposal } from "../../account/website";
 import { Button } from "../../ui/Button";
 import { Field, Segmented } from "../../ui/Form";
@@ -42,8 +43,7 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
   const { owner, sync, settings } = useAccount();
   // An account without a plan yet goes back to choosing how to set one up.
   const planned = settings ? planChosen(settings) : true;
-  const current = useSetupAvailability();
-  const endpoint = current.answered ? current.assistantEndpoint : opened;
+  const endpoint = shownConnector(opened, useSetupAvailability());
   const [client, setClient] = useState<AssistantClient>("claude");
   // Which copy button last ran, and what happened.
   const [status, setStatus] = useState<{ target: "connector" | "prompt"; text: string } | null>(null);
