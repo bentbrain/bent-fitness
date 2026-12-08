@@ -27,6 +27,7 @@ import {
   roundedTargetRemaining,
   runSchema,
   scheduled,
+  scheduledFromStart,
   scheduledSessions,
   scheduledSessionsFromStart,
   sessionResults,
@@ -250,9 +251,10 @@ function training(account: Account, date: string) {
 }
 
 /**
- * The day's plan. Added sessions carry their run steps or routine only
- * with training plan access, `includeAdditionalDetails`; otherwise their
- * ID, type and name.
+ * The day's plan as Week shows it: a rest day before the plan's start date
+ * unless the date has its own dated plan. Added sessions carry their run
+ * steps or routine only with training plan access, `includeAdditionalDetails`;
+ * otherwise their ID, type and name.
  */
 function plan(
   account: Account,
@@ -260,7 +262,7 @@ function plan(
   includeAdditionalDetails: boolean,
 ) {
   if (!account.settings) return null;
-  const planned = scheduled(account.settings, date);
+  const planned = scheduledFromStart(account.settings, date);
   const additional = account.settings.extraSessions?.[date];
   return {
     type: planned.type,

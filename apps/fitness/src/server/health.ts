@@ -13,10 +13,10 @@ import {
   completedActivity,
   localDate,
   multipleSessionsContract,
-  plannedSession,
+  plannedSessionFromStart,
   regularSessionId,
   runSchema,
-  scheduledSessions,
+  scheduledSessionsFromStart,
   sessionResults,
   settingsId,
   settingsSchema,
@@ -262,15 +262,16 @@ async function decide(
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
     settings?.kind === "settings" &&
-    scheduledSessions(settings, date).filter(({ type }) => type === "run")
-      .length > 1;
+    scheduledSessionsFromStart(settings, date).filter(
+      ({ type }) => type === "run",
+    ).length > 1;
   // A Health run without a session tag can complete only the regular run
   // session, and only while that has no result, including one from a run
   // earlier in this import. Like a run logged in Fitness, it is otherwise
   // unplanned on a date with run sessions.
   const runSessionsDone = (date: string) => {
     if (!sessionsEnabled || settings?.kind !== "settings") return false;
-    const plans = scheduledSessions(settings, date);
+    const plans = scheduledSessionsFromStart(settings, date);
     const done = sessionResults(
       plans,
       completedActivity(
@@ -298,7 +299,7 @@ async function decide(
     if (!id || !sessionsEnabled) return;
     const available =
       settings?.kind === "settings" &&
-      plannedSession(settings, run.date, id)?.type === "run";
+      plannedSessionFromStart(settings, run.date, id)?.type === "run";
     taggedRuns.set(sample, { ...run, id, available });
   }
   for (const [sample, run] of receivedRuns) {

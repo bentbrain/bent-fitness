@@ -44,6 +44,7 @@ const {
   completedActivity,
   defaultSettings,
   regularSessionId,
+  scheduled,
   settingsId,
   settingsSchema,
 } = await import("@bent/fitness-contracts/domain");
@@ -3094,6 +3095,80 @@ describe("device import", () => {
           week: { done: 2, planned: 2, plannedDone: 1 },
           unplanned: 1,
         });
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "links no Health run to the repeating week before the plan's start date",
+    async () => {
+      // A Tuesday, which the default schedule plans as one run, a week
+      // before the plan starts.
+      const date = "2026-11-17";
+      const separate = isolatedSchema("fitness_prestart_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
+        const settings = defaultSettings("2026-11-24", timezone);
+        expect(scheduled(settings, date).type).toBe("run");
+        expect(
+          (
+            await saveRecord(owner, {
+              operationId: crypto.randomUUID(),
+              id: settingsId,
+              revision: 0,
+              data: settings,
+            })
+          ).status,
+        ).toBe("saved");
+        const key = await deviceKey();
+        const sample = (n: number, km: number) => ({
+          ref: ref("r", n),
+          name: "Running",
+          start: `${date}T0${n}:00:00+10:00`,
+          duration: 30 * 60,
+          distance: { qty: km, units: "km" },
+        });
+        const imported = await post(key, {
+          data: {
+            workouts: [
+              { ...sample(6, 5), planSessionId: regularSessionId },
+              sample(7, 6),
+              sample(8, 7),
+            ],
+          },
+        });
+        expect(await imported.json()).toMatchObject({
+          outcomes: [{ code: "new" }, { code: "new" }, { code: "new" }],
+        });
+        const records = await loadRecords(owner);
+        const runs = records
+          .map(({ data }) => data)
+          .filter((data) => data.kind === "run" && data.date === date);
+        // The tag names a session Week doesn't show, and the untagged runs
+        // have no regular run to complete or to be counted apart from.
+        expect(runs).toHaveLength(3);
+        expect(runs).toContainEqual({
+          kind: "run",
+          date,
+          distanceKm: 5,
+          minutes: 30,
+          notes: "Apple Health",
+          unplanned: true,
+        });
+        for (const distanceKm of [6, 7])
+          expect(runs).toContainEqual({
+            kind: "run",
+            date,
+            distanceKm,
+            minutes: 30,
+            notes: "Apple Health",
+          });
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());
