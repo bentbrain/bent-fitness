@@ -581,7 +581,7 @@ function WeekScene({ after }: { after: boolean }) {
             <div
               key={day}
               className={cn(
-                "grid grid-cols-[3.5rem_0.625rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-1.5",
+                "grid grid-cols-[3.5rem_0.625rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-1.5 max-[359px]:gap-x-1.5",
                 today && "bg-volt text-volt-foreground",
               )}
             >
