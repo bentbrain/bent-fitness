@@ -111,36 +111,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  /// Starts the run the Watch shows once iPhone has loaded today's plan from Fitness and it
-  /// still has this run, unchanged. A run the plan no longer has never starts. When iPhone
-  /// can't load the plan, the runner chooses whether to start it anyway.
-  func startChecked(_ chosen: RunPlan, phone: WatchConnection = .shared) async {
-    guard !checking, !starting, session == nil, !saving else { return }
-    checking = true
-    message = nil
-    uncheckedStart = nil
-    let replied = await phone.fetchFreshSnapshot()
-    checking = false
-    let confirmed = replied && phone.snapshotFreshness == .confirmed
-    switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
-    case .start(let latest):
-      await start(latest)
-    case .removed:
-      message = "This run isn't in today's plan any more."
-    case .changed:
-      message = "Today's run changed. Check it, then start again."
-    case .unconfirmed:
-      uncheckedStart = chosen
-    }
-  }
-
-  /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
-  func startUnchecked() async {
-    guard let run = uncheckedStart else { return }
-    uncheckedStart = nil
-    await start(run)
-  }
-
   func start(_ run: RunPlan) async {
     guard !starting, session == nil, !saving, run.isCurrent else { return }
     guard readyToStart(run) else { return }
@@ -377,14 +347,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  func dismissMessage() {
-    message = nil
-  }
-
-  func report(_ text: String) {
-    message = text
-  }
-
   private func updateHalfway(_ builder: HKLiveWorkoutBuilder, workoutMetres: Double) {
     guard let session, session.state == .running, !pauseRequested,
       let tracking = halfway, !tracking.announced else { return }
@@ -588,6 +550,46 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     _ workoutBuilder: HKLiveWorkoutBuilder,
     didCollectDataOf collectedTypes: Set<HKSampleType>
   ) {}
+}
+
+extension RunWorkout {
+  func dismissMessage() {
+    message = nil
+  }
+
+  func report(_ text: String) {
+    message = text
+  }
+
+  /// Starts the run the Watch shows once iPhone has loaded today's plan from Fitness and it
+  /// still has this run, unchanged. A run the plan no longer has never starts. When iPhone
+  /// can't load the plan, the runner chooses whether to start it anyway.
+  func startChecked(_ chosen: RunPlan, phone: WatchConnection = .shared) async {
+    guard !checking, !starting, session == nil, !saving else { return }
+    checking = true
+    message = nil
+    uncheckedStart = nil
+    let replied = await phone.fetchFreshSnapshot()
+    checking = false
+    let confirmed = replied && phone.snapshotFreshness == .confirmed
+    switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
+    case .start(let latest):
+      await start(latest)
+    case .removed:
+      message = "This run isn't in today's plan any more."
+    case .changed:
+      message = "Today's run changed. Check it, then start again."
+    case .unconfirmed:
+      uncheckedStart = chosen
+    }
+  }
+
+  /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
+  func startUnchecked() async {
+    guard let run = uncheckedStart else { return }
+    uncheckedStart = nil
+    await start(run)
+  }
 }
 
 private extension RunWorkout {
