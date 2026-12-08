@@ -331,10 +331,17 @@ export function useWeekEditor({
     );
   }
 
-  // The run form saves on its own, as it does when the website leaves the
-  // editor for it, so Undo and Redo start again from the plan it saves.
-  const openStructuredRun = (day: string) => {
+  /** Ends editing, with its selection and history. */
+  function finish() {
+    select([]);
     setEdits({ monday, history: emptyWeekEditHistory });
+    onDone();
+  }
+
+  // The run form saves on its own, so opening it ends editing, as leaving
+  // the website's editor for it does.
+  const openStructuredRun = (day: string) => {
+    finish();
     navigation.navigate("Run", { date: day, addSession: true });
   };
 
@@ -444,11 +451,7 @@ export function useWeekEditor({
           label={editCopy.done}
           tone="primary"
           size="md"
-          onPress={() => {
-            select([]);
-            setEdits({ monday, history: emptyWeekEditHistory });
-            onDone();
-          }}
+          onPress={finish}
           testID="week-edit-done"
         />
       </View>

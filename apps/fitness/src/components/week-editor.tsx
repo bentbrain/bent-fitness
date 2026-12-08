@@ -283,8 +283,8 @@ export function WeekEditor({
   const [selected, setSelected] = useState<DaySessionRef[]>([]);
   const [drag, setDrag] = useState<{ key: string; over?: string }>();
   const [announcement, setAnnouncementState] = useState({ text: "", count: 0 });
-  // A repeated announcement alternates a trailing space, so the live region
-  // changes and screen readers read it again.
+  // Each announcement replaces the live region's message, so screen readers
+  // read a repeated one again.
   const setAnnouncement = (text: string) =>
     setAnnouncementState((current) => ({ text, count: current.count + 1 }));
   const rowsRef = useRef(new Map<string, HTMLDivElement>());
@@ -1049,9 +1049,9 @@ export function WeekEditor({
         data-slot="week-editor-announcement"
         className="sr-only"
         aria-live="polite"
+        aria-atomic="true"
       >
-        {announcement.text}
-        {announcement.count % 2 ? "\u00a0" : ""}
+        <span key={announcement.count}>{announcement.text}</span>
       </p>
     </section>
   );
