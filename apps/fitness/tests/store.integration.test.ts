@@ -534,19 +534,32 @@ test.skipIf(!configured)(
       );
 
       // History starts with the plan as it was: the first change keeps it.
-      expect(await save(settings, settingsId)).toMatchObject({
-        status: "saved",
-      });
+      // A change an iPhone queued offline three days ago keeps that date.
+      const queued = {
+        until: addDays(today, -3),
+        schedule: thursdayRun.schedule,
+      };
+      expect(
+        await save({ ...settings, planHistory: [queued] }, settingsId),
+      ).toMatchObject({ status: "saved" });
       const kept = (await current(settingsId)).data;
       if (kept.kind !== "settings") throw Error("Expected settings");
-      expect(kept.planHistory).toEqual([
-        { until: addDays(today, -1), schedule: thursdayRun.schedule },
+      expect(kept.planHistory).toEqual([queued]);
+      // A change sent without a date takes yesterday.
+      expect(await save(thursdayRun, settingsId)).toMatchObject({
+        status: "saved",
+      });
+      const changed = (await current(settingsId)).data;
+      if (changed.kind !== "settings") throw Error("Expected settings");
+      expect(changed.planHistory).toEqual([
+        queued,
+        { until: addDays(today, -1), schedule: settings.schedule },
       ]);
       // A save can't rewrite or drop it.
       expect(
         await save(
           {
-            ...kept,
+            ...changed,
             calories: 2600,
             planHistory: [
               { until: addDays(today, -20), schedule: settings.schedule },
@@ -555,7 +568,7 @@ test.skipIf(!configured)(
           settingsId,
         ),
       ).toMatchObject({ status: "saved" });
-      const dropped: Settings = { ...kept, calories: 2700 };
+      const dropped: Settings = { ...changed, calories: 2700 };
       delete dropped.planHistory;
       expect(await save(dropped, settingsId)).toMatchObject({
         status: "saved",
@@ -563,7 +576,7 @@ test.skipIf(!configured)(
       const final = (await current(settingsId)).data;
       expect(final).toMatchObject({
         calories: 2700,
-        planHistory: kept.planHistory,
+        planHistory: changed.planHistory,
       });
     } finally {
       await isolated.drop();

@@ -3,6 +3,7 @@ import {
   defaultSettings,
   maximumPlanHistory,
   planHistoryContract,
+  recordBodyLimit,
   recordPlanChange,
   recordedTime,
   repeatingWeekOn,
@@ -214,6 +215,164 @@ describe("plan history", () => {
   });
 });
 
+describe("plan history across a change", () => {
+  // Strength on Monday and Wednesday, taking turns through A and B.
+  const twoDays: Settings = {
+    ...before,
+    schedule: ["strength", "rest", "strength", "rest", "rest", "rest", "rest"],
+  };
+  const threeDays: Settings = {
+    ...twoDays,
+    schedule: [
+      "strength",
+      "strength",
+      "strength",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+    ],
+  };
+  const routineOn = (settings: Settings, date: string) =>
+    scheduledSessionsFromStart(settings, date)[0]?.routine?.name;
+
+  test("strength days keep taking turns after the week changes", () => {
+    expect(routineOn(twoDays, "2026-12-07")).toBe("Strength A");
+    expect(routineOn(twoDays, today)).toBe("Strength B");
+    // On Wednesday, Tuesday becomes a strength day.
+    const saved = recordPlanChange(twoDays, threeDays, 16, today);
+    expect(routineOn(saved, "2026-12-07")).toBe("Strength A");
+    expect(routineOn(saved, "2026-12-08")).toBeUndefined();
+    expect(routineOn(saved, today)).toBe("Strength B");
+    expect(routineOn(saved, "2026-12-14")).toBe("Strength A");
+    expect(routineOn(saved, "2026-12-15")).toBe("Strength B");
+    expect(routineOn(saved, "2026-12-16")).toBe("Strength A");
+    // Without history, every date counts with the current week as before.
+    expect(routineOn(threeDays, "2026-12-14")).toBe(
+      routineOn({ ...saved, planHistory: undefined }, "2026-12-14"),
+    );
+    // Dates before the start date still count back from it.
+    expect(routineOn(saved, "2026-10-26")).toBe(
+      routineOn(twoDays, "2026-10-26"),
+    );
+  });
+
+  test("a change queued on an earlier day keeps the date it was made", () => {
+    // Made offline on Monday, sent on Wednesday.
+    const queued = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
+    expect(queued.planHistory?.[0]?.until).toBe("2026-12-06");
+    expect(recordPlanChange(before, queued, 16, today).planHistory).toEqual(
+      queued.planHistory,
+    );
+    // A second change queued on Tuesday follows it.
+    const next = recordPlanChange(
+      queued,
+      { ...queued, schedule: before.schedule },
+      16,
+      "2026-12-08",
+    );
+    expect(
+      recordPlanChange(queued, next, 16, today).planHistory?.map(
+        ({ until }) => until,
+      ),
+    ).toEqual(["2026-12-06", "2026-12-07"]);
+  });
+
+  test("a queued date must follow the kept history and come before today", () => {
+    const sent = (until: string, schedule = before.schedule) => ({
+      ...withThursdayRun,
+      planHistory: [{ until, schedule }],
+    });
+    const yesterday = [{ until: "2026-12-08", schedule: before.schedule }];
+    // Today or later is not a past date.
+    expect(
+      recordPlanChange(before, sent(today), 16, today).planHistory,
+    ).toEqual(yesterday);
+    // The week it names must be the one the change replaces.
+    expect(
+      recordPlanChange(
+        before,
+        sent("2026-12-01", withThursdayRun.schedule),
+        16,
+        today,
+      ).planHistory,
+    ).toEqual(yesterday);
+    // It can't come before a week already kept.
+    const kept = recordPlanChange(before, withThursdayRun, 16, "2026-12-07");
+    expect(
+      recordPlanChange(
+        kept,
+        {
+          ...kept,
+          schedule: before.schedule,
+          planHistory: [
+            ...kept.planHistory!,
+            { until: "2026-12-05", schedule: withThursdayRun.schedule },
+          ],
+        },
+        16,
+        today,
+      ).planHistory?.map(({ until }) => until),
+    ).toEqual(["2026-12-06", "2026-12-08"]);
+  });
+
+  test("earlier weeks don't count toward the size an edit may reach", () => {
+    // Long names in four-byte characters make each earlier week large.
+    const wide = (length: number) => "\u{1D4E7}".repeat(length);
+    const run = {
+      name: wide(160),
+      steps: Array.from({ length: 40 }, () => ({
+        name: wide(80),
+        metric: "time" as const,
+        target: 60,
+      })),
+    };
+    const weeklyRuns = Object.fromEntries(
+      [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ].map((day) => [day, run]),
+    );
+    const settings = settingsSchema.parse({
+      ...before,
+      extraSessions: {
+        [today]: [{ id: crypto.randomUUID(), type: "run", run }],
+      },
+    });
+    const large: Settings = {
+      ...settings,
+      planHistory: Array.from({ length: maximumPlanHistory }, (_, i) => ({
+        until: new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10),
+        schedule: before.schedule,
+        weeklyRuns,
+      })),
+    };
+    expect(
+      new TextEncoder().encode(JSON.stringify(large)).length,
+    ).toBeGreaterThan(recordBodyLimit);
+    // An edit validates, and the save keeps the newest weeks that fit.
+    expect(settingsSchema.safeParse({ ...large, calories: 2600 }).success).toBe(
+      true,
+    );
+    const saved = recordPlanChange(
+      large,
+      { ...large, calories: 2600 },
+      16,
+      today,
+    );
+    expect(saved.planHistory?.length).toBeLessThan(maximumPlanHistory);
+    expect(saved.planHistory?.at(-1)).toEqual(large.planHistory?.at(-1));
+    expect(
+      new TextEncoder().encode(JSON.stringify(saved)).length,
+    ).toBeLessThanOrEqual(recordBodyLimit - 1024);
+  });
+});
+
 describe("recorded runs", () => {
   const run = (notes = ""): Extract<Entity, { kind: "run" }> => ({
     kind: "run",
@@ -314,5 +473,29 @@ describe("recorded runs", () => {
       updatedAt: "2026-12-08T19:00:00.000Z",
     };
     expect(recordedTime(legacy)).toBe("2026-12-08T19:00:00.000Z");
+  });
+
+  test("times in other ISO forms compare as instants", () => {
+    const at = (recordedAt: string): RecordEntry => ({
+      id: "00000000-0000-4000-8000-000000000004",
+      revision: 1,
+      data: { ...run(), recordedAt },
+      updatedAt: "2026-12-08T21:00:00.000Z",
+    });
+    expect(recordedTime(at("2026-12-08T09:00:00Z"))).toBe(
+      "2026-12-08T09:00:00.000Z",
+    );
+    expect(
+      recordedTime(at("2026-12-08T09:00:00Z")) <
+        recordedTime(at("2026-12-08T09:00:00.100Z")),
+    ).toBe(true);
+    expect(
+      withRecordedAt(
+        { ...run(), recordedAt: "2026-12-08T09:00:00Z" },
+        null,
+        16,
+        new Date(),
+      ).recordedAt,
+    ).toBe("2026-12-08T09:00:00.000Z");
   });
 });

@@ -382,8 +382,9 @@ export const settingsSchema = z
   })
   .refine(
     (settings) =>
-      (!settings.extraSessions && !settings.planHistory) ||
-      fitsRecordBody(settings),
+      !settings.extraSessions ||
+      // Saves drop the oldest earlier weeks to fit, so they don't count.
+      fitsRecordBody({ ...settings, planHistory: undefined }),
     {
       message:
         "This plan is too large to sync. Remove older added sessions or shorten their run steps.",
@@ -944,9 +945,12 @@ function sameRepeatingWeek(
  * records contract 16, a change to the repeating week keeps the week it
  * replaces, up to yesterday, in `planHistory`, so earlier dates keep the
  * sessions they had. Later changes on the same day replace only the
- * current week. The history always continues `before`'s: a save can't
- * rewrite it. The oldest weeks go first once settings keep
- * `maximumPlanHistory` of them or grow too large to sync.
+ * current week. A change queued on an earlier day, such as on an iPhone
+ * offline, keeps the date it was made: `after` names it by adding the
+ * week it replaces to `before`'s history. Otherwise the history always
+ * continues `before`'s, so a save can't rewrite it. The oldest weeks go
+ * first once settings keep `maximumPlanHistory` of them or grow too large
+ * to sync.
  */
 export function recordPlanChange(
   before: Settings | null | undefined,
@@ -957,9 +961,25 @@ export function recordPlanChange(
   const saved: Settings = { ...after };
   delete saved.planHistory;
   if (storedContract < planHistoryContract) return saved;
-  const history = [...(before?.planHistory ?? [])];
-  const until = addDays(today, -1);
+  const base = before?.planHistory ?? [];
+  const history = [...base];
   const newest = history.at(-1)?.until;
+  const yesterday = addDays(today, -1);
+  const sent = after.planHistory;
+  const queued =
+    before &&
+    sent?.length === base.length + 1 &&
+    sameData(sent.slice(0, -1), base)
+      ? sent.at(-1)
+      : undefined;
+  const until =
+    queued &&
+    before &&
+    sameRepeatingWeek(queued, before) &&
+    (newest === undefined || newest < queued.until) &&
+    queued.until <= yesterday
+      ? queued.until
+      : yesterday;
   if (
     before &&
     !sameRepeatingWeek(before, after) &&
@@ -997,7 +1017,12 @@ export function withRecordedAt(
   const kept = previous
     ? (previous.recordedAt ?? previousSavedAt ?? run.recordedAt)
     : run.recordedAt;
-  return { ...saved, recordedAt: kept ?? at.toISOString() };
+  return { ...saved, recordedAt: instant(kept ?? at.toISOString()) };
+}
+/** `time` in one ISO form, so times compare as text. */
+function instant(time: string) {
+  const at = Date.parse(time);
+  return Number.isNaN(at) ? time : new Date(at).toISOString();
 }
 /**
  * `data` as a save keeps it in place of `previous`, the record's data
@@ -1035,24 +1060,59 @@ export function withSaveHistory(
  * run was first recorded, or otherwise when its record was last saved.
  */
 export function recordedTime(record: Pick<RecordEntry, "data" | "updatedAt">) {
-  return record.data.kind === "run"
-    ? (record.data.recordedAt ?? record.updatedAt)
-    : record.updatedAt;
+  return instant(
+    record.data.kind === "run"
+      ? (record.data.recordedAt ?? record.updatedAt)
+      : record.updatedAt,
+  );
+}
+/**
+ * Strength days in `schedule` from `from` up to `to`, not counting `to`,
+ * or the negative count from `to` up to `from` when `to` comes first.
+ */
+function strengthDays(
+  schedule: Settings["schedule"],
+  from: string,
+  to: string,
+) {
+  const days = dayDifference(to, from);
+  const startWeekday = (new Date(from + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const weekly = schedule.filter((d) => d === "strength").length;
+  // Count a repeating weekly schedule in O(7), including earlier dates.
+  const weeks = Math.floor(days / 7);
+  let count = weeks * weekly;
+  for (let i = 0; i < days - weeks * 7; i++)
+    if (schedule[(startWeekday + i) % 7] === "strength") count++;
+  return count;
+}
+/**
+ * Strength days from the start date up to `date`, each counted with the
+ * repeating week in force on it, or the negative count when `date` comes
+ * first. Strength days take turns through the routines in this order.
+ */
+function strengthOrdinal(settings: Settings, date: string) {
+  const [from, to, sign] =
+    date >= settings.startDate
+      ? [settings.startDate, date, 1]
+      : [date, settings.startDate, -1];
+  // Each earlier week applies up to its last date, then the next one.
+  let start: string | undefined;
+  let count = 0;
+  for (const week of [...(settings.planHistory ?? []), settings]) {
+    const end = "until" in week ? addDays(week.until, 1) : undefined;
+    const low = start === undefined || start < from ? from : start;
+    const high = end === undefined || end > to ? to : end;
+    if (low < high) count += strengthDays(week.schedule, low, high);
+    start = end;
+  }
+  return sign * count;
 }
 function repeatingPlan(settings: Settings, date: string) {
   const days = dayDifference(date, settings.startDate);
   const weekday = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
   const { schedule, weeklyRuns } = repeatingWeekOn(settings, date);
   const type = schedule[weekday] ?? "rest";
-  let ordinal = 0;
-  // Count a repeating weekly schedule in O(7), including dates before the anchor.
-  const startWeekday =
-    (new Date(settings.startDate + "T12:00:00Z").getUTCDay() + 6) % 7;
-  const weekly = schedule.filter((d) => d === "strength").length;
-  const weeks = Math.floor(days / 7);
-  ordinal = weeks * weekly;
-  for (let i = 0; i < days - weeks * 7; i++)
-    if (schedule[(startWeekday + i) % 7] === "strength") ordinal++;
+  const ordinal = strengthOrdinal(settings, date);
   const routine =
     settings.routines[
       ((ordinal % settings.routines.length) + settings.routines.length) %

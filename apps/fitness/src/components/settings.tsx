@@ -6,6 +6,7 @@ import {
   displayLoad,
   formatShortDate,
   mondayOf,
+  recordPlanChange,
   scheduled,
   exercises,
   isNutrient,
@@ -1747,8 +1748,10 @@ function SettingsMenu() {
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** The next two weeks as the edited repeating week would schedule them. */
-function RotationPreview({ draft }: { draft: Settings }) {
-  const { today } = useAccount();
+function RotationPreview({ draft: edited }: { draft: Settings }) {
+  const { today, settings, sync } = useAccount();
+  // Days already past this week keep the week that applied then.
+  const draft = recordPlanChange(settings, edited, sync.storedContract, today);
   if (
     !z.iso.date().safeParse(draft.startDate).success ||
     !draft.routines.length
