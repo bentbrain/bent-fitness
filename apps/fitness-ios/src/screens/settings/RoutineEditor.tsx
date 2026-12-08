@@ -301,7 +301,7 @@ function ExerciseEditor({
           testID={`mode-${key}`}
         />
       </View>
-      <View className="flex-row items-center justify-between gap-3">
+      <View className={cn("flex-row items-center justify-between gap-3", large && "flex-col items-start gap-2")}>
         <AppText>Log both sides</AppText>
         <Switch
           accessibilityLabel={`Log both sides for ${exercise.name}`}
