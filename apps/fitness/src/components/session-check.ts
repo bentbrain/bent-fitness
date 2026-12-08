@@ -1,14 +1,8 @@
 import { useClerk } from "@clerk/tanstack-react-start";
 import { useCallback, useSyncExternalStore } from "react";
 
-/**
- * Whether Clerk has loaded in this browser and confirmed who is signed in:
- * `confirmed` once it has, `failed` when it couldn't load, and `waiting`
- * until then, including while the server renders and the page hydrates.
- * Until Clerk loads it reports the session the server saw, which another
- * tab can have changed since.
- */
-export function useSessionCheck() {
+/** Subscribes to Clerk's changes, including its loading status. */
+function useClerkChanges() {
   const clerk = useClerk();
   const subscribe = useCallback(
     (changed: () => void) => {
@@ -21,6 +15,18 @@ export function useSessionCheck() {
     },
     [clerk],
   );
+  return { clerk, subscribe };
+}
+
+/**
+ * Whether Clerk has loaded in this browser and confirmed who is signed in:
+ * `confirmed` once it has, `failed` when it couldn't load, and `waiting`
+ * until then, including while the server renders and the page hydrates.
+ * Until Clerk loads it reports the session the server saw, which another
+ * tab can have changed since.
+ */
+export function useSessionCheck() {
+  const { clerk, subscribe } = useClerkChanges();
   return useSyncExternalStore<"confirmed" | "failed" | "waiting">(
     subscribe,
     () =>
@@ -30,6 +36,20 @@ export function useSessionCheck() {
           ? "failed"
           : "waiting",
     () => "waiting",
+  );
+}
+
+/**
+ * The ID of the Clerk session signed in on this page, as Clerk in the
+ * browser reports it: `""` while nobody is signed in, and null until Clerk
+ * has loaded.
+ */
+export function useSignedInSession() {
+  const { clerk, subscribe } = useClerkChanges();
+  return useSyncExternalStore<string | null>(
+    subscribe,
+    () => (clerk.loaded ? (clerk.session?.id ?? "") : null),
+    () => null,
   );
 }
 
