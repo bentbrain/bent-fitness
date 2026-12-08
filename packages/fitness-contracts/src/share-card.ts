@@ -1,4 +1,9 @@
-import { shareCopy, shareTemplateInfo, templateStats } from "./share";
+import {
+  liftStickerRows,
+  shareCopy,
+  shareTemplateInfo,
+  templateStats,
+} from "./share";
 import type {
   RunShareContent,
   ShareContent,
@@ -88,6 +93,17 @@ const hero = (size: TextSize): Style => ({
   weight: "bold",
   tracking: "tighter",
 });
+const sizes = Object.keys(text) as TextSize[];
+/** `size`, or the largest smaller size at which `width(size)` is at most `room`. */
+function fitSize(
+  size: TextSize,
+  room: number,
+  width: (size: TextSize) => number,
+): TextSize {
+  for (let index = sizes.indexOf(size); index > 0; index -= 1)
+    if (width(sizes[index]!) <= room) return sizes[index]!;
+  return sizes[0]!;
+}
 
 const advance = 0.6;
 /** The height of capitals and figures, as a share of the font size. */
@@ -311,12 +327,21 @@ function heroBlock(
   labelColour?: string,
 ): Block {
   if (!stat) return empty;
-  const style = hero(size);
-  const unitStyle: Style = {
-    size: unitFor[size] ?? "base",
+  const unitStyleFor = (at: TextSize): Style => ({
+    size: unitFor[at] ?? "base",
     weight: "medium",
     tracking: "normal",
-  };
+  });
+  // A long figure, such as a workout over an hour, steps down a size until it fits.
+  const fitted = fitSize(
+    size,
+    frame.width,
+    (at) =>
+      textWidth(stat.value, hero(at)) +
+      (stat.unit ? 6 + textWidth(stat.unit, unitStyleFor(at)) : 0),
+  );
+  const style = hero(fitted);
+  const unitStyle = unitStyleFor(fitted);
   const valueWidth = textWidth(stat.value, style);
   const unitWidth = stat.unit ? 6 + textWidth(stat.unit, unitStyle) : 0;
   const number: Block = {
@@ -432,7 +457,8 @@ function splitBars(
   const quickest = Math.min(...splits);
   const slowest = Math.max(...splits);
   const span = slowest - quickest || 1;
-  const gap = 5;
+  // Narrower gaps for long runs, so every kilometre keeps a bar.
+  const gap = Math.min(5, (frame.width / splits.length) * 0.3);
   const barWidth = (frame.width - gap * (splits.length - 1)) / splits.length;
   const height = 56;
   return {
@@ -747,11 +773,12 @@ function splitColumns(draw: Draw, splits: number[], frame: Frame): Block {
   const quickest = Math.min(...splits);
   const slowest = Math.max(...splits);
   const span = slowest - quickest || 1;
-  const gap = 6;
+  const gap = Math.min(6, (frame.width / splits.length) * 0.3);
   const width = (frame.width - gap * (splits.length - 1)) / splits.length;
   const tall = 150;
   const small: Style = { size: "xs", weight: "semibold", tracking: "tight" };
   const showPace = width >= textWidth("0:00", small);
+  const showNumbers = width >= textWidth(String(splits.length), styles.label);
   return {
     height: cap(small) + 8 + tall + 10 + cap(styles.label),
     draw: (y) =>
@@ -767,9 +794,13 @@ function splitColumns(draw: Draw, splits: number[], frame: Frame): Block {
               ? textEl(draw, pace, mid, barTop - 8, small, white, "middle")
               : "") +
             `<rect x="${r(x)}" y="${r(barTop)}" width="${r(width)}" height="${h}" rx="6" fill="${seconds === quickest ? volt : "rgba(255,255,255,0.9)"}"/>` +
-            label(draw, String(index + 1), { x, width, align: "middle" }).draw(
-              y + cap(small) + 8 + tall + 10,
-            )
+            (showNumbers
+              ? label(draw, String(index + 1), {
+                  x,
+                  width,
+                  align: "middle",
+                }).draw(y + cap(small) + 8 + tall + 10)
+              : "")
           );
         })
         .join(""),
@@ -788,29 +819,42 @@ function workoutLayout(
     case "liftSticker": {
       const draw = { family, tone: tones.photo };
       const stats = templateStats(content, template, fields);
-      const rowStyle = hero("3xl");
-      const rows = exercises.slice(0, 4).map((exercise): Block => ({
-        height: cap(styles.label) + 10 + cap(rowStyle),
-        draw: (y) => {
-          const baseline = y + cap(styles.label) + 10 + cap(rowStyle);
+      const rows = exercises
+        .slice(0, liftStickerRows)
+        .map((exercise): Block => {
           const scheme = exercise.scheme;
           const loadText = loads && exercise.load ? exercise.load : "";
-          return (
-            label(draw, exercise.name, full).draw(y) +
-            textEl(draw, scheme, full.x, baseline, rowStyle, white) +
-            (loadText
-              ? textEl(
-                  draw,
-                  loadText,
-                  full.x + textWidth(scheme, rowStyle) + 14,
-                  baseline,
-                  rowStyle,
-                  volt,
-                )
-              : "")
+          // A long row, such as each side of a one-arm row with its weight, steps down a size.
+          const rowStyle = hero(
+            fitSize(
+              "3xl",
+              full.width,
+              (at) =>
+                textWidth(scheme, hero(at)) +
+                (loadText ? 14 + textWidth(loadText, hero(at)) : 0),
+            ),
           );
-        },
-      }));
+          return {
+            height: cap(styles.label) + 10 + cap(rowStyle),
+            draw: (y) => {
+              const baseline = y + cap(styles.label) + 10 + cap(rowStyle);
+              return (
+                label(draw, exercise.name, full).draw(y) +
+                textEl(draw, scheme, full.x, baseline, rowStyle, white) +
+                (loadText
+                  ? textEl(
+                      draw,
+                      loadText,
+                      full.x + textWidth(scheme, rowStyle) + 14,
+                      baseline,
+                      rowStyle,
+                      volt,
+                    )
+                  : "")
+              );
+            },
+          };
+        });
       const lower = stack(
         [
           header(draw, content, fields, full),

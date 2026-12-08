@@ -474,4 +474,126 @@ describe("card layout", () => {
     expect(gridBottom).toBeLessThan(Math.min(...textTops));
     expect(svg).toContain("more exercises");
   });
+
+  test("keeps long figures, rows and split charts inside the card", () => {
+    // Each text's horizontal extent, from its position, anchor and monospaced advance.
+    const overflow = (svg: string) =>
+      [...svg.matchAll(/<text ([^>]*)>([^<]*)</g)]
+        .map(([, attributes, escaped]) => {
+          const attribute = (name: string) =>
+            attributes!.match(new RegExp(` ${name}="([^"]*)"`))?.[1];
+          const value = escaped!
+            .replaceAll("&lt;", "<")
+            .replaceAll("&gt;", ">")
+            .replaceAll("&quot;", '"')
+            .replaceAll("&amp;", "&");
+          const width =
+            value.length *
+            (Number(attribute("font-size")) * 0.6 +
+              Number(attribute("letter-spacing") ?? 0));
+          const anchor = attribute("text-anchor");
+          const left =
+            Number(attribute("x")) -
+            (anchor === "end" ? width : anchor === "middle" ? width / 2 : 0);
+          return { value, left, right: left + width };
+        })
+        .filter((text) => text.left < -0.5 || text.right > 360.5)
+        .map((text) => text.value)
+        .concat(
+          [...svg.matchAll(/<rect [^>]*width="(-[\d.]+)"/g)].map(
+            () => "negative bar",
+          ),
+        );
+    const long = {
+      ...workout,
+      finishedAt: "2026-12-08T08:05:00.000Z",
+      exercises: [
+        {
+          prescription: {
+            id: "custom-row",
+            name: "One-arm row",
+            sets: 3,
+            min: 6,
+            max: 10,
+            mode: "reps" as const,
+            side: true,
+            rest: 60,
+            load: "dumbbell" as const,
+          },
+          sets: [
+            { ...set(10, 32.5), right: 6 },
+            { ...set(10, 32.5), right: 8 },
+          ],
+        },
+        {
+          prescription: {
+            id: "custom-squat",
+            name: "Back squat",
+            sets: 5,
+            min: 5,
+            max: 5,
+            mode: "reps" as const,
+            side: false,
+            rest: 120,
+            load: "barbell" as const,
+          },
+          sets: Array.from({ length: 5 }, () => set(20, 100)),
+        },
+      ],
+    };
+    const workoutContent = workoutShareContent(long, "kg");
+    for (const template of workoutShareTemplates)
+      expect(
+        overflow(
+          shareCardSvg({
+            template,
+            content: workoutContent,
+            fields: defaultWorkoutShareFields,
+          }),
+        ),
+      ).toEqual([]);
+    const ultra = runShareContent({
+      name: "Fifty miles",
+      run: { ...run, distanceKm: 80.5, minutes: 600 },
+      details: {
+        ...details,
+        movingSeconds: 36000,
+        splits: Array.from({ length: 80 }, (_, index) => ({
+          seconds: 420 + (index % 9) * 5,
+          metres: 1000,
+        })),
+      },
+      hasRoute: true,
+    });
+    for (const template of runShareTemplates)
+      expect(
+        overflow(
+          shareCardSvg({
+            template,
+            content: ultra,
+            fields: { ...defaultRunShareFields, splits: true },
+            routeImage: "data:image/png;base64,AA==",
+          }),
+        ),
+      ).toEqual([]);
+  });
+
+  test("offers Weights on Lift sticker only when an exercise it lists has one", () => {
+    const unweighted = workout.exercises[1]!;
+    const content = workoutShareContent(
+      {
+        ...workout,
+        exercises: [
+          unweighted,
+          unweighted,
+          unweighted,
+          unweighted,
+          workout.exercises[0]!,
+        ],
+      },
+      "kg",
+    );
+    expect(shareFieldsFor(content, "liftSticker")).not.toContain("weights");
+    expect(shareFieldsFor(content, "sessionCard")).toContain("weights");
+  });
 });

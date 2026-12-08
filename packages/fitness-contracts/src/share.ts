@@ -100,6 +100,9 @@ export const shareTemplateInfo: Record<ShareTemplate, ShareTemplateInfo> = {
   },
 };
 
+/** How many exercises Lift sticker lists. */
+export const liftStickerRows = 4;
+
 /** The run templates a person can pick, with or without the route on hand. */
 export function runTemplatesFor(hasRoute: boolean): RunShareTemplate[] {
   return runShareTemplates.filter(
@@ -379,11 +382,15 @@ export function shareFieldsFor(
   }
   return workoutShareFields.filter((field) => {
     if (field === "exercises") return content.exercises.length > 0;
-    if (field === "weights")
-      return (
-        template !== "voltTotal" &&
-        content.exercises.some((exercise) => exercise.load !== "")
-      );
+    if (field === "weights") {
+      if (template === "voltTotal") return false;
+      // Lift sticker draws its first few exercises, so one of those needs a weight.
+      const drawn =
+        template === "liftSticker"
+          ? content.exercises.slice(0, liftStickerRows)
+          : content.exercises;
+      return drawn.some((exercise) => exercise.load !== "");
+    }
     if (field === "name" || field === "date") return true;
     return has.has(field);
   });
