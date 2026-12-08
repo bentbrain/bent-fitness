@@ -83,13 +83,13 @@ describe("opening a tab from a reminder, a widget link or the Health step", () =
 
   test("each link sends new params, so a second link to the same tab opens it again", () => {
     // React Navigation opens a nested screen only for params it hasn't handled, by object.
-    const params = (action: NavigationAction | undefined) =>
-      action?.payload && "params" in action.payload ? (action.payload.params as { params?: object }) : undefined;
+    const params = (value: unknown) =>
+      typeof value === "object" && value !== null && "params" in value ? value.params : undefined;
     const [first] = open("week");
     const [second] = open("week");
     expect(second).toEqual(first);
-    expect(params(second)).not.toBe(params(first));
-    expect(params(second)?.params).not.toBe(params(first)?.params);
+    expect(params(second?.payload)).not.toBe(params(first?.payload));
+    expect(params(params(second?.payload))).not.toBe(params(params(first?.payload)));
   });
 
   test("a waiting Health step opens above Week in the existing tabs", () => {

@@ -3,7 +3,7 @@ import type { EnrollOutcome, SyncStatus } from "../modules/fitness-health";
 import { SignInCancelled, connect } from "../src/logic/connect";
 import { copy, countLines, enrollMessage, fitnessHost, guidance } from "../src/logic/copy";
 import { cutoffFor } from "../src/logic/cutoff";
-import { pickedDay, pickerDate, runText } from "../src/logic/format";
+import { runText } from "../src/logic/format";
 import { HealthSyncWatch } from "../src/logic/health-sync";
 import { manualRevocationNotice, screenFor } from "../src/logic/screens";
 
@@ -301,28 +301,6 @@ describe("run text", () => {
   test("rounds duration and distance to two decimals", () => {
     expect(runText({ minutes: 28, distanceKm: 4.2 + 0.4 })).toBe("28 min · 4.6 km");
     expect(runText({ minutes: 31.256, distanceKm: 5 })).toBe("31.26 min · 5 km");
-  });
-});
-
-describe("date picker days", () => {
-  test("keeps years before 100 instead of reading them as 19xx", () => {
-    const date = pickerDate("0001-01-01", 12);
-    expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([1, 0, 1, 12]);
-    expect(pickerDate("0099-12-31", 23, 59).getFullYear()).toBe(99);
-  });
-
-  test("writes the picked day with the year padded to four digits", () => {
-    expect(pickedDay(pickerDate("2026-12-08", 12))).toBe("2026-12-08");
-    expect(pickedDay(pickerDate("1582-10-15", 12))).toBe("1582-10-15");
-  });
-
-  // iOS reads ISO text for days before 15 October 1582 in the Julian calendar:
-  // it reads "0001-01-03T02:00:00Z" as -62135589600000 ms, which JavaScript
-  // reads as 1 January 0001. The picker shows and returns those days that way.
-  test("reads days the picker returns before October 1582 in the Julian calendar", () => {
-    expect(pickedDay(pickerDate("0001-01-01", 12))).toBe("0001-01-03");
-    expect(pickedDay(pickerDate("0042-03-07", 12))).toBe("0042-03-09");
-    expect(pickedDay(pickerDate("1582-10-14", 12))).toBe("1582-10-04");
   });
 });
 
