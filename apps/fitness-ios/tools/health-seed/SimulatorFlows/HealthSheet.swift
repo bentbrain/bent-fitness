@@ -39,10 +39,10 @@ enum HealthSheet {
     app.cells[selectAll].waitForExistence(timeout: timeout)
   }
 
-  /// Turns on every requested type and allows access. A tap while the
-  /// sheet is still settling can leave the switches off, so Turn On All is
-  /// tapped again while a switch is off and the button doesn't yet read
-  /// Turn Off All, which would turn them all off.
+  /// Turns on every requested type and allows access. A Turn On All tap
+  /// made while the sheet is still settling can be lost, so each switch
+  /// still off is then turned on by itself. Tapping Turn On All again could
+  /// turn every switch off if the first tap took effect late.
   static func allowAll(in app: XCUIApplication, history: History = .all, timeout: TimeInterval = 15) {
     guard appears(in: app, timeout: timeout) else {
       XCTFail("The Health access sheet did not appear.\n\(app.debugDescription)")
@@ -53,10 +53,15 @@ enum HealthSheet {
     let allOn = NSPredicate(format: "exists == false")
     waitUntilStill(all)
     all.tap()
-    for _ in 0..<2 {
-      let on = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: allOn, object: off)], timeout: 5)
-      if on == .completed || all.staticTexts["Turn Off All"].exists { break }
-      all.tap()
+    // Each tap, including the last, has its own wait for every switch to be on.
+    var taps = 0
+    while XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: allOn, object: off)], timeout: taps == 0 ? 5 : 2)
+      != .completed && taps < 16
+    {
+      for _ in 0..<3 where off.exists && !off.isHittable { app.tables.firstMatch.swipeUp() }
+      for _ in 0..<6 where off.exists && !off.isHittable { app.tables.firstMatch.swipeDown() }
+      if off.exists { off.tap() }
+      taps += 1
     }
     if off.exists { XCTFail("The \(off.label) switch stayed off.\n\(app.debugDescription)") }
     // iOS 27 labels the button Continue for read-only requests.
