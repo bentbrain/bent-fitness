@@ -32,11 +32,14 @@ export function ExercisesScreen() {
   const library = libraryOrder(settings);
   const [chosen, setFilter] = useState<CatalogueFilter>({ kind: "all" });
   const unplanned = library.some((exercise) => !routinesWith(routines, exercise.id).length);
-  const filters: { key: string; label: string; filter: CatalogueFilter; kind?: SessionKind }[] = [
+  const filters: { key: string; label: string; name?: string; filter: CatalogueFilter; kind?: SessionKind }[] = [
     { key: "all", label: "All", filter: { kind: "all" } },
     ...routines.map((routine) => ({
       key: routine.id,
       label: routine.name,
+      // Routine names are free text, so each chip's name ends in "routine" and none
+      // shares a fixed filter's name, as on the website.
+      name: `${routine.name} routine`,
       filter: { kind: "routine", id: routine.id } as const,
       kind: settings ? routineKind(settings, routine) : undefined,
     })),
@@ -68,7 +71,7 @@ export function ExercisesScreen() {
                 <Pressable
                   key={item.key}
                   accessibilityRole="button"
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={item.name ?? item.label}
                   accessibilityState={{ selected }}
                   onPress={() => {
                     haptic("selection");

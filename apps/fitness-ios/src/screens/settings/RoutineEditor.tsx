@@ -188,6 +188,8 @@ function ExerciseEditor({
   onRemove: () => void;
 }) {
   const track = useCSSVariable("--color-primary");
+  // At accessibility text sizes the number fields stack, one per row, so their labels keep whole words.
+  const large = useLargeText();
   const key = `${routineIndex}-${position}`;
   return (
     <View
@@ -224,14 +226,14 @@ function ExerciseEditor({
           onPress={() => onMove(1)}
         />
       </View>
-      <View className="flex-row gap-3">
+      <View className={cn("flex-row gap-3", large && "flex-col")}>
         <NumberInput
           label="Sets"
           value={exercise.sets}
           integer
           onChange={(sets) => onChange({ sets: sets ?? Number.NaN })}
           inputRef={register(`sets-${key}`)}
-          className="flex-1"
+          className={cn(!large && "flex-1")}
           testID={`sets-${key}`}
         />
         <NumberInput
@@ -240,17 +242,17 @@ function ExerciseEditor({
           integer
           onChange={(rest) => onChange({ rest: rest ?? Number.NaN })}
           inputRef={register(`rest-${key}`)}
-          className="flex-1"
+          className={cn(!large && "flex-1")}
           testID={`rest-${key}`}
         />
       </View>
-      <View className="flex-row gap-3">
+      <View className={cn("flex-row gap-3", large && "flex-col")}>
         <NumberInput
           label="Minimum"
           value={exercise.min}
           onChange={(min) => onChange({ min: min ?? Number.NaN })}
           inputRef={register(`min-${key}`)}
-          className="flex-1"
+          className={cn(!large && "flex-1")}
           testID={`min-${key}`}
         />
         <NumberInput
@@ -258,7 +260,7 @@ function ExerciseEditor({
           value={exercise.max}
           onChange={(max) => onChange({ max: max ?? Number.NaN })}
           inputRef={register(`max-${key}`)}
-          className="flex-1"
+          className={cn(!large && "flex-1")}
           testID={`max-${key}`}
         />
       </View>

@@ -284,32 +284,7 @@ final class ScreenTourTests: XCTestCase {
     app.swipeDown(velocity: .fast)
     app.swipeDown(velocity: .fast)
 
-    let days = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "week-day-"))
-    var sawPlan = false
-    var sawRun = false
-    for index in 0..<min(days.count, 7) where !(sawPlan && sawRun) {
-      let day = days.element(boundBy: index)
-      guard day.exists else { continue }
-      day.tap()
-      sleep(1)
-      if !sawRun, element("record-run").exists {
-        sawRun = true
-        capture("week-04-run-day")
-        tap("record-run")
-        capture("week-05-run")
-        app.swipeUp()
-        capture("week-06-run-form")
-        back()
-      } else if !sawPlan, element("view-plan").exists, !element("start-workout").exists {
-        sawPlan = true
-        capture("week-07-strength-day")
-        tap("view-plan")
-        capture("week-08-plan")
-        app.swipeUp()
-        capture("week-09-plan-exercises")
-        back()
-      }
-    }
+    tourWeekDays()
     tap("date-today", timeout: 2)
     app.swipeUp()
     guard tap("start-workout") || tap("resume-workout") else {
