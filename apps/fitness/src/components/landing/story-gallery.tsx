@@ -6,7 +6,7 @@ import { Icon } from "../icons";
 import { useMotionAllowed } from "../ui/motion";
 import { AssistantTag } from "./assistant-stickers";
 import { StoryScene } from "./story-scenes";
-import { assistants, stories } from "./stories";
+import { assistants, sceneLabel, stories } from "./stories";
 import type { Assistant, Story } from "./stories";
 
 /** How long each story stays on screen while the gallery plays. */
@@ -352,7 +352,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
           ))}
           <div
             role="img"
-            aria-label={story.scene}
+            aria-label={sceneLabel(story, phase >= 1)}
             className="grid [grid-area:1/1]"
           >
             <StoryScene key={story.key} story={story.key} after={phase >= 1} />
@@ -431,7 +431,7 @@ function StoryCard({ story, name }: { story: Story; name: Assistant }) {
           {story.reply}
         </p>
       </div>
-      <div role="img" aria-label={story.scene} className="px-2.5">
+      <div role="img" aria-label={sceneLabel(story, after)} className="px-2.5">
         <StoryScene key={run} story={story.key} after={after} />
       </div>
       <div className="flex items-center justify-between gap-2 p-3">
