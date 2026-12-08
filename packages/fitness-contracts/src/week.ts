@@ -7,6 +7,7 @@ import {
   mondayOf,
   multipleSessionsContract,
   plannedSession,
+  plannedSessionFromStart,
   regularSessionId,
   reorganiseDays,
   sameData,
@@ -365,7 +366,8 @@ export function workoutPlanResultId(
  * The routine a workout plan page shows and whether it is an introduction
  * session. A chosen session shows its own routine. Otherwise the page shows
  * the requested routine, as the date plans it when it plans that routine,
- * or the date's planned routine.
+ * or the date's planned routine. Before the plan's start date the date
+ * follows only its dated plan and added sessions, as Week shows it.
  */
 export function planRoutine(
   settings: Settings,
@@ -375,8 +377,8 @@ export function planRoutine(
 ): { routine: Routine; intro: boolean } | undefined {
   if (!z.iso.date().safeParse(date).success) return undefined;
   const planned = sessionId
-    ? plannedSession(settings, date, sessionId)
-    : scheduled(settings, date);
+    ? plannedSessionFromStart(settings, date, sessionId)
+    : scheduledFromStart(settings, date);
   const routine = sessionId
     ? planned?.type === "strength" &&
       (!routineId || planned.routine?.id === routineId)
@@ -420,7 +422,7 @@ export function workoutSessionLink(
   if (recorded || workoutDate !== date)
     return multiple ? unplannedWorkoutSessionId : undefined;
   if (sessionId) return sessionId;
-  const regular = scheduled(settings, date);
+  const regular = scheduledFromStart(settings, date);
   return multiple &&
     regular.type === "strength" &&
     regular.routine?.id === routineId

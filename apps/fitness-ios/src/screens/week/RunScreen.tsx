@@ -7,7 +7,7 @@ import {
   completedActivity,
   formatDate,
   multipleSessionsContract,
-  plannedSession,
+  plannedSessionFromStart,
   regularSessionId,
   scheduledFromStart,
   scheduledSessionsFromStart,
@@ -94,7 +94,7 @@ export function RunScreen({
 
   if (!isDay(day) || (runId && !editing)) return <Unavailable title="Run unavailable" />;
 
-  const selected = sessionId ? plannedSession(settings, day, sessionId) : undefined;
+  const selected = sessionId ? plannedSessionFromStart(settings, day, sessionId) : undefined;
   if (sessionId && selected?.type !== "run") return <Unavailable title={sessionCopy.unavailable} />;
   const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;

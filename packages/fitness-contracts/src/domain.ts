@@ -980,6 +980,21 @@ export function plannedSession(settings: Settings, date: string, id: string) {
   );
 }
 
+/**
+ * The session `id` on `date` as Week shows it. Before the plan's start
+ * date a link to the repeating week's session finds nothing, so a saved
+ * link opens as unavailable.
+ */
+export function plannedSessionFromStart(
+  settings: Settings,
+  date: string,
+  id: string,
+) {
+  return scheduledSessionsFromStart(settings, date).find(
+    (plan) => (plan.id ?? regularSessionId) === id,
+  );
+}
+
 /** Swap planned sessions only. Activity records and the repeating week stay unchanged. */
 export function reorganiseDays(
   settings: Settings,

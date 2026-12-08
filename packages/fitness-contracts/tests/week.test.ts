@@ -7,6 +7,7 @@ import {
   defaultSettings,
   maximumExtraSessions,
   nextSession,
+  plannedSessionFromStart,
   regularSessionId,
   reorganiseDays,
   scheduledSessions,
@@ -2624,6 +2625,36 @@ describe("the plan's start date", () => {
       date: mon,
       operation: "add",
     });
+  });
+
+  test("a saved link to a repeating session before the start date finds nothing", () => {
+    expect(plannedSessionFromStart(started, tue, regularSessionId)).toBe(
+      undefined,
+    );
+    expect(plannedSessionFromStart(dated, tue, regularSessionId)).toMatchObject(
+      { type: "strength", routine: { id: routineB.id } },
+    );
+    expect(plannedSessionFromStart(dated, mon, easy.id)).toMatchObject({
+      id: easy.id,
+    });
+    // Monday's hidden repeating strength session has no plan page.
+    expect(planRoutine(started, mon, undefined, regularSessionId)).toBe(
+      undefined,
+    );
+    expect(planRoutine(started, mon)).toBeUndefined();
+    expect(planRoutine(started, wed)?.routine.id).toBe(routineA.id);
+    // A routine opened by name on that day records as unplanned.
+    expect(
+      workoutSessionLink(
+        started,
+        mon,
+        mon,
+        routineB.id,
+        undefined,
+        [],
+        plannedRunContract,
+      ),
+    ).toBeUndefined();
   });
 
   test("the week's editor changes only the sessions Week shows", () => {
