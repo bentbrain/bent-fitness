@@ -3,6 +3,7 @@ import { datePickerStyle, labelsHidden, pickerStyle, tag } from "@expo/ui/swift-
 import type { ReactNode, Ref } from "react";
 import { View } from "react-native";
 import type { TextInputInstance, TextInputProps } from "react-native";
+import { dateOfDay, dayOfDate } from "../logic/format";
 import { haptic } from "./haptics";
 import { AppText, AppTextInput } from "./Text";
 import { StyledHost } from "./host";
@@ -166,19 +167,8 @@ export function DateField({
   showLabel?: boolean;
   testID?: string;
 }) {
-  const [year, month, day] = value.split("-").map(Number);
-  const selection = new Date(year ?? 2000, (month ?? 1) - 1, day ?? 1, 12);
-  const range = maximum
-    ? {
-        end: new Date(
-          Number(maximum.slice(0, 4)),
-          Number(maximum.slice(5, 7)) - 1,
-          Number(maximum.slice(8, 10)),
-          23,
-          59,
-        ),
-      }
-    : undefined;
+  const selection = dateOfDay(value, 12);
+  const range = maximum ? { end: dateOfDay(maximum, 23, 59) } : undefined;
   return (
     <View className="flex-row items-center justify-between gap-3">
       {showLabel ? <AppText>{label}</AppText> : null}
@@ -188,10 +178,7 @@ export function DateField({
           selection={selection}
           range={range}
           displayedComponents={["date"]}
-          onDateChange={(date: Date) => {
-            const text = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-            onChange(text);
-          }}
+          onDateChange={(date: Date) => onChange(dayOfDate(date))}
           modifiers={[datePickerStyle("compact"), labelsHidden()]}
         />
       </Host>

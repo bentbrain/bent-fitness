@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AppState } from "react-native";
 import { localDate } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
+import { FitnessHealth } from "../../modules/fitness-health";
 import { clerkOAuth, keychainStore, oauthSettings } from "../auth";
 import { ApiError, createApi } from "../data/api";
 import type { Api } from "../data/api";
@@ -11,6 +12,7 @@ import { drafts, signOutRecord, sqliteStorage } from "../data/storage";
 import { RejectedChange, SyncEngine } from "../data/sync-engine";
 import { clearWatch, connectWatch, setWatchVoiceScope } from "../data/watch-connection";
 import { widget } from "../data/widget";
+import { HealthSyncWatch } from "../logic/health-sync";
 import { pruneRestOverrides, unsavedDrafts } from "../screens/week/workout/inputs";
 import type { SyncState } from "../data/sync-engine";
 import { clearExports } from "../screens/settings/share";
@@ -179,6 +181,26 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       clearInterval(timer);
     };
   }, [engine, owner]);
+
+  // Runs and weigh-ins an Apple Health sync sends show once it finishes,
+  // including a sync that runs in the background while the app is open.
+  useEffect(() => {
+    const watch = new HealthSyncWatch();
+    let open = true;
+    const subscription = FitnessHealth.addListener("onStatus", (status) => {
+      if (watch.reports(status)) void engine.refresh();
+    });
+    FitnessHealth.getStatus().then(
+      (status) => {
+        if (open) watch.baseline(status);
+      },
+      () => undefined,
+    );
+    return () => {
+      open = false;
+      subscription.remove();
+    };
+  }, [engine]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

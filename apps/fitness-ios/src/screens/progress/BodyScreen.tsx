@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { displayLoad, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
@@ -7,6 +8,7 @@ import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
 import { DateField, NumberField } from "../../ui/Form";
 import { Card, Notice, Screen } from "../../ui/Layout";
+import type { ScrollHandle } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
@@ -38,6 +40,8 @@ export function BodyScreen() {
   const [saved, setSaved] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const scroll = useRef<ScrollHandle>(null);
+  const headerHeight = useHeaderHeight();
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
   // A new day starts a fresh form, as the web page does for each date. The
@@ -120,6 +124,12 @@ export function BodyScreen() {
     setSaved("");
     setError("");
   }
+  /** Shows a day chosen from All weigh-ins, from the date card at the top. */
+  function showDay(day: string) {
+    setDate(day);
+    // The list closes as the day changes; the transparent header covers the top `headerHeight` points.
+    scroll.current?.scrollTo({ y: -headerHeight, animated: true });
+  }
   async function refresh() {
     setRefreshing(true);
     try {
@@ -130,7 +140,7 @@ export function BodyScreen() {
   }
 
   return (
-    <Screen testID="screen-body" onRefresh={() => void refresh()} refreshing={refreshing}>
+    <Screen testID="screen-body" scrollRef={scroll} onRefresh={() => void refresh()} refreshing={refreshing}>
       <DateNav screen="body" />
 
       <Card testID="body-chart">
@@ -246,7 +256,7 @@ export function BodyScreen() {
                 key={weigh.id}
                 label={formatDate(weigh.date)}
                 selected={weigh.date === date}
-                onPress={() => setDate(weigh.date)}
+                onPress={() => showDay(weigh.date)}
                 accessibilityHint="Shows this day"
                 trailing={
                   <View className="flex-row items-center gap-1">
