@@ -210,6 +210,30 @@ export function WeekSkeleton() {
   );
 }
 
+/** The workout's bar: back, title, set circles, elapsed time and Finish. */
+function WorkoutBarSkeleton() {
+  return (
+    <>
+      <Skeleton className="order-1 h-10 w-20" />
+      <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
+      <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
+      <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
+      <Skeleton className="order-7 h-5 w-14 lg:order-4" />
+      <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+    </>
+  );
+}
+
+/**
+ * The bar a page opens with in the header's takeover slot: the workout's
+ * skeleton bar on /workout, and nothing elsewhere.
+ */
+export function openingBar(pathname: string) {
+  return pathname.replace(/\/$/, "") === "/workout" ? (
+    <WorkoutBarSkeleton />
+  ) : null;
+}
+
 /**
  * The workout's sets beside its rest timer, as the workout lays them out,
  * with its bar in the top bar.
@@ -219,12 +243,7 @@ export function WorkoutSkeleton() {
     <SkeletonPage className="gap-5 pt-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-x-8">
       <Opening />
       <TakeoverBar>
-        <Skeleton className="order-1 h-10 w-20" />
-        <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
-        <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
-        <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
-        <Skeleton className="order-7 h-5 w-14 lg:order-4" />
-        <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+        <WorkoutBarSkeleton />
       </TakeoverBar>
       <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
         <Skeleton className="h-5 w-3/4" />
