@@ -1010,7 +1010,10 @@ export function recordPlanChange(
     const applied = (on: string) =>
       addDays(on, -1) >= before.startDate || addDays(on, -1) >= after.startDate;
     const sent = queued ? after.planChangedOn : undefined;
-    const on =
+    // Before the plan starts, a change takes effect on its first day.
+    const first =
+      before.startDate < after.startDate ? before.startDate : after.startDate;
+    const chosen =
       sent !== undefined &&
       sent <= today &&
       (floor === undefined
@@ -1020,6 +1023,7 @@ export function recordPlanChange(
         : floor !== undefined && today < floor
           ? floor
           : today;
+    const on = chosen < first ? first : chosen;
     if ((floor === undefined || on > floor) && applied(on))
       history.push({
         until: addDays(on, -1),
@@ -1037,6 +1041,9 @@ export function recordPlanChange(
     size -= utf8Size(JSON.stringify(week)) + 1;
   while (count < history.length && size > recordBodyLimit - 1024)
     size -= utf8Size(JSON.stringify(history[count++])) + 1;
+  // Only a plan without added sessions can be larger than that on its own.
+  // It keeps no plan dates, so a save never makes it larger than before.
+  if (size > recordBodyLimit - 1024) return saved;
   const last = history[count - 1]?.until;
   if (last !== undefined && last >= saved.startDate)
     dropped = {

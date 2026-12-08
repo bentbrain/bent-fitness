@@ -15,7 +15,7 @@ import {
   withRecordedAt,
   withSaveHistory,
 } from "../src/domain";
-import type { Entity, RecordEntry, Settings } from "../src/domain";
+import type { Entity, Exercise, RecordEntry, Settings } from "../src/domain";
 import { appContract, requiredContract } from "../src/app";
 import { weeklyPlan } from "../src/progress";
 import { movedWeekDays, regularSessionChange } from "../src/week";
@@ -505,6 +505,35 @@ describe("plan history at the edges of a plan", () => {
     expect(moved.planChangedOn).toBe(monday);
   });
 
+  test("changes queued before and on the plan's first day keep their order", () => {
+    const sunday = "2026-12-06";
+    const monday = "2026-12-07";
+    const starting: Settings = { ...before, startDate: monday };
+    const week = (monday: Settings["schedule"][number]) =>
+      [monday, ...before.schedule.slice(1)] as Settings["schedule"];
+    // On Sunday Monday becomes a rest day, and on Monday a run day.
+    const rested = recordPlanChange(
+      starting,
+      { ...starting, schedule: week("rest") },
+      16,
+      sunday,
+    );
+    expect(rested.planChangedOn).toBe(monday);
+    const ran = recordPlanChange(
+      rested,
+      { ...rested, schedule: week("run") },
+      16,
+      monday,
+    );
+    // Both arrive on Wednesday.
+    const first = recordPlanChange(starting, rested, 16, today, queued);
+    const second = recordPlanChange(first, ran, 16, today, queued);
+    expect(second.planHistory).toBeUndefined();
+    expect(second.planChangedOn).toBe(monday);
+    expect(types(second, monday)).toEqual(["run"]);
+    expect(types(second, "2026-12-08")).toEqual(types(starting, "2026-12-08"));
+  });
+
   test("dropping earlier weeks doesn't hide a move from the week's activity check", () => {
     const history: Settings = {
       ...before,
@@ -618,6 +647,52 @@ describe("plan history at the edges of a plan", () => {
         },
       }).success,
     ).toBe(false);
+  });
+
+  test("a plan without added sessions past the size limit doesn't grow", () => {
+    // Escaped characters fill dated strength days to just under the most a
+    // save can send.
+    const escaped = (length: number) => "\u0001".repeat(length);
+    const exercise = (fill: (length: number) => string, length: number) => ({
+      ...before.routines[0]!.exercises[0]!,
+      id: fill(length),
+      name: fill(length),
+    });
+    const dayPlans: NonNullable<Settings["dayPlans"]> = {};
+    const plan = (): Settings => ({ ...before, dayPlans });
+    let date = "2026-01-05";
+    const day = () => {
+      const routine = { ...before.routines[0]!, exercises: [] as Exercise[] };
+      dayPlans[date] = { type: "strength", routine };
+      date = addDays(date, 1);
+      return routine;
+    };
+    const full = exercise(escaped, 160);
+    while (bytes(plan()) + bytes(full) * 16 < recordBodyLimit - 3000)
+      day().exercises.push(...Array.from({ length: 15 }, () => full));
+    let routine = day();
+    const add = (next: Exercise) => {
+      if (routine.exercises.length === 15) routine = day();
+      routine.exercises.push(next);
+    };
+    while (bytes(plan()) + bytes(full) < recordBodyLimit - 600) add(full);
+    const small = exercise((length) => "x".repeat(length), 40);
+    while (bytes(plan()) + 200 < recordBodyLimit - 500) add(small);
+    const large = settingsSchema.parse(plan());
+    const size = bytes(large);
+    expect(size).toBeGreaterThan(recordBodyLimit - 1024);
+    expect(size).toBeLessThanOrEqual(recordBodyLimit - 500);
+    // A change to the week keeps no earlier week or plan dates, so it's the
+    // size it was before contract 16.
+    const edited = { ...large, schedule: withThursdayRun.schedule };
+    const saved = recordPlanChange(large, edited, 16, today);
+    expect(saved.planHistory).toBeUndefined();
+    expect(saved.planChangedOn).toBeUndefined();
+    expect(saved.droppedStrengthDays).toBeUndefined();
+    expect(bytes(saved)).toBe(
+      bytes(recordPlanChange(large, edited, 15, today)),
+    );
+    expect(settingsSchema.safeParse(saved).success).toBe(true);
   });
 });
 
