@@ -1373,7 +1373,6 @@ function WorkoutExercises({
     };
   }, []);
   const afterPress = useCallback((run: () => void) => {
-    if (!pressing.current) return run();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = () => {
       window.removeEventListener("pointerup", finished);
@@ -1391,6 +1390,9 @@ function WorkoutExercises({
       }, 0);
     };
     waiting.current.add(cancel);
+    // A tap has already released when its focus moves, so this waits for
+    // its click too.
+    if (!pressing.current) return finished();
     window.addEventListener("pointerup", finished);
     window.addEventListener("pointercancel", finished);
   }, []);
@@ -1486,11 +1488,11 @@ function WorkoutExercises({
               data-current={ei === current || undefined}
               className="border-t border-border first:border-t-0"
               onFocus={(event) => {
-                if (
-                  !event.target.closest("[data-exercise-toggle]") &&
-                  !focused.includes(ei)
-                )
-                  setFocused((list) => [...list, ei]);
+                if (event.target.closest("[data-exercise-toggle]")) return;
+                if (!focused.includes(ei)) setFocused((list) => [...list, ei]);
+                // A field another exercise held may have left the page with
+                // a change of selection, which sends no blur.
+                for (const index of focused) if (index !== ei) leave(index);
               }}
               // How to's guide opens from the card, so the card stays open
               // for it and for the focus it returns.
