@@ -11,7 +11,7 @@ const availability = z.object({
 export type SetupAvailability = { publicSignup: boolean; assistantEndpoint: string | null };
 
 /** What the app offers before the website's answer arrives or when it can't be read. */
-export const noSetup: SetupAvailability = { publicSignup: false, assistantEndpoint: null };
+const noSetup: SetupAvailability = { publicSignup: false, assistantEndpoint: null };
 
 /** The website's latest answer, with `answered` false until one has been read. */
 export type CheckedSetup = SetupAvailability & { answered: boolean };
