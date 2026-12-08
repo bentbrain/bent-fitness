@@ -3,7 +3,7 @@ import { AppState, Linking } from "react-native";
 import { session, useAccount } from "../account/AccountProvider";
 import { appScheme, widget } from "../data/widget";
 import { forLaunchSignIn } from "../logic/launch";
-import { widgetLink, widgetSnapshot } from "../logic/widget";
+import { settingUpSnapshot, widgetLink, widgetSnapshot } from "../logic/widget";
 
 /**
  * Keeps the Today widget's snapshot current while the account is open:
@@ -30,6 +30,19 @@ export function useWidgetSnapshot() {
     });
     return () => subscription.remove();
   }, [generation]);
+}
+
+/**
+ * While `settingUp`, the Today widget asks to choose a plan instead of
+ * showing an earlier snapshot, such as the signed-out one. Once the plan is
+ * chosen, the account's snapshot replaces it.
+ */
+export function useWidgetSetup(settingUp: boolean) {
+  // The sign-in this account opened under. Once it ends, its snapshots are never written.
+  const [generation] = useState(() => session.generation());
+  useEffect(() => {
+    if (settingUp) void widget.publish(settingUpSnapshot, generation);
+  }, [settingUp, generation]);
 }
 
 /** Whether the link that launched the app was handled. It opens once per launch. */
