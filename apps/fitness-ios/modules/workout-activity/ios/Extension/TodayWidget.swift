@@ -649,10 +649,8 @@ extension TodaySnapshot.Day {
   /// The small widget's line under the name: how many sessions are done, the
   /// one session's state and facts, or what a rest day has next.
   var summary: String? {
-    let sessions = daySessions
     if let doneCount { return doneCount }
-    // The line describes the session the headline names.
-    guard let session = nextSession ?? sessions.first else { return plan.extraStatus ?? plan.detail }
+    guard let session = nextSession ?? daySessions.first else { return plan.extraStatus ?? plan.detail }
     let state = session.planState == .planned ? nil : session.planState.label
     let line = [state, session.detail].compactMap { $0 }.joined(separator: " · ")
     return line.isEmpty ? nil : line
@@ -664,9 +662,7 @@ extension TodaySnapshot.Day {
     guard !sessions.isEmpty else {
       return [TodayRow(name: plan.title, detail: plan.extraStatus ?? plan.detail, state: plan.planState, added: false)]
     }
-    return sessions.map {
-      TodayRow(name: $0.name, detail: $0.detail, state: $0.planState, added: $0.added ?? false)
-    }
+    return sessions.map { TodayRow(name: $0.name, detail: $0.detail, state: $0.planState, added: $0.added ?? false) }
   }
 
   /// The sessions in words, such as "1 of 2 sessions done. Strength A, planned,
@@ -674,8 +670,7 @@ extension TodaySnapshot.Day {
   var spokenSessions: String {
     let sessions = daySessions
     guard !sessions.isEmpty else { return [plan.spoken, plan.detail].compactMap { $0 }.joined(separator: ". ") }
-    let planned = plannedSessions.count
-    let count = planned > 1 ? "\(sessionsDone) of \(planned) sessions done" : nil
+    let count = plannedSessions.count > 1 ? "\(sessionsDone) of \(plannedSessions.count) sessions done" : nil
     let each = sessions.map { session in
       [session.name, session.planState.label(added: session.added ?? false).lowercased(), session.detail]
         .compactMap { $0 }.joined(separator: ", ")
