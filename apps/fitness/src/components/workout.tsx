@@ -1372,13 +1372,53 @@ function WorkoutExercises({
   );
   // The exercise whose set holds focus stays open, so a change of selection,
   // such as an agent's, never removes the field a person is typing in.
-  const [focused, setFocused] = useState<number | null>(null);
+  const [focused, setFocused] = useState<readonly number[]>([]);
+  // A click that takes focus out of that exercise finishes before it
+  // closes, so the page doesn't move between the press and the click.
+  const pressing = useRef(false);
+  useEffect(() => {
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+  const leave = (ei: number) => {
+    const close = () =>
+      setFocused((list) => {
+        const active = document.activeElement;
+        const inside =
+          active?.closest("[data-slot=set]") &&
+          active
+            .closest("[data-slot=exercise]")
+            ?.getAttribute("data-exercise") === String(ei);
+        return inside ? list : list.filter((index) => index !== ei);
+      });
+    if (!pressing.current) return close();
+    const finished = () => {
+      window.removeEventListener("pointerup", finished);
+      window.removeEventListener("pointercancel", finished);
+      // After the click, which follows the release in the same task.
+      setTimeout(close, 0);
+    };
+    window.addEventListener("pointerup", finished);
+    window.addEventListener("pointercancel", finished);
+  };
   // Open for a reason other than a click on its row, so it has no close.
   const kept = (ei: number) =>
     ei === current ||
     ei === finishing ||
     ei === selected?.exerciseIndex ||
-    ei === focused ||
+    focused.includes(ei) ||
     flagged.has(ei);
   const toggle = (ei: number, open: boolean, source?: string) => {
     // Focus an agent moved would end the person's typing in a set.
@@ -1396,12 +1436,14 @@ function WorkoutExercises({
             <section
               key={ei}
               data-slot="exercise"
+              data-exercise={ei}
               data-open={open || undefined}
               data-current={ei === current || undefined}
               className="border-t border-border first:border-t-0"
               onFocus={(event) => {
-                if (event.target.closest("[data-slot=set]")) setFocused(ei);
-                else if (focused === ei) setFocused(null);
+                if (!event.target.closest("[data-slot=set]")) leave(ei);
+                else if (!focused.includes(ei))
+                  setFocused((list) => [...list, ei]);
               }}
               onBlur={(event) => {
                 const next = event.relatedTarget;
@@ -1411,7 +1453,7 @@ function WorkoutExercises({
                   agentMovedFocus(next)
                 )
                   return;
-                setFocused((value) => (value === ei ? null : value));
+                leave(ei);
               }}
             >
               {open ? (

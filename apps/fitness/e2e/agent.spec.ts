@@ -1650,6 +1650,63 @@ test("an agent records a set and notes on the workout screen", async ({
   expect(failures).toEqual([]);
 });
 
+test("a click in another exercise reaches its set after an agent moves the selection", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  await startPastWorkout(page);
+  const status = page.locator("[data-slot=sync-state]");
+  const bar = page.locator("[data-slot=set-bar]");
+  await bar
+    .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
+    .click();
+  // The agent marks Goblet squat's last set, which stays selected.
+  const marked = await act(page, [
+    {
+      ref:
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Goblet squat set 2 complete",
+        )?.ref ?? "",
+      action: "setPressed",
+      args: [true],
+    },
+  ]);
+  expect(marked.ok, marked.error?.message).toBe(true);
+  // The person corrects it, and the agent selects the bench press while the
+  // field still has focus, so Goblet squat stays open for the person.
+  const goblet = page.getByLabel("Goblet squat set 2 reps", { exact: true });
+  await goblet.fill("11");
+  const chosen = await act(page, [
+    {
+      ref:
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Flat dumbbell bench press set 1, planned",
+        )?.ref ?? "",
+      action: "press",
+    },
+  ]);
+  expect(chosen.ok, chosen.error?.message).toBe(true);
+  await expect(goblet).toBeFocused();
+  // Past the 800 ms a finished exercise stays open.
+  await page.waitForTimeout(1000);
+  const bench = page.getByLabel("Flat dumbbell bench press set 2 reps", {
+    exact: true,
+  });
+  await bench.click();
+  await expect(bench).toBeFocused();
+  await expect(
+    bar.getByRole("button", {
+      name: "Flat dumbbell bench press set 2 complete",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(status).toHaveText("Saved");
+  await openExercise(page, "Goblet squat");
+  await expect(goblet).toHaveValue("11");
+  expect(failures).toEqual([]);
+});
+
 test("an assistant's approval doesn't carry over to a changed record", async ({
   page,
 }) => {
