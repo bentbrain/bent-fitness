@@ -2905,6 +2905,10 @@ test("plan actions stay in reach and exercise guides keep session values", async
     await page.goBack();
     await expect(page).toHaveURL(/\/guides$/);
     await page.reload();
+    // The catalogue finishes opening first, so the router restores the
+    // position against the full list rather than its placeholder.
+    await expect(rowTile).toBeVisible();
+    await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
     await page.goForward();
     await expect(page).toHaveURL(/\/guides\?exercise=row$/);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
