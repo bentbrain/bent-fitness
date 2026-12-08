@@ -19,7 +19,7 @@ import {
   storePlan,
   storedPlanSchema,
 } from "../src/proposal";
-import type { PlanProposal } from "../src/proposal";
+import type { PlanProposal, StoredPlan } from "../src/proposal";
 import type { StructuredRun } from "../src/running";
 import { removeDaySession, saveExtraSession } from "../src/week";
 
@@ -583,45 +583,84 @@ describe("changes to added sessions", () => {
     expect(proposalPageNeeded(plan)).toBe(3);
   });
 
-  test("a renamed copy of a removed run saves and previews the repeats it carries", () => {
-    const base = withAdded();
-    const steps = [
-      { name: "Fast", metric: "distance" as const, target: 400 },
-      { name: "Jog", metric: "time" as const, target: 90 },
-      { name: "Fast", metric: "distance" as const, target: 400 },
-    ];
-    const repeats = [{ first: 0, length: 2, count: 2, skipLast: true }];
-    const settings = settingsSchema.parse({
-      ...base,
+  const trackSteps: StructuredRun["steps"] = [
+    { name: "Fast", metric: "distance", target: 400 },
+    { name: "Jog", metric: "time", target: 90 },
+    { name: "Fast", metric: "distance", target: 400 },
+  ];
+  const trackRepeats: NonNullable<StructuredRun["repeats"]> = [
+    { first: 0, length: 2, count: 2, skipLast: true },
+  ];
+  /** Tuesday's only added session is a track run that repeats its steps. */
+  function withTrack(): Settings {
+    return settingsSchema.parse({
+      ...withAdded(),
       extraSessions: {
         [tuesday]: [
-          { id: easyId, type: "run", run: { name: "Track", steps, repeats } },
+          {
+            id: easyId,
+            type: "run",
+            run: { name: "Track", steps: trackSteps, repeats: trackRepeats },
+          },
         ],
       },
     });
+  }
+  /** Tuesday's added runs as the review page shows them. */
+  const shownTuesdayRuns = (
+    settings: Settings,
+    plan: StoredPlan,
+    accepted: Settings,
+  ) =>
+    proposalRunSchedule(settings, plan, today, accepted)
+      .weeks.flatMap((week) => week.runs)
+      .filter(({ date, additional }) => date === tuesday && additional)
+      .map(({ run }) => run);
+
+  test("a renamed copy of a removed run saves and previews the repeats it carries", () => {
+    const settings = withTrack();
+    const renamed = {
+      name: "Track 400s",
+      steps: trackSteps,
+      repeats: trackRepeats,
+    };
     const plan = storePlan(
       {
         summary: "Rename the track session.",
         sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
-        additionalSessions: {
-          [tuesday]: [
-            { type: "run", run: { name: "Track 400s", steps, repeats } },
-          ],
-        },
+        additionalSessions: { [tuesday]: [{ type: "run", run: renamed }] },
       },
       ids,
     );
-    const renamed = { name: "Track 400s", steps, repeats };
     const check = reviewPlan(settings, plan, today);
     if (!check.ok) throw new Error(JSON.stringify(check.errors));
     expect(check.settings.extraSessions?.[tuesday]).toEqual([
       { id: expect.any(String), type: "run", run: renamed },
     ]);
     // The review page shows the run as it will be saved.
-    const shown = proposalRunSchedule(settings, plan, today, check.settings)
-      .weeks.flatMap((week) => week.runs)
-      .filter(({ date, additional }) => date === tuesday && additional);
-    expect(shown.map(({ run }) => run)).toEqual([renamed]);
+    expect(shownTuesdayRuns(settings, plan, check.settings)).toEqual([renamed]);
+  });
+
+  test("a swap with the same steps and no repeats saves and previews the run without them", () => {
+    const settings = withTrack();
+    const unrepeated = { name: "Track", steps: trackSteps };
+    const plan = storePlan(
+      {
+        summary: "Swap the track session.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: { [tuesday]: [{ type: "run", run: unrepeated }] },
+      },
+      ids,
+    );
+    const check = reviewPlan(settings, plan, today);
+    if (!check.ok) throw new Error(JSON.stringify(check.errors));
+    // Fitness saves the run as proposed, without the removed run's repeats.
+    expect(check.settings.extraSessions?.[tuesday]).toStrictEqual([
+      { id: expect.any(String), type: "run", run: unrepeated },
+    ]);
+    expect(shownTuesdayRuns(settings, plan, check.settings)).toStrictEqual([
+      unrepeated,
+    ]);
   });
 
   test("a stale swap's preview leaves out the run it removes", () => {

@@ -75,7 +75,8 @@ describe("opening a tab from a reminder, a widget link or the Health step", () =
   }
 
   test("an opened Week tab goes back to its Week screen instead of pushing a second one", () => {
-    // A workout pushed above Week asks before it closes when it has typed values.
+    // A workout pushed above Week asks before it closes only when typed values
+    // remain that are neither saved to the account nor kept on the iPhone.
     const week: Tab = {
       name: "WeekTab",
       state: { key: "week-stack", routes: [{ name: "Week" }, { name: "Workout" }] },
