@@ -30,7 +30,8 @@
     "./ket-assets/*": "./assets/ket/*",
     "./reports": "./src/reports.ts",
     "./food-rings": "./src/food-rings.ts",
-    "./places": "./src/places.ts"
+    "./places": "./src/places.ts",
+    "./landing": "./src/landing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

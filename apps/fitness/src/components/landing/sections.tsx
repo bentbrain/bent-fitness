@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { appFeatures } from "@bent/fitness-contracts/landing";
+import type { AppFeature } from "@bent/fitness-contracts/landing";
 import { cn } from "@bent/ui/utils";
 import { Icon } from "../icons";
 import type { IconName } from "../icons";
@@ -110,28 +112,12 @@ export function HowItWorks() {
   );
 }
 
-const features: { icon: IconName; name: string; text: string }[] = [
-  {
-    icon: "week",
-    name: "Week",
-    text: "Your planned strength sessions, runs and rest days, with the next session ready to start.",
-  },
-  {
-    icon: "exercises",
-    name: "Workouts",
-    text: "Sets logged by reps, weight or time, a rest timer, form cues for each exercise and tutorial videos for catalogue exercises.",
-  },
-  {
-    icon: "food",
-    name: "Food",
-    text: "Daily calories and protein against your targets, optional carbs, fat and fibre, and one-tap saved meals.",
-  },
-  {
-    icon: "progress",
-    name: "Progress",
-    text: "Sessions by week, strength by exercise, completed runs and your bodyweight trend.",
-  },
-];
+const featureIcons: Record<AppFeature, IconName> = {
+  week: "week",
+  workouts: "exercises",
+  food: "food",
+  progress: "progress",
+};
 
 /** What each part of the app does on the web and iPhone. */
 export function FeatureGrid() {
@@ -144,12 +130,12 @@ export function FeatureGrid() {
         On the web and iPhone
       </h2>
       <ul className="m-0 grid list-none gap-px overflow-hidden rounded-2xl border border-border bg-border p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {features.map((feature) => (
+        {appFeatures.map((feature) => (
           <li
             key={feature.name}
             className="grid content-start gap-2 bg-card p-5"
           >
-            <Icon name={feature.icon} size={22} />
+            <Icon name={featureIcons[feature.id]} size={22} />
             <strong className="mt-1 text-card-title">{feature.name}</strong>
             <span className="text-meta text-muted-foreground">
               {feature.text}

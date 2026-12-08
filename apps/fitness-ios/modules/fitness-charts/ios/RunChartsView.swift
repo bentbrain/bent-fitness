@@ -200,8 +200,13 @@ enum RunChartsSpeech {
     return String(format: "%d:%02d", whole / 60, whole % 60)
   }
 
+  /// A position on the x axis: kilometres to two places, or moving minutes read to the second,
+  /// such as "15 minutes, 1 second", as the selected value reads them.
   static func x(_ value: Double, _ spec: RunChartsSpec) -> String {
-    fill(spec.text.xValue, spec.axis == "distance" ? String(format: "%.2f", value) : "\(Int(value.rounded()))")
+    let seconds = value * 60
+    return fill(
+      spec.text.xValue,
+      spec.axis == "distance" ? String(format: "%.2f", value) : spokenTime(seconds) ?? pace(seconds))
   }
 
   /// The selected moment's values for one chart, or the chart's summary with nothing selected.

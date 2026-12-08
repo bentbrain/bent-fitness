@@ -1,4 +1,6 @@
 import { openBrowserAsync } from "expo-web-browser";
+import { appFeatures, landingCopy } from "@bent/fitness-contracts/landing";
+import type { AppFeature } from "@bent/fitness-contracts/landing";
 import { clearSignedOutCopy, openAccountDeletion, signIn as signInToFitness } from "../account/website";
 import type { DeletionHandoff } from "../account/deletion-handoff";
 import { deletionHandoffs } from "../data/storage";
@@ -18,25 +20,22 @@ import { AppText } from "../ui/Text";
 import { useLargeText } from "../ui/textSize";
 import { cn } from "../ui/utils";
 
+const featureIcons: Record<AppFeature, SFSymbol> = {
+  week: "calendar",
+  workouts: "timer",
+  food: "fork.knife",
+  progress: "chart.line.uptrend.xyaxis",
+};
+
+/** The landing page's parts of the app, then Apple Health, which syncs on the iPhone. */
 const jobs: { icon: SFSymbol; title: string; body: string }[] = [
-  { icon: "calendar", title: "Week", body: "See what's planned each day and start the next session." },
-  { icon: "timer", title: "Workouts", body: "Log sets with a rest timer, then review and correct past sessions." },
-  {
-    icon: "fork.knife",
-    title: "Food",
-    body: "Daily calories and protein, optional carbs, fat and fibre, and saved meals you add in one tap.",
-  },
-  {
-    icon: "chart.line.uptrend.xyaxis",
-    title: "Progress",
-    body: "Sessions by week, strength by exercise and your bodyweight trend.",
-  },
+  ...appFeatures.map((feature) => ({ icon: featureIcons[feature.id], title: feature.name, body: feature.text })),
   { icon: "heart.text.square", title: "Apple Health", body: "Weigh-ins and runs sync from Health in the background." },
 ];
 
 /** The first screen: what the app does, and sign-in. */
 export function SignInScreen({ message }: { message?: string }) {
-  const { publicSignup } = useSetupAvailability();
+  const { publicSignup, assistantEndpoint } = useSetupAvailability();
   const large = useLargeText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,9 +71,15 @@ export function SignInScreen({ message }: { message?: string }) {
               className="flex-1"
               maxFontSizeMultiplier={1.6}
             >
-              Train, eat and track in one place.
+              {landingCopy.headline}
             </AppText>
           </View>
+          {/* As on the landing page, where an assistant can connect. */}
+          {assistantEndpoint ? (
+            <AppText textRole="footnote" tone="muted">
+              {landingCopy.aiOptional}
+            </AppText>
+          ) : null}
         </View>
         <View className="overflow-hidden rounded-group border border-border bg-grouped-card border-continuous">
           {jobs.map((job, index) => (

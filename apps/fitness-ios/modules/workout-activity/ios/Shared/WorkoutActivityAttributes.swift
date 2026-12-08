@@ -23,10 +23,15 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
     /// account's routines, so it travels with each update. Content from an
     /// older build leaves it out and shows Other.
     public var session: String?
+    /// During a hold, the set alone, "Set 2 of 3", for the one line beside
+    /// the running timer. Content from an older build leaves it out and
+    /// shows the full detail.
+    public var setLabel: String?
 
     public init(
       phase: String, title: String, exercise: String, detail: String, doneTitle: String, doneDetail: String,
-      completed: Int, total: Int, timerStart: Date?, timerEnd: Date?, finalEnd: Date?, session: String? = nil
+      completed: Int, total: Int, timerStart: Date?, timerEnd: Date?, finalEnd: Date?, session: String? = nil,
+      setLabel: String? = nil
     ) {
       self.phase = phase
       self.title = title
@@ -40,6 +45,7 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
       self.timerEnd = timerEnd
       self.finalEnd = finalEnd
       self.session = session
+      self.setLabel = setLabel
     }
 
     /// The session's colour. A workout is always a session, never a rest day.

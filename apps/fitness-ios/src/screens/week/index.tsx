@@ -1,7 +1,9 @@
+import { Dimensions, PixelRatio } from "react-native";
 import { pageRoute, rootRoute, sheetRoute } from "../../navigation/options";
 import { PlanSettingsScreen } from "../settings/PlanSettingsScreen";
 import { DaySheetScreen } from "./DaySheet";
 import { PlanScreen } from "./PlanScreen";
+import { daySheetDetents } from "./router";
 import { RunScreen } from "./RunScreen";
 import { WeekScreen } from "./WeekScreen";
 import { WorkoutScreen } from "./workout/WorkoutScreen";
@@ -10,9 +12,14 @@ import { WorkoutScreen } from "./workout/WorkoutScreen";
 export const weekScreens = {
   Week: { screen: WeekScreen, options: rootRoute("Week") },
   // The selected day's plan. At its first detent the week above stays undimmed and in reach.
+  // Its heights follow the window and text size when it opens.
   WeekDay: {
     screen: DaySheetScreen,
-    options: { ...sheetRoute("Day", [0.62, 1]), headerShown: false, sheetLargestUndimmedDetentIndex: 0 },
+    options: () => ({
+      ...sheetRoute("Day", daySheetDetents(Dimensions.get("window").height, PixelRatio.getFontScale())),
+      headerShown: false,
+      sheetLargestUndimmedDetentIndex: 0,
+    }),
   },
   Plan: { screen: PlanScreen, options: pageRoute("Workout plan") },
   Workout: {
