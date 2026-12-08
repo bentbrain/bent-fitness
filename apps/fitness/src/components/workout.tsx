@@ -631,9 +631,11 @@ function RestPanel({
           </div>
         </>
       )}
+      {/* Visually hidden while empty rather than removed, so screen readers
+          read the text it gets when a rest ends. */}
       <p
         data-slot="rest-announcement"
-        className="m-0 text-sm font-semibold empty:hidden max-lg:col-span-full"
+        className="m-0 text-sm font-semibold empty:sr-only max-lg:col-span-full"
         role="status"
       >
         {restDone

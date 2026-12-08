@@ -929,9 +929,14 @@ test("typed set values save when leaving the set, invalid text stays, sets can b
     .click();
   const rest = page.getByRole("timer", { name: "Rest timer", exact: true });
   await expect(rest).toContainText(/0:(29|30)/);
+  // The empty status message stays in the accessibility tree while the rest
+  // runs, so screen readers read the text it gets when the rest ends.
+  const restAnnouncement = page.locator("[data-slot=rest-announcement]");
+  await expect(restAnnouncement).toBeEmpty();
+  await expect(restAnnouncement).not.toHaveCSS("display", "none");
   await page.clock.fastForward("00:32");
   await expect(rest).toContainText("Rest done");
-  await expect(page.locator("[data-slot=rest-announcement]")).toHaveText(
+  await expect(restAnnouncement).toHaveText(
     "Rest done. Next: Flat dumbbell bench press, set 1.",
   );
   await expect(page.locator("html")).toHaveAttribute(
