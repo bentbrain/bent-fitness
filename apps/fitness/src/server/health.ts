@@ -412,12 +412,20 @@ async function decide(
       moved.set(sample, link);
       links.set(sample, link);
     }
-    const edited = link && linked?.revision !== link.revision;
-    if (edited && available) continue;
     const slot = `${run.date}:${id}`;
     const metrics = runMetrics(run.date, run.minutes, run.distanceKm);
     const matchesMetrics = (data: { minutes: number; distanceKm: number }) =>
       runMetrics(run.date, data.minutes, data.distanceKm) === metrics;
+    const edited = link && linked?.revision !== link.revision;
+    // An owner-edited run keeps its link, except a match made by distance
+    // alone: an edit to the entered run, such as to its notes, doesn't
+    // make its duration and distance the Health run's. That match gives
+    // way below and leaves the entered run as the owner saved it.
+    const distanceOnly =
+      link?.matched &&
+      linked?.data.kind === "run" &&
+      !matchesMetrics(linked.data);
+    if (edited && available && !distanceOnly) continue;
     const uniqueSample = !candidatesByMetrics
       .get(metrics)
       ?.some(

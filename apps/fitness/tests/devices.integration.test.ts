@@ -3909,6 +3909,120 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
+    "gives a late-tagged Watch run its own result when the entered run it matched by distance alone was edited",
+    async () => {
+      const cases = [
+        // The owner edits only the notes, so the match is still by distance alone.
+        { date: "2026-11-06", edit: { notes: "Felt heavy" }, separates: true },
+        // The owner enters the Watch run's duration, so the runs now match.
+        { date: "2026-11-13", edit: { minutes: 48 }, separates: false },
+      ];
+      const separate = isolatedSchema("fitness_late_tag_edited_match", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
+        const settings = defaultSettings("2026-10-30", timezone);
+        const saved = await saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: settingsId,
+          revision: 0,
+          data: {
+            ...settings,
+            schedule: settings.schedule.map((type, index) =>
+              index === 4 ? "run" : type,
+            ),
+          },
+        });
+        expect(saved.status).toBe("saved");
+        const key = await deviceKey();
+        for (const [index, { date, edit, separates }] of cases.entries()) {
+          const manualId = crypto.randomUUID();
+          const manual = {
+            kind: "run",
+            date,
+            minutes: 25,
+            distanceKm: 5,
+            notes: "Manual run",
+          } as const;
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id: manualId,
+                revision: 0,
+                data: manual,
+              })
+            ).status,
+          ).toBe("saved");
+          const sample = {
+            ref: ref("r", 60 + index),
+            name: "Running",
+            start: `${date}T06:00:00+10:00`,
+            duration: 48 * 60,
+            distance: { qty: 5, units: "km" },
+          };
+          const untagged = await post(key, { data: { workouts: [sample] } });
+          expect(await untagged.json()).toMatchObject({
+            outcomes: [{ code: "matched_existing" }],
+          });
+          const ownerEdit = { ...manual, ...edit };
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id: manualId,
+                revision: 1,
+                data: ownerEdit,
+              })
+            ).status,
+          ).toBe("saved");
+          const body = {
+            data: {
+              workouts: [{ ...sample, planSessionId: regularSessionId }],
+            },
+          };
+          const tagged = await post(key, body);
+          expect(await tagged.json()).toMatchObject({
+            outcomes: [{ code: separates ? "new" : "matched_existing" }],
+          });
+          const replay = await post(key, body);
+          expect(await replay.json()).toMatchObject({
+            outcomes: [
+              { code: separates ? "already_imported" : "matched_existing" },
+            ],
+          });
+          const runs = (await loadRecords(owner)).filter(
+            ({ data }) => data.kind === "run" && data.date === date,
+          );
+          // The owner's edit stays as they saved it.
+          expect(runs.find(({ id }) => id === manualId)?.data).toEqual(
+            ownerEdit,
+          );
+          expect(runs.map(({ data }) => data)).toEqual(
+            separates
+              ? expect.arrayContaining([
+                  ownerEdit,
+                  {
+                    ...manual,
+                    minutes: 48,
+                    notes: "Apple Health",
+                    planSessionId: regularSessionId,
+                  },
+                ])
+              : [ownerEdit],
+          );
+          expect(runs).toHaveLength(separates ? 2 : 1);
+        }
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
     "matches identical Health runs with distinct session tags, including late tags",
     async () => {
       const days = [
