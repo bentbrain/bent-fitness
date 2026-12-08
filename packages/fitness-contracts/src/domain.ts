@@ -286,7 +286,7 @@ export const settingsSchema = z
       .object({
         startDate: daySchema,
         until: daySchema,
-        count: z.number().int().nonnegative(),
+        count: z.number().int().nonnegative().max(1_000_000),
       })
       .strict()
       .optional(),
@@ -403,8 +403,14 @@ export const settingsSchema = z
   .refine(
     (settings) =>
       !settings.extraSessions ||
-      // Saves drop the oldest earlier weeks to fit, so they don't count.
-      fitsRecordBody({ ...settings, planHistory: undefined }),
+      // Saves drop the oldest earlier weeks to fit, and the plan dates fit
+      // in the room left for the save's envelope, so they don't count.
+      fitsRecordBody({
+        ...settings,
+        planHistory: undefined,
+        planChangedOn: undefined,
+        droppedStrengthDays: undefined,
+      }),
     {
       message:
         "This plan is too large to sync. Remove older added sessions or shorten their run steps.",
@@ -1007,7 +1013,9 @@ export function recordPlanChange(
     const on =
       sent !== undefined &&
       sent <= today &&
-      (floor === undefined ? applied(sent) : sent >= floor)
+      (floor === undefined
+        ? applied(sent) || sent === before.startDate || sent === after.startDate
+        : sent >= floor)
         ? sent
         : floor !== undefined && today < floor
           ? floor
@@ -1021,19 +1029,10 @@ export function recordPlanChange(
     changedOn = on;
   }
   // Drop the oldest weeks past the limit, then any that don't fit. Measure
-  // once, then take off each dropped week and its comma; the margin leaves
-  // room for the dropped strength days.
+  // once, then take off each dropped week and its comma. The plan dates and
+  // dropped strength days fit in the room left for the save's envelope.
   let count = Math.max(0, history.length - maximumPlanHistory);
-  let size =
-    128 +
-    utf8Size(
-      JSON.stringify({
-        ...saved,
-        planHistory: history,
-        planChangedOn: changedOn,
-        droppedStrengthDays: dropped,
-      }),
-    );
+  let size = utf8Size(JSON.stringify({ ...saved, planHistory: history }));
   for (const week of history.slice(0, count))
     size -= utf8Size(JSON.stringify(week)) + 1;
   while (count < history.length && size > recordBodyLimit - 1024)

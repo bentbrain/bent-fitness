@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   addDays,
   defaultSettings,
+  maximumExtraSessions,
   maximumPlanHistory,
   planHistoryContract,
   recordBodyLimit,
   recordPlanChange,
   recordedTime,
+  reorganiseDays,
   repeatingWeekOn,
   scheduledSessionsFromStart,
   settingsSchema,
@@ -16,6 +18,7 @@ import {
 import type { Entity, RecordEntry, Settings } from "../src/domain";
 import { appContract, requiredContract } from "../src/app";
 import { weeklyPlan } from "../src/progress";
+import { movedWeekDays, regularSessionChange } from "../src/week";
 
 const today = "2026-12-09"; // a Wednesday
 const lastThursday = "2026-12-03";
@@ -463,6 +466,158 @@ describe("plan history across a change", () => {
     expect(
       new TextEncoder().encode(JSON.stringify(saved)).length,
     ).toBeLessThanOrEqual(recordBodyLimit - 1024);
+  });
+});
+
+describe("plan history at the edges of a plan", () => {
+  const queued = { queued: true };
+  const bytes = (value: unknown) =>
+    new TextEncoder().encode(JSON.stringify(value)).length;
+
+  test("a change queued on the plan's first day takes effect that day", () => {
+    const monday = "2026-12-07";
+    const starting: Settings = { ...before, startDate: monday };
+    const device = recordPlanChange(
+      starting,
+      { ...starting, schedule: withThursdayRun.schedule },
+      16,
+      monday,
+    );
+    expect(device.planChangedOn).toBe(monday);
+    const saved = recordPlanChange(starting, device, 16, today, queued);
+    // The week it replaced applied on no date, so Fitness keeps none.
+    expect(saved.planHistory).toBeUndefined();
+    expect(saved.planChangedOn).toBe(monday);
+    expect(types(saved, "2026-12-08")).toEqual(
+      types(withThursdayRun, "2026-12-08"),
+    );
+    // The same holds when the change brings the start date forward to that
+    // day.
+    const upcoming: Settings = { ...before, startDate: nextThursday };
+    const moved = recordPlanChange(
+      upcoming,
+      { ...withThursdayRun, startDate: monday, planChangedOn: monday },
+      16,
+      today,
+      queued,
+    );
+    expect(moved.planHistory).toBeUndefined();
+    expect(moved.planChangedOn).toBe(monday);
+  });
+
+  test("dropping earlier weeks doesn't hide a move from the week's activity check", () => {
+    const history: Settings = {
+      ...before,
+      planHistory: [
+        { until: "2026-11-08", schedule: withThursdayRun.schedule },
+        { until: "2026-11-15", schedule: before.schedule },
+      ],
+      planChangedOn: "2026-11-16",
+    };
+    const moved = reorganiseDays(history, today, nextThursday, today, []);
+    const days = movedWeekDays(history, moved);
+    expect(days).toContain(today);
+    // The save drops the oldest week to make room.
+    const trimmed: Settings = {
+      ...moved,
+      planHistory: moved.planHistory?.slice(1),
+      droppedStrengthDays: {
+        startDate: before.startDate,
+        until: "2026-11-08",
+        count: 4,
+      },
+    };
+    expect(movedWeekDays(history, trimmed)).toEqual(days);
+    // Resting a strength day stays a change to one regular session.
+    const friday = "2026-12-11";
+    const restedFriday: Settings = {
+      ...history,
+      dayPlans: { [friday]: { type: "rest", routine: null } },
+    };
+    expect(regularSessionChange(history, restedFriday)).toEqual({
+      date: friday,
+      operation: "remove",
+    });
+    expect(
+      regularSessionChange(history, {
+        ...restedFriday,
+        planHistory: history.planHistory?.slice(1),
+      }),
+    ).toEqual({ date: friday, operation: "remove" });
+  });
+
+  test("a plan near the size limit stays editable once it keeps plan dates", () => {
+    // Added runs fill the plan to just under the size an edit may reach.
+    const target = recordBodyLimit - 1024 - 20;
+    const step = (length: number) => ({
+      name: "x".repeat(length),
+      metric: "time" as const,
+      target: 60,
+    });
+    const run = (steps: ReturnType<typeof step>[]) => ({
+      id: crypto.randomUUID(),
+      type: "run" as const,
+      run: { name: "Long run", steps },
+    });
+    const extraSessions: NonNullable<Settings["extraSessions"]> = {};
+    const filled = () => ({ ...before, extraSessions });
+    let date = "2026-01-05";
+    const add = (session: ReturnType<typeof run>) => {
+      const sessions = (extraSessions[date] ??= []);
+      sessions.push(session);
+      if (sessions.length === maximumExtraSessions) date = addDays(date, 1);
+    };
+    // Whole runs first, then single steps, then longer step names.
+    const steps = () => Array.from({ length: 40 }, () => step(60));
+    const full = bytes(run(steps()));
+    while (bytes(filled()) + 2 * full < target) add(run(steps()));
+    const padded: ReturnType<typeof step>[] = [];
+    let last = run([]);
+    add(last);
+    while (bytes(filled()) + 300 < target) {
+      if (last.run.steps.length === 40) add((last = run([])));
+      const next = step(60);
+      last.run.steps.push(next);
+      padded.push(next);
+    }
+    let remaining = target - bytes(filled());
+    for (const next of padded.toReversed()) {
+      const extra = Math.min(20, remaining);
+      next.name += "x".repeat(extra);
+      remaining -= extra;
+    }
+    const large = settingsSchema.parse(filled());
+    expect(bytes(large)).toBe(target);
+    // After the raise, a change to the week dates the plan and drops the
+    // week it replaced, which doesn't fit.
+    const saved = recordPlanChange(
+      large,
+      { ...large, schedule: withThursdayRun.schedule },
+      16,
+      today,
+    );
+    expect(saved.planChangedOn).toBe(today);
+    expect(saved.droppedStrengthDays?.until).toBe(addDays(today, -1));
+    expect(bytes(saved)).toBeGreaterThan(recordBodyLimit - 1024);
+    expect(bytes(saved)).toBeLessThan(recordBodyLimit - 512);
+    expect(settingsSchema.safeParse(saved).success).toBe(true);
+    const edited = recordPlanChange(
+      saved,
+      { ...saved, calories: 2600 },
+      16,
+      today,
+    );
+    expect(settingsSchema.safeParse(edited).success).toBe(true);
+    // The dropped strength days can't grow without bound.
+    expect(
+      settingsSchema.safeParse({
+        ...edited,
+        droppedStrengthDays: {
+          ...edited.droppedStrengthDays,
+          count: 1_000_001,
+        },
+      }).success,
+    ).toBe(false);
   });
 });
 
