@@ -200,7 +200,7 @@ const proposalFields = {
     })
     .optional()
     .describe(
-      "Sessions to take off a date they were added to, keyed by YYYY-MM-DD, today or later. Name each by its id from additionalSessions in fitness_get_training_plan, with remove: true. To change an added run, remove it and add the new run to the same date with additionalSessions. Use datedRuns for the date's regular session.",
+      "Sessions to take off a date they were added to, keyed by YYYY-MM-DD, today or later. Name each by its id from additionalSessions in fitness_get_training_plan, with remove: true. To change an added run, remove it and add the new run to the same date with additionalSessions, copying the removed run's repeats when its steps stay the same. Use datedRuns for the date's regular session.",
     ),
   dumbbellsKg: settingsSchema.shape.dumbbellsKg
     .optional()
@@ -498,27 +498,12 @@ export function reviewPlan(
   const routines = plan.routines?.map((routine, r) =>
     resolveRoutine(routine, routine.id, `routines.${r}`),
   );
-  // A run added in place of a removed one with the same steps keeps the
-  // removed run's saved repeats, as a proposed weekly or dated run does.
-  const removedRuns = (date: string) =>
-    (plan.sessionChanges?.[date] ?? []).flatMap(({ id }) => {
-      const session = current.extraSessions?.[date]?.find(
-        (item) => item.id === id,
-      );
-      return session?.type === "run" && session.run ? [session.run] : [];
-    });
   const additions = Object.fromEntries(
     additionEntries.map(([date, sessions]) => [
       date,
       sessions.map((session, index): ExtraSession =>
         session.type === "run"
-          ? {
-              ...session,
-              run: removedRuns(date).reduce(
-                (run, saved) => withSavedRepeats(run, saved),
-                session.run,
-              ),
-            }
+          ? session
           : {
               id: session.id,
               type: "strength",

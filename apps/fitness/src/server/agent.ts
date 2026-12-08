@@ -2035,9 +2035,13 @@ function proposalPreview(
   { settings, today, check }: ReturnType<typeof checkProposal>,
   checksActivity: boolean,
 ) {
+  // A draft that no longer passes shows its removals, so it never lists a
+  // session as both removed and staying.
   const accepted = check.ok
     ? check.settings
-    : proposalPreviewSettings(settings, plan, today);
+    : plan.sessionChanges
+      ? proposalPreviewSettings(settings, plan, today)
+      : settings;
   // Sessions added to a date stay beside a dated run, which takes the
   // regular session's place only.
   const addedTo = (date: string) =>

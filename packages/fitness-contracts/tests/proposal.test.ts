@@ -583,7 +583,7 @@ describe("changes to added sessions", () => {
     expect(proposalPageNeeded(plan)).toBe(3);
   });
 
-  test("a renamed copy of a removed run keeps its saved repeats", () => {
+  test("a renamed copy of a removed run saves and previews the repeats it carries", () => {
     const base = withAdded();
     const steps = [
       { name: "Fast", metric: "distance" as const, target: 400 },
@@ -604,20 +604,24 @@ describe("changes to added sessions", () => {
         summary: "Rename the track session.",
         sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
         additionalSessions: {
-          [tuesday]: [{ type: "run", run: { name: "Track 400s", steps } }],
+          [tuesday]: [
+            { type: "run", run: { name: "Track 400s", steps, repeats } },
+          ],
         },
       },
       ids,
     );
+    const renamed = { name: "Track 400s", steps, repeats };
     const check = reviewPlan(settings, plan, today);
     if (!check.ok) throw new Error(JSON.stringify(check.errors));
     expect(check.settings.extraSessions?.[tuesday]).toEqual([
-      {
-        id: expect.any(String),
-        type: "run",
-        run: { name: "Track 400s", steps, repeats },
-      },
+      { id: expect.any(String), type: "run", run: renamed },
     ]);
+    // The review page shows the run as it will be saved.
+    const shown = proposalRunSchedule(settings, plan, today, check.settings)
+      .weeks.flatMap((week) => week.runs)
+      .filter(({ date, additional }) => date === tuesday && additional);
+    expect(shown.map(({ run }) => run)).toEqual([renamed]);
   });
 
   test("a stale swap's preview leaves out the run it removes", () => {
