@@ -464,6 +464,38 @@ test("the previous release is the newest deploy or unchanged baseline", async ()
   );
 });
 
+test("the previous release refuses a jobs reply whose count doesn't match its jobs", async () => {
+  const runs = [workflowRun(6), workflowRun(5)];
+  const jobs = { 6: deployJob(deployStep), 5: deployJob(deployStep) };
+  const { api } = releaseHistory(runs, jobs);
+  for (const total_count of [undefined, null, "1", 0, 2, 1.5]) {
+    const paths = [];
+    const result = await previousReleaseSha("deploy-fitness-database.yml", {
+      deploySteps: [deployStep],
+      api: async (path) => {
+        paths.push(path);
+        if (!path.includes("/runs/6/attempts/")) return api(path);
+        const reply = { jobs: [jobs[6]] };
+        if (total_count !== undefined) reply.total_count = total_count;
+        return reply;
+      },
+    });
+    assert.deepEqual(result, { sha: null }, String(total_count));
+    // The refusal ends the search instead of moving to an older release.
+    assert.ok(
+      !paths.some((path) => path.includes("/runs/5/")),
+      String(total_count),
+    );
+  }
+  assert.deepEqual(
+    await previousReleaseSha("deploy-fitness-database.yml", {
+      deploySteps: [deployStep],
+      api,
+    }),
+    { sha: runSha(6) },
+  );
+});
+
 test("earlier attempts of a rerun count, including the running workflow's own", async () => {
   const submit = "Submit the build to TestFlight";
   const ios = (id, overrides) =>

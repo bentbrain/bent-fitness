@@ -152,6 +152,37 @@ test("TestFlight needs the build a successful iOS release of a main commit that 
   ).rejects.toThrow(RaiseRefused);
 });
 
+test("a newer run whose TestFlight log can't be read is ruled out, and older runs still count", async () => {
+  const { gh, calls } = github([run(sha("c"), 3), run(sha("b"), 2)], {
+    [sha("c")]: { contract: 5, build: "16", unreadableLog: true },
+    [sha("b")]: { contract: 5, build: "15" },
+  });
+  expect(await checkTestFlight(5, 15, gh, noBaseline)).toEqual({
+    sha: sha("b"),
+    url: "https://github.com/bentbrain/bent-fitness/actions/runs/2",
+  });
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/30/logs");
+  expect(calls).toContain("repos/bentbrain/bent-fitness/actions/jobs/20/logs");
+
+  // When no readable run submitted the build, the refusal names the run
+  // whose log GitHub didn't serve.
+  await expect(checkTestFlight(5, 14, gh, noBaseline)).rejects.toThrow(
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 14 for records contract 5. They show builds 15. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+  );
+  await expect(
+    checkTestFlight(
+      5,
+      16,
+      github([run(sha("c"), 3)], {
+        [sha("c")]: { contract: 5, build: "16", unreadableLog: true },
+      }).gh,
+      noBaseline,
+    ),
+  ).rejects.toThrow(
+    "The readable Deploy Fitness iOS logs don't confirm TestFlight build 16 for records contract 5. GitHub didn't serve the TestFlight job log of run 3. Run the raise again once GitHub serves it.",
+  );
+});
+
 test("the baseline's TestFlight release counts as evidence", async () => {
   const baseline = {
     sha: sha("8"),

@@ -438,8 +438,8 @@ export async function previousWorkflowSha(
       if (jobsResult === undefined) return null;
       if (
         jobsResult.jobs.length === 0 ||
-        (jobsResult.total_count !== undefined &&
-          jobsResult.total_count !== jobsResult.jobs.length) ||
+        // Evidence counts only when GitHub's count matches the jobs it lists.
+        jobsResult.total_count !== jobsResult.jobs.length ||
         jobsResult.jobs.some((job) => job?.status !== "completed")
       ) {
         return null;
@@ -640,10 +640,10 @@ export async function previousReleaseSha(
       `/repos/${REPOSITORY}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
       "the previous release workflow jobs",
     );
+    // Evidence counts only when GitHub's count matches the jobs it lists.
     if (
       !Array.isArray(jobsResult?.jobs) ||
-      (jobsResult.total_count !== undefined &&
-        jobsResult.total_count !== jobsResult.jobs.length)
+      jobsResult.total_count !== jobsResult.jobs.length
     )
       return undefined;
     const deployed = (job) =>

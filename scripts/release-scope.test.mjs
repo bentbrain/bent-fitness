@@ -203,6 +203,7 @@ test("previousWorkflowSha ignores skipped runs, treats failed/uncertain runs as 
       }
       if (path.includes("/runs/199/attempts/1/jobs")) {
         return {
+          total_count: 1,
           jobs: [
             {
               status: "completed",
@@ -220,6 +221,7 @@ test("previousWorkflowSha ignores skipped runs, treats failed/uncertain runs as 
       }
       if (path.includes("/runs/197/attempts/1/jobs")) {
         return {
+          total_count: 1,
           jobs: [
             {
               status: "completed",
@@ -318,6 +320,7 @@ test("previousWorkflowSha ignores skipped runs, treats failed/uncertain runs as 
           };
         }
         return {
+          total_count: 1,
           jobs: [
             {
               status: "completed",
@@ -391,6 +394,7 @@ test("previousWorkflowSha ignores skipped runs, treats failed/uncertain runs as 
       if (path.includes("/runs?")) return { workflow_runs: skippedStreak };
       jobCalls++;
       return {
+        total_count: 1,
         jobs: [
           {
             status: "completed",
@@ -446,6 +450,51 @@ test("previousWorkflowSha ignores skipped runs, treats failed/uncertain runs as 
         .affected,
       false,
     );
+  }
+
+  // A jobs reply whose count doesn't match its jobs is not evidence.
+  for (const total_count of [undefined, null, "1", 0, 2]) {
+    const result = await previousWorkflowSha("deploy-fitness-database.yml", {
+      deployStep,
+      api: async (path) => {
+        if (path.includes("/runs?"))
+          return {
+            workflow_runs: [
+              {
+                id: 600,
+                ...runTimes(600),
+                run_attempt: 1,
+                display_title: `Deploy JP (${base})`,
+                status: "completed",
+                conclusion: "success",
+                head_branch: "main",
+                path: ".github/workflows/deploy-fitness-database.yml",
+                head_sha: base,
+                repository: { full_name: "bentbrain/bent-fitness" },
+                head_repository: { full_name: "bentbrain/bent-fitness" },
+              },
+            ],
+          };
+        const reply = {
+          jobs: [
+            {
+              status: "completed",
+              conclusion: "success",
+              steps: [
+                {
+                  name: deployStep,
+                  status: "completed",
+                  conclusion: "success",
+                },
+              ],
+            },
+          ],
+        };
+        if (total_count !== undefined) reply.total_count = total_count;
+        return reply;
+      },
+    });
+    assert.equal(result, null, String(total_count));
   }
 
   await assert.rejects(
@@ -512,6 +561,7 @@ test("JP and Toolbar refresh when an older run failed after a newer no-op", asyn
         }
         assert.match(path, /\/runs\/102\/attempts\/1\/jobs/);
         return {
+          total_count: 1,
           jobs: [
             {
               status: "completed",
@@ -551,6 +601,7 @@ test("JP and Toolbar refresh when an older run failed after a newer no-op", asyn
         if (path.includes("/jobs?"))
           // Page one alone would carry this baseline forward.
           return {
+            total_count: 1,
             jobs: [
               {
                 status: "completed",
@@ -616,6 +667,7 @@ test("JP and Toolbar refresh when an older run failed after a newer no-op", asyn
           }
           jobsLookups++;
           return {
+            total_count: 1,
             jobs: [
               {
                 status: "completed",
@@ -663,6 +715,7 @@ test("JP and Toolbar refresh when an older run failed after a newer no-op", asyn
           };
         }
         return {
+          total_count: 1,
           jobs: [
             {
               status: "completed",

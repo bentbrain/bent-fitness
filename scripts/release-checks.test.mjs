@@ -136,7 +136,7 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
   const native = qualityJob(source, "fitness-ios-native-suite");
   assert.ok(
     native.includes(
-      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
     ),
   );
   assert.ok(native.includes("run: node scripts/roundtrip.mjs"));
@@ -597,7 +597,7 @@ const timeouts = (source, name) => {
     minutes: Number(body?.match(/^    timeout-minutes: (\d+)$/m)?.[1]),
   };
 };
-test("every Quality job stops within 20 minutes and the longest job chain stays under 30", async () => {
+test("every Quality job stops within 20 minutes, the native iPhone suite within 30, and the longest job chain stays under 40", async () => {
   const source = await qualitySource();
   const declared = [
     ...source.split("\njobs:\n")[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm),
@@ -606,9 +606,11 @@ test("every Quality job stops within 20 minutes and the longest job chain stays 
     declared.map((name) => [name, timeouts(source, name)]),
   );
   for (const [name, { minutes }] of Object.entries(limits)) {
+    // A cold native build can run past 20 minutes on the macOS runner.
+    const cap = name === "fitness-ios-native-suite" ? 30 : 20;
     assert.ok(
-      Number.isInteger(minutes) && minutes > 0 && minutes <= 20,
-      `${name} needs a job timeout of at most 20 minutes`,
+      Number.isInteger(minutes) && minutes > 0 && minutes <= cap,
+      `${name} needs a job timeout of at most ${cap} minutes`,
     );
   }
   assert.equal(limits["browser-suite"].minutes, 15);
@@ -617,7 +619,7 @@ test("every Quality job stops within 20 minutes and the longest job chain stays 
     limits[name].minutes +
     Math.max(0, ...needs(limits[name].body).map(longest));
   assert.ok(
-    longest("release-qualification") < 30,
+    longest("release-qualification") < 40,
     `The longest Quality chain takes ${longest("release-qualification")} minutes`,
   );
 });
@@ -766,6 +768,7 @@ test("a successful matrix summary still requires one completed success for every
     () => requireBrowserSuites(env, () => [first, second, second]),
     /found 2/,
   );
+  const noWait = { pause: () => {} };
   for (const override of [
     { conclusion: "cancelled" },
     { conclusion: "failure" },
@@ -775,7 +778,11 @@ test("a successful matrix summary still requires one completed success for every
   ]) {
     assert.throws(
       () =>
-        requireBrowserSuites(env, () => [first, { ...second, ...override }]),
+        requireBrowserSuites(
+          env,
+          () => [first, { ...second, ...override }],
+          noWait,
+        ),
       /Browser jp \(2\/2\) did not pass/,
     );
   }
@@ -789,6 +796,153 @@ test("a successful matrix summary still requires one completed success for every
       /validation incomplete/,
     );
 });
+test("browser validation rereads a selected job that still reads as queued or in progress", () => {
+  const include = ["Browser jp (1/2)", "Browser jp (2/2)"].map((name) => ({
+    name,
+  }));
+  const env = {
+    SCOPE_RESULT: "success",
+    HAS_WORK: "true",
+    SUITE_RESULT: "success",
+    BROWSER_MATRIX: JSON.stringify({ include }),
+    GITHUB_RUN_ID: "23",
+  };
+  const [first, second] = include.map(({ name }) => ({
+    name,
+    run_id: 23,
+    status: "completed",
+    conclusion: "success",
+  }));
+  const replies = (...seconds) => {
+    let reads = 0;
+    return {
+      read: () => [first, seconds[Math.min(reads++, seconds.length - 1)]],
+      count: () => reads,
+    };
+  };
+  const queued = { ...second, status: "queued", conclusion: null };
+  const running = { ...second, status: "in_progress", conclusion: null };
+
+  let pauses = [];
+  const pause = (ms) => pauses.push(ms);
+  const settled = replies(queued, running, second);
+  assert.equal(
+    requireBrowserSuites(env, settled.read, {
+      pendingDelays: [1, 2, 3],
+      pause,
+    }),
+    "All 2 selected browser jobs passed.",
+  );
+  assert.equal(settled.count(), 3);
+  assert.deepEqual(pauses, [1, 2]);
+
+  pauses = [];
+  const stuck = replies(running);
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, stuck.read, { pendingDelays: [1, 2], pause }),
+    /Browser jp \(2\/2\) did not pass \(in_progress, null\)/,
+  );
+  assert.equal(stuck.count(), 3);
+  assert.deepEqual(pauses, [1, 2]);
+
+  for (const conclusion of ["failure", "cancelled", "skipped", "timed_out"]) {
+    pauses = [];
+    const failed = replies(running, { ...second, conclusion });
+    assert.throws(
+      () =>
+        requireBrowserSuites(env, failed.read, {
+          pendingDelays: [1, 2, 3],
+          pause,
+        }),
+      new RegExp(`did not pass \\(completed, ${conclusion}\\)`),
+    );
+    assert.equal(failed.count(), 2);
+  }
+
+  pauses = [];
+  const otherFailed = {
+    read: () => [{ ...first, conclusion: "failure" }, running],
+  };
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, otherFailed.read, {
+        pendingDelays: [1, 2],
+        pause,
+      }),
+    /Browser jp \(1\/2\) did not pass \(completed, failure\)/,
+  );
+  assert.deepEqual(pauses, [], "A completed failure fails without waiting.");
+
+  const otherRun = replies({ ...running, run_id: 22 });
+  assert.throws(
+    () =>
+      requireBrowserSuites(env, otherRun.read, { pendingDelays: [1], pause }),
+    /did not pass/,
+  );
+  assert.equal(otherRun.count(), 1);
+});
+test("browser read retries and status rereads share one time budget", () => {
+  const name = "Browser jp (1/1)";
+  const env = {
+    SCOPE_RESULT: "success",
+    HAS_WORK: "true",
+    SUITE_RESULT: "success",
+    BROWSER_MATRIX: JSON.stringify({ include: [{ name }] }),
+    GITHUB_RUN_ID: "23",
+  };
+  const running = { name, run_id: 23, status: "in_progress", conclusion: null };
+  // Every read fails twice after a full 30-second wait, then reads the job as
+  // still running, as a slow API would.
+  let clock = 0;
+  const now = () => clock;
+  const pause = (ms) => {
+    clock += ms;
+  };
+  const reads = [];
+  const readJobs = (_environment, budgetedPause) =>
+    withRetries(
+      () => {
+        reads.push(clock);
+        clock += 30_000;
+        if (reads.length % 3 !== 0) throw new Error("gh: timed out");
+        return [running];
+      },
+      [5_000, 10_000],
+      budgetedPause,
+    );
+  // The budget ends on whichever comes first: a read retry or a reread.
+  assert.throws(
+    () => requireBrowserSuites(env, readJobs, { pause, now }),
+    /gh: timed out|did not pass \(in_progress, null\)/,
+  );
+  assert.ok(reads.length > 3, "the running job was read again");
+  assert.ok(clock <= 150_000, `the reads took ${clock / 1000} seconds`);
+
+  // A slow read that ends in an error keeps that error.
+  clock = 0;
+  reads.length = 0;
+  assert.throws(
+    () =>
+      requireBrowserSuites(
+        env,
+        (_environment, budgetedPause) =>
+          withRetries(
+            () => {
+              reads.push(clock);
+              clock += 30_000;
+              throw new Error("gh: timed out");
+            },
+            [5_000, 10_000],
+            budgetedPause,
+          ),
+        { pause, now, budget: 60_000 },
+      ),
+    /timed out/,
+  );
+  assert.deepEqual(reads, [0], "no retry starts without room for its read");
+});
+
 test("browser validation reads the run's check suite through gh and judges each shard's newest attempt", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-"));
   try {

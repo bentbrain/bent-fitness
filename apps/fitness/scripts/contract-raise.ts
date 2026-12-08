@@ -223,6 +223,7 @@ export async function checkTestFlight(
     ),
   );
   const submitted: string[] = [];
+  const unreadable: number[] = [];
   for (const run of listed.workflow_runs) {
     if (
       run.head_branch !== "main" ||
@@ -255,9 +256,17 @@ export async function checkTestFlight(
           ),
       );
     if (!job) continue;
-    const logged = loggedBuild(
-      await gh(`repos/${repository}/actions/jobs/${job.id}/logs`, true),
-    );
+    let log: string;
+    try {
+      log = await gh(`repos/${repository}/actions/jobs/${job.id}/logs`, true);
+    } catch (error) {
+      if (!(error instanceof RaiseRefused)) throw error;
+      // An unreadable log rules out only this run; an older one may have
+      // submitted the build.
+      unreadable.push(run.id);
+      continue;
+    }
+    const logged = loggedBuild(log);
     if (logged === undefined) continue;
     if (logged !== String(buildNumber)) {
       submitted.push(logged);
@@ -270,6 +279,13 @@ export async function checkTestFlight(
     };
   }
   if (baselineCounts) submitted.push(String(baseline.buildNumber));
+  const unread = unreadable.length
+    ? ` GitHub didn't serve the TestFlight job log of run ${unreadable.join(", ")}. Run the raise again once GitHub serves it.`
+    : "";
+  if (unreadable.length)
+    throw new RaiseRefused(
+      `The readable Deploy Fitness iOS logs don't confirm TestFlight build ${buildNumber} for records contract ${target}.${submitted.length ? ` They show builds ${submitted.join(", ")}.` : ""}${unread}`,
+    );
   throw new RaiseRefused(
     submitted.length
       ? `TestFlight build ${buildNumber} isn't one a successful Deploy Fitness iOS run submitted for records contract ${target}. Those runs submitted ${submitted.join(", ")}.`
