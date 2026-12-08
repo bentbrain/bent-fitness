@@ -484,10 +484,15 @@ jobs:
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          node apps/fitness-ios/scripts/release-ios.mjs adopt-submission --sha "$RELEASE_SHA"
-          --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json"
-          --out "$RUNNER_TEMP/eas-adopted.json"
+        run: |
+          set -euo pipefail
+          umask 077
+          node apps/fitness-ios/scripts/release-ios.mjs adopt-submission --sha "$RELEASE_SHA" \
+            --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json" \
+            | tee "$RUNNER_TEMP/eas-adopted.txt"
+          if [[ ! -s "$RUNNER_TEMP/eas-adopted.txt" ]]; then
+            rm "$RUNNER_TEMP/eas-adopted.txt"
+          fi
       - name: Require production to still serve the build's guide pictures
         timeout-minutes: 5
         run: node apps/fitness/scripts/check-guide-assets.ts https://fitness.bent.build
@@ -542,7 +547,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          if [[ -e "$RUNNER_TEMP/eas-adopted.json" ]]; then
+          if [[ -e "$RUNNER_TEMP/eas-adopted.txt" ]]; then
             echo "An earlier attempt of this run started the submission; this job waits for it."
             exit 0
           fi
@@ -560,7 +565,7 @@ jobs:
         id: record
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs record-submission --submit-output "$RUNNER_TEMP/eas-submit.out"
-          --adopted "$RUNNER_TEMP/eas-adopted.json" --archive "$RUNNER_TEMP/ipa/app.ipa"
+          --adopted "$RUNNER_TEMP/eas-adopted.txt" --archive "$RUNNER_TEMP/ipa/app.ipa"
           --expected "$RUNNER_TEMP/build-job.json" --out "$RUNNER_TEMP/eas-submission.json"
           --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
       # The release counts once this step succeeds, which it does only when EAS reports the
@@ -569,9 +574,11 @@ jobs:
         timeout-minutes: 185
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: >-
-          node apps/fitness-ios/scripts/release-ios.mjs wait-submission
-          --submission "$RUNNER_TEMP/eas-submission.json" --limit-minutes 180
+        run: |
+          set -euo pipefail
+          RELEASE_SUBMISSION_ID="$(node apps/fitness-ios/scripts/release-ios.mjs submission-value --submission "$RUNNER_TEMP/eas-submission.json")"
+          export RELEASE_SUBMISSION_ID
+          node apps/fitness-ios/scripts/release-ios.mjs wait-submission --limit-minutes 180
       - name: Summarize the release
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs summary --file "$RUNNER_TEMP/verified.json"
@@ -584,5 +591,5 @@ jobs:
           "$RUNNER_TEMP/eas-env-final.err" "$RUNNER_TEMP/oauth-final.json" "$RUNNER_TEMP/eas-existing.json"
           "$RUNNER_TEMP/eas-existing.err" "$RUNNER_TEMP/eas-existing-query.json"
           "$RUNNER_TEMP/eas-existing-submissions.json" "$RUNNER_TEMP/eas-submit.out" "$RUNNER_TEMP/eas-submit.err"
-          "$RUNNER_TEMP/eas-adopted.json" "$RUNNER_TEMP/eas-submission.json" "$RUNNER_TEMP/oauth.json"
+          "$RUNNER_TEMP/eas-adopted.txt" "$RUNNER_TEMP/eas-submission.json" "$RUNNER_TEMP/oauth.json"
           "$RUNNER_TEMP/eas-toolchain" "$RUNNER_TEMP/eas-static" "$RUNNER_TEMP/previous-release.txt"

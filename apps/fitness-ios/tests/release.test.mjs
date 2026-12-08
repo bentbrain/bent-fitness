@@ -97,6 +97,7 @@ import {
   easSubmissionLookup,
   loggedSubmissions,
   submissionRecordLine,
+  adoptedRecord,
   waitForSubmission,
   ReleaseError,
   carriesParameters,
@@ -1560,7 +1561,7 @@ describe("the Deploy Fitness iOS workflow", () => {
           "eas-env-submit.txt",
           "eas-existing.json",
           "eas-existing-submissions.json",
-          "eas-adopted.json",
+          "eas-adopted.txt",
           "eas-submission.json",
           "oauth.json",
           "eas-toolchain",
@@ -1838,7 +1839,7 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(steps[start].run).not.toMatch(/--wait\b|--retry/);
     expect(steps[start]["timeout-minutes"]).toBe(30);
     // When the job takes over an earlier attempt's submission, the step starts none.
-    const adopted = 'if [[ -e "$RUNNER_TEMP/eas-adopted.json" ]]; then';
+    const adopted = 'if [[ -e "$RUNNER_TEMP/eas-adopted.txt" ]]; then';
     expect(steps[start].run.indexOf(adopted)).toBeGreaterThan(0);
     expect(steps[start].run.indexOf(adopted)).toBeLessThan(steps[start].run.indexOf(" submit --profile production"));
     expect(steps.filter((step) => step.name === startStep)).toHaveLength(1);
@@ -1847,12 +1848,13 @@ describe("the Deploy Fitness iOS workflow", () => {
     const wait = index(/wait-submission/);
     expect([start, record, wait]).toEqual([start, start + 1, start + 2]);
     expect(steps[record].run).toBe(
-      'node apps/fitness-ios/scripts/release-ios.mjs record-submission --submit-output "$RUNNER_TEMP/eas-submit.out" --adopted "$RUNNER_TEMP/eas-adopted.json" --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json" --out "$RUNNER_TEMP/eas-submission.json" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"',
+      'node apps/fitness-ios/scripts/release-ios.mjs record-submission --submit-output "$RUNNER_TEMP/eas-submit.out" --adopted "$RUNNER_TEMP/eas-adopted.txt" --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json" --out "$RUNNER_TEMP/eas-submission.json" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"',
     );
     // The wait step carries the name the release lookups count, and succeeds only when the submission finished.
     expect(steps[wait].name).toBe(submitStep);
+    // The wait reads the submission ID into its own shell, so its request to EAS reads no file.
     expect(steps[wait].run).toBe(
-      'node apps/fitness-ios/scripts/release-ios.mjs wait-submission --submission "$RUNNER_TEMP/eas-submission.json" --limit-minutes 180',
+      'set -euo pipefail\nRELEASE_SUBMISSION_ID="$(node apps/fitness-ios/scripts/release-ios.mjs submission-value --submission "$RUNNER_TEMP/eas-submission.json")"\nexport RELEASE_SUBMISSION_ID\nnode apps/fitness-ios/scripts/release-ios.mjs wait-submission --limit-minutes 180\n',
     );
     expect(steps[wait].env).toEqual({ EXPO_TOKEN: "${{ secrets.EXPO_TOKEN }}" });
     expect(steps[wait]["timeout-minutes"]).toBe(185);
@@ -2019,7 +2021,7 @@ describe("the Deploy Fitness iOS workflow", () => {
       'node apps/fitness-ios/scripts/release-ios.mjs check-no-earlier-submit --sha "$RELEASE_SHA"',
     );
     expect(steps[noEarlierRunSubmit].run).toBe(
-      'node apps/fitness-ios/scripts/release-ios.mjs adopt-submission --sha "$RELEASE_SHA" --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json" --out "$RUNNER_TEMP/eas-adopted.json"',
+      'set -euo pipefail\numask 077\nnode apps/fitness-ios/scripts/release-ios.mjs adopt-submission --sha "$RELEASE_SHA" \\\n  --archive "$RUNNER_TEMP/ipa/app.ipa" --expected "$RUNNER_TEMP/build-job.json" \\\n  | tee "$RUNNER_TEMP/eas-adopted.txt"\nif [[ ! -s "$RUNNER_TEMP/eas-adopted.txt" ]]; then\n  rm "$RUNNER_TEMP/eas-adopted.txt"\nfi\n',
     );
     expect(noEarlierRunSubmit).toBeGreaterThan(verify);
   });
@@ -2040,7 +2042,7 @@ describe("the release subcommands", () => {
     const unknown = run("credentials");
     expect(unknown.status).not.toBe(0);
     expect(unknown.stderr).toContain(
-      "Run one of: check-config, check-profile, oauth-env, oauth-value, admit, same-oauth, same-quality, submissions-query, check-no-submissions, check-no-earlier-submit, adopt-submission, build-phase, check-build-log, archive-key, run-build-plugin, seal-archive, open-archive, record-build-job, verify-archive, record-submission, wait-submission, summary.",
+      "Run one of: check-config, check-profile, oauth-env, oauth-value, admit, same-oauth, same-quality, submissions-query, check-no-submissions, check-no-earlier-submit, adopt-submission, build-phase, check-build-log, archive-key, run-build-plugin, seal-archive, open-archive, record-build-job, verify-archive, record-submission, submission-value, wait-submission, summary.",
     );
   });
 
@@ -2739,7 +2741,7 @@ process.stdout.write(JSON.stringify(result));`,
             "--summary",
             out,
           ],
-          "The adopted submission was not valid JSON.",
+          "The adopted submission is not one record line.",
         ],
         [
           [
@@ -2759,16 +2761,11 @@ process.stdout.write(JSON.stringify(result));`,
             "--summary",
             out,
           ],
-          "not a submission ID, build number or SHA-256",
+          "The adopted submission is not one record line.",
         ],
-        [
-          ["wait-submission", "--submission", cut, "--limit-minutes", "180"],
-          "The submission record was not valid JSON.",
-        ],
-        [
-          ["wait-submission", "--submission", hostileSubmission, "--limit-minutes", "180"],
-          "not a submission ID, build number or SHA-256",
-        ],
+        [["submission-value", "--submission", cut], "The submission record was not valid JSON."],
+        [["submission-value", "--submission", hostileSubmission], "not a submission ID, build number or SHA-256"],
+        [["wait-submission", "--limit-minutes", "180"], "Pass the submission ID in RELEASE_SUBMISSION_ID."],
         [["oauth-env", "--env-file", cut, "--out", out], "FITNESS_OAUTH_ISSUER"],
         [
           [
@@ -3417,14 +3414,20 @@ process.stdout.write(JSON.stringify(result));`,
       // A rerun reads the record back from the job log, with GitHub's timestamps.
       expect(loggedSubmissions(`2026-12-04T14:41:02.1234567Z ${line}\n`)).toEqual([recorded]);
       // A taken-over submission: the adoption record, checked against this job's archive.
-      const adoptedFile = join(directory, "eas-adopted.json");
-      writeFileSync(adoptedFile, JSON.stringify({ ...recorded, attempt: 1 }));
+      const adoptedFile = join(directory, "eas-adopted.txt");
+      // adopt-submission prints the one record line, and its step saves it with tee.
+      writeFileSync(adoptedFile, `${line}\n`);
+      expect(adoptedRecord(`${line}\n`)).toEqual(recorded);
+      for (const text of ["", `${line}\n${line}\n`, `x${line}\n`, line.replace("holds", "has")])
+        expect(() => adoptedRecord(text)).toThrow("The adopted submission is not one record line.");
       const taken = record("adopted", join(directory, "none.out"), adoptedFile);
       expect(taken.result.status).toBe(0);
-      expect(taken.result.stdout).toBe(`${line}\nAttempt 1 of this run started it; this attempt waits for it.\n`);
+      expect(taken.result.stdout).toBe(
+        `${line}\nAn earlier attempt of this run started it; this attempt waits for it.\n`,
+      );
       expect(JSON.parse(readFileSync(taken.paths.out, "utf8"))).toEqual(recorded);
       // Another archive's submission, both sources at once, or neither is refused.
-      writeFileSync(adoptedFile, JSON.stringify({ ...recorded, archiveSha256: "b".repeat(64), attempt: 1 }));
+      writeFileSync(adoptedFile, `${submissionRecordLine({ ...recorded, archiveSha256: "b".repeat(64) })}\n`);
       expect(record("other", join(directory, "none.out"), adoptedFile).result.stderr).toContain(
         "The adopted submission holds another archive than this job's.",
       );
@@ -3432,13 +3435,9 @@ process.stdout.write(JSON.stringify(result));`,
       expect(record("neither", join(directory, "none.out"), join(directory, "none.json")).result.stderr).toContain(
         "did neither or both",
       );
-      writeFileSync(adoptedFile, JSON.stringify(recorded));
-      expect(record("no-attempt", join(directory, "none.out"), adoptedFile).result.stderr).toContain(
-        "names no attempt",
-      );
       // The wait takes a whole number of minutes.
       for (const limit of ["0", "-5", "1.5", "1000", "180m"])
-        expect(run("wait-submission", "--submission", started.paths.out, "--limit-minutes", limit).stderr).toContain(
+        expect(run("wait-submission", "--limit-minutes", limit).stderr).toContain(
           "Pass --limit-minutes as a whole number of minutes",
         );
     } finally {
@@ -3453,16 +3452,21 @@ process.stdout.write(JSON.stringify(result));`,
         data: { submissions: { byId: { id: submission, platform: "IOS", app: { id: projectId }, status, ...fields } } },
       },
     });
-    const wait = async (answers, limitMinutes = 180) => {
+    const wait = async (answers, limitMinutes = 180, takes = () => 0) => {
       let clock = 0;
       const lines = [];
       const sleeps = [];
+      const timeouts = [];
       let asked = 0;
       const outcome = waitForSubmission({
         submissionId: submission,
         projectId,
         limitMs: limitMinutes * 60_000,
-        lookup: async () => answers[Math.min(asked++, answers.length - 1)],
+        lookup: async (timeoutMs) => {
+          timeouts.push(timeoutMs);
+          clock += takes(timeoutMs);
+          return answers[Math.min(asked++, answers.length - 1)];
+        },
         now: () => clock,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -3477,6 +3481,7 @@ process.stdout.write(JSON.stringify(result));`,
         ),
         lines,
         sleeps,
+        timeouts,
         asked: () => asked,
       };
     };
@@ -3507,7 +3512,21 @@ process.stdout.write(JSON.stringify(result));`,
       `EAS submission ${submission} did not finish within 180 minutes. Rerun the failed submit job to keep waiting for it; the rerun takes over this submission.`,
     );
     expect(stalled.sleeps.reduce((total, ms) => total + ms, 0)).toBe(180 * 60_000);
-    expect(stalled.asked()).toBe(361);
+    // It asks every 30 seconds until the limit, and not once more at the limit itself.
+    expect(stalled.asked()).toBe(360);
+    // The last request, half a minute before the limit, gets only that half minute.
+    expect(new Set(stalled.timeouts.slice(0, -1))).toEqual(new Set([60_000]));
+    expect(stalled.timeouts.at(-1)).toBe(30_000);
+    // A request near the limit gets only the time left, and a reply after the limit doesn't count,
+    // even a finished one.
+    const late = await wait([reply("IN_QUEUE"), reply("FINISHED")], 1, (timeoutMs) => timeoutMs);
+    expect(late.timeouts).toEqual([60_000]);
+    expect(late.outcome.error.message).toContain("did not finish within 1 minutes");
+    const nearLimit = await wait([reply("IN_QUEUE"), reply("IN_QUEUE"), reply("FINISHED")], 1, (timeoutMs) =>
+      timeoutMs < 60_000 ? timeoutMs + 1 : 10_000,
+    );
+    expect(nearLimit.timeouts).toEqual([60_000, 20_000]);
+    expect(nearLimit.outcome.error.message).toContain("did not finish within 1 minutes");
     // EAS being unavailable, as during maintenance, is reported and asked again until the limit.
     const down = await wait([
       { unavailable: "EAS replied HTTP 503" },

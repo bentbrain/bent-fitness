@@ -16,8 +16,8 @@
 //   submissions-query --build-list <eas build:list JSON> --sha <sha> --out <path>
 //   check-no-submissions --build-list <path> --sha <sha> --file <EAS GraphQL reply>
 //   check-no-earlier-submit --sha <sha>   (reads GH_TOKEN, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT)
-//   adopt-submission --sha <sha> --archive <ipa> --expected <build job record> --out <path>
-//                    (reads GH_TOKEN, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT)
+//   adopt-submission --sha <sha> --archive <ipa> --expected <build job record>
+//                    (reads GH_TOKEN, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT; prints the adopted record line)
 //   archive-key --sha <sha> --out <path>   (reads EXPO_TOKEN and GITHUB_RUN_ID)
 //   record-build-job --sha <sha> --out <path> --handoff <path>   (from local-build-plugin.sh)
 //   run-build-plugin --handoff <path> --plugin <eas-cli-local-build-plugin bin/run>
@@ -31,7 +31,8 @@
 //   verify-archive --archive <ipa> --expected <build job record> --oauth-file <path> --work-dir <dir> --out <path>
 //   record-submission --submit-output <eas submit output> --adopted <adopt-submission output> --archive <ipa>
 //                     --expected <build job record> --out <path> --github-output <path> --summary <path>
-//   wait-submission --submission <record-submission output> --limit-minutes <minutes>   (reads EXPO_TOKEN)
+//   submission-value --submission <record-submission output>
+//   wait-submission --limit-minutes <minutes>   (reads RELEASE_SUBMISSION_ID and EXPO_TOKEN)
 //   summary --file <verify-archive output> --sha <sha> [--status <status>]
 //
 // Nothing here prints the build output or a provider's reply: build-phase
@@ -975,6 +976,17 @@ export const submissionRecordLine = (record) => {
 const loggedRecord =
   /^\S+Z EAS submission ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) holds build (\d{1,6}(?:\.\d{1,6}){0,2}), archive SHA-256 ([a-f0-9]{64})\.\r?$/gm;
 
+/** The record from the one line adopt-submission printed, as its step saved it. */
+export function adoptedRecord(text) {
+  const match =
+    /^EAS submission ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) holds build (\d{1,6}(?:\.\d{1,6}){0,2}), archive SHA-256 ([a-f0-9]{64})\.\n?$/.exec(
+      String(text),
+    );
+  if (!match) fail("The adopted submission is not one record line.");
+  const [, submissionId, buildNumber, archiveSha256] = match;
+  return submissionRecord({ submissionId, buildNumber, archiveSha256 });
+}
+
 /** The distinct submission records a job log holds. */
 export function loggedSubmissions(log) {
   if (typeof log !== "string") return [];
@@ -1175,7 +1187,7 @@ const waitingFor = {
  * when EAS could not answer, so the wait asks again. The token goes only to
  * the EAS GraphQL API.
  */
-export async function easSubmissionLookup(submissionId, token, request = fetch) {
+export async function easSubmissionLookup(submissionId, token, request = fetch, timeoutMs = MINUTE) {
   if (typeof token !== "string" || !token) fail("Pass EXPO_TOKEN to read the submission.");
   let response;
   try {
@@ -1184,7 +1196,7 @@ export async function easSubmissionLookup(submissionId, token, request = fetch) 
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify(submissionQuery(submissionId)),
       redirect: "error",
-      signal: AbortSignal.timeout(MINUTE),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { unavailable: "EAS did not answer" };
@@ -1202,10 +1214,11 @@ export async function easSubmissionLookup(submissionId, token, request = fetch) 
 
 /**
  * Waits for the submission until it ends or `limitMs` passes, asking EAS
- * every `intervalMs`. It reports each change of status and, while nothing
- * changes, the status every `reportMs`. Only a finished submission returns;
- * an errored or canceled one, a reply about another project's or platform's
- * submission, and running out of time all fail.
+ * every `intervalMs`, each request limited to the time left. It reports each
+ * change of status and, while nothing changes, the status every `reportMs`.
+ * Only a finished submission reported within the limit returns; an errored
+ * or canceled one, a reply about another project's or platform's submission,
+ * and running out of time all fail.
  */
 export async function waitForSubmission({
   submissionId,
@@ -1221,11 +1234,20 @@ export async function waitForSubmission({
   if (!isUuid(submissionId)) fail("Pass the EAS submission ID.");
   if (!Number.isSafeInteger(limitMs) || limitMs <= 0) fail("Pass a positive time limit.");
   const start = now();
+  const deadline = start + limitMs;
   const minutes = () => Math.floor((now() - start) / MINUTE);
+  const timedOut = () =>
+    fail(
+      `EAS submission ${submissionId} did not finish within ${Math.round(limitMs / MINUTE)} minutes. Rerun the failed submit job to keep waiting for it; the rerun takes over this submission.`,
+    );
   let last = null;
   let reported = -Infinity;
   for (;;) {
-    const { reply, unavailable } = await lookup();
+    const left = deadline - now();
+    if (left <= 0) timedOut();
+    const { reply, unavailable } = await lookup(Math.min(MINUTE, left));
+    // A reply that arrives after the limit doesn't count, whatever it says.
+    if (now() > deadline) timedOut();
     const state = unavailable ?? submissionStatus(reply, submissionId, projectId).status;
     if (state === "FINISHED") {
       log(`EAS submission ${submissionId}: FINISHED after ${minutes()} minutes.`);
@@ -1242,12 +1264,8 @@ export async function waitForSubmission({
       last = state;
       reported = now();
     }
-    const left = start + limitMs - now();
-    if (left <= 0)
-      fail(
-        `EAS submission ${submissionId} did not finish within ${Math.round(limitMs / MINUTE)} minutes. Rerun the failed submit job to keep waiting for it; the rerun takes over this submission.`,
-      );
-    await sleep(Math.min(intervalMs, left));
+    const remaining = deadline - now();
+    if (remaining > 0) await sleep(Math.min(intervalMs, remaining));
   }
 }
 
@@ -1671,7 +1689,7 @@ const commands = {
     console.log("No earlier release run of this commit reached the TestFlight submission.");
   },
   async "adopt-submission"(argv) {
-    const found = options(argv, { values: ["--sha", "--archive", "--expected", "--out"] });
+    const found = options(argv, { values: ["--sha", "--archive", "--expected"] });
     const sha = requireSha(found["--sha"]);
     const expected = buildJobRecordFromFile(await readResponse(required(found, "--expected"), "The build job record"));
     if (expected.sha !== sha) fail("The build job record names another commit.");
@@ -1680,17 +1698,17 @@ const commands = {
       archiveSha256: sha256(await readFile(required(found, "--archive"))),
     };
     const adopted = await adoptableSubmission(await releaseJobs(sha), currentRun(), archive);
+    // Standard output carries only the record line. The step saves it for the record step, and this
+    // attempt's log keeps it before anything else runs, so a later rerun can take the submission
+    // over even when this attempt stops early. Messages go to standard error.
     if (!adopted) {
-      console.log("No earlier release run of this commit reached the TestFlight submission.");
+      console.error("No earlier release run of this commit reached the TestFlight submission.");
       return;
     }
-    // This attempt's log records the submission before anything else runs, so a later rerun can
-    // take it over even when this attempt stops before its record step.
-    console.log(submissionRecordLine(adopted));
-    await writeFile(required(found, "--out"), `${JSON.stringify(adopted)}\n`, { mode: 0o600, flag: "wx" });
-    console.log(
+    console.error(
       `Attempt ${adopted.attempt} of this run started EAS submission ${adopted.submissionId} for this archive. This job waits for it and starts no other submission.`,
     );
+    console.log(submissionRecordLine(adopted));
   },
   async "build-phase"(argv) {
     const found = options(argv, { values: ["--log"] });
@@ -1834,9 +1852,8 @@ const commands = {
     let submissionId;
     let adopted = null;
     if (adopting) {
-      adopted = await readResponse(adoptedPath, "The adopted submission");
-      submissionId = submissionRecord(adopted).submissionId;
-      if (!isId(adopted.attempt)) fail("The adopted submission names no attempt of this run.");
+      adopted = adoptedRecord(await readFile(adoptedPath, "utf8"));
+      submissionId = adopted.submissionId;
     } else {
       const { metadata } = await configSummary();
       submissionId = submissionIdFrom(await readFile(output, "utf8"), metadata);
@@ -1854,7 +1871,7 @@ const commands = {
     await writeFile(required(found, "--out"), `${JSON.stringify(record)}\n`, { mode: 0o600, flag: "wx" });
     await appendFile(required(found, "--github-output"), `submission=${JSON.stringify(record)}\n`);
     const origin = adopted
-      ? `Attempt ${adopted.attempt} of this run started it; this attempt waits for it.`
+      ? "An earlier attempt of this run started it; this attempt waits for it."
       : "This attempt started it.";
     await appendFile(
       required(found, "--summary"),
@@ -1868,20 +1885,29 @@ const commands = {
     );
     console.log(origin);
   },
-  async "wait-submission"(argv) {
-    const found = options(argv, { values: ["--submission", "--limit-minutes"] });
-    const limit = required(found, "--limit-minutes");
-    if (!/^[1-9]\d{0,2}$/.test(limit)) fail("Pass --limit-minutes as a whole number of minutes, at most 999.");
+  async "submission-value"(argv) {
+    const found = options(argv, { values: ["--submission"] });
     const { submissionId } = submissionRecord(
       await readResponse(required(found, "--submission"), "The submission record"),
     );
+    process.stdout.write(`${submissionId}\n`);
+  },
+  async "wait-submission"(argv) {
+    const found = options(argv, { values: ["--limit-minutes"] });
+    const limit = required(found, "--limit-minutes");
+    if (!/^[1-9]\d{0,2}$/.test(limit)) fail("Pass --limit-minutes as a whole number of minutes, at most 999.");
+    // The ID comes from the step's own shell, which reads it with submission-value, so the
+    // request to EAS depends on no file this process reads.
+    const submissionId = process.env.RELEASE_SUBMISSION_ID ?? "";
+    if (!isUuid(submissionId) || submissionId !== submissionId.toLowerCase())
+      fail("Pass the submission ID in RELEASE_SUBMISSION_ID.");
     const { projectId } = await configSummary();
     const token = process.env.EXPO_TOKEN;
     await waitForSubmission({
       submissionId,
       projectId,
       limitMs: Number(limit) * MINUTE,
-      lookup: () => easSubmissionLookup(submissionId, token),
+      lookup: (timeoutMs) => easSubmissionLookup(submissionId, token, fetch, timeoutMs),
     });
   },
   async summary(argv) {
