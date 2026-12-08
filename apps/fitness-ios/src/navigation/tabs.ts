@@ -13,15 +13,43 @@ const destinations = {
   health: () => ({ screen: "WeekTab", params: { screen: "HealthSync", initial: false } }),
 } as const satisfies Record<string, () => TabsParams>;
 
+/** The tab screens a link returns to, below anything pushed over them. */
+const roots = {
+  week: { tab: "WeekTab", screen: "Week" },
+  food: { tab: "FoodTab", screen: "Food" },
+} as const;
+
+type NestedState = { key?: string; routes: readonly { name: string; state?: NestedState }[] };
+
+/** The parts of the navigation container that opening a tab uses. */
+type TabNavigation = {
+  dispatch(action: NavigationAction): void;
+  getRootState(): NestedState | undefined;
+};
+
+/** A tab's stack, once the tab has opened. */
+function tabStack(navigation: TabNavigation, tab: string) {
+  const tabs = navigation.getRootState()?.routes.find((route) => route.name === "Tabs")?.state;
+  return tabs?.routes.find((route) => route.name === tab)?.state?.key;
+}
+
 /**
  * Opens a tab's screen from outside the tabs. The action returns to the
  * existing tabs route and closes any root sheet above it, such as the
  * exercise guide or the date card's calendar, instead of adding a second
  * tabs route on top of the sheet.
+ *
+ * Once the Week or Food tab has opened, its stack goes back to its Week or
+ * Food screen instead of pushing a second one above a screen such as an
+ * active workout. A screen with unsaved changes asks before it closes.
  */
-export function openTab(
-  navigation: { dispatch(action: NavigationAction): void },
-  destination: keyof typeof destinations,
-) {
+export function openTab(navigation: TabNavigation, destination: keyof typeof destinations) {
+  const root = destination === "health" ? undefined : roots[destination];
+  const stack = root && tabStack(navigation, root.tab);
+  if (root && stack) {
+    navigation.dispatch({ type: "NAVIGATE", payload: { name: "Tabs", params: { screen: root.tab }, pop: true } });
+    navigation.dispatch({ type: "NAVIGATE", payload: { name: root.screen, pop: true }, target: stack });
+    return;
+  }
   navigation.dispatch({ type: "NAVIGATE", payload: { name: "Tabs", params: destinations[destination](), pop: true } });
 }
