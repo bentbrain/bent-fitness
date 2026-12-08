@@ -995,8 +995,12 @@ export function recordPlanChange(
       ...(before.weeklyRuns ? { weeklyRuns: before.weeklyRuns } : {}),
     });
   while (history.length > maximumPlanHistory) history.shift();
-  while (history.length && !fitsRecordBody({ ...saved, planHistory: history }))
-    history.shift();
+  // Measure once, then take off each dropped week and its comma.
+  let size = utf8Size(JSON.stringify({ ...saved, planHistory: history }));
+  let dropped = 0;
+  while (dropped < history.length && size > recordBodyLimit - 1024)
+    size -= utf8Size(JSON.stringify(history[dropped++])) + 1;
+  history.splice(0, dropped);
   return history.length ? { ...saved, planHistory: history } : saved;
 }
 type RunEntity = z.infer<typeof runSchema>;
