@@ -471,6 +471,8 @@ describe("plan history across a change", () => {
 
 describe("plan history at the edges of a plan", () => {
   const queued = { queued: true };
+  const untils = (settings: Settings) =>
+    settings.planHistory?.map(({ until }) => until);
   const bytes = (value: unknown) =>
     new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -534,6 +536,53 @@ describe("plan history at the edges of a plan", () => {
     expect(types(second, "2026-12-08")).toEqual(types(starting, "2026-12-08"));
   });
 
+  test("a week set before the plan starts moves with an earlier start date", () => {
+    const monday = "2026-12-07";
+    const starting: Settings = { ...before, startDate: "2026-12-10" };
+    const set = recordPlanChange(
+      starting,
+      { ...starting, schedule: withThursdayRun.schedule },
+      16,
+      monday,
+    );
+    expect(set.planChangedOn).toBe("2026-12-10");
+    // The same day, the plan starts on Monday instead.
+    const moved = recordPlanChange(
+      set,
+      { ...set, startDate: monday },
+      16,
+      monday,
+    );
+    expect(moved.planChangedOn).toBe(monday);
+    // On Tuesday, Mondays become rest days. Monday keeps its strength session.
+    const rested = recordPlanChange(
+      moved,
+      {
+        ...moved,
+        schedule: [
+          "rest",
+          ...withThursdayRun.schedule.slice(1),
+        ] as Settings["schedule"],
+      },
+      16,
+      "2026-12-08",
+    );
+    expect(untils(rested)).toEqual([monday]);
+    expect(types(rested, monday)).toEqual(["strength"]);
+    expect(settingsSchema.parse(rested)).toEqual(rested);
+    // A kept week still covers its dates when the start date moves earlier.
+    const kept: Settings = {
+      ...before,
+      startDate: "2026-12-01",
+      planHistory: [{ until: "2026-11-15", schedule: before.schedule }],
+      planChangedOn: "2026-11-16",
+    };
+    expect(
+      recordPlanChange(kept, { ...kept, startDate: "2026-11-02" }, 16, today)
+        .planChangedOn,
+    ).toBe("2026-11-16");
+  });
+
   test("dropping earlier weeks doesn't hide a move from the week's activity check", () => {
     const history: Settings = {
       ...before,
@@ -577,7 +626,8 @@ describe("plan history at the edges of a plan", () => {
 
   test("a plan near the size limit stays editable once it keeps plan dates", () => {
     // Added runs fill the plan to just under the size an edit may reach.
-    const target = recordBodyLimit - 1024 - 20;
+    // Fewer bytes under it than an empty list of earlier weeks takes.
+    const target = recordBodyLimit - 1024 - 4;
     const step = (length: number) => ({
       name: "x".repeat(length),
       metric: "time" as const,

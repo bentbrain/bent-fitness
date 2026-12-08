@@ -1001,9 +1001,21 @@ export function recordPlanChange(
   const history = [...(before?.planHistory ?? [])];
   let changedOn = before?.planChangedOn;
   let dropped = before?.droppedStrengthDays;
+  const newest = history.at(-1)?.until;
+  // A week set before the plan started applies from its start date, so it
+  // moves with an earlier start date, though never onto a kept week.
+  if (
+    before &&
+    changedOn !== undefined &&
+    changedOn <= before.startDate &&
+    after.startDate < changedOn
+  ) {
+    const next = newest === undefined ? undefined : addDays(newest, 1);
+    changedOn =
+      next !== undefined && next > after.startDate ? next : after.startDate;
+  }
   if (before && !sameRepeatingWeek(before, after)) {
     // The first date the current week applied, when Fitness knows it.
-    const newest = history.at(-1)?.until;
     const floor =
       changedOn ?? (newest === undefined ? undefined : addDays(newest, 1));
     // Whether the current week applied on a date of the plan before `on`.
@@ -1043,7 +1055,11 @@ export function recordPlanChange(
     size -= utf8Size(JSON.stringify(history[count++])) + 1;
   // Only a plan without added sessions can be larger than that on its own.
   // It keeps no plan dates, so a save never makes it larger than before.
-  if (size > recordBodyLimit - 1024) return saved;
+  if (
+    count === history.length &&
+    utf8Size(JSON.stringify(saved)) > recordBodyLimit - 1024
+  )
+    return saved;
   const last = history[count - 1]?.until;
   if (last !== undefined && last >= saved.startDate)
     dropped = {
