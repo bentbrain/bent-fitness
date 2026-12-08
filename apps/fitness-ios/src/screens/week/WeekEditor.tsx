@@ -172,6 +172,8 @@ export function useWeekEditor({
     monday,
     history: emptyWeekEditHistory,
   });
+  // Another week starts with no history, as the website's editor does.
+  if (edits.monday !== monday) setEdits({ monday, history: emptyWeekEditHistory });
   const history = edits.monday === monday ? edits.history : emptyWeekEditHistory;
   const record = (before: Settings, after: Settings) =>
     setEdits((current) => ({
@@ -329,7 +331,12 @@ export function useWeekEditor({
     );
   }
 
-  const openStructuredRun = (day: string) => navigation.navigate("Run", { date: day, addSession: true });
+  // The run form saves on its own, as it does when the website leaves the
+  // editor for it, so Undo and Redo start again from the plan it saves.
+  const openStructuredRun = (day: string) => {
+    setEdits({ monday, history: emptyWeekEditHistory });
+    navigation.navigate("Run", { date: day, addSession: true });
+  };
 
   const bar = (
     <View className="flex-row items-center gap-1 px-3 py-2" testID="week-editor-header">

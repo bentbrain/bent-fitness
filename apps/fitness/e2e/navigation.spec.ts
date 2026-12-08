@@ -3027,9 +3027,9 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
     `${routine.name} (1 of 2)`,
     `${routine.name} (2 of 2)`,
   ]);
-  await expect(editor.locator("[aria-live=polite]")).toHaveText(
-    "Change undone.",
-  );
+  await expect(
+    editor.locator("[data-slot=week-editor-announcement]"),
+  ).toContainText("Change undone.");
   await redo.click();
   await expect(sessions(2)).toHaveText([second.name]);
   await expect(redo).toBeDisabled();

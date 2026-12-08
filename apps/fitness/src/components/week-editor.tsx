@@ -151,7 +151,7 @@ const selectionCircleVariants = cva(
 /** A text link under the week list, underlined so it reads as one. */
 const linkClass = cn(
   textLinkVariants({ kind: "standalone" }),
-  "text-meta underline",
+  "text-meta underline disabled:cursor-default disabled:opacity-45 disabled:hover:decoration-1 data-disabled:cursor-default data-disabled:opacity-45 data-disabled:hover:decoration-1",
 );
 
 /** An icon-only button styled for the ink editing header bar. */
@@ -282,7 +282,11 @@ export function WeekEditor({
   );
   const [selected, setSelected] = useState<DaySessionRef[]>([]);
   const [drag, setDrag] = useState<{ key: string; over?: string }>();
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncementState] = useState({ text: "", count: 0 });
+  // A repeated announcement alternates a trailing space, so the live region
+  // changes and screen readers read it again.
+  const setAnnouncement = (text: string) =>
+    setAnnouncementState((current) => ({ text, count: current.count + 1 }));
   const rowsRef = useRef(new Map<string, HTMLDivElement>());
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const doneButton = useRef<HTMLButtonElement | null>(null);
@@ -641,6 +645,16 @@ export function WeekEditor({
     }
   }
 
+  // An assistant's Undo or Redo can remove sessions, so the person approves
+  // it, bound to the week, the plan they see and the step in its history.
+  const historyConfirm = (direction: "undo" | "redo", words: string) =>
+    (direction === "undo" ? history.done : history.undone).length
+      ? targetedConfirm(
+          `${monday}:${direction}:${history.done.length}:${history.undone.length}:${seenTarget(seenPlan)}`,
+          words,
+        )
+      : undefined;
+
   /** Takes back the latest change, or makes the latest undone one again. */
   function travel(direction: "undo" | "redo") {
     const latest = sync.latest(settingsId);
@@ -810,12 +824,20 @@ export function WeekEditor({
             label={editCopy.undo}
             icon="undo"
             disabled={history.done.length === 0}
+            data-agent-confirm={historyConfirm(
+              "undo",
+              `Undoes the latest change to ${weekRange}`,
+            )}
             onClick={() => travel("undo")}
           />
           <HeaderIconButton
             label={editCopy.redo}
             icon="redo"
             disabled={history.undone.length === 0}
+            data-agent-confirm={historyConfirm(
+              "redo",
+              `Redoes the latest undone change to ${weekRange}`,
+            )}
             onClick={() => travel("redo")}
           />
           <HeaderIconButton
@@ -1023,8 +1045,13 @@ export function WeekEditor({
           {weekCopy.schedule}
         </Button>
       </div>
-      <p className="sr-only" aria-live="polite">
-        {announcement}
+      <p
+        data-slot="week-editor-announcement"
+        className="sr-only"
+        aria-live="polite"
+      >
+        {announcement.text}
+        {announcement.count % 2 ? "\u00a0" : ""}
       </p>
     </section>
   );
