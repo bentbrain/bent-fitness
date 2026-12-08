@@ -35,6 +35,7 @@ import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
+import { appOrigin } from "./origin";
 import { editWeek, openSchedule, weekAction } from "./week-edit";
 import { chooseDate, dateChooser } from "./date-nav";
 import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
@@ -540,7 +541,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   await page.route("https://toolbar.bent.build/toolbar?**", async (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<pre id="messages">[]</pre><script>const messages=[];addEventListener('message',event=>{messages.push(event.data);document.querySelector('#messages').textContent=JSON.stringify(messages)});parent.postMessage({type:'feedback:ready'},'http://localhost:3025');</script>`,
+      body: `<pre id="messages">[]</pre><script>const messages=[];addEventListener('message',event=>{messages.push(event.data);document.querySelector('#messages').textContent=JSON.stringify(messages)});parent.postMessage({type:'feedback:ready'},'${appOrigin()}');</script>`,
     }),
   );
   await page
@@ -558,12 +559,10 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   if (!panel) throw Error("Toolbar panel did not load");
   const payloads = panel.locator("#messages");
   await expect(payloads).toContainText("feedback:configure");
-  await expect(payloads).toContainText('"url":"http://localhost:3025/plan"');
-  await panel.evaluate(() =>
-    window.parent.postMessage(
-      { type: "feedback:select" },
-      "http://localhost:3025",
-    ),
+  await expect(payloads).toContainText(`"url":"${appOrigin()}/plan"`);
+  await panel.evaluate(
+    (origin) => window.parent.postMessage({ type: "feedback:select" }, origin),
+    appOrigin(),
   );
   await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
   await page.locator("[data-slot=page]").dispatchEvent("click");
@@ -578,14 +577,12 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   const workoutId = new URL(page.url()).searchParams.get("workoutId");
   if (!workoutId) throw Error("Missing synthetic workout ID");
   await expect(payloads).toContainText("feedback:navigation");
-  await expect(payloads).toContainText('"url":"http://localhost:3025/workout"');
+  await expect(payloads).toContainText(`"url":"${appOrigin()}/workout"`);
   for (const secret of ["2026-01-05", routineId, workoutId])
     await expect(payloads).not.toContainText(secret);
-  await panel.evaluate(() =>
-    window.parent.postMessage(
-      { type: "feedback:select" },
-      "http://localhost:3025",
-    ),
+  await panel.evaluate(
+    (origin) => window.parent.postMessage({ type: "feedback:select" }, origin),
+    appOrigin(),
   );
   await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
   await page.locator("[data-slot=content] > section").dispatchEvent("click");
@@ -602,11 +599,10 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     "[data-slot=exercise-tile] strong",
     "[data-slot=content]",
   ]) {
-    await panel.evaluate(() =>
-      window.parent.postMessage(
-        { type: "feedback:select" },
-        "http://localhost:3025",
-      ),
+    await panel.evaluate(
+      (origin) =>
+        window.parent.postMessage({ type: "feedback:select" }, origin),
+      appOrigin(),
     );
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(target).first().dispatchEvent("click");
@@ -621,11 +617,10 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     "[data-slot=exercise-detail] [data-slot=fact-list]",
     "[data-slot=content]",
   ]) {
-    await panel.evaluate(() =>
-      window.parent.postMessage(
-        { type: "feedback:select" },
-        "http://localhost:3025",
-      ),
+    await panel.evaluate(
+      (origin) =>
+        window.parent.postMessage({ type: "feedback:select" }, origin),
+      appOrigin(),
     );
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(target).dispatchEvent("click");

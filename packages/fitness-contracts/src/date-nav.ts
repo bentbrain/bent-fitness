@@ -112,10 +112,11 @@ export function dayLabel(date: string, today: string) {
 
 /**
  * The week's dates, "30 Nov – 6 Dec" or "16 – 22 Nov", with the year on
- * either end that isn't this year.
+ * either end that isn't this year. The last week of the calendar ends on
+ * 31 December 9999.
  */
 export function weekRange(monday: string, today: string) {
-  const sunday = addDays(monday, 6);
+  const sunday = stepDay(monday, 6) ?? lastDay;
   const a = parts(monday);
   const b = parts(sunday);
   const end = `${b.day} ${shortName(months[b.month] ?? "")}${yearOf(sunday, today)}`;
@@ -254,6 +255,7 @@ export function dateShortcuts(screen: DateScreen, date: string, today: string) {
  * The calendar reaches the dates the date field takes: from 1 January 0001,
  * a Monday, to 31 December 9999.
  */
+const lastDay = "9999-12-31";
 /** The ISO day at a UTC time, or null outside the calendar. */
 function dayAt(time: number) {
   const at = new Date(time);

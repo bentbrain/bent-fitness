@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  addDays,
   completedActivity,
   formatDate,
   formatShortDate,
@@ -19,6 +18,7 @@ import {
   trainingRecords,
   unplannedWorkoutSessionId,
 } from "./domain";
+import { stepDay } from "./date-nav";
 import type { PlanState, RingSegment, SessionKind } from "./logbook";
 import {
   plannedRunContract,
@@ -75,9 +75,14 @@ export function runSessionLink(
   return multiple ? { planSessionId: regularSessionId } : {};
 }
 
-/** The seven days of the week starting on `monday`. */
+/**
+ * The days of the week starting on `monday`: seven, except in the last week
+ * of the calendar, which stops at 31 December 9999.
+ */
 export function weekDays(monday: string) {
-  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+  return Array.from({ length: 7 }, (_, index) => stepDay(monday, index)).filter(
+    (day): day is string => day !== null,
+  );
 }
 
 /** "Strength A", "Easy run" or "Rest" for a planned day. */

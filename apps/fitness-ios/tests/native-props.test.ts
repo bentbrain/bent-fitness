@@ -21,13 +21,15 @@ function swiftFiles(dir: string): string[] {
   });
 }
 
-/** Every `Prop("name")` an Expo module declares for its views, with the file it's in. */
+/** The prop names in Swift source, from `Prop("name")` and `Prop("name", defaultValue)`. */
+function declaredProps(source: string) {
+  return [...source.matchAll(/\bProp\(\s*"([^"]+)"\s*[,)]/g)].map((match) => match[1]!);
+}
+
+/** Every prop an Expo module declares for its views, with the file it's in. */
 function nativeViewProps() {
   return swiftFiles(modules).flatMap((file) =>
-    [...readFileSync(file, "utf8").matchAll(/\bProp\(\s*"([^"]+)"\s*\)/g)].map((match) => ({
-      name: match[1]!,
-      file: relative(root, file),
-    })),
+    declaredProps(readFileSync(file, "utf8")).map((name) => ({ name, file: relative(root, file) })),
   );
 }
 
@@ -46,6 +48,17 @@ describe("native view props", () => {
     for (const key of ["start", "end", "top", "left", "flex", "width", "height", "marginStart", "paddingTop"])
       expect(keys).toContain(key);
     for (const key of ["position", "display", "opacity", "transform", "inset", "zIndex"]) expect(keys).toContain(key);
+  });
+
+  test("props are read with or without a default value", () => {
+    expect(
+      declaredProps(`
+        Prop("startedAt") { (view: V, start: Double?) in }
+        Prop( "chart" ) { (view: V, chart: Chart) in }
+        Prop("start", 0.0) { (view: V, start: Double) in }
+        Prop( "end" , false) { (view: V, end: Bool) in }
+      `),
+    ).toEqual(["startedAt", "chart", "start", "end"]);
   });
 
   test("the app's native views declare props", () => {

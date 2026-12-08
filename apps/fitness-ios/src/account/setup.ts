@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { fitnessOrigin } from "./AccountProvider";
-import { noSetup, setupAvailability } from "./setup-availability";
+import { setupAvailability, unansweredSetup } from "./setup-availability";
+import type { CheckedSetup } from "./setup-availability";
 
 /**
  * Fetches the setup actions the website can currently complete. `answered`
  * turns true once the website's answer has been read.
  */
 export function useSetupAvailability() {
-  const [setup, setSetup] = useState({ ...noSetup, answered: false });
+  const [setup, setSetup] = useState<CheckedSetup>(unansweredSetup);
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${fitnessOrigin}/api/setup`, { signal: controller.signal })
