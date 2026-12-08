@@ -719,6 +719,9 @@ function Charts({
   const id = useId().replace(/:/g, "");
   const [ref, width] = useWidth<HTMLDivElement>(900);
   const [selected, setSelected] = useState<number | null>(null);
+  // Whether the pointer moved the cursor while the slider wasn't focused, so
+  // the live region reads the values; a focused slider reads its own value.
+  const [unfocused, setUnfocused] = useState(false);
   const narrow = width < 560;
   const left = narrow ? 34 : 46;
   const right = 8;
@@ -755,6 +758,7 @@ function Charts({
       if (Math.abs(points[index]!.x - x) < Math.abs(points[best]!.x - x))
         best = index;
     setSelected(best);
+    setUnfocused(document.activeElement !== element);
   }
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" || event.buttons)
@@ -775,11 +779,13 @@ function Charts({
               : undefined;
     if (event.key === "Escape") {
       setSelected(null);
+      setUnfocused(false);
       return;
     }
     if (next === undefined) return;
     event.preventDefault();
     setSelected(next);
+    setUnfocused(false);
   };
 
   // Each chart's value at the cursor, for its header.
@@ -946,6 +952,9 @@ function Charts({
           onKeyDown={onKey}
           className="absolute inset-0 cursor-crosshair touch-none rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         />
+        <p aria-live="polite" className="sr-only m-0">
+          {unfocused && current ? spokenMoment(current, track.axis) : ""}
+        </p>
       </div>
     </div>
   );
