@@ -31,8 +31,12 @@ import {
   resetWeek,
   saveExtraSession,
   sessionCopy,
+  recordWeekEdit,
+  redoWeekEdit,
   sessionKindOf,
   stillSelected,
+  undoWeekEdit,
+  emptyWeekEditHistory,
   weekCopy,
   weekDays,
 } from "@bent/fitness-contracts/week";
@@ -82,18 +86,22 @@ type Result = { settings: Settings } | { error: string };
  * Applies one change to the latest saved plan and queues it, as every edit
  * of the week does. Returns whether the change was queued.
  */
-function useApply(onMessage: (message: WeekMessage | null) => void) {
+function useApply(
+  onMessage: (message: WeekMessage | null) => void,
+  onSaved: (before: Settings, after: Settings) => void,
+) {
   const { sync } = useAccount();
   return (change: (latest: Settings) => Result) => {
     const latest = sync.latest(settingsId);
-    const result: Result =
-      latest.data?.kind === "settings"
-        ? change(latest.data)
-        : { error: sessionCopy.failed };
+    const before = latest.data?.kind === "settings" ? latest.data : null;
+    const result: Result = before
+      ? change(before)
+      : { error: sessionCopy.failed };
     if ("error" in result) {
       onMessage({ tone: "alert", text: result.error });
       return false;
     }
+    if (!before) return false;
     // Fitness only stores what every device reading it understands.
     if (requiredContract(result.settings) > sync.storedContract) {
       onMessage({ tone: "alert", text: editCopy.newer });
@@ -103,6 +111,7 @@ function useApply(onMessage: (message: WeekMessage | null) => void) {
       onMessage({ tone: "alert", text: sessionCopy.failed });
       return false;
     }
+    onSaved(before, result.settings);
     onMessage(null);
     return true;
   };
@@ -139,28 +148,11 @@ const selectionCircleVariants = cva(
   },
 );
 
-/** An icon button whose name is also its tooltip. */
-function IconButton({
-  label,
-  icon,
-  appearance = "ghost",
-  ...props
-}: Omit<ComponentProps<typeof Button>, "children"> & {
-  label: string;
-  icon: IconName;
-}) {
-  return (
-    <Button
-      appearance={appearance}
-      size="icon"
-      aria-label={label}
-      title={label}
-      {...props}
-    >
-      <Icon name={icon} size={20} />
-    </Button>
-  );
-}
+/** A text link under the week list, underlined so it reads as one. */
+const linkClass = cn(
+  textLinkVariants({ kind: "standalone" }),
+  "text-meta underline",
+);
 
 /** An icon-only button styled for the ink editing header bar. */
 function HeaderIconButton({
@@ -186,17 +178,14 @@ function HeaderIconButton({
   );
 }
 
-/** The week's button to start editing, beside its title. */
-export function EditWeekButton(
-  props: Omit<ComponentProps<typeof IconButton>, "label" | "icon">,
+/** The link under the week list that starts editing it. */
+export function EditWeekLink(
+  props: Omit<ComponentProps<typeof Button>, "children" | "className">,
 ) {
   return (
-    <IconButton
-      label={editCopy.edit}
-      icon="pencil"
-      className="ml-auto"
-      {...props}
-    />
+    <Button className={linkClass} {...props}>
+      {editCopy.edit}
+    </Button>
   );
 }
 
@@ -287,7 +276,10 @@ export function WeekEditor({
   onMessage: (message: WeekMessage | null) => void;
 }) {
   const { sync, settings, today, date } = useAccount();
-  const apply = useApply(onMessage);
+  const [history, setHistory] = useState(emptyWeekEditHistory);
+  const apply = useApply(onMessage, (before, after) =>
+    setHistory((current) => recordWeekEdit(current, before, after)),
+  );
   const [selected, setSelected] = useState<DaySessionRef[]>([]);
   const [drag, setDrag] = useState<{ key: string; over?: string }>();
   const [announcement, setAnnouncement] = useState("");
@@ -630,14 +622,12 @@ export function WeekEditor({
   }
 
   function reset(source: string | undefined) {
+    const after = resetWeek(settings, days, sync.records);
     if (
       editStatus(seenPlan, sync.latest(settingsId)) === "current" &&
-      sync.put(
-        resetWeek(settings, days, sync.records),
-        settingsId,
-        settingsRevision,
-      )
+      sync.put(after, settingsId, settingsRevision)
     ) {
+      setHistory((current) => recordWeekEdit(current, settings, after));
       setSelected([]);
       onMessage({
         tone: "status",
@@ -649,6 +639,35 @@ export function WeekEditor({
         "The week wasn't reset. The save status at the top of the page shows why.",
       );
     }
+  }
+
+  /** Takes back the latest change, or makes the latest undone one again. */
+  function travel(direction: "undo" | "redo") {
+    const latest = sync.latest(settingsId);
+    if (latest.data?.kind !== "settings") {
+      onMessage({ tone: "alert", text: sessionCopy.failed });
+      return;
+    }
+    const result = (direction === "undo" ? undoWeekEdit : redoWeekEdit)(
+      history,
+      latest.data,
+      days,
+      today,
+      sync.records,
+    );
+    if ("error" in result) {
+      onMessage({ tone: "alert", text: result.error });
+      return;
+    }
+    if (!sync.put(result.settings, settingsId, latest.revision)) {
+      onMessage({ tone: "alert", text: sessionCopy.failed });
+      return;
+    }
+    setHistory(result.history);
+    setSelected([]);
+    onMessage(null);
+    setAnnouncement(direction === "undo" ? editCopy.undone : editCopy.redone);
+    keepFocusInEditor();
   }
 
   const dragged = editable.find(({ key }) => key === drag?.key);
@@ -787,25 +806,18 @@ export function WeekEditor({
           className="mx-0.5 h-5 w-px flex-none bg-ink-muted/30"
         />
         <div data-slot="week-edit-actions" className="flex items-center gap-1">
-          <ConfirmButton
-            aria-label={weekCopy.reset}
-            title={weekCopy.reset}
-            disabled={!canResetWeek(settings, days, sync.records)}
-            className={inkIconVariants({ tone: "default" })}
-            // Names the week, so an approval for one week can't reset another,
-            // and binds the answer to the plan the person saw.
-            target={`${monday}:${seenTarget(seenPlan)}`}
-            agentConfirm={`Resets ${weekRange} to the repeating schedule`}
-            question={{
-              title: "Reset this week?",
-              description:
-                "Reset this week to the repeating schedule? Days with a started or recorded session stay as they are.",
-              confirm: "Reset week",
-            }}
-            onConfirm={reset}
-          >
-            <Icon name="return" size={19} />
-          </ConfirmButton>
+          <HeaderIconButton
+            label={editCopy.undo}
+            icon="undo"
+            disabled={history.done.length === 0}
+            onClick={() => travel("undo")}
+          />
+          <HeaderIconButton
+            label={editCopy.redo}
+            icon="redo"
+            disabled={history.undone.length === 0}
+            onClick={() => travel("redo")}
+          />
           <HeaderIconButton
             ref={setDoneNode}
             label={editCopy.done}
@@ -983,12 +995,29 @@ export function WeekEditor({
       >
         {editCopy.help}
       </p>
-      <div className="px-gutter pb-3">
+      <div
+        data-slot="week-edit-links"
+        className="flex flex-wrap gap-x-5 px-gutter pb-3"
+      >
+        <ConfirmButton
+          className={linkClass}
+          disabled={!canResetWeek(settings, days, sync.records)}
+          // Names the week, so an approval for one week can't reset another,
+          // and binds the answer to the plan the person saw.
+          target={`${monday}:${seenTarget(seenPlan)}`}
+          agentConfirm={`Resets ${weekRange} to the repeating schedule`}
+          question={{
+            title: "Reset this week?",
+            description:
+              "Reset this week to the repeating schedule? Days with a started or recorded session stay as they are.",
+            confirm: "Reset week",
+          }}
+          onConfirm={reset}
+        >
+          {weekCopy.reset}
+        </ConfirmButton>
         <Button
-          className={cn(
-            textLinkVariants({ kind: "standalone" }),
-            "text-meta underline",
-          )}
+          className={linkClass}
           render={<Link to="/schedule" search={{}} />}
         >
           {weekCopy.schedule}

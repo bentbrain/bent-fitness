@@ -31,7 +31,11 @@ import {
   editableDaySessions,
   editorAddDays,
   moveDaySession,
+  recordWeekEdit,
+  redoWeekEdit,
   stillSelected,
+  undoWeekEdit,
+  emptyWeekEditHistory,
   canResetWeek,
   dayCards,
   dayInfo,
@@ -2229,6 +2233,78 @@ describe("editing a week", () => {
       editableDaySessions(changed, day, today, []),
     );
     expect(stillSelected(chosen, editable)).toEqual([chosen[0]]);
+  });
+
+  test("undo and redo step through the changes made while editing", () => {
+    const moved = moveDaySession(
+      settings,
+      ref("2026-11-27"),
+      "2026-11-26",
+      today,
+      [],
+      crypto.randomUUID(),
+    );
+    if ("error" in moved) throw Error(moved.error);
+    const deleted = deleteDaySessions(
+      moved.settings,
+      [ref("2026-11-24")],
+      today,
+      [],
+    );
+    if ("error" in deleted) throw Error(deleted.error);
+    let history = recordWeekEdit(
+      recordWeekEdit(emptyWeekEditHistory, settings, moved.settings),
+      moved.settings,
+      deleted.settings,
+    );
+    const undone = undoWeekEdit(history, deleted.settings, days, today, []);
+    if ("error" in undone) throw Error(undone.error);
+    expect(undone.settings).toEqual(moved.settings);
+    const first = undoWeekEdit(
+      undone.history,
+      undone.settings,
+      days,
+      today,
+      [],
+    );
+    if ("error" in first) throw Error(first.error);
+    expect(first.settings).toEqual(settings);
+    expect(undoWeekEdit(first.history, settings, days, today, [])).toEqual({
+      error: editCopy.nothing,
+    });
+    const redone = redoWeekEdit(first.history, settings, days, today, []);
+    if ("error" in redone) throw Error(redone.error);
+    expect(redone.settings).toEqual(moved.settings);
+    // A new change clears what could be redone.
+    history = recordWeekEdit(redone.history, moved.settings, settings);
+    expect(history.undone).toEqual([]);
+  });
+
+  test("undo leaves a plan changed since, and locked days, as they are", () => {
+    const moved = moveDaySession(
+      settings,
+      ref("2026-11-27"),
+      "2026-11-26",
+      today,
+      [],
+      crypto.randomUUID(),
+    );
+    if ("error" in moved) throw Error(moved.error);
+    const history = recordWeekEdit(
+      emptyWeekEditHistory,
+      settings,
+      moved.settings,
+    );
+    // Another device changed the plan since.
+    expect(undoWeekEdit(history, settings, days, today, [])).toEqual({
+      error: editCopy.changed,
+    });
+    // A session was recorded on a day the undo would change.
+    expect(
+      undoWeekEdit(history, moved.settings, days, today, [
+        record(finishedWorkout("2026-11-26", routineA)),
+      ]),
+    ).toEqual({ error: editCopy.locked });
   });
 
   test("duplicating adds a copy to the same day", () => {
