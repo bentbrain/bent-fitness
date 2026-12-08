@@ -1249,6 +1249,23 @@ test("a run plan built from blocks saves each rep and opens as a repeat again", 
   await page
     .getByRole("button", { name: /^Cool down, .*Edit step$/ })
     .press("Alt+ArrowDown");
+  // Move repeat up and down move the whole repeat, and focus stays on the
+  // button pressed, which turns off at the top of the plan.
+  const repeatUp = page.getByRole("button", {
+    name: "Move repeat up, Repeat, 3 times, Fast, Recovery",
+    exact: true,
+  });
+  await repeatUp.click();
+  await expect(page.getByText("Repeat, position 1")).toBeAttached();
+  await expect(repeatUp).toBeFocused();
+  await expect(repeatUp).toHaveAttribute("aria-disabled", "true");
+  await page
+    .getByRole("button", { name: /^Move repeat down, Repeat, / })
+    .click();
+  await expect(page.getByText("Repeat, position 2")).toBeAttached();
+  await expect(page.locator("[data-slot=run-plan-formula]")).toHaveText(
+    /^Warm up 10 min → 3 × Fast 1 min/,
+  );
   // A block dragged from Add a block lands where the line shows.
   const easy = page.getByRole("button", { name: "Add Easy", exact: true });
   // Below the sticky overview, with the top of the plan in view too.

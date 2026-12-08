@@ -39,6 +39,7 @@ import {
   runDraftTarget,
   runPlanDraft,
   runRepeatCanSkipLast,
+  runRepeatSpoken,
   setRunRepeatCount,
   setRunRepeatSkip,
   updateRunBlockStep,
@@ -572,6 +573,12 @@ export function RunPlanEditor({
 
   function repeatGroup(block: RunPlanRepeat) {
     const last = block.steps.at(-1);
+    const moves = runBlockMoves(blocks, block.id);
+    const spoken = runRepeatSpoken(block);
+    const moveButtons = [
+      { key: "up", direction: -1, label: runCopy.repeatUp, can: moves.up },
+      { key: "down", direction: 1, label: runCopy.repeatDown, can: moves.down },
+    ] as const;
     return (
       <div
         key={block.id}
@@ -682,6 +689,33 @@ export function RunPlanEditor({
             }
           />
         )}
+        <div
+          data-slot="run-plan-repeat-moves"
+          className="flex flex-wrap gap-2 px-1 pt-1.5 pb-0.5"
+        >
+          {moveButtons.map(({ key, direction, label, can }) => (
+            <Button
+              key={key}
+              type="button"
+              appearance="outline"
+              size="sm"
+              data-move-repeat={key}
+              aria-label={`${label}, ${spoken}`}
+              // Focus stays on the control after the repeat reaches the end.
+              disabled={!can}
+              focusableWhenDisabled
+              onClick={() =>
+                move(
+                  block.id,
+                  moveRunBlock(blocks, block.id, direction),
+                  `[data-card="${CSS.escape(block.id)}"] [data-move-repeat="${key}"]`,
+                )
+              }
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
     );
   }

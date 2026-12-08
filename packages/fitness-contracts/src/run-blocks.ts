@@ -697,6 +697,17 @@ export function runBlockStepSpoken(
     .join(", ");
 }
 
+/** A repeat's words for VoiceOver and screen readers: Repeat, 4 times, Fast, Jog recovery. */
+export function runRepeatSpoken(
+  repeat: Pick<RunPlanRepeat, "repeats" | "steps">,
+) {
+  return [
+    runCopy.repeat,
+    runCopy.times(repeat.repeats),
+    ...repeat.steps.map((step) => runCopy.stepLabel(step.name)),
+  ].join(", ");
+}
+
 /** Where a step or repeat is now, as an announcement says it: Fast, in Repeat, position 2. */
 export function runBlockPlace(blocks: readonly RunPlanBlock[], id: string) {
   const found = find(blocks, id);
