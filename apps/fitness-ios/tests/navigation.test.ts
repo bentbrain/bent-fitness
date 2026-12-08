@@ -86,6 +86,26 @@ describe("opening a tab from a reminder, a widget link or the Health step", () =
     ]);
   });
 
+  test("with a second tabs route above a root sheet, the link uses the topmost one's stack", () => {
+    // The exercise guide's Open in Exercises adds a tabs route above the guide.
+    const dispatched: NavigationAction[] = [];
+    const week = (key: string): Tab => ({ name: "WeekTab", state: { key, routes: [{ name: "Week" }] } });
+    openTab(
+      {
+        dispatch: (action) => dispatched.push(action),
+        getRootState: () => ({
+          routes: [
+            { name: "Tabs", state: { routes: [week("week-stack-1")] } },
+            { name: "ExerciseGuide" },
+            { name: "Tabs", state: { routes: [week("week-stack-2")] } },
+          ],
+        }),
+      },
+      "week",
+    );
+    expect(dispatched.at(-1)).toMatchObject({ target: "week-stack-2" });
+  });
+
   test("an opened Food tab goes back to its Food screen the same way", () => {
     const food: Tab = {
       name: "FoodTab",

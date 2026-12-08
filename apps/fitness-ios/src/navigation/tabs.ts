@@ -27,9 +27,13 @@ type TabNavigation = {
   getRootState(): NestedState | undefined;
 };
 
-/** A tab's stack, once the tab has opened. */
+/**
+ * A tab's stack, once the tab has opened. Opening a tab returns to the
+ * topmost tabs route, as the root stack's `pop` does, so the stack comes
+ * from that route too.
+ */
 function tabStack(navigation: TabNavigation, tab: string) {
-  const tabs = navigation.getRootState()?.routes.find((route) => route.name === "Tabs")?.state;
+  const tabs = navigation.getRootState()?.routes.findLast((route) => route.name === "Tabs")?.state;
   return tabs?.routes.find((route) => route.name === tab)?.state?.key;
 }
 

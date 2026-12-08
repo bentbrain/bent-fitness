@@ -21,7 +21,7 @@ import {
 } from "./account/sign-out";
 import { OfflineError } from "./data/sync-engine";
 import { Navigation } from "./navigation/Navigation";
-import { useWidgetSetup } from "./navigation/widget";
+import { useWidgetSnapshot } from "./navigation/widget";
 import { signOutMessage } from "./screens/settings/rules";
 import { clearPickerCopies } from "./screens/settings/pickerFiles";
 import { clearExports } from "./screens/settings/share";
@@ -272,8 +272,10 @@ function SignedIn() {
   // sets handled on the Apple Watch update it too.
   useWorkoutActivity({ records: sync.records, ready: sync.ready, loaded: sync.loaded, settings });
   const opening = !sync.ready || (!settings && !sync.loaded && sync.online);
-  // Setup screens have no navigation, where the widget's snapshot follows the plan.
-  useWidgetSetup(!opening && !(settings && planChosen(settings)));
+  // The plan can arrive while a setup screen is still open, such as assistant
+  // setup after a proposal is accepted on the website, so the widget follows
+  // the plan here rather than in the navigation.
+  useWidgetSnapshot(opening ? "opening" : settings && planChosen(settings) ? "planned" : "settingUp");
   if (opening) {
     if (sync.error || !sync.online)
       return (
