@@ -1276,3 +1276,60 @@ describe("run plans while Fitness stores records contract 11", () => {
     expect(fitness.records.get(settingsId)?.revision).toBe(settingsRecord.revision);
   });
 });
+
+describe("plan history and recorded runs from records contract 16", () => {
+  const run = { kind: "run" as const, date: "2026-11-20", minutes: 30, distanceKm: 5, notes: "" };
+  const thursdayRun = { ...settings, schedule: settings.schedule.map((day, i) => (i === 3 ? "run" : day)) };
+  const clock = Date.parse("2026-11-25T08:00:00.000Z");
+
+  async function engineAt(contract: number) {
+    const fitness = fakeFitness([settingsRecord]);
+    const load = fitness.transport.load;
+    fitness.transport.load = async () => ({ ...(await load()), contract });
+    const engine = new SyncEngine({
+      owner,
+      transport: fitness.transport,
+      storage: memoryStorage().storage,
+      now: () => clock,
+    });
+    await engine.start();
+    return { engine, fitness };
+  }
+
+  test("a new run keeps the time it was recorded, and edits keep it", async () => {
+    const { engine, fitness } = await engineAt(16);
+    const id = "00000000-0000-4000-8000-0000000000a1";
+    expect(engine.put(run, id)).toBe(true);
+    await engine.flush();
+    expect(fitness.state.saves.at(-1)?.data).toEqual({ ...run, recordedAt: "2026-11-25T08:00:00.000Z" });
+    expect(engine.put({ ...run, notes: "Windy" }, id)).toBe(true);
+    await engine.flush();
+    expect(fitness.state.saves.at(-1)?.data).toEqual({
+      ...run,
+      notes: "Windy",
+      recordedAt: "2026-11-25T08:00:00.000Z",
+    });
+  });
+
+  test("changing the repeating week keeps the week it replaces", async () => {
+    const { engine, fitness } = await engineAt(16);
+    expect(engine.put(thursdayRun, settingsId)).toBe(true);
+    await engine.flush();
+    // 25 Nov in Brisbane: the earlier week applied until 24 Nov.
+    expect(fitness.state.saves.at(-1)?.data).toEqual({
+      ...thursdayRun,
+      planHistory: [{ until: "2026-11-24", schedule: settings.schedule }],
+      planChangedOn: "2026-11-25",
+    });
+  });
+
+  test("saves add neither while Fitness stores an earlier contract", async () => {
+    const { engine, fitness } = await engineAt(15);
+    expect(engine.put(run)).toBe(true);
+    expect(engine.put(thursdayRun, settingsId)).toBe(true);
+    await engine.flush();
+    const sent = fitness.state.saves.map(({ data }) => data);
+    expect(sent).toEqual([run, thursdayRun]);
+    for (const data of sent) if (data) expect(requiredContract(data)).toBeLessThan(16);
+  });
+});

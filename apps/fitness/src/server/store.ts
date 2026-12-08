@@ -15,6 +15,7 @@ import {
   sameData,
   trainingRecords,
   unplannedWorkoutSessionId,
+  withSaveHistory,
 } from "@bent/fitness-contracts/domain";
 import type {
   Entity,
@@ -1789,8 +1790,16 @@ async function saveWithin(
     throw new StoreRuleError("Settings must remain available.");
   if (current && request.data && current.data.kind !== request.data.kind)
     throw new StoreRuleError("Record type cannot change.");
-  if (current?.data.kind === "settings" && request.data?.kind === "settings") {
-    const days = movedWeekDays(current.data, request.data);
+  // Fitness keeps the repeating weeks a plan replaced, whatever the save
+  // sends, and a run keeps the time it was first recorded.
+  let data = request.data
+    ? withSaveHistory(request.data, current?.data, minimum, new Date(), {
+        previousSavedAt: current?.updatedAt,
+        queued,
+      })
+    : null;
+  if (current?.data.kind === "settings" && data?.kind === "settings") {
+    const days = movedWeekDays(current.data, data);
     if (days.length) {
       // A workout or run has its own revision. The account lock makes this
       // check and the settings write one decision, even across devices.
@@ -1809,7 +1818,7 @@ async function saveWithin(
           reason: weekActivityConflict.reason,
         };
     }
-    if (await planChangeInUse(sql, owner, current.data, request.data))
+    if (await planChangeInUse(sql, owner, current.data, data))
       return {
         status: "conflict",
         current,
@@ -1818,7 +1827,6 @@ async function saveWithin(
   }
   if (current?.data.kind === "workout" && current.data.finishedAt)
     throw new StoreRuleError("Completed workouts keep their original results.");
-  let data = request.data;
   // A run's details summary always describes the run details Fitness
   // stores, so a save that leaves it out or sends an older one keeps it.
   if (data?.kind === "run")

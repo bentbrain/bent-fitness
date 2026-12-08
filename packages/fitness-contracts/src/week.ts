@@ -646,6 +646,18 @@ function changedExtras(
 }
 
 /**
+ * Settings without the plan history a save keeps, which Fitness updates on
+ * its own and which doesn't change any day's sessions.
+ */
+function withoutPlanHistory(settings: Settings): Settings {
+  const rest = { ...settings };
+  delete rest.planHistory;
+  delete rest.planChangedOn;
+  delete rest.droppedStrengthDays;
+  return rest;
+}
+
+/**
  * Which days would gain or lose sessions in a reorganisation, or lose the
  * dated plan their session follows.
  */
@@ -665,12 +677,12 @@ export function movedWeekDays(before: Settings, after: Settings) {
     dayPlans: beforeDays,
     extraSessions: beforeExtras,
     ...beforeSettings
-  } = before;
+  } = withoutPlanHistory(before);
   const {
     dayPlans: afterDays,
     extraSessions: afterExtras,
     ...afterSettings
-  } = after;
+  } = withoutPlanHistory(after);
   if (!sameData(beforeSettings, afterSettings)) return cleared;
   const dated = afterDays ?? {};
   // A rearrangement sets the new dated plans.
@@ -929,8 +941,8 @@ export const sessionCopy = {
  * start date the repeating week leaves that slot empty.
  */
 export function regularSessionChange(before: Settings, after: Settings) {
-  const { dayPlans: previous, ...beforeSettings } = before;
-  const { dayPlans: next, ...afterSettings } = after;
+  const { dayPlans: previous, ...beforeSettings } = withoutPlanHistory(before);
+  const { dayPlans: next, ...afterSettings } = withoutPlanHistory(after);
   if (!next) return undefined;
   const dates = new Set([...Object.keys(previous ?? {}), ...Object.keys(next)]);
   const changed = [...dates].filter(

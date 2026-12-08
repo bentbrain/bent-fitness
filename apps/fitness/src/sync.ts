@@ -13,6 +13,7 @@ import {
   pendingView,
   recordSchema,
   settingsId,
+  withSaveHistory,
 } from "@bent/fitness-contracts/domain";
 import type {
   Entity,
@@ -662,7 +663,7 @@ export function useSync(owner: string, transport: Transport) {
       setError(draftReadWarning);
       return false;
     }
-    const { revision } = latestIn(drafts, id);
+    const { revision, data: previous } = latestIn(drafts, id);
     if (expectedRevision !== undefined && revision !== expectedRevision) {
       setError(
         "This record changed since you opened it. Reopen it to load the current version before saving.",
@@ -671,7 +672,11 @@ export function useSync(owner: string, transport: Transport) {
     }
     const parsed = mutationSchema.safeParse({
       id,
-      data,
+      data: data
+        ? withSaveHistory(data, previous, storedContract, new Date(), {
+            previousSavedAt: cloud.current.find((r) => r.id === id)?.updatedAt,
+          })
+        : data,
       revision,
       operationId: crypto.randomUUID(),
     });
