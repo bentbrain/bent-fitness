@@ -12,9 +12,10 @@ permissions:
 concurrency:
   group: quality-${{ github.ref }}
   cancel-in-progress: true
-# Time budget: every job stops within 20 minutes. The longest chain, CI scope (3)
-# then the native iPhone suite (20), its gate (3) and Release qualification (3),
-# stays under 30 minutes. Browser shards stop at 15 minutes.
+# Time budget: every job stops within 20 minutes except the native iPhone suite
+# (30). The longest chain, CI scope (3) then the native iPhone suite (30), its
+# gate (3) and Release qualification (3), stays under 40 minutes. Browser shards
+# stop at 15 minutes.
 jobs:
   release-qualification:
     name: Release qualification
@@ -287,14 +288,15 @@ jobs:
     needs: ci-scope
     if: needs.ci-scope.outputs.ios_native == 'true'
     runs-on: macos-26
-    timeout-minutes: 20
+    # Successful runs take up to 20 minutes, and a cold native build longer.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/fitness-ios
     env:
       APP_VARIANT: production
       # The runner and its Simulator are Apple silicon, so the builds make
-      # only the arm64 slice, which keeps the suite well inside its limit.
+      # only the arm64 slice, which shortens the native builds.
       XCODEBUILD_SETTINGS: ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
     steps:
       - name: Keep native build output outside the checkout

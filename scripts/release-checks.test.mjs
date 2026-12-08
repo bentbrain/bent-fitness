@@ -136,7 +136,7 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
   const native = qualityJob(source, "fitness-ios-native-suite");
   assert.ok(
     native.includes(
-      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
     ),
   );
   assert.ok(native.includes("run: node scripts/roundtrip.mjs"));
@@ -597,7 +597,7 @@ const timeouts = (source, name) => {
     minutes: Number(body?.match(/^    timeout-minutes: (\d+)$/m)?.[1]),
   };
 };
-test("every Quality job stops within 20 minutes and the longest job chain stays under 30", async () => {
+test("every Quality job stops within 20 minutes, the native iPhone suite within 30, and the longest job chain stays under 40", async () => {
   const source = await qualitySource();
   const declared = [
     ...source.split("\njobs:\n")[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm),
@@ -606,9 +606,11 @@ test("every Quality job stops within 20 minutes and the longest job chain stays 
     declared.map((name) => [name, timeouts(source, name)]),
   );
   for (const [name, { minutes }] of Object.entries(limits)) {
+    // A cold native build can run past 20 minutes on the macOS runner.
+    const cap = name === "fitness-ios-native-suite" ? 30 : 20;
     assert.ok(
-      Number.isInteger(minutes) && minutes > 0 && minutes <= 20,
-      `${name} needs a job timeout of at most 20 minutes`,
+      Number.isInteger(minutes) && minutes > 0 && minutes <= cap,
+      `${name} needs a job timeout of at most ${cap} minutes`,
     );
   }
   assert.equal(limits["browser-suite"].minutes, 15);
@@ -617,7 +619,7 @@ test("every Quality job stops within 20 minutes and the longest job chain stays 
     limits[name].minutes +
     Math.max(0, ...needs(limits[name].body).map(longest));
   assert.ok(
-    longest("release-qualification") < 30,
+    longest("release-qualification") < 40,
     `The longest Quality chain takes ${longest("release-qualification")} minutes`,
   );
 });
