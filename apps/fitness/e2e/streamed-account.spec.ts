@@ -18,6 +18,13 @@ import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
 
+// Playwright turns the back/forward cache off unless asked. Launch options
+// apply to a whole file, and only the back/forward cache tests below go back
+// to an earlier page.
+test.use({
+  launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+});
+
 const syntheticEmails = [
   "fitness-a+clerk_test@example.com",
   "fitness-b+clerk_test@example.com",
@@ -468,10 +475,6 @@ test("signing in on a page opened signed out opens the account from the browser'
 });
 
 test.describe("with the back/forward cache", () => {
-  // Playwright turns the cache off unless asked.
-  test.use({
-    launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
-  });
   test.beforeEach(async ({ page }) => {
     // The development server's live-reload connection keeps pages out of
     // the cache, so the page gets a stand-in that goes nowhere.
