@@ -39,15 +39,36 @@ enum HealthSheet {
     app.cells[selectAll].waitForExistence(timeout: timeout)
   }
 
-  /// Turns on every requested type and allows access.
+  /// Turns on every requested type and allows access. A Turn On All tap
+  /// made while the sheet is still settling can be lost, so each switch
+  /// still off is then turned on by itself. Tapping Turn On All again could
+  /// turn every switch off if the first tap took effect late.
   static func allowAll(in app: XCUIApplication, history: History = .all, timeout: TimeInterval = 15) {
     guard appears(in: app, timeout: timeout) else {
       XCTFail("The Health access sheet did not appear.\n\(app.debugDescription)")
       return
     }
     let all = app.cells[selectAll]
+    let off = app.switches.matching(NSPredicate(format: "value == '0'")).firstMatch
+    let allOn = NSPredicate(format: "exists == false")
     waitUntilStill(all)
     all.tap()
+    // Each tap, including the last, has its own wait for every switch to be on.
+    var taps = 0
+    while XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: allOn, object: off)], timeout: taps == 0 ? 5 : 2)
+      != .completed && taps < 16
+    {
+      taps += 1
+      // The switch is found again by its label, which names its row. If a
+      // late Turn On All turns it on first, this tap turns it off, and the
+      // next pass turns it back on.
+      guard let label = try? off.snapshot().label else { continue }
+      let target = app.switches.matching(NSPredicate(format: "label == %@", label)).firstMatch
+      for _ in 0..<3 where !target.isHittable { app.tables.firstMatch.swipeUp() }
+      for _ in 0..<6 where !target.isHittable { app.tables.firstMatch.swipeDown() }
+      target.tap()
+    }
+    if let label = try? off.snapshot().label { XCTFail("The \(label) switch stayed off.\n\(app.debugDescription)") }
     // iOS 27 labels the button Continue for read-only requests.
     tapLabel(["Allow", "Continue"], in: app)
     // Read requests can then ask how much history to share.
