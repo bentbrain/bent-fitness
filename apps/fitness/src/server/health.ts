@@ -497,8 +497,16 @@ async function decide(
       sessionIds.set(sample, id);
     }
     // Before the plan's start date the tag names a session Week doesn't
-    // show, so whatever an earlier sync made of this sample stays.
-    if (available && !assignable) continue;
+    // show, so this sample's own import and an exact earlier match stay.
+    if (
+      available &&
+      !assignable &&
+      (!link?.matched ||
+        (uniqueSample &&
+          linked?.data.kind === "run" &&
+          matchesMetrics(linked.data)))
+    )
+      continue;
     if (link?.matched) {
       // A distance-only match did not identify this planned run. Keep the
       // earlier entry and give the sample its own result and ledger link.

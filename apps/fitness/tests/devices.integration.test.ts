@@ -3106,7 +3106,8 @@ describe("device import", () => {
     async () => {
       // Tuesdays, which the default schedule plans as one run, before the
       // plan starts on 2026-11-24.
-      const [earlier, linkedDay, date] = [
+      const [distanceOnly, earlier, linkedDay, date] = [
+        "2026-10-27",
         "2026-11-03",
         "2026-11-10",
         "2026-11-17",
@@ -3151,6 +3152,7 @@ describe("device import", () => {
         for (const data of [
           { date: linkedDay, planSessionId: regularSessionId },
           { date: earlier },
+          { date: distanceOnly, minutes: 25 },
         ])
           expect(
             (
@@ -3169,11 +3171,11 @@ describe("device import", () => {
             ).status,
           ).toBe("saved");
         const key = await deviceKey();
-        const sample = (n: number, day: string, km = 5) => ({
+        const sample = (n: number, day: string, km = 5, minutes = 30) => ({
           ref: ref("r", 90 + n),
           name: "Running",
           start: `${day}T0${n}:00:00+10:00`,
-          duration: 30 * 60,
+          duration: minutes * 60,
           distance: { qty: km, units: "km" },
         });
         const runsOn = async (day: string) =>
@@ -3190,6 +3192,7 @@ describe("device import", () => {
               { ...sample(5, addedDay), planSessionId: added },
               { ...sample(6, linkedDay), planSessionId: regularSessionId },
               sample(7, earlier),
+              sample(8, distanceOnly, 5, 48),
             ],
           },
         });
@@ -3200,6 +3203,7 @@ describe("device import", () => {
             { code: "new" },
             { code: "new" },
             { code: "new" },
+            { code: "matched_existing" },
             { code: "matched_existing" },
             { code: "matched_existing" },
           ],
@@ -3245,16 +3249,31 @@ describe("device import", () => {
             planSessionId: added,
           },
         ]);
-        // A late tag keeps the earlier match to the entered run.
+        // A late tag keeps an exact earlier match to the entered run. A run
+        // matched only by its distance gets its own record.
         const late = await post(key, {
           data: {
             workouts: [
               { ...sample(7, earlier), planSessionId: regularSessionId },
+              {
+                ...sample(8, distanceOnly, 5, 48),
+                planSessionId: regularSessionId,
+              },
             ],
           },
         });
         expect(await late.json()).toMatchObject({
-          outcomes: [{ code: "matched_existing" }],
+          outcomes: [{ code: "matched_existing" }, { code: "new" }],
+        });
+        const separated = await runsOn(distanceOnly);
+        expect(separated).toHaveLength(2);
+        expect(separated).toContainEqual({
+          kind: "run",
+          date: distanceOnly,
+          distanceKm: 5,
+          minutes: 48,
+          notes: "Apple Health",
+          unplanned: true,
         });
         for (const [day, link] of [
           [linkedDay, { planSessionId: regularSessionId }],
