@@ -2,7 +2,7 @@ import { useTabNavigation } from "../../navigation/hooks";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { AccessibilityInfo, Pressable, View } from "react-native";
 import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
@@ -273,6 +273,13 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
     // The transparent header covers the top `headerHeight` points.
     scroll.current?.scrollTo({ y: -headerHeight, animated: true });
   }, [shownNotice, key, headerHeight]);
+  // VoiceOver reads each notice once, including one already showing when History opens.
+  const announced = useRef<typeof shownNotice>(null);
+  useEffect(() => {
+    if (!shownNotice || shownNotice === announced.current) return;
+    announced.current = shownNotice;
+    AccessibilityInfo.announceForAccessibility(shownNotice.message);
+  }, [shownNotice]);
 
   function focusLayout(part: "card" | "group" | "item", y: number) {
     if (!key || scrolledFor.current === key) return;
