@@ -41,10 +41,10 @@ const shortWindow = 760;
 /**
  * The day sheet's heights, as fractions of the window. It opens at the
  * first, with the date card in reach above it. At accessibility text sizes
- * the card stacks its date above ‹ and ›, so the sheet opens lower, and
- * lower still on short windows.
+ * the card stacks its date above ‹ and ›, so the sheet opens lower, below
+ * the card's date and steps, and lower still on short windows, below its date.
  */
 export function daySheetDetents(windowHeight: number, fontScale: number): [number, number] {
   if (fontScale < accessibilityScale) return [0.62, 1];
-  return [windowHeight < shortWindow ? 0.4 : 0.45, 1];
+  return [windowHeight < shortWindow ? 0.35 : 0.4, 1];
 }

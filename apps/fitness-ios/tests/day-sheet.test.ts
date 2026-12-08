@@ -76,7 +76,7 @@ describe("day sheet heights", () => {
   });
 
   test("accessibility text sizes open it lower, and lower still on short windows", () => {
-    expect(daySheetDetents(874, 1.6)).toEqual([0.45, 1]);
-    expect(daySheetDetents(678, 3.1)).toEqual([0.4, 1]);
+    expect(daySheetDetents(874, 1.6)).toEqual([0.4, 1]);
+    expect(daySheetDetents(678, 3.1)).toEqual([0.35, 1]);
   });
 });
