@@ -7,9 +7,11 @@ import {
   runTemplatesFor,
   shareCopy,
   shareFieldLabels,
+  shareFieldOn,
   shareFieldsFor,
   shareFileName,
   shareTemplateInfo,
+  toggleShareField,
   workoutShareContent,
   workoutShareTemplates,
 } from "@bent/fitness-contracts/share";
@@ -197,7 +199,7 @@ function ShareBody({
 
   function toggle(field: ShareField) {
     haptic("selection");
-    setFields((current) => ({ ...current, [field]: current[field] === false }));
+    setFields((current) => toggleShareField(content, template, current, field));
   }
 
   /** Runs one action on a fresh PNG of the card, then deletes the file. */
@@ -319,7 +321,7 @@ function ShareBody({
             <FieldChip
               key={field}
               label={shareFieldLabels[field]}
-              on={fields[field] !== false}
+              on={shareFieldOn(content, template, fields, field)}
               onPress={() => toggle(field)}
             />
           ))}

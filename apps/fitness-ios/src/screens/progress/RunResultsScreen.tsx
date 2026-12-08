@@ -163,35 +163,38 @@ function RouteMapBlock({
       importantForAccessibility={reserved ? "auto" : "no-hide-descendants"}
       testID="run-results-route"
     >
-      <View
-        className="h-72 overflow-hidden rounded-2xl border border-border bg-card border-continuous"
-        accessible={shown}
-        accessibilityRole={shown ? "image" : undefined}
-        accessibilityLabel={
-          shown
-            ? runResultsCopy.routeLabel(
-                Math.round(distanceKm * 100) / 100,
-                runPace(paceRange.slow),
-                runPace(paceRange.fast),
-              )
-            : undefined
-        }
-      >
-        <RouteMap
+      <View className="h-72 overflow-hidden rounded-2xl border border-border bg-card border-continuous">
+        {/* The map and its legend read as one image; the Flyover button beside it stays its own control. */}
+        <View
           className="flex-1"
-          {...routeQuery(stored, distanceKm)}
-          dark={dark}
-          routeColors={routeColors}
-          paceRange={paceRange}
-          routeInsets={routeInsets}
-          scrubFraction={scrubFraction}
-          onRoute={(event) => setRoute(event.nativeEvent.shown)}
-        />
-        {shown && range ? (
-          <View className="absolute bottom-3 left-3">
-            <RouteLegend range={range} />
-          </View>
-        ) : null}
+          accessible={shown}
+          accessibilityRole={shown ? "image" : undefined}
+          accessibilityLabel={
+            shown
+              ? runResultsCopy.routeLabel(
+                  Math.round(distanceKm * 100) / 100,
+                  runPace(paceRange.slow),
+                  runPace(paceRange.fast),
+                )
+              : undefined
+          }
+        >
+          <RouteMap
+            className="flex-1"
+            {...routeQuery(stored, distanceKm)}
+            dark={dark}
+            routeColors={routeColors}
+            paceRange={paceRange}
+            routeInsets={routeInsets}
+            scrubFraction={scrubFraction}
+            onRoute={(event) => setRoute(event.nativeEvent.shown)}
+          />
+          {shown && range ? (
+            <View className="absolute bottom-3 left-3">
+              <RouteLegend range={range} />
+            </View>
+          ) : null}
+        </View>
         {shown ? (
           <View className="absolute right-3 bottom-3">
             <Button

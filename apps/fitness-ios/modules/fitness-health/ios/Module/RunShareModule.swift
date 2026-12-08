@@ -100,7 +100,8 @@ enum InstagramStories {
     if let video = data(story.video) { item["com.instagram.sharedSticker.backgroundVideo"] = video }
     if let background = data(story.background) { item["com.instagram.sharedSticker.backgroundImage"] = background }
     if let sticker = data(story.sticker) { item["com.instagram.sharedSticker.stickerImage"] = sticker }
-    UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(300)])
+    // Kept on this iPhone, out of Universal Clipboard, for the five minutes Instagram needs.
+    UIPasteboard.general.setItems([item], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
     await UIApplication.shared.open(url)
     return "opened"
   }

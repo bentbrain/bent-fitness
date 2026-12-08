@@ -39,13 +39,19 @@ const Flyover = withUniwind(RunFlyover);
 const videoSeconds = 15;
 const speeds = [1, 2, 4] as const;
 
-/** Distance, moving time and pace at `fraction` of the way along the run. */
+/**
+ * Distance, moving time and pace at `fraction` of the way along the run. The
+ * time comes from Apple Health's distance series, which can differ from a
+ * distance edited in Fitness, so it's found at the same fraction of the
+ * series' own distance.
+ */
 function statsAt(details: RunDetails | undefined, distanceKm: number, fraction: number) {
   const km = distanceKm * fraction;
   const series = details?.series.filter((point) => point.m !== undefined) ?? [];
   const totalSeconds = details?.movingSeconds ?? 0;
   let seconds = totalSeconds * fraction;
-  const metres = km * 1000;
+  const measured = series.reduce((most, point) => Math.max(most, point.m ?? 0), 0);
+  const metres = (measured > 0 ? measured : distanceKm * 1000) * fraction;
   const after = series.findIndex((point) => (point.m ?? 0) >= metres);
   if (after > 0) {
     const a = series[after - 1]!;
@@ -61,10 +67,18 @@ function statsAt(details: RunDetails | undefined, distanceKm: number, fraction: 
 }
 
 /** A slim track that seeks the flyover when dragged or tapped. */
-function Scrubber({ fraction, onSeek }: { fraction: number; onSeek: (fraction: number) => void }) {
+function Scrubber({
+  fraction,
+  onSeek,
+  disabled,
+}: {
+  fraction: number;
+  onSeek: (fraction: number) => void;
+  disabled: boolean;
+}) {
   const width = useRef(1);
   const seek = useRef(onSeek);
-  seek.current = onSeek;
+  seek.current = disabled ? () => {} : onSeek;
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -86,9 +100,10 @@ function Scrubber({ fraction, onSeek }: { fraction: number; onSeek: (fraction: n
       accessibilityRole="adjustable"
       accessibilityLabel={shareCopy.flyoverPosition}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
+      accessibilityState={{ disabled }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={({ nativeEvent }) =>
-        onSeek(Math.max(0, Math.min(1, fraction + (nativeEvent.actionName === "increment" ? 0.1 : -0.1))))
+        seek.current(Math.max(0, Math.min(1, fraction + (nativeEvent.actionName === "increment" ? 0.1 : -0.1))))
       }
       {...responder.panHandlers}
     >
@@ -256,6 +271,7 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
               ]}
               value={shownView}
               onChange={setView}
+              disabled={recording}
               testID="flyover-style"
             />
           </View>
@@ -289,7 +305,7 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
               </View>
             ))}
           </View>
-          <Scrubber fraction={fraction} onSeek={seek} />
+          <Scrubber fraction={fraction} onSeek={seek} disabled={recording} />
           {status ? (
             <Notice tone={status.tone} testID="flyover-status">
               {status.text}

@@ -82,6 +82,8 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
+      // Closing the flyover mid-recording discards the partial video and settles the call.
+      cancelRecording()
       stopLink()
     } else if needsLink {
       startLink()

@@ -15,9 +15,11 @@ import {
   runTemplatesFor,
   shareCopy,
   shareFieldLabels,
+  shareFieldOn,
   shareFieldsFor,
   shareFileName,
   shareTemplateInfo,
+  toggleShareField,
   workoutShareContent,
   workoutShareFields,
   workoutShareTemplates,
@@ -482,7 +484,12 @@ function ShareSheet({
           </h3>
           <div className="flex flex-wrap gap-1.5">
             {available.map((field) => {
-              const on = choice.fields[field] === true;
+              const on = shareFieldOn(
+                content,
+                choice.template,
+                choice.fields,
+                field,
+              );
               return (
                 <Toggle
                   key={field}
@@ -490,10 +497,15 @@ function ShareSheet({
                   size="sm"
                   className="aria-pressed:border-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
                   pressed={on}
-                  onPressedChange={(pressed) =>
+                  onPressedChange={() =>
                     choose({
                       ...choice,
-                      fields: { ...choice.fields, [field]: pressed },
+                      fields: toggleShareField(
+                        content,
+                        choice.template,
+                        choice.fields,
+                        field,
+                      ),
                     })
                   }
                 >

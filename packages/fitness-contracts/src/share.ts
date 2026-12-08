@@ -44,22 +44,60 @@ export type ShareTemplateInfo = {
    * cards draw it when it's there, `none` cards never do.
    */
   route: "required" | "optional" | "none";
+  /** The most figures the card has room for. */
+  figures: number;
+  /** The order the card shows its figures in, when it differs from the content's. */
+  order?: readonly ShareField[];
 };
 
 export const shareTemplateInfo: Record<ShareTemplate, ShareTemplateInfo> = {
-  nightMap: { title: "Night map", transparent: false, route: "required" },
-  mapCard: { title: "Map card", transparent: true, route: "required" },
+  nightMap: {
+    title: "Night map",
+    transparent: false,
+    route: "required",
+    figures: 6,
+  },
+  mapCard: {
+    title: "Map card",
+    transparent: true,
+    route: "required",
+    figures: 6,
+  },
   routeSticker: {
     title: "Route sticker",
     transparent: true,
     route: "required",
+    figures: 6,
   },
-  bigNumbers: { title: "Big numbers", transparent: true, route: "none" },
-  splits: { title: "Splits", transparent: true, route: "none" },
-  volt: { title: "Volt", transparent: false, route: "optional" },
-  sessionCard: { title: "Session card", transparent: false, route: "none" },
-  liftSticker: { title: "Lift sticker", transparent: true, route: "none" },
-  voltTotal: { title: "Volt total", transparent: false, route: "none" },
+  bigNumbers: {
+    title: "Big numbers",
+    transparent: true,
+    route: "none",
+    figures: 4,
+  },
+  splits: { title: "Splits", transparent: true, route: "none", figures: 6 },
+  volt: { title: "Volt", transparent: false, route: "optional", figures: 6 },
+  sessionCard: {
+    title: "Session card",
+    transparent: false,
+    route: "none",
+    figures: 4,
+    order: ["time", "volume", "sets", "reps"],
+  },
+  liftSticker: {
+    title: "Lift sticker",
+    transparent: true,
+    route: "none",
+    figures: 3,
+    order: ["time", "volume", "sets", "reps"],
+  },
+  voltTotal: {
+    title: "Volt total",
+    transparent: false,
+    route: "none",
+    figures: 4,
+    order: ["volume", "time", "sets", "reps"],
+  },
 };
 
 /** The run templates a person can pick, with or without the route on hand. */
@@ -260,15 +298,20 @@ export function workoutShareContent(
     if (done.length === 0) continue;
     sets += done.length;
     const timed = prescription.mode === "seconds";
-    const counts = done.map((set) => set.value);
     if (!timed)
       reps += done.reduce(
         (total, set) => total + set.value + (set.right ?? 0),
         0,
       );
-    const low = Math.min(...counts);
-    const high = Math.max(...counts);
-    const range = low === high ? `${low}` : `${low}–${high}`;
+    const span = (counts: number[]) => {
+      const low = Math.min(...counts);
+      const high = Math.max(...counts);
+      return low === high ? `${low}` : `${low}–${high}`;
+    };
+    // Exercises done on each side count the left and right separately, as History shows them.
+    const range = prescription.side
+      ? `${span(done.map((set) => set.value))} L / ${span(done.map((set) => set.right ?? 0))} R`
+      : span(done.map((set) => set.value));
     const weighed = loadWording(prescription, units).weighed;
     const heaviest = Math.max(...done.map((set) => set.loadKg));
     const added = loadTypeOf(prescription) === "bodyweight";
@@ -337,7 +380,10 @@ export function shareFieldsFor(
   return workoutShareFields.filter((field) => {
     if (field === "exercises") return content.exercises.length > 0;
     if (field === "weights")
-      return content.exercises.some((exercise) => exercise.load !== "");
+      return (
+        template !== "voltTotal" &&
+        content.exercises.some((exercise) => exercise.load !== "")
+      );
     if (field === "name" || field === "date") return true;
     return has.has(field);
   });
@@ -352,6 +398,56 @@ export function shownStats(
   const stats = content.stats.filter((stat) => fields[stat.field] !== false);
   if (!order) return stats;
   return order.flatMap((field) => stats.filter((stat) => stat.field === field));
+}
+
+/** The figures `template` draws, in its order, up to the number it has room for. */
+export function templateStats(
+  content: ShareContent,
+  template: ShareTemplate,
+  fields: ShareFields,
+) {
+  const info = shareTemplateInfo[template];
+  return shownStats(content, fields, info.order).slice(0, info.figures);
+}
+
+/** Whether the card shows `field`: a figure counts only when the card has room for it. */
+export function shareFieldOn(
+  content: ShareContent,
+  template: ShareTemplate,
+  fields: ShareFields,
+  field: ShareField,
+) {
+  if (!content.stats.some((stat) => stat.field === field))
+    return fields[field] !== false;
+  return templateStats(content, template, fields).some(
+    (stat) => stat.field === field,
+  );
+}
+
+/**
+ * The fields after switching `field`. Switching on a figure when the card is
+ * full switches off the last figure it shows, so every figure that's on
+ * appears on the card.
+ */
+export function toggleShareField(
+  content: ShareContent,
+  template: ShareTemplate,
+  fields: ShareFields,
+  field: ShareField,
+): ShareFields {
+  const on = shareFieldOn(content, template, fields, field);
+  if (!content.stats.some((stat) => stat.field === field))
+    return { ...fields, [field]: !on };
+  const shown = templateStats(content, template, fields).map(
+    (stat) => stat.field,
+  );
+  const kept = on
+    ? shown.filter((name) => name !== field)
+    : [...shown.slice(0, shareTemplateInfo[template].figures - 1), field];
+  const next = { ...fields };
+  for (const stat of content.stats)
+    next[stat.field] = kept.includes(stat.field);
+  return next;
 }
 
 /** A file name for an exported card, such as `bent-fitness-run-2026-12-09.png`. */
@@ -423,6 +519,8 @@ export const shareCopy = {
   pause: "Pause",
   speed: "Speed",
   close: "Close",
+  moreExercises: (count: number) =>
+    `+${count} more exercise${count === 1 ? "" : "s"}`,
   cardLabel: (title: string, kind: ShareContent["kind"]) =>
     `${title} card for this ${kind}`,
 };

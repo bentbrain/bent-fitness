@@ -10,10 +10,13 @@ import {
   runShareContent,
   runShareTemplates,
   runTemplatesFor,
+  shareFieldOn,
   shareFieldsFor,
   shareFileName,
   shareTemplateInfo,
   shownStats,
+  templateStats,
+  toggleShareField,
   workoutShareContent,
   workoutShareTemplates,
 } from "../src/share";
@@ -301,5 +304,174 @@ describe("Orbit", () => {
   test("is off without an elevation series", () => {
     expect(hasOrbit(undefined)).toBe(false);
     expect(hasOrbit({ series: [{ t: 0, m: 0 }] })).toBe(false);
+  });
+});
+
+describe("card fields", () => {
+  const runContent = runShareContent({
+    name: "Tempo",
+    run,
+    details,
+    hasRoute: true,
+  });
+  const workoutContent = workoutShareContent(workout, "kg");
+
+  test("shows a switch as on only when the card draws that figure", () => {
+    const fields = { ...defaultRunShareFields, climb: true, energy: true };
+    expect(
+      templateStats(runContent, "bigNumbers", fields).map((stat) => stat.field),
+    ).toEqual(["distance", "pace", "time", "heartRate"]);
+    expect(shareFieldOn(runContent, "bigNumbers", fields, "climb")).toBe(false);
+    expect(shareFieldOn(runContent, "nightMap", fields, "climb")).toBe(true);
+  });
+
+  test("switching on a figure on a full card replaces the last one shown", () => {
+    const next = toggleShareField(
+      runContent,
+      "bigNumbers",
+      defaultRunShareFields,
+      "climb",
+    );
+    expect(
+      templateStats(runContent, "bigNumbers", next).map((stat) => stat.field),
+    ).toEqual(["distance", "pace", "time", "climb"]);
+    expect(shareFieldOn(runContent, "bigNumbers", next, "heartRate")).toBe(
+      false,
+    );
+    const workoutNext = toggleShareField(
+      workoutContent,
+      "liftSticker",
+      defaultWorkoutShareFields,
+      "reps",
+    );
+    expect(
+      templateStats(workoutContent, "liftSticker", workoutNext).map(
+        (stat) => stat.field,
+      ),
+    ).toEqual(["time", "volume", "reps"]);
+  });
+
+  test("switches other fields on and off", () => {
+    const next = toggleShareField(
+      runContent,
+      "nightMap",
+      defaultRunShareFields,
+      "splits",
+    );
+    expect(next.splits).toBe(true);
+    expect(
+      toggleShareField(runContent, "nightMap", next, "splits").splits,
+    ).toBe(false);
+  });
+
+  test("Volt total offers no weights, which it doesn't draw", () => {
+    expect(shareFieldsFor(workoutContent, "voltTotal")).not.toContain(
+      "weights",
+    );
+    expect(shareFieldsFor(workoutContent, "sessionCard")).toContain("weights");
+  });
+
+  test("shows each side of a one-sided exercise", () => {
+    const rows = workoutShareContent(
+      {
+        ...workout,
+        exercises: [
+          {
+            prescription: {
+              id: "custom-row",
+              name: "One-arm row",
+              sets: 2,
+              min: 6,
+              max: 10,
+              mode: "reps",
+              side: true,
+              rest: 60,
+              load: "dumbbell",
+            },
+            sets: [
+              { ...set(10, 20), right: 6 },
+              { ...set(10, 20), right: 8 },
+            ],
+          },
+        ],
+      },
+      "kg",
+    );
+    expect(rows.exercises[0]?.scheme).toBe("2 × 10 L / 6–8 R");
+    expect(rows.stats.find((stat) => stat.field === "reps")?.value).toBe("34");
+  });
+});
+
+describe("card layout", () => {
+  const numbers = (svg: string, pattern: RegExp) =>
+    [...svg.matchAll(pattern)].map((match) => Number(match[1]));
+
+  test("fits a long name and every figure on the map card", () => {
+    const content = runShareContent({
+      name: "Sunday long run along the river and back over the bridges",
+      run: { ...run, distanceKm: 10 },
+      details,
+      hasRoute: true,
+    });
+    const svg = shareCardSvg({
+      template: "mapCard",
+      content,
+      fields: {
+        ...defaultRunShareFields,
+        climb: true,
+        energy: true,
+        splits: true,
+      },
+      routeImage: "data:image/png;base64,AA==",
+    });
+    const card = svg.match(
+      /<rect x="24" y="(-?[\d.]+)" width="312" height="([\d.]+)" rx="28"/,
+    );
+    expect(card).not.toBeNull();
+    const top = Number(card![1]);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top + Number(card![2])).toBeLessThanOrEqual(640);
+    expect(
+      Math.min(...numbers(svg, / y="(-?[\d.]+)"/g)),
+    ).toBeGreaterThanOrEqual(0);
+  });
+
+  test("keeps a long workout's set grid clear of its figures", () => {
+    const exercises = Array.from({ length: 10 }, (_, index) => ({
+      prescription: {
+        id: `custom-${index}`,
+        name: `Exercise ${index + 1}`,
+        sets: 4,
+        min: 8,
+        max: 10,
+        mode: "reps" as const,
+        side: false,
+        rest: 60,
+        load: "dumbbell" as const,
+      },
+      sets: [set(10, 20), set(10, 20), set(9, 20), set(8, 20)],
+    }));
+    const svg = shareCardSvg({
+      template: "sessionCard",
+      content: workoutShareContent({ ...workout, exercises }, "kg"),
+      fields: defaultWorkoutShareFields,
+    });
+    const squares = [
+      ...svg.matchAll(
+        /<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="4"/g,
+      ),
+    ];
+    expect(squares.length).toBe(40);
+    const gridBottom = Math.max(
+      ...squares.map((square) => Number(square[1]) + Number(square[2])),
+    );
+    const after = svg.slice(svg.lastIndexOf('rx="4"'));
+    const textTops = [
+      ...after.matchAll(
+        /<text x="[\d.]+" y="([\d.]+)" font-family="[^"]*" font-size="([\d.]+)"/g,
+      ),
+    ].map((text) => Number(text[1]) - Number(text[2]));
+    expect(gridBottom).toBeLessThan(Math.min(...textTops));
+    expect(svg).toContain("more exercises");
   });
 });

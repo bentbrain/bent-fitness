@@ -1,4 +1,4 @@
-import { shareTemplateInfo, shownStats } from "./share";
+import { shareCopy, shareTemplateInfo, templateStats } from "./share";
 import type {
   RunShareContent,
   ShareContent,
@@ -529,6 +529,11 @@ function framed(draw: Draw, top: Block, lower: Block, frame: Frame = full) {
   const base = stack([lower, brand(draw, frame)], 24);
   return top.draw(30) + base.draw(bottom - base.height);
 }
+/** Whether `framed` can place these blocks with at least 20 points between them. */
+function fitsFrame(draw: Draw, top: Block, lower: Block, frame: Frame = full) {
+  const base = stack([lower, brand(draw, frame)], 24);
+  return 30 + top.height + 20 <= bottom - base.height;
+}
 
 function runLayout(
   template: ShareTemplate,
@@ -536,9 +541,9 @@ function runLayout(
   fields: ShareFields,
   family: string,
 ): Layout {
-  const stats = shownStats(content, fields);
+  const stats = templateStats(content, template, fields);
   const lead = stats[0];
-  const rest = stats.slice(1, 7);
+  const rest = stats.slice(1);
   const splits = fields.splits ? content.splits : [];
   const hasHeader = fields.name !== false || fields.date !== false;
   switch (template) {
@@ -580,7 +585,6 @@ function runLayout(
     case "mapCard": {
       const draw = { family, tone: tones.dark };
       const inner: Frame = { x: 24 + 20, width: 312 - 40, align: "start" };
-      const mapHeight = 236;
       const body = stack(
         [
           header(draw, content, fields, inner),
@@ -592,8 +596,13 @@ function runLayout(
         ],
         [22, 20, 18, 20, 22],
       );
+      // The map gives up height, down to 120 points, so a long name and every figure still fit.
+      const mapHeight = Math.max(
+        120,
+        Math.min(236, shareCardSize.height - 32 - 22 - body.height - 22),
+      );
       const height = mapHeight + 22 + body.height + 22;
-      const top = Math.round((640 - height) / 2);
+      const top = Math.max(16, Math.round((640 - height) / 2));
       return {
         route: {
           art: "paceMap",
@@ -644,11 +653,9 @@ function runLayout(
     }
     case "bigNumbers": {
       const draw = { family, tone: tones.photo };
-      const lines = stats
-        .slice(0, 4)
-        .map((stat, index) =>
-          heroBlock(draw, stat, full, index ? "5xl" : "7xl", white, volt),
-        );
+      const lines = stats.map((stat, index) =>
+        heroBlock(draw, stat, full, index ? "5xl" : "7xl", white, volt),
+      );
       const lower = stack(
         [
           hasHeader ? header(draw, content, fields, full) : empty,
@@ -780,12 +787,7 @@ function workoutLayout(
   switch (template) {
     case "liftSticker": {
       const draw = { family, tone: tones.photo };
-      const stats = shownStats(content, fields, [
-        "time",
-        "volume",
-        "sets",
-        "reps",
-      ]).slice(0, 3);
+      const stats = templateStats(content, template, fields);
       const rowStyle = hero("3xl");
       const rows = exercises.slice(0, 4).map((exercise): Block => ({
         height: cap(styles.label) + 10 + cap(rowStyle),
@@ -822,20 +824,16 @@ function workoutLayout(
     }
     case "voltTotal": {
       const draw = { family, tone: tones.volt };
-      const stats = shownStats(content, fields, [
-        "volume",
-        "time",
-        "sets",
-        "reps",
-      ]);
+      const stats = templateStats(content, template, fields);
       const most = Math.max(
         ...content.exercises.map((exercise) => exercise.volume),
         0,
       );
-      const bars: Block =
+      // Bars of each exercise's volume, as tall as the card has room for.
+      const bars = (height: number): Block =>
         most > 0
           ? {
-              height: 130,
+              height,
               draw: (y) => {
                 const shown = content.exercises;
                 const gap = 8;
@@ -845,119 +843,145 @@ function workoutLayout(
                   .map((exercise, index) => {
                     const h = Math.max(
                       4,
-                      Math.round((exercise.volume / most) * 130),
+                      Math.round((exercise.volume / most) * height),
                     );
-                    return `<rect x="${r(full.x + index * (width + gap))}" y="${r(y + 130 - h)}" width="${r(width)}" height="${h}" rx="8" fill="${ink}"/>`;
+                    return `<rect x="${r(full.x + index * (width + gap))}" y="${r(y + height - h)}" width="${r(width)}" height="${h}" rx="8" fill="${ink}"/>`;
                   })
                   .join("");
               },
             }
           : empty;
-      const lower = stack(
-        [
-          heroBlock(draw, stats[0], full, "8xl", ink),
-          stats.length > 1 ? rule(draw, full) : empty,
-          statGrid(draw, stats.slice(1, 4), full),
-          pills(
-            draw,
-            exercises.map((exercise) => exercise.name),
-            full,
-          ),
-        ],
-        [22, 20, 20],
-      );
+      const names = exercises.map((exercise) => exercise.name);
+      // The first `count` exercise names, then how many more there are.
+      const lowerWith = (count: number) =>
+        stack(
+          [
+            heroBlock(draw, stats[0], full, "8xl", ink),
+            stats.length > 1 ? rule(draw, full) : empty,
+            statGrid(draw, stats.slice(1), full),
+            pills(
+              draw,
+              count < names.length
+                ? [
+                    ...names.slice(0, count),
+                    shareCopy.moreExercises(names.length - count),
+                  ]
+                : names,
+              full,
+            ),
+          ],
+          [22, 20, 20],
+        );
+      const head = header(draw, content, fields, full);
+      const topWith = (height: number) => stack([head, bars(height)], 30);
+      // Shorter bars first, then fewer named exercises, until the card fits.
+      let height = 130;
+      let count = names.length;
+      while (!fitsFrame(draw, topWith(height), lowerWith(count))) {
+        if (height > 50) height -= 10;
+        else if (count > 0) count -= 1;
+        else break;
+      }
       return {
         background: volt,
         route: null,
-        body: framed(
-          draw,
-          stack([header(draw, content, fields, full), bars], 30),
-          lower,
-        ),
+        body: framed(draw, topWith(height), lowerWith(count)),
       };
     }
     case "sessionCard":
     default: {
       const draw = { family, tone: tones.dark };
-      const stats = shownStats(content, fields, [
-        "time",
-        "volume",
-        "sets",
-        "reps",
-      ]);
-      const grid: Block = content.exercises.length
-        ? {
-            height:
-              content.exercises.length * 16 +
-              (content.exercises.length - 1) * 5,
-            draw: (y) =>
-              content.exercises
-                .map((exercise, row) =>
-                  Array.from(
-                    { length: exercise.sets },
-                    (_, col) =>
-                      `<rect x="${full.x + col * 21}" y="${y + row * 21}" width="16" height="16" rx="4" fill="${volt}"/>`,
-                  ).join(""),
-                )
-                .join(""),
-          }
-        : empty;
-      const list: Block = exercises.length
-        ? {
-            height: exercises.length * 20 - 6,
-            draw: (y) =>
-              exercises
-                .map((exercise, index) => {
-                  const baseline = y + index * 20 + cap(styles.body);
-                  const right =
-                    loads && exercise.load
-                      ? `${exercise.scheme} · ${exercise.load}`
-                      : exercise.scheme;
-                  const rightWidth = textWidth(right, styles.body);
-                  return (
-                    textEl(
-                      draw,
-                      fit(
-                        exercise.name,
+      const stats = templateStats(content, template, fields);
+      // One row of squares per exercise, one square per set, as large as the card has room for.
+      const grid = (pitch: number): Block =>
+        content.exercises.length
+          ? {
+              height: content.exercises.length * pitch - 5,
+              draw: (y) =>
+                content.exercises
+                  .map((exercise, row) =>
+                    Array.from(
+                      { length: exercise.sets },
+                      (_, col) =>
+                        `<rect x="${full.x + col * pitch}" y="${y + row * pitch}" width="${pitch - 5}" height="${pitch - 5}" rx="4" fill="${volt}"/>`,
+                    ).join(""),
+                  )
+                  .join(""),
+            }
+          : empty;
+      // The first `count` exercises, then how many more there are.
+      const list = (count: number): Block => {
+        const lines = exercises.slice(0, count).map((exercise) => {
+          const right =
+            loads && exercise.load
+              ? `${exercise.scheme} · ${exercise.load}`
+              : exercise.scheme;
+          const rightWidth = textWidth(right, styles.body);
+          return {
+            name: fit(exercise.name, styles.body, full.width - rightWidth - 12),
+            right,
+          };
+        });
+        const more = exercises.length - count;
+        if (more > 0)
+          lines.push({ name: shareCopy.moreExercises(more), right: "" });
+        if (!lines.length) return empty;
+        return {
+          height: lines.length * 20 - 6,
+          draw: (y) =>
+            lines
+              .map((line, index) => {
+                const baseline = y + index * 20 + cap(styles.body);
+                const extra = index >= count;
+                return (
+                  textEl(
+                    draw,
+                    line.name,
+                    full.x,
+                    baseline,
+                    styles.body,
+                    extra ? draw.tone.soft : white,
+                  ) +
+                  (line.right
+                    ? textEl(
+                        draw,
+                        line.right,
+                        full.x + full.width,
+                        baseline,
                         styles.body,
-                        full.width - rightWidth - 12,
-                      ),
-                      full.x,
-                      baseline,
-                      styles.body,
-                      white,
-                    ) +
-                    textEl(
-                      draw,
-                      right,
-                      full.x + full.width,
-                      baseline,
-                      styles.body,
-                      draw.tone.soft,
-                      "end",
-                    )
-                  );
-                })
-                .join(""),
-          }
-        : empty;
-      const lower = stack(
-        [
-          heroBlock(draw, stats[0], full, "8xl"),
-          stats.length > 1 ? rule(draw, full) : empty,
-          statGrid(draw, stats.slice(1, 4), full),
-          list,
-        ],
-        [22, 20, 22],
-      );
+                        draw.tone.soft,
+                        "end",
+                      )
+                    : "")
+                );
+              })
+              .join(""),
+        };
+      };
+      const head = header(draw, content, fields, full);
+      const lowerWith = (count: number) =>
+        stack(
+          [
+            heroBlock(draw, stats[0], full, "8xl"),
+            stats.length > 1 ? rule(draw, full) : empty,
+            statGrid(draw, stats.slice(1), full),
+            list(count),
+          ],
+          [22, 20, 22],
+        );
+      // Smaller squares first, then fewer listed exercises, until the card fits.
+      let pitch = 21;
+      let count = exercises.length;
+      const topWith = (size: number) => stack([head, grid(size)], 26);
+      while (!fitsFrame(draw, topWith(pitch), lowerWith(count))) {
+        if (pitch > 11) pitch -= 2;
+        else if (count > 0) count -= 1;
+        else break;
+      }
       return {
         background: ink,
         route: null,
-        body: framed(
-          draw,
-          stack([header(draw, content, fields, full), grid], 26),
-          lower,
-        ),
+        body: framed(draw, topWith(pitch), lowerWith(count)),
       };
     }
   }
