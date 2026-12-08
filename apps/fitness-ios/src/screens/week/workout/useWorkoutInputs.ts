@@ -3,7 +3,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { AppState } from "react-native";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { drafts } from "../../../data/storage";
-import { WorkoutInputStore, hiddenField, planCommit, savedBase, savedText, shownText, unconfirmedKeys } from "./inputs";
+import {
+  WorkoutInputStore,
+  hiddenField,
+  planCommit,
+  savedBase,
+  savedText,
+  shownText,
+  unconfirmedKeys,
+  unkeptKeys,
+} from "./inputs";
 import type { CommitOptions, DraftBackend, InputBuffer, Units } from "./inputs";
 
 /** The drafts table for one account, as the input store uses it. */
@@ -60,8 +69,8 @@ export function useWorkoutInputs({
   // it syncs, so text being typed isn't saved early.
   const persistent = workoutId !== null;
 
-  // Whether this iPhone kept the typed values from the last write.
-  const kept = useRef(true);
+  // The typed values as this iPhone last kept them.
+  const stored = useRef<InputBuffer>(storage?.buffer ?? {});
   const write = useCallback(
     (next: InputBuffer, replace = false) => {
       latest.current = { ...latest.current, buffer: next };
@@ -71,10 +80,9 @@ export function useWorkoutInputs({
         if (!storage) throw Error("Device storage is unavailable");
         if (replace) storage.clear();
         else storage.write(next);
-        kept.current = true;
+        stored.current = replace ? {} : next;
         setStorageError("");
       } catch {
-        kept.current = false;
         setStorageError(storageMessage);
       }
     },
@@ -120,7 +128,7 @@ export function useWorkoutInputs({
    */
   const losesOnClose = useCallback(() => {
     flush();
-    return !kept.current && Object.keys(latest.current.buffer).length > 0;
+    return unkeptKeys(latest.current.buffer, stored.current).length > 0;
   }, [flush]);
 
   // Recovered text from an earlier visit is saved once the editor is shown,
