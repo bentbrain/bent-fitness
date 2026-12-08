@@ -66,11 +66,15 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let scope: String
     let day: String
     let data: Data
+    /// The run without its label, which can number runs that share a name, or the regular
+    /// session's id, which Fitness adds from records contract 7.
+    let plan: Data
   }
   private struct RunStart {
     let id: UUID
     let scope: String
     let sessionId: String?
+    /// The run's `plan` when iPhone checked it.
     let data: Data
     let answer: (Bool) -> Void
   }
@@ -140,7 +144,11 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let expiresAt = run["expiresAt"] as? Double, expiresAt > Date().timeIntervalSince1970 * 1000,
       let data = try? JSONSerialization.data(withJSONObject: run, options: .sortedKeys)
     else { return nil }
-    return PublishedRun(scope: scope, day: day, data: data)
+    var planFields = run
+    planFields["label"] = nil
+    if (run["planSessionId"] as? String)?.lowercased() == regular { planFields["planSessionId"] = nil }
+    guard let plan = try? JSONSerialization.data(withJSONObject: planFields, options: .sortedKeys) else { return nil }
+    return PublishedRun(scope: scope, day: day, data: data, plan: plan)
   }
 
   func startRun(day: String, sessionId: String?) async -> Bool {
@@ -153,7 +161,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           return
         }
         let id = UUID()
-        self.runStart = RunStart(id: id, scope: run.scope, sessionId: sessionId, data: run.data, answer: {
+        self.runStart = RunStart(id: id, scope: run.scope, sessionId: sessionId, data: run.plan, answer: {
           continuation.resume(returning: $0)
         })
         let configuration = HKWorkoutConfiguration()
@@ -436,7 +444,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           return
         }
         guard let run = self.currentRun(sessionId: pending.sessionId),
-          run.scope == pending.scope, run.data == pending.data else {
+          run.scope == pending.scope, run.plan == pending.data else {
           self.failRunStart(pending.id)
           replyHandler([:])
           return

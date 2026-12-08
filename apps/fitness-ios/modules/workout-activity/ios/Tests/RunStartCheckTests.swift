@@ -26,10 +26,14 @@ final class RunStartCheckTests: XCTestCase {
   }
 
   private func snapshot(
-    running: [String: Any]?, scope: String = "first", runsDay: String? = "2026-12-08", ids: [String]? = nil
+    running: [String: Any]?, scope: String = "first", runsDay: String? = "2026-12-08", ids: [String]? = nil,
+    workout: Bool = false
   ) throws -> WorkoutSnapshot {
     var fields: [String: Any] = ["version": 1, "scope": scope, "title": "Tuesday"]
     if let running { fields["running"] = running }
+    if workout {
+      fields["workout"] = ["workoutId": other, "revision": 1, "units": "kg", "completed": 0, "total": 3]
+    }
     if let runsDay { fields["runsDay"] = runsDay }
     if let ids { fields["runSessionIds"] = ids }
     return try JSONDecoder().decode(WorkoutSnapshot.self, from: JSONSerialization.data(withJSONObject: fields))
@@ -113,8 +117,32 @@ final class RunStartCheckTests: XCTestCase {
     let chosen = try plan(run(added.uppercased()))
     XCTAssertTrue(chosen.sameSession(as: try plan(run(added))))
     XCTAssertFalse(chosen.sameSession(as: try plan(run(nil))))
-    // Plans from before sessions had ids match by name.
-    XCTAssertTrue(try plan(run(nil)).sameSession(as: try plan(run(nil))))
-    XCTAssertFalse(try plan(run(nil)).sameSession(as: try plan(run(nil, name: "Tempo"))))
+    // Before sessions had ids, a day had one session, so a renamed run is the same session.
+    XCTAssertTrue(try plan(run(nil)).sameSession(as: try plan(run(nil, name: "Tempo"))))
+    let renamed = try snapshot(running: run(nil, name: "Tempo"), runsDay: nil)
+    XCTAssertEqual(RunStartCheck.decide(chosen: try plan(run(nil)), latest: renamed, confirmed: true), .changed)
+  }
+
+  func testOnlyTheRunItselfDecidesWhetherItChanged() throws {
+    // A second run with the same name numbers the first one's label.
+    let chosen = try plan(run(added))
+    var numbered = run(added)
+    numbered["label"] = "Easy 8 km (1 of 2)"
+    let latest = try snapshot(running: numbered, ids: [added, other])
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true), .start(try plan(numbered)))
+  }
+
+  func testAnotherDayOrAWorkoutInProgressStopsTheRun() throws {
+    let chosen = try plan(run(added))
+    // A time zone change can make it another day for the account before the run expires.
+    let movedDay = try snapshot(running: nil, runsDay: "2026-12-09")
+    for confirmed in [true, false] {
+      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: movedDay, confirmed: confirmed), .removed)
+    }
+    let busy = try snapshot(running: nil, runsDay: nil, workout: true)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: busy, confirmed: false), .workoutInProgress)
+    XCTAssertEqual(
+      RunStartCheck.refusal(of: chosen, latest: busy), "Finish the workout in progress on iPhone, then start the run."
+    )
   }
 }

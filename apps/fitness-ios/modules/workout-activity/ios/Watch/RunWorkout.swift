@@ -570,22 +570,21 @@ extension RunWorkout {
     message = nil
     uncheckedStart = nil
     // A reply to a request made before the tap could predate a change, so ask again.
-    let replied = await phone.fetchFreshSnapshot(afterNow: true)
+    let fresh = await phone.fetchFreshSnapshot(afterNow: true)
     checking = false
-    // Without iPhone's reply, the Watch's copy may predate a run iPhone just sent.
-    guard replied else {
+    // Without iPhone's reply, the Watch's copy may predate a run iPhone just sent. A reply
+    // from an iPhone that couldn't reach Fitness still shows a change iPhone knows about.
+    guard fresh || phone.lastRefreshAnswered else {
       uncheckedStart = chosen
       return
     }
-    let confirmed = phone.snapshotFreshness == .confirmed
-    switch RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed) {
-    case .start(let latest):
+    let confirmed = fresh && phone.snapshotFreshness == .confirmed
+    let decision = RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed)
+    if case .start(let latest) = decision {
       await start(latest)
-    case .removed:
-      message = "This run isn't in today's plan any more."
-    case .changed:
-      message = "Today's run changed. Check it, then start again."
-    case .unconfirmed:
+    } else if let refusal = decision.refusal {
+      message = refusal
+    } else {
       uncheckedStart = chosen
     }
   }
