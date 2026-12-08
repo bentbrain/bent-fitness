@@ -46,7 +46,7 @@ import { SessionSwatch } from "@/components/ui/session-swatch";
 import { StatusCircle } from "@/components/ui/status-circle";
 import { textLinkVariants } from "./ui/text-link";
 import { useWide } from "./use-wide";
-import { historyColumnsClass } from "./skeletons";
+import { historyColumnsClass, historyDetailColumnClass } from "./skeletons";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -448,10 +448,12 @@ export function History() {
       >
         {celebrating ? workoutCompletedTitle : notice}
       </p>
-      <div className={historyColumnsClass}>
+      {/* The detail column is placed against this grid from 1024px. */}
+      <div className={cn(historyColumnsClass, "lg:relative")}>
         <div
           data-slot="history-list"
-          className="overflow-hidden rounded-xl border border-border bg-card shadow-card"
+          // Clipping without a scroll container keeps the detail sticky.
+          className="overflow-clip rounded-xl border border-border bg-card shadow-card"
         >
           {!sessions.length && (
             <p className="m-0 p-4.5 text-muted-foreground">
@@ -492,7 +494,16 @@ export function History() {
                           })
                         }
                       />
-                      {!wide && isSelected && detail}
+                      {/* The detail follows its row at every width, so Tab
+                          moves from the row into it and Shift+Tab back. */}
+                      {isSelected && (
+                        <div
+                          data-slot="history-detail-column"
+                          className={historyDetailColumnClass}
+                        >
+                          {detail}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -514,7 +525,6 @@ export function History() {
             </ul>
           )}
         </div>
-        {wide && detail}
       </div>
     </Page>
   );

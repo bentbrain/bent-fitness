@@ -1515,6 +1515,57 @@ test("history corrects, removes and restores workouts without changing the origi
   expect((await records(page)).some((r) => r.data.kind === "run")).toBe(false);
 });
 
+test("history's Tab order goes from the selected session into its detail and Shift+Tab comes back", async ({
+  page,
+}) => {
+  await startPastWorkout(page);
+  const sets = page.getByRole("button", { name: / set \d+ complete$/ });
+  while ((await sets.count()) > 0) await sets.first().click();
+  await page
+    .getByRole("button", { name: "Finish workout", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/history\?date=2026-01-05/);
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved", {
+    timeout: 20000,
+  });
+  await page.goto("/run?date=2026-01-06");
+  await page.getByLabel("Duration · minutes").fill("25");
+  await page.getByLabel("Distance · km").fill("4");
+  await page.getByRole("button", { name: "Save run", exact: true }).click();
+  await expect(page).toHaveURL(/\/history\?date=2026-01-06/);
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const rows = page.locator("[data-slot=history-entry] > button");
+  await expect(rows).toHaveCount(2);
+  const detail = page.locator("[data-slot=history-detail]");
+  const inDetail = () =>
+    detail.evaluate((element) => element.contains(document.activeElement));
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // From 1024px the detail is drawn beside the list.
+    const list = await page.locator("[data-slot=history-list]").boundingBox();
+    const pane = await detail.boundingBox();
+    if (!list || !pane) throw Error("Missing layout");
+    expect(pane.x).toBeGreaterThanOrEqual(list.x + list.width);
+  }
+  for (const index of [0, 1]) {
+    const row = rows.nth(index);
+    await row.focus();
+    if ((await row.getAttribute("aria-expanded")) !== "true")
+      await page.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(row).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect.poll(inDetail).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    await expect(row).toBeFocused();
+    if (index > 0) continue;
+    // After the detail's last action, Tab reaches the next session.
+    await page.keyboard.press("Tab");
+    for (let step = 0; step < 10 && (await inDetail()); step++)
+      await page.keyboard.press("Tab");
+    await expect(rows.nth(1)).toBeFocused();
+  }
+});
+
 test("settings confirm saves, explain errors, warn before losing edits and export completely", async ({
   page,
 }) => {
