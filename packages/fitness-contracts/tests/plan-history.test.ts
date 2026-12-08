@@ -640,26 +640,36 @@ describe("plan history at the edges of a plan", () => {
     });
     const extraSessions: NonNullable<Settings["extraSessions"]> = {};
     const filled = () => ({ ...before, extraSessions });
+    // Count each addition's bytes rather than measure the whole plan again.
+    let size = bytes(filled());
     let date = "2026-01-05";
     const add = (session: ReturnType<typeof run>) => {
-      const sessions = (extraSessions[date] ??= []);
-      sessions.push(session);
-      if (sessions.length === maximumExtraSessions) date = addDays(date, 1);
+      const sessions = extraSessions[date];
+      if (sessions) size += bytes(session) + 1;
+      else
+        size +=
+          bytes({ [date]: [session] }) -
+          2 +
+          (Object.keys(extraSessions).length ? 1 : 0);
+      (extraSessions[date] ??= []).push(session);
+      if (extraSessions[date].length === maximumExtraSessions)
+        date = addDays(date, 1);
     };
     // Whole runs first, then single steps, then longer step names.
     const steps = () => Array.from({ length: 40 }, () => step(60));
     const full = bytes(run(steps()));
-    while (bytes(filled()) + 2 * full < target) add(run(steps()));
+    while (size + 2 * full < target) add(run(steps()));
     const padded: ReturnType<typeof step>[] = [];
     let last = run([]);
     add(last);
-    while (bytes(filled()) + 300 < target) {
+    while (size + 300 < target) {
       if (last.run.steps.length === 40) add((last = run([])));
       const next = step(60);
+      size += bytes(next) + (last.run.steps.length ? 1 : 0);
       last.run.steps.push(next);
       padded.push(next);
     }
-    let remaining = target - bytes(filled());
+    let remaining = target - size;
     for (const next of padded.toReversed()) {
       const extra = Math.min(20, remaining);
       next.name += "x".repeat(extra);
@@ -710,26 +720,30 @@ describe("plan history at the edges of a plan", () => {
     });
     const dayPlans: NonNullable<Settings["dayPlans"]> = {};
     const plan = (): Settings => ({ ...before, dayPlans });
+    // Count each addition's bytes rather than measure the whole plan again.
+    let size = bytes(plan());
     let date = "2026-01-05";
     const day = () => {
       const routine = { ...before.routines[0]!, exercises: [] as Exercise[] };
-      dayPlans[date] = { type: "strength", routine };
+      const next = { type: "strength" as const, routine };
+      size +=
+        bytes({ [date]: next }) - 2 + (Object.keys(dayPlans).length ? 1 : 0);
+      dayPlans[date] = next;
       date = addDays(date, 1);
       return routine;
     };
-    const full = exercise(escaped, 160);
-    while (bytes(plan()) + bytes(full) * 16 < recordBodyLimit - 3000)
-      day().exercises.push(...Array.from({ length: 15 }, () => full));
     let routine = day();
     const add = (next: Exercise) => {
       if (routine.exercises.length === 15) routine = day();
+      size += bytes(next) + (routine.exercises.length ? 1 : 0);
       routine.exercises.push(next);
     };
-    while (bytes(plan()) + bytes(full) < recordBodyLimit - 600) add(full);
+    const full = exercise(escaped, 160);
+    while (size + bytes(full) < recordBodyLimit - 600) add(full);
     const small = exercise((length) => "x".repeat(length), 40);
-    while (bytes(plan()) + 200 < recordBodyLimit - 500) add(small);
+    while (size + 200 < recordBodyLimit - 500) add(small);
     const large = settingsSchema.parse(plan());
-    const size = bytes(large);
+    expect(bytes(large)).toBe(size);
     expect(size).toBeGreaterThan(recordBodyLimit - 1024);
     expect(size).toBeLessThanOrEqual(recordBodyLimit - 500);
     // A change to the week keeps no earlier week or plan dates, so it's the
