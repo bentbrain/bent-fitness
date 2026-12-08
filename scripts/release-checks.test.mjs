@@ -157,7 +157,7 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
 const nativeCaching =
   "      XCODEBUILD_SETTINGS: >-\n" +
   "        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES\n" +
-  "        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache\n";
+  "        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G\n";
 const compilationCacheRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +

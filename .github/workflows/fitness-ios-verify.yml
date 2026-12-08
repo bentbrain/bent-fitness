@@ -456,7 +456,7 @@ jobs:
       # caches this job saves on main.
       XCODEBUILD_SETTINGS: >-
         ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES
-        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache
+        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G
     defaults:
       run:
         working-directory: apps/fitness-ios

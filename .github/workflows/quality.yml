@@ -300,10 +300,11 @@ jobs:
       # only the arm64 slice, which shortens the native builds. Xcode's
       # compilation cache stores each Swift and C compile under a key made
       # from the contents of its inputs, so a changed source always compiles
-      # again; xcodebuild reads NATIVE_BUILD_DIR from the environment.
+      # again; xcodebuild reads NATIVE_BUILD_DIR from the environment. One
+      # build fills about 1.4 GB, and Xcode prunes the cache past 3 GB.
       XCODEBUILD_SETTINGS: >-
         ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES
-        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache
+        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G
     steps:
       - name: Keep native build output outside the checkout
         working-directory: .
@@ -390,8 +391,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/fitness-ios/compilation-cache
           key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
-      - name: Measure the compilation cache (temporary)
-        run: du -sh "$NATIVE_BUILD_DIR/compilation-cache"
       - run: node scripts/native.mjs core-test
       - name: Start a temporary Postgres for the round trip
         run: |
