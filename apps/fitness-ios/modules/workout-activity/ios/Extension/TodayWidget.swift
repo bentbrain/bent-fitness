@@ -640,15 +640,19 @@ extension TodaySnapshot.Day {
   /// "MON 7 · 1 OF 2 DONE", or "MON 7" for a day of one session or none.
   var mediumLabel: String { [shortLabel, doneCount?.uppercased()].compactMap { $0 }.joined(separator: " · ") }
 
+  /// The first session still to finish, which the small widget names.
+  private var nextSession: TodaySnapshot.Session? { daySessions.first { $0.planState != .done } }
+
   /// The small widget's name: the first session still to finish, or the day's title.
-  var headline: String { daySessions.first { $0.planState != .done }?.name ?? plan.title }
+  var headline: String { nextSession?.name ?? plan.title }
 
   /// The small widget's line under the name: how many sessions are done, the
   /// one session's state and facts, or what a rest day has next.
   var summary: String? {
     let sessions = daySessions
     if let doneCount { return doneCount }
-    guard let session = sessions.first else { return plan.extraStatus ?? plan.detail }
+    // The line describes the session the headline names.
+    guard let session = nextSession ?? sessions.first else { return plan.extraStatus ?? plan.detail }
     let state = session.planState == .planned ? nil : session.planState.label
     let line = [state, session.detail].compactMap { $0 }.joined(separator: " · ")
     return line.isEmpty ? nil : line

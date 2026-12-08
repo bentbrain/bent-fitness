@@ -653,7 +653,10 @@ export function movedWeekDays(before: Settings, after: Settings) {
   const cleared = Object.keys(before.dayPlans ?? {}).filter(
     (day) =>
       !after.dayPlans?.[day] &&
-      !samePlan(scheduled(before, day), scheduled(after, day)),
+      !samePlan(
+        scheduledFromStart(before, day),
+        scheduledFromStart(after, day),
+      ),
   );
   const {
     dayPlans: beforeDays,
@@ -670,7 +673,7 @@ export function movedWeekDays(before: Settings, after: Settings) {
   // A rearrangement sets the new dated plans.
   const changed = Object.entries(dated).flatMap(([day, plan]) =>
     !sameData(beforeDays?.[day], plan) &&
-    !samePlan(scheduled(before, day), scheduled(after, day))
+    !samePlan(scheduledFromStart(before, day), scheduledFromStart(after, day))
       ? [day]
       : [],
   );
@@ -918,7 +921,10 @@ export const sessionCopy = {
   failed: "The plan could not be saved. Check sync and try again.",
 };
 
-/** Recognises isolated changes to the date's regular slot. */
+/**
+ * Recognises isolated changes to the date's regular slot. Before the plan's
+ * start date the repeating week leaves that slot empty.
+ */
 export function regularSessionChange(before: Settings, after: Settings) {
   const { dayPlans: previous, ...beforeSettings } = before;
   const { dayPlans: next, ...afterSettings } = after;
@@ -932,12 +938,12 @@ export function regularSessionChange(before: Settings, after: Settings) {
     return undefined;
   if (
     sameData(next[date], { type: "rest", routine: null }) &&
-    scheduled(before, date).type !== "rest"
+    scheduledFromStart(before, date).type !== "rest"
   )
     return { date, operation: "remove" as const };
   if (
     (before.extraSessions?.[date]?.length ?? 0) === maximumExtraSessions &&
-    scheduled(before, date).type === "rest" &&
+    scheduledFromStart(before, date).type === "rest" &&
     next[date] &&
     next[date].type !== "rest"
   )
@@ -945,10 +951,14 @@ export function regularSessionChange(before: Settings, after: Settings) {
   return undefined;
 }
 
+/**
+ * Whether the date holds as many sessions as it can. Before the plan's
+ * start date the repeating week leaves the regular slot free.
+ */
 export function daySessionLimitReached(settings: Settings, date: string) {
   return (
     (settings.extraSessions?.[date]?.length ?? 0) >= maximumExtraSessions &&
-    scheduled(settings, date).type !== "rest"
+    scheduledFromStart(settings, date).type !== "rest"
   );
 }
 
@@ -1308,8 +1318,8 @@ function stepWeekEdit(
     days.some(
       (day) =>
         !sameData(
-          scheduledSessions(current, day),
-          scheduledSessions(target, day),
+          scheduledSessionsFromStart(current, day),
+          scheduledSessionsFromStart(target, day),
         ) && lockedDay(day, today, records),
     )
   )

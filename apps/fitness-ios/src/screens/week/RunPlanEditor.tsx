@@ -220,7 +220,9 @@ export function RunPlanEditor({
   const datedSession = Boolean(sessionId || addSession);
   const weekly = !datedSession && weekday && settings.weeklyRuns?.[weekday];
   const dated = settings.dayPlans?.[day]?.run;
-  const [repeat, setRepeat] = useState(Boolean(weekly && !settings.dayPlans?.[day]));
+  // Before the plan's start date the day shows as a rest day, so the form
+  // plans a run for this date, starting from the weekly run's steps.
+  const [repeat, setRepeat] = useState(Boolean(weekly && !settings.dayPlans?.[day] && day >= settings.startDate));
   const [draft, setDraft] = useState(() => runPlanDraft(run ?? (weekly || undefined)));
   const blocks = draft.blocks;
   const [error, setError] = useState("");

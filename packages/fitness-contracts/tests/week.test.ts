@@ -48,6 +48,7 @@ import {
   planRoutine,
   planWeek,
   movedWeekDays,
+  regularSessionChange,
   recordedText,
   unmatchedRecordedText,
   unmatchedResults,
@@ -2565,6 +2566,63 @@ describe("the plan's start date", () => {
     expect(nextSession(added, monday, [])).toMatchObject({
       date: gap,
       plan: { id: easy.id },
+    });
+  });
+
+  test("undo keeps a result on a session moved before the start date", () => {
+    // Monday's hidden repeating session and Friday's are both Strength B.
+    const [session] = editableDaySessions(started, fri, mon, []);
+    if (!session) throw Error("Expected Friday's session");
+    const moved = moveDaySession(
+      started,
+      session,
+      mon,
+      mon,
+      [],
+      "00000000-0000-4000-8000-0000000000e3",
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(movedWeekDays(started, moved.settings)).toContain(mon);
+    const done = [
+      record({
+        ...finishedWorkout(mon, routineB),
+        planSessionId: regularSessionId,
+      }),
+    ];
+    expect(listed(moved.settings, mon, done)[0]).toBe(
+      `${mon} Strength B: done`,
+    );
+    const history = recordWeekEdit(
+      emptyWeekEditHistory,
+      started,
+      moved.settings,
+    );
+    expect(undoWeekEdit(history, moved.settings, days, mon, done)).toEqual({
+      error: editCopy.locked,
+    });
+  });
+
+  test("a date before the start date keeps its regular slot free for added sessions", () => {
+    const full: Settings = {
+      ...started,
+      extraSessions: {
+        [mon]: Array.from({ length: maximumExtraSessions }, (_, index) => ({
+          id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+          type: "run" as const,
+        })),
+      },
+    };
+    expect(daySessionLimitReached(full, mon)).toBe(false);
+    const added = saveExtraSession(full, mon, mon, [], {
+      add: { id: "00000000-0000-4000-8000-0000000001ff", type: "run" },
+    });
+    if ("error" in added) throw Error(added.error);
+    expect(
+      listed(added.settings, mon).filter((row) => row.startsWith(mon)),
+    ).toHaveLength(maximumExtraSessions + 1);
+    expect(regularSessionChange(full, added.settings)).toEqual({
+      date: mon,
+      operation: "add",
     });
   });
 
