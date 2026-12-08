@@ -34,7 +34,7 @@ import {
   setState,
   workoutSeconds,
 } from "../src/screens/progress/history";
-import { keyLifts, runPaceLift, runPaces } from "../src/screens/progress/lifts";
+import { keyLifts, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
 import { createNotice } from "../src/screens/progress/notice";
 import {
   bodyChart,

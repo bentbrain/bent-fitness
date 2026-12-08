@@ -5343,7 +5343,7 @@ test("the date card announces the day and keeps focus after the browser's Back a
   await expect(previous).toBeFocused();
 });
 
-test("the command bar opens with its shortcut, finds this week's sessions and opens pages", async ({
+test("the command bar opens with its shortcut, finds this week's sessions, opens pages and records a run", async ({
   page,
 }) => {
   await expect(page.locator("[data-slot=now-panel]").first()).toBeVisible();
@@ -5356,7 +5356,7 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   const search = bar.getByRole("combobox", { name: "Search, start or go to" });
   await expect(search).toBeFocused();
   await search.fill("Strength B");
-  await bar.getByRole("option", { name: /^Strength B · Wed 7 Jan, / }).click();
+  await bar.getByRole("option", { name: /^Strength B, Wed 7 Jan, / }).click();
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/\?date=2026-01-07$/);
   await page
@@ -5369,6 +5369,18 @@ test("the command bar opens with its shortcut, finds this week's sessions and op
   await page.keyboard.press("Enter");
   await expect(bar).toBeHidden();
   await expect(page).toHaveURL(/\/guides$/);
+  // Each run action opens its own Run form.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(bar).toBeVisible();
+  await bar
+    .getByRole("combobox", { name: "Search, start or go to" })
+    .fill("run");
+  await expect(
+    bar.getByRole("option", { name: /^View run plan, / }),
+  ).toBeVisible();
+  await bar.getByRole("option", { name: "Record a run", exact: true }).click();
+  await expect(bar).toBeHidden();
+  await expect(page).toHaveURL(/\/run$/);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");

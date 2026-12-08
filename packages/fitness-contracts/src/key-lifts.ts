@@ -1,10 +1,10 @@
-import { addDays, displayLoad, mondayOf, recordedTime, trainingRecords } from "@bent/fitness-contracts/domain";
-import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
-import type { SessionKind } from "@bent/fitness-contracts/logbook";
-import { resultKindOf, strengthSeries } from "@bent/fitness-contracts/progress";
-import type { StrengthSeries } from "@bent/fitness-contracts/progress";
-import { runPace } from "@bent/fitness-contracts/running";
-import { runSessions } from "@bent/fitness-contracts/week";
+import { addDays, displayLoad, mondayOf, recordedTime, trainingRecords } from "./domain";
+import type { RecordEntry, Settings } from "./domain";
+import type { SessionKind } from "./logbook";
+import { resultKindOf, strengthSeries } from "./progress";
+import type { StrengthSeries } from "./progress";
+import { runPace } from "./running";
+import { runSessions } from "./week";
 
 type Units = Settings["units"];
 
@@ -29,13 +29,24 @@ export type KeyLift = {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The first day inside the weeks Progress looks back over. */
-const windowStart = (today: string) => addDays(mondayOf(today), -7 * (progressWeeks - 1));
+const windowStart = (today: string) =>
+  addDays(mondayOf(today), -7 * (progressWeeks - 1));
 
 /** A lift's measure: load when it changes or is weighed, otherwise reps or seconds. */
-function liftMeasure(series: StrengthSeries, points: StrengthSeries["points"], units: Units) {
+function liftMeasure(
+  series: StrengthSeries,
+  points: StrengthSeries["points"],
+  units: Units,
+) {
   if (series.mode === "seconds")
-    return { values: points.map((point) => point.value), unit: "s", spokenUnit: "seconds", format: String };
-  const weighed = series.load !== "band" && points.some((point) => point.loadKg > 0);
+    return {
+      values: points.map((point) => point.value),
+      unit: "s",
+      spokenUnit: "seconds",
+      format: String,
+    };
+  const weighed =
+    series.load !== "band" && points.some((point) => point.loadKg > 0);
   if (weighed)
     return {
       values: points.map((point) => round(displayLoad(point.loadKg, units))),
@@ -43,11 +54,22 @@ function liftMeasure(series: StrengthSeries, points: StrengthSeries["points"], u
       spokenUnit: units === "kg" ? "kilograms" : "pounds",
       format: String,
     };
-  return { values: points.map((point) => point.value), unit: "reps", spokenUnit: "reps", format: String };
+  return {
+    values: points.map((point) => point.value),
+    unit: "reps",
+    spokenUnit: "reps",
+    format: String,
+  };
 }
 
 /** "↑6" or "↓2", and the words for it; nothing when it didn't change. */
-function changeOf(first: number, last: number, unit: string, higherIsBetter = true, format = (n: number) => String(n)) {
+function changeOf(
+  first: number,
+  last: number,
+  unit: string,
+  higherIsBetter = true,
+  format = (n: number) => String(n),
+) {
   const delta = round(last - first);
   if (!delta) return undefined;
   const up = delta > 0;
@@ -59,10 +81,18 @@ function changeOf(first: number, last: number, unit: string, higherIsBetter = tr
 }
 
 /** The colour of the session a lift was last done in. */
-function liftKind(settings: Settings, records: RecordEntry[], series: StrengthSeries): SessionKind {
+function liftKind(
+  settings: Settings,
+  records: RecordEntry[],
+  series: StrengthSeries,
+): SessionKind {
   const workoutId = series.points.at(-1)?.workoutId;
-  const workout = trainingRecords(records).find((record) => record.id === workoutId)?.data;
-  return workout?.kind === "workout" ? resultKindOf(settings, workout) : "other";
+  const workout = trainingRecords(records).find(
+    (record) => record.id === workoutId,
+  )?.data;
+  return workout?.kind === "workout"
+    ? resultKindOf(settings, workout)
+    : "other";
 }
 
 /**
@@ -70,10 +100,16 @@ function liftKind(settings: Settings, records: RecordEntry[], series: StrengthSe
  * first: its latest best set, the change since the first session in those
  * weeks and the values to draw.
  */
-function strengthLifts(settings: Settings, records: RecordEntry[], today: string): KeyLift[] {
+function strengthLifts(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+): KeyLift[] {
   const start = windowStart(today);
   return strengthSeries(records, settings.exerciseLinks).flatMap((series) => {
-    const points = series.points.filter((point) => point.date >= start && point.date <= today);
+    const points = series.points.filter(
+      (point) => point.date >= start && point.date <= today,
+    );
     if (!points.length) return [];
     const measure = liftMeasure(series, points, settings.units);
     const first = measure.values[0] ?? 0;
@@ -86,9 +122,15 @@ function strengthLifts(settings: Settings, records: RecordEntry[], today: string
         name: series.name,
         kind: liftKind(settings, records, series),
         value,
-        ...(change ? { change: { text: change.text, better: change.better } } : {}),
+        ...(change
+          ? { change: { text: change.text, better: change.better } }
+          : {}),
         values: measure.values,
-        spoken: [series.name, `${measure.format(last)} ${measure.spokenUnit}`, change?.spoken]
+        spoken: [
+          series.name,
+          `${measure.format(last)} ${measure.spokenUnit}`,
+          change?.spoken,
+        ]
           .filter(Boolean)
           .join(", "),
       },
@@ -100,7 +142,11 @@ function strengthLifts(settings: Settings, records: RecordEntry[], today: string
  * Seconds per kilometre for each easy run with a distance in the weeks shown,
  * oldest first. Runs with set steps, such as intervals, are left out.
  */
-export function runPaces(settings: Settings, records: RecordEntry[], today: string) {
+export function runPaces(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+) {
   const start = windowStart(today);
   const runs = runSessions(settings, records);
   return (
@@ -116,23 +162,40 @@ export function runPaces(settings: Settings, records: RecordEntry[], today: stri
                 id: record.id,
                 date: record.data.date,
                 recorded: recordedTime(record),
-                seconds: Math.round((record.data.minutes * 60) / record.data.distanceKm),
+                seconds: Math.round(
+                  (record.data.minutes * 60) / record.data.distanceKm,
+                ),
               },
             ]
           : [],
       )
       // Runs on the same day follow the order they were recorded.
-      .sort((a, b) => a.date.localeCompare(b.date) || a.recorded.localeCompare(b.recorded) || a.id.localeCompare(b.id))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.recorded.localeCompare(b.recorded) ||
+          a.id.localeCompare(b.id),
+      )
   );
 }
 
 /** The easy run pace as a key lift: lower is better, so the sparkline draws faster higher. */
-export function runPaceLift(settings: Settings, records: RecordEntry[], today: string): KeyLift | null {
+export function runPaceLift(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+): KeyLift | null {
   const paces = runPaces(settings, records, today);
   const first = paces[0];
   const last = paces.at(-1);
   if (!first || !last) return null;
-  const change = changeOf(first.seconds, last.seconds, "per kilometre", false, runPace);
+  const change = changeOf(
+    first.seconds,
+    last.seconds,
+    "per kilometre",
+    false,
+    runPace,
+  );
   return {
     key: "run-pace",
     name: "Easy run pace",
@@ -140,12 +203,25 @@ export function runPaceLift(settings: Settings, records: RecordEntry[], today: s
     value: `${runPace(last.seconds)} /km`,
     ...(change ? { change: { text: change.text, better: change.better } } : {}),
     values: paces.map((pace) => -pace.seconds),
-    spoken: ["Easy run pace", `${runPace(last.seconds)} per kilometre`, change?.spoken].filter(Boolean).join(", "),
+    spoken: [
+      "Easy run pace",
+      `${runPace(last.seconds)} per kilometre`,
+      change?.spoken,
+    ]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
 /** The key lifts on the overview: the three most recent exercises and the run pace. */
-export function keyLifts(settings: Settings, records: RecordEntry[], today: string): KeyLift[] {
+export function keyLifts(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+): KeyLift[] {
   const pace = runPaceLift(settings, records, today);
-  return [...strengthLifts(settings, records, today).slice(0, 3), ...(pace ? [pace] : [])];
+  return [
+    ...strengthLifts(settings, records, today).slice(0, 3),
+    ...(pace ? [pace] : []),
+  ];
 }

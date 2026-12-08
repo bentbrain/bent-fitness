@@ -8,8 +8,11 @@ import { haptic } from "../../ui/haptics";
 import { activeWorkout } from "./logic";
 import { useWeekNavigation } from "./navigation";
 
-/** Starts a routine as a recoverable workout record and opens it. */
-export function useStartWorkout() {
+/**
+ * Starts a routine as a recoverable workout record and opens it, in this
+ * Week stack unless `open` opens it from another tab.
+ */
+export function useStartWorkout(open?: (workoutId: string) => void) {
   const { sync, settings } = useConfiguredAccount();
   const navigation = useWeekNavigation();
   const [starting, setStarting] = useState(false);
@@ -30,7 +33,8 @@ export function useStartWorkout() {
       if (queued) {
         haptic("success");
         void WorkoutWatch?.startStrength(id).catch(() => undefined);
-        navigation.navigate("Workout", { workoutId: id });
+        if (open) open(id);
+        else navigation.navigate("Workout", { workoutId: id });
       } else {
         haptic("error");
         Alert.alert("The workout didn't start", sync.error || "Resolve the sync message and try again.");
