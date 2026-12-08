@@ -156,10 +156,11 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     }
   }, [state.ready, state.loaded, state.pending, state.records, owner]);
 
-  // Runs and weigh-ins an Apple Health sync sends show once it finishes,
-  // including a sync that runs in the background while the app is open.
-  // This runs before the effect that starts the account's first load, which
-  // holds every sync finished before then.
+  // Runs and weigh-ins an Apple Health sync sends show once its run ends,
+  // including a run that stops early on a retryable failure and one that
+  // runs in the background while the app is open. This runs before the
+  // effect that starts the account's first load, which holds every run that
+  // ended before then.
   useEffect(() => {
     const watch = new HealthSyncWatch(Date.now());
     let open = true;
