@@ -197,7 +197,7 @@ function RouteMapBlock({
       testID="run-results-route"
     >
       <View
-        className="h-72 overflow-hidden rounded-2xl border border-border bg-card-alt border-continuous"
+        className="h-72 overflow-hidden rounded-2xl border border-border bg-card border-continuous"
         accessible={shown}
         accessibilityRole={shown ? "image" : undefined}
         accessibilityLabel={
@@ -233,11 +233,16 @@ function RouteMapBlock({
           </SkeletonGroup>
         ) : null}
       </View>
-      {shown ? (
-        <AppText textRole="label" tone="muted" className="px-1 pt-2">
-          {runResultsCopy.routeOnIphone}
-        </AppText>
-      ) : null}
+      {/* Laid out with the skeleton too, so the caption's line is held until the route arrives. */}
+      <AppText
+        textRole="label"
+        tone="muted"
+        className={cn("px-1 pt-2", !shown && "opacity-0")}
+        accessibilityElementsHidden={!shown}
+        importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      >
+        {runResultsCopy.routeOnIphone}
+      </AppText>
     </View>
   );
 }
