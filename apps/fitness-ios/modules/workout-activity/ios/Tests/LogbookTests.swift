@@ -77,6 +77,16 @@ final class LogbookTests: XCTestCase {
     XCTAssertEqual(day.sessionsDone, 1)
   }
 
+  func testAnUnplannedRepeatStaysOutOfTheDaysProgress() throws {
+    let sessions = #""sessions":[{"name":"Strength A","detail":"18/18 sets","state":"done","session":"a"},"#
+      + #"{"name":"Strength A","detail":"0/18 sets","state":"inProgress","session":"a","added":true,"unplanned":true}],"#
+    let snapshot = try TodayStore.decode(Data(todayJSON(session: "", sessions: sessions).utf8))
+    let day = try XCTUnwrap(snapshot.days?.first)
+    XCTAssertEqual(day.daySessions.map(\.unplanned), [nil, true])
+    XCTAssertEqual(day.plannedSessions.map(\.planState), [.done])
+    XCTAssertEqual(day.sessionsDone, 1)
+  }
+
   func testTodaySnapshotWithoutSessionsShowsThePlan() throws {
     let snapshot = try TodayStore.decode(Data(todayJSON(session: #""session":"b","#).utf8))
     let day = try XCTUnwrap(snapshot.days?.first)

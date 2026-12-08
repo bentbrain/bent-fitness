@@ -8,7 +8,9 @@ import WidgetKit
 /// colour faint while planned, dashed over the faint stroke while in progress,
 /// and a thin muted line once not recorded or skipped. One session fills
 /// the ring. A rest day is a faint ring, in volt once activity is recorded.
-/// The words around it say the same, so VoiceOver skips it.
+/// Like the Week rings, it draws planned sessions only, so a workout in
+/// progress that no planned session matches stays out of it. The words
+/// around it say the same, so VoiceOver skips it.
 struct SessionRing: View {
   let day: TodaySnapshot.Day
   let ink: TodayInk
@@ -16,7 +18,7 @@ struct SessionRing: View {
   var stroke: CGFloat = 9
 
   var body: some View {
-    let sessions = day.daySessions
+    let sessions = day.plannedSessions
     let restDone = sessions.isEmpty && day.plan.planState == .done
     Canvas { context, canvas in
       let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)

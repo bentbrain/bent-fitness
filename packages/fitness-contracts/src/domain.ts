@@ -939,15 +939,58 @@ export function scheduledSessions(
   return base.type === "rest" ? extra : [base, ...extra];
 }
 
-/** The repeating plan counts from its start date; an added session counts on its own date. */
+/**
+ * Whether the date's regular session follows the plan: from the start
+ * date, or before it when the date has its own dated plan. Before the
+ * start date the repeating week doesn't apply.
+ */
+function regularSessionApplies(settings: Settings, date: string) {
+  return date >= settings.startDate || Boolean(settings.dayPlans?.[date]);
+}
+
+/**
+ * The date's sessions as Fitness shows and counts them. The repeating week
+ * counts from the plan's start date; a dated plan and sessions added to a
+ * date count on their own date, before the start date too.
+ */
 export function scheduledSessionsFromStart(settings: Settings, date: string) {
-  return scheduledSessions(settings, date).filter(
-    ({ id }) => date >= settings.startDate || id,
-  );
+  const sessions = scheduledSessions(settings, date);
+  return regularSessionApplies(settings, date)
+    ? sessions
+    : sessions.filter(({ id }) => id);
+}
+
+/**
+ * The date's regular plan as Fitness shows it: a rest day before the start
+ * date unless the date has its own dated plan.
+ */
+export function scheduledFromStart(
+  settings: Settings,
+  date: string,
+): ScheduledSession {
+  const plan = scheduled(settings, date);
+  return regularSessionApplies(settings, date)
+    ? plan
+    : { ...plan, type: "rest", run: undefined };
 }
 
 export function plannedSession(settings: Settings, date: string, id: string) {
   return scheduledSessions(settings, date).find(
+    (plan) => (plan.id ?? regularSessionId) === id,
+  );
+}
+
+/**
+ * The session `id` on `date` as Week shows it. Before the plan's start
+ * date a link to the repeating week's session finds nothing, so a saved
+ * link opens as unavailable.
+ */
+export function plannedSessionFromStart(
+  settings: Settings,
+  date: string,
+  id: string,
+) {
+  return scheduledSessionsFromStart(settings, date).find(
     (plan) => (plan.id ?? regularSessionId) === id,
   );
 }
@@ -1077,15 +1120,38 @@ export function sessionResults(
   return results;
 }
 
+/**
+ * The days `nextSession` looks through: two weeks from `date`, and while
+ * the plan starts later, any dated plans or added sessions before it and
+ * the plan's first two weeks.
+ */
+function nextSessionDays(settings: Settings, date: string) {
+  const fortnight = (from: string) =>
+    Array.from({ length: 14 }, (_, offset) => addDays(from, offset));
+  const days = new Set(fortnight(date));
+  if (settings.startDate > date) {
+    for (const day of [
+      ...Object.keys(settings.dayPlans ?? {}),
+      ...Object.keys(settings.extraSessions ?? {}),
+    ])
+      if (day >= date && day < settings.startDate) days.add(day);
+    for (const day of fortnight(settings.startDate)) days.add(day);
+  }
+  return [...days].sort();
+}
+
+/**
+ * The first session still to do from `date`, following the plan's start
+ * date as Week does.
+ */
 export function nextSession(
   settings: Settings,
   date: string,
   records: RecordEntry[],
 ) {
   const activity = completedActivity(records);
-  for (let offset = 0; offset < 14; offset++) {
-    const candidate = addDays(date, offset);
-    const plans = scheduledSessions(settings, candidate);
+  for (const candidate of nextSessionDays(settings, date)) {
+    const plans = scheduledSessionsFromStart(settings, candidate);
     const done = sessionResults(plans, activity.get(candidate));
     const plan = plans.find(({ id }) => !done.has(id));
     if (plan) return { date: candidate, plan };

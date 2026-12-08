@@ -2332,6 +2332,9 @@ test.skipIf(!configured)(
     const date = mondayOf(addDays(today, -14));
     const target = { fast: 360, slow: 420 };
     const beforeStart = addDays(date, -7);
+    // The repeating week starts on the start date; a dated plan before it
+    // still counts on its own date.
+    const datedBeforeStart = addDays(beforeStart, 1);
     const addedSession = key();
     const duplicateDay = addDays(date, 1);
     const fastBoundaryDay = addDays(date, 2);
@@ -2372,7 +2375,7 @@ test.skipIf(!configured)(
           dayPlans: Object.fromEntries(
             [
               date,
-              beforeStart,
+              datedBeforeStart,
               duplicateDay,
               fastBoundaryDay,
               slowBoundaryDay,
@@ -2392,6 +2395,17 @@ test.skipIf(!configured)(
           anything,
         ),
       ).toMatchObject({ sessions: [{ id: addedSession, status: "missed" }] });
+      expect(
+        await call(
+          "fitness_list_schedule",
+          { from: datedBeforeStart, to: datedBeforeStart },
+          anything,
+        ),
+      ).toMatchObject({
+        sessions: [
+          { id: regularSessionId, name: "Easy endurance", status: "missed" },
+        ],
+      });
       expect(await limited.tools()).not.toContain("fitness_review_runs");
       const input = {
         planSessionId: regularSessionId,

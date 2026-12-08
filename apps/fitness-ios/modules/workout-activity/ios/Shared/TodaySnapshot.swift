@@ -36,8 +36,13 @@ public struct TodaySnapshot: Codable, Equatable {
       return [Session(name: plan.title, detail: plan.detail, state: plan.planState.rawValue, session: kind.rawValue)]
     }
 
-    /// How many of the day's sessions are done.
-    public var sessionsDone: Int { daySessions.filter { $0.planState == .done }.count }
+    /// The day's planned sessions, added ones included, which its progress
+    /// counts as the Week rings do. A workout in progress that no planned
+    /// session matches stays in `daySessions` but not here.
+    public var plannedSessions: [Session] { daySessions.filter { $0.unplanned != true } }
+
+    /// How many of the day's planned sessions are done.
+    public var sessionsDone: Int { plannedSessions.filter { $0.planState == .done }.count }
   }
 
   /// A session on the day: its name, facts line, status circle and colour.
@@ -51,13 +56,19 @@ public struct TodaySnapshot: Codable, Equatable {
     public var session: String
     /// True when the session was added to the day.
     public var added: Bool?
+    /// True for a workout in progress that no planned session matches, such
+    /// as a repeat of a done session.
+    public var unplanned: Bool?
 
-    public init(name: String, detail: String?, state: String, session: String, added: Bool? = nil) {
+    public init(
+      name: String, detail: String?, state: String, session: String, added: Bool? = nil, unplanned: Bool? = nil
+    ) {
       self.name = name
       self.detail = detail
       self.state = state
       self.session = session
       self.added = added
+      self.unplanned = unplanned
     }
 
     public var planState: PlanState { PlanState(rawValue: state) ?? .planned }

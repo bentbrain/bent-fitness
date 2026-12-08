@@ -7,10 +7,12 @@ import {
   mondayOf,
   multipleSessionsContract,
   plannedSession,
+  plannedSessionFromStart,
   regularSessionId,
   reorganiseDays,
   sameData,
   scheduled,
+  scheduledFromStart,
   scheduledSessions,
   scheduledSessionsFromStart,
   sessionMinutes,
@@ -48,7 +50,8 @@ type Plan = ReturnType<typeof scheduled>;
 
 /**
  * How a new run on `date` links to the plan: the chosen added session, or
- * the date's regular run, while it has no result yet. Once the chosen
+ * the date's regular run, while it has no result yet. Before the plan's
+ * start date only a dated plan gives the date a regular run. Once the chosen
  * session has a result, the run is unplanned, so it can't complete another
  * session. Older records contracts can store neither the regular session's
  * link nor the unplanned mark.
@@ -63,11 +66,11 @@ export function runSessionLink(
   const dated = sessionId === regularSessionId ? undefined : sessionId;
   const plan = dated
     ? plannedSession(settings, date, dated)
-    : scheduled(settings, date);
+    : scheduledFromStart(settings, date);
   if (plan?.type !== "run") return {};
   const multiple = storedContract >= multipleSessionsContract;
   const done = sessionResults(
-    scheduledSessions(settings, date),
+    scheduledSessionsFromStart(settings, date),
     completedActivity(records).get(date),
   ).has(dated);
   if (done) return multiple ? { unplanned: true } : {};
@@ -108,13 +111,15 @@ type Run = Extract<Entity, { kind: "run" }>;
 /**
  * The planned session each run record completes, by record ID, matched to
  * the plan the way the week matches it: a run completes the added session
- * it names, or the date's regular run.
+ * it names, or the date's regular run. The repeating week counts from the
+ * plan's start date, so a run before then completes only a dated plan or
+ * an added session.
  */
 function runPlans(settings: Settings, records: RecordEntry[]) {
   const matched = new Map<string, ScheduledSession>();
   for (const [date, day] of completedActivity(records)) {
     if (!day.run) continue;
-    const plans = scheduledSessions(settings, date);
+    const plans = scheduledSessionsFromStart(settings, date);
     const results = sessionResults(plans, day);
     for (const plan of plans) {
       const recordId = results.get(plan.id);
@@ -156,7 +161,7 @@ export function runSessions(settings: Settings, records: RecordEntry[]) {
  * changes. An edit that keeps the run's date and link keeps what
  * `previous` kept, or nothing when it kept nothing, so editing a run
  * doesn't rename it after today's plan. The repeating plan counts from its
- * start date, so a run before then keeps no regular run.
+ * start date, so a run before then keeps no repeating run.
  */
 export function withPlannedRun(
   settings: Settings,
@@ -185,20 +190,22 @@ export function withPlannedRun(
     ...records.filter((record) => record.id !== id),
     { id, revision: 1, data: saved, updatedAt: "" },
   ]).get(id);
-  return plan && (plan.id || saved.date >= settings.startDate)
-    ? { ...saved, planned: plannedOf(plan) }
-    : saved;
+  return plan ? { ...saved, planned: plannedOf(plan) } : saved;
 }
 
 export type DayState = "done" | "missed" | "planned" | "rest";
 
-/** The planned session's status and any training recorded on the day. */
+/**
+ * The planned session's status and any training recorded on the day. The
+ * repeating week counts from the plan's start date; dated plans, added
+ * sessions and recorded training show before it too.
+ */
 export function dayInfo(
   settings: Settings,
   activity: Map<string, DayActivity>,
   day: string,
   today: string,
-  plans = scheduledSessions(settings, day),
+  plans = scheduledSessionsFromStart(settings, day),
 ) {
   const done = activity.get(day);
   const results = sessionResults(plans, done);
@@ -223,7 +230,8 @@ export function dayInfo(
       resultId,
     };
   });
-  const plan: ScheduledSession = sessions[0]?.plan ?? scheduled(settings, day);
+  const plan: ScheduledSession =
+    sessions[0]?.plan ?? scheduledFromStart(settings, day);
   const name =
     sessions.length > 1 ? `${sessions.length} sessions` : sessionName(plan);
   const completed =
@@ -358,7 +366,8 @@ export function workoutPlanResultId(
  * The routine a workout plan page shows and whether it is an introduction
  * session. A chosen session shows its own routine. Otherwise the page shows
  * the requested routine, as the date plans it when it plans that routine,
- * or the date's planned routine.
+ * or the date's planned routine. Before the plan's start date the date
+ * follows only its dated plan and added sessions, as Week shows it.
  */
 export function planRoutine(
   settings: Settings,
@@ -368,8 +377,8 @@ export function planRoutine(
 ): { routine: Routine; intro: boolean } | undefined {
   if (!z.iso.date().safeParse(date).success) return undefined;
   const planned = sessionId
-    ? plannedSession(settings, date, sessionId)
-    : scheduled(settings, date);
+    ? plannedSessionFromStart(settings, date, sessionId)
+    : scheduledFromStart(settings, date);
   const routine = sessionId
     ? planned?.type === "strength" &&
       (!routineId || planned.routine?.id === routineId)
@@ -413,7 +422,7 @@ export function workoutSessionLink(
   if (recorded || workoutDate !== date)
     return multiple ? unplannedWorkoutSessionId : undefined;
   if (sessionId) return sessionId;
-  const regular = scheduled(settings, date);
+  const regular = scheduledFromStart(settings, date);
   return multiple &&
     regular.type === "strength" &&
     regular.routine?.id === routineId
@@ -646,7 +655,10 @@ export function movedWeekDays(before: Settings, after: Settings) {
   const cleared = Object.keys(before.dayPlans ?? {}).filter(
     (day) =>
       !after.dayPlans?.[day] &&
-      !samePlan(scheduled(before, day), scheduled(after, day)),
+      !samePlan(
+        scheduledFromStart(before, day),
+        scheduledFromStart(after, day),
+      ),
   );
   const {
     dayPlans: beforeDays,
@@ -663,7 +675,7 @@ export function movedWeekDays(before: Settings, after: Settings) {
   // A rearrangement sets the new dated plans.
   const changed = Object.entries(dated).flatMap(([day, plan]) =>
     !sameData(beforeDays?.[day], plan) &&
-    !samePlan(scheduled(before, day), scheduled(after, day))
+    !samePlan(scheduledFromStart(before, day), scheduledFromStart(after, day))
       ? [day]
       : [],
   );
@@ -911,7 +923,10 @@ export const sessionCopy = {
   failed: "The plan could not be saved. Check sync and try again.",
 };
 
-/** Recognises isolated changes to the date's regular slot. */
+/**
+ * Recognises isolated changes to the date's regular slot. Before the plan's
+ * start date the repeating week leaves that slot empty.
+ */
 export function regularSessionChange(before: Settings, after: Settings) {
   const { dayPlans: previous, ...beforeSettings } = before;
   const { dayPlans: next, ...afterSettings } = after;
@@ -925,12 +940,12 @@ export function regularSessionChange(before: Settings, after: Settings) {
     return undefined;
   if (
     sameData(next[date], { type: "rest", routine: null }) &&
-    scheduled(before, date).type !== "rest"
+    scheduledFromStart(before, date).type !== "rest"
   )
     return { date, operation: "remove" as const };
   if (
     (before.extraSessions?.[date]?.length ?? 0) === maximumExtraSessions &&
-    scheduled(before, date).type === "rest" &&
+    scheduledFromStart(before, date).type === "rest" &&
     next[date] &&
     next[date].type !== "rest"
   )
@@ -938,10 +953,14 @@ export function regularSessionChange(before: Settings, after: Settings) {
   return undefined;
 }
 
+/**
+ * Whether the date holds as many sessions as it can. Before the plan's
+ * start date the repeating week leaves the regular slot free.
+ */
 export function daySessionLimitReached(settings: Settings, date: string) {
   return (
     (settings.extraSessions?.[date]?.length ?? 0) >= maximumExtraSessions &&
-    scheduled(settings, date).type !== "rest"
+    scheduledFromStart(settings, date).type !== "rest"
   );
 }
 
@@ -1098,7 +1117,7 @@ function placeSession(
   if (plan.type === "strength" && !plan.routine)
     return { error: sessionCopy.unavailable };
   if (
-    scheduledSessions(settings, day).length === 0 &&
+    scheduledSessionsFromStart(settings, day).length === 0 &&
     !lockedDay(day, today, records)
   ) {
     const parsed = settingsSchema.safeParse({
@@ -1301,8 +1320,8 @@ function stepWeekEdit(
     days.some(
       (day) =>
         !sameData(
-          scheduledSessions(current, day),
-          scheduledSessions(target, day),
+          scheduledSessionsFromStart(current, day),
+          scheduledSessionsFromStart(target, day),
         ) && lockedDay(day, today, records),
     )
   )
@@ -1397,7 +1416,7 @@ export function saveRunPlan(
   run: StructuredRun | null,
 ): { settings: Settings } | { error: string } {
   if (lockedDay(day, today, records)) return { error: runCopy.blocked };
-  if (scheduled(settings, day).type === "strength")
+  if (scheduledFromStart(settings, day).type === "strength")
     return { error: runCopy.strength };
   const dayPlans = { ...settings.dayPlans };
   const weekday = runWeekday(day);
@@ -1687,13 +1706,7 @@ export function weekRings(
   for (const day of weekDays(monday)) {
     // The repeating week counts from its start date; results before it
     // still count, as added.
-    const info = dayInfo(
-      settings,
-      activity,
-      day,
-      today,
-      scheduledSessionsFromStart(settings, day),
-    );
+    const info = dayInfo(settings, activity, day, today);
     for (const session of info.sessions) {
       if (session.plan.type !== "strength" && session.plan.type !== "run")
         continue;
