@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import type { Exercise } from "@bent/fitness-contracts/domain";
-import { customExerciseFor } from "@bent/fitness-contracts/custom";
+import type { Exercise, Settings } from "@bent/fitness-contracts/domain";
+import { customExerciseFor, exerciseTileNames } from "@bent/fitness-contracts/custom";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { useAccount } from "../../account/AccountProvider";
 import { haptic } from "../../ui/haptics";
@@ -51,6 +51,12 @@ export function ExercisesScreen() {
   const active = filters.find((item) => sameFilter(item.filter, chosen)) ?? filters[0];
   const filter: CatalogueFilter = active?.filter ?? { kind: "all" };
   const shown = filterCatalogue(library, routines, filter);
+  const routineId = filter.kind === "routine" ? filter.id : undefined;
+  const rows = shown.map((exercise) => rowOf(settings, exercise, routineId));
+  // Each row's name holds no other row's whole name, as on the website.
+  const names = exerciseTileNames(
+    rows.map(({ exercise, facts, written }) => ({ name: exercise.name, facts, written })),
+  );
   const showsUnplanned = shown.some((exercise) => !routinesWith(routines, exercise.id).length);
   return (
     <TabScreen
@@ -96,12 +102,8 @@ export function ExercisesScreen() {
     >
       <View className="gap-3">
         <View className="gap-2" testID="exercises-list">
-          {shown.map((exercise) => (
-            <ExerciseRow
-              key={exercise.id}
-              exercise={exercise}
-              routineId={filter.kind === "routine" ? filter.id : undefined}
-            />
+          {rows.map((row, index) => (
+            <ExerciseRow key={row.exercise.id} row={row} name={names[index] ?? row.exercise.name} />
           ))}
         </View>
         {showsUnplanned ? (
@@ -120,25 +122,34 @@ function sameFilter(a: CatalogueFilter, b: CatalogueFilter) {
 }
 
 /**
- * One exercise: its picture, name, prescription and a swatch for each routine
- * that uses it. With a routine's filter on, the facts are that routine's.
+ * What one exercise's row shows: its facts, whether it was written for the
+ * account and the routines that use it. With a routine's filter on, the facts
+ * are that routine's.
  */
-function ExerciseRow({ exercise, routineId }: { exercise: Exercise; routineId?: string }) {
-  const { settings } = useAccount();
-  const navigation = useNavigation();
-  const large = useLargeText();
+function rowOf(settings: Settings | undefined, exercise: Exercise, routineId?: string) {
   const entries = routineFacts(settings, exercise.id);
   const chosen = entries.filter((entry) => entry.routineId === routineId);
   const shown = chosen.length ? chosen : entries;
   const written = !guideFor(exercise.id) && Boolean(customExerciseFor(settings, exercise.id));
   const facts = rowFacts(shown, measuredExercise(settings, exercise.id) ?? exercise);
-  const spoken = entries.length ? spokenFacts(shown) : facts;
-  const where = routinesText(entries.map(({ name }) => name));
+  // Routines with different prescriptions are each read with their own.
+  const spoken = new Set(shown.map((entry) => entry.facts)).size > 1 ? spokenFacts(shown) : null;
+  const where = spoken ?? routinesText(entries.map(({ name }) => name));
+  return { exercise, entries, written, facts, where };
+}
+
+/** One exercise: its picture, name, prescription and a swatch for each routine that uses it. */
+function ExerciseRow({ row, name }: { row: ReturnType<typeof rowOf>; name: string }) {
+  const navigation = useNavigation();
+  const large = useLargeText();
+  const { exercise, entries, written, facts, where } = row;
   return (
     <Pressable
       testID={`exercise-row-${exercise.id}`}
       accessibilityRole="button"
-      accessibilityLabel={[exercise.name, written ? writtenLabel : null, spoken, where].filter(Boolean).join(". ")}
+      // VoiceOver reads the routines after the shared name, as the website
+      // reads them as the tile's description.
+      accessibilityLabel={`${name}. ${where}`}
       accessibilityHint="Opens How to"
       onPress={() => {
         haptic("selection");
