@@ -52,8 +52,6 @@ type Load =
   | { state: "deleting" }
   | { state: "ready"; stored: StoredRunDetails | null };
 
-type Layout = "pace" | "heartRate" | "both";
-
 /** The heart-rate zones' colours, zone 1 to zone 5. */
 const zoneColours = [
   "var(--run-warmup)",
@@ -700,6 +698,13 @@ function roundScale(values: number[], step: number, pad = 0): Scale {
   return { low, high: high > low ? high : low + step, ticks };
 }
 
+/**
+ * Pace, heart rate and cadence as stacked charts on one x axis, as the
+ * iPhone shows them. While the pointer or a finger is on them, each
+ * chart's header shows its value there and the x axis shows the distance
+ * and moving time. One slider over the charts moves through the run from
+ * the keyboard and tells screen readers the values at the cursor.
+ */
 function Charts({
   details,
   track,
@@ -713,11 +718,10 @@ function Charts({
 }) {
   const id = useId().replace(/:/g, "");
   const [ref, width] = useWidth<HTMLDivElement>(900);
-  const [layout, setLayout] = useState<Layout>("both");
   const [selected, setSelected] = useState<number | null>(null);
   const narrow = width < 560;
   const left = narrow ? 34 : 46;
-  const right = narrow ? 34 : 46;
+  const right = 8;
   const plot = Math.max(120, width - left - right);
   const end = track.end || 1;
   const X = (x: number) => (x / end) * plot;
@@ -778,14 +782,20 @@ function Charts({
     setSelected(next);
   };
 
-  const readout = current
-    ? readoutAt(current, track, zoneStarts)
-    : totals(details, distanceKm, track);
-  const plots: { key: string; node: ReactNode }[] = [];
-  const paceChart = hasPace
-    ? {
-        key: "pace",
-        node: (
+  // Each chart's value at the cursor, for its header.
+  const elevationText =
+    current?.el === undefined ? null : `${Math.round(current.el)} m`;
+  const reading = (...parts: (string | null)[]) =>
+    parts.filter((part) => part !== null).join(" · ");
+  const zone =
+    current?.hr !== undefined && zoneStarts
+      ? heartRateZoneOf(current.hr, zoneStarts)
+      : null;
+
+  return (
+    <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-3 md:p-5">
+      <div ref={ref} className="relative grid grid-cols-1 gap-4 md:gap-6">
+        {hasPace ? (
           <SeriesChart
             id={`${id}p`}
             heading={runResultsCopy.pace}
@@ -799,6 +809,14 @@ function Charts({
                 />
               ) : null,
             ]}
+            reading={
+              current
+                ? reading(
+                    current.pace === undefined ? "–" : paceText(current.pace),
+                    elevationText,
+                  )
+                : null
+            }
             label={summary("pace")}
             height={narrow ? 160 : 220}
             width={width}
@@ -809,16 +827,11 @@ function Charts({
             current={current}
             bands={bands}
             pace={{ average: seriesAverage(details, "pace", distanceKm) }}
-            elevation={hasElevation ? "right" : undefined}
+            elevation={hasElevation}
             narrow={narrow}
           />
-        ),
-      }
-    : null;
-  const heartChart = hasHeartRate
-    ? {
-        key: "heartRate",
-        node: (
+        ) : null}
+        {hasHeartRate ? (
           <SeriesChart
             id={`${id}h`}
             heading={runResultsCopy.heartRate}
@@ -836,6 +849,27 @@ function Charts({
                 />
               ) : null,
             ]}
+            reading={
+              current ? (
+                <>
+                  {current.hr === undefined ? null : (
+                    <i
+                      className={cn(
+                        "size-2 shrink-0 rounded-full",
+                        zone ? zoneBackgrounds[zone - 1] : "bg-foreground",
+                      )}
+                    />
+                  )}
+                  {/* Without a pace chart, heart rate's header also gives the elevation behind it. */}
+                  {reading(
+                    current.hr === undefined
+                      ? "–"
+                      : `${Math.round(current.hr)} bpm`,
+                    hasPace ? null : elevationText,
+                  )}
+                </>
+              ) : null
+            }
             label={summary("heartRate")}
             height={narrow ? 130 : 170}
             width={width}
@@ -845,161 +879,43 @@ function Charts({
             points={points}
             current={current}
             heartRate={{ average: details.heartRate?.average, zoneStarts }}
-            elevation={hasElevation ? "right" : undefined}
+            elevation={hasElevation}
             narrow={narrow}
           />
-        ),
-      }
-    : null;
-  if (layout === "both" && paceChart && heartChart)
-    plots.push({
-      key: "both",
-      node: (
-        <SeriesChart
-          id={`${id}b`}
-          heading={runResultsCopy.paceAndHeartRate}
-          keys={[
-            <Key key="p" kind="pace" label={runResultsCopy.bothPaceKey} />,
-            <Key
-              key="h"
-              kind="heartRate"
-              label={runResultsCopy.bothHeartRateKey}
-            />,
-            hasElevation ? (
-              <Key key="e" kind="elevation" label={runResultsCopy.elevation} />
-            ) : null,
-          ]}
-          label={`${summary("pace")}. ${summary("heartRate")}`}
-          height={narrow ? 210 : 290}
-          width={width}
-          left={left}
-          plot={plot}
-          X={X}
-          points={points}
-          current={current}
-          bands={bands}
-          pace={{ average: seriesAverage(details, "pace", distanceKm) }}
-          heartRate={{
-            average: details.heartRate?.average,
-            zoneStarts,
-            overlay: true,
-          }}
-          elevation={hasElevation ? "inline" : undefined}
-          narrow={narrow}
-        />
-      ),
-    });
-  else {
-    const order =
-      layout === "heartRate"
-        ? [heartChart, paceChart]
-        : [paceChart, heartChart];
-    for (const chart of order) if (chart) plots.push(chart);
-  }
-  if (hasCadence)
-    plots.push({
-      key: "cadence",
-      node: (
-        <SeriesChart
-          id={`${id}c`}
-          heading={runResultsCopy.cadence}
-          keys={[
-            <Key key="c" kind="cadence" label={runResultsCopy.cadenceKey} />,
-          ]}
-          label={summary("cadence")}
-          height={narrow ? 80 : 100}
-          width={width}
-          left={left}
-          plot={plot}
-          X={X}
-          points={points}
-          current={current}
-          cadence={{ average: details.cadence }}
-          narrow={narrow}
-        />
-      ),
-    });
-
-  return (
-    <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-3 md:p-5">
-      <dl
-        aria-live="polite"
-        className="m-0 grid grid-cols-3 gap-x-3 gap-y-2 rounded-xl bg-muted/70 p-2.5 md:grid-cols-6 md:gap-4 md:px-4 md:py-3"
-      >
-        {readout.map((cell) => (
-          <div key={cell.label} className="min-w-0">
-            <dt className={smallCaps}>{cell.label}</dt>
-            <dd
-              className={cn(
-                "m-0 mt-0.5 flex items-center gap-1.5 text-[17px] leading-tight font-semibold whitespace-nowrap md:text-xl",
-                mono,
-              )}
-            >
-              {cell.zone ? (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "size-2.5 shrink-0 rounded-full",
-                    zoneBackgrounds[cell.zone - 1],
-                  )}
-                />
-              ) : null}
-              {cell.value}
-              {cell.unit ? <span className={units}>{cell.unit}</span> : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {hasPace && hasHeartRate ? (
-        <div
-          role="radiogroup"
-          aria-label={runResultsCopy.chartLayout}
-          className="inline-flex w-fit rounded-lg bg-muted p-0.5 text-[13px] font-semibold"
-          onKeyDown={(event) => {
-            const step =
-              event.key === "ArrowRight" || event.key === "ArrowDown"
-                ? 1
-                : event.key === "ArrowLeft" || event.key === "ArrowUp"
-                  ? -1
-                  : 0;
-            if (!step) return;
-            event.preventDefault();
-            const at = layouts.indexOf(layout);
-            const next =
-              layouts[(at + step + layouts.length) % layouts.length]!;
-            setLayout(next);
-            const radios =
-              event.currentTarget.querySelectorAll<HTMLElement>(
-                '[role="radio"]',
-              );
-            radios[layouts.indexOf(next)]?.focus();
-          }}
-        >
-          {layouts.map((value) => (
-            <Button
-              key={value}
-              role="radio"
-              aria-checked={layout === value}
-              tabIndex={layout === value ? 0 : -1}
-              onClick={() => setLayout(value)}
-              className={cn(
-                "rounded-md px-3 py-1 transition duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] motion-safe:active:scale-95",
-                layout === value
-                  ? "bg-volt text-volt-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {runResultsCopy.layouts[value]}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      <div ref={ref} className="relative grid grid-cols-1 gap-4 md:gap-6">
-        {plots.map((chart) => (
-          <div key={chart.key}>{chart.node}</div>
-        ))}
+        ) : null}
+        {hasCadence ? (
+          <SeriesChart
+            id={`${id}c`}
+            heading={runResultsCopy.cadence}
+            keys={[
+              <Key key="c" kind="cadence" label={runResultsCopy.cadenceKey} />,
+            ]}
+            reading={
+              current
+                ? // Cadence alone also gives the elevation that no other chart shows.
+                  reading(
+                    current.cad === undefined
+                      ? "–"
+                      : `${Math.round(current.cad)} spm`,
+                    hasPace || hasHeartRate ? null : elevationText,
+                  )
+                : null
+            }
+            label={summary("cadence")}
+            height={narrow ? 80 : 100}
+            width={width}
+            left={left}
+            plot={plot}
+            X={X}
+            points={points}
+            current={current}
+            cadence={{ average: details.cadence }}
+            narrow={narrow}
+          />
+        ) : null}
         <Axis
           track={track}
+          current={current}
           width={width}
           left={left}
           plot={plot}
@@ -1014,12 +930,14 @@ function Charts({
           aria-valuemin={0}
           aria-valuemax={Math.max(0, points.length - 1)}
           aria-valuenow={selected ?? 0}
-          aria-valuetext={readout
-            .map(
-              (cell) =>
-                `${cell.label} ${cell.value}${cell.unit ? ` ${cell.unit}` : ""}`,
-            )
-            .join(", ")}
+          aria-valuetext={
+            current
+              ? spokenMoment(current, track.axis)
+              : (["pace", "heartRate", "elevation", "cadence"] as const)
+                  .map(summary)
+                  .filter(Boolean)
+                  .join(". ")
+          }
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             pick(event.clientX, event.currentTarget);
@@ -1033,84 +951,70 @@ function Charts({
   );
 }
 
-/** The chart layouts, in the order the layout control shows them. */
-const layouts = ["pace", "heartRate", "both"] as const;
+/** A `{value}` template from the shared copy, filled. */
+const filled = (template: string, value: string) =>
+  template.replace("{value}", value);
 
-type Cell = { label: string; value: string; unit?: string; zone?: number };
-
-function readoutAt(
-  point: RunTrackPoint,
-  track: RunTrack,
-  zoneStarts: number[] | null,
-): Cell[] {
-  return [
-    track.axis === "distance"
-      ? { label: runResultsCopy.distance, value: kmText(point.x), unit: "km" }
-      : // On a time axis the moving time reads to the second; the time cell that follows is left out.
-        { label: runResultsCopy.time, value: formatRunClock(point.t) },
-    { label: runResultsCopy.time, value: formatRunClock(point.t) },
-    {
-      label: runResultsCopy.pace,
-      value: point.pace ? runPace(Math.round(point.pace)) : "–",
-      unit: "/km",
-    },
-    {
-      label: runResultsCopy.heartRate,
-      value: point.hr ? `${point.hr}` : "–",
-      unit: "bpm",
-      ...(point.hr && zoneStarts
-        ? { zone: heartRateZoneOf(point.hr, zoneStarts) }
-        : {}),
-    },
-    {
-      label: runResultsCopy.elevation,
-      value: point.el === undefined ? "–" : `${Math.round(point.el)}`,
-      unit: "m",
-    },
-    {
-      label: runResultsCopy.cadence,
-      value: point.cad === undefined ? "–" : `${point.cad}`,
-      unit: "spm",
-    },
-  ].filter((_, index) => !(index === 1 && track.axis === "time"));
+/** Moving seconds as words, such as "15 minutes, 1 second". */
+function spokenTime(seconds: number) {
+  const whole = Math.max(0, Math.round(seconds));
+  const units: [number, string][] = [
+    [Math.floor(whole / 3600), "hour"],
+    [Math.floor(whole / 60) % 60, "minute"],
+    [whole % 60, "second"],
+  ];
+  const parts = units
+    .filter(([count]) => count > 0)
+    .map(([count, unit]) => `${count} ${unit}${count === 1 ? "" : "s"}`);
+  return parts.join(", ") || "0 seconds";
 }
 
-function totals(
-  details: RunDetails,
-  distanceKm: number,
-  track: RunTrack,
-): Cell[] {
-  const pace = seriesAverage(details, "pace", distanceKm);
-  return [
-    { label: runResultsCopy.distance, value: kmText(distanceKm), unit: "km" },
-    {
-      label: runResultsCopy.time,
-      value: formatRunClock(details.movingSeconds),
-    },
-    {
-      label: runResultsCopy.pace,
-      value: pace ? runPace(Math.round(pace)) : "–",
-      unit: "/km",
-    },
-    {
-      label: runResultsCopy.heartRate,
-      value: details.heartRate ? `${details.heartRate.average}` : "–",
-      unit: "bpm",
-    },
-    {
-      label: runResultsCopy.climb,
-      value:
-        details.ascentMetres === undefined
-          ? "–"
-          : `${Math.round(details.ascentMetres)}`,
-      unit: "m",
-    },
-    {
-      label: runResultsCopy.cadence,
-      value: details.cadence === undefined ? "–" : `${details.cadence}`,
-      unit: "spm",
-    },
-  ].filter(() => track.points.length > 0);
+/**
+ * What screen readers hear at the cursor: where on the run, then each
+ * measure. On a distance axis that is the distance, then the moving time;
+ * on a time axis, the moving time, then any distance recorded there.
+ */
+function spokenMoment(point: RunTrackPoint, axis: RunTrack["axis"]) {
+  const copy = runResultsCopy;
+  const place =
+    axis === "distance"
+      ? [filled(copy.distanceValue, kmText(point.x)), spokenTime(point.t)]
+      : [
+          spokenTime(point.t),
+          point.m === undefined
+            ? null
+            : `${kmText(point.m / 1000)} ${copy.kilometres}`,
+        ];
+  const values = [
+    point.pace === undefined
+      ? null
+      : filled(copy.paceValue, runPace(Math.round(point.pace))),
+    point.hr === undefined
+      ? null
+      : filled(copy.heartRateValue, `${Math.round(point.hr)}`),
+    point.el === undefined
+      ? null
+      : filled(copy.elevationValue, `${Math.round(point.el)}`),
+    point.cad === undefined
+      ? null
+      : filled(copy.cadenceValue, `${Math.round(point.cad)}`),
+  ];
+  return [...place, ...values].filter((part) => part !== null).join(", ");
+}
+
+/** The cursor's distance and moving time, for the x axis pill. */
+function cursorText(point: RunTrackPoint, axis: RunTrack["axis"]) {
+  const time = formatRunClock(point.t);
+  // The recorded distance when there is one, even on a time axis.
+  const km =
+    point.m !== undefined
+      ? point.m / 1000
+      : axis === "distance"
+        ? point.x
+        : null;
+  return km === null
+    ? time
+    : `${kmText(km)} ${runResultsCopy.kilometres} · ${time}`;
 }
 
 function Key({
@@ -1152,6 +1056,7 @@ function SeriesChart({
   id,
   heading,
   keys,
+  reading,
   label,
   height,
   width,
@@ -1170,6 +1075,8 @@ function SeriesChart({
   id: string;
   heading: string;
   keys: ReactNode[];
+  /** The chart's value at the cursor, shown in place of its keys. */
+  reading: ReactNode;
   label: string;
   height: number;
   width: number;
@@ -1183,10 +1090,10 @@ function SeriesChart({
   heartRate?: {
     average: number | undefined;
     zoneStarts: number[] | null;
-    overlay?: boolean;
   };
   cadence?: { average: number | undefined };
-  elevation?: "right" | "inline";
+  /** Whether elevation shows as terrain behind the chart. */
+  elevation?: boolean;
   narrow: boolean;
 }) {
   const h = height;
@@ -1197,11 +1104,11 @@ function SeriesChart({
   const dots: ReactNode[] = [];
   const marks: ReactNode[] = [];
 
-  const pill = (y: number, text: string, side: "left" | "right") => {
+  const pill = (y: number, text: string) => {
     const w = left - 4;
-    const x = side === "left" ? -(left - 3) : plot + 3;
+    const x = -(left - 3);
     return (
-      <g key={`pill-${side}-${text}`}>
+      <g key={`pill-${text}`}>
         <rect
           x={x}
           y={y - 8}
@@ -1271,40 +1178,6 @@ function SeriesChart({
         className="stroke-muted-foreground/30"
       />,
     );
-    marks.push(
-      elevation === "right" ? (
-        <g
-          key="em"
-          className="fill-muted-foreground/70 font-mono"
-          fontSize={font - 1}
-        >
-          {Math.round(high) === Math.round(low) ? (
-            <text x={plot + 7} y={EY(low) - 0.5}>{`${Math.round(low)} m`}</text>
-          ) : (
-            <>
-              <text
-                x={plot + 7}
-                y={EY(high) + 3.5}
-              >{`${Math.round(high)} m`}</text>
-              <text
-                x={plot + 7}
-                y={EY(low) - 0.5}
-              >{`${Math.round(low)} m`}</text>
-            </>
-          )}
-        </g>
-      ) : (
-        <text
-          key="em"
-          x={6}
-          y={h - 7}
-          fontSize={font - 1}
-          className="fill-muted-foreground font-mono"
-        >
-          {runResultsCopy.elevationRange(Math.round(low), Math.round(high))}
-        </text>
-      ),
-    );
     if (current?.el !== undefined)
       dots.push(dot("ed", sx, EY(current.el), "var(--muted-foreground)", 3.5));
   }
@@ -1360,19 +1233,6 @@ function SeriesChart({
             fill="var(--session-run)"
             fillOpacity={0.14}
           />
-          {band.label && x1 - x0 > 40 ? (
-            <text
-              x={(x0 + x1) / 2}
-              y={13}
-              textAnchor="middle"
-              fontSize={font - 1}
-              fontWeight={700}
-              letterSpacing={1}
-              className="fill-muted-foreground uppercase"
-            >
-              {band.label.toUpperCase()}
-            </text>
-          ) : null}
         </g>,
       );
     }
@@ -1428,7 +1288,7 @@ function SeriesChart({
           strokeDasharray="4 3"
           className="stroke-foreground/45"
         />,
-        pill(averageY, runPace(Math.round(pace.average)), "left"),
+        pill(averageY, runPace(Math.round(pace.average))),
       );
     }
     if (current?.pace !== undefined)
@@ -1489,29 +1349,24 @@ function SeriesChart({
     const averageY =
       heartRate.average === undefined ? undefined : HY(heartRate.average);
     for (const tick of ticks) {
-      if (!heartRate.overlay)
-        layers.push(
-          <line
-            key={`ht-${tick}`}
-            x1={0}
-            x2={plot}
-            y1={HY(tick)}
-            y2={HY(tick)}
-            strokeWidth={1}
-            className="stroke-border"
-          />,
-        );
-      if (
-        heartRate.overlay ||
-        averageY === undefined ||
-        Math.abs(HY(tick) - averageY) >= 13
-      )
+      layers.push(
+        <line
+          key={`ht-${tick}`}
+          x1={0}
+          x2={plot}
+          y1={HY(tick)}
+          y2={HY(tick)}
+          strokeWidth={1}
+          className="stroke-border"
+        />,
+      );
+      if (averageY === undefined || Math.abs(HY(tick) - averageY) >= 13)
         marks.push(
           <text
             key={`hl-${tick}`}
-            x={heartRate.overlay ? plot + 7 : -7}
+            x={-7}
             y={HY(tick) + 3.5}
-            textAnchor={heartRate.overlay ? "start" : "end"}
+            textAnchor="end"
             fontSize={font}
             className="fill-muted-foreground font-mono"
           >
@@ -1519,87 +1374,67 @@ function SeriesChart({
           </text>,
         );
     }
-    if (!heartRate.overlay) {
-      defs.push(
-        <linearGradient
-          key="ha"
-          id={`${id}-ha`}
-          gradientUnits="userSpaceOnUse"
-          x1={0}
-          x2={plot}
-          y1={0}
-          y2={0}
-        >
-          {withHr.flatMap((point, index) => {
-            const colour = colourOf(point.hr!);
-            const from = index
-              ? (X(withHr[index - 1]!.x) + X(point.x)) / 2 / plot
-              : 0;
-            const to =
-              index < withHr.length - 1
-                ? (X(point.x) + X(withHr[index + 1]!.x)) / 2 / plot
-                : 1;
-            return [
-              <stop
-                key={`a${index}`}
-                offset={Math.max(0, from)}
-                stopColor={colour}
-                stopOpacity={0.2}
-              />,
-              <stop
-                key={`b${index}`}
-                offset={Math.min(1, to)}
-                stopColor={colour}
-                stopOpacity={0.2}
-              />,
-            ];
-          })}
-        </linearGradient>,
-      );
-      layers.push(
-        <path key="ha" d={areaPath(xy, h)} fill={`url(#${id}-ha)`} />,
-      );
-    }
+    defs.push(
+      <linearGradient
+        key="ha"
+        id={`${id}-ha`}
+        gradientUnits="userSpaceOnUse"
+        x1={0}
+        x2={plot}
+        y1={0}
+        y2={0}
+      >
+        {withHr.flatMap((point, index) => {
+          const colour = colourOf(point.hr!);
+          const from = index
+            ? (X(withHr[index - 1]!.x) + X(point.x)) / 2 / plot
+            : 0;
+          const to =
+            index < withHr.length - 1
+              ? (X(point.x) + X(withHr[index + 1]!.x)) / 2 / plot
+              : 1;
+          return [
+            <stop
+              key={`a${index}`}
+              offset={Math.max(0, from)}
+              stopColor={colour}
+              stopOpacity={0.2}
+            />,
+            <stop
+              key={`b${index}`}
+              offset={Math.min(1, to)}
+              stopColor={colour}
+              stopOpacity={0.2}
+            />,
+          ];
+        })}
+      </linearGradient>,
+    );
+    layers.push(<path key="ha" d={areaPath(xy, h)} fill={`url(#${id}-ha)`} />);
     layers.push(
       <path
         key="hline"
         d={linePath(xy)}
         fill="none"
         stroke={`url(#${id}-hl)`}
-        strokeWidth={heartRate.overlay ? 2.25 : 2}
+        strokeWidth={2}
         strokeLinejoin="round"
         strokeLinecap="round"
       />,
     );
     if (averageY !== undefined && heartRate.average !== undefined)
       marks.push(
-        heartRate.overlay ? (
-          <line
-            key="hav"
-            x1={plot - 10}
-            x2={plot}
-            y1={averageY}
-            y2={averageY}
-            strokeWidth={1.5}
-            className="stroke-foreground/60"
-          />
-        ) : (
-          <line
-            key="hav"
-            x1={0}
-            x2={plot}
-            y1={averageY}
-            y2={averageY}
-            strokeWidth={1}
-            strokeDasharray="4 3"
-            className="stroke-foreground/45"
-          />
-        ),
-        pill(
-          averageY,
-          `${heartRate.average}`,
-          heartRate.overlay ? "right" : "left",
-        ),
+        <line
+          key="hav"
+          x1={0}
+          x2={plot}
+          y1={averageY}
+          y2={averageY}
+          strokeWidth={1}
+          strokeDasharray="4 3"
+          className="stroke-foreground/45"
+        />,
+        pill(averageY, `${heartRate.average}`),
       );
     if (current?.hr !== undefined)
       dots.push(dot("hd", sx, HY(current.hr), colourOf(current.hr)));
@@ -1672,7 +1507,7 @@ function SeriesChart({
           strokeDasharray="4 3"
           className="stroke-foreground/45"
         />,
-        pill(averageY, `${cadence.average}`, "left"),
+        pill(averageY, `${cadence.average}`),
       );
     if (current?.cad !== undefined)
       dots.push(dot("cd", sx, CY(current.cad), "var(--session-other)"));
@@ -1680,18 +1515,33 @@ function SeriesChart({
 
   return (
     <div role="img" aria-label={label}>
-      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span
-          aria-hidden="true"
-          className="text-[11px] font-bold tracking-[.14em] text-muted-foreground uppercase"
-        >
+      <div
+        aria-hidden="true"
+        className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+      >
+        <span className="text-[11px] font-bold tracking-[.14em] text-muted-foreground uppercase">
           {heading}
         </span>
-        <span
-          aria-hidden="true"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
-        >
-          {keys}
+        {/* The keys keep their room while the reading shows, so the charts stay still. */}
+        <span className="ml-auto grid items-center justify-items-end">
+          <span
+            className={cn(
+              "col-start-1 row-start-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px] text-muted-foreground",
+              reading && "invisible",
+            )}
+          >
+            {keys}
+          </span>
+          {reading ? (
+            <span
+              className={cn(
+                "col-start-1 row-start-1 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-foreground",
+                mono,
+              )}
+            >
+              {reading}
+            </span>
+          ) : null}
         </span>
       </div>
       <svg
@@ -1723,6 +1573,7 @@ function SeriesChart({
 
 function Axis({
   track,
+  current,
   width,
   left,
   plot,
@@ -1730,6 +1581,7 @@ function Axis({
   narrow,
 }: {
   track: RunTrack;
+  current: RunTrackPoint | null;
   width: number;
   left: number;
   plot: number;
@@ -1824,6 +1676,39 @@ function Axis({
         >
           {unitOnLast ? endFigure : `${endFigure} ${unit}`}
         </text>
+        {current
+          ? (() => {
+              const text = cursorText(current, track.axis);
+              // The pill stays over the plot, wide enough for its mono text.
+              const w = textWidth(text) + 12;
+              const x = Math.min(
+                Math.max(X(current.x) - w / 2, 0),
+                Math.max(0, plot - w),
+              );
+              return (
+                <g>
+                  <rect
+                    x={x}
+                    y={2}
+                    width={w}
+                    height={16}
+                    rx={4}
+                    className="fill-foreground"
+                  />
+                  <text
+                    x={x + w / 2}
+                    y={14}
+                    textAnchor="middle"
+                    fontSize={font}
+                    fontWeight={600}
+                    className="fill-background font-mono"
+                  >
+                    {text}
+                  </text>
+                </g>
+              );
+            })()
+          : null}
       </g>
     </svg>
   );
