@@ -755,6 +755,9 @@ export function ExercisesScreen({
     <div key={openId} data-slot="guide-column" className={guideColumnClass}>
       <aside
         ref={placeGuide}
+        // Back and Forward restore the guide's scroll wherever a filter has
+        // placed it, and never pass it on to another guide.
+        data-scroll-restoration-id={`exercise-guide-${openId}`}
         onScroll={(event) => {
           guideScroll.current = {
             id: openId,
