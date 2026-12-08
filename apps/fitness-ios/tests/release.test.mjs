@@ -1210,7 +1210,7 @@ describe("the Deploy Fitness iOS workflow", () => {
     }
     expect(buildJob["timeout-minutes"]).toBeLessThanOrEqual(210);
     // The submit job waits up to three hours for EAS to finish the submission.
-    expect(submitJob["timeout-minutes"]).toBeLessThanOrEqual(300);
+    expect(submitJob["timeout-minutes"]).toBeLessThanOrEqual(360);
     // Every run builds from the checkout. Only the failed build's phase report and the cleanups run conditionally.
     const report = steps[index(/build-phase --log/)];
     expect(report.if).toBe("failure() && (steps.prepare.outcome == 'failure' || steps.build.outcome == 'failure')");
@@ -1856,7 +1856,12 @@ describe("the Deploy Fitness iOS workflow", () => {
     );
     expect(steps[wait].env).toEqual({ EXPO_TOKEN: "${{ secrets.EXPO_TOKEN }}" });
     expect(steps[wait]["timeout-minutes"]).toBe(185);
-    expect(submitJob["timeout-minutes"]).toBe(300);
+    // GitHub's limit for a hosted job; the wait fits after every earlier step's own limit.
+    expect(submitJob["timeout-minutes"]).toBe(360);
+    const before = submitJob.steps
+      .slice(0, submitJob.steps.indexOf(steps[start]))
+      .reduce((total, step) => total + (step["timeout-minutes"] ?? 0), 0);
+    expect(before + steps[start]["timeout-minutes"] + steps[wait]["timeout-minutes"]).toBeLessThanOrEqual(360);
     expect(index(/Summarize the release/)).toBe(wait + 1);
   });
 
@@ -3388,6 +3393,27 @@ process.stdout.write(JSON.stringify(result));`,
       expect(readFileSync(started.paths.summary, "utf8")).toContain(
         `EAS submission \`${submission}\` holds build 7, archive SHA-256 \`${archiveSha256}\`. This attempt started it.`,
       );
+      // The log line comes first, so a failed write still leaves the record a rerun reads.
+      mkdirSync(join(directory, "summary-directory"));
+      const failedWrite = run(
+        "record-submission",
+        "--submit-output",
+        output,
+        "--adopted",
+        join(directory, "no-adoption.json"),
+        "--archive",
+        archive,
+        "--expected",
+        expected,
+        "--out",
+        join(directory, "failed-write-out"),
+        "--github-output",
+        join(directory, "failed-write-output"),
+        "--summary",
+        join(directory, "summary-directory"),
+      );
+      expect(failedWrite.status).not.toBe(0);
+      expect(failedWrite.stdout).toBe(`${line}\n`);
       // A rerun reads the record back from the job log, with GitHub's timestamps.
       expect(loggedSubmissions(`2026-12-04T14:41:02.1234567Z ${line}\n`)).toEqual([recorded]);
       // A taken-over submission: the adoption record, checked against this job's archive.
@@ -3572,6 +3598,16 @@ process.stdout.write(JSON.stringify(result));`,
       }),
     );
     expect(adopted).toEqual({ ...recorded, attempt: 2 });
+    // An attempt that took over the submission and stopped before its record step still recorded
+    // it: the adoption step logs the record first.
+    expect(
+      await adoptableSubmission(
+        [job(300, 1, "failure", 3001, startStep), job(300, 2, "cancelled", 3002, startStep), mine],
+        current,
+        archive,
+        logs({ 3001: line(recorded), 3002: line(recorded) }),
+      ),
+    ).toEqual({ ...recorded, attempt: 2 });
     // A submission another run started stays refused, even for a matching record.
     await expect(
       adoptableSubmission([job(100, 1, "failure"), mine], current, archive, logs({ 1001: line(recorded) })),

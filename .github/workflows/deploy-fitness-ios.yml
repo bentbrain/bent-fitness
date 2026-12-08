@@ -315,7 +315,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: macos-26
-    timeout-minutes: 300
+    timeout-minutes: 360
     environment:
       name: fitness-ios-production
     env:

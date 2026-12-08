@@ -1684,6 +1684,9 @@ const commands = {
       console.log("No earlier release run of this commit reached the TestFlight submission.");
       return;
     }
+    // This attempt's log records the submission before anything else runs, so a later rerun can
+    // take it over even when this attempt stops before its record step.
+    console.log(submissionRecordLine(adopted));
     await writeFile(required(found, "--out"), `${JSON.stringify(adopted)}\n`, { mode: 0o600, flag: "wx" });
     console.log(
       `Attempt ${adopted.attempt} of this run started EAS submission ${adopted.submissionId} for this archive. This job waits for it and starts no other submission.`,
@@ -1846,6 +1849,8 @@ const commands = {
     });
     if (adopted && (adopted.buildNumber !== record.buildNumber || adopted.archiveSha256 !== record.archiveSha256))
       fail("The adopted submission holds another archive than this job's.");
+    // The log line is what a rerun reads back, so it comes before any file is written.
+    console.log(submissionRecordLine(record));
     await writeFile(required(found, "--out"), `${JSON.stringify(record)}\n`, { mode: 0o600, flag: "wx" });
     await appendFile(required(found, "--github-output"), `submission=${JSON.stringify(record)}\n`);
     const origin = adopted
@@ -1861,7 +1866,6 @@ const commands = {
         "",
       ].join("\n"),
     );
-    console.log(submissionRecordLine(record));
     console.log(origin);
   },
   async "wait-submission"(argv) {
