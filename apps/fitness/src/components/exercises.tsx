@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
   lastExercise,
@@ -54,6 +59,13 @@ import {
   sheetCloseClass,
 } from "./ui/sheet";
 import { textLinkVariants } from "./ui/text-link";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Set on the history entry a catalogue tile opens. */
+    fitnessGuideFromTile?: boolean;
+  }
+}
 
 const guideFor = (id: string) => guides.find((guide) => guide.id === id);
 const nameFor = (settings: Settings, id: string) =>
@@ -621,7 +633,9 @@ function HowToPanel({
           )}
           <h2
             id={heading}
-            className="mt-1 mb-0 text-2xl leading-tight font-bold tracking-tight"
+            data-slot="guide-title"
+            tabIndex={-1}
+            className="mt-1 mb-0 rounded-sm text-2xl leading-tight font-bold tracking-tight"
           >
             {nameFor(settings, id)}
           </h2>
@@ -736,6 +750,41 @@ export function ExercisesScreen({
     });
     return () => cancelAnimationFrame(frame);
   }, [openId, tileIds]);
+  // A tile opening a guide moves focus to its title below 1024px, where the
+  // guide takes the catalogue's place. From 1024px the catalogue narrows
+  // beside the guide, so the opened tile scrolls back into view. Only the
+  // entry a tile pushes in this tab does this, once: Back, Forward and a
+  // reload keep the position the browser restores.
+  const router = useRouter();
+  const pushed = useRef<string>(undefined);
+  useEffect(
+    () =>
+      router.history.subscribe(({ location, action }) => {
+        pushed.current =
+          action.type === "PUSH" && location.state.fitnessGuideFromTile
+            ? location.state.__TSR_key
+            : undefined;
+      }),
+    [router],
+  );
+  // The router changes its location before the page renders the new entry,
+  // so this follows the location the page shows.
+  const entry = useRouterState({
+    select: (state) => state.resolvedLocation?.state.__TSR_key,
+  });
+  useEffect(() => {
+    if (!entry || entry !== pushed.current) return;
+    pushed.current = undefined;
+    if (!openId) return;
+    if (wide)
+      document
+        .getElementById(`${tileIds}-tile-${openId}`)
+        ?.scrollIntoView({ block: "nearest" });
+    else
+      document
+        .querySelector<HTMLElement>("[data-slot=guide-title]")
+        ?.focus({ preventScroll: true });
+  }, [entry, openId, wide, tileIds]);
   // A written exercise's name and id belong to the account, so feedback
   // captures leave its guide out.
   const own = custom
@@ -773,6 +822,9 @@ export function ExercisesScreen({
             <Toggle
               key={routine.id}
               className={filterClass}
+              // Routine names are free text. Ending each name with "routine"
+              // keeps it apart from All and Not in your routines.
+              aria-label={`${routine.name} routine`}
               pressed={
                 typeof filter === "object" && filter.routine === routine.id
               }
@@ -809,7 +861,7 @@ export function ExercisesScreen({
               <li key={id} data-slot="exercise-tile" className="flex min-w-0">
                 <Button
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
+                    "flex w-full min-w-0 scroll-mt-[calc(var(--header)+1rem)] scroll-mb-4 items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground no-underline shadow-card transition-colors hover:border-border-strong",
                     isOpen
                       ? "border-emphasis ring-1 ring-emphasis"
                       : "border-border",
@@ -818,6 +870,9 @@ export function ExercisesScreen({
                     <Link
                       to="/guides"
                       search={{ exercise: id }}
+                      // The open tile keeps its entry, so clicking it again
+                      // adds no history.
+                      state={isOpen ? true : { fitnessGuideFromTile: true }}
                       // Beside the catalogue, opening a guide keeps it where
                       // it was. In its place, the guide opens at the top.
                       resetScroll={!wide}
