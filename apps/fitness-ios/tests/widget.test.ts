@@ -197,6 +197,14 @@ describe("the widget snapshot", () => {
     ]);
   });
 
+  test("leaves out the repeating week before the plan's start date, as Week does", () => {
+    const tomorrow: Settings = { ...settings, startDate: "2026-11-24" };
+    const [today, next] = days(widgetSnapshot(tomorrow, [], at("2026-11-23T06:00:00Z"), scheme));
+    expect(today?.plan).toMatchObject({ kind: "rest", title: "Rest day", detail: "Next: Tue 24 Nov · Easy run" });
+    expect(today?.sessions).toEqual([]);
+    expect(next?.sessions).toEqual([expect.objectContaining({ name: "Easy run", state: "planned" })]);
+  });
+
   test("keeps a repeat workout without a session link after the done session it repeats", () => {
     const repeat = workout(monday, false);
     expect(repeat).not.toHaveProperty("planSessionId");
@@ -211,6 +219,9 @@ describe("the widget snapshot", () => {
         state: "inProgress",
         session: "a",
         added: true,
+        // The widget lists it but counts the day's progress against the
+        // planned session, as the Week rings do.
+        unplanned: true,
       },
     ]);
   });

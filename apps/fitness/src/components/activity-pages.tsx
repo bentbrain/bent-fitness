@@ -22,6 +22,7 @@ import {
   plannedSession,
   runSchema,
   scheduled,
+  scheduledFromStart,
   regularSessionId,
   multipleSessionsContract,
   sessionMinutes,
@@ -449,7 +450,7 @@ export function RunScreen({
     : undefined;
   if (sessionId && selected?.type !== "run")
     return <Unavailable title={sessionCopy.unavailable} />;
-  const plan = selected ?? scheduled(settings, day);
+  const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;
   const runLink = runSessionLink(
     settings,

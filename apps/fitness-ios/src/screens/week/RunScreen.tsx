@@ -9,8 +9,8 @@ import {
   multipleSessionsContract,
   plannedSession,
   regularSessionId,
-  scheduled,
-  scheduledSessions,
+  scheduledFromStart,
+  scheduledSessionsFromStart,
   sessionResults,
 } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
@@ -96,11 +96,12 @@ export function RunScreen({
 
   const selected = sessionId ? plannedSession(settings, day, sessionId) : undefined;
   if (sessionId && selected?.type !== "run") return <Unavailable title={sessionCopy.unavailable} />;
-  const plan = selected ?? scheduled(settings, day);
+  const plan = selected ?? scheduledFromStart(settings, day);
   const datedSessionId = sessionId === regularSessionId ? undefined : sessionId;
-  const sessionDone = sessionResults(scheduledSessions(settings, day), completedActivity(sync.records).get(day)).has(
-    datedSessionId,
-  );
+  const sessionDone = sessionResults(
+    scheduledSessionsFromStart(settings, day),
+    completedActivity(sync.records).get(day),
+  ).has(datedSessionId);
   const runLink = runSessionLink(settings, day, sessionId, sync.records, sync.storedContract);
   const canStart = !sessionDone && !activeWorkout(sync.records);
   const canEdit =

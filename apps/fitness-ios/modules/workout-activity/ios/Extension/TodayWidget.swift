@@ -631,9 +631,9 @@ extension TodaySnapshot.Day {
   /// "Monday 7 December", for VoiceOver.
   var spokenDate: String { calendarDay.map { TodayDate.spoken.string(from: $0) } ?? day }
 
-  /// "1 of 2 done" for a day of several sessions, or nil.
+  /// "1 of 2 done" for a day of several planned sessions, or nil.
   var doneCount: String? {
-    let count = daySessions.count
+    let count = plannedSessions.count
     return count > 1 ? "\(sessionsDone) of \(count) done" : nil
   }
 
@@ -670,7 +670,8 @@ extension TodaySnapshot.Day {
   var spokenSessions: String {
     let sessions = daySessions
     guard !sessions.isEmpty else { return [plan.spoken, plan.detail].compactMap { $0 }.joined(separator: ". ") }
-    let count = sessions.count > 1 ? "\(sessionsDone) of \(sessions.count) sessions done" : nil
+    let planned = plannedSessions.count
+    let count = planned > 1 ? "\(sessionsDone) of \(planned) sessions done" : nil
     let each = sessions.map { session in
       [session.name, session.planState.label(added: session.added ?? false).lowercased(), session.detail]
         .compactMap { $0 }.joined(separator: ", ")

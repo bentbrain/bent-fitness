@@ -24,7 +24,7 @@ import { requiredContract } from "../src/app";
 import { plannedRunContract } from "../src/running";
 import type { RunStep } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
-import { weeklySummary } from "../src/progress";
+import { weeklyPlan, weeklySummary } from "../src/progress";
 import {
   canReorganise,
   deleteDaySessions,
@@ -2088,28 +2088,43 @@ describe("run sessions", () => {
     ).toEqual({ name: "Threshold: 3 x 8 min", structured: true });
   });
 
-  test("a run before the plan's start date keeps no regular run", () => {
+  test("a run before the plan's start date completes only a dated plan or an added session", () => {
     const later: Settings = { ...planned, startDate: addDays(monday, 6) };
     const id = "00000000-0000-4000-8000-0000000000f5";
+    const saved = (data: Extract<Entity, { kind: "run" }>) =>
+      withPlannedRun(later, [], id, data, plannedRunContract).planned;
+    // Tuesday's repeating run starts with the plan.
     expect(
-      withPlannedRun(
-        later,
-        [],
-        id,
-        { ...run(saturday), planSessionId: regularSessionId },
-        plannedRunContract,
-      ).planned,
+      saved({ ...run(tuesday), planSessionId: regularSessionId }),
     ).toBeUndefined();
-    // An added session counts on its own date.
+    // An added session and a dated plan count on their own date.
+    expect(saved({ ...run(tuesday), planSessionId: tempo.id })).toEqual({
+      name: "Tempo 20 min",
+      structured: true,
+    });
     expect(
-      withPlannedRun(
-        later,
-        [],
-        id,
-        { ...run(tuesday), planSessionId: tempo.id },
-        plannedRunContract,
-      ).planned,
-    ).toEqual({ name: "Tempo 20 min", structured: true });
+      saved({ ...run(saturday), planSessionId: regularSessionId }),
+    ).toEqual({ name: "Threshold: 3 x 8 min", structured: true });
+  });
+
+  test("Progress, History and Sessions per week agree on a run before the plan's start date", () => {
+    const later: Settings = { ...settings, startDate: addDays(monday, 2) };
+    const easy = record(run(tuesday));
+    // Progress → Runs and History name it as a run outside the plan.
+    expect(runSessions(later, [easy]).get(easy.id)).toEqual({
+      name: "Run",
+      structured: false,
+    });
+    // Sessions per week shows it as the same added run.
+    const [week] = weeklyPlan(later, [easy], addDays(monday, 6), 1);
+    expect(week?.days.find(({ date }) => date === tuesday)?.sessions).toEqual([
+      { kind: "run", name: "Run", state: "done", added: true, planned: false },
+    ]);
+    // From the start date the repeating run names it again.
+    expect(runSessions(settings, [easy]).get(easy.id)).toEqual({
+      name: "Easy run",
+      structured: false,
+    });
   });
 
   test("names a second run on a run day a run", () => {
@@ -2440,5 +2455,151 @@ describe("editing a week", () => {
       defaultDay: "2026-11-29",
       otherDays: [],
     });
+  });
+});
+
+describe("the plan's start date", () => {
+  // The plan starts on Wednesday, so Monday's strength session and
+  // Tuesday's run come before it.
+  const [mon, tue, wed, , fri, sat] = days as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const started: Settings = { ...settings, startDate: wed };
+  const easy: ExtraSession = {
+    id: "00000000-0000-4000-8000-0000000000e1",
+    type: "run",
+  };
+  const dated: Settings = {
+    ...started,
+    extraSessions: { [mon]: [easy] },
+    dayPlans: { [tue]: { type: "strength", routine: routineB } },
+  };
+  // The week as Week, iPhone Search and the website command bar list it.
+  const listed = (plan: Settings, today: string, records: RecordEntry[] = []) =>
+    days.flatMap((day) =>
+      dayInfo(plan, completedActivity(records), day, today).sessions.map(
+        ({ name, state }) => `${day} ${name}: ${state}`,
+      ),
+    );
+  const counted = (
+    plan: Settings,
+    today: string,
+    records: RecordEntry[] = [],
+  ) => {
+    const { strength, runs } = weekRings(
+      plan,
+      completedActivity(records),
+      monday,
+      today,
+    );
+    return [...strength, ...runs].filter(({ added }) => !added).length;
+  };
+
+  test("a plan starting mid-week lists the repeating week from its start date", () => {
+    expect(listed(started, fri)).toEqual([
+      `${wed} Strength A: missed`,
+      `${fri} Strength B: planned`,
+      `${sat} Easy run: planned`,
+    ]);
+    expect(counted(started, fri)).toBe(3);
+    const before = dayInfo(started, completedActivity([]), mon, fri);
+    expect(before).toMatchObject({
+      name: "Rest",
+      state: "rest",
+      status: "Rest day",
+      sessions: [],
+    });
+    expect(before.plan.type).toBe("rest");
+    expect(nextSession(started, mon, [])).toMatchObject({
+      date: wed,
+      plan: { type: "strength" },
+    });
+  });
+
+  test("a dated session and a dated plan before the start date keep showing and counting", () => {
+    expect(listed(dated, mon)).toEqual([
+      `${mon} Easy run: planned`,
+      `${tue} Strength B: planned`,
+      `${wed} Strength A: planned`,
+      `${fri} Strength B: planned`,
+      `${sat} Easy run: planned`,
+    ]);
+    expect(counted(dated, mon)).toBe(5);
+    expect(nextSession(dated, mon, [])).toMatchObject({
+      date: mon,
+      plan: { id: easy.id },
+    });
+    expect(nextSession(dated, tue, [])).toMatchObject({
+      date: tue,
+      plan: { type: "strength", routine: { id: routineB.id } },
+    });
+  });
+
+  test("results before the start date show as activity recorded and count as added", () => {
+    const records = [record(finishedWorkout(mon)), record(run(tue))];
+    expect(listed(started, fri, records)).toEqual(listed(started, fri));
+    expect(
+      dayInfo(started, completedActivity(records), mon, fri),
+    ).toMatchObject({ state: "done", status: "Activity recorded" });
+    const { strength, runs } = weekRings(
+      started,
+      completedActivity(records),
+      monday,
+      fri,
+    );
+    expect(strength[0]).toEqual({ kind: "other", state: "done", added: true });
+    expect(runs[0]).toEqual({ kind: "run", state: "done", added: true });
+  });
+
+  test("the next session looks past a start date more than two weeks away", () => {
+    const later: Settings = { ...settings, startDate: addDays(monday, 30) };
+    expect(nextSession(later, monday, [])?.date).toBe(addDays(monday, 30));
+    const gap = addDays(monday, 20);
+    const added: Settings = { ...later, extraSessions: { [gap]: [easy] } };
+    expect(nextSession(added, monday, [])).toMatchObject({
+      date: gap,
+      plan: { id: easy.id },
+    });
+  });
+
+  test("the week's editor changes only the sessions Week shows", () => {
+    expect(editableDaySessions(started, mon, mon, [])).toEqual([]);
+    const [session] = editableDaySessions(started, wed, mon, []);
+    if (!session) throw Error("Expected Wednesday's session");
+    const moved = moveDaySession(
+      started,
+      session,
+      tue,
+      mon,
+      [],
+      "00000000-0000-4000-8000-0000000000e2",
+    );
+    if ("error" in moved) throw Error(moved.error);
+    // Tuesday takes it as its own dated plan, in place of the repeating run.
+    expect(listed(moved.settings, mon)).toEqual([
+      `${tue} Strength A: planned`,
+      `${fri} Strength B: planned`,
+      `${sat} Easy run: planned`,
+    ]);
+    // Monday shows as a rest day, so it can take a run for that date.
+    const tempo = {
+      name: "Tempo 20 min",
+      steps: [{ name: "Tempo", metric: "time" as const, target: 1200 }],
+    };
+    const planned = saveRunPlan(started, mon, mon, [], false, tempo);
+    if ("error" in planned) throw Error(planned.error);
+    expect(listed(planned.settings, mon)[0]).toBe(
+      `${mon} Tempo 20 min: planned`,
+    );
+    // A run recorded on Tuesday's rest day completes no planned run.
+    expect(
+      runSessionLink(started, tue, undefined, [], plannedRunContract),
+    ).toEqual({});
   });
 });
