@@ -17,6 +17,10 @@ extension ScreenTourTests {
     capture("exercises-1")
     let filters = element("exercises-filters").buttons
     XCTAssertGreaterThan(filters.count, 2, "Each routine needs a filter.")
+    // A routine's filter is named "<routine name> routine", so none shares a fixed filter's name.
+    XCTAssertTrue(filters.element(boundBy: 1).label.hasSuffix(" routine"), filters.element(boundBy: 1).label)
+    let names = (0..<filters.count).map { filters.element(boundBy: $0).label }
+    XCTAssertEqual(Set(names).count, names.count, "Two filters share a name: \(names)")
     filters.element(boundBy: 2).tap()
     XCTAssertTrue(filters.element(boundBy: 2).isSelected, "The routine's filter is not selected.")
     capture("exercises-2-filter")
