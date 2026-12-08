@@ -452,7 +452,11 @@ jobs:
     timeout-minutes: 20
     env:
       APP_VARIANT: production
-      XCODEBUILD_SETTINGS: ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+      # Quality's native suite builds with these settings and reads the
+      # caches this job saves on main.
+      XCODEBUILD_SETTINGS: >-
+        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES
+        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache
     defaults:
       run:
         working-directory: apps/fitness-ios
@@ -468,10 +472,57 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.6.app
           node scripts/native.mjs xcode 26.6
       - uses: ./.github/actions/setup
+      - name: Restore the React Native and CocoaPods downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/Library/Caches/ReactNative
+            ~/Library/Caches/CocoaPods
+          key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
+      # Expo's build phase builds ExpoModulesJSI.xcframework again whenever
+      # a hash of its sources, the JSI headers, React Native and Xcode differs
+      # from the one stored beside each slice.
+      - name: Restore the ExpoModulesJSI framework
+        id: expo-modules-jsi
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json', 'node_modules/react-native/package.json') }}
       - name: Generate the production native project
         run: node scripts/native.mjs prebuild
+      - name: Save the React Native and CocoaPods downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/Library/Caches/ReactNative
+            ~/Library/Caches/CocoaPods
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+      - name: Restore the compilation cache
+        id: compilation-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-
+            fitness-ios-compilation-cache-v1-xcode-26.6-
       - name: Build the production app
         run: node scripts/native.mjs build
+      - name: Save the ExpoModulesJSI framework
+        if: steps.expo-modules-jsi.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: ${{ steps.expo-modules-jsi.outputs.cache-primary-key }}
+      # Each run saves its cache, so main's newest cache follows main's
+      # newest native code.
+      - name: Save the compilation cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
       - name: Check the production app's entitlements, Info.plist and contents
         run: node scripts/native.mjs artifact
       - name: Install verified SwiftLint

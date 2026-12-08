@@ -342,6 +342,15 @@ jobs:
             ~/Library/Caches/ReactNative
             ~/Library/Caches/CocoaPods
           key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
+      # Expo's build phase builds ExpoModulesJSI.xcframework again whenever
+      # a hash of its sources, the JSI headers, React Native and Xcode differs
+      # from the one stored beside each slice.
+      - name: Restore the ExpoModulesJSI framework
+        id: expo-modules-jsi
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: fitness-ios-expo-modules-jsi-v1-xcode-26.6-${{ hashFiles('node_modules/expo-modules-jsi/package.json', 'node_modules/react-native/package.json') }}
       - run: node scripts/native.mjs prebuild
       # A pull request's cache stays in that pull request's scope, so a cache
       # saved here never reaches main or another pull request. Main's cache
@@ -364,6 +373,12 @@ jobs:
             fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-
             fitness-ios-compilation-cache-v1-xcode-26.6-
       - run: node scripts/native.mjs build
+      - name: Save the ExpoModulesJSI framework
+        if: github.event_name != 'merge_group' && steps.expo-modules-jsi.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: ${{ steps.expo-modules-jsi.outputs.cache-primary-key }}
       - run: node scripts/native.mjs artifact
       - run: node scripts/native.mjs seeder
       # Saves only when no cache for these dependencies was restored.
@@ -375,6 +390,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/fitness-ios/compilation-cache
           key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
+      - name: Measure the compilation cache (temporary)
+        run: du -sh "$NATIVE_BUILD_DIR/compilation-cache"
       - run: node scripts/native.mjs core-test
       - name: Start a temporary Postgres for the round trip
         run: |
