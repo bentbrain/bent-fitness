@@ -1,4 +1,10 @@
-import { addDays, displayLoad, mondayOf, recordedTime, trainingRecords } from "./domain";
+import {
+  addDays,
+  displayLoad,
+  mondayOf,
+  recordedTime,
+  trainingRecords,
+} from "./domain";
 import type { RecordEntry, Settings } from "./domain";
 import type { SessionKind } from "./logbook";
 import { resultKindOf, strengthSeries } from "./progress";
