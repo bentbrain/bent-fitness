@@ -11,10 +11,11 @@ import {
   runStepBands,
   runTrack,
 } from "@bent/fitness-contracts/run-results";
-import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
+import { runPace } from "@bent/fitness-contracts/running";
+import { shareCopy } from "@bent/fitness-contracts/share";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Share, useColorScheme, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, useColorScheme, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { withUniwind } from "uniwind";
 import { FitnessHealth, RunRouteMap } from "../../../modules/fitness-health";
@@ -29,6 +30,7 @@ import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
 import { RunActions } from "./RunActions";
+import { routeQuery, useRunDetails } from "./runDetails";
 import { RunChartsSection, zoneStartsFor } from "./RunResultsCharts";
 import {
   ResultSection,
@@ -41,43 +43,6 @@ import {
 } from "./RunResultsParts";
 
 const RouteMap = withUniwind(RunRouteMap);
-
-type Load =
-  | { key: string; state: "loading" }
-  | { key: string; state: "ready"; details: StoredRunDetails }
-  | { key: string; state: "none" }
-  | { key: string; state: "failed" };
-
-/** The run's details from Fitness, loaded again when they change. */
-function useRunDetails(runId: string, version: number | undefined) {
-  const { api } = useConfiguredAccount();
-  const [attempt, setAttempt] = useState(0);
-  const key = `${runId}:${version ?? "none"}:${attempt}`;
-  const [load, setLoad] = useState<Load>({ key, state: "loading" });
-  useEffect(() => {
-    if (version === undefined) {
-      setLoad({ key, state: "none" });
-      return;
-    }
-    let live = true;
-    setLoad({ key, state: "loading" });
-    api.loadRunDetails(runId).then(
-      (details) => {
-        if (live) setLoad(details ? { key, state: "ready", details } : { key, state: "none" });
-      },
-      () => {
-        if (live) setLoad({ key, state: "failed" });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, runId, version, key]);
-  return {
-    load: load.key === key ? load : ({ key, state: "loading" } as const),
-    retry: () => setAttempt((value) => value + 1),
-  };
-}
 
 /** Whether Health hasn't been asked for the run detail types yet, route included. */
 function useRunDetailAccessNeeded() {
@@ -163,11 +128,13 @@ function RouteMapBlock({
   distanceKm,
   range,
   scrubFraction,
+  onFlyover,
 }: {
   stored: StoredRunDetails;
   distanceKm: number;
   range: { fast: number; slow: number } | null;
   scrubFraction: number;
+  onFlyover: () => void;
 }) {
   const dark = useColorScheme() === "dark";
   const ramp = usePaceRamp();
@@ -212,9 +179,7 @@ function RouteMapBlock({
       >
         <RouteMap
           className="flex-1"
-          startedAt={Date.parse(stored.start)}
-          seconds={stored.details.movingSeconds}
-          metres={healthMetres(stored.details) ?? (distanceKm > 0 ? distanceKm * 1000 : undefined)}
+          {...routeQuery(stored, distanceKm)}
           dark={dark}
           routeColors={routeColors}
           paceRange={paceRange}
@@ -225,6 +190,18 @@ function RouteMapBlock({
         {shown && range ? (
           <View className="absolute bottom-3 left-3">
             <RouteLegend range={range} />
+          </View>
+        ) : null}
+        {shown ? (
+          <View className="absolute right-3 bottom-3">
+            <Button
+              label={shareCopy.flyover}
+              icon="airplane"
+              tone="ink"
+              size="compact"
+              onPress={onFlyover}
+              testID="run-results-flyover"
+            />
           </View>
         ) : null}
         {reserved && !shown ? (
@@ -245,19 +222,6 @@ function RouteMapBlock({
       </AppText>
     </View>
   );
-}
-
-/**
- * The distance Apple Health measured, from the splits or the series, so the
- * route matches the workout these details came from even when the run in
- * Fitness was logged with another distance. Without either, the route
- * matches on the run's own distance.
- */
-function healthMetres(details: StoredRunDetails["details"]) {
-  const splits = details.splits.reduce((total, split) => total + split.metres, 0);
-  const series = details.series.reduce((most, point) => Math.max(most, point.m ?? 0), 0);
-  const metres = Math.max(splits, series);
-  return metres > 0 ? metres : undefined;
 }
 
 function LoadingResults() {
@@ -368,12 +332,8 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const movingSeconds = details?.movingSeconds ?? run?.details?.movingSeconds ?? (run ? run.minutes * 60 : 0);
   const distanceKm = run?.distanceKm ?? 0;
 
-  const share = useCallback(() => {
-    const pace = distanceKm > 0 ? ` (${runPace(Math.round(movingSeconds / distanceKm))} /km)` : "";
-    void Share.share({
-      message: `${title} · ${when}\n${(Math.round(distanceKm * 100) / 100).toFixed(2)} km in ${formatRunClock(movingSeconds)}${pace}`,
-    }).catch(() => {});
-  }, [title, when, distanceKm, movingSeconds]);
+  const share = useCallback(() => tabs.navigate("Share", { recordId: runId }), [tabs, runId]);
+  const flyover = useCallback(() => tabs.navigate("Flyover", { runId }), [tabs, runId]);
 
   // The bar takes the page colour with a hairline once the title collapses into it.
   useEffect(() => {
@@ -492,6 +452,7 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
             distanceKm={distanceKm}
             range={range}
             scrubFraction={scrubFraction}
+            onFlyover={flyover}
           />
         ) : null}
         {access.available && access.needed ? <RouteAccess onAllowed={() => setReload((value) => value + 1)} /> : null}

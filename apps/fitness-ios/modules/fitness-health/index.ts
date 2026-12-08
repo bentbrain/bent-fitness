@@ -1,5 +1,5 @@
 import { requireNativeModule, requireNativeView } from "expo";
-import type { ComponentType } from "react";
+import type { ComponentType, Ref } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import type { EventSubscription } from "expo";
 
@@ -144,3 +144,93 @@ export type RunRouteMapProps = ViewProps & {
  * JavaScript.
  */
 export const RunRouteMap: ComponentType<RunRouteMapProps> = requireNativeView("FitnessHealthRunRoute");
+
+/** A run's Apple Health workout, to read its route on this iPhone. */
+export type ShareRouteQuery = {
+  /** When the workout started, in milliseconds since 1970. */
+  startedAt: number;
+  seconds?: number;
+  metres?: number;
+};
+
+/**
+ * Where and how to draw a route for a share card, from `routeSlot` in
+ * `@bent/fitness-contracts/share-card`, in card points, with `#rrggbb`
+ * colours and the pace range for the pace ramp.
+ */
+export type ShareRouteSlot = {
+  art: "nightMap" | "paceMap" | "sticker" | "inkLine";
+  width: number;
+  height: number;
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  scale: number;
+  volt: string;
+  ink: string;
+  slow: string;
+  mid: string;
+  fast: string;
+  paceFast: number;
+  paceSlow: number;
+};
+
+type FitnessShareNative = {
+  /** Whether Apple Health has a route for the run on this iPhone. */
+  hasRoute(query: ShareRouteQuery): Promise<boolean>;
+  /** The route drawn for a card, as a PNG file URL, or null without a route. Coordinates stay native. */
+  renderRoute(query: ShareRouteQuery, slot: ShareRouteSlot): Promise<string | null>;
+  /** Opens Instagram's story composer. Files are file URLs. */
+  shareToInstagramStories(story: {
+    background?: string;
+    sticker?: string;
+    video?: string;
+    topColor?: string;
+    bottomColor?: string;
+  }): Promise<"opened" | "notInstalled" | "notConfigured">;
+  /** Saves a file URL to Photos, asking for add-only access the first time. */
+  saveToPhotos(file: string, video: boolean): Promise<void>;
+};
+
+export const FitnessShare = requireNativeModule<FitnessShareNative>("FitnessHealthShare");
+
+export type RunFlyoverProps = ViewProps & {
+  /** When the Apple Health workout started, in milliseconds since 1970. */
+  startedAt: number;
+  seconds?: number;
+  metres?: number;
+  /** Apple Maps' satellite imagery with labels, instead of the dark map. */
+  satellite: boolean;
+  /**
+   * The route in 3D over a grid, turning slowly, with the height exaggerated, in place of
+   * the map. Offer it for runs that pass `hasOrbit`.
+   */
+  orbit?: boolean;
+  playing: boolean;
+  /** 1 plays the run in about four seconds a kilometre. */
+  speed: number;
+  /** Colours for the line and markers; only `volt` and `ink` are read. */
+  colors?: Pick<ShareRouteSlot, "volt" | "ink">;
+  onRoute?: (event: NativeSyntheticEvent<{ shown: boolean }>) => void;
+  /** How far along the run the camera is, from 0 to 1, about 15 times a second. */
+  onProgress?: (event: NativeSyntheticEvent<{ fraction: number }>) => void;
+  /** Playback reached the finish. */
+  onEnd?: () => void;
+};
+
+/** The flyover's functions, called through its ref. */
+export type RunFlyoverHandle = {
+  seek(fraction: number): Promise<void>;
+  /** Records the whole run as a 1080 by 1920 video with `overlay`, a PNG file URL, over each frame. */
+  record(overlay: string | null, seconds: number): Promise<string>;
+  cancelRecording(): Promise<void>;
+};
+
+/**
+ * A run's route in 3D, read from Apple Health and drawn on this iPhone. The
+ * camera follows the run over Apple Maps' realistic elevation and 3D
+ * buildings where Apple has them. The coordinates never reach JavaScript.
+ */
+export const RunFlyover: ComponentType<RunFlyoverProps & { ref?: Ref<RunFlyoverHandle> }> =
+  requireNativeView("FitnessHealthShare");
