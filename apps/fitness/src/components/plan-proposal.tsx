@@ -61,7 +61,13 @@ import type {
   RunTimeline,
   StructuredRun,
 } from "@bent/fitness-contracts/running";
-import { RunTimelineBar, RunZoneLegend, runZoneFill } from "./run-plan";
+import { RunTimelineBar, RunZoneLegend } from "./run-plan";
+import {
+  RunBars,
+  dayTypes,
+  runBarHeight,
+  weekDayVariants,
+} from "./proposal-parts";
 import { Icon } from "./icons";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -83,7 +89,6 @@ import {
 } from "./ui/section";
 
 type Review = Awaited<ReturnType<typeof planProposal>>;
-const dayTypes = { strength: "Strength", run: "Run", rest: "Rest" } as const;
 
 /** How long a proposal read may take before the page offers to try again. */
 const proposalReadMs = 15_000;
@@ -708,44 +713,22 @@ function ProposalRuns({ schedule }: { schedule: ProposalRunSchedule }) {
                       setSelectedWeekIndex(idx);
                     }}
                   >
-                    <span
-                      className="flex h-7.5 items-end justify-center gap-0.75"
-                      aria-hidden="true"
-                    >
-                      {weekRunEntries(week).map((item) => {
+                    <RunBars
+                      bars={weekRunEntries(week).map((item) =>
                         // Every bar uses the schedule's one measure; a run
                         // with no set length gets a short neutral bar.
-                        if (!("run" in item))
-                          return (
-                            <i
-                              key={item.key}
-                              className="block h-1.5 w-2.25 rounded-t-[3px] rounded-b-[1px] bg-border-strong"
-                            />
-                          );
-                        const height =
-                          item.barValue === undefined
-                            ? 6
-                            : Math.max(
-                                8,
-                                Math.round(
-                                  (item.barValue / schedule.barMax) * 28,
-                                ),
-                              );
-                        return (
-                          <i
-                            key={item.key}
-                            className={cn(
-                              "block w-2.25 rounded-t-[3px] rounded-b-[1px]",
-                              item.barValue === undefined
-                                ? "bg-border-strong"
-                                : runZoneFill[item.timeline.peakZone],
-                            )}
-                            // eslint-disable-next-line fitness/no-inline-style -- A bar's height is its run's size, known only at runtime.
-                            style={{ height: `${height}px` }}
-                          />
-                        );
-                      })}
-                    </span>
+                        "run" in item && item.barValue !== undefined
+                          ? {
+                              key: item.key,
+                              zone: item.timeline.peakZone,
+                              height: runBarHeight(
+                                item.barValue,
+                                schedule.barMax,
+                              ),
+                            }
+                          : { key: item.key },
+                      )}
+                    />
                     <span className="text-xs font-bold text-secondary-foreground group-aria-pressed:text-volt-foreground">
                       W{week.weekNumber}
                     </span>
@@ -1659,14 +1642,3 @@ export function ProposalScreen() {
     </Page>
   );
 }
-
-/** A day of the proposed repeating week, tinted by what it holds. */
-const weekDayVariants = cva("grid gap-0.5 rounded-md border px-3 py-2.5", {
-  variants: {
-    type: {
-      strength: "border-accent-border bg-accent text-accent-foreground",
-      run: "border-done-border bg-done-soft text-done-soft-foreground",
-      rest: "border-dashed border-border-strong bg-card text-muted-foreground",
-    },
-  },
-});

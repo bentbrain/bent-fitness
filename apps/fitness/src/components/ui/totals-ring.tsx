@@ -110,3 +110,59 @@ export function TotalsRing({
     </span>
   );
 }
+
+/** The day's food as one arc in the emphasis colour, with the kcal inside. */
+export function FoodArc({
+  calories,
+  target,
+  size = 44,
+  stroke = 5,
+}: {
+  calories: number;
+  target: number;
+  size?: number;
+  stroke?: number;
+}) {
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const share = target > 0 ? Math.min(1, calories / target) : 0;
+  const centre = size / 2;
+  return (
+    <span
+      data-slot="food-arc"
+      className="relative inline-grid flex-none place-items-center"
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        fill="none"
+        aria-hidden="true"
+        focusable="false"
+        className="col-start-1 row-start-1 -rotate-90"
+      >
+        <circle
+          cx={centre}
+          cy={centre}
+          r={radius}
+          strokeWidth={stroke}
+          className="stroke-border"
+        />
+        {share > 0 && (
+          <circle
+            cx={centre}
+            cy={centre}
+            r={radius}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${share * circumference} ${circumference}`}
+            className="stroke-emphasis"
+          />
+        )}
+      </svg>
+      <span className="col-start-1 row-start-1 font-mono text-[0.6875rem] leading-none font-semibold tabular-nums">
+        {Math.round(calories)}
+      </span>
+    </span>
+  );
+}
