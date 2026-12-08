@@ -1314,6 +1314,16 @@ const setDot = {
  * opens its sets. The selected set, the next to handle unless another is
  * chosen, has its fields boxed, Controlled and the last result for that set.
  */
+/** Focus is somewhere in the exercise, its open and close control included. */
+function holdsFocus(ei: number) {
+  const active = document.activeElement;
+  return (
+    active instanceof Element &&
+    active.closest("[data-slot=exercise]")?.getAttribute("data-exercise") ===
+      String(ei)
+  );
+}
+
 function WorkoutExercises({
   workout,
   settings,
@@ -1436,21 +1446,23 @@ function WorkoutExercises({
   // on its open and close control keeps a hold it has but doesn't start
   // one, so the control can still close it.
   const [focused, setFocused] = useState<readonly number[]>([]);
-  const holdsFocus = (ei: number) => {
-    const active = document.activeElement;
-    return (
-      active instanceof Element &&
-      !active.closest("[data-exercise-toggle]") &&
-      active.closest("[data-slot=exercise]")?.getAttribute("data-exercise") ===
-        String(ei)
-    );
-  };
   const leave = (ei: number) =>
     afterPress(() =>
       setFocused((list) =>
         holdsFocus(ei) ? list : list.filter((index) => index !== ei),
       ),
     );
+  // A change of selection can remove the focused control without a blur,
+  // and the press that made it may leave focus nowhere, so every hold is
+  // checked again once the press ends.
+  useEffect(() => {
+    afterPress(() =>
+      setFocused((list) => {
+        const held = list.filter((ei) => holdsFocus(ei));
+        return held.length === list.length ? list : held;
+      }),
+    );
+  }, [afterPress, selected?.exerciseIndex, selected?.setIndex]);
   // Open for a reason other than a click on its row, so it has no close.
   const kept = (ei: number) =>
     ei === current ||
