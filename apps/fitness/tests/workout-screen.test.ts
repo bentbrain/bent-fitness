@@ -1,0 +1,207 @@
+import { Window } from "happy-dom";
+import { afterAll, expect, test } from "bun:test";
+
+// The workout runs in a browser; happy-dom supplies the document, storage
+// and media queries.
+const browser = new Window({
+  url: "https://fitness.bent.build/workout",
+  width: 1280,
+  height: 900,
+});
+// Browser globals Bun lacks come from happy-dom, and these replace Bun's own.
+// A global another test file restored to undefined counts as one Bun lacks.
+const replaced = [
+  "window",
+  "document",
+  "localStorage",
+  "Storage",
+  "navigator",
+  "location",
+  "Event",
+  "EventTarget",
+  "StorageEvent",
+] as const;
+const added = Object.getOwnPropertyNames(browser).filter(
+  (name) => Reflect.get(globalThis, name) === undefined,
+);
+const previous = Object.fromEntries(
+  replaced.map((name) => [name, Reflect.get(globalThis, name)]),
+);
+for (const name of [...replaced, ...added]) {
+  const value: unknown = Reflect.get(browser, name);
+  Reflect.set(
+    globalThis,
+    name,
+    typeof value === "function" && !/^[A-Z]/.test(name)
+      ? value.bind(browser)
+      : value,
+  );
+}
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+afterAll(async () => {
+  for (const name of replaced) Reflect.set(globalThis, name, previous[name]);
+  for (const name of added) Reflect.deleteProperty(globalThis, name);
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await browser.happyDOM.close();
+});
+
+const { act, createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
+  await import("@tanstack/react-router");
+const { createWorkout, defaultSettings } =
+  await import("@bent/fitness-contracts/domain");
+const { formatDuration } = await import("@bent/fitness-contracts/timing");
+const { AccountContext } = await import("../src/components/account-context");
+const { WorkoutEditor } = await import("../src/components/workout");
+const { useSync } = await import("../src/sync");
+
+import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
+
+const owner = "user_workout_screen";
+const date = "2026-03-25";
+const settings = defaultSettings("2026-01-01", "UTC");
+const routine = settings.routines[0];
+if (!routine) throw new Error("The default settings have no routine.");
+const workoutId = "00000000-0000-4000-8000-00000000c000";
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+const setInputPending = () => {};
+
+/** Renders the workout screen for a synthetic workout. */
+async function render(workout: Workout) {
+  localStorage.clear();
+  let record: RecordEntry = {
+    id: workoutId,
+    revision: 1,
+    updatedAt: `${date}T09:00:00.000Z`,
+    data: workout,
+  };
+  // Saves keep the workout, as Fitness would.
+  const transport: Parameters<typeof useSync>[1] = {
+    load: async () => ({ owner, records: [record], contract: 14 }),
+    save: async (request) => {
+      if (request.data)
+        record = {
+          id: request.id,
+          revision: request.revision + 1,
+          data: request.data,
+          updatedAt: new Date().toISOString(),
+        };
+      return { status: "saved", first: true, record };
+    },
+  };
+  function Account() {
+    const sync = useSync(owner, transport);
+    const entry = sync.records.find((item) => item.id === workoutId);
+    return createElement(
+      AccountContext.Provider,
+      {
+        value: { sync, settings, date, today: date, owner, setInputPending },
+      },
+      entry?.data.kind === "workout"
+        ? createElement(WorkoutEditor, {
+            entry: { ...entry, data: entry.data },
+            settings,
+            sync,
+            onFinish: () => {},
+            onDiscard: () => {},
+          })
+        : null,
+    );
+  }
+  const router = createRouter({
+    routeTree: createRootRoute({ component: Account }),
+    history: createMemoryHistory({
+      initialEntries: [`/workout?workoutId=${workoutId}`],
+    }),
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(createElement(RouterProvider, { router }));
+    await settle();
+  });
+  return async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  };
+}
+
+/** The rest panel's caption, beside its timer icon. */
+function caption() {
+  return document
+    .querySelector("[data-slot=workout-timing] > p")
+    ?.textContent?.trim();
+}
+function bar() {
+  return document.querySelector(
+    "[data-slot=workout-timing] [data-slot=progress-bar]",
+  );
+}
+
+test("the rest panel shows the length of the rest a set started, not the next exercise's", async () => {
+  const base = createWorkout(settings, routine, date, false, []);
+  // The last exercise before one with a different rest length.
+  const ei = base.exercises.findIndex(
+    (exercise, index) =>
+      exercise.prescription.rest !==
+      base.exercises[index + 1]?.prescription.rest,
+  );
+  const exercise = base.exercises[ei];
+  const next = base.exercises[ei + 1];
+  if (!exercise || !next) throw new Error("Missing the exercises");
+  const last = exercise.sets.length - 1;
+  // Every set before that exercise's last set is done.
+  const workout: Workout = {
+    ...base,
+    exercises: base.exercises.map((item, index) =>
+      index > ei
+        ? item
+        : {
+            ...item,
+            sets: item.sets.map((set, si) =>
+              index === ei && si === last ? set : { ...set, done: true },
+            ),
+          },
+    ),
+  };
+  const close = await render(workout);
+  expect(caption()).toBe("Rest");
+  const done = document.querySelector<HTMLElement>(
+    "[data-slot=set-bar] [data-action=done]",
+  );
+  expect(done?.getAttribute("aria-label")).toBe(
+    `${exercise.prescription.name} set ${last + 1} complete`,
+  );
+  await act(async () => {
+    done?.click();
+    await settle();
+  });
+  expect(caption()).toBe(`of ${formatDuration(exercise.prescription.rest)}`);
+  expect(caption()).not.toBe(`of ${formatDuration(next.prescription.rest)}`);
+  expect(bar()).not.toBeNull();
+  // + 15 s lengthens the rest that started.
+  const longer = document.querySelector<HTMLElement>(
+    "[aria-label='Lengthen by 15 s']",
+  );
+  await act(async () => {
+    longer?.click();
+    await settle();
+  });
+  expect(caption()).toBe(
+    `of ${formatDuration(exercise.prescription.rest + 15)}`,
+  );
+  await close();
+});
+
+test("a rest already running when the workout opens shows no length or bar", async () => {
+  const close = await render({
+    ...createWorkout(settings, routine, date, false, []),
+    restUntil: Date.now() + 10 * 60 * 1000,
+  });
+  expect(document.querySelector("[aria-label='Skip rest']")).not.toBeNull();
+  expect(caption()).toBe("");
+  expect(bar()).toBeNull();
+  await close();
+});

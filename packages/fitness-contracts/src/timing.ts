@@ -51,6 +51,50 @@ export function suggestedRest(workout: Workout) {
   );
 }
 
+/** A rest as this device started it: its deadline and full length in seconds. */
+export type RestStart = { deadline: number; seconds: number };
+
+/** The rest a save started at `at`, when it set a new deadline. */
+export function startedRest(
+  before: number | null,
+  after: number | null,
+  at: number,
+): RestStart | null {
+  return after !== null && after !== before
+    ? { deadline: after, seconds: Math.round((after - at) / 1000) }
+    : null;
+}
+
+/**
+ * The full length of the running rest, for "of 2:00" and the bar, when
+ * this device recorded it as the rest started. A rest it didn't see start,
+ * such as one already running when the workout opens, has none.
+ */
+export function recordedLength(
+  restStart: RestStart | null,
+  restUntil: number | null,
+) {
+  return restStart !== null && restStart.deadline === restUntil
+    ? restStart.seconds
+    : null;
+}
+
+/**
+ * A recorded rest's full length after − 15 s or + 15 s moved its deadline
+ * to `deadline` at `at`. A rest that ended, or one without a recorded
+ * length, has none.
+ */
+export function movedRestLength(
+  fullLength: number | null,
+  deadline: number | null,
+  seconds: number,
+  at: number,
+) {
+  return deadline === null || fullLength === null
+    ? null
+    : Math.max(remainingRest(deadline, at), fullLength + seconds);
+}
+
 /** Label for the picker option that follows each exercise's prescribed rest. */
 export function prescribedRestLabel(seconds: number) {
   return `Prescribed (${formatDuration(seconds)})`;
