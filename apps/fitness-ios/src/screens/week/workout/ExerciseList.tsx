@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, Easing, LayoutAnimation, Pressable, View } from "react-native";
+import { Animated, Easing, LayoutAnimation, Pressable, View, useWindowDimensions } from "react-native";
 import { lastExercise, progression, setResult } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
@@ -18,7 +18,7 @@ import { DoneMark } from "./DoneMark";
 import { HoldCountdown } from "./HoldTimer";
 import type { HoldTimer } from "./HoldTimer";
 import { targetLabel, targetSeconds } from "./hold";
-import { fieldKey, setInputs, setKeys } from "./inputs";
+import { fieldKey, pairsSetInputs, setInputs, setKeys } from "./inputs";
 import type { SetInput } from "./inputs";
 import { noteRestReplaced } from "./activity";
 import { applySetChange, currentExercise, exerciseState, setState, startedRest } from "./session";
@@ -297,12 +297,14 @@ function ExerciseCard({
 }) {
   const navigation = useTabNavigation<"WeekTab">();
   const large = useLargeText();
+  const { width } = useWindowDimensions();
   const exercise = workout.exercises[ei];
   if (!exercise) return null;
   const p = exercise.prescription;
   const previous = lastExercise(history, p.id, settings.exerciseLinks, p);
   const advice = progression(p, previous, settings);
   const fields = setInputs(p, settings.units);
+  const paired = !large && pairsSetInputs(fields.length, width);
   const state = exerciseState(exercise, current);
   const spoken = `${p.name}, ${planStateLabel(state).toLowerCase()}`;
   const heading = (
@@ -365,7 +367,8 @@ function ExerciseCard({
           </View>
         ) : null}
       </View>
-      {large ? null : (
+      {/* Large text and paired inputs show each input's heading above it. */}
+      {large || paired ? null : (
         <View
           className="flex-row items-center gap-2 px-4"
           accessibilityElementsHidden
@@ -397,6 +400,7 @@ function ExerciseCard({
             setIndex={si}
             set={set}
             fields={fields}
+            paired={paired}
             units={settings.units}
             inputs={inputs}
             focus={focus}
@@ -457,6 +461,7 @@ function SetRow({
   setIndex: si,
   set,
   fields,
+  paired,
   units,
   inputs,
   focus,
@@ -472,6 +477,8 @@ function SetRow({
   setIndex: number;
   set: SetEntry;
   fields: SetInput[];
+  /** Shows the inputs two to a row, each under its own heading. */
+  paired: boolean;
   units: Settings["units"];
   inputs: WorkoutInputs;
   focus: ReturnType<typeof useSetFocus>;
@@ -501,6 +508,45 @@ function SetRow({
   };
   const state = setState(set, selected);
   const { flash, play, motion } = useDoneFlash(set.done);
+  const inputViews = fields.map((input) => {
+    const key = fieldKey(ei, si, input.field);
+    const invalid = Boolean(inputs.errors[key]);
+    const flagged = inputs.held.includes(key) || inputs.unconfirmed.includes(key);
+    return (
+      <View key={input.field} className={cn("min-w-0 flex-1 gap-0.5", (large || paired) && "min-w-[45%]")}>
+        {large || paired ? (
+          <AppText textRole="caption" weight="medium" tone="muted" importantForAccessibility="no">
+            {input.heading}
+          </AppText>
+        ) : null}
+        <AppTextInput
+          testID={`${testBase}-${input.field}`}
+          accessibilityLabel={`${name} ${input.spoken}`}
+          accessibilityHint={input.hint}
+          value={inputs.text(key)}
+          onChangeText={(value) => inputs.setText(key, value)}
+          onFocus={() => {
+            focus.focus(id);
+            if (!selected) onSelect();
+          }}
+          onBlur={() => focus.blur(id, () => inputs.commit({ keys, place: id }))}
+          // The running hold owns its seconds until it ends or stops.
+          editable={!(holding && (input.field === "value" || input.field === "right"))}
+          keyboardType={input.integer ? "number-pad" : "decimal-pad"}
+          inputMode={input.integer ? "numeric" : "decimal"}
+          selectTextOnFocus
+          maxLength={12}
+          numeric
+          className={cn(
+            "min-h-11 px-2 font-mono text-lg font-semibold",
+            !selected && !invalid && !flagged && "border-transparent bg-transparent",
+            set.skipped && "opacity-60",
+            invalid ? "bg-danger-soft" : flagged ? "bg-missed-soft" : undefined,
+          )}
+        />
+      </View>
+    );
+  });
   return (
     <View testID={testBase} className={cn("border-t border-separator", selected && "bg-card-alt")}>
       <Animated.View
@@ -536,45 +582,11 @@ function SetRow({
               {si + 1}
             </AppText>
           </Pressable>
-          {fields.map((input) => {
-            const key = fieldKey(ei, si, input.field);
-            const invalid = Boolean(inputs.errors[key]);
-            const flagged = inputs.held.includes(key) || inputs.unconfirmed.includes(key);
-            return (
-              <View key={input.field} className={cn("min-w-0 flex-1 gap-0.5", large && "min-w-[45%]")}>
-                {large ? (
-                  <AppText textRole="caption" weight="medium" tone="muted" importantForAccessibility="no">
-                    {input.heading}
-                  </AppText>
-                ) : null}
-                <AppTextInput
-                  testID={`${testBase}-${input.field}`}
-                  accessibilityLabel={`${name} ${input.spoken}`}
-                  accessibilityHint={input.hint}
-                  value={inputs.text(key)}
-                  onChangeText={(value) => inputs.setText(key, value)}
-                  onFocus={() => {
-                    focus.focus(id);
-                    if (!selected) onSelect();
-                  }}
-                  onBlur={() => focus.blur(id, () => inputs.commit({ keys, place: id }))}
-                  // The running hold owns its seconds until it ends or stops.
-                  editable={!(holding && (input.field === "value" || input.field === "right"))}
-                  keyboardType={input.integer ? "number-pad" : "decimal-pad"}
-                  inputMode={input.integer ? "numeric" : "decimal"}
-                  selectTextOnFocus
-                  maxLength={12}
-                  numeric
-                  className={cn(
-                    "min-h-11 px-2 font-mono text-lg font-semibold",
-                    !selected && !invalid && !flagged && "border-transparent bg-transparent",
-                    set.skipped && "opacity-60",
-                    invalid ? "bg-danger-soft" : flagged ? "bg-missed-soft" : undefined,
-                  )}
-                />
-              </View>
-            );
-          })}
+          {paired ? (
+            <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-1.5 gap-y-2">{inputViews}</View>
+          ) : (
+            inputViews
+          )}
         </View>
         {selected ? (
           <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">

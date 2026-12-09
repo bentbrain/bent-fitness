@@ -7,6 +7,8 @@ import {
   guideThumbPath,
 } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
+import { chooseSet } from "./workout-sets";
+import { hydrateOnNavigation } from "./hydration";
 
 // Exercise WebGL on the local test pages even on runners without a GPU.
 test.use({
@@ -334,3 +336,70 @@ test("lists every catalogue exercise's illustration and thumbnail", async ({
   );
   expect(loaded).toBe(2);
 });
+
+for (const width of [320, 360])
+  test(`shows five-character weights in full in a four-field set row at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    hydrateOnNavigation(context);
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/privacy");
+    // The real workout screen, drawn with a synthetic workout and no account.
+    await page.evaluate(async (harness) => {
+      await import(/* @vite-ignore */ harness);
+    }, "/e2e/workout-harness.tsx");
+    const exercise = "Supported one-arm row";
+    await chooseSet(page, exercise, 1);
+    const weight = (set: number) =>
+      page.getByRole("spinbutton", {
+        name: `${exercise} set ${set} weight, kg per dumbbell`,
+      });
+    // The chosen set draws its fields' boxes; the next shows only values.
+    for (const [set, shown] of [
+      [1, "12.25"],
+      [2, "112.5"],
+    ] as const) {
+      await expect(weight(set)).toHaveValue(shown);
+      await expect(weight(set)).toBeInViewport();
+      // The value fits its field, with nothing scrolled out of sight.
+      const { scroll, client } = await weight(set).evaluate((input) => ({
+        scroll: input.scrollWidth,
+        client: input.clientWidth,
+      }));
+      expect(scroll, `${shown} at ${width}px`).toBeLessThanOrEqual(client);
+    }
+    // Every set field stays within the screen, and so does the page.
+    for (const field of await page.locator("[data-slot=set] input").all()) {
+      const box = await field.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? width) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    // Each field keeps a heading: the column headings from 360px, and below
+    // that one above each field.
+    const card = page
+      .locator("div")
+      .filter({ has: page.locator("[data-slot=sets]") })
+      .filter({ has: weight(1) })
+      .last();
+    for (const heading of [
+      "kg / dumbbell",
+      "Left reps",
+      "Right reps",
+      "Reps left",
+    ])
+      await expect(
+        card.getByText(heading, { exact: true }).filter({ visible: true }),
+      ).not.toHaveCount(0);
+    const done = page.getByRole("button", {
+      name: `${exercise} set 1 complete`,
+    });
+    await expect(done).toBeInViewport({ ratio: 1 });
+    await done.click();
+    await expect(
+      page.getByRole("button", { name: `${exercise} set 1, done` }),
+    ).toBeVisible();
+  });

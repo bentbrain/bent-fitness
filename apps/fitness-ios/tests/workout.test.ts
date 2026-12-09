@@ -15,6 +15,7 @@ import {
   forgetWorkoutInputs,
   holdInBackground,
   migrateLegacy,
+  pairsSetInputs,
   planCommit,
   pruneRestOverrides,
   savedBase,
@@ -205,6 +206,14 @@ describe("typed workout values", () => {
     expect(hold.map((i) => i.spoken)).toEqual(["seconds", "right seconds"]);
     expect(hold.every((i) => !i.integer)).toBe(true);
     expect(setInputs({ ...base, mode: "reps", side: false }, "kg").map((i) => i.integer)).toEqual([false, true, true]);
+  });
+  test("a row of four inputs pairs them below 360 points wide", () => {
+    expect(pairsSetInputs(4, 320)).toBe(true);
+    expect(pairsSetInputs(4, 359)).toBe(true);
+    expect(pairsSetInputs(4, 360)).toBe(false);
+    expect(pairsSetInputs(4, 390)).toBe(false);
+    expect(pairsSetInputs(3, 320)).toBe(false);
+    expect(pairsSetInputs(2, 320)).toBe(false);
   });
   test("weights follow the load type, and bands record none", () => {
     const base = workout.exercises[0]?.prescription;
