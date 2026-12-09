@@ -10,6 +10,7 @@ import {
   runShareContent,
   runShareTemplates,
   runTemplatesFor,
+  shareFieldAvailable,
   shareFieldOn,
   shareFieldsFor,
   shareFileName,
@@ -385,6 +386,53 @@ describe("card fields", () => {
     expect(
       toggleShareField(runContent, "nightMap", next, "splits").splits,
     ).toBe(false);
+  });
+
+  test("Weights wait for Exercises and keep their setting", () => {
+    for (const template of ["sessionCard", "liftSticker"] as const) {
+      const off = toggleShareField(
+        workoutContent,
+        template,
+        defaultWorkoutShareFields,
+        "exercises",
+      );
+      expect(shareFieldAvailable(off, "weights")).toBe(false);
+      expect(shareFieldOn(workoutContent, template, off, "weights")).toBe(
+        false,
+      );
+      expect(toggleShareField(workoutContent, template, off, "weights")).toBe(
+        off,
+      );
+      const back = toggleShareField(workoutContent, template, off, "exercises");
+      expect(shareFieldAvailable(back, "weights")).toBe(true);
+      expect(shareFieldOn(workoutContent, template, back, "weights")).toBe(
+        true,
+      );
+      const withoutWeights = toggleShareField(
+        workoutContent,
+        template,
+        defaultWorkoutShareFields,
+        "weights",
+      );
+      const hidden = toggleShareField(
+        workoutContent,
+        template,
+        withoutWeights,
+        "exercises",
+      );
+      const shown = toggleShareField(
+        workoutContent,
+        template,
+        hidden,
+        "exercises",
+      );
+      expect(shareFieldOn(workoutContent, template, shown, "weights")).toBe(
+        false,
+      );
+    }
+    expect(shareFieldAvailable(defaultWorkoutShareFields, "exercises")).toBe(
+      true,
+    );
   });
 
   test("Volt total offers no weights, which it doesn't draw", () => {
