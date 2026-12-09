@@ -466,6 +466,25 @@ export function sameRunStep(a: RunStep, b: RunStep) {
 }
 
 /**
+ * Whether two runs record and say the same thing: the same name, the same
+ * steps in the same order and the same halfway distance. Repeat grouping and
+ * whether the halfway distance is written out or summed from the steps
+ * don't count. iPhone and Apple Watch compare runs this way before one starts.
+ */
+export function sameRunPlan(
+  a: StructuredRun | undefined,
+  b: StructuredRun | undefined,
+) {
+  if (!a || !b) return a === b;
+  return (
+    a.name === b.name &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((step, index) => sameRunStep(step, b.steps[index]!)) &&
+    runDistanceGoal(a) === runDistanceGoal(b)
+  );
+}
+
+/**
  * `run` with the repeats `saved` has, when `run` has none and plays the
  * same steps in the same order. A run written without its repeats, such as
  * an assistant's copy of an unchanged run, keeps them.
