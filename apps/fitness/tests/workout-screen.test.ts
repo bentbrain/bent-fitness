@@ -6,6 +6,9 @@ import { afterAll, expect, mock, test } from "bun:test";
 // assistant's tools.
 await mock.module("../src/server/account-check", () => ({
   confirmAccount: async () => null,
+  // Bun keeps a module mock for the whole run, and other test files import
+  // the app, which imports this too.
+  confirmOwner: async () => null,
 }));
 const browser = new Window({
   url: "https://fitness.bent.build/workout",
