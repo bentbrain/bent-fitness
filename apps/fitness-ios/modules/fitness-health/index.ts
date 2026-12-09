@@ -106,7 +106,11 @@ export type RunRouteMapProps = ViewProps & {
    * `start`: React Native reads a prop with that name as a layout inset.
    */
   startedAt: number;
-  /** The run's moving seconds and metres, to tell apart workouts that started together. */
+  /**
+   * The run's moving seconds and metres, to tell apart workouts that
+   * started together. `routeMetres` in `@bent/fitness-contracts/run-details`
+   * picks the metres.
+   */
   seconds?: number;
   metres?: number;
   dark: boolean;

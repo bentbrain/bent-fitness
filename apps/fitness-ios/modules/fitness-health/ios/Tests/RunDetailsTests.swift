@@ -97,7 +97,9 @@ final class RunDetailsBuilderTests: XCTestCase {
     run.totals.condition = "Partly cloudy"
     run.totals.effort = 7
     run.totals.energyKcal = 355.4
+    run.totals.distanceMetres = 5412.37
     let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertEqual(details.distanceMetres, 5412.4)
     XCTAssertEqual(details.heartRate, RunDetails.HeartRate(average: 151, maximum: 183))
     XCTAssertEqual(details.ascentMetres, 12)
     XCTAssertEqual(details.weather, RunDetails.Weather(celsius: 21.3, humidityPercent: 64, condition: "Partly cloudy"))
@@ -111,7 +113,9 @@ final class RunDetailsBuilderTests: XCTestCase {
     run.totals.effort = 12
     run.totals.celsius = 80
     run.totals.strideMetres = 9
+    run.totals.distanceMetres = 600_000
     let details = try XCTUnwrap(RunDetailsBuilder.build(run))
+    XCTAssertNil(details.distanceMetres)
     XCTAssertNil(details.heartRate)
     XCTAssertNil(details.effort)
     XCTAssertNil(details.weather)
@@ -235,6 +239,7 @@ final class RunDetailsBuilderTests: XCTestCase {
     XCTAssertNil(json["heartRate"])
     XCTAssertNil(json["weather"])
     XCTAssertNil(json["steps"])
+    XCTAssertNil(json["distanceMetres"])
     XCTAssertNotNil(json["splits"])
     let point = try XCTUnwrap((json["series"] as? [[String: Any]])?.first)
     XCTAssertNil(point["hr"])

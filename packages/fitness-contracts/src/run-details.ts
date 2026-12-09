@@ -11,6 +11,12 @@ import { z } from "zod";
  * record carries a `RunDetailsSummary`.
  */
 export const runDetailsContract = 11;
+/**
+ * Records contract 18 adds `distanceMetres` to run details: the Apple
+ * Health workout's own total distance, which the iPhone matches the
+ * route's workout on. Fitness stores it once it stores 18.
+ */
+export const workoutDistanceContract = 18;
 
 /** Up to 200 kilometre splits, the longest run Fitness records being 500 km. */
 export const maximumRunSplits = 200;
@@ -98,6 +104,11 @@ export const runDetailsSchema = z
     movingSeconds: seconds.positive(),
     /** Seconds from start to finish, pauses included. */
     elapsedSeconds: seconds.positive(),
+    /**
+     * Records contract 18: the Apple Health workout's total distance in
+     * metres, absent when Health recorded none.
+     */
+    distanceMetres: z.number().finite().nonnegative().max(500000).optional(),
     heartRate: z
       .object({ average: bpm, maximum: bpm })
       .strict()
@@ -275,6 +286,45 @@ export function mergeRunDetails(
     mergeKept(stored, { ...incoming, series: undefined }),
   );
   return withStoredSeries.success ? withStoredSeries.data : stored;
+}
+
+/**
+ * Run details as a sender sent them, without the fields of contracts after
+ * `contract`, the one Fitness stores, so Fitness keeps only details every
+ * build it serves can read.
+ */
+export function runDetailsFor(contract: number, sent: unknown): unknown {
+  if (contract >= workoutDistanceContract || !isRecord(sent)) return sent;
+  if (!("distanceMetres" in sent)) return sent;
+  return Object.fromEntries(
+    Object.entries(sent).filter(([key]) => key !== "distanceMetres"),
+  );
+}
+
+/**
+ * The distance in metres the iPhone matches a run's Apple Health workout
+ * on, to draw its route: the workout's own total when the details carry it
+ * (records contract 18), otherwise the distance the splits or the series
+ * reach, otherwise the run's distance in Fitness. Undefined without any of
+ * them, and the route matches on moving time alone.
+ */
+export function routeMetres(
+  details: RunDetails,
+  distanceKm: number,
+): number | undefined {
+  if (details.distanceMetres !== undefined && details.distanceMetres > 0)
+    return details.distanceMetres;
+  const splits = details.splits.reduce(
+    (total, split) => total + split.metres,
+    0,
+  );
+  const series = details.series.reduce(
+    (most, point) => Math.max(most, point.m ?? 0),
+    0,
+  );
+  const measured = Math.max(splits, series);
+  if (measured > 0) return measured;
+  return distanceKm > 0 ? distanceKm * 1000 : undefined;
 }
 
 /** One run's details, as Fitness serves them. */

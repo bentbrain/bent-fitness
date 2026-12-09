@@ -25,7 +25,10 @@ import {
   withRecordedAt,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
-import { runDetailsContract } from "@bent/fitness-contracts/run-details";
+import {
+  runDetailsContract,
+  runDetailsFor,
+} from "@bent/fitness-contracts/run-details";
 import { withPlannedRun } from "@bent/fitness-contracts/week";
 import { agentScopes, authenticateImport } from "./auth";
 import type { AgentAccess } from "./auth";
@@ -718,7 +721,8 @@ async function decide(
  * of its sample's details without a new revision, so owner edits, sample
  * links and assistant receipts keep the revision they name. Fitness stores
  * details from records contract 11, so a sync sends them again once it
- * does.
+ * does. Until Fitness stores records contract 18, it leaves out the
+ * workout's total distance, which that contract adds.
  */
 async function attachRunDetails(
   change: HealthChange,
@@ -727,13 +731,18 @@ async function attachRunDetails(
   before: Map<string, HealthLink>,
   live: Map<string, RecordEntry>,
 ) {
-  if (!runs.length || (await change.contract()) < runDetailsContract) return;
+  if (!runs.length) return;
+  const contract = await change.contract();
+  if (contract < runDetailsContract) return;
   const links = await change.links(touched);
   for (const run of runs) {
     const link = links.get(runKey(run.start));
     if (run.details === undefined || !link) continue;
     if (live.get(link.recordId)?.data.kind !== "run") continue;
-    await change.storeRunDetails(link.sample, run.details);
+    await change.storeRunDetails(
+      link.sample,
+      runDetailsFor(contract, run.details),
+    );
   }
   await change.dropUnlinkedRunDetails();
   const affected = new Set(

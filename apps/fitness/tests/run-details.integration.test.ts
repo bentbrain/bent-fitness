@@ -28,7 +28,7 @@ const { loadRecords, loadRunDetails, saveRecord } = store;
 const { appContract } = await import("@bent/fitness-contracts");
 const { defaultSettings, settingsId } =
   await import("@bent/fitness-contracts/domain");
-const { runDetailsContract, runDetailsSummary } =
+const { runDetailsContract, runDetailsSummary, workoutDistanceContract } =
   await import("@bent/fitness-contracts/run-details");
 const { storeContractForTests } = await import("./stored-contract");
 
@@ -260,6 +260,29 @@ test.skipIf(!servesDetails)(
     expect(
       await loadRunDetails("user_someone_else", run.id, appContract),
     ).toBeNull();
+  },
+);
+
+test.skipIf(!configured || appContract < workoutDistanceContract)(
+  "the workout's total distance is stored once Fitness stores records contract 18",
+  async () => {
+    const withDistance = { ...details, distanceMetres: 5412.4 };
+    await storeContractForTests(workoutDistanceContract - 1);
+    const sample = ref();
+    await sync([{ ref: sample, details: withDistance }]);
+    const run = await onlyRun();
+    // Until then, the rest of the details are stored without it.
+    await summary(run.id, details);
+    await storeContractForTests(workoutDistanceContract);
+    await sync([{ ref: sample, details: withDistance }]);
+    const stored = await loadRunDetails(owner, run.id, appContract);
+    expect(stored?.details).toEqual(withDistance);
+    expect((await onlyRun()).data.details?.version).toBe(stored?.version);
+    // A send without it keeps the stored distance.
+    await sync([{ ref: sample, details }]);
+    expect((await loadRunDetails(owner, run.id, appContract))?.details).toEqual(
+      withDistance,
+    );
   },
 );
 
