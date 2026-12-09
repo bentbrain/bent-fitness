@@ -1,0 +1,44 @@
+{
+  "id": "incline-push-up",
+  "video": {
+    "id": "GDTFPZFz960",
+    "title": "Counter Push Up Exercise",
+    "channel": "Husky Orthopaedics",
+    "demo": [3, 29]
+  },
+  "variation": {
+    "title": "Counter push-up",
+    "summary": "Incline push-up with the hands on the edge of a sturdy counter-height table, body straight from head to heels, lowering the chest to just above the edge and pressing back to straight arms.",
+    "equipment": "A sturdy counter-height table, about hip height, with a flat top. The hands rest on its near edge. Nothing else is drawn.",
+    "position": "Standing facing the table edge, feet together and stepped back so the body leans forward at roughly 45 degrees. Hands flat on the table edge about shoulder width apart, arms straight. Head, shoulders, hips, knees and heels in one straight line, eyes looking forward.",
+    "grip": "Palms flat on the tabletop at its near edge, fingers pointing forward, hands about shoulder width apart.",
+    "range": "Top: arms straight, body leaning in one straight line. Bottom: elbows bent and pointing back close to the body, chest just above the table edge, body still straight. The feet stay flat in the same spots and the hands stay on the edge.",
+    "views": ["SIDE VIEW", "FRONT THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at hip height showing the table edge, the straight line from head to heels and the chest lowering to the edge.",
+      "Camera in front and to one side at chest height, beyond the far end of the table, showing the hands shoulder width apart on the edge, the elbows tucked back and the feet together."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Leaning on straight arms with the hands on the table edge, feet together and stepped back, body straight from head to heels. No arrows."
+      },
+      {
+        "label": "2 · LOWER",
+        "pose": "Bottom: elbows bent and pointing back beside the ribs, chest just above the table edge, body still straight from head to heels. Arrow beside the chest points toward the table edge."
+      },
+      {
+        "label": "3 · PRESS",
+        "pose": "Pressing back to straight arms, body moving as one piece away from the table. Arrow beside the chest points away from the table."
+      }
+    ],
+    "footer": ["Body in one line", "Elbows back", "Chest to the edge"],
+    "fixed": "the table, both hands on its edge and both feet flat on the floor in the same spots"
+  },
+  "checksums": {
+    "guide": "85a1c4d1d09c1ced35320229ff2bd9606d209193ab4c87f4663cdb70a7d9e7d4",
+    "source": "2d4c94d8333f6bd54f48896078af4cd52348bfa22a7cf8da25cdc277abdc6daa",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

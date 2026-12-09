@@ -36,7 +36,7 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 14      | The planned run a run completed (`planned` on a run: its name and whether it had set steps), kept when the plan changes                                                                                       |
 | 15      | Routines, dated plans, added sessions, links and workouts that use the 15 bodyweight exercises in the catalogue that need only the floor                                                                      |
 | 16      | The repeating weeks a plan replaced and when the current one took effect (`planHistory`, `planChangedOn` and `droppedStrengthDays` in settings), and when each run was first recorded (`recordedAt` on a run) |
-| 17      | The days a week the owner wants to train (`daysPerWeek` in settings) and the `wall-chair-counter` equipment in `availableEquipment` and on custom exercises                                                   |
+| 17      | Days a week (`daysPerWeek` in settings), the `wall-chair-counter` equipment, and routines, dated plans, added sessions, links and workouts that use the 3 exercises that need it                              |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. Fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 

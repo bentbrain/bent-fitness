@@ -3,7 +3,12 @@
  * a person gives. Both apps list them in the same order with the same words.
  */
 import { requiredContract, storedExercises } from "./app";
-import { catalogue, equipmentTypes, missingEquipment } from "./catalogue";
+import {
+  catalogue,
+  equipmentTypes,
+  missingEquipment,
+  storedEquipment,
+} from "./catalogue";
 import type { EquipmentType } from "./catalogue";
 import {
   defaultSettings,
@@ -29,7 +34,16 @@ export const homeEquipment: EquipmentType[] = [
   "kettlebells",
   "resistance-bands",
   "pull-up-bar",
+  "wall-chair-counter",
 ];
+
+/**
+ * The home equipment onboarding offers while Fitness stores records
+ * `contract`: each piece it can save in a profile.
+ */
+export function setupEquipment(contract: number) {
+  return storedEquipment(homeEquipment, contract);
+}
 
 /**
  * The equipment "I train at a gym" adds: barbells, racks, cables and

@@ -59,7 +59,8 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   dates keep their sessions, and when each run was first recorded
  *   (`recordedAt` on a run), which orders runs on one date.
  * - 17: the days a week the owner wants to train (`daysPerWeek` in
- *   settings) and the `wall-chair-counter` equipment.
+ *   settings), the `wall-chair-counter` equipment, and three catalogue
+ *   exercises that need it.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
@@ -129,6 +130,7 @@ const addedExercises: Record<number, readonly string[]> = {
     "mountain-climber",
     "prone-back-extension",
   ],
+  17: ["wall-sit", "single-leg-calf-raise", "incline-push-up"],
 };
 const exerciseContracts = new Map(
   Object.entries(addedExercises).flatMap(([contract, ids]) =>

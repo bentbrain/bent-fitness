@@ -9,6 +9,8 @@ import {
 import type { StructuredRun } from "@bent/fitness-contracts/running";
 import {
   daysPerWeekContract,
+  loadTypeOf,
+  settingsFit,
   mealDetailsContract,
   multipleSessionsContract,
   planHistoryContract,
@@ -17,7 +19,8 @@ import {
 } from "@bent/fitness-contracts/domain";
 import { storedEquipment } from "@bent/fitness-contracts/catalogue";
 import type { EquipmentType } from "@bent/fitness-contracts/catalogue";
-import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import type { Entity, Exercise, RecordEntry, Routine, Settings } from "@bent/fitness-contracts/domain";
+import { exerciseContract } from "@bent/fitness-contracts";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { pendingSchema } from "./sync-engine";
 import type { Pending, SyncStorage } from "./sync-engine";
@@ -261,12 +264,85 @@ const withoutFieldsOf: Record<number, (data: Entity) => Entity> = {
   },
 };
 
+/**
+ * Builds before 17 don't know the exercises contract 17 added, and read one
+ * as an exercise outside the catalogue: by its own load type, or as a
+ * dumbbell one without it. Their copies name each one's load type once
+ * every field they can't read is gone.
+ */
+const unknownLoad = (exercise: Exercise) =>
+  exerciseContract(exercise.id) >= daysPerWeekContract && (exercise.load ?? "dumbbell") !== loadTypeOf(exercise);
+const withLoad = (exercise: Exercise): Exercise =>
+  unknownLoad(exercise) ? { ...exercise, load: loadTypeOf(exercise) } : exercise;
+function routineWithLoads<T extends Routine | null>(routine: T): T {
+  return routine?.exercises.some(unknownLoad) ? { ...routine, exercises: routine.exercises.map(withLoad) } : routine;
+}
+type Workout = Extract<Entity, { kind: "workout" }>;
+function workoutWithLoads(workout: Workout): Workout {
+  return workout.exercises.some((item) => unknownLoad(item.prescription))
+    ? {
+        ...workout,
+        exercises: workout.exercises.map((item) => ({ ...item, prescription: withLoad(item.prescription) })),
+      }
+    : workout;
+}
+function settingsWithLoads(settings: Settings): Settings {
+  const routines = [
+    ...settings.routines,
+    ...Object.values(settings.dayPlans ?? {}).flatMap((plan) => (plan.routine ? [plan.routine] : [])),
+    ...Object.values(settings.extraSessions ?? {}).flatMap((sessions) =>
+      sessions.flatMap((session) => (session.type === "strength" ? [session.routine] : [])),
+    ),
+  ];
+  if (!routines.some((routine) => routine.exercises.some(unknownLoad))) return settings;
+  const named: Settings = {
+    ...settings,
+    routines: settings.routines.map(routineWithLoads),
+    dayPlans:
+      settings.dayPlans &&
+      Object.fromEntries(
+        Object.entries(settings.dayPlans).map(([date, plan]) => [
+          date,
+          { ...plan, routine: routineWithLoads(plan.routine) },
+        ]),
+      ),
+    extraSessions:
+      settings.extraSessions &&
+      Object.fromEntries(
+        Object.entries(settings.extraSessions).map(([date, sessions]) => [
+          date,
+          sessions.map((session) =>
+            session.type === "strength" ? { ...session, routine: routineWithLoads(session.routine) } : session,
+          ),
+        ]),
+      ),
+  };
+  // A plan the load types would take past the size limit keeps a copy
+  // earlier builds can open, without them.
+  return settingsFit(named) ? named : settings;
+}
+function withExerciseLoads(data: Entity): Entity {
+  switch (data.kind) {
+    case "settings":
+      return settingsWithLoads(data);
+    case "workout":
+      return workoutWithLoads(data);
+    case "workoutCorrection": {
+      const replacement = data.replacement && workoutWithLoads(data.replacement);
+      return replacement === data.replacement ? data : { ...data, replacement };
+    }
+    default:
+      return data;
+  }
+}
+
 /** `data` without the record fields that contracts after `maximum` added. */
 export function readableBy(maximum: number, data: Entity): Entity {
-  return Object.entries(withoutFieldsOf)
+  const readable = Object.entries(withoutFieldsOf)
     .filter(([contract]) => Number(contract) > maximum)
     .sort(([a], [b]) => Number(b) - Number(a))
     .reduce((projected, [, without]) => without(projected), data);
+  return maximum < daysPerWeekContract ? withExerciseLoads(readable) : readable;
 }
 
 function projectRecord(record: RecordEntry, data: Entity): RecordEntry {

@@ -229,6 +229,23 @@ function utf8Size(text: string) {
 function fitsRecordBody(settings: object) {
   return utf8Size(JSON.stringify(settings)) <= recordBodyLimit - 1024;
 }
+/**
+ * Whether settings pass the size check every build applies to a plan with
+ * added sessions.
+ */
+export function settingsFit(settings: Record<string, unknown>) {
+  return (
+    !settings.extraSessions ||
+    // Saves drop the oldest earlier weeks to fit, and the plan dates fit
+    // in the room left for the save's envelope, so they don't count.
+    fitsRecordBody({
+      ...settings,
+      planHistory: undefined,
+      planChangedOn: undefined,
+      droppedStrengthDays: undefined,
+    })
+  );
+}
 export const settingsSchema = z
   .object({
     kind: z.literal("settings"),
@@ -411,23 +428,11 @@ export const settingsSchema = z
     message: "Add a routine to plan sessions.",
     path: ["routines"],
   })
-  .refine(
-    (settings) =>
-      !settings.extraSessions ||
-      // Saves drop the oldest earlier weeks to fit, and the plan dates fit
-      // in the room left for the save's envelope, so they don't count.
-      fitsRecordBody({
-        ...settings,
-        planHistory: undefined,
-        planChangedOn: undefined,
-        droppedStrengthDays: undefined,
-      }),
-    {
-      message:
-        "This plan is too large to sync. Remove older added sessions or shorten their run steps.",
-      path: ["extraSessions"],
-    },
-  );
+  .refine(settingsFit, {
+    message:
+      "This plan is too large to sync. Remove older added sessions or shorten their run steps.",
+    path: ["extraSessions"],
+  });
 export type Settings = z.infer<typeof settingsSchema>;
 const setSchema = z
   .object({

@@ -1,7 +1,7 @@
 import { Database as SQLite } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { defaultSettings, recordSchema, settingsId, settingsSchema } from "@bent/fitness-contracts/domain";
+import { defaultSettings, recordSchema, settingsFit, settingsId, settingsSchema } from "@bent/fitness-contracts/domain";
 import { appContract, requiredContract } from "@bent/fitness-contracts";
 import type { RecordEntry } from "@bent/fitness-contracts/domain";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
@@ -522,6 +522,215 @@ describe("device storage", () => {
     ) as RecordEntry[];
     expect(copy.every(({ data }) => requiredContract(data) <= 10)).toBe(true);
     expect(rows("contracts_v6")).toEqual([{ owner, contract: 10 }]);
+  });
+
+  test("copies for earlier builds name the load type of each exercise contract 17 added", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const wallSit = {
+      id: "wall-sit",
+      name: "Wall sit",
+      sets: 1,
+      min: 20,
+      max: 45,
+      mode: "seconds",
+      side: false,
+      rest: 90,
+    } as const;
+    const inclinePushUp = {
+      id: "incline-push-up",
+      name: "Incline push-up",
+      sets: 1,
+      min: 8,
+      max: 15,
+      mode: "reps",
+      side: false,
+      rest: 90,
+    } as const;
+    const settings = {
+      ...contractSixteenSettings,
+      routines: [{ id: "00000000-0000-4000-8000-00000000017a", name: "Home", exercises: [wallSit, inclinePushUp] }],
+    };
+    const set = { loadKg: 0, value: 30, right: null, done: true, skipped: false, rir: 2, controlled: true };
+    const workout = {
+      kind: "workout",
+      date: "2026-11-20",
+      routineId: "00000000-0000-4000-8000-00000000017a",
+      name: "Home",
+      startedAt: "2026-11-20T07:00:00.000Z",
+      finishedAt: "2026-11-20T07:30:00.000Z",
+      exercises: [{ prescription: wallSit, sets: [set] }],
+      notes: "",
+      restUntil: null,
+    } as const;
+    const records = z.array(recordSchema).parse([
+      { id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settings },
+      { id: "00000000-0000-4000-8000-00000000017b", revision: 1, updatedAt: "2026-11-20T00:00:00.000Z", data: workout },
+    ]);
+    storage.writeSnapshot(owner, records, 17);
+    expect(storage.readSnapshot(owner)).toEqual(records);
+    for (const version of [6, 7]) {
+      const [savedSettings, savedWorkout] = JSON.parse(
+        String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+      ) as RecordEntry[];
+      expect(savedSettings?.data.kind === "settings" && savedSettings.data.routines[0]?.exercises).toEqual([
+        { ...wallSit, load: "bodyweight" },
+        { ...inclinePushUp, load: "bodyweight" },
+      ]);
+      expect(savedWorkout?.data.kind === "workout" && savedWorkout.data.exercises[0]?.prescription).toEqual({
+        ...wallSit,
+        load: "bodyweight",
+      });
+    }
+  });
+
+  test("copies for earlier builds replace a load type the catalogue overrides on an exercise contract 17 added", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const wallSit = {
+      id: "wall-sit",
+      name: "Wall sit",
+      sets: 1,
+      min: 20,
+      max: 45,
+      mode: "seconds",
+      side: false,
+      rest: 90,
+      load: "dumbbell",
+    } as const;
+    const settings = {
+      ...contractSixteenSettings,
+      routines: [{ id: "00000000-0000-4000-8000-00000000017a", name: "Home", exercises: [wallSit] }],
+    };
+    storage.writeSnapshot(
+      owner,
+      [{ id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settingsSchema.parse(settings) }],
+      17,
+    );
+    const [copy] = JSON.parse(
+      String(sqlite.query("SELECT records FROM snapshots_v7 WHERE owner = ?").values(owner)[0]?.[0]),
+    ) as RecordEntry[];
+    expect(copy?.data.kind === "settings" && copy.data.routines[0]?.exercises).toEqual([
+      { ...wallSit, load: "bodyweight" },
+    ]);
+  });
+
+  test("load types that fit once a copy leaves out the newer fields are kept", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const pushUp = {
+      id: "push-up",
+      name: "Push-up",
+      sets: 1,
+      min: 8,
+      max: 15,
+      mode: "reps",
+      side: false,
+      rest: 90,
+    } as const;
+    const inclinePushUp = { ...pushUp, id: "incline-push-up", name: "Incline push-up" };
+    const routine = { id: "00000000-0000-4000-8000-00000000017a", name: "Home", exercises: [inclinePushUp] };
+    const filler = { ...routine, exercises: Array.from({ length: 15 }, () => pushUp) };
+    const extraSessions: Record<string, unknown[]> = {};
+    const base = { ...contractSixteenSettings, daysPerWeek: 4, routines: [routine], extraSessions, limitations: "" };
+    const size = (settings: object) =>
+      JSON.stringify({ ...settings, planHistory: undefined, planChangedOn: undefined, droppedStrengthDays: undefined })
+        .length;
+    const limit = 4.5 * 1024 * 1024 - 1024;
+    let day = 0;
+    // Added sessions on enough days to bring the plan within 750 bytes of the limit.
+    const fill = (sessionRoutine: typeof routine, room: number) => {
+      const before = size(base);
+      const add = () => {
+        extraSessions[new Date(Date.UTC(2027, 0, 1 + day)).toISOString().slice(0, 10)] = [
+          { type: "strength", id: `00000000-0000-4000-9000-${String(day).padStart(12, "0")}`, routine: sessionRoutine },
+        ];
+        day += 1;
+      };
+      add();
+      const each = size(base) - before + 1;
+      for (let left = Math.floor((limit - room - size(base)) / each); left > 0; left -= 1) add();
+    };
+    fill(filler, 3_000);
+    fill({ ...routine, exercises: [pushUp] }, 500);
+    // Ten bytes under the limit: the load type alone would pass it, but
+    // leaving out daysPerWeek makes room for it.
+    const settings = settingsSchema.parse({ ...base, limitations: "x".repeat(limit - 10 - size(base)) });
+    expect(size(settings)).toBe(limit - 10);
+    expect(
+      settingsFit({ ...settings, routines: [{ ...routine, exercises: [{ ...inclinePushUp, load: "bodyweight" }] }] }),
+    ).toBe(false);
+    storage.writeSnapshot(
+      owner,
+      [{ id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settings }],
+      17,
+    );
+    for (const version of [6, 7]) {
+      const [copy] = z
+        .array(recordSchema)
+        .parse(
+          JSON.parse(
+            String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+          ),
+        );
+      expect(copy?.data.kind === "settings" && copy.data.routines[0]?.exercises).toEqual([
+        { ...inclinePushUp, load: "bodyweight" },
+      ]);
+    }
+  });
+
+  test("a plan near the size limit keeps a copy earlier builds can open, without the added load types", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const wallSit = {
+      id: "wall-sit",
+      name: "Wall sit",
+      sets: 1,
+      min: 20,
+      max: 45,
+      mode: "seconds",
+      side: false,
+      rest: 90,
+    } as const;
+    const routine = {
+      id: "00000000-0000-4000-8000-00000000017a",
+      name: "Home",
+      exercises: Array.from({ length: 15 }, () => wallSit),
+    };
+    const session = (day: number, index: number) => ({
+      type: "strength" as const,
+      id: `00000000-0000-4000-8${String(day).padStart(3, "0")}-${String(index).padStart(12, "0")}`,
+      routine,
+    });
+    // Added sessions on enough days to bring the plan just under the limit.
+    const extraSessions: Record<string, unknown[]> = {};
+    const base = { ...contractSixteenSettings, extraSessions };
+    for (let day = 0; JSON.stringify(base).length < 4.5 * 1024 * 1024 - 30_000; day += 1)
+      extraSessions[new Date(Date.UTC(2027, 0, 1 + day)).toISOString().slice(0, 10)] = Array.from(
+        { length: 7 },
+        (_, i) => session(day, i),
+      );
+    const settings = settingsSchema.parse(base);
+    storage.writeSnapshot(
+      owner,
+      [{ id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settings }],
+      17,
+    );
+    for (const version of [6, 7]) {
+      const copy = z
+        .array(recordSchema)
+        .parse(
+          JSON.parse(
+            String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+          ),
+        );
+      const saved = copy[0]?.data.kind === "settings" ? copy[0].data : undefined;
+      expect(Object.values(saved?.extraSessions ?? {})[0]?.[0]).toEqual(session(0, 0));
+    }
   });
 
   test("reopening keeps the snapshot an earlier build saved since, as a copy it can read", () => {

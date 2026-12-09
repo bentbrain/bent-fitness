@@ -15,7 +15,7 @@ import {
 } from "@bent/fitness-contracts/onboarding";
 import {
   atGym,
-  homeEquipment,
+  setupEquipment,
   profileOnly,
   rankTemplates,
   setupDays,
@@ -138,6 +138,7 @@ export function Onboarding({
       {step === "profile" ? (
         <ProfileStep
           profile={profile}
+          contract={sync.storedContract}
           ageText={ageText}
           timezone={timezone}
           error={error}
@@ -243,6 +244,7 @@ export function Onboarding({
 
 function ProfileStep({
   profile,
+  contract,
   ageText,
   timezone,
   error,
@@ -251,6 +253,7 @@ function ProfileStep({
   onContinue,
 }: {
   profile: SetupProfile;
+  contract: number;
   ageText: string;
   timezone: string;
   error: string;
@@ -302,7 +305,7 @@ function ProfileStep({
           </Field>
           <Field label={setupCopy.equipment}>
             <View className="gap-1">
-              {homeEquipment.map((item) => (
+              {setupEquipment(contract).map((item) => (
                 <CheckRow
                   key={item}
                   label={equipmentNames[item]}
