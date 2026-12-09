@@ -137,9 +137,13 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
   const native = qualityJob(source, "fitness-ios-native-suite");
   assert.ok(
     native.includes(
-      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
+      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: xcode-27\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
     ),
   );
+  assert.ok(
+    native.includes("sudo xcode-select -s /Applications/Xcode_27.2.app\n"),
+  );
+  assert.ok(native.includes("native.mjs xcode 27.2\n"));
   assert.ok(native.includes("run: node scripts/roundtrip.mjs"));
   assert.ok(!native.includes("flows.mjs"));
   const gate = qualityJob(source, "fitness-ios-native");
@@ -425,6 +429,30 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       name,
     );
   }
+  // CodeQL analyzes Swift up to 6.3, so its jobs build with Xcode 26.6; the
+  // production build and the Simulator flows use the release's Xcode 27.2.
+  for (const [names, version] of [
+    [
+      [
+        "codeql-swift-build",
+        "codeql-swift-app",
+        "codeql-swift-modules",
+        "codeql-swift-tools",
+      ],
+      "26.6",
+    ],
+    [["production-build", "simulator-build", "simulator-flow"], "27.2"],
+  ])
+    for (const name of names) {
+      const body = job(name);
+      assert.ok(
+        body.includes(
+          `sudo xcode-select -s /Applications/Xcode_${version}.app\n`,
+        ),
+        name,
+      );
+      assert.ok(body.includes(`native.mjs xcode ${version}\n`), name);
+    }
   // One job builds the production app for the app and modules jobs: one unoptimised arm64 Simulator slice without a dSYM.
   const codeqlBuild = job("codeql-swift-build");
   assert.ok(
@@ -515,7 +543,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const production = job("production-build");
   assert.ok(
     production.includes(
-      "    name: Production build\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    name: Production build\n    runs-on: xcode-27\n    timeout-minutes: 20\n",
     ),
   );
   assert.ok(production.includes("    env:\n      APP_VARIANT: production\n"));
@@ -550,7 +578,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const build = job("simulator-build");
   assert.ok(
     build.includes(
-      "    name: Simulator flow build\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    name: Simulator flow build\n    runs-on: xcode-27\n    timeout-minutes: 20\n",
     ),
   );
   assert.match(
@@ -571,7 +599,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const flows = job("simulator-flow");
   assert.ok(
     flows.includes(
-      "    name: Simulator flow (${{ matrix.label }})\n    needs: simulator-build\n    runs-on: macos-26\n    # Room for two attempts on new Simulators, with cleanup, inside the limit.\n    timeout-minutes: 25\n",
+      "    name: Simulator flow (${{ matrix.label }})\n    needs: simulator-build\n    runs-on: xcode-27\n    # Room for two attempts on new Simulators, with cleanup, inside the limit.\n    timeout-minutes: 25\n",
     ),
   );
   for (const [label, flow] of [
@@ -746,7 +774,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       return [
         name,
         {
-          macos: /^    runs-on: macos-/m.test(body),
+          macos: /^    runs-on: (macos-26|xcode-27)$/m.test(body),
           runners: Math.max(1, shards),
           minutes,
           needs: needs(body),

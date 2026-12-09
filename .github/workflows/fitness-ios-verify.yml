@@ -60,6 +60,11 @@ concurrency:
 # GitHub's CodeQL check on every pull request neutral. check-sarif.mjs enforces
 # zero raw findings here, and each original report is kept as a workflow
 # artifact.
+# The production build and the Simulator flows use Xcode 27.2 on the xcode-27
+# image, as releases do. The CodeQL Swift jobs use Xcode 26.6 on macos-26:
+# CodeQL analyzes Swift up to 6.3 and can't trace builds under Xcode 27 or
+# macOS 27. Under Swift 6.3, code behind `#if compiler(>=6.4)` is left out
+# of the analysis.
 jobs:
   codeql-swift-build:
     # Builds the production app once for the app and modules CodeQL jobs,
@@ -449,7 +454,7 @@ jobs:
     # Info.plist and contents on the arm64 Simulator slice, SwiftLint, the
     # module's XCTest suite and the contract round trip.
     name: Production build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       APP_VARIANT: production
@@ -468,10 +473,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
       - name: Restore the React Native and CocoaPods downloads
         id: downloads
@@ -572,7 +577,7 @@ jobs:
     # Builds the development app against the local harness and the seeder
     # once, for the four flow shards.
     name: Simulator flow build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       # The flows run on an Apple silicon Simulator, so the builds make only
@@ -590,10 +595,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
       - name: Build the development app and the seeder
         run: node scripts/flows.mjs --build-only
@@ -612,7 +617,7 @@ jobs:
   simulator-flow:
     name: Simulator flow (${{ matrix.label }})
     needs: simulator-build
-    runs-on: macos-26
+    runs-on: xcode-27
     # Room for two attempts on new Simulators, with cleanup, inside the limit.
     timeout-minutes: 25
     strategy:
@@ -639,10 +644,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:

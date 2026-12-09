@@ -153,7 +153,7 @@ describe("committed release settings", () => {
     expect(() => checkEasJson({ ...easJson, cli: { ...easJson.cli, requireCommit: false } })).toThrow("committed");
     const other = structuredClone(easJson);
     other.build.base.ios.image = "latest";
-    expect(() => checkEasJson(other)).toThrow("macos-tahoe-26.5-xcode-26.6");
+    expect(() => checkEasJson(other)).toThrow("macos-tahoe-26.6-xcode-27.2");
   });
 
   test("the effective iOS build, with the production profile's ios settings applied, must be the store build", () => {
@@ -167,7 +167,7 @@ describe("committed release settings", () => {
       return changed;
     };
     expect(() => checkEasJson(withIos({}))).not.toThrow();
-    expect(() => checkEasJson(withIos({ image: "latest" }))).toThrow("macos-tahoe-26.5-xcode-26.6");
+    expect(() => checkEasJson(withIos({ image: "latest" }))).toThrow("macos-tahoe-26.6-xcode-27.2");
     for (const ios of [
       { environment: "development" },
       { distribution: "internal" },
@@ -190,7 +190,7 @@ describe("committed release settings", () => {
       { autoIncrement: "true" },
       { autoIncrement: "buildNumber" },
       { buildConfiguration: "release" },
-      { image: ["macos-tahoe-26.5-xcode-26.6"] },
+      { image: ["macos-tahoe-26.6-xcode-27.2"] },
     ])
       expect(() => checkEasJson(withIos(ios))).toThrow("Release store build");
     expect(() =>
@@ -240,10 +240,10 @@ describe("committed release settings", () => {
 
   test("the EAS build hook checks the runner's Xcode", () => {
     const scripts = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts;
-    expect(scripts["eas-build-post-install"]).toBe("node scripts/native.mjs xcode 26.6");
-    expect(() => checkXcodeLog("[POST_INSTALL_HOOK] Verified Xcode 26.5.\n")).toThrow("Xcode 26.6");
-    expect(() => checkXcodeLog("...\n[POST_INSTALL_HOOK] Verified Xcode 26.6.\n")).not.toThrow();
-    expect(() => checkXcodeLog(undefined)).toThrow("Xcode 26.6");
+    expect(scripts["eas-build-post-install"]).toBe("node scripts/native.mjs xcode 27.2");
+    expect(() => checkXcodeLog("[POST_INSTALL_HOOK] Verified Xcode 26.6.\n")).toThrow("Xcode 27.2");
+    expect(() => checkXcodeLog("...\n[POST_INSTALL_HOOK] Verified Xcode 27.2.\n")).not.toThrow();
+    expect(() => checkXcodeLog(undefined)).toThrow("Xcode 27.2");
   });
 
   test("a failed build names only the phase it stopped in, in capitals", () => {
@@ -1207,8 +1207,10 @@ describe("the Deploy Fitness iOS workflow", () => {
         expect(job.if).toContain(guard);
       // Each job waits for the owner's approval of the production environment.
       expect(job.environment).toEqual({ name: "fitness-ios-production" });
-      expect(job["runs-on"]).toBe("macos-26");
     }
+    // The build job builds with Xcode 27.2; the submit job runs no build.
+    expect(buildJob["runs-on"]).toBe("xcode-27");
+    expect(submitJob["runs-on"]).toBe("macos-26");
     expect(buildJob["timeout-minutes"]).toBeLessThanOrEqual(210);
     // The submit job waits up to three hours for EAS to finish the submission.
     expect(submitJob["timeout-minutes"]).toBeLessThanOrEqual(360);
@@ -1655,10 +1657,10 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(steps[index(/check-profile/)].run).toContain(
       '--plugin-package "$toolchain/node_modules/eas-cli-local-build-plugin/package.json"',
     );
-    // Xcode 26.6 is selected and checked after the workspace install, before the build.
+    // Xcode 27.2 is selected and checked after the workspace install, before the build.
     const xcode = index(/xcode-select/);
-    expect(steps[xcode].run).toContain("sudo xcode-select -s /Applications/Xcode_26.6.app");
-    expect(steps[xcode].run).toContain("node apps/fitness-ios/scripts/native.mjs xcode 26.6");
+    expect(steps[xcode].run).toContain("sudo xcode-select -s /Applications/Xcode_27.2.app");
+    expect(steps[xcode].run).toContain("node apps/fitness-ios/scripts/native.mjs xcode 27.2");
     expect(xcode).toBeGreaterThan(index(/\.github\/actions\/setup/));
     expect(xcode).toBeLessThan(index(/ build --local --profile production/));
     // The build log stays in the build job, which checks it for the Xcode check before sealing the archive.

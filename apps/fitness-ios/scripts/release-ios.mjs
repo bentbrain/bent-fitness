@@ -68,8 +68,8 @@ const repoRoot = resolve(app, "../..");
 const FITNESS_ORIGIN = "https://fitness.bent.build";
 const REPOSITORY = "bentbrain/bent-fitness";
 const WORKFLOW = "deploy-fitness-ios.yml";
-const XCODE = "26.6";
-const IMAGE = "macos-tahoe-26.5-xcode-26.6";
+const XCODE = "27.2";
+const IMAGE = "macos-tahoe-26.6-xcode-27.2";
 const SHA = /^[a-f0-9]{40}$/;
 const MINUTE = 60_000;
 /** A check's own failure. Its message is fixed text and validated values only, never response content. */
