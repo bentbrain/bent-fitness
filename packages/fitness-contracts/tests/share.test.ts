@@ -477,11 +477,11 @@ describe("card layout", () => {
 
   test("keeps long figures, rows and split charts inside the card", () => {
     // Each text's horizontal extent, from its position, anchor and monospaced advance.
-    const overflow = (svg: string) =>
-      [...svg.matchAll(/<text ([^>]*)>([^<]*)</g)]
-        .map(([, attributes, escaped]) => {
+    const overflow = (svg: string) => {
+      const texts = [...svg.matchAll(/<text ([^>]*)>([^<]*)</g)].map(
+        ([, attributes, escaped]) => {
           const attribute = (name: string) =>
-            attributes!.match(new RegExp(` ${name}="([^"]*)"`))?.[1];
+            attributes!.match(new RegExp(`(?:^| )${name}="([^"]*)"`))?.[1];
           const value = escaped!
             .replaceAll("&lt;", "<")
             .replaceAll("&gt;", ">")
@@ -495,15 +495,36 @@ describe("card layout", () => {
           const left =
             Number(attribute("x")) -
             (anchor === "end" ? width : anchor === "middle" ? width / 2 : 0);
-          return { value, left, right: left + width };
-        })
+          return {
+            value,
+            baseline: Number(attribute("y")),
+            left,
+            right: left + width,
+          };
+        },
+      );
+      // Texts on the same line, such as neighbouring figures, mustn't run into each other.
+      const collisions = texts.flatMap((text, index) =>
+        texts
+          .slice(index + 1)
+          .filter(
+            (other) =>
+              Math.abs(other.baseline - text.baseline) < 1 &&
+              other.left < text.right - 0.5 &&
+              text.left < other.right - 0.5,
+          )
+          .map((other) => `${text.value} over ${other.value}`),
+      );
+      return texts
         .filter((text) => text.left < -0.5 || text.right > 360.5)
         .map((text) => text.value)
         .concat(
           [...svg.matchAll(/<rect [^>]*width="(-[\d.]+)"/g)].map(
             () => "negative bar",
           ),
+          collisions,
         );
+    };
     const long = {
       ...workout,
       finishedAt: "2026-12-08T08:05:00.000Z",

@@ -399,10 +399,20 @@ function statGrid(
             width: colWidth,
             align: frame.align,
           };
-          const valueWidth = textWidth(stat.value, styles.stat);
           const unitWidth = stat.unit
             ? 3 + textWidth(stat.unit, styles.statUnit)
             : 0;
+          // A long figure, such as a run over an hour, steps down a size to stay in its column.
+          const style: Style = {
+            ...styles.stat,
+            size: fitSize(
+              styles.stat.size,
+              colWidth,
+              (at) =>
+                textWidth(stat.value, { ...styles.stat, size: at }) + unitWidth,
+            ),
+          };
+          const valueWidth = textWidth(stat.value, style);
           const total = valueWidth + unitWidth;
           const left =
             cell.align === "start"
@@ -413,14 +423,7 @@ function statGrid(
           const baseline = top + labelCap + 9 + valueCap;
           return (
             label(draw, stat.label, cell).draw(top) +
-            textEl(
-              draw,
-              stat.value,
-              left,
-              baseline,
-              styles.stat,
-              draw.tone.text,
-            ) +
+            textEl(draw, stat.value, left, baseline, style, draw.tone.text) +
             (stat.unit
               ? textEl(
                   draw,

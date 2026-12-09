@@ -57,7 +57,9 @@ actor ShareRoutes {
   func locations(for key: ShareRouteKey) async -> [CLLocation] {
     if let known = routes[key] { return known }
     let found = await SyncService.shared.runRoute(start: key.start, seconds: key.seconds, metres: key.metres) ?? []
-    // Keep only the latest few runs.
+    // Keep only the latest few runs. An empty result isn't kept, so the route turns up once
+    // Apple Health allows it.
+    guard !found.isEmpty else { return found }
     if routes.count > 4 { routes.removeAll() }
     routes[key] = found
     return found
