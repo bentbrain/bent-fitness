@@ -115,6 +115,8 @@ function useChartsSpec(
         heartRateValue: copy.heartRateValue,
         elevationValue: copy.elevationValue,
         cadenceValue: copy.cadenceValue,
+        zoneLabel: copy.zoneLabel,
+        zoneValue: copy.zoneValue,
       },
       heights: scaledRunChartHeights(fontScale),
     };

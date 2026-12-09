@@ -77,6 +77,10 @@ struct RunChartText: Record {
   @Field var heartRateValue: String = ""
   @Field var elevationValue: String = ""
   @Field var cadenceValue: String = ""
+  /// The heart-rate zone at the selected moment, with `{value}` for its number: `zoneLabel`, such as
+  /// `Z{value}`, shows beside the zone's dot, and VoiceOver reads `zoneValue`, such as `zone {value}`.
+  @Field var zoneLabel: String = ""
+  @Field var zoneValue: String = ""
 }
 
 /// Each chart's height in points, so JavaScript can size the view for the layout.
