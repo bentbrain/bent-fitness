@@ -841,6 +841,7 @@ function SetNumber({
   max,
   step,
   boxed = true,
+  dense = false,
   onEdit,
 }: {
   inputs: WorkoutInputs;
@@ -855,6 +856,11 @@ function SetNumber({
   step: string;
   /** Draws the field's box; an unselected set's fields show only their values. */
   boxed?: boolean;
+  /**
+   * One of four fields in a row: on phones its text is 16px with less
+   * padding, so a weight such as 12.25 shows in full.
+   */
+  dense?: boolean;
   /**
    * A person pressed the field or typed in it. Moving focus through it
    * isn't an edit. A press selects before the last set's blur can show a
@@ -897,6 +903,7 @@ function SetNumber({
         boxed
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
+        dense && "max-sm:px-1 max-sm:text-base",
       )}
       // A press selects before the last set's blur can show a message and
       // move this field. Touch sends mousedown only for a completed tap, so
@@ -1061,6 +1068,7 @@ function SetInput({
   set,
   spec,
   boxed,
+  dense,
   onEdit,
 }: {
   inputs: WorkoutInputs;
@@ -1069,6 +1077,7 @@ function SetInput({
   set: string;
   spec: SetField;
   boxed?: boolean;
+  dense?: boolean;
   onEdit?: () => void;
 }) {
   const key = fieldKey(ei, si, spec.field);
@@ -1088,6 +1097,7 @@ function SetInput({
       max={spec.max}
       step={spec.step}
       boxed={boxed}
+      dense={dense}
       onEdit={onEdit}
     />
   );
@@ -1731,7 +1741,10 @@ function ExerciseCard({
       </div>
       <div
         aria-hidden="true"
-        className="flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase"
+        className={cn(
+          "flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase",
+          fields.length > 3 && "max-sm:gap-1.5",
+        )}
       >
         <span className="w-12 flex-none">Set</span>
         {fields.map((spec) => (
@@ -1806,7 +1819,12 @@ function SetRow({
       className="group/set relative isolate grid gap-2.5 border-t border-border px-4 py-3 transition-colors data-selected:bg-muted"
       onBlur={leaveSet(inputs, ei, si)}
     >
-      <div className="flex items-center gap-2">
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          fields.length > 3 && "max-sm:gap-1.5",
+        )}
+      >
         <Button
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
@@ -1827,6 +1845,7 @@ function SetRow({
               set={name}
               spec={spec}
               boxed={selected}
+              dense={fields.length > 3}
               onEdit={select}
             />
           </div>
