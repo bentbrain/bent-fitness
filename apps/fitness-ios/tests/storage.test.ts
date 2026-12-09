@@ -195,11 +195,14 @@ describe("device storage", () => {
       CREATE TABLE drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
     `);
     // owner signed out of an older v9 build (no fitness:records:v9 marker left);
-    // its mirror in v8 must not restore it, while newer drafts stay.
+    // its mirror and queue in v8 must not restore it, while newer drafts stay.
     sqlite.query("INSERT INTO snapshots_v9 VALUES (?, ?)").run(owner, JSON.stringify(records));
     sqlite.query("INSERT INTO pending_v9 VALUES (?, ?, ?, ?)").run(operation(1), owner, 10, JSON.stringify(queued));
     sqlite.query("INSERT INTO contracts_v9 VALUES (?, ?)").run(owner, 19);
     sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(owner, JSON.stringify(records));
+    sqlite
+      .query("INSERT INTO pending_v8 VALUES (?, ?, ?, ?)")
+      .run(operation(3), owner, 15, JSON.stringify(change(operation(3), 15)));
     sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "fitness:records:v8", '{"pending":[]}');
     sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "typed", "12");
     // other signed out of a v8 build (no fitness:records:v8 marker left).

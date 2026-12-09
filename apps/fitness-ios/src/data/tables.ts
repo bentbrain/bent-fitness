@@ -148,7 +148,7 @@ export function openTables(db: Database) {
       // Preserve sign-out semantics from marker-based builds before migrating:
       // rows whose generation marker was removed at sign-out are discarded.
       const signedOutV9 = "SELECT owner FROM snapshots_v9 WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)";
-      for (const table of [...legacySnapshots, ...legacyContracts]) {
+      for (const table of legacyTables) {
         if (present.has(table)) db.runSync(`DELETE FROM ${table} WHERE owner IN (${signedOutV9})`, v9Marker);
       }
       for (const table of ["snapshots_v9", "pending_v9", "contracts_v9"] as const) {
