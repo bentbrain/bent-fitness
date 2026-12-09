@@ -858,7 +858,7 @@ function SetNumber({
   boxed?: boolean;
   /**
    * One of four fields in a row: on phones its text is 16px with less
-   * padding, so a weight such as 12.25 shows in full.
+   * padding and no steppers, so a weight such as 12.25 shows in full.
    */
   dense?: boolean;
   /**
@@ -903,7 +903,10 @@ function SetNumber({
         boxed
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
-        dense && "max-sm:px-1 max-sm:text-base",
+        // The browser's number steppers would take the room the value
+        // needs, so they're hidden; the arrow keys still step the value.
+        dense &&
+          "max-sm:[appearance:textfield] max-sm:px-0.5 max-sm:text-center max-sm:text-base max-sm:[&::-webkit-inner-spin-button]:appearance-none max-sm:[&::-webkit-outer-spin-button]:appearance-none",
       )}
       // A press selects before the last set's blur can show a message and
       // move this field. Touch sends mousedown only for a completed tap, so
@@ -1748,7 +1751,13 @@ function ExerciseCard({
       >
         <span className="w-12 flex-none">Set</span>
         {fields.map((spec) => (
-          <span key={spec.field} className="min-w-0 flex-1 truncate">
+          <span
+            key={spec.field}
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              fields.length > 3 && "max-sm:text-center",
+            )}
+          >
             {spec.heading}
           </span>
         ))}
