@@ -10,6 +10,7 @@ import {
   samePlace,
   selectedSet,
   setState,
+  unkeptKeys,
 } from "../src/workout-session";
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -130,5 +131,26 @@ describe("workout set selection", () => {
       })),
     };
     expect(exerciseState(done, false)).toBe("done");
+  });
+});
+
+describe("typed values leaving would lose", () => {
+  const entry = (text: string) => ({ text, base: "8", units: "kg" as const });
+  test("values the device kept are not lost", () => {
+    const kept = { "0:0:value": entry("9"), "0:1:value": entry("") };
+    expect(unkeptKeys({ ...kept }, kept)).toEqual([]);
+    expect(unkeptKeys({}, kept)).toEqual([]);
+  });
+  test("values typed after the device stopped keeping them are lost", () => {
+    const kept = { "0:0:value": entry("9") };
+    // Typed again after storage failed, so the device holds the older text.
+    expect(unkeptKeys({ "0:0:value": entry("700") }, kept)).toEqual([
+      "0:0:value",
+    ]);
+    // Typed in a field the device never kept.
+    expect(
+      unkeptKeys({ "0:0:value": entry("9"), "1:0:value": entry("x") }, kept),
+    ).toEqual(["1:0:value"]);
+    expect(unkeptKeys({ "1:0:value": entry("x") }, {})).toEqual(["1:0:value"]);
   });
 });

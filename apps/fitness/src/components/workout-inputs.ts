@@ -13,6 +13,7 @@ import {
   workoutSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Settings, Workout } from "@bent/fitness-contracts/domain";
+import { unkeptKeys } from "@bent/fitness-contracts/workout-session";
 
 type Units = Settings["units"];
 /**
@@ -429,6 +430,8 @@ export function useWorkoutInputs({
   useLayoutEffect(() => {
     latest.current = { workout, buffer, save, units };
   });
+  // The typed values as browser storage last kept them.
+  const stored = useRef<InputBuffer>(storage?.buffer ?? {});
   const write = useCallback(
     (next: InputBuffer, replace = false) => {
       latest.current = { ...latest.current, buffer: next };
@@ -438,6 +441,7 @@ export function useWorkoutInputs({
         if (!storage) throw Error("Device storage is unavailable");
         if (replace) storage.clear();
         else storage.write(next);
+        stored.current = replace ? {} : next;
         setStorageError("");
       } catch {
         setStorageError(
@@ -528,11 +532,19 @@ export function useWorkoutInputs({
     },
     [write],
   );
+  const flush = useCallback(() => {
+    if (Object.keys(latest.current.buffer).length) commit({ background: true });
+  }, [commit]);
+  /**
+   * Saves valid typed values before the person leaves the workout. Returns
+   * whether any typed value is left that is neither saved to the account
+   * nor kept in browser storage.
+   */
+  const losesOnClose = useCallback(() => {
+    flush();
+    return unkeptKeys(latest.current.buffer, stored.current).length > 0;
+  }, [flush]);
   useEffect(() => {
-    const flush = () => {
-      if (Object.keys(latest.current.buffer).length)
-        commit({ background: true });
-    };
     const hidden = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -545,7 +557,7 @@ export function useWorkoutInputs({
       document.removeEventListener("visibilitychange", hidden);
       flush();
     };
-  }, [commit]);
+  }, [flush]);
   function text(key: string) {
     const entry = buffer[key];
     return entry
@@ -590,6 +602,7 @@ export function useWorkoutInputs({
   /** Removes the typed values in a snapshot from typedOnDevice, in every tab. */
   function clearSeen(seen: string) {
     storage?.clearSeen(seen);
+    stored.current = {};
     latest.current = { ...latest.current, buffer: {} };
     setBuffer({});
     setErrors({});
@@ -603,6 +616,9 @@ export function useWorkoutInputs({
   }
   return {
     pending: Object.keys(buffer).length > 0,
+    /** Typed values are held only in memory, because browser storage couldn't keep them. */
+    memoryOnly: storageError !== "" && Object.keys(buffer).length > 0,
+    losesOnClose,
     errors,
     // A held field the editor no longer shows has nothing to review.
     held: held.filter((key) => !hiddenField(workout, key)),

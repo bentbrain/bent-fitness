@@ -3,7 +3,8 @@ import type { Workout } from "./domain";
 /*
  * The workout logger's set rules, shared by the website and the iPhone app:
  * which exercise is open, which set Done and Skip act on, each set's and
- * exercise's status circle, and how Done and Skip mark and clear a set.
+ * exercise's status circle, how Done and Skip mark and clear a set, and
+ * which typed values leaving the workout would lose.
  */
 
 type Exercise = Workout["exercises"][number];
@@ -79,4 +80,21 @@ export function exerciseState(exercise: Exercise, current: boolean) {
       ? ("done" as const)
       : ("skipped" as const);
   return current ? ("inProgress" as const) : ("planned" as const);
+}
+
+/**
+ * Fields typed in `typed` that the device hasn't kept: missing from `kept`,
+ * the values last written to device storage, or different there. Once the
+ * valid values are saved to the account, any field left here would be lost
+ * by leaving the workout.
+ */
+export function unkeptKeys<Entry>(
+  typed: Record<string, Entry>,
+  kept: Record<string, Entry>,
+) {
+  return Object.entries(typed)
+    .filter(
+      ([key, entry]) => JSON.stringify(kept[key]) !== JSON.stringify(entry),
+    )
+    .map(([key]) => key);
 }

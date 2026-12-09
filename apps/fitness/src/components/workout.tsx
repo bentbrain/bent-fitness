@@ -50,6 +50,7 @@ import { agentMovedFocus, plainName, useAgentCheck } from "./agent-hooks";
 import { fits, Hidden, SelectField } from "./fields";
 import { fieldKey, setKeys, useWorkoutInputs } from "./workout-inputs";
 import type { NumberField, WorkoutInputs } from "./workout-inputs";
+import { useLeaveWithTypedValues } from "./workout-leave";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { editStatus, seenTarget } from "./record-edit";
@@ -106,6 +107,7 @@ export function WorkoutEditor({
     legacyStorageKey: legacyWorkoutInputKey(owner, entry.id),
     save: (next) => sync.put(next, entry.id),
   });
+  useLeaveWithTypedValues(inputs);
   const typedHere = inputs.typedOnDevice();
   useEffect(() => {
     setInputPending(inputs.pending);

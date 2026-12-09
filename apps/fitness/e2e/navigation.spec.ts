@@ -2563,6 +2563,65 @@ test("returning to invalid text after a cleanup failure never saves the abandone
   ).toBe(before.exercises[0]?.sets[0]?.value);
 });
 
+test("leaving a workout asks first only while typed values are held in memory", async ({
+  page,
+}) => {
+  const workoutId = await startPastWorkout(page);
+  const owner = await ownerId(page);
+  const key = `bent:fitness:inputs:v2:${owner}:${workoutId}`;
+  const reps = (set: number) =>
+    page.getByRole("spinbutton", {
+      name: `Goblet squat set ${set} reps`,
+      exact: true,
+    });
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => asked.push(dialog.message()));
+  // Text over the limit stays in browser storage, so leaving doesn't ask.
+  await reps(1).fill("700");
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/workout/);
+  expect(asked).toEqual([]);
+  await page.getByRole("link", { name: "Resume workout", exact: true }).click();
+  await expect(reps(1)).toHaveValue("700");
+  await page.evaluate((prefix) => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith(`${prefix}:entry:`))
+        throw new DOMException("Storage is full", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  }, key);
+  // Typed after storage failed: 800 can't be saved or kept, 17 can be saved.
+  await reps(1).fill("800");
+  await reps(2).fill("17");
+  await expect(
+    page.getByText("Typed values could not be kept on this device.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const question =
+    "Leave without saving typed values?\n\nSome typed values could not be saved to your account or kept on this device.";
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
+  await expect.poll(() => asked).toEqual([question]);
+  await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(reps(1)).toHaveValue("800");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  expect(
+    (await workoutData(page, workoutId)).exercises[0]?.sets[1]?.value,
+  ).toBe(17);
+  // Closing the tab uses the browser's own prompt.
+  const unload = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const prompt = await unload;
+  expect(prompt.type()).toBe("beforeunload");
+  await prompt.dismiss();
+  expect(page.isClosed()).toBe(false);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("link", { name: "Back to week", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/workout/);
+});
+
 test("a partial migration failure cannot restore input after Skip", async ({
   page,
 }, info) => {

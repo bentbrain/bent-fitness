@@ -3,6 +3,8 @@ import { displayLoad, loadWording, toKg, workoutSchema } from "@bent/fitness-con
 import type { Exercise, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { parseRestOverride } from "@bent/fitness-contracts/timing";
 
+export { unkeptKeys } from "@bent/fitness-contracts/workout-session";
+
 /*
  * Typed workout values. Text typed into a set field stays on this iPhone
  * until the person leaves the set, presses a set action or finishes. It is
@@ -234,16 +236,6 @@ function parse<T>(raw: string | null, schema: z.ZodType<T>) {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Keys typed in `buffer` that this iPhone hasn't kept: missing from `stored`,
- * the last draft written to the iPhone, or different there.
- */
-export function unkeptKeys(buffer: InputBuffer, stored: InputBuffer) {
-  return Object.entries(buffer)
-    .filter(([key, entry]) => JSON.stringify(stored[key]) !== JSON.stringify(entry))
-    .map(([key]) => key);
 }
 
 /**
