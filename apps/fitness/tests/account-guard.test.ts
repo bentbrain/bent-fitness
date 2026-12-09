@@ -718,6 +718,25 @@ test("a first load runs again while account services are unavailable, for as lon
   expect(checked.sent()).toBe(1);
   expect(checkedWaits).toEqual([]);
   stopSlowCheck();
+  // A refusal that comes too late for another run shows at once, without
+  // waiting for Clerk's check.
+  const stopStalledCheck = guard.checkSignInWith(
+    () => new Promise<void>(() => {}),
+  );
+  let lateTime = 0;
+  const late = await guard
+    .sendAfterSignInCheck(
+      async () => {
+        lateTime = 19_500;
+        throw new guard.ServicesUnavailable();
+      },
+      () => session,
+      live,
+      { whileUnavailable: true, now: () => lateTime },
+    )
+    .catch((error: unknown) => error);
+  expect(late).toBeInstanceOf(guard.ServicesUnavailable);
+  stopStalledCheck();
   guard.checkSignInWith(async () => undefined);
 
   // After the first load, the refusal runs once more, as for nobody.

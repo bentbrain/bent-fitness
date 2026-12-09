@@ -254,11 +254,17 @@ export async function sendAfterSignInCheck<T>(
       if (!(error instanceof SignedOut) || before === null) throw error;
       const unavailable =
         whileUnavailable && error instanceof ServicesUnavailable;
-      if (!unavailable && resent) throw error;
+      // A refusal too late for another run stands without waiting for Clerk.
+      if (
+        unavailable
+          ? unavailableRetryWait(runs, now() - started) === null
+          : resent
+      )
+        throw error;
       if (!unavailable) resent = true;
       await unlessAborted(checkSignIn(), signal);
       if (signal.aborted || session() !== before) throw error;
-      // Clerk's check can run long, so the wait is set once it's done.
+      // Clerk's check can run long, so the wait is set again once it's done.
       const wait = unavailable
         ? unavailableRetryWait(runs, now() - started)
         : retryMs;
