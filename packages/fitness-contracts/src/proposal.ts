@@ -2,17 +2,13 @@
  * Plan proposals: a training plan an assistant suggests and the owner
  * accepts in the app. A proposal names catalogue exercises by id with their
  * sets, ranges and rest, and can include exercises the assistant writes for
- * the account when the catalogue has nothing that fits. Accepting it
+ * the account: a movement the catalogue doesn't have, or the owner's own
+ * version of one it does. Accepting it
  * applies what the proposal specifies, including recurring and dated structured runs.
  */
 import { z } from "zod";
-import { catalogue, catalogueEntry, equipmentNames } from "./catalogue";
-import type { CatalogueExercise } from "./catalogue";
-import {
-  catalogueMatch,
-  isCustomExerciseId,
-  normaliseExerciseName,
-} from "./custom";
+import { catalogueEntry, equipmentNames } from "./catalogue";
+import { isCustomExerciseId, normaliseExerciseName } from "./custom";
 import {
   addDays,
   customExerciseSchema,
@@ -74,7 +70,7 @@ function proposalExercisesField<T extends z.ZodType>(exercise: T) {
     .max(10)
     .optional()
     .describe(
-      "Exercises written for this account, only for movements the catalogue doesn't have. Each has the planning details of a catalogue entry, a starting prescription and a written guide: setup, two to six steps and what to watch for. The app shows them as written by the assistant, without pictures. Use each in a routine. Accepted custom exercises stay in the account, up to 40. An id already in the account rewrites that exercise's guide and keeps its name and how it is recorded; give a different movement its own id.",
+      "Exercises written for this account, for a movement the catalogue doesn't have or the owner's own version of one it does. Search fitness_list_exercises first and use the catalogue id when its exercise is the one the owner wants. Each has the planning details of a catalogue entry, a starting prescription and a written guide: setup, two to six steps and what to watch for. The app shows them as written by the assistant, without pictures. Use each in a routine. Accepted custom exercises stay in the account, up to 40. An id already in the account rewrites that exercise's guide and keeps its name and how it is recorded; give a different movement its own id.",
     );
 }
 
@@ -362,31 +358,19 @@ export function proposedPrescription(
  * The settings `plan` produces from `current` on `today`. The proposed
  * routines and week get the full plan checks, and the result must be valid
  * settings. Exercises take their name, mode and sides from the catalogue or
- * their custom exercise. A custom exercise the catalogue already covers, one
- * no routine uses, or one that reuses an id, from the account or its
- * recorded workouts in `records`, for a different movement or way of
- * recording is an error. The result keeps every custom exercise the account
- * had, with the proposal's added or rewritten, up to the account's limit.
- *
- * Set `stored` for a proposal saved earlier: the catalogue may have added
- * one of its custom exercises since, and the owner can still accept it and
- * switch to the catalogue entry afterwards. `entries` are the catalogue
- * entries a custom exercise must not repeat, by default the whole catalogue.
+ * their custom exercise. A custom exercise is the account's own, even when
+ * a catalogue entry has a similar name. One no routine uses, or one that
+ * reuses an id, from the account or its recorded workouts in `records`, for
+ * a different movement or way of recording is an error. The result keeps
+ * every custom exercise the account had, with the proposal's added or
+ * rewritten, up to the account's limit.
  */
 export function reviewPlan(
   current: Settings,
   plan: StoredPlan,
   today: string,
   records: readonly RecordEntry[] = [],
-  {
-    stored = false,
-    entries = catalogue,
-    checkActivity = true,
-  }: {
-    stored?: boolean;
-    entries?: readonly CatalogueExercise[];
-    checkActivity?: boolean;
-  } = {},
+  { checkActivity = true }: { checkActivity?: boolean } = {},
 ): PlanCheck {
   const errors: PlanCheck["warnings"] = [];
   const keepRepeating = !plan.routines && !plan.schedule;
@@ -473,12 +457,6 @@ export function reviewPlan(
       errors.push({
         path: at,
         message: `${custom.name} isn't in any routine. Use it in a routine or leave it out.`,
-      });
-    const match = stored ? undefined : catalogueMatch(custom, entries);
-    if (match)
-      errors.push({
-        path: at,
-        message: `${custom.name} is in the exercise catalogue as ${match.id}. Use that id instead of writing it.`,
       });
   });
   const library = proposalCustomExercises(current, plan);
@@ -1178,7 +1156,6 @@ export function proposalPreviewSettings(
 ): Settings {
   if (accepted) return accepted;
   const checked = reviewPlan(current, plan, today, records, {
-    stored: true,
     checkActivity: false,
   });
   if (checked.ok) return checked.settings;

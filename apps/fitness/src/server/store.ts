@@ -386,7 +386,6 @@ export async function decideProposal(
         proposal.plan,
         localDate(settings.timezone),
         await workoutRecords(sql, owner),
-        { stored: true },
       );
       if (!check.ok)
         throw new StoreRuleError(

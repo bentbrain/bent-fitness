@@ -929,7 +929,7 @@ test("a dated run replacing a moved session names that session", () => {
     summary: "Add a tempo run",
     datedRuns: { [wednesday]: tempo },
   });
-  const checked = reviewPlan(current, plan, monday, [], { stored: true });
+  const checked = reviewPlan(current, plan, monday);
   if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
   expect(checked.settings.dayPlans?.[wednesday]?.type).toBe("run");
   const item = proposalRunSchedule(

@@ -953,7 +953,7 @@ test.skipIf(!configured)(
     expect(await pendingProposal(writer)).toBeNull();
 
     setMinimumAppContractForTests();
-    const { client, call, failure, instructions } = await connect(writer);
+    const { client, call, instructions } = await connect(writer);
     const offered = (await client.listTools()).tools.find(
       (t) => t.name === "fitness_propose_plan",
     )?.inputSchema.properties;
@@ -965,10 +965,12 @@ test.skipIf(!configured)(
       z.object({ customMovements: z.array(z.string()) }),
     );
     expect(catalogueOptions.customMovements).toContain("sled-push");
-    // A custom exercise the catalogue already has is refused.
-    expect(
-      await failure("fitness_propose_plan", {
-        requestId: key(),
+    // A custom exercise named like a catalogue entry is the owner's own
+    // version, so the proposal keeps it.
+    const ownVersion = await call(
+      "fitness_propose_plan",
+      {
+        dryRun: true,
         ...withCustom,
         customExercises: [
           {
@@ -992,8 +994,15 @@ test.skipIf(!configured)(
             ],
           },
         ],
+      },
+      z.object({
+        preview: z.object({
+          valid: z.boolean(),
+          errors: z.array(z.object({ message: z.string() })),
+        }),
       }),
-    ).toContain("in the exercise catalogue as squat");
+    );
+    expect(ownVersion.preview).toMatchObject({ valid: true, errors: [] });
     const made = await call(
       "fitness_propose_plan",
       {

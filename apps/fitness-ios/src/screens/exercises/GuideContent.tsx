@@ -2,18 +2,15 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Alert, Linking, Pressable, View } from "react-native";
 import { openBrowserAsync } from "expo-web-browser";
-import { StackActions, useNavigation } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { useCSSVariable } from "uniwind";
-import { routineAddition, storedExercises } from "@bent/fitness-contracts";
-import { catalogue } from "@bent/fitness-contracts/catalogue";
-import { catalogueLinkFor, customExerciseFor, linkToCatalogue } from "@bent/fitness-contracts/custom";
-import { settingsId } from "@bent/fitness-contracts/domain";
+import { routineAddition } from "@bent/fitness-contracts";
+import { customExerciseFor } from "@bent/fitness-contracts/custom";
 import type { CustomExercise, Exercise } from "@bent/fitness-contracts/domain";
 import { guideIllustrated } from "@bent/fitness-contracts/guides";
 import type { Guide } from "@bent/fitness-contracts/guides";
 import { reportCopy } from "@bent/fitness-contracts/reports";
 import { useAccount } from "../../account/AccountProvider";
-import { Button } from "../../ui/Button";
 import { haptic } from "../../ui/haptics";
 import { LoadingImage } from "../../ui/Image";
 import { SkeletonsCovered } from "../../ui/Skeleton";
@@ -53,7 +50,7 @@ export function GuideContent({
   const { settings } = useAccount();
   const guide = guideFor(id);
   const custom = guide ? undefined : customExerciseFor(settings, id);
-  if (custom) return <WrittenGuide custom={custom} prescription={prescription} compact={compact} />;
+  if (custom) return <WrittenGuide custom={custom} prescription={prescription} />;
   if (!guide)
     return (
       <Card testID="exercise-guide-fallback" className="gap-2">
@@ -85,19 +82,10 @@ export function GuideContent({
 }
 
 /**
- * An exercise an assistant wrote for the account: a label, an offer to
- * switch to a catalogue guide once one covers it, a demonstration search,
- * how to record it, and its written steps.
+ * An exercise an assistant wrote for the account: a label, its written
+ * steps, how to record it and a demonstration search.
  */
-function WrittenGuide({
-  custom,
-  prescription,
-  compact,
-}: {
-  custom: CustomExercise;
-  prescription?: Exercise;
-  compact: boolean;
-}) {
+function WrittenGuide({ custom, prescription }: { custom: CustomExercise; prescription?: Exercise }) {
   return (
     <View className="gap-6" testID={`exercise-guide-${custom.id}`}>
       <View className="flex-row items-center gap-2" testID="exercise-written">
@@ -106,7 +94,6 @@ function WrittenGuide({
           {writtenLabel}
         </AppText>
       </View>
-      {compact ? null : <CatalogueLinkOffer id={custom.id} />}
       <GuideSteps setup={custom.setup} steps={custom.steps} avoid={custom.avoid} />
       <Recording id={custom.id} prescription={prescription} />
       <YouTubeLink
@@ -117,46 +104,6 @@ function WrittenGuide({
         testID="exercise-demonstration"
       />
     </View>
-  );
-}
-
-/** Offers to switch a written exercise to the catalogue entry that now covers it. */
-function CatalogueLinkOffer({ id }: { id: string }) {
-  const { settings, sync } = useAccount();
-  const navigation = useNavigation();
-  // Switch only to entries Fitness can store, so the save isn't refused.
-  const entries = storedExercises(catalogue, sync.storedContract);
-  const link = catalogueLinkFor(settings, id, entries);
-  if (!link) return null;
-  const pictured = guideIllustrated(link.entry.id);
-  const relink = () => {
-    const latest = sync.latest(settingsId);
-    if (latest.data?.kind !== "settings") return;
-    const current = catalogueLinkFor(latest.data, id, entries);
-    if (!current) return;
-    if (sync.put(linkToCatalogue(latest.data, id, current.entry), settingsId, latest.revision)) {
-      haptic("success");
-      navigation.dispatch(StackActions.replace("Exercise", { id: current.entry.id }));
-    } else {
-      haptic("error");
-      Alert.alert("Couldn't switch guides", sync.error || "Resolve the sync message and try again.");
-    }
-  };
-  return (
-    <Card className="gap-3" testID="exercise-catalogue-link">
-      <AppText weight="semibold">
-        {pictured ? "A guide with pictures is available" : "A catalogue guide is available"}
-      </AppText>
-      <AppText tone="secondary">
-        {link.entry.name} has {pictured ? "an illustrated" : "a written"} guide and a tutorial video. Use it in your
-        routines and planned sessions in place of this one. Workouts you recorded keep their results.
-      </AppText>
-      <Button
-        label={pictured ? "Use the illustrated guide" : "Use the catalogue guide"}
-        onPress={relink}
-        testID="exercise-catalogue-link-accept"
-      />
-    </Card>
   );
 }
 

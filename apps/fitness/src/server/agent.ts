@@ -2037,11 +2037,7 @@ function checkProposal(
     plan,
     a.today,
     access.read ? a.records : [],
-    {
-      entries: storedExercises(catalogue, contract),
-      checkActivity: access.read,
-      stored,
-    },
+    { checkActivity: access.read },
   );
   if (check.ok && requiredContract(check.settings) > contract)
     throw new AgentError(

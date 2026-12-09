@@ -1,20 +1,12 @@
 /**
- * Exercises an assistant writes for one account when the catalogue has
- * nothing that fits, and the rules that link one to a catalogue entry once
- * the catalogue covers it. Both apps show them from these rules.
+ * Exercises an assistant writes for one account: a movement the catalogue
+ * doesn't have, or the owner's own version of one it does. Each keeps its
+ * own guide. Both apps show them from these rules.
  */
 import { z } from "zod";
-import { exerciseContract } from "./app";
-import { catalogue, missingEquipment } from "./catalogue";
-import type { CatalogueExercise } from "./catalogue";
-import {
-  customExercisePrefix,
-  exercises,
-  loadTypeOf,
-  maximumExerciseLinks,
-  settingsSchema,
-} from "./domain";
-import type { CustomExercise, Exercise, Routine, Settings } from "./domain";
+import { catalogue } from "./catalogue";
+import { customExercisePrefix, exercises } from "./domain";
+import type { CustomExercise, Exercise, Settings } from "./domain";
 import { matchKey } from "./places";
 
 type WithCustom = Pick<Settings, "customExercises"> | null | undefined;
@@ -35,9 +27,9 @@ export function customExerciseFor(
 }
 
 /**
- * The exercise whose guide `id` opens: a custom exercise switched to the
- * catalogue opens the catalogue entry, such as from a workout started
- * before the switch.
+ * The exercise whose guide `id` opens: a custom exercise that
+ * `exerciseLinks` links to a catalogue entry opens the catalogue entry,
+ * such as from a workout started before the link.
  */
 export function guideExerciseId(settings: WithLinks, id: string) {
   return customExerciseFor(settings, id)
@@ -333,163 +325,4 @@ const demandLabels = new Set(
 export function demandExerciseName(name: string) {
   const normalised = normaliseExerciseName(name);
   return demandLabels.has(normalised) ? normalised : "other";
-}
-
-/** Names that differ only in spacing match: "push-ups" and "pushup". */
-const nameKey = (name: string) =>
-  singular(normaliseExerciseName(name).replace(/ /g, ""));
-
-type Matchable = Pick<
-  CustomExercise,
-  "name" | "mode" | "side" | "load" | "equipment"
->;
-
-/**
- * The catalogue entry that covers `exercise`: one named the same, by its
- * name or an alias, that records it the same way (reps or seconds, each
- * side or not, and the same load type) and needs no equipment the exercise
- * doesn't use. Entries added to the catalogue later match the same way,
- * except the floor exercises contract 15 added: their names, such as
- * "Lateral lunge" or "Glute bridge", also describe variations that move
- * differently, so a custom exercise named like one keeps its own guide.
- */
-export function catalogueMatch(
-  exercise: Matchable,
-  entries: readonly CatalogueExercise[] = catalogue,
-): CatalogueExercise | undefined {
-  const key = nameKey(exercise.name);
-  return entries.find(
-    (entry) =>
-      exerciseContract(entry.id) !== 15 &&
-      entry.mode === exercise.mode &&
-      entry.side === exercise.side &&
-      entry.load === exercise.load &&
-      missingEquipment(entry, exercise.equipment).length === 0 &&
-      [entry.name, ...(entry.aliases ?? [])].some(
-        (name) => nameKey(name) === key,
-      ),
-  );
-}
-
-/**
- * The account's custom exercise `id` and the catalogue entry that now
- * covers it, while the account can record another link and every routine
- * and dated plan records both the way the entry does.
- */
-export function catalogueLinkFor(
-  settings:
-    | (Pick<Settings, "customExercises" | "exerciseLinks"> &
-        Partial<Pick<Settings, "routines" | "dayPlans" | "extraSessions">>)
-    | null
-    | undefined,
-  id: string,
-  entries: readonly CatalogueExercise[] = catalogue,
-) {
-  if (Object.keys(settings?.exerciseLinks ?? {}).length >= maximumExerciseLinks)
-    return undefined;
-  const custom = customExerciseFor(settings, id);
-  const entry = custom ? catalogueMatch(custom, entries) : undefined;
-  if (!custom || !entry) return undefined;
-  // While a routine or dated plan records either exercise another way, such
-  // as in seconds or for each side, the switch waits: the two would share
-  // one history.
-  const planned = [
-    ...(settings?.routines ?? []),
-    ...Object.values(settings?.dayPlans ?? {}).flatMap((plan) =>
-      plan.routine ? [plan.routine] : [],
-    ),
-    ...Object.values(settings?.extraSessions ?? {})
-      .flat()
-      .flatMap((plan) => (plan.type === "strength" ? [plan.routine] : [])),
-  ].flatMap((routine) => routine.exercises);
-  return planned.every(
-    (exercise) =>
-      (exercise.id !== id && exercise.id !== entry.id) ||
-      (exercise.mode === entry.mode &&
-        exercise.side === entry.side &&
-        loadTypeOf(exercise) === entry.load),
-  )
-    ? { custom, entry }
-    : undefined;
-}
-
-/**
- * Settings that use catalogue `entry` in place of custom exercise `id`:
- * routines and dated plans keep their sets, ranges and rest, and a routine
- * that already has the entry drops the custom exercise. The custom exercise
- * is removed, and `exerciseLinks` records the switch so its recorded results
- * count toward the entry for last results, weight suggestions and progress.
- * Recorded workouts keep the custom exercise's name and results.
- */
-export function linkToCatalogue(
-  settings: Settings,
-  id: string,
-  entry: CatalogueExercise,
-): Settings {
-  const relink = (routine: Routine): Routine => {
-    // Drop the custom exercise from a routine that already has the entry
-    // recorded the same way.
-    const has = routine.exercises.some(
-      (exercise) =>
-        exercise.id === entry.id &&
-        exercise.mode === entry.mode &&
-        exercise.side === entry.side,
-    );
-    return {
-      ...routine,
-      exercises: routine.exercises.flatMap((exercise) => {
-        if (exercise.id !== id) return [exercise];
-        if (has) return [];
-        return [
-          {
-            id: entry.id,
-            name: entry.name,
-            mode: entry.mode,
-            side: entry.side,
-            sets: exercise.sets,
-            min: exercise.min,
-            max: exercise.max,
-            rest: exercise.rest,
-          },
-        ];
-      }),
-    };
-  };
-  const remaining = (settings.customExercises ?? []).filter(
-    (item) => item.id !== id,
-  );
-  const next: Settings = {
-    ...settings,
-    routines: settings.routines.map(relink),
-    ...(settings.dayPlans
-      ? {
-          dayPlans: Object.fromEntries(
-            Object.entries(settings.dayPlans).map(([date, plan]) => [
-              date,
-              plan.routine ? { ...plan, routine: relink(plan.routine) } : plan,
-            ]),
-          ),
-        }
-      : {}),
-    ...(settings.extraSessions
-      ? {
-          extraSessions: Object.fromEntries(
-            Object.entries(settings.extraSessions).map(([date, sessions]) => [
-              date,
-              sessions.map((session) =>
-                session.type === "strength"
-                  ? { ...session, routine: relink(session.routine) }
-                  : session,
-              ),
-            ]),
-          ),
-        }
-      : {}),
-  };
-  delete next.customExercises;
-  return settingsSchema.parse({
-    ...next,
-    ...(remaining.length ? { customExercises: remaining } : {}),
-    exerciseLinks: { ...settings.exerciseLinks, [id]: entry.id },
-  });
 }
