@@ -255,7 +255,7 @@ export function instructions(access: AgentAccess) {
       "To set up or change the user's training, call fitness_get_training_plan first. Its plan.profile holds what the user already told Fitness, such as daysPerWeek from onboarding, so confirm those details instead of asking again. Ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
       ...(customExercisesSaved()
         ? [
-            "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and some with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
+            "Search fitness_list_exercises by name before writing an exercise, and use the catalogue id when the catalogue has the exercise the user wants. Catalogue exercises come with written steps and a tutorial video, and some with pictures. Write a custom exercise in the proposal's customExercises only when no catalogue exercise fits or the user wants their own version of one, with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
           ]
         : []),
       "Use dryRun to check the sessions, replacements and warnings. Tell the user what each dated run replaces, which sessions stay beside it and every warning. After saving a proposal, send the review link. The plan changes when the user accepts it in Fitness.",
@@ -686,7 +686,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "List exercises",
         description:
-          "Lists exercises and starting prescriptions. Filter by name, muscle or equipment.",
+          "Lists catalogue exercises and starting prescriptions. Filter by name, muscle or equipment. Search by name before writing a custom exercise, and use the catalogue id when its exercise is the one the user wants.",
         inputSchema: {
           query: partialName
             .optional()
@@ -814,7 +814,7 @@ export const setUpTraining = [
   "- how many days a week I can train and how long each session can be. If my profile has daysPerWeek, confirm it instead",
   "- what equipment I can use, including dumbbell weights",
   "- any injuries, conditions or movements to avoid",
-  "For strength, call fitness_list_exercises with my availableEquipment and use catalogue exercises that suit my answers. If fitness_get_training_plan says customExercisesSaved and no catalogue exercise fits something I need, write a custom exercise for me. Use a movement code from customMovements when one fits, and tell me which exercises you wrote.",
+  "For strength, call fitness_list_exercises with my availableEquipment and use catalogue exercises that suit my answers. Search it by name before writing any exercise. If fitness_get_training_plan says customExercisesSaved and no catalogue exercise fits something I need, or I want my own version of one, write a custom exercise for me. Use a movement code from customMovements when one fits, and tell me which exercises you wrote.",
   "For running, ask what I want to achieve and how I currently run. If structuredRunsSaved is true, propose named sessions with ordered time or distance steps and optional pace ranges. When I already have routines and only want runs changed, omit strength routines to keep them. A first plan needs at least one routine and a repeating week with at least one training day.",
   "Check the plan with fitness_propose_plan and dryRun true. Show me the sessions and what they replace. When I'm happy with it, save the proposal with a request ID and give me the link to accept it in Fitness.",
 ].join("\n");

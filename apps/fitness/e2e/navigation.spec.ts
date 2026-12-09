@@ -3563,7 +3563,7 @@ async function writeCustomExercises(page: Page, custom: CustomExercise[]) {
   });
 }
 
-test("exercises an assistant wrote show their guide and switch to an illustrated one", async ({
+test("exercises an assistant wrote show their own guide, even named like a catalogue exercise", async ({
   page,
 }) => {
   const sideRaise: CustomExercise = {
@@ -3598,27 +3598,21 @@ test("exercises an assistant wrote show their guide and switch to an illustrated
     page.getByText("A guide with pictures is available"),
   ).toHaveCount(0);
 
-  // The catalogue knows "Side raise" as the lateral raise.
+  // A custom exercise named like a catalogue exercise keeps its own guide.
   await page.goto("/guides?exercise=custom-side-raise");
-  await expect(
-    page.getByRole("heading", { name: "A guide with pictures is available" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Use the illustrated guide" }).click();
-  await expect(page).toHaveURL(/exercise=raise$/);
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const own = page.getByRole("group", { name: "Side raise" });
+  await expect(own).toBeVisible();
+  await expect(own.getByText("Written by your assistant")).toBeVisible();
+  await expect(page.locator("[data-slot=exercise-illustration]")).toHaveCount(
+    0,
+  );
   const saved = (await records(page)).find((r) => r.id === settingsId)?.data;
   if (saved?.kind !== "settings") throw Error("Missing settings");
-  expect(saved.customExercises?.map((e) => e.id)).toEqual([highRow.id]);
-  expect(saved.exerciseLinks).toEqual({ [sideRaise.id]: "raise" });
-  expect(saved.routines[0]?.exercises.map((e) => e.id)).toEqual([
-    "squat",
-    "bench",
-    "row",
-    "rdl",
-    "raise",
-    "plank",
+  expect(saved.customExercises?.map((e) => e.id)).toEqual([
     highRow.id,
+    sideRaise.id,
   ]);
+  expect(saved.exerciseLinks).toBeUndefined();
 });
 
 const reportsSchema = z.object({
@@ -5004,27 +4998,34 @@ test("catalogue exercises without an illustration show their written guide and v
     ),
   ).toBeVisible();
 
-  // A written face pull switches to the catalogue's face pull, which has
-  // no illustration yet.
+  // A face pull switched to the catalogue earlier opens the catalogue's
+  // face pull, which has no illustration yet.
+  const owner = await ownerId(page);
+  await withDatabase(async (sql, t) => {
+    const [row] =
+      await sql`SELECT data FROM ${t.records} WHERE owner_id=${owner} AND id=${settingsId}`;
+    const settings = settingsSchema.parse(row?.data);
+    const next = settingsSchema.parse({
+      ...settings,
+      customExercises: undefined,
+      routines: settings.routines.map((routine) => ({
+        ...routine,
+        exercises: routine.exercises.filter((e) => e.id !== facePull.id),
+      })),
+      exerciseLinks: { [facePull.id]: "face-pull" },
+    });
+    await sql`UPDATE ${t.records} SET data=${sql.json(next)}, revision=revision+1, updated_at=now() WHERE owner_id=${owner} AND id=${settingsId}`;
+  });
   await page.goto(`/guides?exercise=${facePull.id}`);
   await expect(
-    page.getByRole("heading", { name: "A catalogue guide is available" }),
+    page.getByRole("group", { name: "Cable face pull" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Cable face pull has a written guide and a tutorial video."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Use the catalogue guide" }).click();
-  await expect(page).toHaveURL(/exercise=face-pull$/);
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(page.locator("[data-slot=exercise-illustration]")).toHaveCount(
     0,
   );
   await expect(
     page.getByRole("link", { name: /Watch tutorial/ }),
   ).toBeVisible();
-  const saved = (await records(page)).find((r) => r.id === settingsId)?.data;
-  if (saved?.kind !== "settings") throw Error("Missing settings");
-  expect(saved.exerciseLinks).toEqual({ [facePull.id]: "face-pull" });
 });
 
 test("a proposal shows the exercises an assistant wrote and accepting saves them", async ({

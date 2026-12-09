@@ -1,17 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  Link,
-  useNavigate,
-  useRouter,
-  useRouterState,
-} from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
   lastExercise,
   loadTag,
   loadWording,
   setResult,
-  settingsId,
 } from "@bent/fitness-contracts/domain";
 import type {
   CustomExercise,
@@ -20,31 +14,26 @@ import type {
 } from "@bent/fitness-contracts/domain";
 import {
   catalogueFacts,
-  catalogueLinkFor,
   customExerciseFor,
   demonstrationSearchUrl,
   guideExerciseId,
   exerciseNameFor,
   exerciseTileNames,
   libraryExercises,
-  linkToCatalogue,
   writtenLabel,
 } from "@bent/fitness-contracts/custom";
 import {
-  guideIllustrated,
   guideImagePath,
   guides,
   guideThumbPath,
 } from "@bent/fitness-contracts/guides";
 import { formatDuration } from "@bent/fitness-contracts/timing";
-import { routineAddition, storedExercises } from "@bent/fitness-contracts";
-import { catalogue } from "@bent/fitness-contracts/catalogue";
+import { routineAddition } from "@bent/fitness-contracts";
 import { useAccount } from "./account-context";
 import { Icon } from "./icons";
 import { Dialog } from "@ui-sdk/react/dialog";
 import { cn } from "@bent/ui/utils";
 import { IllustrationReport } from "./illustration-report";
-import { Card } from "./ui/card";
 import { Page, PageHeader, PageTitle } from "./ui/page";
 import { SessionSwatch } from "@/components/ui/session-swatch";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
@@ -278,59 +267,6 @@ function GuideText({
         <p className={guideText}>{avoid}</p>
       </div>
     </>
-  );
-}
-
-/**
- * Offers to switch a written exercise to the catalogue entry that now
- * covers it, then opens that entry's guide.
- */
-function CatalogueLinkOffer({ id }: { id: string }) {
-  const { settings, sync } = useAccount();
-  const navigate = useNavigate();
-  // Switch only to entries Fitness can store, so the save isn't refused.
-  const entries = storedExercises(catalogue, sync.storedContract);
-  const link = catalogueLinkFor(settings, id, entries);
-  if (!link) return null;
-  const pictured = guideIllustrated(link.entry.id);
-  function relink() {
-    const latest = sync.latest(settingsId);
-    if (latest.data?.kind !== "settings") return;
-    const current = catalogueLinkFor(latest.data, id, entries);
-    if (!current) return;
-    if (
-      sync.put(
-        linkToCatalogue(latest.data, id, current.entry),
-        settingsId,
-        latest.revision,
-      )
-    )
-      void navigate({ to: "/guides", search: { exercise: current.entry.id } });
-  }
-  return (
-    <Card
-      tone="accent"
-      data-slot="catalogue-link"
-      className="max-w-prose items-start gap-2"
-    >
-      <h2 className="m-0 text-card-title">
-        {pictured
-          ? "A guide with pictures is available"
-          : "A catalogue guide is available"}
-      </h2>
-      <p className="m-0">
-        {link.entry.name} has {pictured ? "an illustrated" : "a written"} guide
-        and a tutorial video. Use it in your routines and planned sessions in
-        place of this one. Workouts you recorded keep their results.
-      </p>
-      <Button
-        appearance="primary"
-        data-agent-confirm={`Replaces ${link.custom.name} with ${link.entry.name} in your routines and planned sessions`}
-        onClick={relink}
-      >
-        {pictured ? "Use the illustrated guide" : "Use the catalogue guide"}
-      </Button>
-    </Card>
   );
 }
 
@@ -593,11 +529,9 @@ type Filter = "all" | "none" | { routine: string };
  */
 function HowToPanel({
   id,
-  custom,
   routineId,
 }: {
   id: string;
-  custom: boolean;
   /** The routine the catalogue is filtered to, whose prescription shows. */
   routineId?: string;
 }) {
@@ -648,7 +582,6 @@ function HowToPanel({
           <Icon name="close" size={16} />
         </Button>
       </div>
-      {custom && <CatalogueLinkOffer id={id} />}
       <ExerciseDetail
         id={id}
         // Under a routine's filter, recording and Last time follow that
@@ -672,8 +605,7 @@ export function ExercisesScreen({
   const wide = useWide();
   const tileIds = useId();
   const [filter, setFilter] = useState<Filter>("all");
-  // A custom exercise switched to the catalogue opens the catalogue guide,
-  // even on a page opened before the switch synced.
+  // A custom exercise linked to the catalogue opens the catalogue guide.
   const exercise = requested && guideExerciseId(settings, requested);
   const selected = exercise ? guideFor(exercise) : undefined;
   const custom =
@@ -732,7 +664,6 @@ export function ExercisesScreen({
     <HowToPanel
       key={openId}
       id={openId}
-      custom={Boolean(custom)}
       routineId={typeof filter === "object" ? filter.routine : undefined}
     />
   );
