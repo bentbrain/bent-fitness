@@ -197,3 +197,102 @@ export function IconButton({
 export function HeaderIconButton(props: { icon: SFSymbol; label: string; onPress: () => void; testID?: string }) {
   return <IconButton {...props} tone={liquidGlass ? "bare" : "secondary"} size="sm" />;
 }
+
+const actionCircleVariants = cva("size-14 items-center justify-center rounded-full border-continuous", {
+  variants: {
+    tone: {
+      primary: "bg-volt",
+      secondary: "border border-border-strong bg-card",
+      onInk: "border border-ink-muted/35 bg-ink-foreground/10",
+    },
+  },
+  defaultVariants: { tone: "secondary" },
+});
+type ActionTone = NonNullable<VariantProps<typeof actionCircleVariants>["tone"]>;
+const actionIcons: Record<ActionTone, string> = {
+  primary: "accent-volt-foreground",
+  secondary: "accent-foreground",
+  onInk: "accent-ink-foreground",
+};
+const actionSpinners: Record<ActionTone, string> = {
+  primary: "--color-volt-foreground",
+  secondary: "--color-primary",
+  onInk: "--color-volt",
+};
+const actionLabels: Record<ActionTone, Record<"default" | "ink", TextTone>> = {
+  primary: { default: "default", ink: "ink" },
+  secondary: { default: "secondary", ink: "inkMuted" },
+  onInk: { default: "secondary", ink: "inkMuted" },
+};
+
+/**
+ * A round icon action with a short label underneath, for equal-width rows
+ * such as share destinations. At accessibility text sizes (`stacked`), the
+ * circle sits beside the full label so text keeps whole lines.
+ */
+export function ActionButton({
+  icon,
+  label,
+  accessibilityLabel,
+  onPress,
+  tone = "secondary",
+  surface = "default",
+  stacked,
+  disabled,
+  busy,
+  className,
+  testID,
+}: {
+  icon: SFSymbol;
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  tone?: ActionTone;
+  surface?: "default" | "ink";
+  stacked?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  className?: string;
+  testID?: string;
+}) {
+  const spinner = useCSSVariable(actionSpinners[tone]);
+  const weight = tone === "primary" ? "semibold" : "medium";
+  const labelTone = actionLabels[tone][surface];
+  return (
+    <Pressable
+      data-slot="action-button"
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: Boolean(disabled || busy), busy: Boolean(busy) }}
+      disabled={disabled || busy}
+      onPress={() => {
+        haptic("selection");
+        onPress();
+      }}
+      className={cn(
+        stacked ? "flex-row items-center gap-3.5 py-1" : "flex-1 items-center gap-1.5",
+        "active:opacity-70",
+        disabled && !busy && "opacity-40",
+        className,
+      )}
+    >
+      <View className={cn(actionCircleVariants({ tone }), stacked && "shrink-0")}>
+        <View className={cn(busy && "opacity-0")}>
+          <Symbol name={icon} size={22} weight="semibold" tintColorClassName={actionIcons[tone]} />
+        </View>
+        {busy ? (
+          <ActivityIndicator className="absolute" color={typeof spinner === "string" ? spinner : undefined} />
+        ) : null}
+      </View>
+      <AppText
+        textRole={stacked ? "body" : "label"}
+        weight={weight}
+        tone={labelTone}
+        className={stacked ? "flex-1" : "text-center"}
+      >
+        {stacked ? (accessibilityLabel ?? label) : label}
+      </AppText>
+    </Pressable>
+  );
+}

@@ -1,5 +1,11 @@
 import { DatePicker, Host, Picker, Text as SwiftText } from "@expo/ui/swift-ui";
-import { datePickerStyle, labelsHidden, pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import {
+  datePickerStyle,
+  disabled as disabledModifier,
+  labelsHidden,
+  pickerStyle,
+  tag,
+} from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode, Ref } from "react";
 import { View } from "react-native";
 import type { TextInputInstance, TextInputProps } from "react-native";
@@ -120,12 +126,14 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
   testID,
 }: {
   label: string;
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
   testID?: string;
 }) {
   return (
@@ -137,7 +145,7 @@ export function Segmented<T extends string>({
           haptic("selection");
           onChange(next);
         }}
-        modifiers={[pickerStyle("segmented")]}
+        modifiers={[pickerStyle("segmented"), disabledModifier(disabled)]}
       >
         {options.map((option) => (
           <SwiftText key={option.value} modifiers={[tag(option.value)]}>

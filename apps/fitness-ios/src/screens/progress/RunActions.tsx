@@ -1,4 +1,5 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
+import { shareCopy } from "@bent/fitness-contracts/share";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
@@ -13,9 +14,20 @@ import { historyNotice } from "./notice";
 
 /**
  * A recorded run's actions: its results when the run has details, editing
- * it in Progress, and removing it, which closes the run's page.
+ * it in Progress, sharing it from History, and removing it, which closes
+ * the run's page.
  */
-export function RunActions({ run, results, className }: { run: RunEntry; results?: boolean; className?: string }) {
+export function RunActions({
+  run,
+  results,
+  share,
+  className,
+}: {
+  run: RunEntry;
+  results?: boolean;
+  share?: boolean;
+  className?: string;
+}) {
   const navigation = useTabNavigation<"ProgressTab">();
   const { sync, settings } = useConfiguredAccount();
   const label = sessionLabel(run, runSessions(settings, sync.records));
@@ -40,6 +52,17 @@ export function RunActions({ run, results, className }: { run: RunEntry; results
         testID={`run-edit-${run.id}`}
         onPress={() => navigation.navigate("RunEdit", { date: run.data.date, runId: run.id })}
       />
+      {share ? (
+        <Button
+          label={shareCopy.share}
+          tone="secondary"
+          size="compact"
+          icon="square.and.arrow.up"
+          accessibilityLabel={`${shareCopy.share} ${label}`}
+          testID={`run-share-${run.id}`}
+          onPress={() => navigation.navigate("Share", { recordId: run.id })}
+        />
+      ) : null}
       <Button
         label="Remove"
         tone="danger"

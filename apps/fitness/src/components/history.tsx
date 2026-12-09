@@ -34,6 +34,7 @@ import { cn } from "@bent/ui/utils";
 import { workoutCompletedTitle } from "@bent/fitness-contracts/ket";
 import { Icon } from "./icons";
 import { PageRegion } from "./page-region";
+import { ShareRunButton, ShareWorkoutButton } from "./share-sheet";
 import {
   clockText,
   clockWords,
@@ -789,6 +790,13 @@ function SessionDetail({
                 <Icon name="pencil" size={16} />
                 Edit run
               </Button>
+              <ShareRunButton
+                runId={record.id}
+                name={name}
+                label={label}
+                run={data}
+                className={actionClass}
+              />
               <ConfirmButton
                 appearance="outline"
                 className={cn(actionClass, "text-destructive")}
@@ -807,8 +815,8 @@ function SessionDetail({
               </ConfirmButton>
             </>
           ) : (
-            original && (
-              <>
+            <>
+              {original && (
                 <Button
                   appearance="outline"
                   className={actionClass}
@@ -818,20 +826,27 @@ function SessionDetail({
                   <Icon name="pencil" size={16} />
                   Correct workout
                 </Button>
-                {correction && (
-                  <ConfirmButton
-                    appearance="outline"
-                    className={actionClass}
-                    aria-label={`Restore original results for ${label}`}
-                    question={restoreQuestion(label)}
-                    agentConfirm={`Restores the original results for ${approval} and removes your correction`}
-                    target={seenTarget(correction)}
-                    onConfirm={(source) => onRestore(correction, source)}
-                  >
-                    <Icon name="history" size={16} />
-                    Restore original
-                  </ConfirmButton>
-                )}
+              )}
+              {original && correction && (
+                <ConfirmButton
+                  appearance="outline"
+                  className={actionClass}
+                  aria-label={`Restore original results for ${label}`}
+                  question={restoreQuestion(label)}
+                  agentConfirm={`Restores the original results for ${approval} and removes your correction`}
+                  target={seenTarget(correction)}
+                  onConfirm={(source) => onRestore(correction, source)}
+                >
+                  <Icon name="history" size={16} />
+                  Restore original
+                </ConfirmButton>
+              )}
+              <ShareWorkoutButton
+                workout={data}
+                label={label}
+                className={actionClass}
+              />
+              {original && (
                 <ConfirmButton
                   appearance="outline"
                   className={cn(actionClass, "text-destructive")}
@@ -843,8 +858,8 @@ function SessionDetail({
                 >
                   Remove
                 </ConfirmButton>
-              </>
-            )
+              )}
+            </>
           )}
         </div>
       </header>

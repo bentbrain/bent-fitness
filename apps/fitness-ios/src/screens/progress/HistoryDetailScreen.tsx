@@ -1,6 +1,7 @@
 import type { StaticScreenProps } from "@react-navigation/native";
 import { completedActivity, formatDate, formatShortDate, setResult } from "@bent/fitness-contracts/domain";
 import { planStateLabels } from "@bent/fitness-contracts/logbook";
+import { shareCopy } from "@bent/fitness-contracts/share";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
@@ -140,39 +141,50 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
             label={`${done} of ${sets.length} sets done`}
           />
         </View>
-        {original ? (
-          <View className="flex-row flex-wrap gap-2 pt-1">
-            <Button
-              label="Correct workout"
-              tone="secondary"
-              size="compact"
-              icon="pencil"
-              accessibilityLabel={`Correct ${label}`}
-              testID={`history-correct-${workout.id}`}
-              onPress={() => {
-                historyNotice.set("");
-                navigation.navigate("HistoryCorrection", { workoutId: workout.id });
-              }}
-            />
-            {correction ? (
+        <View className="flex-row flex-wrap gap-2 pt-1">
+          <Button
+            label={shareCopy.share}
+            tone="secondary"
+            size="compact"
+            icon="square.and.arrow.up"
+            accessibilityLabel={`${shareCopy.share} ${label}`}
+            testID={`history-share-${workout.id}`}
+            onPress={() => navigation.navigate("Share", { recordId: workout.id })}
+          />
+          {original ? (
+            <>
               <Button
-                label="Restore original"
+                label="Correct workout"
                 tone="secondary"
                 size="compact"
-                accessibilityLabel={`Restore original results for ${label}`}
-                onPress={restoreOriginal}
+                icon="pencil"
+                accessibilityLabel={`Correct ${label}`}
+                testID={`history-correct-${workout.id}`}
+                onPress={() => {
+                  historyNotice.set("");
+                  navigation.navigate("HistoryCorrection", { workoutId: workout.id });
+                }}
               />
-            ) : null}
-            <Button
-              label="Remove"
-              tone="danger"
-              size="compact"
-              accessibilityLabel={`Remove ${label}`}
-              testID={`history-remove-${workout.id}`}
-              onPress={() => remove(original)}
-            />
-          </View>
-        ) : null}
+              {correction ? (
+                <Button
+                  label="Restore original"
+                  tone="secondary"
+                  size="compact"
+                  accessibilityLabel={`Restore original results for ${label}`}
+                  onPress={restoreOriginal}
+                />
+              ) : null}
+              <Button
+                label="Remove"
+                tone="danger"
+                size="compact"
+                accessibilityLabel={`Remove ${label}`}
+                testID={`history-remove-${workout.id}`}
+                onPress={() => remove(original)}
+              />
+            </>
+          ) : null}
+        </View>
       </View>
       <View className={edge({ kind })} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       <View>
@@ -264,7 +276,7 @@ function RunDetail({ run }: { run: RunEntry }) {
             <Fact icon="speedometer" text={`${runPace(pace)} /km`} label={`Pace ${runPace(pace)} per kilometre`} />
           ) : null}
         </View>
-        <RunActions run={run} results className="pt-1" />
+        <RunActions run={run} results share className="pt-1" />
       </View>
       <View
         className={edge({ kind: "run" })}

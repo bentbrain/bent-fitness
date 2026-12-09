@@ -43,6 +43,7 @@ import { ConfirmButton } from "./confirm";
 import { runNames } from "./history";
 import { removeSeen, seenTarget } from "./record-edit";
 import { Icon } from "./icons";
+import { ShareRunButton } from "./share-sheet";
 import { Skeleton } from "./ui/skeleton";
 import { StatusCircle } from "./ui/status-circle";
 
@@ -258,7 +259,20 @@ export function RunResults({
           distanceKm={run.distanceKm}
         />
       }
-      actions={<RunActions record={{ ...record, data: run }} back={back} />}
+      actions={
+        <RunActions
+          record={{ ...record, data: run }}
+          back={back}
+          title={title}
+          // While the page loads the details, the share sheet waits for them
+          // with a load of its own.
+          details={
+            run.details && load.state === "loading"
+              ? undefined
+              : (stored?.details ?? null)
+          }
+        />
+      }
       notes={run.notes}
     >
       {content}
@@ -406,9 +420,13 @@ function useLeave({ runId, from, date }: Back) {
 function RunActions({
   record,
   back,
+  title,
+  details,
 }: {
   record: RecordEntry & { data: Extract<Entity, { kind: "run" }> };
   back: Back;
+  title: string;
+  details: RunDetails | null | undefined;
 }) {
   const { sync, settings } = useAccount();
   const leave = useLeave(back);
@@ -440,6 +458,14 @@ function RunActions({
         <Icon name="pencil" size={16} />
         Edit run
       </Button>
+      <ShareRunButton
+        runId={record.id}
+        name={title}
+        label={label}
+        run={record.data}
+        details={details}
+        className={actionClass}
+      />
       <ConfirmButton
         appearance="outline"
         className={cn(actionClass, "text-destructive")}
