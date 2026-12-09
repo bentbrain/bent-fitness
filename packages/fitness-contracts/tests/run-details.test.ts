@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   maximumRunSeriesPoints,
   mergeRunDetails as mergeSent,
+  routeMetres,
+  runDetailsFor,
   runDetailsSchema,
   runDetailsSummary,
+  workoutDistanceContract,
   type RunDetails,
 } from "../src/run-details";
 import { pendingView, sameEditedData } from "../src/domain";
@@ -63,6 +66,7 @@ const workoutOnly: RunDetails = {
 /** Run details with every optional field. */
 const everything: RunDetails = {
   ...full,
+  distanceMetres: 2010,
   energyKcal: 120,
   descentMetres: 11,
   powerWatts: 250,
@@ -401,5 +405,49 @@ describe("run details", () => {
       version: 1,
       movingSeconds: 600,
     });
+  });
+
+  test("Fitness keeps the workout's distance once it stores contract 18", () => {
+    const sent = { ...full, distanceMetres: 2010 };
+    expect(runDetailsSchema.safeParse(sent).success).toBe(true);
+    expect(runDetailsFor(workoutDistanceContract, sent)).toBe(sent);
+    expect(runDetailsFor(workoutDistanceContract - 1, sent)).toEqual(full);
+    // Details without it, and values that aren't details, go as they are.
+    expect(runDetailsFor(workoutDistanceContract - 1, full)).toBe(full);
+    expect(runDetailsFor(workoutDistanceContract - 1, null)).toBeNull();
+    // Details stored with it keep it when a send leaves it out.
+    expect(mergeRunDetails(sent, workoutOnly).distanceMetres).toBe(2010);
+  });
+});
+
+describe("route metres", () => {
+  const twoKilometres = { ...workoutOnly, splits: [], series: [] };
+
+  test("the workout's own distance comes first", () => {
+    expect(routeMetres({ ...full, distanceMetres: 2010 }, 5)).toBe(2010);
+  });
+
+  test("without it, the splits or the series, then the run's distance", () => {
+    expect(routeMetres(full, 5)).toBe(2000);
+    expect(routeMetres({ ...full, splits: [] }, 5)).toBe(2000);
+    expect(routeMetres({ ...full, distanceMetres: 0 }, 5)).toBe(2000);
+    expect(routeMetres(twoKilometres, 2.5)).toBe(2500);
+    expect(routeMetres(twoKilometres, 0)).toBeUndefined();
+  });
+
+  test("two workouts that start together and last as long are told apart by the workout's distance", () => {
+    // A run logged by hand as 5 km, whose details came from a 5.2 km
+    // workout, with a 4.8 km workout beside it in Health. The splits and
+    // series hold no distance, so without the workout's own total the route
+    // matches on 5 km, as far from one workout as the other.
+    const logged = 5;
+    const details = { ...twoKilometres, movingSeconds: 1500 };
+    expect(routeMetres(details, logged)).toBe(5000);
+    expect(routeMetres({ ...details, distanceMetres: 5200 }, logged)).toBe(
+      5200,
+    );
+    expect(routeMetres({ ...details, distanceMetres: 4800 }, logged)).toBe(
+      4800,
+    );
   });
 });

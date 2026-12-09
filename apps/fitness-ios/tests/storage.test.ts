@@ -829,7 +829,8 @@ describe("device storage", () => {
     // to move to a new generation, with `snapshots_v8` as a copy that
     // leaves them out. Check the contract's fields, add them to a fixture
     // like the contract 17 one and to `withoutFieldsOf`, then raise
-    // `fieldsCheckedThrough`.
+    // `fieldsCheckedThrough`. Contract 18 adds a field to run details only,
+    // which aren't records, so the newest record fields are still 17's.
     expect(fieldsCheckedThrough).toBe(appContract);
     const fieldContracts = contractSeventeenRecords.map(({ data }) => requiredContract(data));
     expect(Math.max(...fieldContracts)).toBe(17);

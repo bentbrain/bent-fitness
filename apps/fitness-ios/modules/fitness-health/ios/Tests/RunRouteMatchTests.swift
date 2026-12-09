@@ -25,6 +25,18 @@ final class RunRouteMatchTests: XCTestCase {
     XCTAssertEqual(RunRouteMatch.pick([walk, run], start: start, seconds: 1500, metres: nil), 1)
   }
 
+  func testTheWorkoutsOwnDistanceTellsApartTwoThatStartTogetherAndLastAsLong() {
+    // A run logged by hand as 5 km matched two Health workouts that started
+    // together and lasted as long: 4.8 km and 5.2 km. On the run's own
+    // distance they tie, so no map shows.
+    let shorter = candidate(0, metres: 4800)
+    let longer = candidate(0.3, metres: 5200)
+    XCTAssertNil(RunRouteMatch.pick([shorter, longer], start: start, seconds: 1500, metres: 5000))
+    // The workout's total distance from its details picks one.
+    XCTAssertEqual(RunRouteMatch.pick([shorter, longer], start: start, seconds: 1500, metres: 5200), 1)
+    XCTAssertEqual(RunRouteMatch.pick([shorter, longer], start: start, seconds: 1500, metres: 4800), 0)
+  }
+
   func testNoMapWhenTheTieCannotBeBroken() {
     let twins = [candidate(0), candidate(0.5)]
     XCTAssertNil(RunRouteMatch.pick(twins, start: start, seconds: 1500, metres: 5400))
