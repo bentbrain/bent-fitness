@@ -146,7 +146,7 @@ export function WeekScreen() {
         ) : (
           <>
             <WeekList monday={monday} />
-            <div className="px-gutter py-3">
+            <div className="flex justify-center px-gutter py-3">
               <EditWeekLink ref={edit} onClick={() => toggle(true)} />
             </div>
           </>

@@ -13,8 +13,8 @@ export type TextLinkProps = {
 };
 
 /**
- * Underlined text that acts in place, on its own line with a 44pt touch
- * target. It matches the website's standalone text links.
+ * Quiet underlined text that acts in place, centred on its own line with a
+ * 44pt touch target. It matches the website's text links under the week list.
  */
 export function TextLink({ label, onPress, disabled, className, testID, accessibilityHint }: TextLinkProps) {
   return (
@@ -29,11 +29,15 @@ export function TextLink({ label, onPress, disabled, className, testID, accessib
         haptic("selection");
         onPress();
       }}
-      className={cn("min-h-11 justify-center self-start active:opacity-60", disabled && "opacity-40", className)}
+      className={cn("min-h-11 justify-center self-center", disabled && "opacity-40", className)}
     >
-      <AppText textRole="footnote" weight="semibold" className="underline">
-        {label}
-      </AppText>
+      {/* Pressing turns the label to the foreground colour, as hovering does
+          on the website, so it keeps full contrast while held. */}
+      {({ pressed }) => (
+        <AppText textRole="footnote" tone={pressed ? "default" : "muted"} className="underline">
+          {label}
+        </AppText>
+      )}
     </Pressable>
   );
 }
