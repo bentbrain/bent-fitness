@@ -64,8 +64,8 @@ export type SyncStorage = {
 
 /** Thrown by a transport when Fitness could not be reached. */
 export class OfflineError extends Error {
-  constructor() {
-    super("Fitness could not be reached. Changes stay on this iPhone until you're online.");
+  constructor(message = "Fitness could not be reached. Changes stay on this iPhone until you're online.") {
+    super(message);
   }
 }
 
