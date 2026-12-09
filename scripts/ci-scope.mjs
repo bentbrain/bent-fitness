@@ -9,14 +9,15 @@ const browserShardCounts = {
 
 // The inputs of the native iPhone checks: Quality's fitness-ios-native suite
 // and the Fitness iOS Verification workflow, whose push paths are this list.
-// Root files: the dependency install and the Turbo graph that selects the
-// suite, the shared setup action, the reviewed CodeQL flows, the two workflows
-// and the root scripts they run. Workspace files: the iPhone app and the
-// workspace code it builds and tests against. ci-scope.test.mjs keeps the
-// workflow's push paths equal to this list.
+// Root files: the dependency install and its Bun patches, the Turbo graph that
+// selects the suite, the shared setup action, the reviewed CodeQL flows, the
+// two workflows and the root scripts they run. Workspace files: the iPhone app
+// and the workspace code it builds and tests against. ci-scope.test.mjs keeps
+// the workflow's push paths equal to this list.
 export const iosNativeInputs = [
   "package.json",
   "bun.lock",
+  "patches/**",
   "bunfig.toml",
   "turbo.json",
   ".github/actions/setup/**",
