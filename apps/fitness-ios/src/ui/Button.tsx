@@ -1,6 +1,8 @@
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
+import type { Ref } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
+import type { ViewInstance } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { liquidGlass } from "./glass";
 import { haptic } from "./haptics";
@@ -87,6 +89,8 @@ export type ButtonProps = {
   testID?: string;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** The pressable view, for moving VoiceOver focus to the button. */
+  buttonRef?: Ref<ViewInstance>;
 };
 
 /** A rounded pill button with an optional SF Symbol. */
@@ -103,10 +107,12 @@ export function Button({
   testID,
   accessibilityLabel,
   accessibilityHint,
+  buttonRef,
 }: ButtonProps) {
   const spinner = useCSSVariable(spinners[tone]);
   return (
     <Pressable
+      ref={buttonRef}
       data-slot="button"
       testID={testID}
       accessibilityRole="button"

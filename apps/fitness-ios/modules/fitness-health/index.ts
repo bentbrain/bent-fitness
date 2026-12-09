@@ -20,6 +20,8 @@ export type SyncStatus = {
   lastError?: string | null;
   /** Totals over recent runs, keyed `weight.new`, `run.matched_existing` and so on. */
   counts?: Record<string, number>;
+  /** The latest sync run, finished or stopped early: when it ended and its counts, keyed like `counts`. */
+  lastRun?: { at: number; counts: Record<string, number> };
   runsWithoutDistance?: number;
   deferred?: number;
   unreadableRetired?: number;

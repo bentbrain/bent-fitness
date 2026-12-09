@@ -21,6 +21,7 @@ import {
 } from "./account/sign-out";
 import { OfflineError } from "./data/sync-engine";
 import { Navigation } from "./navigation/Navigation";
+import { useWidgetSnapshot } from "./navigation/widget";
 import { signOutMessage } from "./screens/settings/rules";
 import { clearPickerCopies } from "./screens/settings/pickerFiles";
 import { clearExports } from "./screens/settings/share";
@@ -270,7 +271,12 @@ function SignedIn() {
   // The Live Activity follows the workout in progress on every screen, so
   // sets handled on the Apple Watch update it too.
   useWorkoutActivity({ records: sync.records, ready: sync.ready, loaded: sync.loaded, settings });
-  if (!sync.ready || (!settings && !sync.loaded && sync.online)) {
+  const opening = !sync.ready || (!settings && !sync.loaded && sync.online);
+  // The plan can arrive while a setup screen is still open, such as assistant
+  // setup after a proposal is accepted on the website, so the widget follows
+  // the plan here rather than in the navigation.
+  useWidgetSnapshot(opening ? "opening" : settings && planChosen(settings) ? "planned" : "settingUp");
+  if (opening) {
     if (sync.error || !sync.online)
       return (
         <View className="flex-1 justify-center gap-4 bg-screen px-6" testID="screen-sync-error">

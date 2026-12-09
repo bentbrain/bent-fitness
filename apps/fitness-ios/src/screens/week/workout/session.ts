@@ -1,5 +1,16 @@
 import type { Workout } from "@bent/fitness-contracts/domain";
+import { setState } from "@bent/fitness-contracts/workout-session";
+import type { SetPlace } from "@bent/fitness-contracts/workout-session";
 export { applySetChange, restChoices, suggestedRest } from "@bent/fitness-contracts/timing";
+export {
+  chosenAfterMark,
+  currentExercise,
+  exerciseState,
+  markChange,
+  selectedSet,
+  setState,
+} from "@bent/fitness-contracts/workout-session";
+export type { SetPlace } from "@bent/fitness-contracts/workout-session";
 
 /*
  * Session rules for the workout logger: set progress, the next set, rest
@@ -34,11 +45,6 @@ export function progressText(progress: { total: number; completed: number; skipp
   return `${progress.completed}/${progress.total} sets done${progress.skipped > 0 ? ` · ${progress.skipped} skipped` : ""}`;
 }
 
-/** The first exercise with a set still to handle, or -1 when every set is handled. */
-export function currentExercise(workout: Workout) {
-  return workout.exercises.findIndex((exercise) => exercise.sets.some((set) => !set.done && !set.skipped));
-}
-
 /** Whether the "Rest done" state shows for the rest that ended at `endedDeadline`. */
 export function restDoneShowing(endedDeadline: number | null, restUntil: number | null, now: number) {
   return endedDeadline !== null && endedDeadline === restUntil && now - endedDeadline < restNoticeSeconds * 1000;
@@ -52,26 +58,6 @@ export function restAnnouncement(next: { name: string; index: number } | undefin
 /** The change that finishes a workout. */
 export function finishChange(now: Date) {
   return (workout: Workout): Workout => ({ ...workout, finishedAt: now.toISOString(), restUntil: null });
-}
-
-/** A set's place in the workout: its exercise and its index there. */
-export type SetPlace = { exerciseIndex: number; setIndex: number };
-
-/** The set the Done and Skip bar acts on: the one chosen, else the next set to handle. */
-export function selectedSet(workout: Workout, chosen: SetPlace | null): SetPlace | undefined {
-  if (chosen && workout.exercises[chosen.exerciseIndex]?.sets[chosen.setIndex]) return chosen;
-  for (const [exerciseIndex, exercise] of workout.exercises.entries()) {
-    const setIndex = exercise.sets.findIndex((set) => !set.done && !set.skipped);
-    if (setIndex >= 0) return { exerciseIndex, setIndex };
-  }
-  return undefined;
-}
-
-/** A set's state as a status circle: done, skipped, in progress for the selected set, else planned. */
-export function setState(set: SetEntry, selected: boolean) {
-  if (set.done) return "done" as const;
-  if (set.skipped) return "skipped" as const;
-  return selected ? ("inProgress" as const) : ("planned" as const);
 }
 
 /** One status circle per set, in order, for the set track. */
@@ -108,13 +94,6 @@ export function restBeats(remaining: number) {
 /** The line under Rest done: the next set, or that every set is handled. */
 export function nextSetText(next: { name: string; index: number } | undefined) {
   return next ? `Next: ${next.name}, set ${next.index + 1}` : "Every set is handled.";
-}
-
-/** An exercise's status circle: done or skipped once every set is handled, in progress while current, else planned. */
-export function exerciseState(exercise: Workout["exercises"][number], current: boolean) {
-  if (exercise.sets.every((set) => set.done || set.skipped))
-    return exercise.sets.some((set) => set.done) ? ("done" as const) : ("skipped" as const);
-  return current ? ("inProgress" as const) : ("planned" as const);
 }
 
 /** A rest as it was started on this iPhone: its deadline and full length in seconds. */

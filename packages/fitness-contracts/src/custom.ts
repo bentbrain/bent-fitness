@@ -15,6 +15,7 @@ import {
   settingsSchema,
 } from "./domain";
 import type { CustomExercise, Exercise, Routine, Settings } from "./domain";
+import { matchKey } from "./places";
 
 type WithCustom = Pick<Settings, "customExercises"> | null | undefined;
 type WithLinks =
@@ -64,6 +65,63 @@ export function exerciseNameFor(settings: WithCustom, id: string) {
     exercises.find((exercise) => exercise.id === id)?.name ??
     customExerciseFor(settings, id)?.name
   );
+}
+
+/**
+ * An exercise's short facts for the library: "2 × 8–12 each side" from a
+ * routine's prescription, "Reps" for one in no routine, or "Timed hold".
+ */
+export function catalogueFacts(exercise: Exercise, planned: boolean) {
+  const side = exercise.side ? " each side" : "";
+  if (exercise.mode === "seconds") return `Timed hold${side}`;
+  return planned
+    ? `${exercise.sets} × ${exercise.min}–${exercise.max}${side}`
+    : `Reps${side}`;
+}
+
+/** How exercises an assistant wrote for the account are labelled. */
+export const writtenLabel = "Written by your assistant";
+
+/**
+ * The name of each exercise tile in the library, in list order: "How to do",
+ * the exercise and its short facts, as in "How to do Glute bridge, Reps".
+ * The opening words keep one tile's name from reading inside another's, as
+ * "Glute bridge, Reps" reads inside "Single-leg glute bridge, Reps each
+ * side". A name that still reads inside another, such as one of two
+ * exercises written with the same name, adds its place in the list, as in
+ * "How to do Squat, Reps, 2 of 30", and adds it again until no name reads
+ * inside another.
+ */
+export function exerciseTileNames(
+  tiles: readonly { name: string; facts: string; written: boolean }[],
+) {
+  let names = tiles.map(({ name, facts, written }) =>
+    [`How to do ${name}`, facts, written ? writtenLabel : ""]
+      .filter(Boolean)
+      .join(", "),
+  );
+  // Each pass adds a place to the names that still read inside another, and
+  // no two tiles share a place. A name ending in its own place reads inside
+  // another only as far as that name's own words and the first word of its
+  // places, so once a name has more words than the longest name at the
+  // start plus one, it stops growing. Each name grows a bounded number of
+  // times, so the passes always end, and `passes` is that bound.
+  const longest = Math.max(
+    0,
+    ...names.map((name) => matchKey(name).split(" ").length),
+  );
+  const passes = tiles.length * (longest + 2);
+  for (let pass = 0; pass < passes; pass++) {
+    const words = names.map((name) => ` ${matchKey(name)} `);
+    const inside = words.map((own, index) =>
+      words.some((other, at) => at !== index && other.includes(own)),
+    );
+    if (!inside.includes(true)) break;
+    names = names.map((name, index) =>
+      inside[index] ? `${name}, ${index + 1} of ${names.length}` : name,
+    );
+  }
+  return names;
 }
 
 /** A YouTube search for videos of an exercise. */

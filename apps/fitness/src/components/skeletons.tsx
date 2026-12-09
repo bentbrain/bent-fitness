@@ -4,6 +4,12 @@ import { cn } from "@bent/ui/utils";
 import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
 import { ScreenHead } from "./ui/screen-parts";
 import { Skeleton } from "./ui/skeleton";
+import {
+  backButtonClass,
+  elapsedClass,
+  finishButtonClass,
+} from "./workout-bar-classes";
+import { buttonVariants } from "@bent/ui/sdk/button";
 import { TakeoverBar } from "./takeover";
 import { weekCopy, weekDays } from "@bent/fitness-contracts/week";
 
@@ -211,6 +217,57 @@ export function WeekSkeleton() {
 }
 
 /**
+ * The workout's bar: back, title, set circles, elapsed time and Finish.
+ * Back, the time and Finish hold their words, hidden, in the bar's own
+ * classes, so they take the same room as on the workout's bar at any text
+ * size, and the save state beside Finish breaks onto its own line at the
+ * same widths.
+ */
+function WorkoutBarSkeleton() {
+  // Forced colours would draw the borders, so there they keep only their
+  // room, as the other placeholders do once their fill is gone.
+  const placeholder = "border-transparent bg-secondary forced-colors:invisible";
+  return (
+    <>
+      <Skeleton className={cn(backButtonClass, "order-1", placeholder)}>
+        <span className="size-4 flex-none" />
+        <span className="invisible">Week</span>
+      </Skeleton>
+      <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
+      <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
+      <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
+      <Skeleton className={cn(elapsedClass, "rounded-md", placeholder)}>
+        <span className="size-4 flex-none" />
+        <strong className="invisible font-medium">0:00</strong>
+      </Skeleton>
+      <Skeleton
+        className={cn(
+          buttonVariants({ appearance: "outline" }),
+          finishButtonClass,
+          "rounded-md",
+          placeholder,
+        )}
+      >
+        <span className="invisible">
+          Finish<span className="hidden sm:inline"> workout</span>
+        </span>
+      </Skeleton>
+    </>
+  );
+}
+
+/**
+ * The bar a page opens with in the header's takeover slot: the workout's
+ * skeleton bar on /workout, and nothing elsewhere.
+ */
+export function openingBar(pathname: string) {
+  // The router opens the page under any spelling of its path.
+  return pathname.replace(/\/$/, "").toLowerCase() === "/workout" ? (
+    <WorkoutBarSkeleton />
+  ) : null;
+}
+
+/**
  * The workout's sets beside its rest timer, as the workout lays them out,
  * with its bar in the top bar.
  */
@@ -219,30 +276,27 @@ export function WorkoutSkeleton() {
     <SkeletonPage className="gap-5 pt-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-x-8">
       <Opening />
       <TakeoverBar>
-        <Skeleton className="order-1 h-10 w-20" />
-        <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
-        <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
-        <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
-        <Skeleton className="order-7 h-5 w-14 lg:order-4" />
-        <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+        <WorkoutBarSkeleton />
       </TakeoverBar>
-      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        {/* On phones the timer is pinned to the bottom of the screen, out of
-            the page's flow, so the skeleton leaves it out. */}
-        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
-        <Skeleton className="h-12" />
-      </div>
       <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
         <Skeleton className="h-5 w-3/4" />
         {[0, 1, 2].map((card) => (
           <Skeleton key={card} className="h-48 rounded-lg" />
         ))}
       </div>
+      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
+        {/* On phones the timer, Done and Skip are pinned to the bottom of
+            the screen, out of the page's flow, so the skeleton leaves them
+            out. */}
+        <Skeleton className="h-56 rounded-xl max-lg:hidden" />
+        <Skeleton className="h-14 rounded-lg max-lg:hidden" />
+        <Skeleton className="h-12" />
+      </div>
     </SkeletonPage>
   );
 }
 
-/** The Food page: the day, with the last 7 days and saved meals beside it from 1024px. */
+/** The Food page: the day, with saved meals and the last 7 days beside it from 1024px. */
 export const foodPageClass =
   "gap-6 wrap-normal lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-8";
 
@@ -269,7 +323,7 @@ export const historyDetailColumnClass =
 /** The exercise catalogue's cards: one column on phones, two from 640px. */
 export const exerciseGridClass = "m-0 grid list-none gap-3 p-0 sm:grid-cols-2";
 
-/** Food in its own layout: rings and totals, the form and the day's meals, with the week beside them. */
+/** Food in its own layout: rings and totals, the form and the day's meals, then saved meals and the week, beside them from 1024px. */
 export function FoodSkeleton() {
   return (
     <SkeletonPage className={foodPageClass}>
@@ -298,13 +352,13 @@ export function FoodSkeleton() {
         </div>
       </div>
       <div data-part="food-side" className="flex min-w-0 flex-col gap-6">
-        <div className="lg:order-first">
-          <EyebrowSkeleton />
-          <Skeleton className="h-36 w-full rounded-xl lg:h-48" />
-        </div>
         <div>
           <EyebrowSkeleton />
           <Skeleton className="h-20 w-full rounded-xl" />
+        </div>
+        <div>
+          <EyebrowSkeleton />
+          <Skeleton className="h-36 w-full rounded-xl lg:h-48" />
         </div>
       </div>
     </SkeletonPage>

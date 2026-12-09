@@ -24,6 +24,7 @@ import {
   shownText,
   storedRestOverride,
   unconfirmedKeys,
+  unkeptKeys,
   unsavedDrafts,
   workoutInputKeys,
   workoutRestKey,
@@ -326,6 +327,23 @@ describe("saving typed values", () => {
 });
 
 describe("typed values kept on this iPhone", () => {
+  test("closing loses only values the iPhone hasn't kept since its storage failed", () => {
+    const workout = fresh();
+    const base = savedBase(workout, "1:0:value") ?? "";
+    // Kept while storage worked: a rep count that can't be saved.
+    const kept = { "1:0:value": { text: "x", base, units: "kg" as const } };
+    const valid = { text: "9", base: savedBase(workout, "0:0:value") ?? "", units: "kg" as const };
+    // Typed after storage failed: a valid value the close saves.
+    const plan = planCommit(workout, { ...kept, "0:0:value": valid }, "kg", { background: true });
+    if (plan.status !== "ready") throw new Error("Expected a save");
+    expect(plan.done).toEqual(["0:0:value"]);
+    const left = { ...kept };
+    expect(unkeptKeys(left, kept)).toEqual([]);
+    // The rep count typed again after storage failed exists only in memory.
+    const retyped = { "1:0:value": { text: "y", base, units: "kg" as const } };
+    expect(unkeptKeys(retyped, kept)).toEqual(["1:0:value"]);
+    expect(unkeptKeys(retyped, {})).toEqual(["1:0:value"]);
+  });
   test("values survive a restart and clear once saved", () => {
     const backend = memoryBackend();
     const store = new WorkoutInputStore(backend, "w1");

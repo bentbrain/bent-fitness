@@ -14,13 +14,15 @@ import {
   localDate,
   multipleSessionsContract,
   plannedSession,
+  plannedSessionFromStart,
   regularSessionId,
   runSchema,
-  scheduledSessions,
+  scheduledSessionsFromStart,
   sessionResults,
   settingsId,
   settingsSchema,
   weightSchema,
+  withRecordedAt,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
@@ -255,22 +257,25 @@ async function decide(
       ? withPlannedRun(settings, [...live.values()], id, run, storedContract)
       : run;
   }
-  function createdRun(run: Extract<Entity, { kind: "run" }>) {
-    const mutation = created(run);
-    return { ...mutation, data: plannedFor(mutation.id, run) };
+  /** A new run from the Health run that started at `start`. */
+  function createdRun(run: Extract<Entity, { kind: "run" }>, start: string) {
+    const recorded = withRecordedAt(run, null, storedContract, new Date(start));
+    const mutation = created(recorded);
+    return { ...mutation, data: plannedFor(mutation.id, recorded) };
   }
   const ambiguousRunDate = (date: string) =>
     sessionsEnabled &&
     settings?.kind === "settings" &&
-    scheduledSessions(settings, date).filter(({ type }) => type === "run")
-      .length > 1;
+    scheduledSessionsFromStart(settings, date).filter(
+      ({ type }) => type === "run",
+    ).length > 1;
   // A Health run without a session tag can complete only the regular run
   // session, and only while that has no result, including one from a run
   // earlier in this import. Like a run logged in Fitness, it is otherwise
   // unplanned on a date with run sessions.
   const runSessionsDone = (date: string) => {
     if (!sessionsEnabled || settings?.kind !== "settings") return false;
-    const plans = scheduledSessions(settings, date);
+    const plans = scheduledSessionsFromStart(settings, date);
     const done = sessionResults(
       plans,
       completedActivity(
@@ -292,14 +297,20 @@ async function decide(
   type RunMetrics = { date: string; minutes: number; distanceKm: number };
   const taggedRuns = new Map<
     string,
-    RunMetrics & { id: string; available: boolean }
+    RunMetrics & { id: string; available: boolean; assignable: boolean }
   >();
+  // A tag finds a result already linked to its session on any date. It links
+  // a new result only to a session Week shows, which before the plan's start
+  // date leaves out the repeating week.
   function tagRun(sample: string, run: RunMetrics, id: string | null) {
     if (!id || !sessionsEnabled) return;
+    const plan = settings?.kind === "settings" ? settings : undefined;
     const available =
-      settings?.kind === "settings" &&
-      plannedSession(settings, run.date, id)?.type === "run";
-    taggedRuns.set(sample, { ...run, id, available });
+      plan !== undefined && plannedSession(plan, run.date, id)?.type === "run";
+    const assignable =
+      plan !== undefined &&
+      plannedSessionFromStart(plan, run.date, id)?.type === "run";
+    taggedRuns.set(sample, { ...run, id, available, assignable });
   }
   for (const [sample, run] of receivedRuns) {
     const link = links.get(sample);
@@ -384,7 +395,7 @@ async function decide(
     ([first], [second]) => Number(links.has(second)) - Number(links.has(first)),
   );
   for (const [sample, run] of runsForMatching) {
-    const { id, available } = run;
+    const { id, available, assignable } = run;
     let link = links.get(sample);
     const linked = link && live.get(link.recordId);
     // A tag is tied to the live record's date and existing assignment.
@@ -401,12 +412,20 @@ async function decide(
       moved.set(sample, link);
       links.set(sample, link);
     }
-    const edited = link && linked?.revision !== link.revision;
-    if (edited && available) continue;
     const slot = `${run.date}:${id}`;
     const metrics = runMetrics(run.date, run.minutes, run.distanceKm);
     const matchesMetrics = (data: { minutes: number; distanceKm: number }) =>
       runMetrics(run.date, data.minutes, data.distanceKm) === metrics;
+    const edited = link && linked?.revision !== link.revision;
+    // An owner-edited run keeps its link, except a match made by distance
+    // alone: an edit to the entered run, such as to its notes, doesn't
+    // make its duration and distance the Health run's. That match gives
+    // way below and leaves the entered run as the owner saved it.
+    const distanceOnly =
+      link?.matched &&
+      linked?.data.kind === "run" &&
+      !matchesMetrics(linked.data);
+    if (edited && available && !distanceOnly) continue;
     const uniqueSample = !candidatesByMetrics
       .get(metrics)
       ?.some(
@@ -459,7 +478,7 @@ async function decide(
         }
         continue;
       }
-    } else if (available && !reserved.has(slot)) {
+    } else if (assignable && !reserved.has(slot)) {
       reserved.add(slot);
       if (
         link &&
@@ -488,6 +507,17 @@ async function decide(
       }
       sessionIds.set(sample, id);
     }
+    // Before the plan's start date the tag names a session Week doesn't
+    // show, so this sample's own import and an exact earlier match stay.
+    if (
+      available &&
+      !assignable &&
+      (!link?.matched ||
+        (uniqueSample &&
+          linked?.data.kind === "run" &&
+          matchesMetrics(linked.data)))
+    )
+      continue;
     if (link?.matched) {
       // A distance-only match did not identify this planned run. Keep the
       // earlier entry and give the sample its own result and ledger link.
@@ -568,6 +598,7 @@ async function decide(
               ? { unplanned: true }
               : {}),
           }),
+          l.sample.slice(runKey("").length),
         ),
       );
       if (!saved) throw new Error("Expected the saved run.");
@@ -643,6 +674,7 @@ async function decide(
           ...(planSessionId ? { planSessionId } : {}),
           ...(unplanned ? { unplanned: true } : {}),
         }),
+        run.start,
       ),
     );
     if (!saved) throw new Error("Expected the saved run.");

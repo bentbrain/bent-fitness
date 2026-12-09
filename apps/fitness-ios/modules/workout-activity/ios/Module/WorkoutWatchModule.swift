@@ -66,11 +66,15 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let scope: String
     let day: String
     let data: Data
+    /// The run's day, steps and halfway distance, which decide what it records. Its label, cue
+    /// setting and session id format can change without changing the run.
+    let plan: Data
   }
   private struct RunStart {
     let id: UUID
     let scope: String
     let sessionId: String?
+    /// The run's `plan` when iPhone checked it.
     let data: Data
     let answer: (Bool) -> Void
   }
@@ -132,12 +136,19 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let scope = fields["scope"] as? String
     else { return nil }
     let options = fields["runningOptions"] as? [[String: Any]] ?? [fields["running"] as? [String: Any]].compactMap { $0 }
-    guard let run = options.first(where: { ($0["planSessionId"] as? String) == sessionId }),
+    // A run without an id is the day's regular session, which has an id from records contract 7.
+    let regular = "00000000-0000-4000-8000-000000000070"
+    let wanted = (sessionId ?? regular).lowercased()
+    guard let run = options.first(where: { (($0["planSessionId"] as? String) ?? regular).lowercased() == wanted }),
       let day = run["day"] as? String,
       let expiresAt = run["expiresAt"] as? Double, expiresAt > Date().timeIntervalSince1970 * 1000,
       let data = try? JSONSerialization.data(withJSONObject: run, options: .sortedKeys)
     else { return nil }
-    return PublishedRun(scope: scope, day: day, data: data)
+    let planFields: [String: Any] = [
+      "day": day, "run": run["run"] ?? NSNull(), "distanceGoalMetres": run["distanceGoalMetres"] ?? NSNull(),
+    ]
+    guard let plan = try? JSONSerialization.data(withJSONObject: planFields, options: .sortedKeys) else { return nil }
+    return PublishedRun(scope: scope, day: day, data: data, plan: plan)
   }
 
   func startRun(day: String, sessionId: String?) async -> Bool {
@@ -150,7 +161,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           return
         }
         let id = UUID()
-        self.runStart = RunStart(id: id, scope: run.scope, sessionId: sessionId, data: run.data, answer: {
+        self.runStart = RunStart(id: id, scope: run.scope, sessionId: sessionId, data: run.plan, answer: {
           continuation.resume(returning: $0)
         })
         let configuration = HKWorkoutConfiguration()
@@ -433,13 +444,16 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           return
         }
         guard let run = self.currentRun(sessionId: pending.sessionId),
-          run.scope == pending.scope, run.data == pending.data else {
+          run.scope == pending.scope, run.plan == pending.data else {
           self.failRunStart(pending.id)
           replyHandler([:])
           return
         }
         self.runStart = nil
-        replyHandler(["run": run.data])
+        // The plan the run came from, so the Watch checks it against the same plan.
+        var reply = self.packet
+        reply["run"] = run.data
+        replyHandler(reply)
         pending.answer(true)
         return
       }

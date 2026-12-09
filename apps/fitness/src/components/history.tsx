@@ -7,6 +7,7 @@ import {
   correctionReplacement,
   formatDate,
   formatShortDate,
+  recordedTime,
   regularSessionId,
   setResult,
   trainingRecords,
@@ -169,7 +170,7 @@ function historySessions(records: RecordEntry[]): Session[] {
     .sort(
       (a, b) =>
         b.data.date.localeCompare(a.data.date) ||
-        b.updatedAt.localeCompare(a.updatedAt),
+        recordedTime(b).localeCompare(recordedTime(a)),
     );
 }
 
@@ -442,9 +443,11 @@ export function History() {
           History
         </PageTitle>
       </PageHeader>
+      {/* Visually hidden while empty rather than removed, so screen readers
+          read the notice it gets. */}
       <p
         role="status"
-        className="m-0 text-sm font-semibold text-done-soft-foreground empty:hidden"
+        className="m-0 text-sm font-semibold text-done-soft-foreground empty:sr-only"
       >
         {celebrating ? workoutCompletedTitle : notice}
       </p>

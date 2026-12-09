@@ -8,7 +8,6 @@ import {
   CommandGroupLabel,
   CommandInput,
   CommandItem,
-  CommandItemText,
   CommandList,
 } from "@ui-sdk/react/command";
 import {
@@ -19,24 +18,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
+import { dateSearch } from "@bent/fitness-contracts/domain";
 import {
-  completedActivity,
-  dateSearch,
-  formatDate,
-  formatShortDate,
-  mondayOf,
-  multipleSessionsContract,
-  regularSessionId,
-} from "@bent/fitness-contracts/domain";
-import { planStateLabel } from "@bent/fitness-contracts/logbook";
-import type { PlanState, SessionKind } from "@bent/fitness-contracts/logbook";
-import {
-  dayInfo,
-  isActiveSession,
-  planStateOf,
-  sessionKindOf,
-  weekDays,
-} from "@bent/fitness-contracts/week";
+  matchRange,
+  searchCopy,
+  searchGroups,
+} from "@bent/fitness-contracts/search";
+import type {
+  SearchGroup,
+  SearchIcon,
+  SearchPage,
+  SearchResult,
+  SearchTarget,
+} from "@bent/fitness-contracts/search";
+import { planRoutine } from "@bent/fitness-contracts/week";
 import { cn } from "@bent/ui/utils";
 import { useAccount } from "./account-context";
 import { Icon } from "./icons";
@@ -45,18 +40,30 @@ import { useStartWorkout } from "./start-workout";
 import { SessionSwatch } from "./ui/session-swatch";
 import { StatusCircle } from "./ui/status-circle";
 
-type Entry = {
-  value: string;
-  label: string;
-  /** Muted words after the label, such as the date. */
-  detail?: string;
-  keywords?: string[];
-  icon?: IconName;
-  kind?: SessionKind;
-  state?: PlanState;
-  added?: boolean;
-  run: () => void;
+const leadIcons: Record<SearchIcon, IconName> = {
+  play: "play",
+  plus: "plus",
+  food: "food",
+  scale: "progress",
+  chart: "progress",
+  week: "week",
+  exercises: "exercises",
+  progress: "progress",
+  history: "clock",
+  schedule: "repeat",
+  settings: "settings",
+  info: "info",
 };
+
+const pagePaths = {
+  week: "/",
+  exercises: "/guides",
+  food: "/food",
+  progress: "/progress",
+  history: "/history",
+  schedule: "/schedule",
+  settings: "/settings",
+} as const satisfies Record<SearchPage, string>;
 
 const groupLabelClass =
   "px-3 pt-3 pb-1.5 text-[0.6875rem] font-bold tracking-wider text-muted-foreground uppercase";
@@ -64,54 +71,71 @@ const groupLabelClass =
 const itemClass =
   "group flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-[0.9375rem] data-disabled:opacity-50 data-highlighted:bg-volt data-highlighted:text-volt-foreground";
 
+const markClass =
+  "rounded-[3px] bg-accent text-accent-foreground group-data-highlighted:bg-volt-foreground/10 group-data-highlighted:text-inherit";
+
 /** A row's leading mark: the session's colour, or a small icon in a square. */
-function Lead({ entry }: { entry: Entry }) {
-  if (entry.kind) return <SessionSwatch kind={entry.kind} />;
+function Lead({ result }: { result: SearchResult }) {
+  if ("kind" in result.lead) return <SessionSwatch kind={result.lead.kind} />;
   return (
     <span
       aria-hidden="true"
       className="grid size-6 flex-none place-items-center rounded-sm bg-muted text-muted-foreground group-data-highlighted:bg-volt-foreground/10 group-data-highlighted:text-volt-foreground"
     >
-      {entry.icon && <Icon name={entry.icon} size={14} />}
+      <Icon name={leadIcons[result.lead.icon]} size={14} />
     </span>
   );
 }
 
-function Group({ label, entries }: { label: string; entries: Entry[] }) {
-  if (!entries.length) return null;
+/** Text with the query marked. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const range = matchRange(text, query);
+  if (!range) return text;
+  const [start, end] = range;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className={markClass}>{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+function Group({ group, query }: { group: SearchGroup; query: string }) {
   return (
     <CommandGroup>
-      <CommandGroupLabel className={groupLabelClass}>{label}</CommandGroupLabel>
-      {entries.map((entry) => (
+      <CommandGroupLabel className={groupLabelClass}>
+        {group.title}
+      </CommandGroupLabel>
+      {group.results.map((result) => (
         <CommandItem
-          key={entry.value}
-          value={entry.value}
-          keywords={entry.keywords}
-          aria-label={[
-            entry.detail ? `${entry.label} · ${entry.detail}` : entry.label,
-            entry.state &&
-              planStateLabel(entry.state, entry.added).toLowerCase(),
-          ]
-            .filter(Boolean)
-            .join(", ")}
+          key={result.key}
+          value={result.key}
+          aria-label={result.spoken}
           className={itemClass}
         >
-          <Lead entry={entry} />
+          <Lead result={result} />
           <span className="min-w-0 flex-1 truncate">
-            <CommandItemText className="font-medium [&_mark]:rounded-[3px] [&_mark]:bg-accent [&_mark]:text-accent-foreground group-data-highlighted:[&_mark]:bg-volt-foreground/10 group-data-highlighted:[&_mark]:text-inherit">
-              {entry.label}
-            </CommandItemText>
-            {entry.detail && (
+            <span className="font-medium">
+              <Marked text={result.title} query={query} />
+            </span>
+            {result.detail && (
               <span className="text-muted-foreground group-data-highlighted:text-volt-foreground">
-                {" "}
-                · {entry.detail}
+                {" · "}
+                <Marked text={result.detail} query={query} />
+              </span>
+            )}
+            {result.value && (
+              <span className="font-mono text-[0.8125rem] text-muted-foreground tabular-nums group-data-highlighted:text-volt-foreground">
+                {"  "}
+                {result.value}
               </span>
             )}
           </span>
-          {entry.state && (
+          {result.state && (
             <StatusCircle
-              state={entry.state}
-              added={entry.added}
+              state={result.state}
+              added={result.added}
               hidden
               surface="card"
               className="group-data-highlighted:text-volt-foreground group-data-highlighted:[&_.fill-card]:fill-volt"
@@ -123,135 +147,92 @@ function Group({ label, entries }: { label: string; entries: Entry[] }) {
   );
 }
 
-/** Each command, grouped: actions for today, this week's sessions, places and exercises. */
-function useEntries(close: () => void) {
-  const { settings, sync, today, date } = useAccount();
+/** Opens a result: a page, a day in Week, a workout or a new Run form. */
+function useOpen(close: () => void) {
+  const { settings, today } = useAccount();
   const navigate = useNavigate();
-  const { start, active } = useStartWorkout();
-  const go = (open: () => Promise<void>) => () => {
+  const { start } = useStartWorkout();
+  return (target: SearchTarget) => {
     close();
-    void open();
-  };
-  const activity = completedActivity(sync.records);
-  const todayInfo = dayInfo(settings, activity, today, today);
-  const actions: Entry[] = [];
-  if (active?.data.kind === "workout")
-    actions.push({
-      value: "resume-workout",
-      label: "Resume workout",
-      detail: active.data.name,
-      icon: "play",
-      run: go(() =>
-        navigate({ to: "/workout", search: { workoutId: active.id } }),
-      ),
-    });
-  else
-    for (const session of todayInfo.sessions) {
-      const plan = session.plan;
-      if (
-        plan.type !== "strength" ||
-        !plan.routine ||
-        session.state !== "planned"
-      )
-        continue;
-      const routine = plan.routine;
-      const sessionId =
-        plan.id ??
-        (sync.storedContract >= multipleSessionsContract
-          ? regularSessionId
-          : undefined);
-      actions.push({
-        value: `start:${plan.id ?? "regular"}`,
-        label: "Start workout",
-        detail: session.name,
-        keywords: [session.name],
-        kind: sessionKindOf(settings, plan),
-        run: () => {
-          close();
-          start(routine, today, sessionId);
-        },
-      });
+    switch (target.to) {
+      case "resume":
+        void navigate({
+          to: "/workout",
+          search: { workoutId: target.workoutId },
+        });
+        return;
+      case "start": {
+        // The planned session's own routine, as Week starts it.
+        const routine = planRoutine(
+          settings,
+          target.date,
+          target.routineId,
+          target.sessionId,
+        )?.routine;
+        if (routine) start(routine, target.date, target.sessionId);
+        return;
+      }
+      case "plan":
+        void navigate({
+          to: "/plan",
+          search: {
+            date: target.date,
+            routineId: target.routineId,
+            sessionId: target.sessionId,
+          },
+        });
+        return;
+      case "runPlan":
+        void navigate({
+          to: "/run",
+          search: { date: target.date, sessionId: target.sessionId },
+        });
+        return;
+      case "recordRun":
+        void navigate({ to: "/run", search: dateSearch(target.date, today) });
+        return;
+      case "weighIn":
+        void navigate({ to: "/body", search: {} });
+        return;
+      case "day":
+        void navigate({ to: "/", search: dateSearch(target.date, today) });
+        return;
+      case "guide":
+        void navigate({
+          to: "/guides",
+          search: { exercise: target.exerciseId },
+        });
+        return;
+      case "page":
+        void navigate({ to: pagePaths[target.page], search: {} });
+        return;
     }
-  actions.push(
-    {
-      value: "record-run",
-      label: "Record a run",
-      icon: "plus",
-      run: go(() => navigate({ to: "/run", search: dateSearch(today, today) })),
-    },
-    {
-      value: "add-food",
-      label: "Add food",
-      icon: "food",
-      run: go(() => navigate({ to: "/food", search: {} })),
-    },
-    {
-      value: "weigh-in",
-      label: "Add a weigh-in",
-      keywords: ["bodyweight"],
-      icon: "progress",
-      run: go(() => navigate({ to: "/body", search: {} })),
-    },
-  );
-  const week: Entry[] = weekDays(mondayOf(date)).flatMap((day) =>
-    dayInfo(settings, activity, day, today).sessions.map((session) => ({
-      value: `day:${day}:${session.plan.id ?? "regular"}`,
-      label: session.name,
-      detail: formatShortDate(day),
-      keywords: [formatDate(day)],
-      kind: sessionKindOf(settings, session.plan),
-      state: planStateOf(
-        session.state,
-        isActiveSession(active?.data, day, session.plan),
-      ),
-      added: Boolean(session.plan.id),
-      run: go(() => navigate({ to: "/", search: dateSearch(day, today) })),
-    })),
-  );
-  const places: Entry[] = (
-    [
-      ["Week", "/", "week"],
-      ["Exercises", "/guides", "exercises"],
-      ["Food", "/food", "food"],
-      ["Progress", "/progress", "progress"],
-      ["History", "/history", "clock"],
-      ["Repeating week", "/schedule", "week"],
-      ["Settings", "/settings", "settings"],
-    ] as const
-  ).map(([label, to, icon]) => ({
-    value: `go:${to}`,
-    label,
-    icon,
-    run: go(() => navigate({ to, search: {} })),
-  }));
-  const seen = new Set<string>();
-  const exercises: Entry[] = settings.routines.flatMap((routine) =>
-    routine.exercises.flatMap((exercise) => {
-      if (seen.has(exercise.id)) return [];
-      seen.add(exercise.id);
-      return [
-        {
-          value: `exercise:${exercise.id}`,
-          label: exercise.name,
-          detail: "How to",
-          icon: "info" as const,
-          run: go(() =>
-            navigate({ to: "/guides", search: { exercise: exercise.id } }),
-          ),
-        },
-      ];
-    }),
-  );
-  return { actions, week, places, exercises };
+  };
 }
 
 function Palette({ close }: { close: () => void }) {
-  const { actions, week, places, exercises } = useEntries(close);
-  const all = [...actions, ...week, ...places, ...exercises];
+  const { settings, sync, today } = useAccount();
+  const [query, setQuery] = useState("");
+  const open = useOpen(close);
+  // The shared search rules pick and order the results, as on the iPhone.
+  const groups = searchGroups({
+    settings,
+    records: sync.records,
+    today,
+    query,
+    storedContract: sync.storedContract,
+  });
+  const results = groups.flatMap((group) => group.results);
   return (
     <Command
       className="grid max-h-[min(34rem,calc(100dvh-6rem))] grid-rows-[auto_minmax(0,1fr)_auto]"
-      onAction={(value) => all.find((entry) => entry.value === value)?.run()}
+      query={query}
+      onQueryChange={setQuery}
+      filter={false}
+      onAction={(value) => {
+        const result = results.find((item) => item.key === value);
+        if (result) open(result.target);
+      }}
     >
       <div className="flex items-center gap-3 border-b border-border px-4">
         <Icon name="search" size={18} className="text-muted-foreground" />
@@ -262,13 +243,12 @@ function Palette({ close }: { close: () => void }) {
         />
       </div>
       <CommandEmpty className="px-4 py-6 text-meta text-muted-foreground data-empty:block">
-        Nothing matches. Try a session, an exercise or a page.
+        {searchCopy.empty}
       </CommandEmpty>
       <CommandList className="overflow-y-auto overscroll-contain p-2">
-        <Group label="Actions" entries={actions} />
-        <Group label="This week" entries={week} />
-        <Group label="Go to" entries={places} />
-        <Group label="Exercises" entries={exercises} />
+        {groups.map((group) => (
+          <Group key={group.title} group={group} query={query} />
+        ))}
       </CommandList>
       <div
         aria-hidden="true"
@@ -305,8 +285,9 @@ function Keys({
 }
 
 /**
- * The ⌘K command bar: one field that finds this week's sessions, starts
- * today's workout, opens a page or an exercise's guide. It drops in with
+ * The ⌘K command bar: one field that starts or resumes today's workout,
+ * opens a plan, records a run, finds this week's sessions and key lifts,
+ * opens a page or an exercise's guide. It drops in with
  * the spring and leaves in 120 ms; with reduced motion it fades.
  */
 export function CommandBar() {

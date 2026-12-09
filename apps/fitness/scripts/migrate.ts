@@ -95,7 +95,7 @@ export async function migrate(
           );
         if (schema?.proposals_ready !== true)
           throw new MigrationRefused(
-            "Fitness's proposal details column must allow JSONB or null.",
+            "Fitness's proposal details columns must allow JSONB or null.",
           );
         if (schema?.photos_ready !== true)
           throw new MigrationRefused(

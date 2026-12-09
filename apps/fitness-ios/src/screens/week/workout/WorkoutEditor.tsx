@@ -1,4 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
+import { useIsFocused, useNavigation, usePreventRemove } from "@react-navigation/native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
@@ -19,7 +19,7 @@ import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
 import { RestControls, SessionTimer } from "./SessionTimer";
-import { applySetChange, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
+import { applySetChange, chosenAfterMark, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
 import type { RestStart, SetEntry, SetPlace } from "./session";
 import { SetBar } from "./SetBar";
 import { SetTrack } from "./SetTrack";
@@ -72,6 +72,21 @@ export function WorkoutEditor({
       expected.current += 1;
       return true;
     },
+  });
+  // Closing the screen asks first while typed values are held only in memory
+  // and can't be saved to the account, whether by Back, the swipe or a link.
+  const navigation = useNavigation();
+  usePreventRemove(inputs.memoryOnly, ({ data }) => {
+    if (!inputs.losesOnClose()) return navigation.dispatch(data.action);
+    haptic("warning");
+    Alert.alert(
+      "Leave without saving typed values?",
+      "Some typed values could not be saved to your account or kept on this device.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      ],
+    );
   });
   // The header's sync status says when typed values wait on this iPhone.
   const { setInputPending } = useAccount();
@@ -153,9 +168,7 @@ export function WorkoutEditor({
   const [chosen, setChosen] = useState<SetPlace | null>(null);
   /** Once the chosen set is marked, the bar moves on to the next set to handle. */
   function releaseChosen(place: SetPlace) {
-    setChosen((current) =>
-      current?.exerciseIndex === place.exerciseIndex && current.setIndex === place.setIndex ? null : current,
-    );
+    setChosen((current) => chosenAfterMark(current, place));
   }
 
   const hold = useHoldTimer({

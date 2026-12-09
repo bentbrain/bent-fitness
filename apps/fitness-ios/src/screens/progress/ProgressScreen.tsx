@@ -23,8 +23,8 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { TrendChart } from "./charts";
 import { historySessions, sessionLabel, sessionName } from "./history";
-import { keyLifts, progressWeeks, runPaceLift, runPaces } from "./lifts";
-import type { KeyLift } from "./lifts";
+import { keyLifts, progressWeeks, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
+import type { KeyLift } from "@bent/fitness-contracts/key-lifts";
 import { SessionsChart } from "./SessionsChart";
 import { Sparkline } from "./Sparkline";
 import {

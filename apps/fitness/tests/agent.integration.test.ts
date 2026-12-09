@@ -24,6 +24,7 @@ import {
   localDate,
   mondayOf,
   regularSessionId,
+  scheduled,
   settingsId,
   settingsSchema,
 } from "@bent/fitness-contracts/domain";
@@ -2406,6 +2407,41 @@ test.skipIf(!configured)(
           { id: regularSessionId, name: "Easy endurance", status: "missed" },
         ],
       });
+      // The day plan follows Week: the repeating week's session doesn't
+      // apply before the start date, and a dated plan does.
+      expect(scheduled(stored, beforeStart).type).not.toBe("rest");
+      const dayPlan = z.object({ plan: anything });
+      expect(
+        (
+          await call(
+            "fitness_get_day",
+            { date: beforeStart, sections: ["plan"] },
+            dayPlan,
+          )
+        ).plan,
+      ).toEqual({
+        type: "rest",
+        routine: null,
+        additionalSessions: [{ id: addedSession, type: "run", run: plan.run }],
+      });
+      expect(
+        (
+          await call(
+            "fitness_get_day",
+            { date: datedBeforeStart, sections: ["plan"] },
+            dayPlan,
+          )
+        ).plan,
+      ).toEqual({ type: "run", routine: null });
+      expect(
+        (
+          await call(
+            "fitness_get_history",
+            { from: beforeStart, to: datedBeforeStart },
+            z.object({ days: z.array(z.object({ plan: z.string() })) }),
+          )
+        ).days.map(({ plan }) => plan),
+      ).toEqual(["rest", "run"]);
       expect(await limited.tools()).not.toContain("fitness_review_runs");
       const input = {
         planSessionId: regularSessionId,

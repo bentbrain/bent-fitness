@@ -3,7 +3,6 @@ import { Button } from "@bent/ui/sdk/button";
 import {
   displayLoad,
   formatDate,
-  formatShortDate,
   toKg,
   weightSchema,
 } from "@bent/fitness-contracts/domain";
@@ -13,6 +12,12 @@ import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
 import { DateNav } from "./date-nav";
 import { TextField } from "./fields";
+import {
+  WeightAverage,
+  WeightChartMarks,
+  latestAverage,
+  weightChart,
+} from "./weight-chart";
 import { ProgressTabs } from "./progress-screen";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
@@ -30,9 +35,6 @@ import {
 
 /** The card these weigh-in parts sit on. */
 const cardClass = cn(surfaceClass, "mb-4 p-4.5");
-
-/** The chart's date, high and low labels. */
-const chartText = "fill-muted-foreground font-sans text-[13px] font-semibold";
 
 export function Bodyweight({
   sync,
@@ -55,34 +57,12 @@ export function Bodyweight({
     (w, i) => weights.findLastIndex((v) => v.date === w.date) === i,
   );
   const points = daily.slice(-60);
-  const lowest = Math.min(...points.map((w) => w.kg)),
-    highest = Math.max(...points.map((w) => w.kg));
-  const min = lowest - 0.5,
-    max = highest + 0.5;
+  const chart = weightChart(points);
+  const { lowest, highest, x, y, trend } = chart;
   const rounded = (kg: number) =>
     (Math.round(displayLoad(kg, settings.units) * 10) / 10).toFixed(1);
   const shown = (kg: number) => `${rounded(kg)} ${settings.units}`;
-  const first = points[0],
-    last = points.at(-1);
-  const x = (date: string) =>
-    first && last && last.date !== first.date
-      ? 30 +
-        ((Date.parse(date) - Date.parse(first.date)) /
-          (Date.parse(last.date) - Date.parse(first.date))) *
-          540
-      : 300;
-  const y = (kg: number) => 175 - ((kg - min) / (max - min)) * 125;
-  const trend = points.map((point, index) => {
-    const window = points.slice(Math.max(0, index - 6), index + 1);
-    return {
-      date: point.date,
-      kg: window.reduce((sum, item) => sum + item.kg, 0) / window.length,
-    };
-  });
-  const recent = daily.slice(-7);
-  const average = recent.length
-    ? recent.reduce((n, w) => n + w.kg, 0) / recent.length
-    : null;
+  const average = latestAverage(daily);
   return (
     <Page
       className="block gap-0 wrap-normal"
@@ -93,18 +73,10 @@ export function Bodyweight({
       <ProgressTabs />
       <DateNav path="/body" screen="body" className="mb-4" />
       <div className={cardClass}>
-        <p className="mt-0 mb-1 text-[0.8125rem] font-semibold text-muted-foreground">
-          Latest 7 weigh-ins · average
-        </p>
-        <strong
-          data-slot="big-number"
-          className="text-[2.25rem] leading-[1.1] font-[750] tracking-[-0.03em] text-foreground tabular-nums"
-        >
-          {average !== null ? rounded(average) : "—"}{" "}
-          <small className="text-[1rem] font-semibold text-muted-foreground">
-            {settings.units}
-          </small>
-        </strong>
+        <WeightAverage
+          value={average !== null ? rounded(average) : null}
+          units={settings.units}
+        />
         {points.length ? (
           <ChartPopover
             slot="weight-chart"
@@ -126,64 +98,7 @@ export function Bodyweight({
               })
             }
           >
-            {[
-              { kg: highest, name: "High" },
-              { kg: lowest, name: "Low" },
-            ]
-              .slice(0, lowest === highest ? 1 : 2)
-              .map((line) => (
-                <g key={line.name}>
-                  <line
-                    x1="30"
-                    x2="570"
-                    y1={y(line.kg)}
-                    y2={y(line.kg)}
-                    stroke="currentColor"
-                    opacity=".25"
-                    strokeDasharray="2 6"
-                  />
-                  <text
-                    className={chartText}
-                    x="570"
-                    y={line.name === "High" ? y(line.kg) - 10 : y(line.kg) + 28}
-                    textAnchor="end"
-                  >
-                    {line.name} {shown(line.kg)}
-                  </text>
-                </g>
-              ))}
-            <polyline
-              points={points.map((w) => `${x(w.date)},${y(w.kg)}`).join(" ")}
-              fill="none"
-              stroke="var(--chart-1)"
-              strokeWidth="3"
-            />
-            {points.map((w) => (
-              <circle
-                key={w.id}
-                cx={x(w.date)}
-                cy={y(w.kg)}
-                r="4"
-                fill="var(--chart-1)"
-              />
-            ))}
-            <polyline
-              points={trend
-                .map((point) => `${x(point.date)},${y(point.kg)}`)
-                .join(" ")}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeDasharray="8 5"
-            />
-            <text className={chartText} x="30" y="240">
-              {first ? formatShortDate(first.date) : ""}
-            </text>
-            <text className={chartText} x="570" y="240" textAnchor="end">
-              {last && last.date !== first?.date
-                ? formatShortDate(last.date)
-                : ""}
-            </text>
+            <WeightChartMarks points={points} chart={chart} shown={shown} />
           </ChartPopover>
         ) : (
           <p className="mt-0 mb-4">

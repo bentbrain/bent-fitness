@@ -25,6 +25,7 @@ import { z } from "zod";
 import { guideImagePath } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
+import { openFromOutside } from "./open-from-outside";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -925,8 +926,9 @@ test("the week reads the proposal again for a sign-in after the page's first one
   await page.goto("/");
   await signInAs(page, syntheticEmails[0] ?? "");
   const owner = await ownerId(page);
-  // The page loads again, and its account read waits, so the week is still
-  // opening when the account signs out in another tab.
+  // The page opens again from outside the app, so the browser reads the
+  // account, and that read waits: the week is still opening when the
+  // account signs out in another tab.
   const held: Route[] = [];
   let holding = true;
   await page.route("**/_serverFn/**", async (route) => {
@@ -936,7 +938,7 @@ test("the week reads the proposal again for a sign-in after the page's first one
       held.push(route);
     else await route.fallback();
   });
-  await page.reload();
+  await openFromOutside(page);
   await expect.poll(() => held.length).toBeGreaterThan(0);
   await expect(page.locator("[data-slot=week-board]")).toHaveCount(0);
   await page.evaluate(() => Reflect.set(window, "__sameDocument", true));
@@ -1235,8 +1237,9 @@ test("the deletion page shows none of an account's deletion until Clerk in the b
   await page.goto("/");
   await expect(page).toHaveURL(/\/delete-account$/);
   await expect(page.getByRole("status")).toHaveText(deleted);
-  // The server's page names neither the deletion nor the account it
-  // belongs to.
+  // The server's page shows none of the deletion. The week's page streams
+  // that the account's deletion is under way, which the browser acts on only
+  // once Clerk confirms the session it was read for.
   for (const path of ["/", "/delete-account"]) {
     const html = await (await page.request.get(path)).text();
     expect(html).not.toContain("were deleted");
@@ -1466,11 +1469,12 @@ test("records requests from a page showing one account learn nothing of another 
   await page.goto("/");
   await signInAs(page, emailA);
   const first = await ownerId(page);
-  // A's page loads its records and saves a weigh-in.
+  // A's page loads its records and saves a weigh-in. Opened from outside
+  // the app, the page reads the records itself.
   const loaded = page.waitForRequest((request) =>
     (serverFn(request.url()) ?? "").startsWith("load_"),
   );
-  await page.reload();
+  await openFromOutside(page);
   const load = await loaded;
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await openBodyweight(page);
@@ -2549,8 +2553,9 @@ test("a page from an earlier release loads, reads, decides and saves nothing for
   await page.getByRole("button", { name: "Dismiss" }).click();
   const decideA = await decision;
   await expect.poll(() => proposalStatus(proposalA)).toBe("dismissed");
+  // Opened from outside the app, the page reads A's records itself.
   const loading = page.waitForRequest((request) => calls(request, "load"));
-  await page.goto("/");
+  await openFromOutside(page, "/");
   const loadA = await loading;
   await expect(page.getByRole("status").first()).toHaveText("Saved");
   await openBodyweight(page);

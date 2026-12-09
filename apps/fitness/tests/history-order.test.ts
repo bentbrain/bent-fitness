@@ -114,6 +114,11 @@ test("from 1024px, Tab goes from the selected session into its detail, then to t
     ),
   ];
   expect(rows()).toHaveLength(6);
+  // The empty notice is visually hidden rather than removed, so screen
+  // readers read the text it gets.
+  const status = document.querySelector("[data-slot=page] > [role=status]");
+  expect(status?.textContent).toBe("");
+  expect(status?.classList.contains("empty:sr-only")).toBe(true);
 
   /** Checks the order around the selected row, and returns that row. */
   function expectDetailAfter(index: number) {

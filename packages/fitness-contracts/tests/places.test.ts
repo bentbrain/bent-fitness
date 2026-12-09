@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { loggedMealNames, matchKey, placesAmong } from "../src/places";
 
 describe("places among items that read the same", () => {
@@ -24,5 +24,36 @@ describe("places among items that read the same", () => {
     const labels = loggedMealNames(["Oats", "Oats", "Oats, 1 of 2"]);
     expect(new Set(labels.map(matchKey)).size).toBe(3);
     expect(matchKey("  Péanut,  BUTTER ")).toBe("peanut butter");
+  });
+
+  test("folds letters as the agent bridge does", () => {
+    expect(matchKey("Ðumbbell row")).toBe("dumbbell row");
+    expect(matchKey("ðumbbell row")).toBe("dumbbell row");
+    expect(matchKey("Straße")).toBe("strasse");
+    expect(matchKey("STRAẞE")).toBe("strasse");
+    expect(matchKey("Ħammer curl")).toBe("hammer curl");
+    // Meals whose names fold the same carry their place.
+    expect(loggedMealNames(["Ðal", "Dal"])).toEqual([
+      "Ðal, 1 of 2",
+      "Dal, 2 of 2",
+    ]);
+  });
+
+  test("folds for the device's language when the browser names none", () => {
+    // Like React Native's, Bun's navigator names no language.
+    const options = new Intl.DateTimeFormat().resolvedOptions();
+    const device = spyOn(
+      Intl.DateTimeFormat.prototype,
+      "resolvedOptions",
+    ).mockReturnValue({ ...options, locale: "tr-TR" });
+    try {
+      // In Turkish, "I" is the capital of "ı".
+      expect(loggedMealNames(["Ispanak", "ıspanak"])).toEqual([
+        "Ispanak, 1 of 2",
+        "ıspanak, 2 of 2",
+      ]);
+    } finally {
+      device.mockRestore();
+    }
   });
 });

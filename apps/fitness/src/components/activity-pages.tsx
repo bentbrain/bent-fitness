@@ -57,6 +57,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyMedia } from "./ui/empty";
 import { Page, PageHeader, PageTitle } from "./ui/page";
 import { onInk } from "./ui/tone";
 import { textLinkVariants } from "./ui/text-link";
+import { backButtonClass } from "./workout-bar-classes";
 
 export function PlanScreen({
   date: suppliedDate,
@@ -245,9 +246,6 @@ export function PlanScreen({
 }
 
 const actionNote = "m-0 px-1 text-meta text-ink-muted";
-
-const backButtonClass =
-  "inline-flex min-h-10 items-center gap-1 rounded-md border border-border py-1 pr-3 pl-2 text-[0.9375rem] font-medium text-foreground no-underline transition-colors hover:bg-muted";
 
 /** The link back to the week on the screen's date. */
 function BackToWeek({ date }: { date: string }) {

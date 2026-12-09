@@ -78,7 +78,7 @@ function hydrationErrors(page: Page) {
   return errors;
 }
 
-test("the first response is the frame and the page's skeleton, with none of the account's data", async ({
+test("the first response is the frame and the page's skeleton, and the account's records follow in its stream", async ({
   page,
 }) => {
   await signIn(page);
@@ -111,18 +111,33 @@ test("the first response is the frame and the page's skeleton, with none of the 
     "/FOOD",
     "/Food/",
     "/history/",
+    "/Workout/",
   ]) {
     const html = await (await page.request.get(path)).text();
     const body = html.slice(html.indexOf("<body"));
-    expect(body, path).toContain('aria-label="Main navigation"');
-    expect(body.match(/data-skeleton/g), path).toHaveLength(1);
+    // What the page draws, without the router's data.
+    const markup = await page.evaluate((source) => {
+      const parsed = new DOMParser().parseFromString(source, "text/html");
+      for (const script of parsed.querySelectorAll("script")) script.remove();
+      return parsed.body.innerHTML;
+    }, html);
+    // A workout opens with its own bar in the header in place of the
+    // navigation.
+    if (path.toLowerCase().startsWith("/workout")) {
+      expect(markup, path).toContain('data-takeover="true"');
+      expect(markup, path).not.toContain('aria-label="Main navigation"');
+    } else expect(markup, path).toContain('aria-label="Main navigation"');
+    expect(markup.match(/data-skeleton/g), path).toHaveLength(1);
     expect(body, path).not.toContain('<div hidden id="S:');
     expect(body, path).not.toContain("Loading account");
-    // The page and the router's loader data both travel in this response.
-    expect(html, path).not.toContain(goal);
+    // The account's records follow in the router's data, and the page
+    // draws none of them. Proposals load in the browser.
+    expect(markup, path).not.toContain(goal);
+    expect(body, path).toContain(goal);
     expect(html, path).not.toContain("Upper and lower sessions.");
   }
-  // The browser loads them once Clerk has confirmed the session.
+  // The browser shows them once Clerk confirms the session they were read
+  // for.
   await page.goto("/");
   await expect(page.locator("[data-slot=proposal-notice]")).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
@@ -183,9 +198,10 @@ test("the skeleton gives way to the page without moving it", async ({
   await expect(page.locator("[data-skeleton]")).toHaveCount(0);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expectWeekWhereSkeletonWas(page);
-  // The week opens from this device's store, so the browser loads the
-  // account once, and moving between pages reads nothing more.
-  expect(loads).toHaveLength(1);
+  // The week opens from the records the server streamed for this session,
+  // so the browser reads nothing, and moving between pages reads nothing
+  // more.
+  expect(loads).toEqual([]);
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   const visit = async () => {
     for (const [name, title] of [
@@ -201,16 +217,15 @@ test("the skeleton gives way to the page without moving it", async ({
     }
   };
   await visit();
-  expect(loads).toHaveLength(1);
-  // Opening the app on another page loads the account once there too.
-  loads.length = 0;
+  expect(loads).toEqual([]);
+  // Opening the app on another page opens from its stream too.
   await page.goto("/progress");
   await expect(
     page.locator("[aria-labelledby=sessions-per-week]").first(),
   ).toBeVisible();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await visit();
-  expect(loads).toHaveLength(1);
+  expect(loads).toEqual([]);
   expect(errors).toEqual([]);
 
   // With a proposal waiting, its notice shows over the page, and the week
@@ -850,10 +865,13 @@ test("History hydrates the state a finished workout leaves and a link to its res
     .getByRole("button", { name: "Log workout for Mon 5 Jan 2026" })
     .click();
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  await expect(
+    page.locator("[data-slot=set-count] [data-slot=status-circle]"),
+  ).toHaveCount(12);
+  // Done acts on the next set to handle, so twelve presses handle them all.
   const sets = page.getByRole("button", { name: / set \d+ complete$/ });
-  await expect(sets).toHaveCount(12);
-  const count = await sets.count();
-  for (let index = 0; index < count; index++) await sets.first().click();
+  for (let index = 0; index < 12; index++) await sets.click();
+  await expect(sets).toHaveCount(0);
   await page
     .getByRole("button", { name: "Finish workout", exact: true })
     .click();

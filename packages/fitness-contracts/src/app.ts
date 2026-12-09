@@ -15,6 +15,7 @@ import {
   mealDetailsContract,
   multipleSessionsContract,
   nutrients,
+  planHistoryContract,
   planlessContract,
   recordSchema,
 } from "./domain";
@@ -50,13 +51,17 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   whether it had set steps), kept when the plan changes.
  * - 15: fifteen more bodyweight catalogue exercises that need only the
  *   floor, with guides that show their written steps and tutorial video.
+ * - 16: the repeating weeks a plan replaced (`planHistory`,
+ *   `planChangedOn` and `droppedStrengthDays` in settings), so earlier
+ *   dates keep their sessions, and when each run was first recorded
+ *   (`recordedAt` on a run), which orders runs on one date.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 15;
+export const appContract = 16;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -205,6 +210,12 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
+    if (
+      data.planHistory !== undefined ||
+      data.planChangedOn !== undefined ||
+      data.droppedStrengthDays !== undefined
+    )
+      return planHistoryContract;
     if (data.routines.length === 0) return planlessContract;
     if (settingsRuns(data).some((run) => run.repeats !== undefined))
       return runRepeatsContract;
@@ -234,6 +245,8 @@ function dataContract(data: Entity): number {
       return mealDetailsContract;
     return nutrients.some((nutrient) => data[nutrient] !== undefined) ? 2 : 1;
   }
+  if (data.kind === "run" && data.recordedAt !== undefined)
+    return planHistoryContract;
   if (data.kind === "run" && data.planned !== undefined)
     return plannedRunContract;
   if (data.kind === "run" && data.details !== undefined)

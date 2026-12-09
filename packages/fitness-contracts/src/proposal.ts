@@ -18,12 +18,15 @@ import {
   customExerciseSchema,
   defaultIncrementsKg,
   displayLoad,
+  formatShortDate,
   maximumCustomExercises,
   maximumExtraSessions,
   mondayOf,
   planChosen,
+  regularSessionId,
   scheduled,
   scheduledSessions,
+  scheduledSessionsFromStart,
   settingsSchema,
 } from "./domain";
 import type {
@@ -47,7 +50,12 @@ import {
   withSavedRepeats,
 } from "./running";
 import type { RunTimeline, StructuredRun } from "./running";
-import { activityDates, sessionName } from "./week";
+import {
+  activityDates,
+  dayInfo,
+  extraSessionLocked,
+  sessionName,
+} from "./week";
 
 const label = z.string().trim().min(1).max(160);
 const proposedCustomExerciseSchema = customExerciseSchema.safeExtend({
@@ -132,6 +140,19 @@ const proposedStrengthSession = z.strictObject({
   routine: proposedRoutineSchema,
 });
 
+const sessionChangeSchema = z.strictObject({
+  id: z.uuid().describe("The added session's id"),
+  remove: z.literal(true),
+});
+export type SessionChange = z.infer<typeof sessionChangeSchema>;
+
+/** A session added to a date, by the name the week shows. */
+export function addedSessionName(session: ExtraSession) {
+  return session.type === "strength"
+    ? session.routine.name
+    : (session.run?.name ?? "Easy run");
+}
+
 function additionalSessionsField<T extends z.ZodType>(session: T) {
   return z
     .record(z.iso.date(), z.array(session).min(1).max(maximumExtraSessions))
@@ -169,6 +190,18 @@ const proposalFields = {
     .optional()
     .describe(
       "Structured runs keyed by YYYY-MM-DD, on today or future dates without recorded or started activity. Each date overrides the repeating week.",
+    ),
+  sessionChanges: z
+    .record(
+      z.iso.date(),
+      z.array(sessionChangeSchema).min(1).max(maximumExtraSessions),
+    )
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Add at least one date, or omit sessionChanges.",
+    })
+    .optional()
+    .describe(
+      "Sessions to take off a date they were added to, keyed by YYYY-MM-DD, today or later. Name each by its id from additionalSessions in fitness_get_training_plan, with remove: true. To change an added run, remove it and add the new run to the same date with additionalSessions, copying the removed run's repeats when its steps stay the same. Use datedRuns for the date's regular session.",
     ),
   dumbbellsKg: settingsSchema.shape.dumbbellsKg
     .optional()
@@ -239,7 +272,15 @@ export const planProposalRecordSchema = z
   })
   .strict();
 export type PlanProposalRecord = z.infer<typeof planProposalRecordSchema>;
-export const proposalPageVersion = 2;
+/**
+ * The proposal page a reader was built for: 2 reads additionalSessions, 3
+ * also reads sessionChanges.
+ */
+export const proposalPageVersion = 3;
+/** The page version a stored plan needs. */
+export function proposalPageNeeded(plan: StoredPlan) {
+  return plan.sessionChanges ? 3 : plan.additionalSessions ? 2 : 1;
+}
 
 /** Gives each proposed routine a new id. */
 export function storePlan(
@@ -348,7 +389,8 @@ export function reviewPlan(
     (!plan.routines || !plan.schedule) &&
     !plan.weeklyRuns &&
     !plan.datedRuns &&
-    !plan.additionalSessions
+    !plan.additionalSessions &&
+    !plan.sessionChanges
   )
     return {
       ok: false,
@@ -356,7 +398,7 @@ export function reviewPlan(
         {
           path: "",
           message:
-            "Supply the repeating week and routines, structured runs or additional sessions.",
+            "Supply the repeating week and routines, structured runs, additional sessions or session changes.",
         },
       ],
       warnings: [],
@@ -493,18 +535,71 @@ export function reviewPlan(
           "Choose today or a future day without a started workout or recorded run.",
       });
   }
+  const changeEntries = Object.entries(plan.sessionChanges ?? {});
+  // Removals free their places before additions take them.
+  const removed = new Map(
+    changeEntries.map(([date, changes]) => [
+      date,
+      new Set(
+        changes.flatMap(({ id }) =>
+          current.extraSessions?.[date]?.some((session) => session.id === id)
+            ? [id]
+            : [],
+        ),
+      ).size,
+    ]),
+  );
   for (const [date, sessions] of additionEntries) {
     const path = `additionalSessions.${date}`;
     if (date < today)
       errors.push({ path, message: "Choose today or a future date." });
     if (
-      (current.extraSessions?.[date]?.length ?? 0) + sessions.length >
+      (current.extraSessions?.[date]?.length ?? 0) -
+        (removed.get(date) ?? 0) +
+        sessions.length >
       maximumExtraSessions
     )
       errors.push({
         path,
         message: `A date can have up to ${maximumExtraSessions} added sessions.`,
       });
+  }
+  for (const [date, changes] of changeEntries) {
+    const path = `sessionChanges.${date}`;
+    if (date < today) {
+      errors.push({ path, message: "Choose today or a future date." });
+      continue;
+    }
+    const added = current.extraSessions?.[date] ?? [];
+    const seen = new Set<string>();
+    changes.forEach((change, index) => {
+      const at = `${path}.${index}`;
+      const session = added.find(({ id }) => id === change.id);
+      if (seen.has(change.id))
+        errors.push({
+          path: `${at}.id`,
+          message: "Remove each session once.",
+        });
+      seen.add(change.id);
+      if (!session) {
+        errors.push({
+          path: `${at}.id`,
+          message:
+            change.id === regularSessionId
+              ? "Use datedRuns to change the date's regular session."
+              : `No session with this id was added to ${formatShortDate(date)}. Read the date's sessions again and use one of their ids.`,
+        });
+        return;
+      }
+      if (
+        checkActivity &&
+        extraSessionLocked(current, date, [...records], change.id)
+      )
+        errors.push({
+          path: at,
+          message: `${addedSessionName(session)} on ${formatShortDate(date)} has a started or recorded result, so it stays.`,
+        });
+    });
   }
   for (const [index, day] of weekdays.entries()) {
     if (plan.weeklyRuns?.[day] && schedule[index] !== "run")
@@ -584,18 +679,8 @@ export function reviewPlan(
     ...(weeklyRuns === undefined ? {} : { weeklyRuns }),
     routines: routines ?? current.routines,
     dayPlans: datedPlans,
-    ...(plan.additionalSessions
-      ? {
-          extraSessions: {
-            ...current.extraSessions,
-            ...Object.fromEntries(
-              Object.entries(additions).map(([date, sessions]) => [
-                date,
-                [...(current.extraSessions?.[date] ?? []), ...sessions],
-              ]),
-            ),
-          },
-        }
+    ...(plan.additionalSessions || plan.sessionChanges
+      ? { extraSessions: changedExtraSessions(current, plan, additions) }
       : {}),
   };
   // Validate the prescriptions in proposed routines. A running-only edit
@@ -623,7 +708,7 @@ export function reviewPlan(
           warnings: check.warnings.map(proposalPath),
         });
   if (named && !named.ok) return named;
-  const warnings = named?.warnings ?? [];
+  const warnings = [...(named?.warnings ?? [])];
   const merged = settingsSchema.safeParse(candidate);
   if (!merged.success)
     return {
@@ -636,6 +721,18 @@ export function reviewPlan(
       ),
       warnings,
     };
+  // A dated run takes the regular session's place only, so a run added to
+  // the same date stays beside it.
+  for (const [date] of dated) {
+    const runs = scheduledSessions(merged.data, date).filter(
+      ({ type }) => type === "run",
+    );
+    if (runs.length > 1)
+      warnings.push({
+        path: `datedRuns.${date}`,
+        message: `${formatShortDate(date)} will have ${runs.length} runs: ${runs.map(sessionName).join(", ")}.`,
+      });
+  }
   // A first plan needs routines, which Settings keeps, and a repeating week
   // with at least one training day.
   if (first && !firstPlanReady(merged.data))
@@ -651,6 +748,27 @@ export function reviewPlan(
       warnings,
     };
   return { ok: true, settings: merged.data, warnings };
+}
+
+/**
+ * The added sessions after `plan` removes some and adds `additions`. A date
+ * left with none drops out.
+ */
+function changedExtraSessions(
+  current: Settings,
+  plan: StoredPlan,
+  additions: Record<string, ExtraSession[]>,
+) {
+  const result: Record<string, ExtraSession[]> = { ...current.extraSessions };
+  for (const [date, changes] of Object.entries(plan.sessionChanges ?? {})) {
+    const removed = new Set(changes.map(({ id }) => id));
+    result[date] = (result[date] ?? []).filter(({ id }) => !removed.has(id));
+  }
+  for (const [date, sessions] of Object.entries(additions))
+    result[date] = [...(result[date] ?? []), ...sessions];
+  for (const [date, sessions] of Object.entries(result))
+    if (!sessions.length) delete result[date];
+  return result;
 }
 
 function firstPlanReady(settings: Settings) {
@@ -737,18 +855,16 @@ export function planChanges(
   const changes: PlanChange[] = [];
   const add = (label: string, from: string, to: string) =>
     changes.push({ label, from, to });
+  const describeRun = (run: StructuredRun | undefined) => {
+    if (!run) return "No structured run";
+    const total = runDistanceGoal(run);
+    return [
+      run.name,
+      ...(total === undefined ? [] : [`${total / 1000} km total`]),
+      run.steps.map((step) => `${step.name} ${runStepDetail(step)}`).join(", "),
+    ].join(" · ");
+  };
   if (accepted) {
-    const describeRun = (run: StructuredRun | undefined) => {
-      if (!run) return "No structured run";
-      const total = runDistanceGoal(run);
-      return [
-        run.name,
-        ...(total === undefined ? [] : [`${total / 1000} km total`]),
-        run.steps
-          .map((step) => `${step.name} ${runStepDetail(step)}`)
-          .join(", "),
-      ].join(" · ");
-    };
     for (const [index, day] of weekdays.entries()) {
       const before =
         current.schedule[index] === "run"
@@ -760,6 +876,23 @@ export function planChanges(
           : undefined;
       if (!sameValues(before, after))
         add(`Every ${day}`, describeRun(before), describeRun(after));
+    }
+  }
+  for (const [date, changes] of Object.entries(plan.sessionChanges ?? {}).sort(
+    ([a], [b]) => a.localeCompare(b),
+  )) {
+    // Named as the week names them, numbered when names repeat.
+    const { sessions } = dayInfo(current, new Map(), date, date);
+    for (const { id } of changes) {
+      const session = sessions.find(({ plan: item }) => item.id === id);
+      if (!session) continue;
+      add(
+        `${session.name} on ${formatShortDate(date)}`,
+        session.plan.type === "run"
+          ? describeRun(session.plan.run)
+          : session.name,
+        "Removed",
+      );
     }
   }
   if (plan.goal !== undefined && plan.goal !== current.goal)
@@ -1010,7 +1143,12 @@ function daysBetweenDates(start: string, end: string) {
   return Math.round((b - a) / 86_400_000);
 }
 
-function previewSettingsForProposal(
+/**
+ * The settings a proposal's preview shows: the accepted settings, or, for a
+ * proposal that no longer passes review, the current settings with its runs
+ * and removals applied.
+ */
+export function proposalPreviewSettings(
   current: Settings,
   plan: StoredPlan,
   today: string,
@@ -1043,6 +1181,11 @@ function previewSettingsForProposal(
     schedule,
     ...(plan.weeklyRuns === undefined ? {} : { weeklyRuns: plan.weeklyRuns }),
     dayPlans: datedPlans,
+    // Removed sessions leave the preview, so it never shows a session as
+    // both removed and still planned.
+    ...(plan.sessionChanges
+      ? { extraSessions: changedExtraSessions(current, plan, {}) }
+      : {}),
   };
 }
 
@@ -1079,7 +1222,7 @@ export function proposalAdditions(settings: Settings, plan: StoredPlan) {
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([date, sessions]) => {
       const added = new Set(sessions.map(({ id }) => id));
-      const alongsideLabels = scheduledSessions(settings, date)
+      const alongsideLabels = scheduledSessionsFromStart(settings, date)
         .filter(({ id }) => id === undefined || !added.has(id))
         .map(sessionName);
       const { intro } = scheduled(settings, date);
@@ -1104,7 +1247,7 @@ export function proposalRunSchedule(
   accepted?: Settings,
   records: readonly RecordEntry[] = [],
 ): ProposalRunSchedule {
-  const preview = previewSettingsForProposal(
+  const preview = proposalPreviewSettings(
     current,
     plan,
     today,

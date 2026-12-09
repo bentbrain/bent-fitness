@@ -34,7 +34,7 @@ import {
   setState,
   workoutSeconds,
 } from "../src/screens/progress/history";
-import { keyLifts, runPaceLift, runPaces } from "../src/screens/progress/lifts";
+import { keyLifts, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
 import { createNotice } from "../src/screens/progress/notice";
 import {
   bodyChart,
@@ -189,12 +189,33 @@ describe("progress summary", () => {
     expect(runPaceLift(settings, [entry(6, run("2026-08-01"))], "2026-11-27")).toBeNull();
   });
 
-  test("runs on the same day follow the order they were last saved", () => {
+  test("runs on the same day without a recorded time follow the order they were last saved", () => {
     const run = (minutes: number) => ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "" }) as const;
     const later = entry(8, run(25), "2026-11-25T18:00:00.000Z");
     const earlier = entry(9, run(30), "2026-11-25T07:00:00.000Z");
     const settings = defaultSettings("2026-10-05", "UTC");
     expect(runPaces(settings, [later, earlier], "2026-11-27").map(({ id }) => id)).toEqual([earlier.id, later.id]);
+  });
+
+  test("editing an earlier run keeps it before a later run on the same day", () => {
+    // 6:00 then 5:00 per km, recorded in that order: pace improved. Editing
+    // the 6:00 run's notes saves it last but keeps its place.
+    const run = (minutes: number, recordedAt: string) =>
+      ({ kind: "run", date: "2026-11-25", minutes, distanceKm: 5, notes: "", recordedAt }) as const;
+    const slow = entry(8, { ...run(30, "2026-11-25T06:00:00.000Z"), notes: "Windy" }, "2026-11-25T21:00:00.000Z");
+    const fast = entry(9, run(25, "2026-11-25T18:00:00.000Z"), "2026-11-25T18:00:00.000Z");
+    const settings = defaultSettings("2026-10-05", "UTC");
+    expect(runPaces(settings, [fast, slow], "2026-11-27").map(({ id }) => id)).toEqual([slow.id, fast.id]);
+    expect(runPaceLift(settings, [fast, slow], "2026-11-27")).toMatchObject({
+      value: "5:00 /km",
+      change: { text: "↓1:00", better: true },
+    });
+    // The Runs tab lists the later run first.
+    expect(
+      historySessions([slow, fast])
+        .filter(({ data }) => data.kind === "run")
+        .map(({ id }) => id),
+    ).toEqual([fast.id, slow.id]);
   });
 
   test("run pace leaves out runs with set steps", () => {
@@ -548,22 +569,27 @@ describe("correction inputs", () => {
 });
 
 describe("history notice", () => {
-  test("notifies subscribers of new messages and distinct workout completions", () => {
+  test("makes each message a new notice, repeats included, so History shows and announces it again", () => {
     const notice = createNotice();
     let calls = 0;
     const stop = notice.subscribe(() => calls++);
-    notice.set("Saved");
-    notice.set("Saved");
-    expect(notice.get()?.message).toBe("Saved");
-    expect(calls).toBe(1);
-    notice.set("Workout completed", "workout-a");
+    notice.set("Restored Upper A.");
+    const first = notice.get();
+    expect(notice.get()).toBe(first);
+    notice.set("Restored Upper A.");
+    expect(notice.get()?.message).toBe("Restored Upper A.");
+    expect(notice.get()).not.toBe(first);
+    expect(calls).toBe(2);
     notice.set("Workout completed", "workout-a");
     notice.set("Workout completed", "workout-b");
     expect(notice.get()).toEqual({ message: "Workout completed", workoutId: "workout-b" });
-    expect(calls).toBe(3);
-    stop();
+    expect(calls).toBe(4);
+    notice.set("");
     notice.set("");
     expect(notice.get()).toBeNull();
-    expect(calls).toBe(3);
+    expect(calls).toBe(5);
+    stop();
+    notice.set("Removed Upper A.");
+    expect(calls).toBe(5);
   });
 });

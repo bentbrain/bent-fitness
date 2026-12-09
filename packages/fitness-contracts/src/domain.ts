@@ -195,6 +195,22 @@ const extraSessionSchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 export type ExtraSession = z.infer<typeof extraSessionSchema>;
+const scheduleSchema = z.array(z.enum(["strength", "run", "rest"])).length(7);
+/** Records contract 16 adds `planHistory` to settings and `recordedAt` to runs. */
+export const planHistoryContract = 16;
+/** The most earlier repeating weeks settings keep. */
+export const maximumPlanHistory = 100;
+/**
+ * A repeating week the owner replaced, and the last date it applied.
+ */
+const replacedWeekSchema = z
+  .object({
+    until: daySchema,
+    schedule: scheduleSchema,
+    weeklyRuns: weeklyRunsSchema.optional(),
+  })
+  .strict();
+export type ReplacedWeek = z.infer<typeof replacedWeekSchema>;
 function utf8Size(text: string) {
   let bytes = 0;
   for (const character of text) {
@@ -202,6 +218,10 @@ function utf8Size(text: string) {
     bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
   }
   return bytes;
+}
+/** Whether settings fit in a save, with room for its envelope and reply. */
+function fitsRecordBody(settings: object) {
+  return utf8Size(JSON.stringify(settings)) <= recordBodyLimit - 1024;
 }
 export const settingsSchema = z
   .object({
@@ -232,8 +252,44 @@ export const settingsSchema = z
     goal: label,
     startDate: daySchema,
     introductionWeeks: z.number().int().min(0).max(8),
-    schedule: z.array(z.enum(["strength", "run", "rest"])).length(7),
+    schedule: scheduleSchema,
     weeklyRuns: weeklyRunsSchema.optional(),
+    /**
+     * Records contract 16: each repeating week the owner replaced, oldest
+     * first, with the last date it applied. `schedule` and `weeklyRuns`
+     * apply from the day after the newest. Without it, they have always
+     * applied.
+     */
+    planHistory: z
+      .array(replacedWeekSchema)
+      .min(1)
+      .max(maximumPlanHistory)
+      .refine(
+        (weeks) =>
+          weeks.every((week, i) => i === 0 || weeks[i - 1]!.until < week.until),
+        "List earlier repeating weeks oldest first, one for each date.",
+      )
+      .optional(),
+    /**
+     * Records contract 16: the date the current repeating week took
+     * effect. The website and iPhone app set it when they change the week,
+     * so a change they send later keeps the date it was made.
+     */
+    planChangedOn: daySchema.optional(),
+    /**
+     * Records contract 16: the strength days the plan set from `startDate`
+     * up to and including `until`, counted before `planHistory` dropped the
+     * weeks that cover them, so strength days keep taking turns through the
+     * routines in order.
+     */
+    droppedStrengthDays: z
+      .object({
+        startDate: daySchema,
+        until: daySchema,
+        count: z.number().int().nonnegative().max(1_000_000),
+      })
+      .strict()
+      .optional(),
     extraSessions: z
       .record(
         daySchema,
@@ -347,8 +403,14 @@ export const settingsSchema = z
   .refine(
     (settings) =>
       !settings.extraSessions ||
-      // Leave room for the mutation envelope and the reply's record metadata.
-      utf8Size(JSON.stringify(settings)) <= recordBodyLimit - 1024,
+      // Saves drop the oldest earlier weeks to fit, and the plan dates fit
+      // in the room left for the save's envelope, so they don't count.
+      fitsRecordBody({
+        ...settings,
+        planHistory: undefined,
+        planChangedOn: undefined,
+        droppedStrengthDays: undefined,
+      }),
     {
       message:
         "This plan is too large to sync. Remove older added sessions or shorten their run steps.",
@@ -496,6 +558,12 @@ export const runSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Records contract 16: when the run was first recorded, which orders
+     * runs on the same date. Edits keep it. Apple Health runs take the
+     * time the run started.
+     */
+    recordedAt: z.iso.datetime().optional(),
   })
   .strict()
   .refine(
@@ -878,19 +946,276 @@ function dayDifference(a: string, b: string) {
     (Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 86400000,
   );
 }
+/**
+ * The repeating week in force on `date`: the earlier week that applied
+ * then, or the current one. Without `planHistory`, the current week has
+ * always applied.
+ */
+export function repeatingWeekOn(
+  settings: Settings,
+  date: string,
+): Pick<Settings, "schedule" | "weeklyRuns"> {
+  return settings.planHistory?.find(({ until }) => date <= until) ?? settings;
+}
+function sameRepeatingWeek(
+  a: Pick<Settings, "schedule" | "weeklyRuns">,
+  b: Pick<Settings, "schedule" | "weeklyRuns">,
+) {
+  return (
+    sameData(a.schedule, b.schedule) &&
+    sameData(a.weeklyRuns ?? null, b.weeklyRuns ?? null)
+  );
+}
+/**
+ * `after` as Fitness saves it in place of `before` on `today`. From
+ * records contract 16, a change to the repeating week keeps the week it
+ * replaces in `planHistory`, up to the day before the change took effect,
+ * so earlier dates keep the sessions they had, and `planChangedOn` names
+ * that day. Later changes on the same day replace only the current week.
+ *
+ * With `queued`, the save came from a device's queue, and
+ * `after.planChangedOn` is the day the device made the change, so a change
+ * sent later, such as from an iPhone offline, keeps its date. Fitness
+ * accepts it when it's no later than `today` and no earlier than the day
+ * the current week took effect, or, when that day isn't known, when the
+ * current week applied on a date of the plan before it. Otherwise the
+ * change takes effect `today`.
+ *
+ * The history always continues `before`'s, so a save can't rewrite it.
+ * The oldest weeks go first once settings keep `maximumPlanHistory` of them
+ * or grow too large to sync, and `droppedStrengthDays` keeps the strength
+ * days they set.
+ */
+export function recordPlanChange(
+  before: Settings | null | undefined,
+  after: Settings,
+  storedContract: number,
+  today: string,
+  { queued = false }: { queued?: boolean } = {},
+): Settings {
+  const saved: Settings = { ...after };
+  delete saved.planHistory;
+  delete saved.planChangedOn;
+  delete saved.droppedStrengthDays;
+  if (storedContract < planHistoryContract) return saved;
+  const history = [...(before?.planHistory ?? [])];
+  let changedOn = before?.planChangedOn;
+  let dropped = before?.droppedStrengthDays;
+  const newest = history.at(-1)?.until;
+  // A week set before the plan started applies from its start date, so it
+  // moves with an earlier start date, though never onto a kept week.
+  if (
+    before &&
+    changedOn !== undefined &&
+    changedOn <= before.startDate &&
+    after.startDate < changedOn
+  ) {
+    const next = newest === undefined ? undefined : addDays(newest, 1);
+    changedOn =
+      next !== undefined && next > after.startDate ? next : after.startDate;
+  }
+  if (before && !sameRepeatingWeek(before, after)) {
+    // The first date the current week applied, when Fitness knows it.
+    const floor =
+      changedOn ?? (newest === undefined ? undefined : addDays(newest, 1));
+    // Whether the current week applied on a date of the plan before `on`.
+    const applied = (on: string) =>
+      addDays(on, -1) >= before.startDate || addDays(on, -1) >= after.startDate;
+    const sent = queued ? after.planChangedOn : undefined;
+    // Before the plan starts, a change takes effect on its first day.
+    const first =
+      before.startDate < after.startDate ? before.startDate : after.startDate;
+    const chosen =
+      sent !== undefined &&
+      sent <= today &&
+      (floor === undefined
+        ? applied(sent) || sent === before.startDate || sent === after.startDate
+        : sent >= floor)
+        ? sent
+        : floor !== undefined && today < floor
+          ? floor
+          : today;
+    const on = chosen < first ? first : chosen;
+    if ((floor === undefined || on > floor) && applied(on))
+      history.push({
+        until: addDays(on, -1),
+        schedule: before.schedule,
+        ...(before.weeklyRuns ? { weeklyRuns: before.weeklyRuns } : {}),
+      });
+    changedOn = on;
+  }
+  // Drop the oldest weeks past the limit, then any that don't fit. Measure
+  // once, then take off each dropped week and its comma. The plan dates and
+  // dropped strength days fit in the room left for the save's envelope.
+  let count = Math.max(0, history.length - maximumPlanHistory);
+  let size = utf8Size(JSON.stringify({ ...saved, planHistory: history }));
+  for (const week of history.slice(0, count))
+    size -= utf8Size(JSON.stringify(week)) + 1;
+  while (count < history.length && size > recordBodyLimit - 1024)
+    size -= utf8Size(JSON.stringify(history[count++])) + 1;
+  // Only a plan without added sessions can be larger than that on its own.
+  // It keeps no plan dates, so a save never makes it larger than before.
+  if (
+    count === history.length &&
+    utf8Size(JSON.stringify(saved)) > recordBodyLimit - 1024
+  )
+    return saved;
+  const last = history[count - 1]?.until;
+  if (last !== undefined && last >= saved.startDate)
+    dropped = {
+      startDate: saved.startDate,
+      until: last,
+      count: strengthOrdinal(
+        { ...saved, planHistory: history, droppedStrengthDays: dropped },
+        addDays(last, 1),
+      ),
+    };
+  history.splice(0, count);
+  return {
+    ...saved,
+    ...(history.length ? { planHistory: history } : {}),
+    ...(changedOn ? { planChangedOn: changedOn } : {}),
+    ...(dropped ? { droppedStrengthDays: dropped } : {}),
+  };
+}
+type RunEntity = z.infer<typeof runSchema>;
+/**
+ * A run as Fitness saves it in place of `previous` at `at`. From records
+ * contract 16, a run keeps the time it was first recorded. A run saved
+ * before then takes `previousSavedAt`, when its record was last saved,
+ * so it keeps its place among the runs on its date.
+ */
+export function withRecordedAt(
+  run: RunEntity,
+  previous: RunEntity | null | undefined,
+  storedContract: number,
+  at: Date,
+  previousSavedAt?: string,
+): RunEntity {
+  const saved: RunEntity = { ...run };
+  delete saved.recordedAt;
+  if (storedContract < planHistoryContract) return saved;
+  const kept = previous
+    ? (previous.recordedAt ?? previousSavedAt ?? run.recordedAt)
+    : run.recordedAt;
+  return { ...saved, recordedAt: instant(kept ?? at.toISOString()) };
+}
+/** `time` in one ISO form, so times compare as text. */
+function instant(time: string) {
+  const at = Date.parse(time);
+  return Number.isNaN(at) ? time : new Date(at).toISOString();
+}
+/**
+ * `data` as a save keeps it in place of `previous`, the record's data
+ * before the save, at `at`: settings keep the repeating weeks they
+ * replace, and a run keeps the time it was first recorded. Fitness applies
+ * the same rules when it saves. `previousSavedAt` is when Fitness last
+ * saved the record, and `queued` marks a save from a device's queue, as
+ * `recordPlanChange` describes.
+ */
+export function withSaveHistory(
+  data: Entity,
+  previous: Entity | null | undefined,
+  storedContract: number,
+  at: Date,
+  {
+    previousSavedAt,
+    queued = false,
+  }: { previousSavedAt?: string; queued?: boolean } = {},
+): Entity {
+  if (data.kind === "settings")
+    return recordPlanChange(
+      previous?.kind === "settings" ? previous : null,
+      data,
+      storedContract,
+      localDate(data.timezone, at),
+      { queued },
+    );
+  if (data.kind === "run")
+    return withRecordedAt(
+      data,
+      previous?.kind === "run" ? previous : null,
+      storedContract,
+      at,
+      previousSavedAt,
+    );
+  return data;
+}
+/**
+ * The time that orders a workout or run among others on its date: when a
+ * run was first recorded, or otherwise when its record was last saved.
+ */
+export function recordedTime(record: Pick<RecordEntry, "data" | "updatedAt">) {
+  return instant(
+    record.data.kind === "run"
+      ? (record.data.recordedAt ?? record.updatedAt)
+      : record.updatedAt,
+  );
+}
+/**
+ * Strength days in `schedule` from `from` up to `to`, not counting `to`,
+ * or the negative count from `to` up to `from` when `to` comes first.
+ */
+function strengthDays(
+  schedule: Settings["schedule"],
+  from: string,
+  to: string,
+) {
+  const days = dayDifference(to, from);
+  const startWeekday = (new Date(from + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const weekly = schedule.filter((d) => d === "strength").length;
+  // Count a repeating weekly schedule in O(7), including earlier dates.
+  const weeks = Math.floor(days / 7);
+  let count = weeks * weekly;
+  for (let i = 0; i < days - weeks * 7; i++)
+    if (schedule[(startWeekday + i) % 7] === "strength") count++;
+  return count;
+}
+/**
+ * Strength days from `from` up to `to`, not counting `to`, each counted
+ * with the repeating week in force on it.
+ */
+function strengthDaysOver(settings: Settings, from: string, to: string) {
+  // Each earlier week applies up to its last date, then the next one.
+  let start: string | undefined;
+  let count = 0;
+  for (const week of [...(settings.planHistory ?? []), settings]) {
+    const end = "until" in week ? addDays(week.until, 1) : undefined;
+    const low = start === undefined || start < from ? from : start;
+    const high = end === undefined || end > to ? to : end;
+    if (low < high) count += strengthDays(week.schedule, low, high);
+    start = end;
+  }
+  return count;
+}
+/**
+ * Strength days from the start date up to `date`, each counted with the
+ * repeating week in force on it, or the negative count when `date` comes
+ * first. Strength days take turns through the routines in this order.
+ * Dates the dropped earlier weeks covered count as `droppedStrengthDays`
+ * says, while the start date is the one they were counted from.
+ */
+function strengthOrdinal(settings: Settings, date: string) {
+  const dropped = settings.droppedStrengthDays;
+  if (
+    dropped &&
+    dropped.startDate === settings.startDate &&
+    dropped.until < date
+  )
+    return (
+      dropped.count +
+      strengthDaysOver(settings, addDays(dropped.until, 1), date)
+    );
+  return date >= settings.startDate
+    ? strengthDaysOver(settings, settings.startDate, date)
+    : -strengthDaysOver(settings, date, settings.startDate);
+}
 function repeatingPlan(settings: Settings, date: string) {
   const days = dayDifference(date, settings.startDate);
   const weekday = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
-  const type = settings.schedule[weekday] ?? "rest";
-  let ordinal = 0;
-  // Count a repeating weekly schedule in O(7), including dates before the anchor.
-  const startWeekday =
-    (new Date(settings.startDate + "T12:00:00Z").getUTCDay() + 6) % 7;
-  const weekly = settings.schedule.filter((d) => d === "strength").length;
-  const weeks = Math.floor(days / 7);
-  ordinal = weeks * weekly;
-  for (let i = 0; i < days - weeks * 7; i++)
-    if (settings.schedule[(startWeekday + i) % 7] === "strength") ordinal++;
+  const { schedule, weeklyRuns } = repeatingWeekOn(settings, date);
+  const type = schedule[weekday] ?? "rest";
+  const ordinal = strengthOrdinal(settings, date);
   const routine =
     settings.routines[
       ((ordinal % settings.routines.length) + settings.routines.length) %
@@ -900,10 +1225,7 @@ function repeatingPlan(settings: Settings, date: string) {
   return {
     type,
     routine,
-    run:
-      type === "run" && weekdayName
-        ? settings.weeklyRuns?.[weekdayName]
-        : undefined,
+    run: type === "run" && weekdayName ? weeklyRuns?.[weekdayName] : undefined,
     intro: days >= 0 && days < settings.introductionWeeks * 7,
   };
 }

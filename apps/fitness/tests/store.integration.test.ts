@@ -1,7 +1,13 @@
 import { applySchema } from "./apply-schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { database, Pool, setDatabaseForTests } from "../src/server/db";
-import { loadRecords, saveRecord } from "../src/server/store";
+import {
+  loadRecords,
+  loadServedWithVersion,
+  saveRecord,
+  servedVersion,
+} from "../src/server/store";
+import { appContract } from "@bent/fitness-contracts";
 import { raiseStored } from "../scripts/contract-raise";
 import { isolatedSchema } from "./isolated-schema";
 import {
@@ -43,7 +49,8 @@ const ownerA = "integration:" + crypto.randomUUID(),
   ownerC = "integration:" + crypto.randomUUID(),
   ownerD = "integration:" + crypto.randomUUID(),
   ownerE = "integration:" + crypto.randomUUID(),
-  ownerF = "integration:" + crypto.randomUUID();
+  ownerF = "integration:" + crypto.randomUUID(),
+  ownerG = "integration:" + crypto.randomUUID();
 
 test.skipIf(!configured)(
   "serialises changes to a planned session with the result it is linked to",
@@ -438,10 +445,168 @@ test.skipIf(!configured)(
     }
   },
 );
+test.skipIf(!configured)(
+  "from records contract 16, saves keep each run's recorded time and the repeating weeks a plan replaced",
+  async () => {
+    const normal = database();
+    const isolated = isolatedSchema("fitness_plan_history", {
+      database: true,
+    });
+    await isolated.create();
+    try {
+      await applySchema(database());
+      const pool = new Pool(isolated.pool(), isolated.schema);
+      await raiseStored(pool, 15, null);
+      const owner = "integration:" + crypto.randomUUID();
+      const today = localDate("UTC");
+      const settings = defaultSettings(addDays(today, -30), "UTC");
+      const thursdayRun: Settings = {
+        ...settings,
+        schedule: settings.schedule.map((day, i) => (i === 3 ? "run" : day)),
+      };
+      const run = {
+        kind: "run" as const,
+        date: today,
+        minutes: 30,
+        distanceKm: 5,
+        notes: "",
+      };
+      const current = async (id: string) => {
+        const record = (await loadRecords(owner)).find((r) => r.id === id);
+        if (!record) throw Error("Expected the record");
+        return record;
+      };
+      const save = async (data: Mutation["data"], id: string) => {
+        const revision = (await loadRecords(owner)).find(
+          (r) => r.id === id,
+        )?.revision;
+        return saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id,
+          revision: revision ?? 0,
+          data,
+        });
+      };
+      // While Fitness stores 15, saves keep neither field and refuse them.
+      expect(await save(settings, settingsId)).toMatchObject({
+        status: "saved",
+      });
+      expect(await save(thursdayRun, settingsId)).toMatchObject({
+        status: "saved",
+      });
+      expect((await current(settingsId)).data).not.toHaveProperty(
+        "planHistory",
+      );
+      const legacyId = crypto.randomUUID();
+      expect(await save(run, legacyId)).toMatchObject({ status: "saved" });
+      const legacy = await current(legacyId);
+      expect(legacy.data).not.toHaveProperty("recordedAt");
+      await expect(
+        save({ ...run, recordedAt: new Date().toISOString() }, legacyId),
+      ).rejects.toThrow("fields the bent Fitness app can't read yet");
+
+      await raiseStored(pool, 16, null);
+      // A run saved before contract 16 keeps its place when edited.
+      expect(await save({ ...run, notes: "Windy" }, legacyId)).toMatchObject({
+        status: "saved",
+      });
+      expect((await current(legacyId)).data).toMatchObject({
+        notes: "Windy",
+        recordedAt: legacy.updatedAt,
+      });
+      // A new run keeps the time it arrives with, and edits keep it.
+      const newId = crypto.randomUUID();
+      const recordedAt = `${today}T06:00:00.000Z`;
+      expect(await save({ ...run, recordedAt }, newId)).toMatchObject({
+        status: "saved",
+      });
+      expect(
+        await save(
+          { ...run, notes: "Hills", recordedAt: new Date().toISOString() },
+          newId,
+        ),
+      ).toMatchObject({ status: "saved" });
+      expect((await current(newId)).data).toMatchObject({
+        notes: "Hills",
+        recordedAt,
+      });
+      // A run sent without one gets the time Fitness saved it.
+      const plainId = crypto.randomUUID();
+      const before = Date.now();
+      expect(await save(run, plainId)).toMatchObject({ status: "saved" });
+      const plain = (await current(plainId)).data;
+      if (plain.kind !== "run") throw Error("Expected a run");
+      expect(Date.parse(plain.recordedAt ?? "")).toBeGreaterThanOrEqual(
+        before - 1000,
+      );
+
+      // History starts with the plan as it was: the first change keeps it.
+      // A change an iPhone queued offline two days ago keeps that date.
+      const queued = {
+        until: addDays(today, -3),
+        schedule: thursdayRun.schedule,
+      };
+      expect(
+        await save(
+          { ...settings, planChangedOn: addDays(today, -2) },
+          settingsId,
+        ),
+      ).toMatchObject({ status: "saved" });
+      const kept = (await current(settingsId)).data;
+      if (kept.kind !== "settings") throw Error("Expected settings");
+      expect(kept.planHistory).toEqual([queued]);
+      expect(kept.planChangedOn).toBe(addDays(today, -2));
+      // A change sent without a date takes yesterday.
+      expect(await save(thursdayRun, settingsId)).toMatchObject({
+        status: "saved",
+      });
+      const changed = (await current(settingsId)).data;
+      if (changed.kind !== "settings") throw Error("Expected settings");
+      expect(changed.planHistory).toEqual([
+        queued,
+        { until: addDays(today, -1), schedule: settings.schedule },
+      ]);
+      // A save can't rewrite or drop it.
+      expect(
+        await save(
+          {
+            ...changed,
+            calories: 2600,
+            planHistory: [
+              { until: addDays(today, -20), schedule: settings.schedule },
+            ],
+          },
+          settingsId,
+        ),
+      ).toMatchObject({ status: "saved" });
+      const dropped: Settings = { ...changed, calories: 2700 };
+      delete dropped.planHistory;
+      expect(await save(dropped, settingsId)).toMatchObject({
+        status: "saved",
+      });
+      const final = (await current(settingsId)).data;
+      expect(final).toMatchObject({
+        calories: 2700,
+        planHistory: changed.planHistory,
+      });
+    } finally {
+      await isolated.drop();
+      setDatabaseForTests(normal);
+    }
+  },
+);
 afterAll(async () => {
   if (!configured) return;
   const sql = database();
-  for (const owner of [ownerA, ownerB, ownerC, ownerD, ownerE, ownerF]) {
+  for (const owner of [
+    ownerA,
+    ownerB,
+    ownerC,
+    ownerD,
+    ownerE,
+    ownerF,
+    ownerG,
+  ]) {
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_accounts WHERE owner_id=${owner}`;
@@ -1016,5 +1181,45 @@ test.skipIf(!configured)(
     await expect(
       write(ownerD, legacyId, 2, { ...updated, date: addDays(tomorrow, 1) }),
     ).rejects.toThrow("Record training on today or an earlier date.");
+  },
+);
+
+test.skipIf(!configured)(
+  "the version of an account's records changes with each change a load would show",
+  async () => {
+    const sql = database();
+    const read = () => loadServedWithVersion(ownerG, appContract);
+    const now = () => servedVersion(ownerG, appContract);
+    const empty = await read();
+    expect(empty.records).toEqual([]);
+    expect(await now()).toBe(empty.version);
+    // A save.
+    const id = crypto.randomUUID();
+    const weight = { kind: "weight", date: "2026-01-05", kg: 70 } as const;
+    await saveRecord(ownerG, {
+      operationId: crypto.randomUUID(),
+      id,
+      revision: 0,
+      data: weight,
+    });
+    const saved = await read();
+    expect(saved.records).toEqual(await loadRecords(ownerG));
+    expect(saved.version).not.toBe(empty.version);
+    expect(await now()).toBe(saved.version);
+    // A change to a record's data that keeps its revision, as a run's
+    // summary refresh makes.
+    await sql`UPDATE fitness_records SET data=jsonb_set(data, '{kg}', '71') WHERE owner_id=${ownerG} AND id=${id}`;
+    expect(await now()).not.toBe(saved.version);
+    const refreshed = await read();
+    expect(await now()).toBe(refreshed.version);
+    // A deletion.
+    await saveRecord(ownerG, {
+      operationId: crypto.randomUUID(),
+      id,
+      revision: 1,
+      data: null,
+    });
+    expect(await now()).not.toBe(refreshed.version);
+    expect((await read()).records).toEqual([]);
   },
 );

@@ -1,5 +1,4 @@
 import { useHeaderHeight } from "@react-navigation/elements";
-import { SafeAreaListener } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { ParamListBase, StaticScreenProps } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -149,30 +148,26 @@ function RouteAccess({ onAllowed }: { onAllowed: () => void }) {
 }
 
 /**
- * The run's route from Apple Health on this iPhone, edge to edge under the
- * status bar and coloured by pace. It's drawn natively, so the coordinates
- * stay on the device; JavaScript sends only how far along the run the
- * charts' scrubber is. The map takes its place once a route is drawn.
+ * The run's route from Apple Health on this iPhone, in a card under the
+ * header and coloured by pace. It's drawn natively, so the coordinates stay
+ * on the device; JavaScript sends only how far along the run the charts'
+ * scrubber is.
+ *
+ * When the details have elevation, which Health reads from the route, a
+ * skeleton holds the card's place until the route is drawn, so the content
+ * below stays put. Otherwise the map waits out of the layout, invisible,
+ * and takes its place only if a route turns up.
  */
 function RouteMapBlock({
   stored,
   distanceKm,
   range,
   scrubFraction,
-  reload,
-  shown,
-  onShown,
-  top,
 }: {
   stored: StoredRunDetails;
   distanceKm: number;
   range: { fast: number; slow: number } | null;
   scrubFraction: number;
-  reload: number;
-  shown: boolean;
-  onShown: (shown: boolean) => void;
-  /** Where the header's controls end, from the top of the map. */
-  top: number;
 }) {
   const dark = useColorScheme() === "dark";
   const ramp = usePaceRamp();
@@ -186,30 +181,36 @@ function RouteMapBlock({
     () => ({ slow: ramp[0], mid: ramp[1], fast: ramp[2], casing, marker, markerInk, scrub, scrubRing }),
     [ramp, casing, marker, markerInk, scrub, scrubRing],
   );
-  // Clear of the back and share buttons, the legend and the sheet's rounded top.
-  const routeInsets = useMemo(() => ({ top: top + 16, left: 28, bottom: 84, right: 28 }), [top]);
+  // Clear of the card's rounded corners, and of the legend at the largest text sizes with the finish marker's radius.
+  const routeInsets = useMemo(() => ({ top: 20, left: 20, bottom: 64, right: 20 }), []);
+  // Unknown until the map says whether it found a route.
+  const [route, setRoute] = useState<boolean | null>(null);
+  const expected = useMemo(() => stored.details.series.some((point) => point.el !== undefined), [stored]);
+  const shown = route === true;
+  const reserved = shown || (route === null && expected);
   return (
-    // Until a route is drawn, the map sits out of the layout, invisible, so
-    // no space is left for it.
     <View
-      className={cn("h-[440px]", !shown && "absolute inset-x-0 top-0 opacity-0")}
+      className={cn("px-4 pt-4", !reserved && "absolute inset-x-0 top-0 opacity-0")}
       pointerEvents={shown ? "auto" : "none"}
-      accessibilityElementsHidden={!shown}
-      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!reserved}
+      importantForAccessibility={reserved ? "auto" : "no-hide-descendants"}
       testID="run-results-route"
     >
       <View
-        className="flex-1 bg-card-alt"
+        className="h-72 overflow-hidden rounded-2xl border border-border bg-card border-continuous"
         accessible={shown}
-        accessibilityRole="image"
-        accessibilityLabel={runResultsCopy.routeLabel(
-          Math.round(distanceKm * 100) / 100,
-          runPace(paceRange.slow),
-          runPace(paceRange.fast),
-        )}
+        accessibilityRole={shown ? "image" : undefined}
+        accessibilityLabel={
+          shown
+            ? runResultsCopy.routeLabel(
+                Math.round(distanceKm * 100) / 100,
+                runPace(paceRange.slow),
+                runPace(paceRange.fast),
+              )
+            : undefined
+        }
       >
         <RouteMap
-          key={reload}
           className="flex-1"
           startedAt={Date.parse(stored.start)}
           seconds={stored.details.movingSeconds}
@@ -219,14 +220,29 @@ function RouteMapBlock({
           paceRange={paceRange}
           routeInsets={routeInsets}
           scrubFraction={scrubFraction}
-          onRoute={(event) => onShown(event.nativeEvent.shown)}
+          onRoute={(event) => setRoute(event.nativeEvent.shown)}
         />
+        {shown && range ? (
+          <View className="absolute bottom-3 left-3">
+            <RouteLegend range={range} />
+          </View>
+        ) : null}
+        {reserved && !shown ? (
+          <SkeletonGroup label="Loading the route" className="absolute inset-0" testID="run-results-route-loading">
+            <Skeleton className="flex-1 rounded-none" />
+          </SkeletonGroup>
+        ) : null}
       </View>
-      {shown && range ? (
-        <View className="absolute bottom-9 left-4">
-          <RouteLegend range={range} />
-        </View>
-      ) : null}
+      {/* Laid out with the skeleton too, so the caption's line is held until the route arrives. */}
+      <AppText
+        textRole="label"
+        tone="muted"
+        className={cn("px-1 pt-2", !shown && "opacity-0")}
+        accessibilityElementsHidden={!shown}
+        importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      >
+        {runResultsCopy.routeOnIphone}
+      </AppText>
     </View>
   );
 }
@@ -308,8 +324,8 @@ function CompactTitle({ title }: { title: string }) {
 }
 
 /**
- * A run's results: the route coloured by pace, the header with the
- * distance, moving time, pace and the run's actions, the run's notes, the
+ * A run's results: the header with the distance, moving time, pace and the
+ * run's actions, the route coloured by pace, the run's notes, the
  * layered charts with one scrubber that moves the map's point, the splits, the planned steps and the
  * heart-rate zones.
  */
@@ -324,11 +340,9 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
   const { load, retry } = useRunDetails(runId, run?.details?.version);
   const access = useRunDetailAccessNeeded();
   const [refreshing, setRefreshing] = useState(false);
-  const [mapShown, setMapShown] = useState(false);
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [compact, setCompact] = useState(false);
-  const [safeTop, setSafeTop] = useState(0);
   const sheetTop = useRef(Infinity);
   const titleBottom = useRef(Infinity);
   const motion = useOpenMotion();
@@ -442,101 +456,88 @@ export function RunResultsScreen({ route }: StaticScreenProps<{ runId: string }>
         : -1;
 
   return (
-    <SafeAreaListener onChange={({ insets }) => setSafeTop(insets.top)}>
-      <Screen
-        testID="screen-run-results"
-        onRefresh={() => void refresh()}
-        refreshing={refreshing}
-        // The tab screen keeps the scroll view's automatic insets, which start
-        // the content under the bar. With a map, the inset is taken back so
-        // the map runs up under the status bar.
-        contentInset={{ top: mapShown ? -safeTop : 0 }}
-        className="gap-0 px-0 pt-0 pb-12"
-        scrollEventThrottle={32}
-        onScroll={onScroll}
+    <Screen
+      testID="screen-run-results"
+      onRefresh={() => void refresh()}
+      refreshing={refreshing}
+      className="gap-0 px-0 pt-0 pb-12"
+      scrollEventThrottle={32}
+      onScroll={onScroll}
+    >
+      <Animated.View
+        className="bg-screen"
+        // eslint-disable-next-line no-restricted-syntax -- the opening rise and fade are animated values.
+        style={motion}
+        onLayout={({ nativeEvent: { layout } }) => {
+          sheetTop.current = layout.y;
+        }}
       >
+        <RunHeader
+          when={when}
+          title={title}
+          distanceKm={distanceKm}
+          movingSeconds={movingSeconds}
+          details={details}
+          factsLoading={load.state === "loading"}
+          onTitleLayout={(bottom) => {
+            titleBottom.current = bottom;
+          }}
+        >
+          {record ? <RunActions run={{ ...record, data: run }} className="mt-4" /> : null}
+        </RunHeader>
         {stored && !access.needed ? (
           <RouteMapBlock
+            key={reload}
             stored={stored}
             distanceKm={distanceKm}
             range={range}
             scrubFraction={scrubFraction}
-            reload={reload}
-            shown={mapShown}
-            onShown={setMapShown}
-            top={headerHeight}
           />
         ) : null}
-        <Animated.View
-          className={cn("bg-screen", mapShown && "-mt-6 rounded-t-[24px]")}
-          // eslint-disable-next-line no-restricted-syntax -- the opening rise and fade are animated values.
-          style={motion}
-          onLayout={({ nativeEvent: { layout } }) => {
-            sheetTop.current = layout.y;
-          }}
-        >
-          <RunHeader
-            when={when}
-            title={title}
-            distanceKm={distanceKm}
-            movingSeconds={movingSeconds}
-            details={details}
-            onTitleLayout={(bottom) => {
-              titleBottom.current = bottom;
-            }}
-          >
-            {record ? <RunActions run={{ ...record, data: run }} className="mt-4" /> : null}
-          </RunHeader>
-          {run.notes ? (
-            <AppText textRole="footnote" className="px-4 pt-4" testID="run-results-notes">
-              {run.notes}
+        {access.available && access.needed ? <RouteAccess onAllowed={() => setReload((value) => value + 1)} /> : null}
+        {run.notes ? (
+          <AppText textRole="footnote" className="px-4 pt-4" testID="run-results-notes">
+            {run.notes}
+          </AppText>
+        ) : null}
+        {load.state === "loading" ? <LoadingResults /> : null}
+        {load.state === "failed" ? (
+          <View className="px-4 pt-6">
+            <Notice
+              tone="warning"
+              testID="run-results-failed"
+              action={<Button label="Try again" tone="secondary" size="compact" onPress={retry} />}
+            >
+              {runResultsCopy.loadFailed}
+            </Notice>
+          </View>
+        ) : null}
+        {load.state === "none" ? (
+          <ResultSection testID="run-results-none">
+            <AppText textRole="footnote" tone="secondary">
+              {runResultsCopy.none}
             </AppText>
-          ) : null}
-          {access.available && access.needed ? <RouteAccess onAllowed={() => setReload((value) => value + 1)} /> : null}
-          {load.state === "loading" ? <LoadingResults /> : null}
-          {load.state === "failed" ? (
-            <View className="px-4 pt-6">
-              <Notice
-                tone="warning"
-                testID="run-results-failed"
-                action={<Button label="Try again" tone="secondary" size="compact" onPress={retry} />}
-              >
-                {runResultsCopy.loadFailed}
-              </Notice>
-            </View>
-          ) : null}
-          {load.state === "none" ? (
-            <ResultSection testID="run-results-none">
-              <AppText textRole="footnote" tone="secondary">
-                {runResultsCopy.none}
-              </AppText>
-            </ResultSection>
-          ) : null}
-          {details ? (
-            <>
-              {track ? (
-                <RunChartsSection
-                  details={details}
-                  track={track}
-                  bands={bands}
-                  distanceKm={distanceKm}
-                  zoneStarts={zoneStarts}
-                  maxHeartRate={maxHeartRate}
-                  onScrub={onScrub}
-                />
-              ) : null}
-              <SplitsSection details={details} range={range} zoneStarts={zoneStarts} />
-              <StepsSection details={details} />
-              <ZonesSection details={details} age={settings?.age} onAddAge={addAge} />
-              {mapShown ? (
-                <AppText textRole="label" tone="muted" className="px-5 pt-4">
-                  {runResultsCopy.routeOnIphone}
-                </AppText>
-              ) : null}
-            </>
-          ) : null}
-        </Animated.View>
-      </Screen>
-    </SafeAreaListener>
+          </ResultSection>
+        ) : null}
+        {details ? (
+          <>
+            {track ? (
+              <RunChartsSection
+                details={details}
+                track={track}
+                bands={bands}
+                distanceKm={distanceKm}
+                zoneStarts={zoneStarts}
+                maxHeartRate={maxHeartRate}
+                onScrub={onScrub}
+              />
+            ) : null}
+            <SplitsSection details={details} range={range} zoneStarts={zoneStarts} />
+            <StepsSection details={details} />
+            <ZonesSection details={details} age={settings?.age} onAddAge={addAge} />
+          </>
+        ) : null}
+      </Animated.View>
+    </Screen>
   );
 }

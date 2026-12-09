@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { catalogue } from "../src/catalogue";
 import type { CatalogueExercise } from "../src/catalogue";
 import {
+  catalogueFacts,
   catalogueLinkFor,
   demandExerciseName,
   guideExerciseId,
@@ -9,10 +10,12 @@ import {
   customPrescription,
   demonstrationSearchUrl,
   exerciseNameFor,
+  exerciseTileNames,
   libraryExercises,
   linkToCatalogue,
   normaliseExerciseName,
 } from "../src/custom";
+import { matchKey } from "../src/places";
 import { strengthSeries } from "../src/progress";
 import {
   createWorkout,
@@ -1167,5 +1170,124 @@ describe("switching only where the recording matches", () => {
         .map((series) => series.key)
         .sort(),
     ).toEqual(["custom-side-raise:seconds:single", "raise:reps:single"]);
+  });
+});
+
+describe("exercise tile names", () => {
+  // No name's words read inside another's, as the agent bridge compares them.
+  const apart = (names: string[]) =>
+    names.every((name, index) =>
+      names.every(
+        (other, at) =>
+          at === index ||
+          !` ${matchKey(other)} `.includes(` ${matchKey(name)} `),
+      ),
+    );
+  const tile = (name: string, facts = "Reps", written = false) => ({
+    name,
+    facts,
+    written,
+  });
+
+  test("names each tile by its exercise and facts", () => {
+    expect(
+      exerciseTileNames([
+        tile("Glute bridge"),
+        tile("Single-leg glute bridge", "Reps each side"),
+        tile("Cable high row", "2 × 8–12", true),
+      ]),
+    ).toEqual([
+      "How to do Glute bridge, Reps",
+      "How to do Single-leg glute bridge, Reps each side",
+      "How to do Cable high row, 2 × 8–12, Written by your assistant",
+    ]);
+  });
+
+  test("keeps every library tile's name out of the others", () => {
+    const library = libraryExercises(undefined);
+    // The facts each app shows: how an exercise is measured when it is in no
+    // routine, a routine's prescription, a mix of the two, and on the iPhone,
+    // each routine's prescription when they differ.
+    const shown: ((exercise: Exercise, index: number) => string)[] = [
+      (exercise) => catalogueFacts(exercise, false),
+      (exercise) => catalogueFacts(exercise, true),
+      (exercise, index) => catalogueFacts(exercise, index % 2 === 0),
+      (exercise) =>
+        `${catalogueFacts(exercise, true)} · ${catalogueFacts({ ...exercise, sets: 4, min: 12, max: 15 }, true)}`,
+    ];
+    // Without its opening words, a name reads inside another, as "Glute
+    // bridge, Reps" reads inside "Single-leg glute bridge, Reps each side".
+    expect(
+      apart(
+        library.map(
+          (exercise) => `${exercise.name}, ${catalogueFacts(exercise, false)}`,
+        ),
+      ),
+    ).toBe(false);
+    for (const facts of shown) {
+      const tiles = library.map((exercise, index) =>
+        tile(exercise.name, facts(exercise, index)),
+      );
+      const names = exerciseTileNames(tiles);
+      expect(apart(names)).toBe(true);
+      expect(names.filter((name) => / \d+ of \d+$/.test(name))).toEqual([]);
+    }
+  });
+
+  test("adds places to names that still read inside another", () => {
+    expect(
+      exerciseTileNames([
+        tile("Squat"),
+        tile("Push-up"),
+        tile("squat"),
+        tile("Squat", "Reps", true),
+      ]),
+    ).toEqual([
+      "How to do Squat, Reps, 1 of 4",
+      "How to do Push-up, Reps",
+      "How to do squat, Reps, 3 of 4",
+      "How to do Squat, Reps, Written by your assistant",
+    ]);
+  });
+
+  test("adds places to names that fold to the same letters", () => {
+    expect(
+      exerciseTileNames([
+        tile("Dumbbell row", "Reps", true),
+        tile("Ðumbbell row", "Reps", true),
+      ]),
+    ).toEqual([
+      "How to do Dumbbell row, Reps, Written by your assistant, 1 of 2",
+      "How to do Ðumbbell row, Reps, Written by your assistant, 2 of 2",
+    ]);
+  });
+
+  test("keeps names apart however a written name reads", () => {
+    const names = exerciseTileNames([
+      tile("Squat"),
+      tile("Squat, Reps, 1 of 3"),
+      tile("Row"),
+      tile("Row, Reps, How to do Row"),
+    ]);
+    expect(apart(names)).toBe(true);
+  });
+
+  test("keeps adding places while a written name repeats one", () => {
+    const repeated = Array.from({ length: 12 }, () => "1 of 2").join(", ");
+    const names = exerciseTileNames([
+      tile("Squat"),
+      tile(`Squat, Reps, ${repeated}`, "Reps", true),
+    ]);
+    expect(apart(names)).toBe(true);
+    expect(names[1]).toBe(
+      `How to do Squat, Reps, ${repeated}, Reps, Written by your assistant`,
+    );
+    // Two written names that repeat each other's places stay apart too.
+    const both = exerciseTileNames([
+      tile("Squat"),
+      tile(`Squat, Reps, ${repeated}`),
+      tile(`Squat, Reps, ${repeated}, Reps, 2 of 3, 2 of 3, 2 of 3`),
+    ]);
+    expect(apart(both)).toBe(true);
   });
 });

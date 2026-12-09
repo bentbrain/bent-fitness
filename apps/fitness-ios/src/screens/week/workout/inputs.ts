@@ -237,6 +237,16 @@ function parse<T>(raw: string | null, schema: z.ZodType<T>) {
 }
 
 /**
+ * Keys typed in `buffer` that this iPhone hasn't kept: missing from `stored`,
+ * the last draft written to the iPhone, or different there.
+ */
+export function unkeptKeys(buffer: InputBuffer, stored: InputBuffer) {
+  return Object.entries(buffer)
+    .filter(([key, entry]) => JSON.stringify(stored[key]) !== JSON.stringify(entry))
+    .map(([key]) => key);
+}
+
+/**
  * The typed values for one workout on this iPhone. Values kept in the
  * earlier format, or by an older build under the upper-case workout ID, are
  * read with the current ones and retired on the next successful write.

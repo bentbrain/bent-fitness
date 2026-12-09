@@ -2,14 +2,20 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useId } from "react";
 import { Button } from "@bent/ui/sdk/button";
 import {
-  addDays,
   displayLoad,
   formatDate,
   formatShortDate,
   loadTypeWording,
+  recordedTime,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
+import {
+  keyLifts,
+  progressWeeks,
+  runPaceLift,
+} from "@bent/fitness-contracts/key-lifts";
+import type { KeyLift } from "@bent/fitness-contracts/key-lifts";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { placesAmong } from "@bent/fitness-contracts/places";
 import {
@@ -353,92 +359,6 @@ function MiniSpark({
   );
 }
 
-type KeyLift = {
-  key: string;
-  kind: SessionKind;
-  name: string;
-  values: number[];
-  value: string;
-  change: string;
-  /** The change in words, for screen readers. */
-  said: string;
-  better: boolean;
-};
-
-/** A lift's latest best and its change over the window, as the row shows them. */
-function liftRow(
-  series: StrengthSeries,
-  kind: SessionKind,
-  since: string,
-  units: Settings["units"],
-): KeyLift | undefined {
-  const points = series.points.filter((point) => point.date >= since);
-  const first = points[0];
-  const latest = points.at(-1);
-  if (!first || !latest) return undefined;
-  const byLoad =
-    series.mode === "reps" &&
-    series.load !== "band" &&
-    points.some((point) => point.loadKg !== first.loadKg);
-  const measure = (point: typeof first) =>
-    byLoad ? displayLoad(point.loadKg, units) : point.value;
-  const unit = byLoad
-    ? units
-    : series.mode === "seconds"
-      ? "s"
-      : series.load === "band" || series.load === "bodyweight"
-        ? "reps"
-        : undefined;
-  const delta = Math.round((measure(latest) - measure(first)) * 100) / 100;
-  const value =
-    unit === undefined
-      ? pointText(latest, series, units).replace(" each side", "")
-      : `${measure(latest)} ${unit}`;
-  const deltaUnit = byLoad ? units : series.mode === "seconds" ? "s" : "reps";
-  return {
-    key: series.key,
-    kind,
-    name: series.name,
-    values: points.map(measure),
-    value,
-    change: delta ? `${delta > 0 ? "↑" : "↓"}${Math.abs(delta)}` : "",
-    said: delta
-      ? `${delta > 0 ? "up" : "down"} ${Math.abs(delta)} ${deltaUnit} since ${formatShortDate(first.date)}`
-      : points.length > 1
-        ? `no change since ${formatShortDate(first.date)}`
-        : `one session, on ${formatShortDate(latest.date)}`,
-    better: delta > 0,
-  };
-}
-
-/** Easy run pace across the window: faster is better, so it plots inverted. */
-function paceRow(
-  runs: { date: string; minutes: number; distanceKm: number }[],
-): KeyLift | undefined {
-  const paced = runs.filter((run) => run.distanceKm > 0 && run.minutes > 0);
-  const first = paced[0];
-  const latest = paced.at(-1);
-  if (!first || !latest) return undefined;
-  const pace = (run: typeof first) => (run.minutes * 60) / run.distanceKm;
-  const delta = Math.round(pace(latest) - pace(first));
-  return {
-    key: "easy-run-pace",
-    kind: "run",
-    name: "Easy run pace",
-    values: paced.map((run) => -pace(run)),
-    value: `${clockText(pace(latest))} /km`,
-    change: delta
-      ? `${delta < 0 ? "↓" : "↑"}${clockText(Math.abs(delta))}`
-      : "",
-    said: delta
-      ? `${Math.abs(delta)} seconds per km ${delta < 0 ? "faster" : "slower"} since ${formatShortDate(first.date)}`
-      : paced.length > 1
-        ? `no change since ${formatShortDate(first.date)}`
-        : `one run, on ${formatShortDate(latest.date)}`,
-    better: delta < 0,
-  };
-}
-
 function KeyLifts({ lifts }: { lifts: KeyLift[] }) {
   if (!lifts.length)
     return (
@@ -453,27 +373,30 @@ function KeyLifts({ lifts }: { lifts: KeyLift[] }) {
     >
       {lifts.map((lift) => (
         <li key={lift.key} className="flex items-center gap-3 px-3.5 py-3">
+          {/* The row reads as one sentence, as on iPhone. */}
+          <span className="sr-only">{lift.spoken}</span>
           <SessionSwatch kind={lift.kind} />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+          <span
+            className="min-w-0 flex-1 truncate text-sm font-semibold"
+            aria-hidden="true"
+          >
             {lift.name}
           </span>
           <MiniSpark values={lift.values} kind={lift.kind} />
-          <span className="w-20 flex-none text-right">
+          <span className="w-20 flex-none text-right" aria-hidden="true">
             <span className="block font-mono text-sm font-semibold tabular-nums">
               {lift.value}
             </span>
             <span
               className={cn(
                 "block font-mono text-[0.6875rem] tabular-nums",
-                lift.better
+                lift.change?.better
                   ? "text-done-soft-foreground"
                   : "text-muted-foreground",
               )}
-              aria-hidden="true"
             >
-              {lift.change}
+              {lift.change?.text}
             </span>
-            <span className="sr-only">, {lift.said}</span>
           </span>
         </li>
       ))}
@@ -592,11 +515,6 @@ function seriesKind(
   return "other";
 }
 
-/** How far back the overview's key lifts and run pace look. */
-const keyWeeks = 8;
-/** How many weeks the sessions per week grid shows. */
-const progressWeeks = 8;
-
 export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const { sync, settings, today } = useAccount();
   const weeks = weeklyPlan(settings, sync.records, today, progressWeeks);
@@ -609,7 +527,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   );
   const workouts = new Map(results.map(({ id, data }) => [id, data]));
   // Oldest first. Runs on the same day keep the order History shows them
-  // in, the one saved last being the latest, then by ID, as on iPhone.
+  // in, the one recorded last being the latest, then by ID, as on iPhone.
   const named = runSessions(settings, sync.records);
   const runs = results
     .flatMap(({ id, data, updatedAt }) =>
@@ -617,7 +535,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
         ? [
             {
               id,
-              updatedAt,
+              recorded: recordedTime({ data, updatedAt }),
               ...data,
               ...(named.get(id) ?? { name: "Run", structured: false }),
             },
@@ -627,33 +545,12 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
-        a.updatedAt.localeCompare(b.updatedAt) ||
+        a.recorded.localeCompare(b.recorded) ||
         a.id.localeCompare(b.id),
     );
-  const since = addDays(today, -7 * keyWeeks);
-  // Key lifts follow the routines' order, then any others.
-  const order = settings.routines.flatMap((routine) =>
-    routine.exercises.map((exercise) => exercise.name),
-  );
-  const rank = (name: string) => {
-    const at = order.indexOf(name);
-    return at < 0 ? order.length : at;
-  };
-  const lifts = [...series]
-    .sort((a, b) => rank(a.name) - rank(b.name))
-    .flatMap((item) => {
-      const row = liftRow(
-        item,
-        seriesKind(item, settings, workouts),
-        since,
-        settings.units,
-      );
-      return row ? [row] : [];
-    })
-    .slice(0, 4);
-  const pace = paceRow(
-    runs.filter((run) => !run.structured && run.date >= since),
-  );
+  // The same lifts, in the same order, as on iPhone and in Search.
+  const lifts = keyLifts(settings, sync.records, today);
+  const pace = runPaceLift(settings, sync.records, today);
   return (
     <Page
       className="gap-6 wrap-normal"
@@ -686,8 +583,8 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
           </div>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="key-lifts">
-              <Eyebrow id="key-lifts">{`Key lifts · ${keyWeeks} weeks`}</Eyebrow>
-              <KeyLifts lifts={pace ? [...lifts, pace] : lifts} />
+              <Eyebrow id="key-lifts">{`Key lifts · ${progressWeeks} weeks`}</Eyebrow>
+              <KeyLifts lifts={lifts} />
             </section>
             <HistoryLink count={results.length} />
           </div>
@@ -734,7 +631,7 @@ function RunsView({
     distanceKm: number;
     details?: unknown;
   }[];
-  pace: KeyLift | undefined;
+  pace: KeyLift | null;
 }) {
   if (!runs.length)
     return (

@@ -12,8 +12,9 @@ extension ScreenTourTests {
       if row.waitForExistence(timeout: 5) { row.tap() }
       sleep(2)
     }
-    let history = element("search-history")
-    XCTAssertTrue(history.waitForExistence(timeout: 10), "Search has no History action.")
+    // Go to lists History below the other groups; tapping scrolls it into view.
+    let history = element("search-go-history")
+    XCTAssertTrue(history.waitForExistence(timeout: 10), "Search has no History page.")
     history.tap()
     sleep(1)
   }

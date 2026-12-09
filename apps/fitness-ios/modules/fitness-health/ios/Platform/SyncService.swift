@@ -277,6 +277,11 @@ final class SyncService: @unchecked Sendable {
     status["lastSyncAt"] = state.lastSyncAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()
     status["lastError"] = state.lastError ?? NSNull()
     status["counts"] = totals
+    // The latest run, finished or stopped early, so the app reloads after
+    // any run that added records.
+    if let run = state.history.last {
+      status["lastRun"] = ["at": run.at.timeIntervalSince1970 * 1000, "counts": run.counts] as [String: Any]
+    }
     status["runsWithoutDistance"] = state.runsWithoutDistance
     status["deferred"] = state.deferred.count
     // The runs the status screen offers to send without a distance; its
