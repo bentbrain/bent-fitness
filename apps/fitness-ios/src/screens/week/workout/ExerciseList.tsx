@@ -18,7 +18,7 @@ import { DoneMark } from "./DoneMark";
 import { HoldCountdown } from "./HoldTimer";
 import type { HoldTimer } from "./HoldTimer";
 import { targetLabel, targetSeconds } from "./hold";
-import { fieldKey, pairsSetInputs, setInputs, setKeys } from "./inputs";
+import { fieldKey, inputPairs, pairsSetInputs, setInputs, setKeys } from "./inputs";
 import type { SetInput } from "./inputs";
 import { noteRestReplaced } from "./activity";
 import { applySetChange, currentExercise, exerciseState, setState, startedRest } from "./session";
@@ -513,7 +513,7 @@ function SetRow({
     const invalid = Boolean(inputs.errors[key]);
     const flagged = inputs.held.includes(key) || inputs.unconfirmed.includes(key);
     return (
-      <View key={input.field} className={cn("min-w-0 flex-1 gap-0.5", (large || paired) && "min-w-[45%]")}>
+      <View key={input.field} className={cn("min-w-0 flex-1 gap-0.5", large && "min-w-[45%]")}>
         {large || paired ? (
           <AppText textRole="caption" weight="medium" tone="muted" importantForAccessibility="no">
             {input.heading}
@@ -583,7 +583,13 @@ function SetRow({
             </AppText>
           </Pressable>
           {paired ? (
-            <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-1.5 gap-y-2">{inputViews}</View>
+            <View className="min-w-0 flex-1 gap-2">
+              {inputPairs(inputViews).map((pair, index) => (
+                <View key={index} className="flex-row items-end gap-1.5">
+                  {pair}
+                </View>
+              ))}
+            </View>
           ) : (
             inputViews
           )}
