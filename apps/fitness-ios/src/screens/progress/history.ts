@@ -1,4 +1,4 @@
-import { formatDate, recordedTime, sameEditedData, trainingRecords } from "@bent/fitness-contracts/domain";
+import { formatDate, historyOrder, sameEditedData, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { DayActivity, Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
 import { dayInfo } from "@bent/fitness-contracts/week";
@@ -40,7 +40,7 @@ export function finishedOriginals(records: RecordEntry[]) {
   return originals;
 }
 
-/** Completed workouts and runs with corrections applied, newest first, then by ID, as the website orders them. */
+/** Completed workouts and runs with corrections applied, in History's order. */
 export function historySessions(records: RecordEntry[]): SessionEntry[] {
   return trainingRecords(records)
     .flatMap((record): SessionEntry[] => {
@@ -49,12 +49,7 @@ export function historySessions(records: RecordEntry[]): SessionEntry[] {
       if (data.kind === "run") return [{ ...record, data }];
       return [];
     })
-    .sort(
-      (a, b) =>
-        b.data.date.localeCompare(a.data.date) ||
-        recordedTime(b).localeCompare(recordedTime(a)) ||
-        b.id.localeCompare(a.id),
-    );
+    .sort(historyOrder);
 }
 
 /** Workouts hidden from History by a correction, with the correction that hides them. */
