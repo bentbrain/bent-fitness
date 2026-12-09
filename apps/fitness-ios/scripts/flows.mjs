@@ -189,6 +189,7 @@ try {
     "testDeniedHealthAccessSendsNothing",
     "testAllowedHealthAccessSyncsTheSeededHistory",
     "testPartialHealthAccessHoldsRunsWithoutDistance",
+    "testSearchRunActionsKeepTheOpenRunForm",
   ];
   // A flow that fails runs once more on a new Simulator: a newly booted
   // Simulator can time out launching an app. Both attempts are logged.
