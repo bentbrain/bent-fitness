@@ -154,6 +154,103 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
   assert.ok(gate.includes("run: node scripts/require-ios-native.mjs"));
 });
 
+const nativeCaching =
+  "      XCODEBUILD_SETTINGS: >-\n" +
+  "        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILATION_CACHE_ENABLE_CACHING=YES\n" +
+  "        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G\n";
+const compilationCacheRestore =
+  "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
+  "        with:\n" +
+  "          path: ${{ runner.temp }}/fitness-ios/compilation-cache\n" +
+  "          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}\n" +
+  "          restore-keys: |\n" +
+  "            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-\n" +
+  "            fitness-ios-compilation-cache-v1-xcode-26.6-\n";
+const downloadsRestore =
+  "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
+  "        with:\n" +
+  "          path: |\n" +
+  "            ~/Library/Caches/ReactNative\n" +
+  "            ~/Library/Caches/CocoaPods\n" +
+  "          key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}\n";
+
+const expoModulesJsiRestore =
+  "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
+  "        with:\n" +
+  "          path: node_modules/expo-modules-jsi/apple/Products\n" +
+  "          key: >-\n" +
+  "            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
+  "            'package.json', 'patches/**') }}\n";
+
+test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
+  const quality = qualityJob(await qualitySource(), "fitness-ios-native-suite");
+  const production = qualityJob(await verifySource(), "production-build");
+  for (const [name, body] of [
+    ["Quality", quality],
+    ["production build", production],
+  ]) {
+    // Identical settings and paths give identical compile keys.
+    assert.ok(body.includes(nativeCaching), name);
+    assert.ok(body.includes(compilationCacheRestore), name);
+    assert.ok(body.includes(downloadsRestore), name);
+    assert.ok(body.includes(expoModulesJsiRestore), name);
+    assert.ok(
+      body.includes(
+        'run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"\n',
+      ),
+      name,
+    );
+    const at = (text) => {
+      const position = body.indexOf(text);
+      assert.ok(position > 0, `${name}: ${text}`);
+      return position;
+    };
+    assert.ok(at(downloadsRestore) < at("native.mjs prebuild\n"), name);
+    assert.ok(
+      at("native.mjs prebuild\n") <
+        at("name: Save the React Native and CocoaPods downloads\n"),
+      name,
+    );
+    assert.ok(at(compilationCacheRestore) < at("native.mjs build\n"), name);
+    // The key reads the Podfile.lock that prebuild's pod install writes.
+    assert.ok(at("native.mjs prebuild\n") < at(expoModulesJsiRestore), name);
+    assert.ok(at(expoModulesJsiRestore) < at("native.mjs build\n"), name);
+    assert.ok(
+      at("native.mjs build\n") <
+        at("name: Save the ExpoModulesJSI framework\n"),
+      name,
+    );
+    assert.ok(
+      at("native.mjs build\n") < at("name: Save the compilation cache\n"),
+      name,
+    );
+    assert.equal(
+      body.match(
+        /uses: actions\/cache\/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n/g,
+      ).length,
+      3,
+      name,
+    );
+    assert.ok(!body.includes("uses: actions/cache@"), name);
+  }
+  // A merge queue ref is never read again, and a pull request saves only
+  // when it restored no cache for its dependencies.
+  assert.ok(
+    quality.includes(
+      "        if: github.event_name != 'merge_group' && steps.downloads.outputs.cache-hit != 'true'\n",
+    ),
+  );
+  assert.ok(
+    quality.includes(
+      "        if: >-\n          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,\n          format('fitness-ios-compilation-cache-v1-xcode-26.6-{0}-', hashFiles('bun.lock')))\n",
+    ),
+  );
+  assert.ok(
+    quality.indexOf("native.mjs seeder\n") <
+      quality.indexOf("name: Save the compilation cache\n"),
+  );
+});
+
 test("the required native iPhone check admits a passed suite or an intentionally skipped one", () => {
   assert.match(
     requireIosNative({
@@ -421,11 +518,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       "    name: Production build\n    runs-on: macos-26\n    timeout-minutes: 20\n",
     ),
   );
-  assert.ok(
-    production.includes(
-      "    env:\n      APP_VARIANT: production\n      XCODEBUILD_SETTINGS: ARCHS=arm64 ONLY_ACTIVE_ARCH=YES\n",
-    ),
-  );
+  assert.ok(production.includes("    env:\n      APP_VARIANT: production\n"));
   const order = (body, runs) => {
     const positions = runs.map((run) => body.indexOf(`run: ${run}\n`));
     assert.ok(
