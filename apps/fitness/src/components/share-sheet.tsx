@@ -15,6 +15,7 @@ import {
   runTemplatesFor,
   shareCopy,
   shareFieldLabels,
+  shareFieldAvailable,
   shareFieldOn,
   shareFieldsFor,
   shareFileName,
@@ -497,6 +498,7 @@ function ShareSheet({
                   size="sm"
                   className="aria-pressed:border-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
                   pressed={on}
+                  disabled={!shareFieldAvailable(choice.fields, field)}
                   onPressedChange={() =>
                     choose({
                       ...choice,

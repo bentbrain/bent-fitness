@@ -427,6 +427,15 @@ export function templateStats(
   return shownStats(content, fields, info.order).slice(0, info.figures);
 }
 
+/**
+ * Whether `field` can be switched now. Weights belong to the exercise list,
+ * so they can't be switched while Exercises is off; their setting stays for
+ * when Exercises is back on.
+ */
+export function shareFieldAvailable(fields: ShareFields, field: ShareField) {
+  return field !== "weights" || fields.exercises !== false;
+}
+
 /** Whether the card shows `field`: a figure counts only when the card has room for it. */
 export function shareFieldOn(
   content: ShareContent,
@@ -434,6 +443,7 @@ export function shareFieldOn(
   fields: ShareFields,
   field: ShareField,
 ) {
+  if (!shareFieldAvailable(fields, field)) return false;
   if (!content.stats.some((stat) => stat.field === field))
     return fields[field] !== false;
   return templateStats(content, template, fields).some(
@@ -444,7 +454,7 @@ export function shareFieldOn(
 /**
  * The fields after switching `field`. Switching on a figure when the card is
  * full switches off the last figure it shows, so every figure that's on
- * appears on the card.
+ * appears on the card. A field that can't be switched now stays as it is.
  */
 export function toggleShareField(
   content: ShareContent,
@@ -452,6 +462,7 @@ export function toggleShareField(
   fields: ShareFields,
   field: ShareField,
 ): ShareFields {
+  if (!shareFieldAvailable(fields, field)) return fields;
   const on = shareFieldOn(content, template, fields, field);
   if (!content.stats.some((stat) => stat.field === field))
     return { ...fields, [field]: !on };
@@ -520,6 +531,7 @@ export const shareCopy = {
   routeOnIphone: "Route cards and Flyover use the route on your iPhone.",
   failed: "The image couldn't be made. Try again.",
   tryAgain: "Try again",
+  routeFailed: "The route couldn't be drawn.",
   instagramMissing: "Instagram isn't installed. Use Share or Save instead.",
   flyover: "Flyover",
   flyoverMap: "Map",
