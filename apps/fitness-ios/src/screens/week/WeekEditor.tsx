@@ -493,7 +493,7 @@ export function useWeekEditor({
           </Section>
         </List>
       </StyledHost>
-      <View className="flex-row flex-wrap gap-x-5 px-4 pb-1" testID="week-edit-links">
+      <View className="flex-row flex-wrap justify-center gap-x-5 px-4 pb-1" testID="week-edit-links">
         <TextLink
           label={weekCopy.reset}
           disabled={!canResetWeek(settings, days, sync.records)}
