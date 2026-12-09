@@ -58,11 +58,39 @@ export async function syntheticUserIds(email: string) {
   return userList.parse(await response.json()).map((user) => user.id);
 }
 
-/** Email sign-in, the only kind the provider checks use. */
-type EmailSignIn = Extract<
-  Parameters<typeof testing.signIn>[0],
-  { emailAddress: string }
->;
+/**
+ * The sign-ins the provider checks use: by email, or with a ticket made
+ * beforehand by `signInTicket`.
+ */
+type ProviderSignIn =
+  | Extract<Parameters<typeof testing.signIn>[0], { emailAddress: string }>
+  | {
+      page: Extract<
+        Parameters<typeof testing.signIn>[0],
+        { emailAddress: string }
+      >["page"];
+      signInParams: { strategy: "ticket"; ticket: string };
+    };
+
+const signInToken = z.object({ token: z.string() });
+
+/**
+ * Makes a sign-in ticket for the synthetic account with `email` through the
+ * Backend API. A test that must switch accounts within a deadline makes it
+ * first, so Clerk's rate limit can't hold up the switch.
+ */
+export async function signInTicket(email: string) {
+  const [userId] = await syntheticUserIds(email);
+  if (userId === undefined) throw Error("No synthetic account to sign in.");
+  const response = await clerkBackend("/sign_in_tokens", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId }),
+  });
+  if (!response.ok)
+    throw Error(`Clerk answered ${response.status} to the sign-in ticket.`);
+  return signInToken.parse(await response.json()).token;
+}
 
 /**
  * `clerk` from `@clerk/testing`, whose email sign-in looks the account up
@@ -71,10 +99,12 @@ type EmailSignIn = Extract<
  */
 export const clerk = {
   ...testing,
-  signIn: async (options: EmailSignIn) => {
+  signIn: async (options: ProviderSignIn) => {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await testing.signIn(options);
+        return await ("emailAddress" in options
+          ? testing.signIn(options)
+          : testing.signIn(options));
       } catch (error) {
         const limited =
           error instanceof Error && error.message.includes("Too Many Requests");
