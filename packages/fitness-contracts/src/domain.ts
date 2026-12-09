@@ -986,8 +986,8 @@ export function repeatingWeekOn(
 }
 /**
  * The routines strength days took turns through on `date`: those of the
- * earlier week in force then, or of the next earlier week that lists them,
- * or the current ones. From records contract 19, a change to the routines
+ * earlier week in force then, or of the next later week in `planHistory`
+ * that lists them, or the current ones. From records contract 19, a change to the routines
  * keeps the ones it replaces with the week in `planHistory`.
  */
 export function routinesOn(settings: Settings, date: string): Routine[] {
@@ -1092,6 +1092,7 @@ export function recordPlanChange(
           ? floor
           : today;
     const on = chosen < first ? first : chosen;
+    const last = history.at(-1);
     if ((floor === undefined || on > floor) && applied(on))
       history.push({
         until: addDays(on, -1),
@@ -1099,6 +1100,15 @@ export function recordPlanChange(
         ...(before.weeklyRuns ? { weeklyRuns: before.weeklyRuns } : {}),
         ...(keepsRoutines ? { routines: before.routines } : {}),
       });
+    else if (
+      keepsRoutines &&
+      last &&
+      !last.routines &&
+      !sameData(before.routines, after.routines)
+    )
+      // A change on the day the current week took effect keeps no week. The
+      // weeks kept before 19 took turns through the routines it replaces.
+      history[history.length - 1] = { ...last, routines: before.routines };
     changedOn = on;
   }
   // Drop the oldest weeks past the limit, then any that don't fit. Measure

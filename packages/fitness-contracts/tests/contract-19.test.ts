@@ -138,6 +138,41 @@ describe("records contract 19", () => {
     expect(routinesOn(saved, nextMonday)).toEqual([strengthA]);
   });
 
+  test("a routine change on the day of a week kept before 19 keeps earlier routines", () => {
+    // A run day added this morning, while Fitness stored 18, then Strength
+    // B removed the same day once it stores 19.
+    const withRun: Settings = {
+      ...before,
+      schedule: before.schedule.map((day, i) => (i === 3 ? "run" : day)),
+    };
+    const earlier = recordPlanChange(before, withRun, 18, today);
+    expect(earlier.planHistory?.[0]).not.toHaveProperty("routines");
+    const saved = recordPlanChange(
+      earlier,
+      { ...earlier, routines: [strengthA] },
+      19,
+      today,
+    );
+    expect(saved.planHistory).toEqual([
+      {
+        until: "2026-12-08",
+        schedule: before.schedule,
+        routines: before.routines,
+      },
+    ]);
+    expect(saved.planChangedOn).toBe(today);
+    expect(routineOn(saved, monday)).toBe("Strength B");
+    expect(routinesOn(saved, today)).toEqual([strengthA]);
+    // A later change the same day leaves that week as it is.
+    const again = recordPlanChange(
+      saved,
+      { ...saved, routines: [strengthB] },
+      19,
+      today,
+    );
+    expect(again.planHistory).toEqual(saved.planHistory);
+  });
+
   test("a second change on the same day replaces only the current routines", () => {
     const first = recordPlanChange(
       before,
