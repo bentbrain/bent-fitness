@@ -10,7 +10,21 @@ Design tokens live in packages/design-tokens and shared React controls in packag
 
 Run affected application checks and the public-source audit before publishing. Preserve every existing quality, independent review, security and release gate. Production deployment requires the established guarded release route and qualification.
 
-Use pull requests and conventional commits. Changes to application, server, shared package or release code need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only and documentation-only changes merge once their checks pass. Never bypass protections or fabricate review statuses.
+Use pull requests and conventional commits. Changes to application, server, shared package or release code need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only, documentation-only, and tiny low-risk copy or styling tweaks (under 30 lines with no behaviour, data, or auth change) merge once their checks pass. Never bypass protections or fabricate review statuses.
+
+## Review bar and non-goals
+
+Review and implement for people using Fitness normally on supported paths. Drop style nits, speculative edge cases and optional expansions rather than filing GitHub issues for them. File an issue only for a confirmed, realistic, user-impacting defect outside the current PR's scope, and label agent-filed issues `needs-triage`. Autonomous triage threads implement only issues the owner created or explicitly labelled `ready`.
+
+Explicit non-goals for this repository:
+
+- Release iPhone builds forward only: keep one-way SQLite upgrades without downgrade-compatibility mirrors for older builds.
+- Keep date controls simple without pre-1900 or Julian-calendar workarounds.
+- Rely on browser storage and account sync without leave-page blockers for broken `localStorage`.
+- Keep auth and first-load handling straightforward without production retry loops meant to mask CI development-app rate limits.
+- Handle normal offline sync conflicts without extra state machines for simultaneous same-second multi-device edits or midnight mid-keystroke draft retention.
+- Use standard Unicode normalisation and single-pass duplicate naming without mirroring private dependency internals (such as `@ui-sdk/core` `foldText`) or multi-pass fixed-point loops.
+- Keep phone layouts clean for real devices without 320px/Display-Zoom micro-layout workarounds unless a real phone breaks.
 
 SOURCE_PROVENANCE.json records the import from bentbrain/bent-mono, and release-baseline.json records the last releases made there; release ranges start from its imported commit until each release workflow has a release in this repository. Keep both accurate, and keep pull request references in imported history pointing to bent-mono.
 
