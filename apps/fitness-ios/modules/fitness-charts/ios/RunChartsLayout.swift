@@ -194,6 +194,12 @@ enum RunChartsLayout {
     return RunChartElevation(scale: RunChartScale(low: low, high: low + span / 0.36, ticks: []), low: low, high: high)
   }
 
+  /// The heart-rate zone, 1 to 5, that `bpm` falls in, or nil without zones.
+  static func zone(_ spec: RunChartsSpec, bpm: Double) -> Int? {
+    guard !spec.zoneStarts.isEmpty else { return nil }
+    return (spec.zoneStarts.lastIndex { bpm >= $0 } ?? 0) + 1
+  }
+
   /// The point nearest `x` along the run, or nil without points.
   static func nearest(_ spec: RunChartsSpec, x: Double) -> Int? {
     var best: Int?

@@ -748,6 +748,15 @@ function Charts({
   // Whether the pointer moved the cursor while the slider wasn't focused, so
   // the live region reads the values; a focused slider reads its own value.
   const [unfocused, setUnfocused] = useState(false);
+  // The finger or pen on the charts, where it went down, and whether it has
+  // moved sideways far enough to scrub rather than scroll the page. Other
+  // fingers are ignored until it lifts.
+  const touch = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    scrubbing: boolean;
+  } | null>(null);
   const narrow = width < 560;
   const left = narrow ? 34 : 46;
   const right = 8;
@@ -786,9 +795,41 @@ function Charts({
     setSelected(best);
     setUnfocused(document.activeElement !== element);
   }
+  // A mouse scrubs as it moves. A finger or pen scrubs once it moves more
+  // across than up or down, as on the iPhone; moving up or down scrolls the
+  // page, and a tap selects the moment under it.
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse") {
+      touch.current ??= {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        scrubbing: false,
+      };
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pick(event.clientX, event.currentTarget);
+  };
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "mouse" || event.buttons)
+    if (event.pointerType === "mouse") {
       pick(event.clientX, event.currentTarget);
+      return;
+    }
+    const start = touch.current;
+    if (start?.id !== event.pointerId) return;
+    if (!start.scrubbing) {
+      const across = Math.abs(event.clientX - start.x);
+      if (across < sideways || across <= Math.abs(event.clientY - start.y))
+        return;
+      start.scrubbing = true;
+    }
+    pick(event.clientX, event.currentTarget);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (touch.current?.id !== event.pointerId) return;
+    if (!touch.current.scrubbing) pick(event.clientX, event.currentTarget);
+    touch.current = null;
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const last = points.length - 1;
@@ -892,6 +933,10 @@ function Charts({
                       )}
                     />
                   )}
+                  {/* The zone also reads as text, so it doesn't rely on the dot's colour. */}
+                  {zone ? (
+                    <span>{filled(runResultsCopy.zoneLabel, `${zone}`)}</span>
+                  ) : null}
                   {/* Without a pace chart, heart rate's header also gives the elevation behind it. */}
                   {reading(
                     current.hr === undefined
@@ -964,27 +1009,34 @@ function Charts({
           aria-valuenow={selected ?? 0}
           aria-valuetext={
             current
-              ? spokenMoment(current, track.axis)
+              ? spokenMoment(current, track.axis, zoneStarts)
               : (["pace", "heartRate", "elevation", "cadence"] as const)
                   .map(summary)
                   .filter(Boolean)
                   .join(". ")
           }
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            pick(event.clientX, event.currentTarget);
-          }}
+          onPointerDown={onPointerDown}
           onPointerMove={onPointer}
+          onPointerUp={onPointerUp}
+          // The browser takes over a finger that moves up or down to scroll.
+          onPointerCancel={(event) => {
+            if (touch.current?.id === event.pointerId) touch.current = null;
+          }}
           onKeyDown={onKey}
-          className="absolute inset-0 cursor-crosshair touch-none rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          className="absolute inset-0 cursor-crosshair touch-pan-y rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         />
         <p aria-live="polite" className="sr-only m-0">
-          {unfocused && current ? spokenMoment(current, track.axis) : ""}
+          {unfocused && current
+            ? spokenMoment(current, track.axis, zoneStarts)
+            : ""}
         </p>
       </div>
     </div>
   );
 }
+
+/** How far a finger or pen moves sideways, in pixels, before it scrubs. */
+const sideways = 6;
 
 /** A `{value}` template from the shared copy, filled. */
 const filled = (template: string, value: string) =>
@@ -1006,10 +1058,15 @@ function spokenTime(seconds: number) {
 
 /**
  * What screen readers hear at the cursor: where on the run, then each
- * measure. On a distance axis that is the distance, then the moving time;
- * on a time axis, the moving time, then any distance recorded there.
+ * measure, with heart rate's zone after its bpm when Settings has an age.
+ * On a distance axis that is the distance, then the moving time; on a time
+ * axis, the moving time, then any distance recorded there.
  */
-function spokenMoment(point: RunTrackPoint, axis: RunTrack["axis"]) {
+function spokenMoment(
+  point: RunTrackPoint,
+  axis: RunTrack["axis"],
+  zoneStarts: number[] | null,
+) {
   const copy = runResultsCopy;
   const place =
     axis === "distance"
@@ -1027,6 +1084,9 @@ function spokenMoment(point: RunTrackPoint, axis: RunTrack["axis"]) {
     point.hr === undefined
       ? null
       : filled(copy.heartRateValue, `${Math.round(point.hr)}`),
+    point.hr === undefined || !zoneStarts
+      ? null
+      : filled(copy.zoneValue, `${heartRateZoneOf(point.hr, zoneStarts)}`),
     point.el === undefined
       ? null
       : filled(copy.elevationValue, `${Math.round(point.el)}`),

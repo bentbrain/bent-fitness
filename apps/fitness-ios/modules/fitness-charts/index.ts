@@ -148,6 +148,8 @@ type RunChartText = {
   heartRateValue: string;
   elevationValue: string;
   cadenceValue: string;
+  zoneLabel: string;
+  zoneValue: string;
 };
 
 /** Each chart's height and the room around it, in points. */

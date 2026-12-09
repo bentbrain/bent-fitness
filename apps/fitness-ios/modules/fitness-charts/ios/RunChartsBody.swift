@@ -592,6 +592,10 @@ extension RunChartsBody {
         if kind == .both { readingText(pace ?? "–") }
         if let hr = point.hr {
           Circle().fill(zoneColor(hr)).frame(width: sized(8), height: sized(8))
+          // The zone also reads as text, so it doesn't rely on the dot's colour.
+          if let zone = RunChartsLayout.zone(spec, bpm: hr) {
+            readingText(RunChartsSpeech.fill(spec.text.zoneLabel, "\(zone)"))
+          }
         }
         // Without a pace chart, heart rate's header also gives the elevation behind it.
         let paceShown = spec.points.contains { $0.pace != nil }

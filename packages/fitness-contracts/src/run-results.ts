@@ -580,4 +580,8 @@ export const runResultsCopy = {
   heartRateValue: "{value} bpm",
   elevationValue: "{value} metres",
   cadenceValue: "{value} steps a minute",
+  // The heart-rate zone at the cursor: shown beside the zone's dot, and
+  // spoken after the bpm; `{value}` is the zone's number, 1 to 5.
+  zoneLabel: "Z{value}",
+  zoneValue: "zone {value}",
 };
