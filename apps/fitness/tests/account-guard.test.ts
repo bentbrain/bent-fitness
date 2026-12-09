@@ -699,6 +699,26 @@ test("a first load runs again while account services are unavailable, for as lon
     }),
   ).rejects.toThrow(guard.ServicesUnavailable);
   expect(slow.sent()).toBe(1);
+  // A Clerk check that ends too late for another run starts no wait.
+  const checked = unavailableFor(100);
+  let checkedTime = 0;
+  const checkedWaits: number[] = [];
+  const stopSlowCheck = guard.checkSignInWith(async () => {
+    checkedTime += 19_500;
+  });
+  await expect(
+    guard.sendAfterSignInCheck(checked.send, () => session, live, {
+      whileUnavailable: true,
+      now: () => checkedTime,
+      pause: async (ms) => {
+        checkedWaits.push(ms);
+      },
+    }),
+  ).rejects.toThrow(guard.ServicesUnavailable);
+  expect(checked.sent()).toBe(1);
+  expect(checkedWaits).toEqual([]);
+  stopSlowCheck();
+  guard.checkSignInWith(async () => undefined);
 
   // After the first load, the refusal runs once more, as for nobody.
   const later = unavailableFor(100);
