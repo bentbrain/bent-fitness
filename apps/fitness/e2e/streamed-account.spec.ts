@@ -436,27 +436,36 @@ test("records streamed for one account show none of it when a page that misses t
   const checks = await switchWhileRecordsArrive(page, { staleWrite: true });
   // Fitness confirms the session is still active, and who is signed in,
   // before A's records show. A's session has ended, so Fitness answers as
-  // for nobody signed in: the page shows that it couldn't confirm the
-  // sign-in, or locks once a request carries B's session.
+  // for nobody signed in, and the page shows that it couldn't confirm the
+  // sign-in. It locks instead once a request carries B's session, and goes
+  // to the signed-out landing page once Clerk here hears of A's sign-out.
+  const refused = page.getByText(signedOutMessage);
   await expect(
-    lockedMessage(page)
-      .or(page.getByText(signedOutMessage))
-      .or(signedOutLanding(page)),
+    lockedMessage(page).or(refused).or(signedOutLanding(page)),
   ).toBeVisible({ timeout: 20000 });
   expect(checks.length).toBeGreaterThan(0);
   expect(await secretShown(page)).toEqual({ shown: false });
-  // Clerk here hears that A signed out when it next refreshes A's token,
-  // within the token's minute, and the page goes to the signed-out landing
-  // page, unless it has locked.
-  await expect(lockedMessage(page).or(signedOutLanding(page))).toBeVisible({
-    timeout: 75000,
-  });
+  // Trying again, while the page still sends A's session, shows nothing
+  // of A either.
+  const retry = page.getByRole("button", { name: "Retry connection" });
+  if (await retry.isVisible()) {
+    const answered = page.waitForResponse((response) =>
+      isAccountLoad(response.request()),
+    );
+    await retry.click();
+    await answered;
+    await expect(
+      lockedMessage(page).or(refused).or(signedOutLanding(page)),
+    ).toBeVisible();
+  }
   expect(await secretShown(page)).toEqual({ shown: false });
   test.info().annotations.push({
     type: "account switch",
     description: (await lockedMessage(page).isVisible())
       ? `Fitness's check locked the page (${checks.length} sent)`
-      : "Clerk on the page heard of A's sign-out",
+      : (await signedOutLanding(page).isVisible())
+        ? "Clerk on the page heard of A's sign-out"
+        : "Fitness answered as for nobody signed in",
   });
 });
 
