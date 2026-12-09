@@ -59,9 +59,9 @@ declare module "@tanstack/react-router" {
 type WorkoutEntry = RecordEntry & { data: Workout };
 const correctionSaveLabel = "Save correction";
 /**
- * How long a notice waits after History's status region renders, in
- * milliseconds, so browsers and screen readers have the empty region before
- * its words arrive.
+ * How long History's status region stays empty after it renders, in
+ * milliseconds, so browsers and screen readers have the region before its
+ * first words arrive.
  */
 const noticeDelay = 100;
 
@@ -950,22 +950,22 @@ function openCorrection(
  * History's status line. History can open with a notice already set: after
  * finishing a workout, or as a correction closes. Screen readers read
  * changes to a status region that is already on the page, so the region
- * goes on the page empty and takes its words a moment later. While empty
- * it is visually hidden rather than removed, so it stays in the
+ * goes on the page empty and shows its notices from a moment later. While
+ * empty it is visually hidden rather than removed, so it stays in the
  * accessibility tree.
  */
 function Notice({ children }: { children: string }) {
-  const [shown, setShown] = useState("");
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setShown(children), noticeDelay);
+    const timer = setTimeout(() => setReady(true), noticeDelay);
     return () => clearTimeout(timer);
-  }, [children]);
+  }, []);
   return (
     <p
       role="status"
       className="m-0 text-sm font-semibold text-done-soft-foreground empty:sr-only"
     >
-      {shown}
+      {ready ? children : ""}
     </p>
   );
 }
