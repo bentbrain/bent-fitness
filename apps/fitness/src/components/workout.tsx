@@ -1687,8 +1687,11 @@ function ExerciseCard({
       className={current ? "mt-1 lg:mt-2.5" : "mt-0.5"}
     />
   );
+  // One track as wide as the card, so long set headings truncate rather
+  // than widen the page past a phone's screen, which would push the docked
+  // Done and Skip below it.
   return (
-    <div className="grid gap-3 pt-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-4">
       <div className="grid gap-2 px-4">
         <div className="flex items-start gap-3">
           {onClose ? (
