@@ -7,7 +7,7 @@ import {
   correctionReplacement,
   formatDate,
   formatShortDate,
-  recordedTime,
+  historyOrder,
   regularSessionId,
   setResult,
   trainingRecords,
@@ -168,11 +168,7 @@ function historySessions(records: RecordEntry[]): Session[] {
         ? [{ ...record, data: record.data }]
         : [],
     )
-    .sort(
-      (a, b) =>
-        b.data.date.localeCompare(a.data.date) ||
-        recordedTime(b).localeCompare(recordedTime(a)),
-    );
+    .sort(historyOrder);
 }
 
 /**

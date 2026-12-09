@@ -1153,6 +1153,24 @@ export function recordedTime(record: Pick<RecordEntry, "data" | "updatedAt">) {
   );
 }
 /**
+ * The order of recorded workouts and runs in History and in a day's
+ * results: newest date first, then newest recorded first, then by ID.
+ */
+export function historyOrder(
+  a: Pick<RecordEntry, "id" | "updatedAt"> & {
+    data: Entity & { date: string };
+  },
+  b: Pick<RecordEntry, "id" | "updatedAt"> & {
+    data: Entity & { date: string };
+  },
+) {
+  return (
+    b.data.date.localeCompare(a.data.date) ||
+    recordedTime(b).localeCompare(recordedTime(a)) ||
+    b.id.localeCompare(a.id)
+  );
+}
+/**
  * Strength days in `schedule` from `from` up to `to`, not counting `to`,
  * or the negative count from `to` up to `from` when `to` comes first.
  */
@@ -1387,13 +1405,23 @@ export type DayActivity = {
   run: boolean;
   sessions?: CompletedSession[];
 };
-/** Completed training per date, using corrected workout results. */
+/**
+ * Completed training per date, using corrected workout results. A day's
+ * results follow History's order, so the first is the one History lists
+ * first.
+ */
 export function completedActivity(records: RecordEntry[]) {
   const days = new Map<string, DayActivity>();
-  for (const record of trainingRecords(records)) {
+  const results = trainingRecords(records)
+    .flatMap((record) => {
+      const data = record.data;
+      return data.kind === "run" || (data.kind === "workout" && data.finishedAt)
+        ? [{ ...record, data }]
+        : [];
+    })
+    .sort(historyOrder);
+  for (const record of results) {
     const data = record.data;
-    if (data.kind !== "run" && !(data.kind === "workout" && data.finishedAt))
-      continue;
     const day = days.get(data.date) ?? { strength: false, run: false };
     if (data.kind === "run") day.run = true;
     else day.strength = true;

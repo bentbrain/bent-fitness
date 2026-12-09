@@ -900,6 +900,43 @@ test("week days link to each day, and future plans start today", async ({
   );
 });
 
+test("View results on Week opens the run History lists first that day", async ({
+  page,
+}) => {
+  // Two runs on a strength day that no session matches. The morning run's
+  // notes were edited last, so the account's records list it first.
+  const run = (recordedAt: string, notes: string) => ({
+    kind: "run",
+    date: "2026-01-05",
+    minutes: 30,
+    distanceKm: 5,
+    notes,
+    recordedAt,
+  });
+  const morning = crypto.randomUUID();
+  const noon = crypto.randomUUID();
+  const owner = await ownerId(page);
+  await withDatabase(async (sql, t) => {
+    await sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted,updated_at) VALUES(${owner},${noon},1,${sql.json(run("2026-01-05T02:00:00.000Z", "Noon run"))},false,${"2026-01-05T02:05:00.000Z"}::timestamptz)`;
+    await sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted,updated_at) VALUES(${owner},${morning},2,${sql.json(run("2026-01-04T21:00:00.000Z", "Morning run, edited"))},false,${"2026-01-05T09:00:00.000Z"}::timestamptz)`;
+  });
+  await page.goto("/?date=2026-01-05");
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const panel = page.locator("[data-slot=recorded-panel]");
+  await expect(panel).toContainText("Run recorded on Mon 5 Jan 2026.");
+  await panel
+    .getByRole("link", {
+      name: "View results: Run recorded on Mon 5 Jan 2026.",
+    })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/history.*#result-${noon}$`));
+  // History lists the run recorded later first.
+  await expect(
+    page.getByRole("button", { name: /^Mon 5 Jan 2026, / }).first(),
+  ).toHaveAttribute("id", `result-${noon}`);
+  await expect(page.locator(`#result-${morning}`)).toBeVisible();
+});
+
 test("typed set values save when leaving the set, invalid text stays, sets can be skipped and rest end is announced", async ({
   page,
 }, info) => {

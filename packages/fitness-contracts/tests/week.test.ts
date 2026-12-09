@@ -5,6 +5,7 @@ import {
   completedActivity,
   createWorkout,
   defaultSettings,
+  historyOrder,
   maximumExtraSessions,
   nextSession,
   plannedSessionFromStart,
@@ -834,6 +835,69 @@ describe("daily plan status", () => {
       "Strength and run recorded today.",
     );
     expect(unmatchedResults(both)).toHaveLength(2);
+  });
+
+  test("a day's unmatched results follow History's order, newest recorded first", () => {
+    // The morning run's notes were edited in the evening, so it was saved last.
+    const morning = {
+      ...record({ ...run(monday), recordedAt: "2026-11-23T07:00:00.000Z" }),
+      updatedAt: "2026-11-23T20:00:00.000Z",
+    };
+    const noon = {
+      ...record({ ...run(monday), recordedAt: "2026-11-23T12:00:00.000Z" }),
+      updatedAt: "2026-11-23T12:05:00.000Z",
+    };
+    for (const records of [
+      [morning, noon],
+      [noon, morning],
+    ]) {
+      const info = dayInfo(
+        settings,
+        completedActivity(records),
+        monday,
+        monday,
+      );
+      expect(unmatchedResults(info).map(({ recordId }) => recordId)).toEqual([
+        noon.id,
+        morning.id,
+      ]);
+      const runs = records.flatMap(({ data, ...entry }) =>
+        data.kind === "run" ? [{ ...entry, data }] : [],
+      );
+      expect(runs.sort(historyOrder).map(({ id }) => id)).toEqual([
+        noon.id,
+        morning.id,
+      ]);
+    }
+
+    // On a run day, the run History lists first fills the planned run.
+    const tuesday = addDays(monday, 1);
+    const runDay = [
+      { ...morning, data: { ...morning.data, date: tuesday } },
+      { ...noon, data: { ...noon.data, date: tuesday } },
+    ];
+    const planned = dayInfo(
+      settings,
+      completedActivity(runDay),
+      tuesday,
+      tuesday,
+    );
+    expect(
+      planned.sessions.map(({ plan, resultId }) => [plan.type, resultId]),
+    ).toEqual([["run", noon.id]]);
+    expect(unmatchedResults(planned).map(({ recordId }) => recordId)).toEqual([
+      morning.id,
+    ]);
+
+    // A rest day opens History at the run History lists first.
+    const sunday = "2026-11-29";
+    const rest = [
+      { ...morning, data: { ...morning.data, date: sunday } },
+      { ...noon, data: { ...noon.data, date: sunday } },
+    ];
+    expect(
+      dayInfo(settings, completedActivity(rest), sunday, sunday).resultId,
+    ).toBe(noon.id);
   });
 
   test("unmatchedRecordedText names an unplanned run on a one-session date", () => {
