@@ -87,6 +87,9 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
   private var runStart: RunStart?
   private var strengthStart: StrengthStart?
   private let unavailable = "Open Fitness on iPhone and try again."
+  /// The largest snapshot, in bytes, that still carries every run of the day. Watch Connectivity
+  /// takes about 64 KB, and a run start's reply adds the chosen run to the snapshot.
+  private static let runOptionsLimit = 32_000
 
   func activate() {
     guard WCSession.isSupported() else { return }
@@ -113,12 +116,18 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       snapshot = json
       version = max(Date().timeIntervalSince1970 * 1000, version + 1)
       var outgoing = json
-      // The Watch gets every run of the day in `runningOptions`, so it can check a later run's
-      // steps before recording it.
       if var fields = snapshotFields(json) {
         let strippedHistory = fields.removeValue(forKey: "allFinishedWorkoutIds") != nil
         let strippedTimes = fields.removeValue(forKey: "allFinishedWorkoutTimes") != nil
         if strippedHistory || strippedTimes,
+          let data = try? JSONSerialization.data(withJSONObject: fields),
+          let message = String(data: data, encoding: .utf8) {
+          outgoing = message
+        }
+        // The Watch gets every run of the day in `runningOptions`, so it can check a later run's
+        // steps before recording it. A day whose runs would make the snapshot too large for Watch
+        // Connectivity sends the first run and every run's session id instead.
+        if outgoing.utf8.count > Self.runOptionsLimit, fields.removeValue(forKey: "runningOptions") != nil,
           let data = try? JSONSerialization.data(withJSONObject: fields),
           let message = String(data: data, encoding: .utf8) {
           outgoing = message
