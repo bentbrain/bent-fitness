@@ -39,6 +39,16 @@ describe("places among items that read the same", () => {
     ]);
   });
 
+  test("resolves the language once per naming pass", () => {
+    const device = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    try {
+      loggedMealNames(["Oats", "oats", "Oats, 1 of 2", "Toast"]);
+      expect(device).toHaveBeenCalledTimes(1);
+    } finally {
+      device.mockRestore();
+    }
+  });
+
   test("folds for the device's language when the browser names none", () => {
     // Like React Native's, Bun's navigator names no language.
     const options = new Intl.DateTimeFormat().resolvedOptions();
