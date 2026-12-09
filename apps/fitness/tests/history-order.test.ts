@@ -159,3 +159,80 @@ test("from 1024px, Tab goes from the selected session into its detail, then to t
   await act(async () => root.unmount());
   container.remove();
 });
+
+test("History's notice region is on the page, empty, before a notice it opens with arrives", async () => {
+  localStorage.clear();
+  // Each time the status region joins the page, the words it has then.
+  const joined: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        const region = node.matches("[data-slot=page] > [role=status]")
+          ? node
+          : node.querySelector("[data-slot=page] > [role=status]");
+        if (region) joined.push(region.textContent ?? "");
+      }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const status = () =>
+    document.querySelector("[data-slot=page] > [role=status]")?.textContent;
+  // Finishing a workout opens History with its id in the location state.
+  const history = createMemoryHistory({ initialEntries: ["/history"] });
+  history.replace("/history", {
+    fitnessCompletedWorkout: "00000000-0000-4000-8000-000000000000",
+  });
+  const router = createRouter({
+    routeTree: createRootRoute({ component: Account }),
+    history,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(createElement(RouterProvider, { router }));
+    await settle();
+  });
+  expect(joined).toEqual([""]);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+  expect(status()).toBe("Workout completed");
+
+  // Saving a correction brings the list and the region back together.
+  const correct = document.querySelector<HTMLElement>(
+    '[aria-label^="Correct Strength A on Fri 20 Mar 2026"]',
+  );
+  if (!correct) throw new Error("Missing Correct workout");
+  await act(async () => {
+    correct.click();
+    await settle();
+  });
+  expect(status()).toBeUndefined();
+  const reason = [...document.querySelectorAll("input")].find((input) =>
+    input.labels?.[0]?.textContent?.includes("Reason for correction"),
+  );
+  if (!reason) throw new Error("Missing the reason field");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(reason, "Entered the wrong weight");
+    reason.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  });
+  const save = [...document.querySelectorAll("button")].find(
+    (button) => button.textContent === "Save correction",
+  );
+  if (!save) throw new Error("Missing Save correction");
+  await act(async () => {
+    save.click();
+    await settle();
+  });
+  expect(joined).toEqual(["", ""]);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+  expect(status()).toBe(
+    "Saved corrected results for Strength A on Fri 20 Mar 2026.",
+  );
+  observer.disconnect();
+  await act(async () => root.unmount());
+  container.remove();
+});

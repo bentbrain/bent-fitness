@@ -58,6 +58,12 @@ declare module "@tanstack/react-router" {
 
 type WorkoutEntry = RecordEntry & { data: Workout };
 const correctionSaveLabel = "Save correction";
+/**
+ * How long a notice waits after History's status region renders, in
+ * milliseconds, so browsers and screen readers have the empty region before
+ * its words arrive.
+ */
+const noticeDelay = 100;
 
 /** The buttons under a session, and under the correction form. */
 const actionsClass = "flex flex-wrap items-center gap-2 pt-1 pb-3.5";
@@ -444,14 +450,7 @@ export function History() {
           History
         </PageTitle>
       </PageHeader>
-      {/* Visually hidden while empty rather than removed, so screen readers
-          read the notice it gets. */}
-      <p
-        role="status"
-        className="m-0 text-sm font-semibold text-done-soft-foreground empty:sr-only"
-      >
-        {celebrating ? workoutCompletedTitle : notice}
-      </p>
+      <Notice>{celebrating ? workoutCompletedTitle : notice}</Notice>
       {/* The detail column is placed against this grid from 1024px. */}
       <div className={cn(historyColumnsClass, "lg:relative")}>
         <div
@@ -945,6 +944,30 @@ function openCorrection(
     workout,
     reason: correction?.data.reason ?? "",
   };
+}
+
+/**
+ * History's status line. History can open with a notice already set: after
+ * finishing a workout, or as a correction closes. Screen readers read
+ * changes to a status region that is already on the page, so the region
+ * goes on the page empty and takes its words a moment later. While empty
+ * it is visually hidden rather than removed, so it stays in the
+ * accessibility tree.
+ */
+function Notice({ children }: { children: string }) {
+  const [shown, setShown] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(children), noticeDelay);
+    return () => clearTimeout(timer);
+  }, [children]);
+  return (
+    <p
+      role="status"
+      className="m-0 text-sm font-semibold text-done-soft-foreground empty:sr-only"
+    >
+      {shown}
+    </p>
+  );
 }
 
 function CorrectionEditor({

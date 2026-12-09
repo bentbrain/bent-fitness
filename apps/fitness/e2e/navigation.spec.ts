@@ -53,6 +53,7 @@ import {
 } from "@bent/fitness-contracts/food-rings";
 import { chooseSet, openExercise } from "./workout-sets";
 import { navigateInApp, openFromOutside } from "./open-from-outside";
+import { watchNoticeRegion } from "./notice-region";
 
 /** Answers the app's own confirmation question in the page. */
 async function answer(page: Page, choice: string) {
@@ -410,6 +411,7 @@ test("finishing a workout opens history and browser Back keeps it completed", as
   const sets = page.getByRole("button", { name: / set \d+ complete$/ });
   for (let index = 0; index < 12; index++) await sets.click();
   await expect(sets).toHaveCount(0);
+  const joins = await watchNoticeRegion(page);
   await page
     .getByRole("button", { name: "Finish workout", exact: true })
     .click();
@@ -424,6 +426,8 @@ test("finishing a workout opens history and browser Back keeps it completed", as
     .getByRole("status")
     .filter({ hasText: "Workout completed" });
   await expect(completion).toBeVisible();
+  // The region is on the page, empty, before the message arrives.
+  expect([...new Set(await joins())]).toEqual([""]);
   const label = "Strength A on Mon 5 Jan 2026";
   await page
     .getByRole("button", { name: `Remove ${label}`, exact: true })
@@ -2364,10 +2368,13 @@ test("correction saves explain unhandled sets and keep typed changes when the cl
   await page
     .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
     .click();
+  const joins = await watchNoticeRegion(page);
   await page.getByRole("button", { name: "Save correction" }).click();
   await expect(
     page.getByText(`Saved corrected results for ${label}.`),
   ).toBeVisible();
+  // The region is on the page, empty, before the message arrives.
+  expect([...new Set(await joins())]).toEqual([""]);
   await expect(status).toHaveText("Saved");
   const [first] = await corrections();
   if (!first) throw Error("Missing synthetic correction");
