@@ -20,6 +20,8 @@ import {
   plannedSession,
   regularSessionId,
   reorganiseDays,
+  routinesOn,
+  scheduledFromStart,
   settingsId,
   unplannedWorkoutSessionId,
 } from "@bent/fitness-contracts/domain";
@@ -588,6 +590,107 @@ test.skipIf(!configured)(
       expect(final).toMatchObject({
         calories: 2700,
         planHistory: changed.planHistory,
+      });
+    } finally {
+      await isolated.drop();
+      setDatabaseForTests(normal);
+    }
+  },
+);
+test.skipIf(!configured)(
+  "from records contract 19, saves keep the routines each earlier week took turns through",
+  async () => {
+    const normal = database();
+    const isolated = isolatedSchema("fitness_routine_history", {
+      database: true,
+    });
+    await isolated.create();
+    try {
+      await applySchema(database());
+      const pool = new Pool(isolated.pool(), isolated.schema);
+      await raiseStored(pool, 18, null);
+      const owner = "integration:" + crypto.randomUUID();
+      const today = localDate("UTC");
+      const settings = defaultSettings(addDays(today, -30), "UTC");
+      const [first] = settings.routines;
+      if (!first) throw Error("Expected a routine");
+      const current = async () => {
+        const record = (await loadRecords(owner)).find(
+          (r) => r.id === settingsId,
+        );
+        if (record?.data.kind !== "settings") throw Error("Expected settings");
+        return record;
+      };
+      const save = async (data: Settings) =>
+        saveRecord(owner, {
+          operationId: crypto.randomUUID(),
+          id: settingsId,
+          revision:
+            (await loadRecords(owner)).find((r) => r.id === settingsId)
+              ?.revision ?? 0,
+          data,
+        });
+      // The latest earlier strength day on the second routine.
+      const [day] = Array.from({ length: 14 }, (_, i) =>
+        addDays(today, -1 - i),
+      ).filter((date) => {
+        const plan = scheduledFromStart(settings, date);
+        return plan.type === "strength" && plan.routine?.id !== first.id;
+      });
+      if (!day) throw Error("Expected an earlier strength day");
+      const name = scheduledFromStart(settings, day).routine?.name;
+      expect(name).not.toBe(first.name);
+      // While Fitness stores 18, removing a routine changes earlier days
+      // and keeps no week, and saves that send routines are refused.
+      expect(await save(settings)).toMatchObject({ status: "saved" });
+      expect(await save({ ...settings, routines: [first] })).toMatchObject({
+        status: "saved",
+      });
+      const removed = (await current()).data as Settings;
+      expect(removed).not.toHaveProperty("planHistory");
+      expect(scheduledFromStart(removed, day).routine?.name).toBe(first.name);
+      expect(await save(settings)).toMatchObject({ status: "saved" });
+      expect((await current()).data).not.toHaveProperty("planHistory");
+      await expect(
+        save({
+          ...settings,
+          planHistory: [
+            {
+              until: addDays(today, -1),
+              schedule: settings.schedule,
+              routines: settings.routines,
+            },
+          ],
+        }),
+      ).rejects.toThrow("fields the bent Fitness app can't read yet");
+
+      // Once Fitness stores 19, removing it keeps the earlier day's routine.
+      await raiseStored(pool, 19, null);
+      expect(await save({ ...settings, routines: [first] })).toMatchObject({
+        status: "saved",
+      });
+      const kept = (await current()).data as Settings;
+      expect(kept.planHistory?.at(-1)).toEqual({
+        until: addDays(today, -1),
+        schedule: settings.schedule,
+        routines: settings.routines,
+      });
+      expect(routinesOn(kept, day)).toEqual(settings.routines);
+      expect(scheduledFromStart(kept, day).routine?.name).toBe(name);
+      expect(routinesOn(kept, today)).toEqual([first]);
+      // A save that leaves the routines out of the history keeps them.
+      const sent: Settings = {
+        ...kept,
+        calories: 2600,
+        planHistory: kept.planHistory?.map(({ until, schedule }) => ({
+          until,
+          schedule,
+        })),
+      };
+      expect(await save(sent)).toMatchObject({ status: "saved" });
+      expect((await current()).data).toMatchObject({
+        calories: 2600,
+        planHistory: kept.planHistory,
       });
     } finally {
       await isolated.drop();
