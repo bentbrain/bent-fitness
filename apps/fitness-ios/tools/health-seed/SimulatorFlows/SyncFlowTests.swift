@@ -3,11 +3,12 @@ import XCTest
 /// End-to-end flows for a development build of bent Fitness that talks to
 /// the local harness from `scripts/flows.mjs`: the real Fitness handlers on
 /// Postgres, with synthetic Clerk sign-in. `FITNESS_SIM_ORIGIN` names the
-/// harness; without it these tests are skipped.
+/// harness; without it these tests are skipped. Each flow is one test, run
+/// on its own new Simulator by `scripts/flows.mjs`.
 @MainActor
 final class SyncFlowTests: XCTestCase {
-  private static let appId = "build.bent.fitness.dev"
-  private var origin: URL!
+  static let appId = "build.bent.fitness.dev"
+  var origin: URL!
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -22,10 +23,10 @@ final class SyncFlowTests: XCTestCase {
   /// Thrown to end a flow at a failed check that the later steps depend on.
   /// `continueAfterFailure` doesn't stop an async test, so without it each
   /// later wait would run to its timeout and use up the time for a retry.
-  private struct FlowStopped: Error {}
+  struct FlowStopped: Error {}
 
   /// Fails and ends the flow when `condition` is false.
-  private func require(
+  func require(
     _ condition: Bool, _ message: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line
   ) throws {
     guard condition else {
@@ -38,7 +39,7 @@ final class SyncFlowTests: XCTestCase {
   /// such as a launch that timed out, even when the app finishes launching
   /// afterwards. XCTest has already reported that failure, so the flow ends
   /// without reading the app's hierarchy, which can block on a slow app.
-  private func launch(_ app: XCUIApplication) throws {
+  func launch(_ app: XCUIApplication) throws {
     app.launch()
     if (testRun?.totalFailureCount ?? 0) > 0 { throw FlowStopped() }
   }
@@ -57,7 +58,7 @@ final class SyncFlowTests: XCTestCase {
     try require(found == .completed, "Waiting for \(prefix): \(element.debugDescription)")
   }
 
-  private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+  func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch
   }
 
@@ -87,11 +88,7 @@ final class SyncFlowTests: XCTestCase {
   /// after a relaunch at the consent screen, or after a relaunch at the
   /// Health step; each relaunch returns to the step it left.
   private func connect(_ app: XCUIApplication) async throws {
-    try launch(app)
-    let signIn = element(app, "sign-in")
-    try require(signIn.waitForExistence(timeout: 30), app.debugDescription)
-    signIn.tap()
-    try require(signedIn(app, signIn: signIn), app.debugDescription)
+    try signIn(app)
     try openHealth(app)
     let email = element(app, "consent-email")
     try require(email.waitForExistence(timeout: 120), app.debugDescription)
@@ -113,6 +110,15 @@ final class SyncFlowTests: XCTestCase {
     try require(element(app, "health-allow").waitForExistence(timeout: 60), app.debugDescription)
     let atHealthStep = try await serverState()
     XCTAssertEqual(atHealthStep.imports, 0)
+  }
+
+  /// Launches the app and signs in through the synthetic OAuth server.
+  func signIn(_ app: XCUIApplication) throws {
+    try launch(app)
+    let signIn = element(app, "sign-in")
+    try require(signIn.waitForExistence(timeout: 30), app.debugDescription)
+    signIn.tap()
+    try require(signedIn(app, signIn: signIn), app.debugDescription)
   }
 
   /// Waits up to 150 seconds for sign-in to finish. On a slow Simulator a
