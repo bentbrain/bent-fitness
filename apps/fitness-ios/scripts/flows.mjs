@@ -15,16 +15,17 @@
 // Each flow runs on a new Simulator with a fresh install, so Health access
 // starts unanswered. The Simulator, the harness and its schema are removed
 // at the end. FITNESS_FLOW_BUDGET_SECONDS gives the flows a time budget, for
-// a CI job's limit: each attempt, from creating its Simulator to the end of
-// its test, must finish with time kept for its cleanup; booting and
-// installing each have their own limit, so a slow Simulator ends its attempt
-// early; and a retry starts only when enough of the budget is left for a
-// whole attempt.
+// a CI job's limit: each attempt, from resetting the harness to the end of
+// its test, must finish with time kept for its cleanup; the reset, booting
+// and installing each have their own limit, so a slow harness or Simulator
+// ends its attempt early; and a retry starts only when enough of the budget
+// is left for a whole attempt.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { post, resetHarness } from "./flow-harness.mjs";
 
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const fitness = resolve(app, "../fitness");
@@ -89,19 +90,6 @@ async function waitForHarness() {
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   throw new Error("The harness did not start within a minute.");
-}
-
-// The harness closes idle connections while a flow runs, so a request can
-// meet a closed socket; it is sent again on a new connection.
-async function post(path) {
-  for (let i = 0; ; i++) {
-    try {
-      return await fetch(`${origin}${path}`, { method: "POST" });
-    } catch (error) {
-      if (i === 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
 }
 
 /**
@@ -193,11 +181,6 @@ try {
   ];
   // A flow that fails runs once more on a new Simulator: a newly booted
   // Simulator can time out launching an app. Both attempts are logged.
-  // Each attempt starts from an empty account and zero request counts.
-  const reset = async () => {
-    const response = await post("/__reset");
-    if (!response.ok) throw new Error(`The harness reset answered ${response.status}.`);
-  };
   const attempt = async (flow, number) => {
     // The attempt ends early enough to leave its cleanup and the harness's
     // stop in the budget.
@@ -206,10 +189,12 @@ try {
       console.error(`${flow}, attempt ${number}: not enough of the time budget is left for an attempt.`);
       return false;
     }
-    await reset();
     const left = () => (deadline === null ? undefined : Math.max(1000, deadline - Date.now()));
     let udid;
     try {
+      // Each attempt starts from an empty account and zero request counts. A
+      // reset that fails or doesn't answer in time fails the attempt.
+      await resetHarness(origin, deadline);
       udid = newSimulator(left);
       // With a budget, booting and installing each have a limit of their own.
       const capped = (ms) => {
@@ -280,7 +265,7 @@ try {
 } finally {
   let timer;
   const stopped = await Promise.race([
-    post("/__stop").then(
+    post(`${origin}/__stop`).then(
       () => harnessExited.then(() => true),
       () => {
         harness.kill();
