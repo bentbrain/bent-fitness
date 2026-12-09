@@ -87,7 +87,7 @@ const glyphIndex = (() => {
 
 /**
  * Chinese, Japanese and Korean characters and fullwidth forms, which fallback
- * fonts draw one em wide.
+ * fonts draw about one em wide.
  */
 const fullwidth: readonly (readonly [number, number])[] = [
   [0x1100, 0x115f],
@@ -104,20 +104,30 @@ const fullwidth: readonly (readonly [number, number])[] = [
   [0x20000, 0x3fffd],
 ];
 
+/** Halfwidth katakana, Hangul and symbols, which fallback fonts draw about half an em wide. */
+const halfwidth: readonly (readonly [number, number])[] = [
+  [0xff61, 0xffdc],
+  [0xffe8, 0xffee],
+];
+
+const within = (ranges: typeof fullwidth, code: number) =>
+  ranges.some(([start, end]) => code >= start && code <= end);
+
 /**
  * A character's advance in thousandths of an em. One the face doesn't
- * cover is drawn in another font: a Chinese, Japanese or Korean character
- * counts as one em, and any other, such as an emoji, as wide as the face's
- * widest character, so text shrinks or shortens to fit instead of running
- * off the card.
+ * cover is drawn in another font, so it counts a little wider than that
+ * font draws it: 1.1 em for a Chinese, Japanese or Korean character, 0.55 em
+ * for a halfwidth one, and as wide as the face's widest character for any
+ * other, such as an emoji. Text then shrinks or shortens to fit instead of
+ * running off the card.
  */
 function advance(face: ShareFontFace, code: number) {
   const at = glyphIndex.get(code);
   const known = at === undefined ? -1 : shareAdvances[face][at]!;
   if (known >= 0) return known;
-  return fullwidth.some(([start, end]) => code >= start && code <= end)
-    ? 1000
-    : shareWidestAdvance[face];
+  if (within(fullwidth, code)) return 1100;
+  if (within(halfwidth, code)) return 550;
+  return shareWidestAdvance[face];
 }
 
 /** The width a line of text takes, without kerning, which only narrows it. */

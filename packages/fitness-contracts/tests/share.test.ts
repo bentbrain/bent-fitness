@@ -389,9 +389,11 @@ describe("share cards", () => {
     expect(textWidth("8.42", { ...font, spacing: 2 })).toBeCloseTo(
       textWidth("8.42", font) + 8,
     );
-    // Chinese, Japanese and Korean characters the faces don't cover count as one em.
+    // Chinese, Japanese and Korean characters the faces don't cover count as 1.1 em, halfwidth ones as 0.55 em.
     for (const char of ["走", "の", "ト", "한", "Ａ"])
-      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(10);
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(11);
+    for (const char of ["ﾄ", "ｰ", "ﾡ"])
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(5.5);
     // Any other character they don't cover counts as their widest character.
     expect(textWidth("😀", { ...font, size: 10 })).toBeCloseTo(
       shareWidestAdvance.displayExtraBold / 100,
@@ -940,7 +942,7 @@ describe("card layout", () => {
   });
 
   test("shows short Japanese names in full", () => {
-    for (const name of ["日曜日の脚トレ", "日曜日の胸トレ"]) {
+    for (const name of ["日曜日の脚トレ", "日曜日の胸トレ", "日曜のﾄﾚｰﾆﾝｸﾞ"]) {
       const workoutContent = workoutShareContent({ ...workout, name }, "kg");
       for (const template of workoutShareTemplates)
         expect(
