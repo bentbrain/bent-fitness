@@ -88,8 +88,8 @@ enum HealthSheet {
       // next pass turns it back on.
       guard let label = try? off.snapshot().label else { continue }
       let target = app.switches.matching(NSPredicate(format: "label == %@", label)).firstMatch
-      for _ in 0..<3 where !target.isHittable { app.tables.firstMatch.swipeUp() }
-      for _ in 0..<6 where !target.isHittable { app.tables.firstMatch.swipeDown() }
+      for _ in 0..<3 where !onScreen(target, in: app) { app.tables.firstMatch.swipeUp() }
+      for _ in 0..<6 where !onScreen(target, in: app) { app.tables.firstMatch.swipeDown() }
       target.tap()
     }
     if let label = try? off.snapshot().label { XCTFail("The \(label) switch stayed off.\n\(app.debugDescription)") }
@@ -119,7 +119,7 @@ enum HealthSheet {
     for type in types {
       let toggle = app.switches.matching(NSPredicate(format: "label == %@", type)).firstMatch
       var swipes = 0
-      while !toggle.isHittable && swipes < 6 {
+      while !onScreen(toggle, in: app) && swipes < 6 {
         app.tables.firstMatch.swipeUp()
         swipes += 1
       }
@@ -161,6 +161,16 @@ enum HealthSheet {
     }
     waitUntilStill(element)
     element.tap()
+  }
+
+  /// Whether the element's centre is inside the app's window. Asking a
+  /// switch scrolled out of the iOS 27.2 sheet whether it is hittable fails
+  /// the test, as XCTest finds no point to tap on it, so the switch helpers
+  /// read its frame instead.
+  private static func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+    guard element.exists else { return false }
+    let frame = element.frame
+    return !frame.isEmpty && app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
   }
 
   /// Waits until the element's frame reads the same twice in a row, so the
