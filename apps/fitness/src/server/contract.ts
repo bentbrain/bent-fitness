@@ -36,8 +36,8 @@ import { pageOutdatedMessage } from "../page-outdated";
  * catalogue exercises contract 5 added. Both apps record their barbell,
  * machine, cable and bodyweight loads and show their guides, including
  * guides without an illustration. While Fitness stores contract 4, both
- * apps keep those exercises out of the routine editor and out of the
- * switch from a written exercise, and assistants aren't offered them.
+ * apps keep those exercises out of the routine editor, and assistants
+ * aren't offered them.
  *
  * To raise the contract to 5, follow "Raising the records contract" in
  * apps/fitness/README.md: release the website that understands 5 and the
