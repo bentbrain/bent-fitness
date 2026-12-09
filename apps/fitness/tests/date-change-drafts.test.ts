@@ -189,6 +189,17 @@ test("a meal being typed stays when today moves, and a chosen date opens a fresh
   }
 });
 
+test("an empty weigh-in form moves to a new today", async () => {
+  const { close } = await render("/body");
+  try {
+    expect(field("date").value).toBe(before);
+    await change(() => moveToday(after));
+    expect(field("date").value).toBe(after);
+  } finally {
+    await close();
+  }
+});
+
 test("a weigh-in being typed stays when today moves, and a chosen date opens a fresh form", async () => {
   const { router, close } = await render("/body");
   try {
@@ -198,6 +209,7 @@ test("a weigh-in being typed stays when today moves, and a chosen date opens a f
     await change(() => moveToday(after));
     expect(field("weight")).toBe(weight);
     expect(weight.value).toBe("80.5");
+    expect(field("date").value).toBe(before);
     await change(() =>
       router.navigate({ to: "/body", search: { date: before } }),
     );

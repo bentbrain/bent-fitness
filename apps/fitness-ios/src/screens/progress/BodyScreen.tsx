@@ -47,10 +47,11 @@ export function BodyScreen() {
   const [editing, setEditing] = useState<WeighInEdit>();
   // A date the person chooses starts a fresh form, as the web page does for
   // each date. The screen itself stays, so the date card keeps VoiceOver on
-  // the step. A new today keeps the form as typed.
+  // the step. A new today keeps what is typed, and an empty form moves to it.
   const [formDay, setFormDay] = useState<ShownDay>({ selected, date });
   const change = dayChange(formDay, { selected, date });
   if (change !== "none") setFormDay({ selected, date });
+  if (change === "today" && weight === "" && formDate === formDay.date) setFormDate(date);
   if (change === "chosen") {
     setFormDate(date);
     setWeight("");

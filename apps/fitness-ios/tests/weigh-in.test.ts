@@ -243,11 +243,4 @@ describe("the weigh-in form across a change of day", () => {
     expect(dayChange(today, { selected: "2026-11-18", date: "2026-11-18" })).toBe("chosen");
     expect(dayChange({ selected: "2026-11-18", date: "2026-11-18" }, today)).toBe("chosen");
   });
-
-  test("the Body screen clears its form only for a chosen date", async () => {
-    const screen = await Bun.file(new URL("../src/screens/progress/BodyScreen.tsx", import.meta.url)).text();
-    const change = screen.indexOf('if (change === "chosen") {');
-    expect(change).toBeGreaterThan(-1);
-    expect(screen.indexOf('setWeight("");')).toBeGreaterThan(change);
-  });
 });

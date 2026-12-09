@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@bent/ui/sdk/button";
 import {
   displayLoad,
@@ -46,6 +46,23 @@ export function Bodyweight({
   settings: Settings;
 }) {
   const [error, setError] = useState("");
+  // A new today keeps what is typed, and an empty form moves to it.
+  const form = useRef<HTMLFormElement>(null);
+  const shownDate = useRef(date);
+  useEffect(() => {
+    const previous = shownDate.current;
+    shownDate.current = date;
+    const fields = form.current?.elements;
+    const day = fields?.namedItem("date");
+    const weight = fields?.namedItem("weight");
+    if (
+      day instanceof HTMLInputElement &&
+      weight instanceof HTMLInputElement &&
+      weight.value === "" &&
+      day.value === previous
+    )
+      day.value = date;
+  }, [date]);
   const weights = sync.records
     .flatMap((r) =>
       r.data.kind === "weight"
@@ -115,6 +132,7 @@ export function Bodyweight({
         </p>
       )}
       <form
+        ref={form}
         className={cn(
           cardClass,
           "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5",

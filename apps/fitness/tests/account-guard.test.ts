@@ -375,6 +375,8 @@ test("account data leaves the page only once the server confirms its account, an
       asked.push(data.owner);
       return confirm(data.owner);
     },
+    // Other test files import the app, which imports this too.
+    confirmOwner: (owner: string) => confirm(owner),
   }));
   const { releaseForAccount } = await import("../src/account-release");
   const offline = { offline: "release" } as const;
