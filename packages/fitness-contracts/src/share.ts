@@ -5,7 +5,7 @@ import {
   loadWording,
 } from "./domain";
 import type { Settings, Workout } from "./domain";
-import type { RunDetails } from "./run-details";
+import type { RunDetails, RunDetailsSummary } from "./run-details";
 import { formatRunClock, runPace } from "./running";
 import { formatDuration } from "./timing";
 
@@ -253,11 +253,19 @@ export function runShareContent({
   hasRoute = false,
 }: {
   name: string;
-  run: { date: string; minutes: number; distanceKm: number };
+  run: {
+    date: string;
+    minutes: number;
+    distanceKm: number;
+    /** The details summary the run record carries, used while the full details aren't on hand. */
+    details?: RunDetailsSummary;
+  };
   details?: RunDetails | null;
   hasRoute?: boolean;
 }): RunShareContent {
-  const seconds = details?.movingSeconds ?? run.minutes * 60;
+  const summary = run.details;
+  const seconds =
+    details?.movingSeconds ?? summary?.movingSeconds ?? run.minutes * 60;
   const stats: ShareStat[] = [];
   const add = (field: RunShareField, value: string, unit = "") =>
     stats.push({ field, label: shareStatLabels[field], value, unit });
@@ -266,10 +274,12 @@ export function runShareContent({
   if (run.distanceKm > 0 && seconds > 0)
     add("pace", runPace(Math.round(seconds / run.distanceKm)), "/km");
   if (seconds > 0) add("time", formatRunClock(seconds));
-  if (details?.heartRate)
-    add("heartRate", String(details.heartRate.average), "bpm");
-  if (details?.ascentMetres !== undefined)
-    add("climb", String(Math.round(details.ascentMetres)), "m");
+  const heartRate = details
+    ? details.heartRate?.average
+    : summary?.averageHeartRate;
+  if (heartRate !== undefined) add("heartRate", String(heartRate), "bpm");
+  const climb = details ? details.ascentMetres : summary?.ascentMetres;
+  if (climb !== undefined) add("climb", String(Math.round(climb)), "m");
   if (details?.energyKcal !== undefined)
     add("energy", groupedNumber(details.energyKcal), "kcal");
   const splits = (details?.splits ?? [])

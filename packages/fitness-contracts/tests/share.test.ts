@@ -120,6 +120,29 @@ describe("run share content", () => {
     expect(content.splits).toEqual([312, 298]);
   });
 
+  test("uses the record's details summary while the full details aren't on hand", () => {
+    const content = runShareContent({
+      name: "Tempo",
+      run: {
+        ...run,
+        details: {
+          version: 1,
+          movingSeconds: 2538,
+          averageHeartRate: 152,
+          ascentMetres: 64.4,
+        },
+      },
+      details: null,
+    });
+    expect(content.stats.map((stat) => [stat.field, stat.value])).toEqual([
+      ["distance", "8.42"],
+      ["pace", "5:01"],
+      ["time", "42:18"],
+      ["heartRate", "152"],
+      ["climb", "64"],
+    ]);
+  });
+
   test("uses the record alone without details", () => {
     const content = runShareContent({
       name: "Run",
