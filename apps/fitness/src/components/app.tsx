@@ -670,13 +670,25 @@ function Account({
 export function HistoryScreen() {
   return <History />;
 }
+/**
+ * Food and Bodyweight open a fresh form for each date the person chooses. A
+ * new today, such as a timezone saved on another device or midnight, keeps
+ * the page open, so what is typed in its form stays.
+ */
+function useChosenDate() {
+  return useSearch({ from: "/_app" }).date ?? "today";
+}
 export function FoodScreen() {
   const { sync, date, settings } = useAccount();
-  return <Nutrition key={date} sync={sync} date={date} settings={settings} />;
+  const chosen = useChosenDate();
+  return <Nutrition key={chosen} sync={sync} date={date} settings={settings} />;
 }
 export function BodyScreen() {
   const { sync, date, settings } = useAccount();
-  return <Bodyweight key={date} sync={sync} date={date} settings={settings} />;
+  const chosen = useChosenDate();
+  return (
+    <Bodyweight key={chosen} sync={sync} date={date} settings={settings} />
+  );
 }
 export function SettingsScreen() {
   const { sync, settings } = useAccount();

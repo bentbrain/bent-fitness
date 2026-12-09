@@ -135,6 +135,18 @@ export function chartScale(values: number[], pad: number) {
 
 export type Weigh = { id: string; date: string; kg: number };
 
+/** The day a screen shows: the date the person chose, or null while it shows today. */
+export type ShownDay = { selected: string | null; date: string };
+
+/**
+ * How the shown day changed. `chosen` is a date the person picked. `today` is
+ * a new today, such as a timezone saved on another device or midnight.
+ */
+export function dayChange(from: ShownDay, to: ShownDay): "none" | "chosen" | "today" {
+  if (from.selected !== to.selected) return "chosen";
+  return from.date === to.date ? "none" : "today";
+}
+
 /** Whole days from one date to another. */
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 

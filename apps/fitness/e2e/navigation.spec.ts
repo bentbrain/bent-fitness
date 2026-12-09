@@ -1840,9 +1840,12 @@ test("food entries can be edited and removed, and the body chart labels recorded
   // Meals whose names read the same carry their place in their actions.
   // Their order follows the save, so the test finds each meal by its row.
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await expect(
-    page.getByRole("button", { name: /^Edit synthetic oats, [12] of 2$/i }),
-  ).toHaveCount(2);
+  for (const place of ["1 of 2", "2 of 2"])
+    await expect(
+      page.getByRole("button", {
+        name: new RegExp(`^Edit synthetic oats, ${place}$`, "i"),
+      }),
+    ).toHaveCount(1);
   const lowercase = page.locator("[data-slot=list-row]", {
     hasText: /synthetic oats/,
   });

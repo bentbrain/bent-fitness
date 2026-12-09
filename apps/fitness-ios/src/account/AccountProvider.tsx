@@ -99,6 +99,8 @@ type Account = {
   today: string;
   /** The day the Week, Food and Body screens show. */
   date: string;
+  /** The date the person chose, or null while the screens show today. */
+  selected: string | null;
   setDate: (date: string) => void;
   /** True while an editor holds typed values that are not saved yet. */
   inputPending: boolean;
@@ -241,12 +243,13 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       settings: state.settings,
       today,
       date,
+      selected,
       setDate: (next) => setSelected(next === today ? null : next),
       inputPending,
       setInputPending,
       api,
     }),
-    [owner, sync, state.settings, today, date, inputPending],
+    [owner, sync, state.settings, today, date, selected, inputPending],
   );
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

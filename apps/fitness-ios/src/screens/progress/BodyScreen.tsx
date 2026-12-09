@@ -16,6 +16,7 @@ import { DateNav } from "../shared/DateNav";
 import { TrendChart } from "./charts";
 import {
   bodyChart,
+  dayChange,
   daysBetween,
   parseWeighIn,
   removeWeighIn,
@@ -29,10 +30,10 @@ import {
   weighInOn,
   weightLimits,
 } from "./summary";
-import type { Weigh, WeighInEdit } from "./summary";
+import type { ShownDay, Weigh, WeighInEdit } from "./summary";
 
 export function BodyScreen() {
-  const { sync, settings, date, setDate } = useConfiguredAccount();
+  const { sync, settings, date, selected, setDate } = useConfiguredAccount();
   const units = settings.units;
   const [formDate, setFormDate] = useState(date);
   const [weight, setWeight] = useState("");
@@ -44,11 +45,13 @@ export function BodyScreen() {
   const headerHeight = useHeaderHeight();
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
-  // A new day starts a fresh form, as the web page does for each date. The
-  // screen itself stays, so the date card keeps VoiceOver on the step.
-  const [formDay, setFormDay] = useState(date);
-  if (formDay !== date) {
-    setFormDay(date);
+  // A date the person chooses starts a fresh form, as the web page does for
+  // each date. The screen itself stays, so the date card keeps VoiceOver on
+  // the step. A new today keeps the form as typed.
+  const [formDay, setFormDay] = useState<ShownDay>({ selected, date });
+  const change = dayChange(formDay, { selected, date });
+  if (change !== "none") setFormDay({ selected, date });
+  if (change === "chosen") {
     setFormDate(date);
     setWeight("");
     setError("");

@@ -5,7 +5,7 @@ import type { Mutation, RecordEntry, SaveResult } from "@bent/fitness-contracts/
 import { SyncEngine } from "../src/data/sync-engine";
 import { openTables, tableStorage } from "../src/data/tables";
 import type { Database } from "../src/data/tables";
-import { removeWeighIn, saveWeighIn, seenWeighIn, weighInEdit } from "../src/screens/progress/summary";
+import { dayChange, removeWeighIn, saveWeighIn, seenWeighIn, weighInEdit } from "../src/screens/progress/summary";
 
 const owner = "user_synthetic";
 const weighInId = "00000000-0000-4000-8000-000000000001";
@@ -231,5 +231,23 @@ describe("weigh-in edits and removals", () => {
     expect(screen).toContain("setEditing(outcome.edit)");
     expect(screen).toContain("removeWeighIn(sync, seen)");
     expect(screen).toContain("setEditing(weighInEdit(sync.records, weigh.date))");
+  });
+});
+
+describe("the weigh-in form across a change of day", () => {
+  test("a date the person chooses starts a fresh form, and a new today keeps what is typed", () => {
+    const today = { selected: null, date: "2026-11-20" };
+    expect(dayChange(today, today)).toBe("none");
+    // A timezone saved on another device, or midnight, moves today.
+    expect(dayChange(today, { selected: null, date: "2026-11-21" })).toBe("today");
+    expect(dayChange(today, { selected: "2026-11-18", date: "2026-11-18" })).toBe("chosen");
+    expect(dayChange({ selected: "2026-11-18", date: "2026-11-18" }, today)).toBe("chosen");
+  });
+
+  test("the Body screen clears its form only for a chosen date", async () => {
+    const screen = await Bun.file(new URL("../src/screens/progress/BodyScreen.tsx", import.meta.url)).text();
+    const change = screen.indexOf('if (change === "chosen") {');
+    expect(change).toBeGreaterThan(-1);
+    expect(screen.indexOf('setWeight("");')).toBeGreaterThan(change);
   });
 });
