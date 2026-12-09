@@ -350,6 +350,11 @@ export class WorkoutInputStorage {
     this.observed.clear();
     this.previous = {};
   }
+  /** The typed values reopening the workout would restore, as stored now. */
+  restorable() {
+    return new WorkoutInputStorage(this.storage, this.key, this.legacyKey)
+      .buffer;
+  }
   clear() {
     // Explicit discard clears entries present now, while preserving anything
     // another editor appends after this snapshot is taken.
@@ -430,8 +435,6 @@ export function useWorkoutInputs({
   useLayoutEffect(() => {
     latest.current = { workout, buffer, save, units };
   });
-  // The typed values as browser storage last kept them.
-  const stored = useRef<InputBuffer>(storage?.buffer ?? {});
   const write = useCallback(
     (next: InputBuffer, replace = false) => {
       latest.current = { ...latest.current, buffer: next };
@@ -441,7 +444,6 @@ export function useWorkoutInputs({
         if (!storage) throw Error("Device storage is unavailable");
         if (replace) storage.clear();
         else storage.write(next);
-        stored.current = replace ? {} : next;
         setStorageError("");
       } catch {
         setStorageError(
@@ -538,12 +540,19 @@ export function useWorkoutInputs({
   /**
    * Saves valid typed values before the person leaves the workout. Returns
    * whether any typed value is left that is neither saved to the account
-   * nor kept in browser storage.
+   * nor kept in browser storage, compared with what reopening the workout
+   * would restore, including other tabs' values.
    */
   const losesOnClose = useCallback(() => {
     flush();
-    return unkeptKeys(latest.current.buffer, stored.current).length > 0;
-  }, [flush]);
+    let kept: InputBuffer = {};
+    try {
+      kept = storage?.restorable() ?? {};
+    } catch {
+      // Nothing can be read back, so no typed value is kept.
+    }
+    return unkeptKeys(latest.current.buffer, kept).length > 0;
+  }, [flush, storage]);
   useEffect(() => {
     const hidden = () => {
       if (document.visibilityState === "hidden") flush();
@@ -602,7 +611,6 @@ export function useWorkoutInputs({
   /** Removes the typed values in a snapshot from typedOnDevice, in every tab. */
   function clearSeen(seen: string) {
     storage?.clearSeen(seen);
-    stored.current = {};
     latest.current = { ...latest.current, buffer: {} };
     setBuffer({});
     setErrors({});

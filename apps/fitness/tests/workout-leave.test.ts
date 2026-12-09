@@ -22,7 +22,8 @@ afterAll(async () => {
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { useWorkoutInputs } = await import("../src/components/workout-inputs");
+const { useWorkoutInputs, WorkoutInputStorage } =
+  await import("../src/components/workout-inputs");
 type Inputs = ReturnType<typeof useWorkoutInputs>;
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -133,5 +134,19 @@ test("a value storage kept before it failed doesn't ask", async () => {
   await editor.type("0:1:value", "9");
   expect(editor.inputs().memoryOnly).toBe(true);
   expect(await editor.asks()).toBe(false);
+  await editor.close();
+});
+
+test("a kept value another tab has since replaced asks", async () => {
+  const editor = await open();
+  await editor.type("0:0:value", "700");
+  // Another tab keeps 800, which reopening the workout would restore.
+  new WorkoutInputStorage(storage, key).write({
+    "0:0:value": { text: "800", base: "8", units: "kg" },
+  });
+  failStorage();
+  await editor.type("0:0:value", "701");
+  await editor.type("0:0:value", "700");
+  expect(await editor.asks()).toBe(true);
   await editor.close();
 });

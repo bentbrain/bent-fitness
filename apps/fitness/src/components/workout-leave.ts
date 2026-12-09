@@ -12,7 +12,11 @@ import type { WorkoutInputs } from "./workout-inputs";
 export function useLeaveWithTypedValues(inputs: WorkoutInputs) {
   const loses = () => inputs.memoryOnly && inputs.losesOnClose();
   useBlocker({
-    shouldBlockFn: ({ action }) =>
+    // A change to the URL that keeps this workout open, such as its
+    // fragment, isn't leaving.
+    shouldBlockFn: ({ action, current, next }) =>
+      (next.pathname !== current.pathname ||
+        JSON.stringify(next.search) !== JSON.stringify(current.search)) &&
       loses() &&
       !confirmLeave(
         "Leave without saving typed values?\n\nSome typed values could not be saved to your account or kept on this device.",

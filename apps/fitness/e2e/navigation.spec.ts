@@ -2601,15 +2601,19 @@ test("leaving a workout asks first only while typed values are held in memory", 
   ).toBeVisible();
   const question =
     "Leave without saving typed values?\n\nSome typed values could not be saved to your account or kept on this device.";
+  // Going back while set 2 keeps focus, so only leaving saves 17.
   page.once("dialog", (dialog) => void dialog.dismiss());
-  await page.getByRole("link", { name: "Back to week", exact: true }).click();
+  await page.evaluate(() => history.back());
   await expect.poll(() => asked).toEqual([question]);
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
   await expect(reps(1)).toHaveValue("800");
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  expect(
-    (await workoutData(page, workoutId)).exercises[0]?.sets[1]?.value,
-  ).toBe(17);
+  await expect(reps(2)).toHaveValue("17");
+  await expect
+    .poll(
+      async () =>
+        (await workoutData(page, workoutId)).exercises[0]?.sets[1]?.value,
+    )
+    .toBe(17);
   // Closing the tab uses the browser's own prompt.
   const unload = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
