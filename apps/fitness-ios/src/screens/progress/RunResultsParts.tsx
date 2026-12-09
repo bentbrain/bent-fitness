@@ -154,9 +154,9 @@ const factTextClass = "font-mono text-[13px] leading-4";
 const factSlots: Record<FactKey, string> = {
   heartRate: "000",
   climb: "000 m",
-  energy: "000",
+  energy: "0000",
   weather: "00°",
-  effort: "0/10",
+  effort: "00/10",
 };
 
 /** A figure's text in its slot. The slot's text has no height, so it only sets the width. */
