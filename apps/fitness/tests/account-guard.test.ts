@@ -593,4 +593,20 @@ test("a refused request runs once more only while Clerk still reports its sessio
     guard.sendAfterSignInCheck(switched.send, () => session, live, 1),
   ).rejects.toThrow(guard.SignedOut);
   expect(switched.sent()).toBe(1);
+
+  // A request that stops while Clerk is still checking fails at once. The
+  // check never settles, so this runs last.
+  guard.checkSignInWith(() => new Promise<void>(() => {}));
+  const stopping = new AbortController();
+  const stalled = refusedFor(1);
+  const waiting = guard.sendAfterSignInCheck(
+    stalled.send,
+    () => session,
+    stopping.signal,
+    1,
+  );
+  await pauseFor(5);
+  stopping.abort();
+  await expect(waiting).rejects.toThrow(guard.SignedOut);
+  expect(stalled.sent()).toBe(1);
 });

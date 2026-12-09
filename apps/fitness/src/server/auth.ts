@@ -102,11 +102,14 @@ export async function requireOwner() {
     throw new Error(
       "Account services need configuration. Contact the app owner.",
     );
+  const signIn = "Sign in to access your fitness data.";
   const userId = await activeAccount();
-  if (!userId)
-    throw new OwnerAccessError("Sign in to access your fitness data.");
+  if (!userId) throw new OwnerAccessError(signIn);
   const owner = await eligibleOwner(userId);
   if (!owner) throw new OwnerAccessError(accountAccessMessage());
+  // The user lookup can wait for Clerk's rate limit, so the session is
+  // checked again. Clerk's recent answer is reused when the lookup was quick.
+  if ((await activeAccount()) !== owner) throw new OwnerAccessError(signIn);
   return owner;
 }
 

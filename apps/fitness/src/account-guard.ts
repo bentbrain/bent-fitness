@@ -180,13 +180,26 @@ export function checkSignIn(): Promise<void> {
 }
 /** How long to wait before sending a refused request again. */
 const refusedRetryMs = 1000;
+/** Waits for `waiting`, or until `signal` aborts. */
+function unlessAborted(waiting: Promise<unknown>, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    if (signal.aborted) return resolve();
+    signal.addEventListener("abort", done, { once: true });
+    void waiting.then(done, done);
+  });
+}
 /**
  * Runs `send`. When the server refuses it because nobody is signed in, waits
  * for Clerk's check of the session, then runs `send` once more after a short
  * wait while Clerk still reports the session `session` named before
  * sending, as when Fitness couldn't confirm the session for a moment. A
  * session that has ended signs the page out instead, and the refusal
- * stands, as it does once `signal` aborts.
+ * stands. Once `signal` aborts, the refusal stands at once, even while
+ * Clerk is still checking.
  */
 export async function sendAfterSignInCheck<T>(
   send: () => Promise<T>,
@@ -199,9 +212,14 @@ export async function sendAfterSignInCheck<T>(
     return await send();
   } catch (error) {
     if (!(error instanceof SignedOut) || before === null) throw error;
-    await checkSignIn();
+    await unlessAborted(checkSignIn(), signal);
     if (signal.aborted || session() !== before) throw error;
-    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await unlessAborted(
+      new Promise((resolve) => (timer = setTimeout(resolve, retryMs))),
+      signal,
+    );
+    clearTimeout(timer);
     if (signal.aborted || session() !== before) throw error;
     return send();
   }

@@ -520,6 +520,25 @@ describe("the browser's account", () => {
     expect(fake.userLookups).toBe(3);
   });
 
+  test("is nobody when the session ends while the user lookup waits for Clerk", async () => {
+    fake.reset();
+    const user = "user_synthetic_ends_while_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 1;
+    fake.usersRetryAfter = 1;
+    const ending = setTimeout(
+      () => fake.endedSessions.add(browserSession(user)),
+      100,
+    );
+    try {
+      await expect(requireOwner()).rejects.toBeInstanceOf(OwnerAccessError);
+      expect(fake.userLookups).toBe(2);
+    } finally {
+      clearTimeout(ending);
+    }
+  });
+
   test("fails while Clerk keeps limiting the user lookup", async () => {
     fake.reset();
     const user = "user_synthetic_still_limited";
