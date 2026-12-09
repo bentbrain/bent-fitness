@@ -141,6 +141,34 @@ function runFacts(details: RunDetails): Fact[] {
   return facts.filter((fact) => fact !== null);
 }
 
+const factsRowClass = "mt-3 flex-row flex-wrap gap-x-3 gap-y-1";
+const factClass = "flex-row items-center gap-1";
+const factTextClass = "font-mono text-[13px] leading-4";
+
+/** A full line of figures, one of each kind, to size the skeleton from. */
+const placeholderFacts = ["000", "000 m", "000", "00°", "0/10"];
+
+/**
+ * Holds the figures' line while the details load. Each placeholder is laid
+ * out like a figure with hidden text, so it grows with the text size and
+ * wraps onto the same rows as a full line of figures.
+ */
+function FactsSkeleton() {
+  return (
+    <View className={factsRowClass} {...hidden} testID="run-results-facts-loading">
+      {placeholderFacts.map((text, index) => (
+        <View key={index} className={factClass}>
+          <View className="size-[15px]" />
+          <AppText numeric className={cn(factTextClass, "opacity-0")}>
+            {text}
+          </AppText>
+          <Skeleton className="absolute inset-0" />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** One large figure with its unit in small caps beneath. */
 function BigFact({
   value,
@@ -245,18 +273,18 @@ export function RunHeader({
         />
       </View>
       {facts.length ? (
-        <View className="mt-3 flex-row flex-wrap gap-x-3 gap-y-1" testID="run-results-facts">
+        <View className={factsRowClass} testID="run-results-facts">
           {facts.map((fact) => (
-            <View key={fact.key} accessible accessibilityLabel={fact.label} className="flex-row items-center gap-1">
+            <View key={fact.key} accessible accessibilityLabel={fact.label} className={factClass}>
               <Symbol name={fact.icon} size={15} tintColorClassName="accent-foreground-muted" />
-              <AppText tone="muted" numeric className="font-mono text-[13px] leading-4">
+              <AppText tone="muted" numeric className={factTextClass}>
                 {fact.text}
               </AppText>
             </View>
           ))}
         </View>
       ) : factsLoading ? (
-        <Skeleton className="mt-3 h-4 w-48" />
+        <FactsSkeleton />
       ) : null}
       {children}
     </View>

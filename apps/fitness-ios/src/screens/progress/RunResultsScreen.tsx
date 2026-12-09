@@ -26,6 +26,7 @@ import { Button, IconButton } from "../../ui/Button";
 import { Notice, Screen } from "../../ui/Layout";
 import { Skeleton, SkeletonGroup } from "../../ui/Skeleton";
 import { StatusCircle } from "../../ui/StatusCircle";
+import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { useColor } from "../../ui/charts";
 import { cn } from "../../ui/utils";
@@ -120,8 +121,9 @@ function RouteAccess({ onAllowed }: { onAllowed: () => void }) {
  *
  * When the details have elevation, which Health reads from the route, a
  * skeleton holds the card's place until the route is drawn, so the content
- * below stays put. Otherwise the map waits out of the layout, invisible,
- * and takes its place only if a route turns up.
+ * below stays put. If the route isn't on this iPhone after all, the card
+ * keeps its place and says so. Otherwise the map waits out of the layout,
+ * invisible, and takes its place only if a route turns up.
  */
 function RouteMapBlock({
   stored,
@@ -154,7 +156,8 @@ function RouteMapBlock({
   const [route, setRoute] = useState<boolean | null>(null);
   const expected = useMemo(() => stored.details.series.some((point) => point.el !== undefined), [stored]);
   const shown = route === true;
-  const reserved = shown || (route === null && expected);
+  const missing = route === false && expected;
+  const reserved = shown || expected;
   return (
     <View
       className={cn("px-4 pt-4", !reserved && "absolute inset-x-0 top-0 opacity-0")}
@@ -163,10 +166,11 @@ function RouteMapBlock({
       importantForAccessibility={reserved ? "auto" : "no-hide-descendants"}
       testID="run-results-route"
     >
-      <View className="h-72 overflow-hidden rounded-2xl border border-border bg-card border-continuous">
+      {/* At least the map's height; the missing-route message can grow it at the largest text sizes. */}
+      <View className="min-h-72 justify-center overflow-hidden rounded-2xl border border-border bg-card border-continuous">
         {/* The map and its legend read as one image; the Flyover button beside it stays its own control. */}
         <View
-          className="flex-1"
+          className="absolute inset-0"
           accessible={shown}
           accessibilityRole={shown ? "image" : undefined}
           accessibilityLabel={
@@ -207,7 +211,15 @@ function RouteMapBlock({
             />
           </View>
         ) : null}
-        {reserved && !shown ? (
+        {missing ? (
+          <View className="items-center gap-2 px-6 py-6" testID="run-results-route-missing">
+            <Symbol name="map" size={22} tintColorClassName="accent-foreground-muted" />
+            <AppText textRole="footnote" tone="secondary" className="text-center">
+              {runResultsCopy.routeMissing}
+            </AppText>
+          </View>
+        ) : null}
+        {reserved && !shown && !missing ? (
           <SkeletonGroup label="Loading the route" className="absolute inset-0" testID="run-results-route-loading">
             <Skeleton className="flex-1 rounded-none" />
           </SkeletonGroup>
