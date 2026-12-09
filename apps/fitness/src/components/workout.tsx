@@ -70,6 +70,7 @@ import { ProgressBar } from "./ui/progress-bar";
 import { SessionSwatch } from "./ui/session-swatch";
 import { StatusCircle } from "./ui/status-circle";
 import { useMotionAllowed } from "./ui/motion";
+import { elapsedClass, finishButtonClass } from "./workout-bar-classes";
 
 type SetEntry = Workout["exercises"][number]["sets"][number];
 const restNoticeSeconds = 10 * 60;
@@ -350,14 +351,14 @@ export function WorkoutEditor({
           <span
             role="timer"
             aria-label="Workout elapsed time"
-            className="order-7 inline-flex flex-none items-center gap-1.5 font-mono text-sm text-muted-foreground tabular-nums lg:order-4"
+            className={elapsedClass}
           >
             <Icon name="clock" size={16} />
             <strong className="font-medium">{formatDuration(elapsed)}</strong>
           </span>
           <Button
             appearance="outline"
-            className="order-4 min-h-10 px-3.5 lg:order-5"
+            className={finishButtonClass}
             data-finish-workout
             aria-label="Finish workout"
             disabled={nextSet !== undefined}
