@@ -30,6 +30,8 @@ import { post, resetHarness } from "./flow-harness.mjs";
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const fitness = resolve(app, "../fitness");
 const seeder = join(app, "tools/health-seed");
+/** The Simulator model the flows run on, on the newest iOS runtime. */
+const SIMULATOR_DEVICE = "iPhone 17";
 // Build output stays in this user's caches unless NATIVE_BUILD_DIR names another place.
 const buildDir = resolve(process.env.NATIVE_BUILD_DIR || join(homedir(), "Library/Caches/fitness-ios-build"));
 const port = Number(process.env.FITNESS_IOS_SIM_PORT || 39125);
@@ -102,7 +104,10 @@ function newSimulator(left) {
     .runtimes.filter((r) => r.platform === "iOS")
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
   if (!runtime) throw new Error("No iOS Simulator runtime is installed.");
-  const type = runtime.supportedDeviceTypes.filter((t) => t.productFamily === "iPhone").at(-1);
+  // The last iPhone a runtime lists changes with each Xcode and can be a new
+  // form factor, so the flows use one standard model.
+  const type = runtime.supportedDeviceTypes.find((t) => t.name === SIMULATOR_DEVICE);
+  if (!type) throw new Error(`The iOS ${runtime.version} Simulator runtime has no ${SIMULATOR_DEVICE}.`);
   return execFileSync(
     "xcrun",
     ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier],

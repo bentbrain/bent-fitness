@@ -41,6 +41,8 @@ const seederDerived = join(buildDir, "seeder");
 const core = join(app, "modules/fitness-health/ios");
 const runProgress = join(app, "modules/workout-activity/ios");
 const seeder = join(app, "tools/health-seed");
+/** The Simulator model the flows run on, on the newest iOS runtime. */
+const SIMULATOR_DEVICE = "iPhone 17";
 const variant = process.env.APP_VARIANT || "production";
 
 function run(command, args, options = {}) {
@@ -367,7 +369,10 @@ const commands = {
       .runtimes.filter((r) => r.platform === "iOS")
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
     if (!runtime) throw new Error("No iOS Simulator runtime is installed.");
-    const type = runtime.supportedDeviceTypes.filter((t) => t.productFamily === "iPhone").at(-1);
+    // The last iPhone a runtime lists changes with each Xcode and can be a new
+    // form factor, so the flows use one standard model.
+    const type = runtime.supportedDeviceTypes.find((t) => t.name === SIMULATOR_DEVICE);
+    if (!type) throw new Error(`The iOS ${runtime.version} Simulator runtime has no ${SIMULATOR_DEVICE}.`);
     const udid = output("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier]).trim();
     try {
       run("xcrun", ["simctl", "boot", udid]);
