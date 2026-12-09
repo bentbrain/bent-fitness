@@ -149,6 +149,8 @@ function useRouteImage(
   const key = route && slot ? JSON.stringify([route.query, slot]) : "";
   useEffect(() => {
     if (!route || !slot) return;
+    // A card drawn again, by Try again or by coming back to it, starts without the failure.
+    setFailed((current) => (current === key ? null : current));
     const cached = cache.current.get(key);
     if (cached) {
       setImage({ key, url: cached });
@@ -173,10 +175,7 @@ function useRouteImage(
   return {
     url: image?.key === key ? image.url : undefined,
     failed: key !== "" && failed === key,
-    retry: () => {
-      setFailed(null);
-      setAttempt((count) => count + 1);
-    },
+    retry: () => setAttempt((count) => count + 1),
   };
 }
 

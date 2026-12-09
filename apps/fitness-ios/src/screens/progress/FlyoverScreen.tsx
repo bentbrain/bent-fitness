@@ -145,6 +145,8 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
   const [video, setVideo] = useState<string | null>(null);
   /** Counts Record, Stop and Close, so a recording they end is set aside at any step. */
   const attempt = useRef(0);
+  /** The video kept, as soon as it's accepted, so Close deletes it even before it shows. */
+  const kept = useRef<string | null>(null);
   const [status, setStatus] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const distanceKm = run?.distanceKm ?? 0;
   const large = useLargeText();
@@ -170,21 +172,22 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
   );
   const stats = statsAt(stored?.details, distanceKm, fraction);
 
-  // Closing the flyover ends a recording in progress.
+  // Closing the flyover ends a recording in progress and deletes the recorded video.
   useEffect(
     () => () => {
       attempt.current += 1;
+      if (kept.current) deleteVideo(kept.current);
+      kept.current = null;
     },
     [],
   );
 
-  // The recorded video is deleted when the flyover closes.
-  useEffect(
-    () => () => {
-      if (video) deleteVideo(video);
-    },
-    [video],
-  );
+  /** Shows a new video in place of the last one, which is deleted. */
+  function keep(file: string) {
+    if (kept.current) deleteVideo(kept.current);
+    kept.current = file;
+    setVideo(file);
+  }
 
   function seek(next: number) {
     const clamped = Math.max(0, Math.min(1, next));
@@ -209,7 +212,7 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
         return;
       }
       haptic("success");
-      setVideo(file);
+      keep(file);
     } catch (error) {
       if (attempt.current !== current || (error instanceof Error && /cancel/i.test(error.message))) return;
       haptic("error");
@@ -224,6 +227,12 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
     attempt.current += 1;
     setRecording(false);
     void flyover.current?.cancelRecording();
+  }
+
+  function close() {
+    attempt.current += 1;
+    void flyover.current?.cancelRecording();
+    navigation.goBack();
   }
 
   async function stories(file: string) {
@@ -274,13 +283,7 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
       <SafeAreaView className="flex-1 justify-between" edges={["top", "bottom"]} pointerEvents="box-none">
         <View className="gap-3 px-4 pt-2">
           <View className="flex-row items-center gap-3">
-            <IconButton
-              icon="xmark"
-              label={shareCopy.close}
-              tone="onInk"
-              onPress={() => navigation.goBack()}
-              testID="flyover-close"
-            />
+            <IconButton icon="xmark" label={shareCopy.close} tone="onInk" onPress={close} testID="flyover-close" />
             <AppText weight="semibold" tone="ink" numberOfLines={1} className="flex-1 text-[17px]">
               {name || shareCopy.flyover}
             </AppText>
