@@ -28,6 +28,7 @@ import {
   runCopy,
   runTimeline,
   runWeekday,
+  sameRunPlan,
   weekdays,
 } from "./running";
 import type { StructuredRun } from "./running";
@@ -1421,9 +1422,10 @@ export function extraSessionLocked(
 
 /**
  * Whether the run a screen showed from `shown` is still planned on `day` in
- * the `latest` settings Fitness sent, with the same steps. `sessionId` names
- * an added session; without it, the day's regular session. With `now`, a
- * `day` that is no longer today in `latest`'s time zone counts as removed.
+ * the `latest` settings Fitness sent, with the same steps (`sameRunPlan`).
+ * `sessionId` names an added session; without it, the day's regular session.
+ * With `now`, a `day` that is no longer today in `latest`'s time zone counts
+ * as removed.
  */
 export function plannedRunStatus(
   shown: Settings,
@@ -1447,10 +1449,7 @@ export function plannedRunStatus(
   };
   const after = latest && find(latest);
   if (!after) return "removed";
-  return JSON.stringify(find(shown)?.run ?? null) ===
-    JSON.stringify(after.run ?? null)
-    ? "current"
-    : "changed";
+  return sameRunPlan(find(shown)?.run, after.run) ? "current" : "changed";
 }
 
 /** Updates one calendar date or its weekday's repeating run. */

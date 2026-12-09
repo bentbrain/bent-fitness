@@ -152,29 +152,30 @@ export function watchSnapshot(
     const plan = todayPlan(state, now);
     if (!plan) return { ...readyBase, title: "Open Fitness on iPhone" };
     const cloud = state.cloudSettings;
-    const runs = plan.info.sessions.flatMap(({ name, plan: session, state: sessionState }) =>
-      session.run &&
-      sessionState !== "done" &&
+    // Runs Fitness has with other steps, which the Watch refuses as changed rather than removed.
+    const changedRunSessionIds: string[] = [];
+    const runs = plan.info.sessions.flatMap(({ name, plan: session, state: sessionState }) => {
+      if (!session.run || sessionState === "done") return [];
+      const sessionId = session.id ?? regularSessionId;
       // A queued settings change can hide a run Fitness removed or changed elsewhere.
-      (cloud === undefined ||
-        plannedRunStatus(settings, cloud ?? undefined, plan.day, session.id ?? regularSessionId, now) === "current")
-        ? [
-            {
-              scope,
-              ...(voiceScope ? { voiceScope } : {}),
-              day: plan.day,
-              expiresAt: zonedTime(addDays(plan.day, 1), 0, settings.timezone),
-              run: session.run,
-              label: name,
-              distanceGoalMetres: runDistanceGoal(session.run),
-              ...(speaksOnWatch(settings) ? {} : { watchSpeech: false }),
-              ...(state.storedContract >= multipleSessionsContract
-                ? { planSessionId: session.id ?? regularSessionId }
-                : {}),
-            },
-          ]
-        : [],
-    );
+      const status =
+        cloud === undefined ? "current" : plannedRunStatus(settings, cloud ?? undefined, plan.day, sessionId, now);
+      if (status === "changed") changedRunSessionIds.push(sessionId);
+      if (status !== "current") return [];
+      return [
+        {
+          scope,
+          ...(voiceScope ? { voiceScope } : {}),
+          day: plan.day,
+          expiresAt: zonedTime(addDays(plan.day, 1), 0, settings.timezone),
+          run: session.run,
+          label: name,
+          distanceGoalMetres: runDistanceGoal(session.run),
+          ...(speaksOnWatch(settings) ? {} : { watchSpeech: false }),
+          ...(state.storedContract >= multipleSessionsContract ? { planSessionId: sessionId } : {}),
+        },
+      ];
+    });
     const [running] = runs;
     return {
       ...readyBase,
@@ -186,6 +187,7 @@ export function watchSnapshot(
       ...(runs.length > 1 && runs.every((item) => item.planSessionId)
         ? { runSessionIds: runs.map((item) => item.planSessionId) }
         : {}),
+      ...(changedRunSessionIds.length ? { changedRunSessionIds } : {}),
       ket: dayKet(plan.info.state),
       status: plan.info.state === "done" ? plan.info.status : undefined,
       session: daySession(settings, plan.info),

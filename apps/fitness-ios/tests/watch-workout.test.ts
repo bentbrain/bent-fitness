@@ -432,7 +432,7 @@ test("the Watch receives today's structured run with a sign-in scope and an expi
   ).not.toHaveProperty("running");
 });
 
-test("the Watch learns every run today, and none Fitness removed behind a queued settings change", () => {
+test("the Watch learns every run today, and none Fitness removed or changed behind a queued settings change", () => {
   const { context } = setup();
   const easy = { name: "Easy", steps: [{ name: "Easy", metric: "time", target: 1800 }] };
   const tempo = { name: "Tempo", steps: [{ name: "Tempo", metric: "time", target: 1200 }] };
@@ -443,23 +443,27 @@ test("the Watch learns every run today, and none Fitness removed behind a queued
     extraSessions: { [day]: [{ id: added, type: "run", run: tempo }] },
   });
   const state: SyncState = { ...context.state, settings, records: [], storedContract: multipleSessionsContract };
-  expect(watchSnapshot(state, scope, null, now)).toMatchObject({
+  const both = watchSnapshot(state, scope, null, now);
+  expect(both).toMatchObject({
     runsDay: day,
     running: { run: easy, planSessionId: regularSessionId },
+    runningOptions: [{ run: easy }, { run: tempo, planSessionId: added }],
     runSessionIds: [regularSessionId, added],
   });
+  expect(both).not.toHaveProperty("changedRunSessionIds");
   // Fitness removed the added run while a settings change waited on this iPhone.
   const cloudSettings = settingsSchema.parse({ ...settings, extraSessions: {} });
   const hidden = watchSnapshot({ ...state, cloudSettings }, scope, null, now);
   expect(hidden).toMatchObject({ runsDay: day, running: { run: easy } });
   expect(hidden).not.toHaveProperty("runSessionIds");
-  // And changed the regular run.
+  expect(hidden).not.toHaveProperty("changedRunSessionIds");
+  // And changed the regular run, which the Watch then calls changed rather than removed.
   const changed = settingsSchema.parse({
     ...cloudSettings,
     dayPlans: { [day]: { type: "run", routine: null, run: tempo } },
   });
   const neither = watchSnapshot({ ...state, cloudSettings: changed }, scope, null, now);
-  expect(neither).toMatchObject({ runsDay: day });
+  expect(neither).toMatchObject({ runsDay: day, changedRunSessionIds: [regularSessionId] });
   expect(neither).not.toHaveProperty("running");
   // And moved the account to a time zone where it is already tomorrow.
   const ahead = settingsSchema.parse({ ...settings, timezone: "Pacific/Kiritimati" });

@@ -472,6 +472,12 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     message = nil
   }
 
+  /// Clears the last command error, which a newer run message replaces. A later command error
+  /// still shows.
+  func clearCommandError() {
+    message = nil
+  }
+
   func send(_ command: WorkoutCommand, from shown: WorkoutSnapshot) {
     guard !sending, let scope = shown.scope, let identity = shown.identity,
       scope == snapshot?.scope, identity == snapshot?.identity
