@@ -1,9 +1,9 @@
-import { auth } from "@clerk/tanstack-react-start/server";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { appContract } from "@bent/fitness-contracts";
 import { streamAccount, type StreamedAccount } from "../streamed-account";
 import { requireOwner } from "./auth";
 import { configurationReady } from "./config";
+import { activeAuth } from "./session";
 import { readOwnRecordsWithVersion } from "./own-records";
 
 /** How long the server waits for the records before leaving them to the browser. */
@@ -17,12 +17,11 @@ const deadlineMs = 10_000;
 export const accountForPage = createIsomorphicFn()
   .server(async (): Promise<StreamedAccount | null> => {
     if (!configurationReady()) return null;
-    // A session the server can't read leaves the page to the browser.
-    const { userId, sessionId } = await auth().catch(() => ({
-      userId: null,
-      sessionId: null,
-    }));
-    if (!userId || !sessionId) return null;
+    // A session the server can't read or confirm leaves the page to the
+    // browser.
+    const signedIn = await activeAuth().catch(() => null);
+    if (!signedIn) return null;
+    const { userId, sessionId } = signedIn;
     return streamAccount(
       sessionId,
       userId,

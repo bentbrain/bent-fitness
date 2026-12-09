@@ -96,6 +96,12 @@ function createFake() {
     /** Makes authenticateRequest itself throw. */
     throws: false,
     browserUser: "",
+    /** Browser sessions Clerk has ended, by session ID. */
+    endedSessions: new Set<string>(),
+    /** Makes session lookups fail with this Backend API status. */
+    sessionsFail: null as number | null,
+    /** Session lookups Clerk answered or refused. */
+    sessionLookups: 0,
     browserRecentlyVerified: false,
     impersonating: false,
     userDeletionFails: false,
@@ -152,6 +158,9 @@ function createFake() {
       fake.failure = null;
       fake.throws = false;
       fake.browserUser = "";
+      fake.endedSessions.clear();
+      fake.sessionsFail = null;
+      fake.sessionLookups = 0;
       fake.browserRecentlyVerified = false;
       fake.impersonating = false;
       fake.userDeletionFails = false;
@@ -259,6 +268,19 @@ function createFake() {
       const accepts = [options.acceptsToken].flat().map(String);
       if (!token) return signedOut("No token in header", accepts[0] ?? null);
       return authenticate(token, accepts, options.audience);
+    },
+    sessions: {
+      async getSession(id: string) {
+        fake.sessionLookups++;
+        if (fake.sessionsFail) throw apiError(fake.sessionsFail);
+        const userId = browserSessionUser(id);
+        if (!userId) throw apiError(404, "resource_not_found");
+        return {
+          id,
+          userId,
+          status: fake.endedSessions.has(id) ? "ended" : "active",
+        };
+      },
     },
     users: {
       async deleteUser(id: string) {
@@ -368,6 +390,11 @@ function createFake() {
   return { fake, client };
 }
 
+/** The browser session the fake signs `userId` in with. */
+export const browserSession = (userId: string) => `sess_${userId}`;
+const browserSessionUser = (sessionId: string) =>
+  sessionId.startsWith("sess_user_") ? sessionId.slice("sess_".length) : null;
+
 let installed: ReturnType<typeof createFake> | undefined;
 /** Replaces the Clerk server module with the fake, once per test process. */
 export function installClerkFake() {
@@ -378,6 +405,7 @@ export function installClerkFake() {
     clerkClient: () => client,
     auth: async () => ({
       userId: fake.browserUser || null,
+      sessionId: fake.browserUser ? browserSession(fake.browserUser) : null,
       has: () => fake.browserRecentlyVerified,
       actor: fake.impersonating ? { sub: "user_impersonating" } : null,
     }),
