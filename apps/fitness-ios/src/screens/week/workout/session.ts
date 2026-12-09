@@ -1,7 +1,14 @@
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { setState } from "@bent/fitness-contracts/workout-session";
 import type { SetPlace } from "@bent/fitness-contracts/workout-session";
-export { applySetChange, restChoices, suggestedRest } from "@bent/fitness-contracts/timing";
+export {
+  applySetChange,
+  recordedLength,
+  restChoices,
+  startedRest,
+  suggestedRest,
+} from "@bent/fitness-contracts/timing";
+export type { RestStart } from "@bent/fitness-contracts/timing";
 export {
   chosenAfterMark,
   currentExercise,
@@ -94,21 +101,4 @@ export function restBeats(remaining: number) {
 /** The line under Rest done: the next set, or that every set is handled. */
 export function nextSetText(next: { name: string; index: number } | undefined) {
   return next ? `Next: ${next.name}, set ${next.index + 1}` : "Every set is handled.";
-}
-
-/** A rest as it was started on this iPhone: its deadline and full length in seconds. */
-export type RestStart = { deadline: number; seconds: number };
-
-/** The rest a save started at `at`, when it set a new deadline. */
-export function startedRest(before: number | null, after: number | null, at: number): RestStart | null {
-  return after !== null && after !== before ? { deadline: after, seconds: Math.round((after - at) / 1000) } : null;
-}
-
-/**
- * The full length of the running rest, for "of 2:00" and the bar, when
- * this iPhone recorded it as the rest started. A rest it didn't see start,
- * such as one already running when the logger opens, has none.
- */
-export function recordedLength(restStart: RestStart | null, restUntil: number | null) {
-  return restStart !== null && restStart.deadline === restUntil ? restStart.seconds : null;
 }
