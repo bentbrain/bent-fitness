@@ -318,6 +318,51 @@ describe("search results", () => {
     ]);
   });
 
+  test("each session on a day has a row and plan action of its own", () => {
+    // Thursday adds three sessions, one of whose routines is named like
+    // another session's placed name.
+    const added = (index: number, name: string): ExtraSession => ({
+      id: `00000000-0000-4000-8000-00000000009${index}`,
+      type: "strength",
+      routine: {
+        ...routineA,
+        id: `00000000-0000-4000-8000-0000000000e${index}`,
+        name,
+      },
+    });
+    const groups = searchGroups({
+      settings: {
+        ...settings,
+        extraSessions: {
+          "2026-12-03": [
+            added(1, "Strength A"),
+            added(2, "Strength A"),
+            added(3, "Strength A (1 of 2)"),
+          ],
+        },
+      },
+      records,
+      today: "2026-12-03",
+      query: "",
+      storedContract: appContract,
+    });
+    const spokenIn = (title: string) =>
+      groups
+        .find((group) => group.title === title)
+        ?.results.filter(({ detail }) => detail === "Thu 3 Dec")
+        .map(({ spoken }) => spoken);
+    expect(spokenIn("This week")).toEqual([
+      "Strength A (1 of 2) (1 of 2), Thu 3 Dec, added, planned",
+      "Strength A (2 of 2), Thu 3 Dec, added, planned",
+      "Strength A (1 of 2) (2 of 2), Thu 3 Dec, added, planned",
+    ]);
+    expect(spokenIn("Actions")).toEqual([
+      "View Strength A (1 of 2) (1 of 2) plan, Thu 3 Dec, added, planned",
+      "View Strength A (2 of 2) plan, Thu 3 Dec, added, planned",
+      "View Strength A (1 of 2) (2 of 2) plan, Thu 3 Dec, added, planned",
+    ]);
+  });
+
   test("an added session of a routine already offered shares its action", () => {
     // Friday adds a second Strength A session after Wednesday's.
     const again: ExtraSession = {

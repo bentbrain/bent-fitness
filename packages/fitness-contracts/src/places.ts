@@ -114,23 +114,34 @@ export function matchKey(text: string) {
 }
 
 /**
- * How the actions of each logged meal name it: its name, then its place
- * among the day's meals whose names read the same, as in "Oats, 1 of 2".
- * A meal whose own name reads like another's label, such as one named
- * "Oats, 1 of 2", adds its place again until every label reads differently.
+ * A label for each of `names` that reads differently from the others. Names
+ * that read the same get their place among them through `placed`, as in
+ * "Oats, 1 of 2". A name that reads like another's label, such as one named
+ * "Oats, 1 of 2", gets its place again until every label reads differently.
  */
-export function loggedMealNames(names: readonly string[]) {
+export function distinctNames(
+  names: readonly string[],
+  placed: (label: string, place: string) => string,
+) {
   const key = labelMatcher();
   let labels = [...names];
   // Each pass lengthens only the labels that still read the same, so the
-  // labels differ after at most one pass per meal.
+  // labels differ after at most one pass per name.
   for (let pass = 0; pass <= names.length; pass++) {
     const places = placesAmong(labels.map(key));
     if (places.every((place) => place === undefined)) break;
     labels = labels.map((label, index) => {
       const place = places[index];
-      return place ? `${label}, ${place}` : label;
+      return place ? placed(label, place) : label;
     });
   }
   return labels;
+}
+
+/**
+ * How the actions of each logged meal name it: its name, then its place
+ * among the day's meals whose names read the same, as in "Oats, 1 of 2".
+ */
+export function loggedMealNames(names: readonly string[]) {
+  return distinctNames(names, (label, place) => `${label}, ${place}`);
 }
