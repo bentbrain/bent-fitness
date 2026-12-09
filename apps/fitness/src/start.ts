@@ -6,13 +6,13 @@ import {
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { isPublicPage } from "./public-pages";
-import { activeAccount, SessionUnconfirmed } from "./server/session";
+import { answerForPage } from "./server/page-account";
+import { activeAccount } from "./server/session";
 import {
   AccountSwitched,
   accountHeader,
   accountLocked,
   accountShown,
-  accountSwitchedMessage,
   checkAnswer,
   checkBeforeSending,
   discard,
@@ -144,31 +144,16 @@ const accountGuard = createMiddleware({ type: "function" })
       }
     });
   })
-  .server(async ({ next, context }) => {
+  .server(({ next, context }) =>
     // A call that names no account, such as a loader on a public page that
-    // never reads a session, has nothing to check.
-    const pageAccount = context?.pageAccount ?? null;
-    let answeredFor: string | null = null;
-    if (pageAccount !== null) {
-      // An ended session answers for nobody, though its token is still
-      // valid: see activeAccount. So does a session Clerk can't confirm
-      // right now, which the page can retry.
-      try {
-        answeredFor = sessionsConfigured() ? await activeAccount() : null;
-      } catch (error) {
-        if (!(error instanceof SessionUnconfirmed)) throw error;
-      }
-      if (pageAccount !== answeredFor)
-        throw new Response(accountSwitchedMessage, {
-          status: 409,
-          headers: {
-            "Cache-Control": "no-store",
-            [accountHeader]: answeredFor ?? "",
-          },
-        });
-    }
-    return next({ sendContext: { answeredFor } });
-  });
+    // never reads a session, has nothing to check. An ended session answers
+    // for nobody, though its token is still valid: see activeAccount.
+    answerForPage(
+      context?.pageAccount ?? null,
+      async () => (sessionsConfigured() ? activeAccount() : null),
+      (answeredFor) => next({ sendContext: { answeredFor } }),
+    ),
+  );
 export const startInstance = createStart(() => ({
   functionMiddleware: [accountGuard],
   requestMiddleware: [

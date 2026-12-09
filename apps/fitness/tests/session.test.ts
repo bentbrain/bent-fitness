@@ -16,10 +16,14 @@ const fake = installClerkFake();
 configure("postgresql://test:test@127.0.0.1:9/fitness_unit");
 const { sessionCheck, SessionUnconfirmed } =
   await import("../src/server/session");
-const { requireOwner, OwnerAccessError } = await import("../src/server/auth");
+const { requireOwner, NobodySignedIn, OwnerAccessError } =
+  await import("../src/server/auth");
+const { activeAccount } = await import("../src/server/session");
+const { answerForPage } = await import("../src/server/page-account");
 const { whileLimited } = await import("../src/server/clerk-limit");
 const { signedOut } = await import("../src/server/signed-out");
 const { accountHeader } = await import("../src/account-guard");
+const { accountAccessMessage } = await import("../src/server/config");
 
 const owner = "user_synthetic_a";
 const other = "user_synthetic_b";
@@ -482,7 +486,7 @@ describe("the browser's account", () => {
     fake.users.set(user, { email: syntheticOwner.email, verified: true });
     fake.browserUser = user;
     fake.endedSessions.add(browserSession(user));
-    await expect(requireOwner()).rejects.toBeInstanceOf(OwnerAccessError);
+    await expect(requireOwner()).rejects.toBeInstanceOf(NobodySignedIn);
     // An API route's refusal names nobody, so a page that shows the
     // account fails the request without showing anything.
     const refused = await signedOut(
@@ -532,7 +536,7 @@ describe("the browser's account", () => {
       100,
     );
     try {
-      await expect(requireOwner()).rejects.toBeInstanceOf(OwnerAccessError);
+      await expect(requireOwner()).rejects.toBeInstanceOf(NobodySignedIn);
       expect(fake.userLookups).toBe(2);
     } finally {
       clearTimeout(ending);
@@ -549,5 +553,107 @@ describe("the browser's account", () => {
     const error = await requireOwner().catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ClerkAPIResponseError);
     expect(fake.userLookups).toBe(3);
+  });
+});
+
+/** What a server function a page calls for `pageAccount` answers. */
+async function callFromPage(
+  pageAccount: string | null,
+  handler: () => Promise<string>,
+) {
+  let ran = false;
+  try {
+    const answer = await answerForPage(pageAccount, activeAccount, () => {
+      ran = true;
+      return handler();
+    });
+    return { ran, answer };
+  } catch (error) {
+    return { ran, error };
+  }
+}
+/** The account a refusal names, or "not a refusal". */
+function refusedFor(error: unknown) {
+  if (!(error instanceof Response)) return "not a refusal";
+  expect(error.status).toBe(409);
+  return error.headers.get(accountHeader);
+}
+
+describe("a server function a page calls", () => {
+  test("runs for the account the page shows", async () => {
+    fake.reset();
+    fake.browserUser = syntheticOwner.id;
+    const { ran, answer } = await callFromPage(syntheticOwner.id, requireOwner);
+    expect(ran).toBe(true);
+    expect(answer).toBe(syntheticOwner.id);
+  });
+
+  test("is refused, without running, for the account signed in or for nobody", async () => {
+    fake.reset();
+    fake.browserUser = syntheticOwner.id;
+    const other = await callFromPage("user_synthetic_other", requireOwner);
+    expect(other.ran).toBe(false);
+    expect(refusedFor(other.error)).toBe(syntheticOwner.id);
+    fake.browserUser = "";
+    const nobody = await callFromPage(syntheticOwner.id, requireOwner);
+    expect(nobody.ran).toBe(false);
+    expect(refusedFor(nobody.error)).toBe("");
+  });
+
+  test("is refused for nobody when the session ends while the user lookup waits for Clerk", async () => {
+    fake.reset();
+    const user = "user_synthetic_page_ends_while_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 1;
+    fake.usersRetryAfter = 1;
+    const ending = setTimeout(
+      () => fake.endedSessions.add(browserSession(user)),
+      100,
+    );
+    try {
+      const { ran, error } = await callFromPage(user, requireOwner);
+      expect(ran).toBe(true);
+      expect(refusedFor(error)).toBe("");
+      expect(fake.userLookups).toBe(2);
+    } finally {
+      clearTimeout(ending);
+    }
+  });
+
+  test("is refused for nobody when Clerk can't confirm the session after the user lookup waits", async () => {
+    fake.reset();
+    const user = "user_synthetic_page_unconfirmed_while_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 1;
+    fake.usersRetryAfter = 1;
+    const failing = setTimeout(() => (fake.sessionsFail = 502), 100);
+    try {
+      const { ran, error } = await callFromPage(user, requireOwner);
+      expect(ran).toBe(true);
+      expect(refusedFor(error)).toBe("");
+    } finally {
+      clearTimeout(failing);
+    }
+  });
+
+  test("keeps the message for an account without Fitness access", async () => {
+    fake.reset();
+    const user = "user_synthetic_page_not_invited";
+    fake.users.set(user, { email: "someone@example.com", verified: true });
+    fake.browserUser = user;
+    const { ran, error } = await callFromPage(user, requireOwner);
+    expect(ran).toBe(true);
+    expect(error).toBeInstanceOf(OwnerAccessError);
+    expect(error).not.toBeInstanceOf(NobodySignedIn);
+    expect((error as Error).message).toBe(accountAccessMessage());
+  });
+
+  test("that names no account fails as its function does", async () => {
+    fake.reset();
+    const { ran, error } = await callFromPage(null, requireOwner);
+    expect(ran).toBe(true);
+    expect(error).toBeInstanceOf(NobodySignedIn);
   });
 });
