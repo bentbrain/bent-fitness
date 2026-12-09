@@ -197,7 +197,9 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
                     {pairs.map((pair, index) => (
                       <View key={index} className="flex-row items-end gap-1.5">
                         {pair}
-                        {pair.length < 2 ? <View className="flex-1" /> : null}
+                        {/* A third input lines up under the first; a set's
+                            only input takes the whole row. */}
+                        {index > 0 && pair.length < 2 ? <View className="flex-1" /> : null}
                       </View>
                     ))}
                   </View>
