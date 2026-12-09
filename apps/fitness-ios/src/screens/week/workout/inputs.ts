@@ -440,3 +440,11 @@ export function setInputs(prescription: Exercise, units: Units): SetInput[] {
 export function pairsSetInputs(count: number, screenWidth: number) {
   return count > 3 && screenWidth < 360;
 }
+
+/**
+ * Paired inputs in rows of two. Each row lays out on its own, so its inputs
+ * share the row's width and a weight such as 12.25 shows in full.
+ */
+export function inputPairs<T>(items: readonly T[]) {
+  return Array.from({ length: Math.ceil(items.length / 2) }, (_, row) => items.slice(row * 2, row * 2 + 2));
+}
