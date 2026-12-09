@@ -6,6 +6,12 @@
  */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { AccountContext } from "../src/components/account-context";
 import { WorkoutEditor } from "../src/components/workout";
 import { useSync } from "../src/sync";
@@ -47,4 +53,13 @@ function Harness() {
   );
 }
 
-createRoot(harnessContainer()).render(<Harness />);
+// The workout screen asks before leaving through the app's router, so the
+// harness gives it one that stays on the workout.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({
+    initialEntries: [`/workout?workoutId=${workoutId}`],
+  }),
+});
+
+createRoot(harnessContainer()).render(<RouterProvider router={router} />);
