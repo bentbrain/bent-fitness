@@ -17,6 +17,7 @@ import {
   syntheticOwner,
 } from "./clerk-fake";
 import { isolatedSchema } from "./isolated-schema";
+import type { RunDetails } from "@bent/fitness-contracts/run-details";
 
 const fake = installClerkFake();
 const configured = Boolean(process.env.FITNESS_TEST_DATABASE_URL);
@@ -35,7 +36,7 @@ const devices = await import("../src/server/devices");
 const { handleHealthImport } = await import("../src/server/health");
 const reply = await import("../src/server/device-reply");
 const store = await import("../src/server/store");
-const { loadRecords, saveRecord } = store;
+const { loadRecords, loadRunDetails, saveRecord } = store;
 // The enrollment table as an earlier schema version created it.
 const EARLIER_ENROLLMENTS = await Bun.file(
   new URL("./fixtures/schema/enrollments-earlier.sql", import.meta.url),
@@ -52,6 +53,8 @@ const { dayInfo, recordedText, runSessions, unmatchedRecordedText } =
   await import("@bent/fitness-contracts/week");
 const { weeklySummary } = await import("@bent/fitness-contracts/progress");
 const { appContract } = await import("@bent/fitness-contracts");
+const { runDetailsContract, runDetailsSummary } =
+  await import("@bent/fitness-contracts/run-details");
 const { raiseStored } = await import("../scripts/contract-raise");
 const { storeContractForTests } = await import("./stored-contract");
 
@@ -2589,6 +2592,24 @@ describe("device import", () => {
     );
   }
   const deviceKey = () => enrolled();
+  // What Apple Health recorded during a synthetic 48-minute Watch run.
+  const watchDetails: RunDetails = {
+    movingSeconds: 2820,
+    elapsedSeconds: 2880,
+    heartRate: { average: 148, maximum: 171 },
+    ascentMetres: 18,
+    splits: [
+      { seconds: 560, metres: 1000 },
+      { seconds: 565, metres: 1000 },
+      { seconds: 570, metres: 1000 },
+      { seconds: 560, metres: 1000 },
+      { seconds: 565, metres: 1000 },
+    ],
+    series: [
+      { t: 0, m: 0, hr: 120 },
+      { t: 2820, m: 5000, hr: 160 },
+    ],
+  };
   test.skipIf(!configured)(
     "keeps a planned Watch run linked to its session even at the same distance as a different run",
     async () => {
@@ -3917,108 +3938,145 @@ describe("device import", () => {
         // The owner enters the Watch run's duration, so the runs now match.
         { date: "2026-11-13", edit: { minutes: 48 }, separates: false },
       ];
-      const separate = isolatedSchema("fitness_late_tag_edited_match", {
-        database: true,
-      });
-      await separate.create();
-      try {
-        await applySchema(database());
-        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
-        const settings = defaultSettings("2026-10-30", timezone);
-        const saved = await saveRecord(owner, {
-          operationId: crypto.randomUUID(),
-          id: settingsId,
-          revision: 0,
-          data: {
-            ...settings,
-            schedule: settings.schedule.map((type, index) =>
-              index === 4 ? "run" : type,
-            ),
-          },
+      // From records contract 11 the Health run's details summary follows
+      // its sample to the run it becomes.
+      for (const contract of [7, runDetailsContract]) {
+        const withDetails = contract >= runDetailsContract;
+        const separate = isolatedSchema("fitness_late_tag_edited_match", {
+          database: true,
         });
-        expect(saved.status).toBe("saved");
-        const key = await deviceKey();
-        for (const [index, { date, edit, separates }] of cases.entries()) {
-          const manualId = crypto.randomUUID();
-          const manual = {
-            kind: "run",
-            date,
-            minutes: 25,
-            distanceKm: 5,
-            notes: "Manual run",
-          } as const;
-          expect(
-            (
-              await saveRecord(owner, {
-                operationId: crypto.randomUUID(),
-                id: manualId,
-                revision: 0,
-                data: manual,
-              })
-            ).status,
-          ).toBe("saved");
-          const sample = {
-            ref: ref("r", 60 + index),
-            name: "Running",
-            start: `${date}T06:00:00+10:00`,
-            duration: 48 * 60,
-            distance: { qty: 5, units: "km" },
-          };
-          const untagged = await post(key, { data: { workouts: [sample] } });
-          expect(await untagged.json()).toMatchObject({
-            outcomes: [{ code: "matched_existing" }],
-          });
-          const ownerEdit = { ...manual, ...edit };
-          expect(
-            (
-              await saveRecord(owner, {
-                operationId: crypto.randomUUID(),
-                id: manualId,
-                revision: 1,
-                data: ownerEdit,
-              })
-            ).status,
-          ).toBe("saved");
-          const body = {
+        await separate.create();
+        try {
+          await applySchema(database());
+          await raiseStored(
+            new Pool(separate.pool(), separate.schema),
+            contract,
+            null,
+          );
+          const settings = defaultSettings("2026-10-30", timezone);
+          const saved = await saveRecord(owner, {
+            operationId: crypto.randomUUID(),
+            id: settingsId,
+            revision: 0,
             data: {
-              workouts: [{ ...sample, planSessionId: regularSessionId }],
+              ...settings,
+              schedule: settings.schedule.map((type, index) =>
+                index === 4 ? "run" : type,
+              ),
             },
+          });
+          expect(saved.status).toBe("saved");
+          const key = await deviceKey();
+          const runsOn = async (date: string) =>
+            (await loadRecords(owner)).filter(
+              ({ data }) => data.kind === "run" && data.date === date,
+            );
+          // The summary of the Health run's details stored for this run.
+          const summaryOf = async (runId: string) => {
+            const stored = await loadRunDetails(owner, runId, appContract);
+            expect(stored?.details).toEqual(watchDetails);
+            return runDetailsSummary(watchDetails, stored?.version ?? 0);
           };
-          const tagged = await post(key, body);
-          expect(await tagged.json()).toMatchObject({
-            outcomes: [{ code: separates ? "new" : "matched_existing" }],
-          });
-          const replay = await post(key, body);
-          expect(await replay.json()).toMatchObject({
-            outcomes: [
-              { code: separates ? "already_imported" : "matched_existing" },
-            ],
-          });
-          const runs = (await loadRecords(owner)).filter(
-            ({ data }) => data.kind === "run" && data.date === date,
-          );
-          // The owner's edit stays as they saved it.
-          expect(runs.find(({ id }) => id === manualId)?.data).toEqual(
-            ownerEdit,
-          );
-          expect(runs.map(({ data }) => data)).toEqual(
-            separates
-              ? expect.arrayContaining([
-                  ownerEdit,
-                  {
-                    ...manual,
-                    minutes: 48,
-                    notes: "Apple Health",
-                    planSessionId: regularSessionId,
-                  },
-                ])
-              : [ownerEdit],
-          );
-          expect(runs).toHaveLength(separates ? 2 : 1);
+          for (const [index, { date, edit, separates }] of cases.entries()) {
+            const manualId = crypto.randomUUID();
+            const manual = {
+              kind: "run",
+              date,
+              minutes: 25,
+              distanceKm: 5,
+              notes: "Manual run",
+            } as const;
+            expect(
+              (
+                await saveRecord(owner, {
+                  operationId: crypto.randomUUID(),
+                  id: manualId,
+                  revision: 0,
+                  data: manual,
+                })
+              ).status,
+            ).toBe("saved");
+            const sample = {
+              ref: ref("r", 60 + index),
+              name: "Running",
+              start: `${date}T06:00:00+10:00`,
+              duration: 48 * 60,
+              distance: { qty: 5, units: "km" },
+              ...(withDetails ? { details: watchDetails } : {}),
+            };
+            const untagged = await post(key, { data: { workouts: [sample] } });
+            expect(await untagged.json()).toMatchObject({
+              outcomes: [{ code: "matched_existing" }],
+            });
+            const ownerEdit = { ...manual, ...edit };
+            expect(
+              (
+                await saveRecord(owner, {
+                  operationId: crypto.randomUUID(),
+                  id: manualId,
+                  revision: 1,
+                  data: ownerEdit,
+                })
+              ).status,
+            ).toBe("saved");
+            const editedRun = (await runsOn(date)).find(
+              ({ id }) => id === manualId,
+            );
+            if (!editedRun) throw new Error("Expected the edited run.");
+            // The entered run carries the summary of the Health run it matched.
+            expect(editedRun.data).toEqual(
+              withDetails
+                ? { ...ownerEdit, details: await summaryOf(manualId) }
+                : ownerEdit,
+            );
+            const body = {
+              data: {
+                workouts: [{ ...sample, planSessionId: regularSessionId }],
+              },
+            };
+            const tagged = await post(key, body);
+            expect(await tagged.json()).toMatchObject({
+              outcomes: [{ code: separates ? "new" : "matched_existing" }],
+            });
+            const replay = await post(key, body);
+            expect(await replay.json()).toMatchObject({
+              outcomes: [
+                { code: separates ? "already_imported" : "matched_existing" },
+              ],
+            });
+            const runs = await runsOn(date);
+            expect(runs).toHaveLength(separates ? 2 : 1);
+            // The owner's edit stays as they saved it, at the revision the
+            // edit gave it. Once the Health run has its own record, the
+            // entered run no longer carries that run's details summary.
+            const enteredRun = runs.find(({ id }) => id === manualId);
+            expect(enteredRun?.revision).toBe(editedRun.revision);
+            expect(enteredRun?.data).toEqual(
+              withDetails && !separates
+                ? { ...ownerEdit, details: await summaryOf(manualId) }
+                : ownerEdit,
+            );
+            if (!separates) continue;
+            const healthRun = runs.find(({ id }) => id !== manualId);
+            if (!healthRun) throw new Error("Expected the Health run.");
+            expect(healthRun.data).toEqual({
+              ...manual,
+              minutes: 48,
+              notes: "Apple Health",
+              planSessionId: regularSessionId,
+              ...(withDetails
+                ? { details: await summaryOf(healthRun.id) }
+                : {}),
+            });
+            if (withDetails)
+              expect(
+                await loadRunDetails(owner, manualId, appContract),
+              ).toBeNull();
+          }
+        } finally {
+          await separate.drop();
+          setDatabaseForTests(isolated.pool());
         }
-      } finally {
-        await separate.drop();
-        setDatabaseForTests(isolated.pool());
       }
     },
   );
