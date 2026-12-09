@@ -265,28 +265,33 @@ const withoutFieldsOf: Record<number, (data: Entity) => Entity> = {
 };
 
 /**
- * Builds before 17 don't know the exercises contract 17 added, and read one
- * as an exercise outside the catalogue: by its own load type, or as a
- * dumbbell one without it. Their copies name each one's load type once
- * every field they can't read is gone.
+ * Builds that declare `maximum` don't know the catalogue exercises later
+ * contracts added, such as the floor exercises 15 added and the ones 17
+ * added, and read one as an exercise outside the catalogue: by its own
+ * load type, or as a dumbbell one without it. Their copies name each one's
+ * load type once every field they can't read is gone.
  */
-const unknownLoad = (exercise: Exercise) =>
-  exerciseContract(exercise.id) >= daysPerWeekContract && (exercise.load ?? "dumbbell") !== loadTypeOf(exercise);
-const withLoad = (exercise: Exercise): Exercise =>
-  unknownLoad(exercise) ? { ...exercise, load: loadTypeOf(exercise) } : exercise;
-function routineWithLoads<T extends Routine | null>(routine: T): T {
-  return routine?.exercises.some(unknownLoad) ? { ...routine, exercises: routine.exercises.map(withLoad) } : routine;
+const unknownLoad = (maximum: number) => (exercise: Exercise) =>
+  exerciseContract(exercise.id) > maximum && (exercise.load ?? "dumbbell") !== loadTypeOf(exercise);
+const withLoad =
+  (maximum: number) =>
+  (exercise: Exercise): Exercise =>
+    unknownLoad(maximum)(exercise) ? { ...exercise, load: loadTypeOf(exercise) } : exercise;
+function routineWithLoads<T extends Routine | null>(maximum: number, routine: T): T {
+  return routine?.exercises.some(unknownLoad(maximum))
+    ? { ...routine, exercises: routine.exercises.map(withLoad(maximum)) }
+    : routine;
 }
 type Workout = Extract<Entity, { kind: "workout" }>;
-function workoutWithLoads(workout: Workout): Workout {
-  return workout.exercises.some((item) => unknownLoad(item.prescription))
+function workoutWithLoads(maximum: number, workout: Workout): Workout {
+  return workout.exercises.some((item) => unknownLoad(maximum)(item.prescription))
     ? {
         ...workout,
-        exercises: workout.exercises.map((item) => ({ ...item, prescription: withLoad(item.prescription) })),
+        exercises: workout.exercises.map((item) => ({ ...item, prescription: withLoad(maximum)(item.prescription) })),
       }
     : workout;
 }
-function settingsWithLoads(settings: Settings): Settings {
+function settingsWithLoads(maximum: number, settings: Settings): Settings {
   const routines = [
     ...settings.routines,
     ...Object.values(settings.dayPlans ?? {}).flatMap((plan) => (plan.routine ? [plan.routine] : [])),
@@ -294,16 +299,16 @@ function settingsWithLoads(settings: Settings): Settings {
       sessions.flatMap((session) => (session.type === "strength" ? [session.routine] : [])),
     ),
   ];
-  if (!routines.some((routine) => routine.exercises.some(unknownLoad))) return settings;
+  if (!routines.some((routine) => routine.exercises.some(unknownLoad(maximum)))) return settings;
   const named: Settings = {
     ...settings,
-    routines: settings.routines.map(routineWithLoads),
+    routines: settings.routines.map((routine) => routineWithLoads(maximum, routine)),
     dayPlans:
       settings.dayPlans &&
       Object.fromEntries(
         Object.entries(settings.dayPlans).map(([date, plan]) => [
           date,
-          { ...plan, routine: routineWithLoads(plan.routine) },
+          { ...plan, routine: routineWithLoads(maximum, plan.routine) },
         ]),
       ),
     extraSessions:
@@ -312,7 +317,7 @@ function settingsWithLoads(settings: Settings): Settings {
         Object.entries(settings.extraSessions).map(([date, sessions]) => [
           date,
           sessions.map((session) =>
-            session.type === "strength" ? { ...session, routine: routineWithLoads(session.routine) } : session,
+            session.type === "strength" ? { ...session, routine: routineWithLoads(maximum, session.routine) } : session,
           ),
         ]),
       ),
@@ -321,14 +326,14 @@ function settingsWithLoads(settings: Settings): Settings {
   // earlier builds can open, without them.
   return settingsFit(named) ? named : settings;
 }
-function withExerciseLoads(data: Entity): Entity {
+function withExerciseLoads(maximum: number, data: Entity): Entity {
   switch (data.kind) {
     case "settings":
-      return settingsWithLoads(data);
+      return settingsWithLoads(maximum, data);
     case "workout":
-      return workoutWithLoads(data);
+      return workoutWithLoads(maximum, data);
     case "workoutCorrection": {
-      const replacement = data.replacement && workoutWithLoads(data.replacement);
+      const replacement = data.replacement && workoutWithLoads(maximum, data.replacement);
       return replacement === data.replacement ? data : { ...data, replacement };
     }
     default:
@@ -342,7 +347,7 @@ export function readableBy(maximum: number, data: Entity): Entity {
     .filter(([contract]) => Number(contract) > maximum)
     .sort(([a], [b]) => Number(b) - Number(a))
     .reduce((projected, [, without]) => without(projected), data);
-  return maximum < daysPerWeekContract ? withExerciseLoads(readable) : readable;
+  return withExerciseLoads(maximum, readable);
 }
 
 function projectRecord(record: RecordEntry, data: Entity): RecordEntry {

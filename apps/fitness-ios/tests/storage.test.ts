@@ -617,6 +617,90 @@ describe("device storage", () => {
     ]);
   });
 
+  test("copies for builds before 15 also name the load type of each floor exercise contract 15 added", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const pushUp = {
+      id: "push-up",
+      name: "Push-up",
+      sets: 3,
+      min: 8,
+      max: 15,
+      mode: "reps",
+      side: false,
+      rest: 90,
+    } as const;
+    const deadBug = { ...pushUp, id: "dead-bug", name: "Dead bug", min: 8, max: 12, rest: 75 } as const;
+    const wallSit = {
+      ...pushUp,
+      id: "wall-sit",
+      name: "Wall sit",
+      sets: 1,
+      min: 20,
+      max: 45,
+      mode: "seconds",
+    } as const;
+    const gobletSquat = { ...pushUp, id: "squat", name: "Goblet squat", min: 8, max: 12 } as const;
+    const routineId = "00000000-0000-4000-8000-00000000015a";
+    const routine = { id: routineId, name: "Home", exercises: [pushUp, deadBug, wallSit, gobletSquat] };
+    const settings = {
+      ...contractSixteenSettings,
+      routines: [routine],
+      dayPlans: { "2026-11-21": { type: "strength", routine: { ...routine, exercises: [deadBug] } } },
+    };
+    const set = { loadKg: 0, value: 10, right: null, done: true, skipped: false, rir: 2, controlled: true };
+    const workout = {
+      kind: "workout",
+      date: "2026-11-20",
+      routineId,
+      name: "Home",
+      startedAt: "2026-11-20T07:00:00.000Z",
+      finishedAt: "2026-11-20T07:30:00.000Z",
+      exercises: [{ prescription: pushUp, sets: [set, set, set] }],
+      notes: "",
+      restUntil: null,
+    } as const;
+    const records = z.array(recordSchema).parse([
+      { id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settings },
+      { id: "00000000-0000-4000-8000-00000000015b", revision: 1, updatedAt: "2026-11-20T00:00:00.000Z", data: workout },
+    ]);
+    storage.writeSnapshot(owner, records, 17);
+    expect(storage.readSnapshot(owner)).toEqual(records);
+    const copy = (version: number) =>
+      JSON.parse(
+        String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+      ) as RecordEntry[];
+    // Builds that read snapshots_v3 to snapshots_v6 declare 6 to 14 and
+    // don't know the floor exercises. The goblet squat is one they know.
+    for (const version of [3, 4, 5, 6]) {
+      const [savedSettings, savedWorkout] = copy(version);
+      expect(savedSettings?.data.kind === "settings" && savedSettings.data.routines[0]?.exercises).toEqual([
+        { ...pushUp, load: "bodyweight" },
+        { ...deadBug, load: "bodyweight" },
+        { ...wallSit, load: "bodyweight" },
+        gobletSquat,
+      ]);
+      expect(
+        savedSettings?.data.kind === "settings" && savedSettings.data.dayPlans?.["2026-11-21"]?.routine?.exercises,
+      ).toEqual([{ ...deadBug, load: "bodyweight" }]);
+      expect(savedWorkout?.data.kind === "workout" && savedWorkout.data.exercises[0]?.prescription).toEqual({
+        ...pushUp,
+        load: "bodyweight",
+      });
+    }
+    // Later builds that declare 16 know them, so their copy names only the
+    // load type of the exercise contract 17 added.
+    const [laterSettings, laterWorkout] = copy(7);
+    expect(laterSettings?.data.kind === "settings" && laterSettings.data.routines[0]?.exercises).toEqual([
+      pushUp,
+      deadBug,
+      { ...wallSit, load: "bodyweight" },
+      gobletSquat,
+    ]);
+    expect(laterWorkout?.data).toEqual(records[1]?.data);
+  });
+
   test("load types that fit once a copy leaves out the newer fields are kept", () => {
     const { db, sqlite } = device();
     openTables(db);
@@ -632,8 +716,10 @@ describe("device storage", () => {
       rest: 90,
     } as const;
     const inclinePushUp = { ...pushUp, id: "incline-push-up", name: "Incline push-up" };
+    // Every copy's builds know the goblet squat, so its copies leave it as it is.
+    const gobletSquat = { ...pushUp, id: "squat", name: "Goblet squat" };
     const routine = { id: "00000000-0000-4000-8000-00000000017a", name: "Home", exercises: [inclinePushUp] };
-    const filler = { ...routine, exercises: Array.from({ length: 15 }, () => pushUp) };
+    const filler = { ...routine, exercises: Array.from({ length: 15 }, () => gobletSquat) };
     const extraSessions: Record<string, unknown[]> = {};
     const base = { ...contractSixteenSettings, daysPerWeek: 4, routines: [routine], extraSessions, limitations: "" };
     const size = (settings: object) =>
@@ -655,7 +741,7 @@ describe("device storage", () => {
       for (let left = Math.floor((limit - room - size(base)) / each); left > 0; left -= 1) add();
     };
     fill(filler, 3_000);
-    fill({ ...routine, exercises: [pushUp] }, 500);
+    fill({ ...routine, exercises: [gobletSquat] }, 500);
     // Ten bytes under the limit: the load type alone would pass it, but
     // leaving out daysPerWeek makes room for it.
     const settings = settingsSchema.parse({ ...base, limitations: "x".repeat(limit - 10 - size(base)) });
