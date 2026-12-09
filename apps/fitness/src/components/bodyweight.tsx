@@ -125,7 +125,9 @@ export function Bodyweight({
       )}
       <form
         ref={form}
-        onChange={(e) => {
+        // Every edit counts. React's onChange skips a value it last saw, such
+        // as the date entered before a save reset the form.
+        onInput={(e) => {
           if (e.target instanceof HTMLInputElement && e.target.name === "date")
             dateEntered.current = true;
         }}

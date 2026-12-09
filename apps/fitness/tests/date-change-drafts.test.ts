@@ -248,6 +248,14 @@ test("a date the person enters stays when today moves, and the form follows the 
     await change(() => moveToday("2026-03-27"));
     expect(field("weight").value).toBe("81");
     expect(field("date").value).toBe("2026-03-27");
+    // The same date entered again right after a save stays too.
+    await change(() => type(field("date"), before));
+    await change(() => submit());
+    expect(field("date").value).toBe("2026-03-27");
+    await change(() => type(field("date"), before));
+    await change(() => type(field("weight"), "80"));
+    await change(() => moveToday("2026-03-28"));
+    expect(field("date").value).toBe(before);
   } finally {
     await close();
   }
