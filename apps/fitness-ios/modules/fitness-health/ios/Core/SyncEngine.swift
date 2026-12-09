@@ -201,8 +201,8 @@ public struct SyncEngine: Sendable {
         if force && counts.isEmpty { try await probeRunDetails(&state) }
         let caughtUp = state.runDetails?.resent == true
         try await resendRunDetails(&state, \.runDetails)
-        if state.runDetails?.resent == true { try await resendRunDetails(&state, \.workoutDistance) }
         if force && caughtUp { try await resendRecentRunDetails(&state) }
+        if state.runDetails?.resent == true { try await resendRunDetails(&state, \.workoutDistance) }
       }
     } catch let stop as RunStop {
       if stop != .fenced, var latest = try? storage.load() {
