@@ -153,16 +153,14 @@ const accountGuard = createMiddleware({ type: "function" })
       // An ended session answers for nobody, though its token is still
       // valid: see activeAccount. So does a session Clerk can't confirm
       // right now, which the page can retry.
-      let confirmed = true;
       try {
         answeredFor = sessionsConfigured() ? await activeAccount() : null;
       } catch (error) {
         if (!(error instanceof SessionUnconfirmed)) throw error;
-        confirmed = false;
       }
       if (pageAccount !== answeredFor)
         throw new Response(accountSwitchedMessage, {
-          status: confirmed ? 409 : 503,
+          status: 409,
           headers: {
             "Cache-Control": "no-store",
             [accountHeader]: answeredFor ?? "",

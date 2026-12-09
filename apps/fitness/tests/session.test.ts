@@ -257,7 +257,7 @@ describe("sessionCheck", () => {
     expect(waits).toEqual([250, 250]);
   });
 
-  test("an answer that arrives too late is asked for again", async () => {
+  test("an answer that arrives too late is refused", async () => {
     const { check, asked, answers, advance } = harness({ activeForMs: 1000 });
     let answer = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -269,25 +269,49 @@ describe("sessionCheck", () => {
     const first = check("sess_1", owner);
     advance(999);
     const joined = check("sess_1", owner);
-    // The session ends before the answer arrives.
-    answers.push({ status: "ended", userId: owner });
     advance(1);
     answer();
-    expect(await first).toBe(false);
-    expect(await joined).toBe(false);
+    for (const result of await Promise.allSettled([first, joined]))
+      expect(result.status === "rejected" && result.reason).toBeInstanceOf(
+        SessionUnconfirmed,
+      );
+    // Nothing is kept, so the next request asks again.
+    answers.push({ status: "ended", userId: owner });
+    expect(await check("sess_1", owner)).toBe(false);
     expect(asked).toEqual(["sess_1", "sess_1"]);
   });
 
-  test("a request whose fresh lookup is late too is refused", async () => {
-    const { check, answers, advance } = harness({ activeForMs: 1000 });
-    for (let i = 0; i < 2; i++)
-      answers.push(async () => {
-        advance(1000);
-        return { status: "active", userId: owner };
-      });
-    await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
-      SessionUnconfirmed,
-    );
+  test("a wait that another request lengthens is waited out before asking", async () => {
+    let time = 0;
+    const sent: string[] = [];
+    let limitOther = () => {};
+    const otherLimited = new Promise<void>((resolve) => (limitOther = resolve));
+    const check = sessionCheck({
+      lookup: async (id) => {
+        sent.push(id);
+        if (sent.length > 2) return { status: "active", userId: owner };
+        // Both lookups are on their way when Clerk limits them.
+        if (id === "sess_1") throw clerkError(429, { retryAfter: 1 });
+        await otherLimited;
+        throw clerkError(429, { retryAfter: 5 });
+      },
+      now: () => time,
+      wait: async (ms) => {
+        // While the first request sleeps, Clerk limits the other for longer.
+        limitOther();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        time += ms;
+      },
+    });
+    const other = check("sess_2", owner);
+    const first = check("sess_1", owner);
+    // The first request wakes inside the longer wait, which outlasts its
+    // time to retry, so it's refused without asking Clerk again.
+    for (const result of await Promise.allSettled([first, other]))
+      expect(result.status === "rejected" && result.reason).toBeInstanceOf(
+        SessionUnconfirmed,
+      );
+    expect(sent).toEqual(["sess_2", "sess_1"]);
   });
 
   test("an ended answer wins over an older active one that arrives later", async () => {

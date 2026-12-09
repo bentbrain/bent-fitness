@@ -16,10 +16,9 @@ import { isClerkAPIResponseError } from "@clerk/shared/error";
  * process:
  * - Clerk's answer that a session is active is used for `activeForMs` from
  *   when Fitness sent the lookup that got it, judged when the answer is
- *   used. Requests share a lookup that started within that time. A request
- *   whose answer arrives too late asks once more, and is refused if that
- *   answer is late too. So an ended session is accepted at most that long
- *   after Clerk ends it.
+ *   used. Requests share a lookup that started within that time, and a
+ *   request whose answer arrives later than that is refused. So an ended
+ *   session is accepted at most that long after Clerk ends it.
  * - An ended session never becomes active again, so that answer always
  *   wins, and is kept for the most recent `endedKept` sessions.
  * - A session Clerk can't answer for, because it limits Fitness's requests
@@ -79,7 +78,8 @@ const minimumWaitMs = 250;
 /** Builds a session check around `lookup`: see the module comment. */
 export function sessionCheck({
   lookup,
-  now = Date.now,
+  // Elapsed time that clock corrections don't change.
+  now = () => performance.now(),
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   activeForMs: activeFor = activeForMs,
   endedKept = 1000,
@@ -148,11 +148,11 @@ export function sessionCheck({
   async function ask(sessionId: string): Promise<Reply> {
     const started = now();
     for (let attempt = 0; ; attempt++) {
-      const limited = limitedUntil - now();
-      if (limited > 0) {
-        if (now() + limited - started > retryWithinMs)
+      // Another request can lengthen the wait while this one sleeps.
+      while (limitedUntil > now()) {
+        if (limitedUntil - started > retryWithinMs)
           throw new SessionUnconfirmed();
-        await wait(limited);
+        await wait(limitedUntil - now());
       }
       const sentAt = now();
       try {
@@ -181,10 +181,10 @@ export function sessionCheck({
     }
   }
 
-  /** A lookup of `sessionId` that started no earlier than `since`. */
-  function lookUp(sessionId: string, since: number) {
+  /** A lookup of `sessionId`, shared while it's recent. */
+  function lookUp(sessionId: string) {
     const running = asking.get(sessionId);
-    if (running && running.startedAt >= since) return running.reply;
+    if (running && fresh(running.startedAt)) return running.reply;
     const reply = ask(sessionId).then((answer) => {
       keep(sessionId, answer);
       return answer;
@@ -205,18 +205,14 @@ export function sessionCheck({
    * `SessionUnconfirmed` when Clerk can't answer in time.
    */
   return async function sessionActive(sessionId: string, userId: string) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (ended.has(sessionId)) return false;
-      const kept = active.get(sessionId);
-      if (kept && fresh(kept.sentAt)) return kept.userId === userId;
-      const { found, sentAt } = await lookUp(
-        sessionId,
-        attempt === 0 ? now() - activeFor : now(),
-      );
-      if (ended.has(sessionId) || found?.status !== "active") return false;
-      if (fresh(sentAt)) return found.userId === userId;
-    }
-    throw new SessionUnconfirmed();
+    if (ended.has(sessionId)) return false;
+    const kept = active.get(sessionId);
+    if (kept && fresh(kept.sentAt)) return kept.userId === userId;
+    const { found, sentAt } = await lookUp(sessionId);
+    if (ended.has(sessionId) || found?.status !== "active") return false;
+    // An answer that took too long to arrive may be out of date.
+    if (!fresh(sentAt)) throw new SessionUnconfirmed();
+    return found.userId === userId;
   };
 }
 

@@ -398,27 +398,42 @@ async function switchWhileRecordsArrive(
   return { checks, sessionA };
 }
 /**
- * Collects the cookies sent with each server function call the server
- * refused because nobody it could confirm is signed in.
+ * Collects the session tokens sent with each server function call the
+ * server refused because nobody is signed in, by cookie name.
  */
 function refusalsForNobody(page: Page) {
-  const refusals: { cookies: string; at: number }[] = [];
+  const refusals: { tokens: Map<string, string>; at: number }[] = [];
   page.on("response", async (response) => {
     if (!serverFunction(response.request())) return;
     const at = Date.now();
     if ((await response.headerValue("x-fitness-account")) !== "") return;
     const cookies = (await response.request().headerValue("cookie")) ?? "";
-    refusals.push({ cookies, at });
+    const tokens = new Map<string, string>();
+    for (const cookie of cookies.split(";")) {
+      const [name = "", ...value] = cookie.trim().split("=");
+      if (name.startsWith("__session")) tokens.set(name, value.join("="));
+    }
+    refusals.push({ tokens, at });
   });
   return refusals;
 }
-/** When a session token expires, from its `exp` claim, in milliseconds. */
-function expiresAt(token: string) {
+/** A session token's claims: its session, and when it expires. */
+function tokenClaims(token: string) {
   const payload = token.split(".")[1] ?? "";
-  const claims = z
-    .object({ exp: z.number() })
+  return z
+    .object({ sid: z.string(), exp: z.number() })
     .parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
-  return claims.exp * 1000;
+}
+/** When a session token expires, in milliseconds. */
+const expiresAt = (token: string) => tokenClaims(token).exp * 1000;
+/** A session's status, as Clerk's Backend API reports it. */
+async function sessionStatus(sessionId: string) {
+  const response = await fetch(
+    `https://api.clerk.com/v1/sessions/${encodeURIComponent(sessionId)}`,
+    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
+  );
+  if (!response.ok) throw new Error("Could not load the session.");
+  return z.object({ status: z.string() }).parse(await response.json()).status;
 }
 /** Asks Clerk on the page for a new session token, which it writes to its cookie. */
 const refreshToken = (page: Page) =>
@@ -488,21 +503,35 @@ test("records streamed for one account show none of it when a page that misses t
   ).toBeVisible({ timeout: 20000 });
   expect(checks.length).toBeGreaterThan(0);
   expect(await secretShown(page)).toEqual({ shown: false });
-  // The server refused a request that carried A's session token, while
-  // the token was still valid, as for nobody signed in.
-  const tokensA = sessionA
-    .filter(({ name }) => name.startsWith("__session"))
-    .map(({ value }) => value);
-  expect(tokensA.length).toBeGreaterThan(0);
+  // The server refused, as for nobody signed in, a request whose session
+  // cookies all held A's token while it was still valid.
+  const tokensA = new Map(
+    sessionA
+      .filter(({ name }) => name.startsWith("__session"))
+      .map(({ name, value }) => [name, value]),
+  );
+  expect(tokensA.size).toBeGreaterThan(0);
   await expect
     .poll(() =>
-      refusals.some(({ cookies, at }) =>
-        tokensA.some(
-          (token) => cookies.includes(token) && at < expiresAt(token),
-        ),
+      refusals.some(
+        ({ tokens, at }) =>
+          tokens.size > 0 &&
+          [...tokens].every(
+            ([name, token]) =>
+              tokensA.get(name) === token && at < expiresAt(token),
+          ),
       ),
     )
     .toBe(true);
+  // Clerk reports A's session, which those tokens name, as over.
+  const sessions = new Set(
+    [...tokensA.values()].map((t) => tokenClaims(t).sid),
+  );
+  expect(sessions.size).toBe(1);
+  for (const session of sessions)
+    expect(["ended", "removed", "revoked"]).toContain(
+      await sessionStatus(session),
+    );
   // Trying again, while the page still sends A's session, shows nothing
   // of A either.
   const retry = page.getByRole("button", { name: "Retry connection" });
