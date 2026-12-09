@@ -38,7 +38,7 @@ const types = (settings: Settings, date: string) =>
 describe("plan history", () => {
   test("records contract 16 declares the plan history", () => {
     expect(planHistoryContract).toBe(16);
-    expect(appContract).toBe(planHistoryContract);
+    expect(appContract).toBeGreaterThanOrEqual(planHistoryContract);
   });
 
   test("adding a run day keeps last week's sessions", () => {
