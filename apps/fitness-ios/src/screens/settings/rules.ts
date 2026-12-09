@@ -55,7 +55,7 @@ const fieldHelp: Partial<Record<string, { id: string; text: string }>> = {
   introductionWeeks: { id: "introduction", text: "Introduction: enter a whole number of weeks from 0 to 8." },
 };
 /** The plan start date before 1 January 1900. */
-export const startDateTooEarly = { id: "start-date", text: "Plan start date: choose 1 January 1900 or later." };
+const startDateTooEarly = { id: "start-date", text: "Plan start date: choose 1 January 1900 or later." };
 const exerciseHelp: Partial<Record<string, { id: string; text: string }>> = {
   sets: { id: "sets", text: "enter 1 to 8 sets." },
   min: { id: "min", text: "enter a minimum from 1 to 600." },
