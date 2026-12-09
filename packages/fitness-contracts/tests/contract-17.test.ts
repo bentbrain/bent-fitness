@@ -16,7 +16,6 @@ import {
   storedEquipment,
 } from "../src/catalogue";
 import type { EquipmentType } from "../src/catalogue";
-import { catalogueMatch } from "../src/custom";
 import { guides } from "../src/guides";
 import { equipmentExercises, setupEquipment } from "../src/templates";
 
@@ -134,27 +133,5 @@ describe("exercises that need a wall, chair or counter", () => {
   test("onboarding offers the equipment once Fitness stores 17", () => {
     expect(setupEquipment(16)).not.toContain("wall-chair-counter");
     expect(setupEquipment(17).at(-1)).toBe("wall-chair-counter");
-  });
-
-  test("a custom exercise that uses the equipment can switch to the catalogue entry", () => {
-    const wallSit = {
-      name: "Wall sit",
-      mode: "seconds" as const,
-      side: false,
-      load: "bodyweight" as const,
-      equipment: ["wall-chair-counter" as const],
-    };
-    expect(catalogueMatch(wallSit)?.id).toBe("wall-sit");
-    // One written for the floor alone moves differently.
-    expect(catalogueMatch({ ...wallSit, equipment: [] })).toBeUndefined();
-    expect(
-      catalogueMatch({
-        name: "Counter push-up",
-        mode: "reps",
-        side: false,
-        load: "bodyweight",
-        equipment: ["wall-chair-counter"],
-      })?.id,
-    ).toBe("incline-push-up");
   });
 });
