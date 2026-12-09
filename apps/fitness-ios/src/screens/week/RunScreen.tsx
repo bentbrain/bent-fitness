@@ -152,7 +152,7 @@ export function RunScreen({
   }
 
   function save(target: Opened<Run> | undefined) {
-    const result = parseRun(values, today);
+    const result = parseRun(values, today, target?.data.date);
     if ("error" in result) {
       haptic("error");
       setError(result.error);

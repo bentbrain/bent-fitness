@@ -251,11 +251,48 @@ export function dateShortcuts(screen: DateScreen, date: string, today: string) {
   }));
 }
 
-/*
- * The calendar reaches the dates the date field takes: from 1 January 0001,
- * a Monday, to 31 December 9999.
+/**
+ * The first day a person can choose, on every date card, calendar and date
+ * field: 1 January 1900, a Monday. The iPhone's date picker reads days
+ * before 15 October 1582 in another calendar, so the controls start well
+ * after that.
  */
-const lastDay = "9999-12-31";
+export const firstDay = "1900-01-01";
+/** The last day a person can choose: 31 December 9999. */
+export const lastDay = "9999-12-31";
+const firstYear = Number(firstDay.slice(0, 4));
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Whether `value` is a real ISO day from `firstDay` to `lastDay`. A date
+ * from a link or an agent that isn't one opens today instead.
+ */
+export function isChoosableDay(value: unknown): value is string {
+  if (typeof value !== "string" || !isoDay.test(value)) return false;
+  if (value < firstDay || value > lastDay) return false;
+  // A day that doesn't exist, such as 31 April, rolls over or is invalid.
+  const at = Date.parse(value + "T12:00:00Z");
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The earliest day a date field takes: `firstDay`, or an earlier date the
+ * record already has, so it can be saved unchanged.
+ */
+export function earliestDay(saved?: string) {
+  return saved && saved < firstDay ? saved : firstDay;
+}
+
+/**
+ * Whether a form can save `date`: from `firstDay` on, or the date the record
+ * already has.
+ */
+export function keepsToCalendar(date: string, saved?: string) {
+  return date === saved || date >= firstDay;
+}
+
+/** What a form says when a chosen date is before `firstDay`. */
+export const earliestDayText = "Choose 1 January 1900 or later.";
 /**
  * The days of the week starting on `monday`: seven, except in the last week
  * of the calendar, which stops at 31 December 9999.
@@ -273,7 +310,7 @@ export function weekDates(monday: string) {
 function dayAt(time: number) {
   const at = new Date(time);
   const year = at.getUTCFullYear();
-  if (year < 1 || year > 9999) return null;
+  if (year < firstYear || year > 9999) return null;
   return `${String(year).padStart(4, "0")}-${String(at.getUTCMonth() + 1).padStart(2, "0")}-${String(at.getUTCDate()).padStart(2, "0")}`;
 }
 /** The day `count` days from `date`, or null outside the calendar. */
@@ -292,7 +329,7 @@ export function monthOf(date: string) {
 export function addMonths(date: string, count: number) {
   const { year, month } = parts(date);
   const index = year * 12 + month + count;
-  if (index < 12 || index > 9999 * 12 + 11) return null;
+  if (index < firstYear * 12 || index > 9999 * 12 + 11) return null;
   const y = Math.floor(index / 12);
   const m = index - y * 12 + 1;
   return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
@@ -313,8 +350,8 @@ export function calendarMonth(
 ) {
   const first = monthOf(month);
   const { year, month: index, weekday } = parts(first);
-  // Count from the Monday on or before the 1st in days, since a date before
-  // year 0000 has no four-digit name to step from.
+  // Count from the Monday on or before the 1st in days, so the first month's
+  // grid can start before the calendar does.
   const start =
     Date.parse(first + "T12:00:00Z") - ((weekday + 6) % 7) * 86400000;
   const chosenMonday = mondayOf(date);

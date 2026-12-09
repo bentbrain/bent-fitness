@@ -12,6 +12,7 @@ import {
   sessionMinutes,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Routine, Settings, Workout } from "@bent/fitness-contracts/domain";
+import { earliestDayText, keepsToCalendar } from "@bent/fitness-contracts/date-nav";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import {
   dayInfo as weekDayInfo,
@@ -147,10 +148,14 @@ function typedNumber(text: string) {
   return trimmed === "" ? Number.NaN : Number(trimmed);
 }
 
-/** Checks the run form and returns the run to save, or the message to show. */
+/**
+ * Checks the run form and returns the run to save, or the message to show.
+ * `saved` is the edited run's date, which it can keep.
+ */
 export function parseRun(
   values: { date: string; minutes: string; distance: string; notes: string },
   today: string,
+  saved?: string,
 ): { run: Run } | { error: string } {
   const result = runSchema.safeParse({
     kind: "run",
@@ -161,6 +166,7 @@ export function parseRun(
   });
   if (!result.success) return { error: "Enter a valid date, duration and distance." };
   if (result.data.date > today) return { error: `Record a run on ${formatDate(today)} or an earlier date.` };
+  if (!keepsToCalendar(result.data.date, saved)) return { error: earliestDayText };
   return { run: result.data };
 }
 

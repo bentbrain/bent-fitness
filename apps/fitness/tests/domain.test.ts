@@ -1349,6 +1349,9 @@ describe("text field limits", () => {
     expect(fits("0096-02-29", { type: "date" })).toBe(true);
     expect(fits("0099-01-01", { type: "date" })).toBe(true);
     expect(fits("0097-02-29", { type: "date" })).toBe(false);
+    // The date controls start on 1 January 1900.
+    expect(fits("1899-12-31", { type: "date", min: "1900-01-01" })).toBe(false);
+    expect(fits("1900-01-01", { type: "date", min: "1900-01-01" })).toBe(true);
     expect(fits("", { type: "date", keepFilled: true })).toBe(false);
     expect(fits("x".repeat(160), { maxLength: 160 })).toBe(true);
     expect(fits("x".repeat(161), { maxLength: 160 })).toBe(false);

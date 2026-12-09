@@ -78,6 +78,17 @@ describe("validation messages", () => {
     expect(checkSettings({ ...base(), protein: 5 }).error?.id).toBe("protein");
   });
 
+  test("keep the plan start date from 1900, unless it was saved earlier", () => {
+    const early = { ...base(), startDate: "1850-05-01" };
+    expect(checkSettings(early).error).toEqual({
+      id: "start-date",
+      text: "Plan start date: choose 1 January 1900 or later.",
+    });
+    expect(checkSettings(early, base()).error?.id).toBe("start-date");
+    expect(checkSettings(early, early).data?.startDate).toBe("1850-05-01");
+    expect(checkSettings({ ...base(), startDate: "1900-01-01" }).data?.startDate).toBe("1900-01-01");
+  });
+
   test("point at routine and exercise fields", () => {
     const draft = base();
     const [first] = draft.routines;

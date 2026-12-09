@@ -13,6 +13,11 @@ import {
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
+import {
+  earliestDay,
+  earliestDayText,
+  keepsToCalendar,
+} from "@bent/fitness-contracts/date-nav";
 import { runSessions } from "@bent/fitness-contracts/week";
 import type { RunSession } from "@bent/fitness-contracts/week";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
@@ -1071,6 +1076,8 @@ function CorrectionEditor({
     }
     if (!reason.trim()) return fail(reasonRequired);
     if (!date || date > today) return fail("Choose today or an earlier date.");
+    if (!keepsToCalendar(date, opened.workout.date))
+      return fail(earliestDayText);
     if (!inputs.commit({ change: (workout) => ({ ...workout, date }) }))
       return inputs.failure();
     const result = correctionReplacement(original.data, latest.current, date);
@@ -1149,6 +1156,7 @@ function CorrectionEditor({
           label="Workout date"
           type="date"
           value={date}
+          min={earliestDay(opened.workout.date)}
           max={today}
           required
           onValueChange={setDate}

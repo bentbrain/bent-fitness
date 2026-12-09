@@ -3,7 +3,7 @@ import type { EnrollOutcome, SyncStatus } from "../modules/fitness-health";
 import { SignInCancelled, connect } from "../src/logic/connect";
 import { copy, countLines, enrollMessage, fitnessHost, guidance } from "../src/logic/copy";
 import { cutoffFor } from "../src/logic/cutoff";
-import { runText } from "../src/logic/format";
+import { pickedDay, pickerDate, runText } from "../src/logic/format";
 import { HealthSyncWatch } from "../src/logic/health-sync";
 import { manualRevocationNotice, screenFor } from "../src/logic/screens";
 
@@ -301,6 +301,23 @@ describe("run text", () => {
   test("rounds duration and distance to two decimals", () => {
     expect(runText({ minutes: 28, distanceKm: 4.2 + 0.4 })).toBe("28 min · 4.6 km");
     expect(runText({ minutes: 31.256, distanceKm: 5 })).toBe("31.26 min · 5 km");
+  });
+});
+
+describe("date picker days", () => {
+  test("keep the year as written, and write it back with four digits", () => {
+    for (const day of ["1900-01-01", "2026-12-09", "9999-12-31", "0001-01-01", "0099-06-15"]) {
+      const at = pickerDate(day, 12);
+      expect([at.getFullYear(), at.getMonth() + 1, at.getDate(), at.getHours()]).toEqual([
+        Number(day.slice(0, 4)),
+        Number(day.slice(5, 7)),
+        Number(day.slice(8, 10)),
+        12,
+      ]);
+      expect(pickedDay(at)).toBe(day);
+    }
+    const end = pickerDate("2026-12-09", 23, 59);
+    expect([end.getHours(), end.getMinutes()]).toEqual([23, 59]);
   });
 });
 

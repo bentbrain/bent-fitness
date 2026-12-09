@@ -8,6 +8,11 @@ import {
   dateShortcuts,
   dateStep,
   dayLabel,
+  earliestDay,
+  firstDay,
+  isChoosableDay,
+  keepsToCalendar,
+  lastDay,
   longDay,
   monthOf,
   relativeDay,
@@ -200,9 +205,9 @@ describe("calendar", () => {
     expect(addMonths("9999-12-31", 1)).toBeNull();
     expect(addMonths("9999-06-01", 12)).toBeNull();
     expect(addMonths("9998-12-01", 12)).toBe("9999-12-01");
-    expect(addMonths("0001-01-01", -1)).toBeNull();
-    expect(addMonths("0001-11-01", -12)).toBeNull();
-    expect(addMonths("0002-01-01", -12)).toBe("0001-01-01");
+    expect(addMonths("1900-01-01", -1)).toBeNull();
+    expect(addMonths("1900-11-01", -12)).toBeNull();
+    expect(addMonths("1901-01-01", -12)).toBe("1900-01-01");
 
     const last = calendarMonth("food", "9999-12-01", "9999-12-31", today);
     expect(last.title).toBe("December 9999");
@@ -213,12 +218,13 @@ describe("calendar", () => {
     expect(lastDays.at(-1)).toMatchObject({ date: null, label: "" });
     expect(new Set(lastDays.map((d) => d.key)).size).toBe(lastDays.length);
 
-    // 1 January 0001 is a Monday, so the first month starts on a full week.
-    const first = calendarMonth("week", "0001-01-01", "0001-01-01", today);
+    // 1 January 1900 is a Monday, so the first month starts on a full week.
+    const first = calendarMonth("week", "1900-01-01", "1900-01-01", today);
+    expect(first.title).toBe("January 1900");
     expect(first.previous).toBeNull();
-    expect(first.weeks[0]?.monday).toBe("0001-01-01");
+    expect(first.weeks[0]?.monday).toBe("1900-01-01");
     expect(first.weeks[0]?.days[0]).toMatchObject({
-      date: "0001-01-01",
+      date: "1900-01-01",
       day: 1,
       inMonth: true,
       chosen: true,
@@ -233,13 +239,48 @@ describe("calendar", () => {
       date: null,
       label: "Next week",
     });
-    const start = dateNav("body", "0001-01-01", today);
+    const start = dateNav("body", "1900-01-01", today);
     expect(start.previous).toEqual({ date: null, label: "Previous day" });
-    expect(start.next.date).toBe("0001-01-02");
-    expect(dateNav("week", "0001-01-05", today).previous.date).toBeNull();
-    expect(stepDay("0001-01-01", -1)).toBeNull();
+    expect(start.next.date).toBe("1900-01-02");
+    expect(dateNav("week", "1900-01-05", today).previous.date).toBeNull();
+    expect(dateNav("week", "1900-01-08", today).previous.date).toBe(
+      "1900-01-01",
+    );
+    expect(stepDay("1900-01-01", -1)).toBeNull();
+    expect(stepDay("1900-01-02", -1)).toBe("1900-01-01");
     expect(stepDay("9999-12-31", 1)).toBeNull();
     expect(stepDay("9999-12-24", 7)).toBe("9999-12-31");
+  });
+
+  test("the controls take days from 1 January 1900 to 31 December 9999", () => {
+    expect(firstDay).toBe("1900-01-01");
+    expect(lastDay).toBe("9999-12-31");
+    for (const day of ["1900-01-01", "2026-12-06", "2000-02-29", "9999-12-31"])
+      expect(isChoosableDay(day)).toBe(true);
+    for (const day of [
+      "1899-12-31",
+      "0001-01-01",
+      "0099-06-15",
+      "1900-02-29",
+      "2026-13-01",
+      "2026-1-1",
+      "",
+      undefined,
+      20261206,
+    ])
+      expect(isChoosableDay(day)).toBe(false);
+  });
+
+  test("a form keeps a saved date before 1900 and takes no new one", () => {
+    expect(earliestDay()).toBe("1900-01-01");
+    expect(earliestDay("2026-12-06")).toBe("1900-01-01");
+    expect(earliestDay("1850-05-01")).toBe("1850-05-01");
+    expect(keepsToCalendar("1900-01-01")).toBe(true);
+    expect(keepsToCalendar("1899-12-31")).toBe(false);
+    expect(keepsToCalendar("0001-01-01")).toBe(false);
+    expect(keepsToCalendar("1850-05-01", "1850-05-01")).toBe(true);
+    expect(keepsToCalendar("1850-05-02", "1850-05-01")).toBe(false);
+    expect(keepsToCalendar("1850-05-02", "2026-12-06")).toBe(false);
   });
 
   test("a month from Monday, marking today and the chosen day", () => {

@@ -307,6 +307,8 @@ describe("widget links", () => {
       `${scheme}://oauth?code=synthetic`,
       `${scheme}://week`,
       `${scheme}://week?day=2026-13-40`,
+      `${scheme}://week?day=1899-12-31`,
+      `${scheme}://food?day=0001-01-01`,
       `${scheme}://food?day=2026-11-24&extra=1`,
       "build.bent.fitness://week?day=2026-11-23",
       "https://fitness.bent.build/week?day=2026-11-23",

@@ -182,6 +182,14 @@ describe("recording a run", () => {
     });
   });
 
+  test("parseRun takes no new date before 1900, and keeps an edited run's", () => {
+    const run = (date: string) => ({ date, minutes: "30", distance: "5", notes: "" });
+    expect(parseRun(run("1899-12-31"), today)).toEqual({ error: "Choose 1 January 1900 or later." });
+    expect(parseRun(run("1900-01-01"), today)).toHaveProperty("run");
+    expect(parseRun(run("1850-05-01"), today, "1850-05-01")).toHaveProperty("run");
+    expect(parseRun(run("1850-05-02"), today, "1850-05-01")).toEqual({ error: "Choose 1 January 1900 or later." });
+  });
+
   test("runForm starts a new run no later than today", () => {
     expect(runForm(undefined, "2026-11-28", today)).toEqual({ date: today, minutes: "", distance: "", notes: "" });
     expect(runForm(undefined, "2026-11-24", today).date).toBe("2026-11-24");

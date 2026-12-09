@@ -3,6 +3,7 @@ import { useTabNavigation } from "../../navigation/hooks";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
+import { earliestDayText, keepsToCalendar } from "@bent/fitness-contracts/date-nav";
 import { correctionReplacement, formatDate } from "@bent/fitness-contracts/domain";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
@@ -183,6 +184,11 @@ function CorrectionEditor({
     }
     if (!date || date > today) {
       setError("Choose today or an earlier date.");
+      haptic("error");
+      return;
+    }
+    if (!keepsToCalendar(date, opened.workout.date)) {
+      setError(earliestDayText);
       haptic("error");
       return;
     }

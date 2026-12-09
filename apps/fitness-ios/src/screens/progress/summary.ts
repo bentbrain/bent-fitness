@@ -1,5 +1,6 @@
 import { displayLoad, formatShortDate, loadTypeWording, toKg, weightSchema } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import { earliestDayText, keepsToCalendar } from "@bent/fitness-contracts/date-nav";
 import type { StrengthPoint, StrengthSeries } from "@bent/fitness-contracts/progress";
 import { editStatus } from "../food/meals";
 import type { Opened } from "../food/meals";
@@ -191,7 +192,8 @@ export function parseWeighIn(
   if (value < limits.min || value > limits.max)
     return { error: `Enter a weight from ${limits.min} to ${limits.max} ${units}.` };
   const result = weightSchema.safeParse({ kind: "weight", date, kg: toKg(value, units) });
-  return result.success ? { data: result.data } : { error: "Enter a valid date and weight." };
+  if (!result.success) return { error: "Enter a valid date and weight." };
+  return keepsToCalendar(result.data.date) ? { data: result.data } : { error: earliestDayText };
 }
 
 /** The latest weigh-in saved for a date, which a new weigh-in replaces. */

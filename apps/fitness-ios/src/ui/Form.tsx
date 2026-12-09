@@ -9,6 +9,8 @@ import {
 import type { ReactNode, Ref } from "react";
 import { View } from "react-native";
 import type { TextInputInstance, TextInputProps } from "react-native";
+import { firstDay } from "@bent/fitness-contracts/date-nav";
+import { pickedDay, pickerDate } from "../logic/format";
 import { haptic } from "./haptics";
 import { AppText, AppTextInput } from "./Text";
 import { StyledHost } from "./host";
@@ -174,19 +176,10 @@ export function DateField({
   showLabel?: boolean;
   testID?: string;
 }) {
-  const [year, month, day] = value.split("-").map(Number);
-  const selection = new Date(year ?? 2000, (month ?? 1) - 1, day ?? 1, 12);
-  const range = maximum
-    ? {
-        end: new Date(
-          Number(maximum.slice(0, 4)),
-          Number(maximum.slice(5, 7)) - 1,
-          Number(maximum.slice(8, 10)),
-          23,
-          59,
-        ),
-      }
-    : undefined;
+  const selection = pickerDate(value, 12);
+  // The picker reads days before 15 October 1582 in the Julian calendar, so
+  // it starts on 1 January 1900, as on the website.
+  const range = { start: pickerDate(firstDay, 0), ...(maximum ? { end: pickerDate(maximum, 23, 59) } : {}) };
   return (
     <View className="flex-row items-center justify-between gap-3">
       {showLabel ? <AppText>{label}</AppText> : null}
@@ -196,10 +189,7 @@ export function DateField({
           selection={selection}
           range={range}
           displayedComponents={["date"]}
-          onDateChange={(date: Date) => {
-            const text = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-            onChange(text);
-          }}
+          onDateChange={(date: Date) => onChange(pickedDay(date))}
           modifiers={[datePickerStyle("compact"), labelsHidden()]}
         />
       </Host>

@@ -7,7 +7,8 @@ import type { SessionFacts } from "@bent/fitness-contracts/week";
 import { addDays, completedActivity, localDate } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { daySummary } from "../screens/food/meals";
-import { activeWorkout, dayInfo, isDay, nextSessionText, sessionText, workoutProgress } from "../screens/week/logic";
+import { isChoosableDay } from "@bent/fitness-contracts/date-nav";
+import { activeWorkout, dayInfo, nextSessionText, sessionText, workoutProgress } from "../screens/week/logic";
 import { zonedTime } from "./reminders";
 
 /*
@@ -113,7 +114,8 @@ export function widgetLink(url: string, scheme: string): WidgetLink | null {
   const match = /^(week|food)\?day=(\d{4}-\d{2}-\d{2})$/.exec(url.slice(prefix.length));
   const tab = match?.[1];
   const day = match?.[2];
-  if ((tab !== "week" && tab !== "food") || !isDay(day)) return null;
+  // A day the date card can't show, such as one before 1900, opens nothing.
+  if ((tab !== "week" && tab !== "food") || !isChoosableDay(day)) return null;
   return { tab, day };
 }
 

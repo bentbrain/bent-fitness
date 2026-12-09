@@ -243,6 +243,7 @@ describe("tapped reminders", () => {
     expect(openedDay({ day: "2026-11-23", owner: "account-1" }, "account-1")).toBe("2026-11-23");
     expect(openedDay({ day: "2026-11-23", owner: "account-1" }, "account-2")).toBeNull();
     expect(openedDay({ day: "23 Nov", owner: "account-1" }, "account-1")).toBeNull();
+    expect(openedDay({ day: "0001-01-01", owner: "account-1" }, "account-1")).toBeNull();
     expect(openedDay(null, "account-1")).toBeNull();
   });
 });

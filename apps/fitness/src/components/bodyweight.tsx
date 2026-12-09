@@ -7,6 +7,11 @@ import {
   weightSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
+import {
+  earliestDayText,
+  firstDay,
+  keepsToCalendar,
+} from "@bent/fitness-contracts/date-nav";
 import type { Sync } from "../sync";
 import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
@@ -148,6 +153,10 @@ export function Bodyweight({
             setError("Enter a valid date and weight.");
             return;
           }
+          if (!keepsToCalendar(result.data.date)) {
+            setError(earliestDayText);
+            return;
+          }
           const existing = sync.records.find(
             (r) => r.data.kind === "weight" && r.data.date === result.data.date,
           );
@@ -165,6 +174,7 @@ export function Bodyweight({
           name="date"
           type="date"
           defaultValue={date}
+          min={firstDay}
           required
         />
         <TextField

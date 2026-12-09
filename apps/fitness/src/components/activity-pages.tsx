@@ -38,6 +38,11 @@ import { WorkoutEditor } from "./workout";
 import type { Entity } from "@bent/fitness-contracts/domain";
 import { runningContract, runCopy } from "@bent/fitness-contracts/running";
 import {
+  earliestDay,
+  earliestDayText,
+  keepsToCalendar,
+} from "@bent/fitness-contracts/date-nav";
+import {
   extraSessionLocked,
   lockedDay,
   planRoutine,
@@ -504,6 +509,10 @@ export function RunScreen({
       setError(`Record a run on ${formatDate(today)} or an earlier date.`);
       return;
     }
+    if (!keepsToCalendar(result.data.date, target?.data.date)) {
+      setError(earliestDayText);
+      return;
+    }
     if (target) {
       const state = editStatus(target, sync.latest(target.id));
       if (state !== "current") {
@@ -620,6 +629,7 @@ export function RunScreen({
           name="date"
           type="date"
           defaultValue={day > today ? today : day}
+          min={earliestDay(run?.date)}
           max={today}
           required
         />

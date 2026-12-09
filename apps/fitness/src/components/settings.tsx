@@ -31,6 +31,7 @@ import {
   storedExercises,
 } from "@bent/fitness-contracts";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
+import { earliestDay, keepsToCalendar } from "@bent/fitness-contracts/date-nav";
 import type { Nutrient, Settings } from "@bent/fitness-contracts/domain";
 import { z } from "zod";
 import type { Sync } from "../sync";
@@ -132,6 +133,11 @@ const fieldHelp: Partial<Record<string, { id: string; text: string }>> = {
     id: "introduction",
     text: "Introduction: enter a whole number of weeks from 0 to 8.",
   },
+};
+/** The plan start date before 1 January 1900. */
+const startDateTooEarly = {
+  id: "start-date",
+  text: "Plan start date: choose 1 January 1900 or later.",
 };
 const exerciseHelp: Partial<Record<string, { id: string; text: string }>> = {
   sets: { id: "sets", text: "enter 1 to 8 sets." },
@@ -455,6 +461,11 @@ export function SettingsEditor({
       showError(text);
       return text;
     }
+    // A plan start date before 1900 can only stay as it was saved.
+    if (!keepsToCalendar(draft.startDate, savedDraft.startDate)) {
+      showError(startDateTooEarly.text, startDateTooEarly.id);
+      return startDateTooEarly.text;
+    }
     const result = settingsSchema.safeParse({
       ...draft,
       dumbbellsKg: dumbbells.values,
@@ -635,6 +646,7 @@ export function SettingsEditor({
                   id="start-date"
                   keepFilled
                   type="date"
+                  min={earliestDay(savedDraft.startDate)}
                   className="w-auto"
                   value={draft.startDate}
                   onValueChange={(value) => update({ startDate: value })}

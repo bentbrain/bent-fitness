@@ -2,7 +2,8 @@ import { runStepCount } from "@bent/fitness-contracts/running";
 import { z } from "zod";
 import { addDays, completedActivity, localDate, trainingRecords } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings } from "@bent/fitness-contracts/domain";
-import { dayInfo, isDay, nextSessionText, sessionText } from "../screens/week/logic";
+import { isChoosableDay } from "@bent/fitness-contracts/date-nav";
+import { dayInfo, nextSessionText, sessionText } from "../screens/week/logic";
 
 /*
  * Daily workout reminders: what each day's notification says and when it
@@ -249,7 +250,7 @@ export function fireTimeText(at: number, timezone: string, locale?: string) {
   );
 }
 
-/** The day a tapped reminder opens: only a calendar day scheduled for the account signed in. */
+/** The day a tapped reminder opens: only a day the date card can show, scheduled for the account signed in. */
 export function openedDay(tap: { day: string; owner: string } | null | undefined, owner: string) {
-  return tap && tap.owner === owner && isDay(tap.day) ? tap.day : null;
+  return tap && tap.owner === owner && isChoosableDay(tap.day) ? tap.day : null;
 }

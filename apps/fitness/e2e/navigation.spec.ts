@@ -5609,7 +5609,7 @@ test("the date card's steps stop at the ends of the calendar and keep focus", as
   for (const [path, from, to, name, end] of [
     ["/food", "9999-12-30", "9999-12-31", /^Next day, /, "Next day"],
     ["/", "9999-12-23", "9999-12-30", /^Next week, /, "Next week"],
-    ["/food", "0001-01-02", "0001-01-01", /^Previous day, /, "Previous day"],
+    ["/food", "1900-01-02", "1900-01-01", /^Previous day, /, "Previous day"],
   ] as const) {
     await page.goto(`${path}?date=${from}`);
     await card.getByRole("link", { name }).focus();
@@ -5634,14 +5634,27 @@ test("the date card's steps stop at the ends of the calendar and keep focus", as
   await expect(
     sheet.getByRole("button", { name: "Next month", exact: true }),
   ).toBeDisabled();
-  // Arrow keys stop at the calendar's first day.
-  await page.goto("/food?date=0001-01-01");
+  // Arrow keys stop at the calendar's first day, 1 January 1900.
+  await page.goto("/food?date=1900-01-01");
   await dateChooser(page).click();
-  const first = sheet.getByRole("button", { name: /^Monday 1 January 1/ });
+  const first = sheet.getByRole("button", { name: "Monday 1 January 1900" });
   await first.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(first).toBeFocused();
-  await expect(sheet.getByRole("grid")).toHaveAccessibleName("January 1");
+  await expect(sheet.getByRole("grid")).toHaveAccessibleName("January 1900");
+  await expect(
+    sheet.getByRole("button", { name: "Previous month", exact: true }),
+  ).toBeDisabled();
+  const typed = sheet.getByLabel("Type a date");
+  await expect(typed).toHaveAttribute("min", "1900-01-01");
+  await expect(typed).toHaveAttribute("max", "9999-12-31");
+  // An earlier date in a link opens today, as an invalid one does.
+  for (const date of ["1899-12-31", "0001-01-01"]) {
+    await page.goto(`/food?date=${date}`);
+    await expect(dateChooser(page)).toHaveAccessibleName(
+      /^Choose date\. Showing today, /,
+    );
+  }
 });
 
 test("a modified or middle click on the date card leaves focus in its own tab", async ({

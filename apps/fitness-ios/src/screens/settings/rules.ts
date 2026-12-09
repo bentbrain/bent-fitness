@@ -18,6 +18,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Exercise, RecordEntry, Routine, Settings } from "@bent/fitness-contracts/domain";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
+import { keepsToCalendar } from "@bent/fitness-contracts/date-nav";
 import type { photoTypes } from "@bent/fitness-contracts";
 import { z } from "zod";
 
@@ -53,6 +54,8 @@ const fieldHelp: Partial<Record<string, { id: string; text: string }>> = {
   startDate: { id: "start-date", text: "Plan start date: choose a date." },
   introductionWeeks: { id: "introduction", text: "Introduction: enter a whole number of weeks from 0 to 8." },
 };
+/** The plan start date before 1 January 1900. */
+export const startDateTooEarly = { id: "start-date", text: "Plan start date: choose 1 January 1900 or later." };
 const exerciseHelp: Partial<Record<string, { id: string; text: string }>> = {
   sets: { id: "sets", text: "enter 1 to 8 sets." },
   min: { id: "min", text: "enter a minimum from 1 to 600." },
@@ -95,13 +98,18 @@ export function describeIssue(issue: z.core.$ZodIssue | undefined, draft: Settin
   return help ?? { text: "Check the highlighted settings and try again." };
 }
 
-/** Validates edited settings; on failure, the sentence and the field to fix. */
+/**
+ * Validates edited settings; on failure, the sentence and the field to fix.
+ * The plan start date can keep the `saved` settings' date.
+ */
 export function checkSettings(
   candidate: Settings,
+  saved?: Settings,
 ): { data: Settings; error?: undefined } | { data?: undefined; error: { text: string; id?: string } } {
   // Settings may hold no routines only while onboarding waits for a first
   // plan, so the editors keep at least one.
   if (candidate.routines.length === 0) return { error: { text: "Keep 1 to 8 routines." } };
+  if (!keepsToCalendar(candidate.startDate, saved?.startDate)) return { error: startDateTooEarly };
   const result = settingsSchema.safeParse(candidate);
   if (result.success) return { data: result.data };
   return { error: describeIssue(result.error.issues[0], candidate) };

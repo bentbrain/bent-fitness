@@ -67,7 +67,7 @@ export function useSettingsEditor(extraDirty: (saved: Settings) => boolean = () 
 
   /** Validates and queues `candidate`. True once it is queued. */
   function save(candidate: Settings) {
-    const checked = checkSettings(candidate);
+    const checked = checkSettings(candidate, saved);
     if (!checked.data) {
       fail(checked.error.text, checked.error.id);
       return false;
