@@ -144,6 +144,28 @@ describe("app API client", () => {
     await expect(api.loadRecords()).rejects.toBeInstanceOf(SignedOutError);
   });
 
+  test("a request Fitness doesn't answer by the deadline stops and fails as a connection error", async () => {
+    const { source } = session();
+    const stopped: boolean[] = [];
+    // Like fetch, the request rejects once its signal aborts.
+    const api = createApi(
+      "https://fitness.example",
+      source,
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            stopped.push(true);
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        }),
+      10,
+    );
+    const load = api.loadRecords();
+    await expect(load).rejects.toBeInstanceOf(OfflineError);
+    await expect(load).rejects.toThrow("Fitness didn't answer in time. Your changes stay on this iPhone.");
+    expect(stopped).toEqual([true]);
+  });
+
   test("sends an illustration report and reads whether it was new", async () => {
     const { source } = session();
     const sent: { url: string; body: unknown }[] = [];
