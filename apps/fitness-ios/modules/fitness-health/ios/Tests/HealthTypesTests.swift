@@ -40,9 +40,12 @@ final class HealthTypesTests: XCTestCase {
   private static let checkedPattern = #"^(toShare: \[\], read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
 
   /// The calls in this source that ask HealthKit about a set of types, and
-  /// whether each uses a checked set.
+  /// whether each uses a checked set. Photos' own `requestAuthorization`, for
+  /// saving share cards, isn't a HealthKit call.
   private func calls(in source: String) throws -> [(arguments: String, checked: Bool)] {
-    let call = try NSRegularExpression(pattern: #"\b("# + Self.callNames.joined(separator: "|") + #")\(([^)]*)\)"#)
+    let call = try NSRegularExpression(
+      pattern: #"(?<!PHPhotoLibrary\.)\b("# + Self.callNames.joined(separator: "|") + #")\(([^)]*)\)"#
+    )
     let checked = try NSRegularExpression(pattern: Self.checkedPattern)
     let text = source as NSString
     return call.matches(in: source, range: NSRange(location: 0, length: text.length)).map { match in
@@ -66,6 +69,7 @@ final class HealthTypesTests: XCTestCase {
     }
     let checked = "try await store.statusForAuthorizationRequest(toShare: [], read: HealthTypes.Check.accessAsked.types)"
     XCTAssertEqual(try calls(in: checked).map(\.checked), [true])
+    XCTAssertTrue(try calls(in: "await PHPhotoLibrary.requestAuthorization(for: .addOnly)").isEmpty)
   }
 
   /// Every authorization request, status check and limited-history lookup
