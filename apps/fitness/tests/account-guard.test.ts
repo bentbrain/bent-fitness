@@ -466,3 +466,147 @@ test("account data leaves the page only once the server confirms its account, an
   expect(asked.sort()).toEqual(["user_a", "user_b"]);
   expect(released).toEqual(["confirmed", "offline changes", "together"]);
 });
+
+test("a refusal for nobody asks Clerk to check the session again, once while it checks", async () => {
+  const guard = await freshGuard("sign-in check");
+  // Without a check set, the refusal still fails the request.
+  expect(() => guard.checkAnswer("user_a", "")).toThrow(guard.SignedOut);
+  await guard.checkSignIn();
+
+  let checks = 0;
+  let finish = () => {};
+  const stop = guard.checkSignInWith(() => {
+    checks++;
+    return new Promise<void>((resolve) => (finish = resolve));
+  });
+  answerAll(200, "");
+  const read = () =>
+    guard.fetchForAccount("user_a", "/api/export", {}, (r) => r.text());
+  await expect(read()).rejects.toThrow(guard.SignedOut);
+  await expect(read()).rejects.toThrow(guard.SignedOut);
+  expect(checks).toBe(1);
+  // Callers wait for the check that's running.
+  let settled = false;
+  const waiting = guard.checkSignIn().then(() => (settled = true));
+  await pauseFor(5);
+  expect(settled).toBe(false);
+  finish();
+  await waiting;
+  // The next refusal checks again, and a failed check still settles.
+  stop();
+  guard.checkSignInWith(async () => {
+    checks++;
+    throw new Error("Clerk unreachable");
+  });
+  expect(() => guard.checkAnswer("user_a", "")).toThrow(guard.SignedOut);
+  await guard.checkSignIn();
+  expect(checks).toBe(2);
+
+  // An answer for the account, or for another, asks nothing.
+  expect(() => guard.checkAnswer("user_a", "user_a")).not.toThrow();
+  expect(() => guard.checkAnswer("user_a", "user_b")).toThrow(
+    guard.AccountSwitched,
+  );
+  expect(checks).toBe(2);
+});
+
+test("a refused request runs once more only while Clerk still reports its session", async () => {
+  const guard = await freshGuard("send after check");
+  let session: string | null = "sess_a";
+  let ends = false;
+  guard.checkSignInWith(async () => {
+    // Clerk finds the session ended, and signs the page out.
+    if (ends) session = null;
+  });
+  const live = new AbortController().signal;
+  /** A request the server refuses for nobody `refusals` times. */
+  const refusedFor = (refusals: number) => {
+    let sent = 0;
+    return {
+      send: async () => {
+        sent++;
+        if (sent <= refusals) throw new guard.SignedOut();
+        return "records";
+      },
+      sent: () => sent,
+    };
+  };
+
+  // Fitness couldn't confirm the session for a moment.
+  const once = refusedFor(1);
+  expect(
+    await guard.sendAfterSignInCheck(once.send, () => session, live, 1),
+  ).toBe("records");
+  expect(once.sent()).toBe(2);
+
+  // A second refusal stands.
+  const twice = refusedFor(2);
+  await expect(
+    guard.sendAfterSignInCheck(twice.send, () => session, live, 1),
+  ).rejects.toThrow(guard.SignedOut);
+  expect(twice.sent()).toBe(2);
+
+  // Clerk ended the session: the page signs out, and nothing is sent again.
+  ends = true;
+  const ended = refusedFor(1);
+  await expect(
+    guard.sendAfterSignInCheck(ended.send, () => session, live, 1),
+  ).rejects.toThrow(guard.SignedOut);
+  expect(ended.sent()).toBe(1);
+
+  // Nothing is sent again without a session, after the request stopped, or
+  // for any other failure.
+  ends = false;
+  const none = refusedFor(1);
+  await expect(
+    guard.sendAfterSignInCheck(none.send, () => null, live, 1),
+  ).rejects.toThrow(guard.SignedOut);
+  expect(none.sent()).toBe(1);
+  session = "sess_a";
+  const stopped = new AbortController();
+  stopped.abort();
+  const aborted = refusedFor(1);
+  await expect(
+    guard.sendAfterSignInCheck(aborted.send, () => session, stopped.signal, 1),
+  ).rejects.toThrow(guard.SignedOut);
+  expect(aborted.sent()).toBe(1);
+  let failures = 0;
+  await expect(
+    guard.sendAfterSignInCheck(
+      async () => {
+        failures++;
+        throw new Error("Fitness answered 500.");
+      },
+      () => session,
+      live,
+      1,
+    ),
+  ).rejects.toThrow("Fitness answered 500.");
+  expect(failures).toBe(1);
+
+  // Another session signed in while Clerk checked: the refusal stands.
+  guard.checkSignInWith(async () => {
+    session = "sess_b";
+  });
+  const switched = refusedFor(1);
+  await expect(
+    guard.sendAfterSignInCheck(switched.send, () => session, live, 1),
+  ).rejects.toThrow(guard.SignedOut);
+  expect(switched.sent()).toBe(1);
+
+  // A request that stops while Clerk is still checking fails at once. The
+  // check never settles, so this runs last.
+  guard.checkSignInWith(() => new Promise<void>(() => {}));
+  const stopping = new AbortController();
+  const stalled = refusedFor(1);
+  const waiting = guard.sendAfterSignInCheck(
+    stalled.send,
+    () => session,
+    stopping.signal,
+    1,
+  );
+  await pauseFor(5);
+  stopping.abort();
+  await expect(waiting).rejects.toThrow(guard.SignedOut);
+  expect(stalled.sent()).toBe(1);
+});
