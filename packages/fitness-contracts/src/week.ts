@@ -22,6 +22,7 @@ import {
   unplannedWorkoutSessionId,
 } from "./domain";
 import { weekDates } from "./date-nav";
+import { distinctNames } from "./places";
 import type { PlanState, RingSegment, SessionKind } from "./logbook";
 import {
   plannedRunContract,
@@ -200,7 +201,11 @@ export type DayState = "done" | "missed" | "planned" | "rest";
 /**
  * The planned session's status and any training recorded on the day. The
  * repeating week counts from the plan's start date; dated plans, added
- * sessions and recorded training show before it too.
+ * sessions and recorded training show before it too. Each session has a
+ * name no other session that day has: sessions with the same name carry
+ * their place among them, as in "Strength A (1 of 2)". Names compare
+ * exactly, so the server and every device name a day's sessions alike,
+ * whatever their language.
  */
 export function dayInfo(
   settings: Settings,
@@ -211,13 +216,12 @@ export function dayInfo(
 ) {
   const done = activity.get(day);
   const results = sessionResults(plans, done);
-  const names = plans.map(sessionName);
+  const names = distinctNames(
+    plans.map(sessionName),
+    (name, place) => `${name} (${place})`,
+    (name) => name,
+  );
   const sessions = plans.map((plan, index) => {
-    const name = sessionName(plan);
-    const duplicates = names.filter((item) => item === name).length;
-    const position = names
-      .slice(0, index + 1)
-      .filter((item) => item === name).length;
     const resultId = results.get(plan.id);
     const state: DayState = resultId
       ? "done"
@@ -226,7 +230,7 @@ export function dayInfo(
         : "planned";
     return {
       plan,
-      name: duplicates > 1 ? `${name} (${position} of ${duplicates})` : name,
+      name: names[index] ?? sessionName(plan),
       state,
       status: sessionStatus[state],
       resultId,

@@ -448,6 +448,59 @@ describe("additional sessions on a date", () => {
     ).toBe(7);
   });
 
+  test("gives every session on a day a name no other session there reads the same as", () => {
+    // Thursday is a rest day with three added sessions, one of whose
+    // routines is named like another session's placed name.
+    const thursday = days[3]!;
+    const added = (index: number, name: string): ExtraSession => ({
+      id: `00000000-0000-4000-8000-00000000008${index}`,
+      type: "strength",
+      routine: {
+        ...routineA,
+        id: `00000000-0000-4000-8000-0000000000d${index}`,
+        name,
+      },
+    });
+    const day = dayInfo(
+      {
+        ...settings,
+        extraSessions: {
+          [thursday]: [
+            added(1, "Strength A"),
+            added(2, "Strength A"),
+            added(3, "Strength A (1 of 2)"),
+          ],
+        },
+      },
+      new Map(),
+      thursday,
+      monday,
+    );
+    expect(day.sessions.map(({ name }) => name)).toEqual([
+      "Strength A (1 of 2) (1 of 2)",
+      "Strength A (2 of 2)",
+      "Strength A (1 of 2) (2 of 2)",
+    ]);
+    // Names compare exactly, so they don't depend on the language that
+    // folds letters for the agent bridge.
+    const easyRun: ExtraSession = {
+      id: "00000000-0000-4000-8000-000000000084",
+      type: "run",
+      run: {
+        name: "easy run",
+        steps: [{ name: "Run", metric: "time", target: 1800 }],
+      },
+    };
+    expect(
+      dayInfo(
+        { ...settings, extraSessions: { [thursday]: [easy, easyRun] } },
+        new Map(),
+        thursday,
+        monday,
+      ).sessions.map(({ name }) => name),
+    ).toEqual(["Easy run", "easy run"]);
+  });
+
   test("keeps a completed regular strength slot even when its recorded routine differed", () => {
     const records = [record(finishedWorkout(monday, routineB))];
     const added: Settings = {
