@@ -480,18 +480,6 @@ jobs:
             ~/Library/Caches/ReactNative
             ~/Library/Caches/CocoaPods
           key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
-      # Expo's build phase builds ExpoModulesJSI.xcframework again whenever
-      # a hash of its sources, the JSI headers, React Native and Xcode differs
-      # from the one stored beside each slice. That hash reads only some of
-      # the headers the framework compiles against, so the key also changes
-      # with every installed package version and every Bun patch: bun.lock,
-      # the root package.json's patchedDependencies and Bun's patches folder.
-      - name: Restore the ExpoModulesJSI framework
-        id: expo-modules-jsi
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: node_modules/expo-modules-jsi/apple/Products
-          key: fitness-ios-expo-modules-jsi-v2-xcode-26.6-${{ hashFiles('bun.lock', 'package.json', 'patches/**') }}
       - name: Generate the production native project
         run: node scripts/native.mjs prebuild
       - name: Save the React Native and CocoaPods downloads
@@ -502,6 +490,21 @@ jobs:
             ~/Library/Caches/ReactNative
             ~/Library/Caches/CocoaPods
           key: ${{ steps.downloads.outputs.cache-primary-key }}
+      # Expo's build phase builds ExpoModulesJSI.xcframework again whenever
+      # a hash of its sources, the JSI headers, React Native and Xcode differs
+      # from the one stored beside each slice. That hash reads only some of
+      # the headers the framework compiles against, so the key also changes
+      # with every pod that pod install resolved (Podfile.lock records each pod's
+      # version and source), every installed package version and every Bun
+      # patch.
+      - name: Restore the ExpoModulesJSI framework
+        id: expo-modules-jsi
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: >-
+            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
+            'package.json', 'patches/**') }}
       - name: Restore the compilation cache
         id: compilation-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

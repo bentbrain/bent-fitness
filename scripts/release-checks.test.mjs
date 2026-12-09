@@ -178,7 +178,9 @@ const expoModulesJsiRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
   "          path: node_modules/expo-modules-jsi/apple/Products\n" +
-  "          key: fitness-ios-expo-modules-jsi-v2-xcode-26.6-${{ hashFiles('bun.lock', 'package.json', 'patches/**') }}\n";
+  "          key: >-\n" +
+  "            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
+  "            'package.json', 'patches/**') }}\n";
 
 test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
   const quality = qualityJob(await qualitySource(), "fitness-ios-native-suite");
@@ -210,7 +212,9 @@ test("Quality's native suite reads the compilation and download caches main's pr
       name,
     );
     assert.ok(at(compilationCacheRestore) < at("native.mjs build\n"), name);
-    assert.ok(at(expoModulesJsiRestore) < at("native.mjs prebuild\n"), name);
+    // The key reads the Podfile.lock that prebuild's pod install writes.
+    assert.ok(at("native.mjs prebuild\n") < at(expoModulesJsiRestore), name);
+    assert.ok(at(expoModulesJsiRestore) < at("native.mjs build\n"), name);
     assert.ok(
       at("native.mjs build\n") <
         at("name: Save the ExpoModulesJSI framework\n"),
