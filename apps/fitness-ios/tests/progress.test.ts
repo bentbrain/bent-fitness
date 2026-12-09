@@ -9,6 +9,7 @@ import {
   applyText,
   changeSet,
   commitTyped,
+  correctionInputLayout,
   fieldKey,
   fieldText,
   setKeys,
@@ -521,6 +522,17 @@ describe("history", () => {
 
 describe("correction inputs", () => {
   const draft: Workout = { ...workout("2026-11-02"), finishedAt: null };
+
+  test("four inputs pair up below 360 points and stay narrow in one row from 360", () => {
+    expect(correctionInputLayout(4, 320, false)).toBe("paired");
+    expect(correctionInputLayout(4, 359, false)).toBe("paired");
+    expect(correctionInputLayout(4, 360, false)).toBe("dense");
+    expect(correctionInputLayout(4, 390, false)).toBe("dense");
+    expect(correctionInputLayout(3, 320, false)).toBe("row");
+    expect(correctionInputLayout(3, 390, false)).toBe("row");
+    expect(correctionInputLayout(4, 390, true)).toBe("paired");
+    expect(correctionInputLayout(3, 390, true)).toBe("paired");
+  });
 
   test("shows typed text or the saved value", () => {
     const key = fieldKey(0, 0, "loadKg");

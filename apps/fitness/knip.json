@@ -6,12 +6,13 @@
     "tests/**/*.test.ts",
     "tests/preload.ts",
     "e2e/**/*.spec.ts",
+    "e2e/*-harness.tsx",
     "scripts/*.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
     "tests/**/*.ts",
-    "e2e/**/*.ts",
+    "e2e/**/*.{ts,tsx}",
     "scripts/*.ts"
   ],
   "ignoreDependencies": ["@bent/design-tokens"],
