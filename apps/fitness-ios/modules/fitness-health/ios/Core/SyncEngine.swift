@@ -199,7 +199,7 @@ public struct SyncEngine: Sendable {
         // Sync now with nothing new to send still learns whether Fitness
         // stores run details and the workout's distance in them.
         if force && counts.isEmpty { try await probeRunDetails(&state) }
-        let caughtUp = state.runDetails?.resent == true && (state.workoutDistance.map { $0.resent == true } ?? true)
+        let caughtUp = state.runDetails?.resent == true
         try await resendRunDetails(&state, \.runDetails)
         if state.runDetails?.resent == true { try await resendRunDetails(&state, \.workoutDistance) }
         if force && caughtUp { try await resendRecentRunDetails(&state) }

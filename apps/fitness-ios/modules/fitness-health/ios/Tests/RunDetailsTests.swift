@@ -488,6 +488,31 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertEqual(sentDetails(h).count, 2)
   }
 
+  func testASplitRequestWhoseFirstHalfWentBeforeTheRaiseLeavesTheDistanceResendToRun() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start), Sample.run(2, date("2026-11-19T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    try await h.engine().run(mode: .foreground)
+    h.fitness.storeRunDetails(true)
+    let probe = h.fitness.received.count + 1
+    // The first resend request is too large, so it goes in halves, and
+    // Fitness stores 18 between them.
+    h.fitness.script(
+      .pass, .reply(HTTPReply(status: 413, body: Data(#"{"error":"big","code":"payload_too_large"}"#.utf8))))
+    let fitness = h.fitness
+    fitness.onRequest { count in if count == probe + 1 { fitness.storeWorkoutDistance(true) } }
+    try await h.engine().run(mode: .foreground, force: true)
+    fitness.onRequest(nil)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertNil(h.state.workoutDistance)
+    // Run 1 went before the raise, so a later reply starts the distance resend.
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(h.state.workoutDistance?.resent, true)
+    // Both halves, the distance resend, then Sync now's recent runs.
+    XCTAssertEqual(sentDetails(h).count, 6)
+  }
+
   func testTheDistanceResendResumesAfterAStopAndFollowsAnUnfinishedDetailsResend() async throws {
     var h = harness()
     h.limits.detailedRuns = 2

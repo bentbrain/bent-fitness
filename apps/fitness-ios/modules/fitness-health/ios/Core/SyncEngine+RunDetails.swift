@@ -14,7 +14,9 @@ extension SyncEngine {
     var workoutDistance = false
   }
 
-  /// Sends the earlier half, then the later one.
+  /// Sends the earlier half, then the later one. The halves say Fitness
+  /// stores the workout's distance only when both do, since a half Fitness
+  /// stored under an earlier contract left the distance out.
   func uploadHalves(
     _ samples: [HealthSample], expectedTimezone: String?, details: Bool
   ) async throws -> Uploaded {
@@ -24,7 +26,7 @@ extension SyncEngine {
     return Uploaded(
       outcomes: first.outcomes + second.outcomes, timezone: second.timezone ?? first.timezone,
       runDetails: first.runDetails || second.runDetails,
-      workoutDistance: first.workoutDistance || second.workoutDistance)
+      workoutDistance: first.workoutDistance && second.workoutDistance)
   }
 
   /// Starts sending run details once a reply says Fitness stores them, and
