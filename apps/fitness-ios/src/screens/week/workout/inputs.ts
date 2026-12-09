@@ -430,3 +430,13 @@ export function setInputs(prescription: Exercise, units: Units): SetInput[] {
   if (!seconds) inputs.push({ field: "rir", heading: "Reps left", spoken: "reps in reserve", integer: true });
   return inputs;
 }
+
+/**
+ * Whether a set row shows its inputs two to a row, each under its own
+ * heading: a row of four on a screen narrower than 360 points, where four
+ * in a line would cut off a weight such as 12.25. The website pairs them
+ * below 360px too.
+ */
+export function pairsSetInputs(count: number, screenWidth: number) {
+  return count > 3 && screenWidth < 360;
+}
