@@ -68,7 +68,7 @@ export function BodyScreen() {
   const limits = weightLimits(units);
 
   function save() {
-    const result = parseWeighIn(formDate, weight, units);
+    const result = parseWeighIn(formDate, weight, units, editing?.date);
     if ("error" in result) {
       setError(result.error);
       setSaved("");

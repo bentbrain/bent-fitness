@@ -268,6 +268,9 @@ describe("progress summary", () => {
     expect(parseWeighIn("", "80", "kg")).toEqual({ error: "Enter a valid date and weight." });
     expect(parseWeighIn("1899-12-31", "80", "kg")).toEqual({ error: "Choose 1 January 1900 or later." });
     expect(parseWeighIn("1900-01-01", "80", "kg")).toHaveProperty("data");
+    // An edited weigh-in keeps its saved date.
+    expect(parseWeighIn("1890-05-15", "80", "kg", "1890-05-15")).toHaveProperty("data");
+    expect(parseWeighIn("1890-05-16", "80", "kg", "1890-05-15")).toEqual({ error: "Choose 1 January 1900 or later." });
     expect(parseWeighIn("2026-11-02", "80,5", "kg")).toEqual({
       data: { kind: "weight", date: "2026-11-02", kg: 80.5 },
     });

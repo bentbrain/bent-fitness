@@ -179,11 +179,15 @@ export function weightLimits(units: Units) {
   };
 }
 
-/** Checks a typed weigh-in. Returns the record to save or a message. */
+/**
+ * Checks a typed weigh-in. Returns the record to save or a message. `saved`
+ * is the edited weigh-in's date, which it can keep.
+ */
 export function parseWeighIn(
   date: string,
   text: string,
   units: Units,
+  saved?: string,
 ): { error: string } | { data: Extract<RecordEntry["data"], { kind: "weight" }> } {
   const trimmed = text.trim().replace(",", ".");
   const value = Number(trimmed);
@@ -193,7 +197,7 @@ export function parseWeighIn(
     return { error: `Enter a weight from ${limits.min} to ${limits.max} ${units}.` };
   const result = weightSchema.safeParse({ kind: "weight", date, kg: toKg(value, units) });
   if (!result.success) return { error: "Enter a valid date and weight." };
-  return keepsToCalendar(result.data.date) ? { data: result.data } : { error: earliestDayText };
+  return keepsToCalendar(result.data.date, saved) ? { data: result.data } : { error: earliestDayText };
 }
 
 /** The latest weigh-in saved for a date, which a new weigh-in replaces. */

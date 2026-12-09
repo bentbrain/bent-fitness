@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { AppState } from "react-native";
+import { isChoosableDay } from "@bent/fitness-contracts/date-nav";
 import { localDate } from "@bent/fitness-contracts/domain";
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import { FitnessHealth } from "../../modules/fitness-health";
@@ -244,7 +245,9 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       today,
       date,
       selected,
-      setDate: (next) => setSelected(next === today ? null : next),
+      // A day the date card can't show, such as one before 1900, shows today,
+      // as it does in a website link.
+      setDate: (next) => setSelected(next === today || !isChoosableDay(next) ? null : next),
       inputPending,
       setInputPending,
       api,
