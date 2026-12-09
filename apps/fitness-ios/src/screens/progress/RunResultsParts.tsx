@@ -84,7 +84,8 @@ function Head({ children, className }: { children: string; className?: string })
   );
 }
 
-type Fact = { icon: SFSymbol; text: string; label: string; key: string };
+type FactKey = "heartRate" | "climb" | "energy" | "weather" | "effort";
+type Fact = { icon: SFSymbol; text: string; label: string; key: FactKey };
 
 /** The run's other figures, as icons with numbers. */
 function runFacts(details: RunDetails): Fact[] {
@@ -139,6 +140,58 @@ function runFacts(details: RunDetails): Fact[] {
       : null,
   ];
   return facts.filter((fact) => fact !== null);
+}
+
+const factsRowClass = "mt-3 flex-row flex-wrap gap-x-3 gap-y-1";
+const factClass = "flex-row items-center gap-1";
+const factTextClass = "font-mono text-[13px] leading-4";
+
+/**
+ * Each figure's slot: at least as wide as this text in the current text
+ * size, while loading and once loaded. A full line of figures then wraps
+ * onto the same rows as its skeleton.
+ */
+const factSlots: Record<FactKey, string> = {
+  heartRate: "000",
+  climb: "000 m",
+  energy: "0000",
+  weather: "00°",
+  effort: "00/10",
+};
+
+/** A figure's text in its slot. The slot's text has no height, so it only sets the width. */
+function FactText({ slot, text }: { slot: FactKey; text: string }) {
+  return (
+    <View>
+      <AppText tone="muted" numeric className={factTextClass}>
+        {text}
+      </AppText>
+      <AppText numeric className={cn(factTextClass, "h-0 opacity-0")} {...hidden}>
+        {factSlots[slot]}
+      </AppText>
+    </View>
+  );
+}
+
+/**
+ * Holds the figures' line while the details load: one placeholder per
+ * figure, each in its figure's slot, so it grows with the text size and
+ * wraps like a full line of figures.
+ */
+function FactsSkeleton() {
+  return (
+    <View className={factsRowClass} {...hidden} testID="run-results-facts-loading">
+      {Object.values(factSlots).map((text, index) => (
+        <View key={index} className={factClass}>
+          <View className="size-[15px]" />
+          <AppText numeric className={cn(factTextClass, "opacity-0")}>
+            {text}
+          </AppText>
+          <Skeleton className="absolute inset-0" />
+        </View>
+      ))}
+    </View>
+  );
 }
 
 /** One large figure with its unit in small caps beneath. */
@@ -245,18 +298,16 @@ export function RunHeader({
         />
       </View>
       {facts.length ? (
-        <View className="mt-3 flex-row flex-wrap gap-x-3 gap-y-1" testID="run-results-facts">
+        <View className={factsRowClass} testID="run-results-facts">
           {facts.map((fact) => (
-            <View key={fact.key} accessible accessibilityLabel={fact.label} className="flex-row items-center gap-1">
+            <View key={fact.key} accessible accessibilityLabel={fact.label} className={factClass}>
               <Symbol name={fact.icon} size={15} tintColorClassName="accent-foreground-muted" />
-              <AppText tone="muted" numeric className="font-mono text-[13px] leading-4">
-                {fact.text}
-              </AppText>
+              <FactText slot={fact.key} text={fact.text} />
             </View>
           ))}
         </View>
       ) : factsLoading ? (
-        <Skeleton className="mt-3 h-4 w-48" />
+        <FactsSkeleton />
       ) : null}
       {children}
     </View>

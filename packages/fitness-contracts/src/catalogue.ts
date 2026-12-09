@@ -26,6 +26,8 @@ export const equipmentTypes = [
   "dip-station",
   "resistance-bands",
   "suspension-trainer",
+  // Records contract 17.
+  "wall-chair-counter",
 ] as const;
 export type EquipmentType = (typeof equipmentTypes)[number];
 
@@ -49,7 +51,30 @@ export const equipmentNames: Record<EquipmentType, string> = {
   "dip-station": "Dip station",
   "resistance-bands": "Resistance bands",
   "suspension-trainer": "Suspension trainer",
+  "wall-chair-counter": "Wall, chair or counter",
 };
+
+/**
+ * Equipment each records contract after 3 added. Builds before it can't
+ * read a list that names it.
+ */
+const addedEquipment: Partial<Record<EquipmentType, number>> = {
+  "wall-chair-counter": 17,
+};
+/** The oldest records contract whose builds know equipment `item`. */
+export function equipmentContract(item: EquipmentType) {
+  return addedEquipment[item] ?? 1;
+}
+/**
+ * The items of `items` a build can save while Fitness stores records up to
+ * `contract`.
+ */
+export function storedEquipment(
+  items: readonly EquipmentType[],
+  contract: number,
+): EquipmentType[] {
+  return items.filter((item) => equipmentContract(item) <= contract);
+}
 
 /** Equipment that also serves as another: an adjustable bench lays flat. */
 const alsoServes: Partial<Record<EquipmentType, EquipmentType[]>> = {
@@ -118,7 +143,10 @@ export type CatalogueExercise = {
    * under any of these names, or `name`, links to this entry.
    */
   aliases?: string[];
-  /** Every item the exercise needs. An empty list needs only the floor. */
+  /**
+   * Every item the exercise needs. An empty list needs only the floor;
+   * `wall-chair-counter` is something sturdy to lean on or hold.
+   */
   equipment: EquipmentType[];
   load: LoadType;
   pattern: MovementPattern;
@@ -636,6 +664,21 @@ export const catalogue: CatalogueExercise[] = [
     side: true,
   }),
   entry({
+    id: "wall-sit",
+    name: "Wall sit",
+    aliases: ["Wall squat", "Wall squat hold", "Wall sit hold"],
+    equipment: ["wall-chair-counter"],
+    load: "bodyweight",
+    pattern: "squat",
+    muscles: ["quads", "glutes"],
+    level: "beginner",
+    sets: 3,
+    min: 20,
+    max: 45,
+    rest: 90,
+    mode: "seconds",
+  }),
+  entry({
     id: "glute-bridge",
     name: "Glute bridge",
     aliases: ["Bodyweight glute bridge", "Hip bridge", "Floor bridge"],
@@ -669,6 +712,21 @@ export const catalogue: CatalogueExercise[] = [
     side: true,
   }),
   entry({
+    id: "single-leg-calf-raise",
+    name: "Single-leg calf raise",
+    aliases: ["One-leg calf raise", "Single-leg heel raise"],
+    equipment: ["wall-chair-counter"],
+    load: "bodyweight",
+    pattern: "isolation",
+    muscles: ["calves"],
+    level: "beginner",
+    sets: 3,
+    min: 10,
+    max: 15,
+    rest: 75,
+    side: true,
+  }),
+  entry({
     id: "push-up",
     name: "Push-up",
     aliases: ["Pushup", "Press-up", "Bodyweight push-up"],
@@ -681,6 +739,20 @@ export const catalogue: CatalogueExercise[] = [
     min: 6,
     max: 12,
     rest: 120,
+  }),
+  entry({
+    id: "incline-push-up",
+    name: "Incline push-up",
+    aliases: ["Incline pushup", "Incline press-up", "Counter push-up"],
+    equipment: ["wall-chair-counter"],
+    load: "bodyweight",
+    pattern: "horizontal-push",
+    muscles: ["chest", "triceps", "shoulders"],
+    level: "beginner",
+    sets: 3,
+    min: 8,
+    max: 15,
+    rest: 90,
   }),
   entry({
     id: "knee-push-up",

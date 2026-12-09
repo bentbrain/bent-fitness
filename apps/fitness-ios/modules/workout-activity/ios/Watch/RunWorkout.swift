@@ -14,7 +14,10 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   @Published private(set) var waitingToStart = false
   @Published private(set) var paused = false
   @Published private(set) var saving = false
-  @Published private(set) var message: String?
+  /// A run message replaces an earlier iPhone command error.
+  @Published private(set) var message: String? {
+    didSet { if message != nil { WatchConnection.shared.clearCommandError() } }
+  }
   @Published private(set) var seconds = 0.0
   @Published private(set) var metres = 0.0
   @Published private(set) var paceFeedback: String?

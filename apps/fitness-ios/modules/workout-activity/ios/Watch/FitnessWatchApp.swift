@@ -117,6 +117,11 @@ private struct WorkoutView: View {
       if phase == .active { Task { await run.resolvePendingEffort() } }
       strength.setWatchForeground(phase == .active)
     }
+    // The most recent message shows. A run message clears an earlier command error as it is set,
+    // and a later command error replaces an earlier run message.
+    .onChange(of: phone.message) { _, message in
+      if message != nil { run.dismissMessage() }
+    }
     .onChange(of: runMessage) { _, message in
       if let message { AccessibilityNotification.Announcement(message).post() }
     }

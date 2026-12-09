@@ -1,0 +1,48 @@
+{
+  "id": "single-leg-calf-raise",
+  "video": {
+    "id": "kZSJlG6ntWg",
+    "title": "How to do Single Leg Heel Raise - Strength Exercise - Wellen",
+    "channel": "Wellen",
+    "demo": [26, 36]
+  },
+  "variation": {
+    "title": "Single-leg calf raise with chair support",
+    "summary": "Single-leg calf raise on flat floor with one hand on a chair back for balance: standing on one foot with the other foot lifted behind, rising onto the ball of the foot as high as possible and lowering slowly.",
+    "equipment": "Flat floor and a sturdy chair, its backrest used as a handhold for balance.",
+    "position": "Standing tall just behind a chair, close to its backrest, with the hand on that side resting on top of the backrest and the other arm relaxed at the side. Standing leg straight, foot flat with the toes pointing forward. Other knee bent so that foot is lifted off the floor behind the body.",
+    "grip": "One hand resting lightly on top of the chair's backrest, for balance only.",
+    "range": "Bottom: standing heel flat on the floor, knee straight. Top: heel raised as high as possible onto the ball of the foot, ankle straight rather than rolling in or out, the whole body rising straight up. The heel lowers slowly back to the floor. The lifted foot stays off the floor throughout.",
+    "views": ["SIDE VIEW", "REAR THREE-QUARTER"],
+    "viewDetails": [
+      "Strict side view at knee height with the chair in front of the lifter, showing the standing heel rising onto the ball of the foot, the straight knee and the lifted foot behind.",
+      "Camera behind and to one side at knee height showing the standing heel rising straight up without the ankle rolling, and the hand on the chair back."
+    ],
+    "phases": [
+      {
+        "label": "1 · SET",
+        "pose": "Standing on one foot behind the chair, heel flat, other foot lifted behind with the knee bent, one hand on the chair back. No arrows."
+      },
+      {
+        "label": "2 · RISE",
+        "pose": "Up on the ball of the standing foot, heel as high as possible, knee straight, body tall, lifted foot still off the floor. Arrow beside the heel points up."
+      },
+      {
+        "label": "3 · LOWER",
+        "pose": "Heel halfway back down toward the floor, lowering slowly, lifted foot still off the floor. Arrow beside the heel points down."
+      }
+    ],
+    "footer": [
+      "Rise as high as you can",
+      "Hand for balance only",
+      "Lower slowly"
+    ],
+    "fixed": "the ball of the standing foot on the floor, the chair, and the hand resting on its backrest"
+  },
+  "checksums": {
+    "guide": "d5f7b106ce9418d1755cd4abe67d2b31f9977b59f97c560fb2828aeb227226ec",
+    "source": "b0c6cacfeebbdc3fa639af37a6e0e8f1e1894217ba03454096de6c0dda953740",
+    "illustration": "",
+    "thumbnail": ""
+  }
+}

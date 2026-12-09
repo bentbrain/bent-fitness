@@ -154,6 +154,49 @@ async function watchForSecret(page: Page, text: string = secret) {
 }
 const secretShown = (page: Page) =>
   page.evaluate(() => Reflect.get(window, "__secret"));
+/** One showing of a document: how it opened, and whether A's goal showed. */
+type Showing = { restored: boolean; shown: boolean };
+/**
+ * Notes, for each document the page opens from now on, whether `text`, by
+ * default A's goal, shows on it from the moment it opens, as text or in a
+ * visible field. A document the back/forward cache brings back starts a new
+ * note at its `pageshow`, and is checked there and on each frame after.
+ */
+async function watchEachShowing(page: Page, text: string = secret) {
+  await page.addInitScript((text) => {
+    const showings: Showing[] = [{ restored: false, shown: false }];
+    Reflect.set(window, "__showings", showings);
+    const check = () => {
+      const current = showings.at(-1);
+      if (!current || current.shown) return;
+      if (document.body?.innerText.includes(text)) current.shown = true;
+      for (const field of document.querySelectorAll("input, textarea"))
+        if (
+          (field instanceof HTMLInputElement ||
+            field instanceof HTMLTextAreaElement) &&
+          field.value.includes(text) &&
+          field.checkVisibility()
+        )
+          current.shown = true;
+    };
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) showings.push({ restored: true, shown: false });
+      check();
+    });
+    new MutationObserver(check).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    const everyFrame = () => {
+      check();
+      requestAnimationFrame(everyFrame);
+    };
+    requestAnimationFrame(everyFrame);
+  }, text);
+}
+const showings = (page: Page) =>
+  page.evaluate((): unknown => Reflect.get(window, "__showings"));
 /**
  * Whether the page's router still holds the records the server streamed,
  * which the page drops once Clerk has reported a session.
@@ -673,46 +716,43 @@ test.describe("with the back/forward cache", () => {
     expect(await routerHoldsStream(page)).toBe(false);
   });
 
-  test("going back to a page streamed for one account after another signs in shows none of it", async ({
+  test("going back to a page streamed for one account after another signs in loads it again and shows none of it", async ({
     page,
   }) => {
     await page.goto("/");
     await signInAs(page, emailA);
     await giveSecretGoal(await ownerId(page));
+    await watchEachShowing(page);
     await page.goto("/settings");
     await expect(goalField(page)).toHaveValue(secret);
+    // The watch sees A's goal on A's page.
+    await expect
+      .poll(() => showings(page))
+      .toEqual([{ restored: false, shown: true }]);
     await page.evaluate(() => Reflect.set(window, "__left", true));
     await page.goto("/privacy");
-    // In another tab, A signs out and B signs in.
+    // In another tab, A signs out and B signs in, which changes Clerk's
+    // cookies.
     await switchInAnotherTab(page, emailB);
-    await watchForSecret(page);
     await page.goBack({ waitUntil: "commit" });
-    // The browser loads the page again for B, or brings A's page back and
-    // it locks: either way A's goal goes, and doesn't come back.
+    // Fitness answers every request with `Cache-Control: no-store`, and
+    // Chromium drops such a page from the back/forward cache once a cookie
+    // changes, or once the page fetches another such answer. So the
+    // browser loads the page again, for B. A page brought back would lock.
     await expect(onboarding(page).or(lockedMessage(page))).toBeVisible({
       timeout: 20000,
     });
-    const holdsSecret = () =>
-      page.evaluate(
-        (text) =>
-          document.body.innerText.includes(text) ||
-          [...document.querySelectorAll("input, textarea")].some(
-            (field) =>
-              (field instanceof HTMLInputElement ||
-                field instanceof HTMLTextAreaElement) &&
-              field.value.includes(text),
-          ),
-        secret,
-      );
-    await expect.poll(holdsSecret).toBe(false);
-    const { restored } = await cameBack(page);
-    test.info().annotations.push({
-      type: "back/forward cache",
-      description: restored ? "restored A's page" : "loaded the page again",
-    });
-    // A page loaded again never showed A's goal at all.
-    if (!restored) expect(await secretShown(page)).toEqual({ shown: false });
     await page.waitForTimeout(1000);
-    expect(await holdsSecret()).toBe(false);
+    const back = await cameBack(page);
+    // The page opened afresh and never showed A's goal, from its first
+    // frame on. Had Chromium brought A's page back, its `pageshow` would
+    // have started a second showing, checked from that event on.
+    expect({ ...back, showings: await showings(page) }).toEqual({
+      restored: false,
+      reasons: expect.stringContaining('"response-cache-control-no-store'),
+      showings: [{ restored: false, shown: false }],
+    });
+    // B's plan isn't set up yet.
+    await expect(onboarding(page)).toBeVisible();
   });
 });

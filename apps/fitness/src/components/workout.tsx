@@ -841,6 +841,7 @@ function SetNumber({
   max,
   step,
   boxed = true,
+  dense = false,
   onEdit,
 }: {
   inputs: WorkoutInputs;
@@ -855,6 +856,11 @@ function SetNumber({
   step: string;
   /** Draws the field's box; an unselected set's fields show only their values. */
   boxed?: boolean;
+  /**
+   * One of four fields in a row: on phones its text is 16px with less
+   * padding and no steppers, so a weight such as 12.25 shows in full.
+   */
+  dense?: boolean;
   /**
    * A person pressed the field or typed in it. Moving focus through it
    * isn't an edit. A press selects before the last set's blur can show a
@@ -897,6 +903,10 @@ function SetNumber({
         boxed
           ? "border-input bg-muted group-data-selected/set:bg-card group-data-[state=done]/set:bg-card/75"
           : "border-transparent bg-transparent",
+        // The browser's number steppers would take the room the value
+        // needs, so they're hidden; the arrow keys still step the value.
+        dense &&
+          "max-sm:[appearance:textfield] max-sm:px-0.5 max-sm:text-center max-sm:text-base max-sm:[&::-webkit-inner-spin-button]:appearance-none max-sm:[&::-webkit-outer-spin-button]:appearance-none",
       )}
       // A press selects before the last set's blur can show a message and
       // move this field. Touch sends mousedown only for a completed tap, so
@@ -1061,6 +1071,7 @@ function SetInput({
   set,
   spec,
   boxed,
+  dense,
   onEdit,
 }: {
   inputs: WorkoutInputs;
@@ -1069,6 +1080,7 @@ function SetInput({
   set: string;
   spec: SetField;
   boxed?: boolean;
+  dense?: boolean;
   onEdit?: () => void;
 }) {
   const key = fieldKey(ei, si, spec.field);
@@ -1088,6 +1100,7 @@ function SetInput({
       max={spec.max}
       step={spec.step}
       boxed={boxed}
+      dense={dense}
       onEdit={onEdit}
     />
   );
@@ -1687,8 +1700,11 @@ function ExerciseCard({
       className={current ? "mt-1 lg:mt-2.5" : "mt-0.5"}
     />
   );
+  // One track as wide as the card, so long set headings truncate rather
+  // than widen the page past a phone's screen, which would push the docked
+  // Done and Skip below it.
   return (
-    <div className="grid gap-3 pt-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-4">
       <div className="grid gap-2 px-4">
         <div className="flex items-start gap-3">
           {onClose ? (
@@ -1728,11 +1744,20 @@ function ExerciseCard({
       </div>
       <div
         aria-hidden="true"
-        className="flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase"
+        className={cn(
+          "flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase",
+          fields.length > 3 && "max-sm:gap-1.5",
+        )}
       >
         <span className="w-12 flex-none">Set</span>
         {fields.map((spec) => (
-          <span key={spec.field} className="min-w-0 flex-1 truncate">
+          <span
+            key={spec.field}
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              fields.length > 3 && "max-sm:text-center",
+            )}
+          >
             {spec.heading}
           </span>
         ))}
@@ -1803,7 +1828,12 @@ function SetRow({
       className="group/set relative isolate grid gap-2.5 border-t border-border px-4 py-3 transition-colors data-selected:bg-muted"
       onBlur={leaveSet(inputs, ei, si)}
     >
-      <div className="flex items-center gap-2">
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          fields.length > 3 && "max-sm:gap-1.5",
+        )}
+      >
         <Button
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
@@ -1824,6 +1854,7 @@ function SetRow({
               set={name}
               spec={spec}
               boxed={selected}
+              dense={fields.length > 3}
               onEdit={select}
             />
           </div>

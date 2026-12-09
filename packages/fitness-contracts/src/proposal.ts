@@ -38,6 +38,7 @@ import type {
 } from "./domain";
 import { checkPlan } from "./plan";
 import type { PlanCheck } from "./plan";
+import { setupCopy } from "./onboarding";
 import {
   datedRunsSchema,
   runDistanceGoal,
@@ -116,6 +117,7 @@ export const proposedRoutineSchema = z.object(proposedRoutine).strict();
 const {
   experience,
   sessionMinutes,
+  daysPerWeek,
   limitations,
   availableEquipment,
   kettlebellsKg,
@@ -124,6 +126,9 @@ const {
 export const planProfileSchema = z.strictObject({
   experience,
   sessionMinutes,
+  daysPerWeek: daysPerWeek.describe(
+    "Days a week the user wants to train, runs included. Needs daysPerWeekSaved: true in fitness_get_training_plan.",
+  ),
   limitations,
   availableEquipment,
   kettlebellsKg,
@@ -926,6 +931,15 @@ export function planChanges(
       `${profile.sessionMinutes} min`,
     );
   if (
+    profile.daysPerWeek !== undefined &&
+    profile.daysPerWeek !== current.daysPerWeek
+  )
+    add(
+      setupCopy.days,
+      current.daysPerWeek ? daysText(current.daysPerWeek) : "Not set",
+      daysText(profile.daysPerWeek),
+    );
+  if (
     profile.limitations !== undefined &&
     profile.limitations !== current.limitations
   )
@@ -977,6 +991,11 @@ export function planChanges(
   return changes;
 }
 
+/** A number of training days a week, such as "3 days". */
+function daysText(days: number) {
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
 /**
  * The planning profile `settings` holds, as labelled rows for display. Only
  * the fields that are set appear; weight steps show the default progression
@@ -995,6 +1014,8 @@ export function planningProfile(settings: Settings) {
       label: "Session length",
       value: `${settings.sessionMinutes} min`,
     });
+  if (settings.daysPerWeek)
+    rows.push({ label: setupCopy.days, value: daysText(settings.daysPerWeek) });
   if (settings.limitations !== undefined)
     rows.push({
       label: "Injuries and limits",

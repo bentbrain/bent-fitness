@@ -520,7 +520,7 @@ describe("plan check", () => {
 
 describe("app contract", () => {
   test("reads the declared contract and treats a missing one as 1", () => {
-    expect(appContract).toBe(16);
+    expect(appContract).toBe(17);
     expect(requestContract(null)).toBe(1);
     expect(requestContract("2")).toBe(2);
     expect(requestContract("two")).toBe(1);
@@ -624,8 +624,14 @@ describe("app contract", () => {
   });
   test("needs contract 5 for the catalogue exercises it adds", () => {
     // Every entry after the original ten names the contract that adds it:
-    // 5, or 15 for the bodyweight exercises that need only the floor.
+    // 5, 15 for the bodyweight exercises that need only the floor, or 17
+    // for those that need a wall, chair or counter.
     const floor = new Set(bodyweightIds);
+    const support = new Set([
+      "wall-sit",
+      "single-leg-calf-raise",
+      "incline-push-up",
+    ]);
     const original = [
       "squat",
       "bench",
@@ -641,7 +647,13 @@ describe("app contract", () => {
     for (const { id } of catalogue)
       expect({ id, contract: exerciseContract(id) }).toEqual({
         id,
-        contract: original.includes(id) ? 1 : floor.has(id) ? 15 : 5,
+        contract: original.includes(id)
+          ? 1
+          : floor.has(id)
+            ? 15
+            : support.has(id)
+              ? 17
+              : 5,
       });
     // Guides point to Repeating week only for exercises routines can hold.
     for (const { id } of catalogue) {
@@ -654,8 +666,11 @@ describe("app contract", () => {
             }
           : { addable: true, text: "Add it to a routine from Repeating week." },
       );
-      expect(routineAddition(id, 5).addable).toBe(!floor.has(id));
-      expect(routineAddition(id, 15).addable).toBe(true);
+      expect(routineAddition(id, 5).addable).toBe(
+        !floor.has(id) && !support.has(id),
+      );
+      expect(routineAddition(id, 15).addable).toBe(!support.has(id));
+      expect(routineAddition(id, 17).addable).toBe(true);
     }
     expect(routineAddition("custom-face-pull", 4).addable).toBe(true);
     const settings = base();

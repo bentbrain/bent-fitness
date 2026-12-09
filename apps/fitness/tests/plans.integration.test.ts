@@ -86,6 +86,7 @@ const [
 ];
 const previewOwner = "integration:" + crypto.randomUUID();
 const changer = "integration:" + crypto.randomUUID();
+const supported = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 // The fixtures below and the server both read today's date. Freezing the
 // clock at 10:00 in Brisbane keeps them on the same date when a run crosses
@@ -168,6 +169,7 @@ beforeAll(async () => {
     additive,
     voiced,
     previewOwner,
+    supported,
   ])
     await saveRecord(owner, {
       operationId: crypto.randomUUID(),
@@ -181,7 +183,7 @@ afterAll(async () => {
   setSystemTime();
   if (!configured) return;
   const sql = database();
-  for (const owner of [...owners, previewOwner, changer]) {
+  for (const owner of [...owners, previewOwner, changer, supported]) {
     await sql`DELETE FROM fitness_plan_proposals WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
@@ -286,6 +288,7 @@ const trainingPlan = z.object({
     })
     .nullable(),
   profileSaved: z.boolean(),
+  daysPerWeekSaved: z.boolean(),
   customExercisesSaved: z.boolean(),
   pendingProposal: summary.nullable(),
 });
@@ -453,6 +456,13 @@ test.skipIf(!configured)(
     expect(five.exercises.map((e) => e.id)).toContain("leg-press");
     expect(five.exercises.map((e) => e.id)).not.toContain("push-up");
     setMinimumAppContractForTests(15);
+    const fifteen = await list();
+    expect(fifteen.exercises.map((e) => e.id)).toEqual(
+      storedExercises(catalogue, 15).map((e) => e.id),
+    );
+    expect(fifteen.exercises.map((e) => e.id)).toContain("push-up");
+    expect(fifteen.exercises.map((e) => e.id)).not.toContain("wall-sit");
+    setMinimumAppContractForTests(17);
     const listed = await list();
     expect(listed.exercises.map((e) => e.id)).toEqual(
       catalogue.map((e) => e.id),
@@ -738,6 +748,97 @@ test.skipIf(!configured)("dismissing a proposal keeps the plan", async () => {
     { id: second.proposal.id, status: "dismissed" },
   ]);
 });
+
+test.skipIf(!configured)(
+  "days a week and the wall, chair or counter equipment are saved once Fitness stores records contract 17",
+  async () => {
+    const options = z.object({
+      equipment: z.array(z.object({ id: z.string(), name: z.string() })),
+    });
+    const ids = z.object({ exercises: z.array(z.object({ id: z.string() })) });
+    setMinimumAppContractForTests(16);
+    const early = await connect(supported);
+    expect(
+      (await early.call("fitness_get_training_plan", {}, trainingPlan))
+        .daysPerWeekSaved,
+    ).toBe(false);
+    expect(
+      (await early.call("fitness_list_exercises", {}, options)).equipment.map(
+        (e) => e.id,
+      ),
+    ).not.toContain("wall-chair-counter");
+    expect(
+      await early.failure("fitness_propose_plan", {
+        requestId: key(),
+        ...proposal,
+        profile: { daysPerWeek: 4 },
+      }),
+    ).toBe(
+      "Days a week is available when Fitness stores records contract 17. Propose the plan without profile.daysPerWeek.",
+    );
+    expect(
+      await early.failure("fitness_propose_plan", {
+        requestId: key(),
+        ...proposal,
+        profile: { availableEquipment: ["dumbbells", "wall-chair-counter"] },
+      }),
+    ).toBe(
+      "Wall, chair or counter is available when Fitness stores records contract 17. Propose the plan without it.",
+    );
+    expect(await pendingProposal(supported)).toBeNull();
+
+    setMinimumAppContractForTests(17);
+    const { call } = await connect(supported);
+    expect(
+      (await call("fitness_get_training_plan", {}, trainingPlan))
+        .daysPerWeekSaved,
+    ).toBe(true);
+    expect(
+      (await call("fitness_list_exercises", {}, options)).equipment.find(
+        (e) => e.id === "wall-chair-counter",
+      )?.name,
+    ).toBe("Wall, chair or counter");
+    // The exercises that need it come only with equipment that lists it.
+    const support = ["wall-sit", "single-leg-calf-raise", "incline-push-up"];
+    const floor = await call(
+      "fitness_list_exercises",
+      { availableEquipment: [], includeOptions: false },
+      ids,
+    );
+    for (const id of support)
+      expect(floor.exercises.map((e) => e.id)).not.toContain(id);
+    const leaning = await call(
+      "fitness_list_exercises",
+      { availableEquipment: ["wall-chair-counter"], includeOptions: false },
+      ids,
+    );
+    expect(leaning.exercises.map((e) => e.id)).toEqual([
+      ...catalogue
+        .filter((e) => e.equipment.length === 0 || support.includes(e.id))
+        .map((e) => e.id),
+    ]);
+    const made = await call(
+      "fitness_propose_plan",
+      {
+        requestId: key(),
+        ...proposal,
+        profile: {
+          daysPerWeek: 4,
+          availableEquipment: ["dumbbells", "wall-chair-counter"],
+        },
+      },
+      proposed,
+    );
+    await accept(supported, made.proposal.id);
+    const profile = {
+      daysPerWeek: 4,
+      availableEquipment: ["dumbbells", "wall-chair-counter"],
+    };
+    expect((await settingsOf(supported))?.data).toMatchObject(profile);
+    const current = await call("fitness_get_training_plan", {}, trainingPlan);
+    expect(current.plan?.profile).toMatchObject(profile);
+  },
+);
 
 test.skipIf(!configured)(
   "a planning profile is saved only while every served build reads it",

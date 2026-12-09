@@ -12,6 +12,7 @@ import {
 import type { StructuredRun } from "./running";
 import { runDetailsContract } from "./run-details";
 import {
+  daysPerWeekContract,
   mealDetailsContract,
   multipleSessionsContract,
   nutrients,
@@ -19,6 +20,8 @@ import {
   planlessContract,
   recordSchema,
 } from "./domain";
+import { equipmentContract } from "./catalogue";
+import type { EquipmentType } from "./catalogue";
 import type { Entity, Exercise, Routine } from "./domain";
 
 /**
@@ -55,13 +58,16 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   `planChangedOn` and `droppedStrengthDays` in settings), so earlier
  *   dates keep their sessions, and when each run was first recorded
  *   (`recordedAt` on a run), which orders runs on one date.
+ * - 17: the days a week the owner wants to train (`daysPerWeek` in
+ *   settings), the `wall-chair-counter` equipment, and three catalogue
+ *   exercises that need it.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 16;
+export const appContract = 17;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -124,6 +130,7 @@ const addedExercises: Record<number, readonly string[]> = {
     "mountain-climber",
     "prone-back-extension",
   ],
+  17: ["wall-sit", "single-leg-calf-raise", "incline-push-up"],
 };
 const exerciseContracts = new Map(
   Object.entries(addedExercises).flatMap(([contract, ids]) =>
@@ -170,7 +177,16 @@ export function requiredContract(data: Entity): number {
   return Math.max(
     dataContract(data),
     ...exerciseIds(data).map(exerciseContract),
+    ...equipmentIds(data).map(equipmentContract),
   );
+}
+/** Every kind of equipment settings `data` lists. */
+function equipmentIds(data: Entity): EquipmentType[] {
+  if (data.kind !== "settings") return [];
+  return [
+    ...(data.availableEquipment ?? []),
+    ...(data.customExercises ?? []).flatMap((exercise) => exercise.equipment),
+  ];
 }
 /** Every exercise id `data` refers to. */
 function exerciseIds(data: Entity): string[] {
@@ -210,6 +226,7 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
+    if (data.daysPerWeek !== undefined) return daysPerWeekContract;
     if (
       data.planHistory !== undefined ||
       data.planChangedOn !== undefined ||

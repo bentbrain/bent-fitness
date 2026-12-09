@@ -66,8 +66,9 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let scope: String
     let day: String
     let data: Data
-    /// The run's day, steps and halfway distance, which decide what it records. Its label, cue
-    /// setting and session id format can change without changing the run.
+    /// The run's day, name, steps and halfway distance, which decide what it records. Its label,
+    /// cue setting, session id format and repeat grouping can change without changing the run,
+    /// as in `sameRunPlan` and the Watch's `samePlan`.
     let plan: Data
   }
   private struct RunStart {
@@ -86,6 +87,9 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
   private var runStart: RunStart?
   private var strengthStart: StrengthStart?
   private let unavailable = "Open Fitness on iPhone and try again."
+  /// The largest snapshot, in bytes, that still carries every run of the day. Watch Connectivity
+  /// takes about 64 KB, and a run start's reply adds the chosen run to the snapshot.
+  private static let runOptionsLimit = 32_000
 
   func activate() {
     guard WCSession.isSupported() else { return }
@@ -113,10 +117,17 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       version = max(Date().timeIntervalSince1970 * 1000, version + 1)
       var outgoing = json
       if var fields = snapshotFields(json) {
-        let strippedRun = fields.removeValue(forKey: "runningOptions") != nil
         let strippedHistory = fields.removeValue(forKey: "allFinishedWorkoutIds") != nil
         let strippedTimes = fields.removeValue(forKey: "allFinishedWorkoutTimes") != nil
-        if strippedRun || strippedHistory || strippedTimes,
+        if strippedHistory || strippedTimes,
+          let data = try? JSONSerialization.data(withJSONObject: fields),
+          let message = String(data: data, encoding: .utf8) {
+          outgoing = message
+        }
+        // The Watch gets every run of the day in `runningOptions`, so it can check a later run's
+        // steps before recording it. A day whose runs would make the snapshot too large for Watch
+        // Connectivity sends the first run and every run's session id instead.
+        if outgoing.utf8.count > Self.runOptionsLimit, fields.removeValue(forKey: "runningOptions") != nil,
           let data = try? JSONSerialization.data(withJSONObject: fields),
           let message = String(data: data, encoding: .utf8) {
           outgoing = message
@@ -144,8 +155,15 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let expiresAt = run["expiresAt"] as? Double, expiresAt > Date().timeIntervalSince1970 * 1000,
       let data = try? JSONSerialization.data(withJSONObject: run, options: .sortedKeys)
     else { return nil }
+    // `distanceGoalMetres` beside the run is its halfway distance, whether the plan writes it out
+    // or sums the steps.
+    let structured = run["run"] as? [String: Any] ?? [:]
+    let steps = (structured["steps"] as? [[String: Any]] ?? []).map { step in
+      ["name", "metric", "target", "pace"].reduce(into: [String: Any]()) { $0[$1] = step[$1] ?? NSNull() }
+    }
     let planFields: [String: Any] = [
-      "day": day, "run": run["run"] ?? NSNull(), "distanceGoalMetres": run["distanceGoalMetres"] ?? NSNull(),
+      "day": day, "name": structured["name"] ?? NSNull(), "steps": steps,
+      "distanceGoalMetres": run["distanceGoalMetres"] ?? NSNull(),
     ]
     guard let plan = try? JSONSerialization.data(withJSONObject: planFields, options: .sortedKeys) else { return nil }
     return PublishedRun(scope: scope, day: day, data: data, plan: plan)

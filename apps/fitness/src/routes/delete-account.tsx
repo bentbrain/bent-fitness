@@ -157,7 +157,16 @@ function DeleteAccount() {
   const userId = viewer ?? null;
   const { user } = useUser();
   const expected = Route.useSearch();
-  const receipt = useReceipt(expected.owner, expected.state, viewer);
+  // The state of the deletion this page sends, which the address names from
+  // then on. The deletion's own answer shows its outcome, so its receipt
+  // isn't read as well: that read would replace the form while the
+  // deletion runs, and its answer could stop the deletion's request.
+  const [sentState, setSentState] = useState<string | null>(null);
+  const receipt = useReceipt(
+    expected.owner,
+    expected.state === sentState ? undefined : expected.state,
+    viewer,
+  );
   const recovered = receipt.outcome;
   const deletion = usePendingDeletion(userId);
   const search = new URLSearchParams();
@@ -233,6 +242,7 @@ function DeleteAccount() {
           byte.toString(16).padStart(2, "0"),
         ).join("");
       if (!existingState) {
+        setSentState(state);
         const query = new URLSearchParams({ owner, state });
         window.history.replaceState(
           window.history.state,

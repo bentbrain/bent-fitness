@@ -95,10 +95,10 @@ function device() {
       (row) => row.owner,
     );
   const kept = () => ({
-    snapshots: owners("snapshots_v7"),
-    pending: owners("pending_v7"),
+    snapshots: owners("snapshots_v8"),
+    pending: owners("pending_v8"),
     drafts: owners("drafts"),
-    contracts: owners("contracts_v7"),
+    contracts: owners("contracts_v8"),
     olderSnapshots: owners("snapshots"),
     device: sqlite.query("SELECT key FROM device").all(),
   });

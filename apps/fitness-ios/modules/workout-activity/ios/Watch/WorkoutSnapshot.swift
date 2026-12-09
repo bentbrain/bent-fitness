@@ -6,8 +6,15 @@ struct WorkoutSnapshot: Decodable {
   let runsDay: String?
   /// The session ids of that day's runs, when it has more than one.
   let runSessionIds: [String]?
+  /// Every run of that day, when it has more than one. Older iPhone builds send only `running`.
+  let runningOptions: [RunPlan]?
+  /// The session ids of runs Fitness has with other steps than iPhone's copy, which leaves them
+  /// out while a plan change on iPhone waits for Fitness.
+  let changedRunSessionIds: [String]?
   let version: Int
   let scope: String?
+  /// The account's voice scope, which stays the same when iPhone reopens.
+  let voiceScope: String?
   let identity: String?
   let title: String
   let status: String?

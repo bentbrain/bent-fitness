@@ -10,28 +10,35 @@ import toolbar from "../.feedback-toolbar.json" with { type: "json" };
  * does in the app. A test's own `page.route` for the panel takes precedence.
  */
 const stubbed = new WeakSet<BrowserContext>();
-/** Loader scripts by path, fetched once per worker. */
-const loaders = new Map<string, Promise<string>>();
+/** Loader scripts by path, kept once fetched for the rest of the worker. */
+const loaders = new Map<string, string>();
 async function stubFeedbackService(context: BrowserContext) {
   if (stubbed.has(context)) return;
   stubbed.add(context);
   await context.route(`${toolbar.server}/**`, async (route) => {
     const { pathname } = new URL(route.request().url());
     // The host's firewall can challenge browser requests, so the loader is
-    // fetched once from Node and served from that copy.
+    // fetched from Node and served from that copy.
     if (pathname === "/embed.js" || pathname === "/embed-module.js") {
-      let loader = loaders.get(pathname);
-      if (!loader) {
-        loader = fetch(`${toolbar.server}${pathname}`).then((response) => {
-          if (!response.ok)
-            throw new Error(`The feedback loader ${pathname} didn't load.`);
-          return response.text();
-        });
-        loaders.set(pathname, loader);
-      }
+      const kept = loaders.get(pathname);
+      if (kept !== undefined)
+        return route.fulfill({ contentType: "text/javascript", body: kept });
+      // A failed fetch reaches the page as it would without the stub, and the
+      // next request tries again.
+      const fetched = await fetch(`${toolbar.server}${pathname}`)
+        .then(async (response) =>
+          response.ok
+            ? { body: await response.text() }
+            : { status: response.status },
+        )
+        // A dropped connection, before or during the body, aborts the request.
+        .catch(() => null);
+      if (!fetched) return route.abort("failed");
+      if ("status" in fetched) return route.fulfill({ status: fetched.status });
+      loaders.set(pathname, fetched.body);
       return route.fulfill({
         contentType: "text/javascript",
-        body: await loader,
+        body: fetched.body,
       });
     }
     if (pathname === "/toolbar")

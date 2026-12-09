@@ -239,15 +239,22 @@ test("plan changes list each other setting a plan changes, compared as stored", 
       profile: {
         experience: "returning",
         sessionMinutes: 45,
+        daysPerWeek: 4,
         availableEquipment: ["dumbbells", "flat-bench"],
         incrementsKg: { barbell: 2.5 },
       },
     },
     ids,
   );
-  expect(planChanges({ ...base, dumbbellsKg: [5, 10, 15] }, profiled)).toEqual([
+  expect(
+    planChanges(
+      { ...base, dumbbellsKg: [5, 10, 15], daysPerWeek: 1 },
+      profiled,
+    ),
+  ).toEqual([
     { label: "Experience", from: "Not set", to: "Returning to training" },
     { label: "Session length", from: "Not set", to: "45 min" },
+    { label: "Days a week", from: "1 day", to: "4 days" },
     { label: "Equipment", from: "Not set", to: "Dumbbells, Flat bench" },
     {
       label: "Weight steps",
@@ -351,6 +358,7 @@ test("the planning profile lists the fields settings hold", () => {
       ...base,
       experience: "returning",
       sessionMinutes: 45,
+      daysPerWeek: 3,
       limitations: "",
       availableEquipment: ["dumbbells", "flat-bench"],
       kettlebellsKg: [8, 12],
@@ -359,6 +367,7 @@ test("the planning profile lists the fields settings hold", () => {
   ).toEqual([
     { label: "Experience", value: "Returning to training" },
     { label: "Session length", value: "45 min" },
+    { label: "Days a week", value: "3 days" },
     { label: "Injuries and limits", value: "None" },
     { label: "Equipment", value: "Dumbbells, Flat bench" },
     { label: "Kettlebells", value: "8, 12 kg" },

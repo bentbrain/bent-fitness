@@ -22,7 +22,7 @@ import type {
   Settings,
 } from "../src/domain";
 import { requiredContract } from "../src/app";
-import { plannedRunContract } from "../src/running";
+import { plannedRunContract, sameRunPlan } from "../src/running";
 import type { RunStep } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
 import { weeklyPlan, weeklySummary } from "../src/progress";
@@ -2737,6 +2737,48 @@ describe("starting a planned run on Apple Watch", () => {
     expect(plannedRunStatus(withAdded(), undefined, tuesday, addedId)).toBe(
       "removed",
     );
+  });
+
+  test("only the run's name, steps in order and halfway distance decide a change", () => {
+    const intervals = {
+      name: "Intervals",
+      steps: [
+        { name: "Fast", metric: "distance" as const, target: 400 },
+        { name: "Jog", metric: "distance" as const, target: 200 },
+        { name: "Fast", metric: "distance" as const, target: 400 },
+      ],
+    };
+    // Another device grouped the reps and wrote out the summed halfway distance.
+    const grouped = {
+      ...intervals,
+      distanceGoalMetres: 1000,
+      repeats: [{ first: 0, length: 2, count: 2, skipLast: true }],
+    };
+    expect(sameRunPlan(intervals, grouped)).toBe(true);
+    expect(
+      plannedRunStatus(
+        withAdded(intervals),
+        withAdded(grouped),
+        tuesday,
+        addedId,
+      ),
+    ).toBe("current");
+    expect(
+      sameRunPlan(intervals, { ...intervals, distanceGoalMetres: 800 }),
+    ).toBe(false);
+    expect(sameRunPlan(intervals, { ...intervals, name: "Track" })).toBe(false);
+    expect(
+      sameRunPlan(intervals, {
+        ...intervals,
+        steps: [intervals.steps[1]!, intervals.steps[0]!, intervals.steps[2]!],
+      }),
+    ).toBe(false);
+    expect(
+      sameRunPlan(easy, {
+        ...easy,
+        steps: [{ ...easy.steps[0]!, pace: { fast: 300, slow: 330 } }],
+      }),
+    ).toBe(false);
   });
 
   test("a repeating run before the plan's new start date is removed", () => {

@@ -28,16 +28,25 @@ enum RunStartCheck: Equatable {
     if let runsDay = latest.runsDay, runsDay != chosen.day { return .removed }
     // A snapshot from before iPhone loaded the plan says nothing about today's runs.
     guard latest.listsRuns(on: chosen.day) else { return .unconfirmed(chosen) }
-    guard let current = latest.running, current.isCurrent, current.day == chosen.day else { return .removed }
-    guard let sameAccount = current.sameAccount(as: chosen) else { return .unconfirmed(chosen) }
+    // iPhone's copy leaves out a run Fitness changed behind a plan change it hasn't saved.
+    let missing: RunStartCheck = latest.changedRun(chosen) ? .changed : .removed
+    guard let first = latest.running, first.isCurrent, first.day == chosen.day else { return missing }
+    guard let sameAccount = first.sameAccount(as: chosen) else { return .unconfirmed(chosen) }
     guard sameAccount else { return .removed }
-    guard current.sameSession(as: chosen) else {
-      // Another of today's runs comes first. Older iPhone builds send only the first.
+    let current: RunPlan
+    if first.sameSession(as: chosen) {
+      current = first
+    } else if let runs = latest.runningOptions {
+      // Another of today's runs comes first, and the snapshot carries every run's steps.
+      guard let match = runs.first(where: { $0.sameSession(as: chosen) }), match.isCurrent else { return missing }
+      current = match
+    } else {
+      // Older iPhone builds send only the first run.
       guard latest.runsDay != nil else { return .unconfirmed(chosen) }
-      // The snapshot names every run's session when the day has more than one.
+      // They name every run's session when the day has more than one.
       guard let id = chosen.planSessionId?.lowercased(),
         latest.runSessionIds?.contains(where: { $0.lowercased() == id }) == true
-      else { return .removed }
+      else { return missing }
       return confirmed ? .start(chosen) : .unconfirmed(chosen)
     }
     guard current.samePlan(as: chosen) else { return .changed }
@@ -73,6 +82,14 @@ extension WorkoutSnapshot {
   func listsRuns(on day: String) -> Bool {
     running != nil || runsDay == day
   }
+
+  /// Whether Fitness still has `run`'s session today, for the same account, with other steps.
+  func changedRun(_ run: RunPlan) -> Bool {
+    let sameAccount = voiceScope != nil && run.voiceScope != nil ? voiceScope == run.voiceScope : scope == run.scope
+    guard sameAccount, runsDay == run.day else { return false }
+    let id = (run.planSessionId ?? RunPlan.regularSessionId).lowercased()
+    return changedRunSessionIds?.contains { $0.lowercased() == id } == true
+  }
 }
 
 extension RunPlan {
@@ -94,8 +111,10 @@ extension RunPlan {
     return scope == other.scope ? true : nil
   }
 
-  /// The same name, steps and halfway distance, which decide what the run records and says.
-  /// The label can number runs that share a name, so it doesn't count.
+  /// The same name, steps and halfway distance, which decide what the run records and says,
+  /// as `sameRunPlan` in `@bent/fitness-contracts` compares them on iPhone. iPhone sends the
+  /// halfway distance whether the plan writes it out or sums the steps, and leaves out repeat
+  /// grouping. The label can number runs that share a name, so it doesn't count.
   func samePlan(as other: RunPlan) -> Bool {
     run == other.run && distanceGoalMetres == other.distanceGoalMetres
   }
