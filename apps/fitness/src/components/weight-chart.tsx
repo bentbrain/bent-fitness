@@ -9,8 +9,8 @@ import { formatShortDate } from "@bent/fitness-contracts/domain";
 /** One weigh-in a day, oldest first. */
 type WeighIn = { date: string; kg: number };
 
-/** The chart's date, high and low labels. */
-const chartText = "fill-muted-foreground font-sans text-[13px] font-semibold";
+/** The chart's date, high and low labels, sized by `labelSize`. */
+const chartText = "fill-muted-foreground font-sans font-semibold";
 
 /** The average of the latest 7 weigh-ins, or null before the first. */
 export function latestAverage(daily: readonly WeighIn[]) {
@@ -86,11 +86,17 @@ export function WeightChartMarks({
   points,
   chart,
   shown,
+  labelSize = 13,
 }: {
   points: readonly WeighIn[];
   chart: ReturnType<typeof weightChart>;
   /** A weight as the chart labels it, such as "78.4 kg". */
   shown: (kg: number) => string;
+  /**
+   * The labels' font size in the chart's 600 by 250 box. A chart drawn
+   * narrower than Bodyweight's can raise it so its labels stay readable.
+   */
+  labelSize?: number;
 }) {
   const { lowest, highest, first, last, x, y, trend } = chart;
   return (
@@ -113,8 +119,15 @@ export function WeightChartMarks({
             />
             <text
               className={chartText}
+              fontSize={labelSize}
               x="570"
-              y={line.name === "High" ? y(line.kg) - 10 : y(line.kg) + 28}
+              // High's baseline sits 10 units above its line. Low hangs
+              // below its line, 15 units clear of it plus the label's size.
+              y={
+                line.name === "High"
+                  ? y(line.kg) - 10
+                  : y(line.kg) + 15 + labelSize
+              }
               textAnchor="end"
             >
               {line.name} {shown(line.kg)}
@@ -145,10 +158,16 @@ export function WeightChartMarks({
         strokeWidth="3"
         strokeDasharray="8 5"
       />
-      <text className={chartText} x="30" y="240">
+      <text className={chartText} fontSize={labelSize} x="30" y="240">
         {first ? formatShortDate(first.date) : ""}
       </text>
-      <text className={chartText} x="570" y="240" textAnchor="end">
+      <text
+        className={chartText}
+        fontSize={labelSize}
+        x="570"
+        y="240"
+        textAnchor="end"
+      >
         {last && last.date !== first?.date ? formatShortDate(last.date) : ""}
       </text>
     </>
