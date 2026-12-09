@@ -578,7 +578,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const build = job("simulator-build");
   assert.ok(
     build.includes(
-      "    name: Simulator flow build\n    runs-on: xcode-27\n    timeout-minutes: 20\n",
+      "    name: Simulator flow build\n    runs-on: xcode-27\n    # On the xcode-27 image this build has taken 7 to 20 minutes.\n    timeout-minutes: 30\n",
     ),
   );
   assert.match(
@@ -782,16 +782,18 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       ];
     }),
   );
-  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 45
-  // and the builds at 20.
+  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 45,
+  // the flow build at 30 and the other builds at 20.
   const limit = (name) =>
     name === "codeql-swift-tools"
       ? 35
-      : jobs[name].needs.includes("codeql-swift-build")
-        ? 32
-        : jobs[name].needs.length
-          ? 45
-          : 20;
+      : name === "simulator-build"
+        ? 30
+        : jobs[name].needs.includes("codeql-swift-build")
+          ? 32
+          : jobs[name].needs.length
+            ? 45
+            : 20;
   for (const name of declared.filter((name) => jobs[name].macos))
     assert.ok(jobs[name].minutes <= limit(name), `${name} runs too long`);
   // The jobs that start at once fit the five macOS runners.
@@ -820,7 +822,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
   // Every job running to its limit: a build, then a flow or a CodeQL replay, then the aggregate.
   const worst = (name) =>
     jobs[name].minutes + Math.max(0, ...jobs[name].needs.map(worst));
-  assert.equal(worst("verification"), 67);
+  assert.equal(worst("verification"), 77);
 });
 
 test("the required browser aggregate only admits successful work or an intentional empty matrix", async () => {

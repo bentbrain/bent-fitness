@@ -48,7 +48,7 @@ concurrency:
 # and seeder, each as a runner is free. The production build also runs
 # SwiftLint, the module's XCTest suite and the contract round trip. CodeQL
 # Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs at 32,
-# the flows at 45 and the builds at 20; the aggregate starts when they finish
+# the flows at 45, the flow build at 30 and the other builds at 20; the aggregate starts when they finish
 # and stops at 2.
 # In each traced replay the first target also takes about 8 minutes to build
 # the Swift module cache under Rosetta, and each production build takes about
@@ -578,7 +578,8 @@ jobs:
     # once, for the four flow shards.
     name: Simulator flow build
     runs-on: xcode-27
-    timeout-minutes: 20
+    # On the xcode-27 image this build has taken 7 to 20 minutes.
+    timeout-minutes: 30
     env:
       # The flows run on an Apple silicon Simulator, so the builds make only
       # the arm64 slice, without an index store or a dSYM.
