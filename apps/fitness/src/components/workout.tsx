@@ -1742,11 +1742,13 @@ function ExerciseCard({
           </p>
         )}
       </div>
+      {/* Below 360px a four-field row pairs its fields, each under its own
+          heading, so these headings give way. */}
       <div
         aria-hidden="true"
         className={cn(
           "flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase",
-          fields.length > 3 && "max-sm:gap-1.5",
+          fields.length > 3 && "max-[360px]:hidden max-sm:gap-1.5",
         )}
       >
         <span className="w-12 flex-none">Set</span>
@@ -1820,6 +1822,7 @@ function SetRow({
   const select = () => {
     if (!selected) onSelect(place);
   };
+  const paired = fields.length > 3;
   return (
     <div
       data-slot="set"
@@ -1829,10 +1832,7 @@ function SetRow({
       onBlur={leaveSet(inputs, ei, si)}
     >
       <div
-        className={cn(
-          "flex items-center gap-2",
-          fields.length > 3 && "max-sm:gap-1.5",
-        )}
+        className={cn("flex items-center gap-2", paired && "max-sm:gap-1.5")}
       >
         <Button
           aria-pressed={selected}
@@ -1846,19 +1846,41 @@ function SetRow({
         >
           <SetMark state={state} number={si + 1} />
         </Button>
-        {fields.map((spec) => (
-          <div key={spec.field} className="min-w-0 flex-1">
-            <SetInput
-              inputs={inputs}
-              place={place}
-              set={name}
-              spec={spec}
-              boxed={selected}
-              dense={fields.length > 3}
-              onEdit={select}
-            />
-          </div>
-        ))}
+        {/* Below 360px a four-field row shows its fields two to a row, each
+            under its own heading, as the iPhone app does on a narrow
+            screen, so a weight such as 12.25 shows in full. */}
+        <div
+          className={cn(
+            "contents",
+            paired &&
+              "max-[360px]:grid max-[360px]:min-w-0 max-[360px]:flex-1 max-[360px]:grid-cols-2 max-[360px]:gap-x-1.5 max-[360px]:gap-y-2",
+          )}
+        >
+          {fields.map((spec) => (
+            <div key={spec.field} className="min-w-0 flex-1">
+              {paired && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    setLabelText,
+                    "mb-1 hidden truncate text-center max-[360px]:block",
+                  )}
+                >
+                  {spec.heading}
+                </span>
+              )}
+              <SetInput
+                inputs={inputs}
+                place={place}
+                set={name}
+                spec={spec}
+                boxed={selected}
+                dense={paired}
+                onEdit={select}
+              />
+            </div>
+          ))}
+        </div>
       </div>
       {selected && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
