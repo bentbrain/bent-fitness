@@ -15,14 +15,15 @@ import { isClerkAPIResponseError } from "@clerk/shared/error";
  * Clerk's Backend API is rate limited, so answers are kept per server
  * process:
  * - An active session is taken as active for `activeForMs` from the moment
- *   Fitness asked, and requests that arrive while Clerk is answering share
- *   that answer. An ended session stays usable on this server for at most
- *   that long after Clerk ends it.
+ *   Fitness asked. Requests that arrive within that time while Clerk is
+ *   answering share the answer; later ones ask again. An ended session
+ *   stays usable on this server for at most that long after Clerk ends it.
  * - An ended session never becomes active again, so that answer is kept,
  *   for the most recent `endedKept` sessions.
  * - A session Clerk can't answer for, because it limits Fitness's requests
  *   or can't be reached, is refused with `SessionUnconfirmed`. A rate limit
- *   is retried within `retryWithinMs`, after the wait Clerk asks for.
+ *   is retried within `retryWithinMs`, after the wait Clerk asks for, up to
+ *   `attempts` lookups in all.
  */
 
 /** Clerk couldn't say whether the session is active. Retrying can succeed. */
@@ -56,6 +57,7 @@ type Options = {
   activeForMs?: number;
   endedKept?: number;
   retryWithinMs?: number;
+  attempts?: number;
   /** How long one lookup may take before it counts as unanswered. */
   lookupTimeoutMs?: number;
 };
@@ -66,6 +68,8 @@ type Options = {
  * here within this time.
  */
 const activeForMs = 1000;
+/** The shortest wait before a rate-limited lookup is tried again. */
+const minimumWaitMs = 250;
 
 /** Builds a session check around `lookup`: see the module comment. */
 export function sessionCheck({
@@ -75,14 +79,18 @@ export function sessionCheck({
   activeForMs: activeFor = activeForMs,
   endedKept = 1000,
   retryWithinMs = 3000,
+  attempts = 3,
   lookupTimeoutMs = 5000,
 }: Options) {
   /** Active sessions, with their account and when the answer lapses. */
   const active = new Map<string, { userId: string; until: number }>();
   /** Ended sessions, oldest first. */
   const ended = new Set<string>();
-  /** Lookups Clerk hasn't answered yet. */
-  const asking = new Map<string, Promise<SessionAnswer | null>>();
+  /** Lookups Clerk hasn't answered yet, with when they started. */
+  const asking = new Map<
+    string,
+    { answer: Promise<SessionAnswer | null>; askedAt: number }
+  >();
 
   function end(sessionId: string) {
     active.delete(sessionId);
@@ -129,14 +137,20 @@ export function sessionCheck({
           error.errors.some((e) => e.code === "resource_not_found")
         )
           return null;
-        if (!isClerkAPIResponseError(error) || error.status !== 429)
+        if (
+          !isClerkAPIResponseError(error) ||
+          error.status !== 429 ||
+          attempt + 1 >= attempts
+        )
           throw new SessionUnconfirmed({ cause: error });
         // Clerk names the wait in seconds. Without it, wait a little longer
         // each time.
-        const delay =
+        const delay = Math.max(
+          minimumWaitMs,
           error.retryAfter !== undefined
             ? error.retryAfter * 1000
-            : 250 * 2 ** attempt;
+            : minimumWaitMs * 2 ** attempt,
+        );
         if (now() + delay - started > retryWithinMs)
           throw new SessionUnconfirmed({ cause: error });
         await wait(delay);
@@ -152,7 +166,13 @@ export function sessionCheck({
     if (ended.has(sessionId)) return false;
     const known = active.get(sessionId);
     if (known && known.until > now()) return known.userId === userId;
-    let answer = asking.get(sessionId);
+    // A lookup that started too long ago may answer for a session that has
+    // ended since, so a request that arrives later asks again.
+    const running = asking.get(sessionId);
+    let answer =
+      running && now() - running.askedAt < activeFor
+        ? running.answer
+        : undefined;
     if (!answer) {
       const askedAt = now();
       answer = ask(sessionId).then((found) => {
@@ -169,10 +189,13 @@ export function sessionCheck({
         }
         return found;
       });
-      const settled = answer.finally(() => asking.delete(sessionId));
+      const lookup = { answer, askedAt };
+      const settled = answer.finally(() => {
+        if (asking.get(sessionId) === lookup) asking.delete(sessionId);
+      });
       // The shared lookup's failure reaches each caller through `answer`.
       settled.catch(() => undefined);
-      asking.set(sessionId, answer);
+      asking.set(sessionId, lookup);
     }
     const found = await answer;
     return found?.status === "active" && found.userId === userId;

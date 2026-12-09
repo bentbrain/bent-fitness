@@ -194,10 +194,9 @@ describe("sessionCheck", () => {
     expect(asked).toHaveLength(2);
   });
 
-  test("retries stop within their time", async () => {
-    const { check, waits, answers } = harness();
+  test("retries stop after three lookups", async () => {
+    const { check, asked, waits, answers } = harness();
     answers.push(
-      clerkError(429, { retryAfter: 1 }),
       clerkError(429, { retryAfter: 1 }),
       clerkError(429, { retryAfter: 1 }),
       clerkError(429, { retryAfter: 1 }),
@@ -205,8 +204,59 @@ describe("sessionCheck", () => {
     await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
       SessionUnconfirmed,
     );
-    expect(waits).toEqual([1000, 1000, 1000]);
-    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(3000);
+    expect(asked).toHaveLength(3);
+    expect(waits).toEqual([1000, 1000]);
+  });
+
+  test("retries stop within their time", async () => {
+    const { check, asked, waits, answers } = harness();
+    answers.push(
+      clerkError(429, { retryAfter: 2 }),
+      clerkError(429, { retryAfter: 2 }),
+    );
+    await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    expect(asked).toHaveLength(2);
+    expect(waits).toEqual([2000]);
+  });
+
+  test("a rate limit that asks for no wait still waits a little", async () => {
+    const { check, waits, answers } = harness();
+    answers.push(
+      clerkError(429, { retryAfter: 0 }),
+      clerkError(429, { retryAfter: 0 }),
+      clerkError(429, { retryAfter: 0 }),
+    );
+    await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    expect(waits).toEqual([250, 250]);
+  });
+
+  test("a request that arrives once a slow lookup's answer would have lapsed asks again", async () => {
+    const { check, asked, answers, advance } = harness({ activeForMs: 1000 });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    // Clerk reads the session as active, then the answer is slow to arrive.
+    answers.push(async () => {
+      await held;
+      return { status: "active", userId: owner };
+    });
+    const first = check("sess_1", owner);
+    advance(999);
+    const joined = check("sess_1", owner);
+    // The session ends, and a request arrives after the answer's time.
+    advance(1);
+    answers.push({ status: "ended", userId: owner });
+    const later = check("sess_1", owner);
+    answer();
+    expect(await first).toBe(true);
+    expect(await joined).toBe(true);
+    expect(await later).toBe(false);
+    expect(asked).toEqual(["sess_1", "sess_1"]);
+    // The ended answer stays, whichever lookup finished last.
+    expect(await check("sess_1", owner)).toBe(false);
   });
 
   test("an outage, an error or no answer in time refuses the session", async () => {

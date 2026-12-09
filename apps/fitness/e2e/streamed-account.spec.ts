@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import type { Page, Request } from "@playwright/test";
+import type { Cookie, Page, Request } from "@playwright/test";
 import {
   clerk,
   clerkSetup,
@@ -372,6 +372,7 @@ async function switchWhileRecordsArrive(
   });
   await holding;
   let opening: Promise<unknown> = Promise.resolve();
+  let sessionA: Cookie[] = [];
   try {
     opening = page.goto(`/food?date=${mealDay}`);
     await expect(skeleton(page)).toBeVisible();
@@ -381,7 +382,7 @@ async function switchWhileRecordsArrive(
         ? Reflect.get(clerk, "loaded") === true
         : false;
     });
-    const sessionA = (await page.context().cookies()).filter(isSessionCookie);
+    sessionA = (await page.context().cookies()).filter(isSessionCookie);
     // In another tab, A signs out and B signs in.
     await switchInAnotherTab(page, emailB);
     if (staleWrite) await page.context().addCookies(sessionA);
@@ -392,7 +393,20 @@ async function switchWhileRecordsArrive(
   await opening;
   // The server read A's records, with the session the page was opened in.
   expect(await sent).toContain(secretMeal);
-  return checks;
+  return { checks, sessionA };
+}
+/**
+ * Collects the cookies sent with each server function call the server
+ * refused because nobody it could confirm is signed in.
+ */
+function refusalsForNobody(page: Page) {
+  const refusals: string[] = [];
+  page.on("response", async (response) => {
+    if (!serverFunction(response.request())) return;
+    if ((await response.headerValue("x-fitness-account")) !== "") return;
+    refusals.push((await response.request().headerValue("cookie")) ?? "");
+  });
+  return refusals;
 }
 /** Clerk's cookies that carry the session token and when it was issued. */
 const isSessionCookie = ({ name }: { name: string }) =>
@@ -404,7 +418,7 @@ const signedOutLanding = (page: Page) =>
 test("records streamed for one account show none of it when another signs in from another tab before they arrive", async ({
   page,
 }) => {
-  const checks = await switchWhileRecordsArrive(page);
+  const { checks } = await switchWhileRecordsArrive(page);
   // Fitness confirms who is signed in before A's records show, so the page
   // locks. It opens B's account if Clerk here has heard of B by then, or
   // the signed-out landing page if Clerk here has heard of A's sign-out.
@@ -433,7 +447,10 @@ test("records streamed for one account show none of it when a page that misses t
   await page.addInitScript(() =>
     Reflect.deleteProperty(window, "BroadcastChannel"),
   );
-  const checks = await switchWhileRecordsArrive(page, { staleWrite: true });
+  const refusals = refusalsForNobody(page);
+  const { checks, sessionA } = await switchWhileRecordsArrive(page, {
+    staleWrite: true,
+  });
   // Fitness confirms the session is still active, and who is signed in,
   // before A's records show. A's session has ended, so Fitness answers as
   // for nobody signed in, and the page shows that it couldn't confirm the
@@ -445,6 +462,19 @@ test("records streamed for one account show none of it when a page that misses t
   ).toBeVisible({ timeout: 20000 });
   expect(checks.length).toBeGreaterThan(0);
   expect(await secretShown(page)).toEqual({ shown: false });
+  // The server refused a request that carried A's session token, still
+  // valid, as for nobody signed in.
+  const tokensA = sessionA
+    .filter(({ name }) => name.startsWith("__session"))
+    .map(({ value }) => value);
+  expect(tokensA.length).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      refusals.some((cookies) =>
+        tokensA.some((token) => cookies.includes(token)),
+      ),
+    )
+    .toBe(true);
   // Trying again, while the page still sends A's session, shows nothing
   // of A either.
   const retry = page.getByRole("button", { name: "Retry connection" });
