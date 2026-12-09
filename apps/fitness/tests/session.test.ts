@@ -182,16 +182,39 @@ describe("sessionCheck", () => {
     expect(waits).toEqual([250, 500]);
   });
 
-  test("a rate limit that lasts too long refuses the session, and isn't kept", async () => {
-    const { check, asked, waits, answers } = harness();
+  test("a rate limit that lasts too long refuses requests until it ends", async () => {
+    const { check, asked, waits, answers, advance } = harness();
     answers.push(clerkError(429, { retryAfter: 10 }));
     await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
       SessionUnconfirmed,
     );
     expect(waits).toEqual([]);
-    // The next request asks again.
+    // Requests during Clerk's wait are refused without asking Clerk.
+    await expect(check("sess_2", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    expect(asked).toEqual(["sess_1"]);
+    // Nothing is kept, so the session works once the wait is over.
+    advance(10_000);
     expect(await check("sess_1", owner)).toBe(true);
-    expect(asked).toHaveLength(2);
+    expect(asked).toEqual(["sess_1", "sess_1"]);
+  });
+
+  test("a request during a short rate limit waits for it to end", async () => {
+    const { check, asked, waits, answers } = harness();
+    answers.push(
+      clerkError(429, { retryAfter: 1 }),
+      clerkError(429, { retryAfter: 1 }),
+      clerkError(429, { retryAfter: 1 }),
+    );
+    await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    expect(waits).toEqual([1000, 1000]);
+    // Clerk asked for another second, so the next request waits for it.
+    expect(await check("sess_2", owner)).toBe(true);
+    expect(waits).toEqual([1000, 1000, 1000]);
+    expect(asked).toHaveLength(4);
   });
 
   test("retries stop after three lookups", async () => {
@@ -234,7 +257,7 @@ describe("sessionCheck", () => {
     expect(waits).toEqual([250, 250]);
   });
 
-  test("a request that arrives once a slow lookup's answer would have lapsed asks again", async () => {
+  test("an answer that arrives too late is asked for again", async () => {
     const { check, asked, answers, advance } = harness({ activeForMs: 1000 });
     let answer = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -246,17 +269,47 @@ describe("sessionCheck", () => {
     const first = check("sess_1", owner);
     advance(999);
     const joined = check("sess_1", owner);
-    // The session ends, and a request arrives after the answer's time.
-    advance(1);
+    // The session ends before the answer arrives.
     answers.push({ status: "ended", userId: owner });
-    const later = check("sess_1", owner);
+    advance(1);
     answer();
-    expect(await first).toBe(true);
-    expect(await joined).toBe(true);
-    expect(await later).toBe(false);
+    expect(await first).toBe(false);
+    expect(await joined).toBe(false);
     expect(asked).toEqual(["sess_1", "sess_1"]);
-    // The ended answer stays, whichever lookup finished last.
+  });
+
+  test("a request whose fresh lookup is late too is refused", async () => {
+    const { check, answers, advance } = harness({ activeForMs: 1000 });
+    for (let i = 0; i < 2; i++)
+      answers.push(async () => {
+        advance(1000);
+        return { status: "active", userId: owner };
+      });
+    await expect(check("sess_1", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+  });
+
+  test("an ended answer wins over an older active one that arrives later", async () => {
+    const { check, asked, answers, advance } = harness({ activeForMs: 1000 });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    answers.push(async () => {
+      await held;
+      return { status: "active", userId: owner };
+    });
+    const first = check("sess_1", owner);
+    // A request too late to share that lookup asks again, and Clerk says
+    // the session ended.
+    advance(1001);
+    answers.push({ status: "ended", userId: owner });
     expect(await check("sess_1", owner)).toBe(false);
+    // The older answer arrives afterwards, still within its time.
+    advance(-501);
+    answer();
+    expect(await first).toBe(false);
+    expect(await check("sess_1", owner)).toBe(false);
+    expect(asked).toEqual(["sess_1", "sess_1"]);
   });
 
   test("an outage, an error or no answer in time refuses the session", async () => {

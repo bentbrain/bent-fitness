@@ -382,6 +382,8 @@ async function switchWhileRecordsArrive(
         ? Reflect.get(clerk, "loaded") === true
         : false;
     });
+    // A fresh token for A, so it stays valid while the page sends it.
+    if (staleWrite) expect(await refreshToken(page)).toBe("refreshed");
     sessionA = (await page.context().cookies()).filter(isSessionCookie);
     // In another tab, A signs out and B signs in.
     await switchInAnotherTab(page, emailB);
@@ -400,14 +402,38 @@ async function switchWhileRecordsArrive(
  * refused because nobody it could confirm is signed in.
  */
 function refusalsForNobody(page: Page) {
-  const refusals: string[] = [];
+  const refusals: { cookies: string; at: number }[] = [];
   page.on("response", async (response) => {
     if (!serverFunction(response.request())) return;
+    const at = Date.now();
     if ((await response.headerValue("x-fitness-account")) !== "") return;
-    refusals.push((await response.request().headerValue("cookie")) ?? "");
+    const cookies = (await response.request().headerValue("cookie")) ?? "";
+    refusals.push({ cookies, at });
   });
   return refusals;
 }
+/** When a session token expires, from its `exp` claim, in milliseconds. */
+function expiresAt(token: string) {
+  const payload = token.split(".")[1] ?? "";
+  const claims = z
+    .object({ exp: z.number() })
+    .parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+  return claims.exp * 1000;
+}
+/** Asks Clerk on the page for a new session token, which it writes to its cookie. */
+const refreshToken = (page: Page) =>
+  page.evaluate(async () => {
+    const clerk: unknown = Reflect.get(window, "Clerk");
+    const session: unknown =
+      clerk && typeof clerk === "object" ? Reflect.get(clerk, "session") : null;
+    const getToken: unknown =
+      session && typeof session === "object"
+        ? Reflect.get(session, "getToken")
+        : null;
+    if (typeof getToken !== "function") return "no getToken";
+    const token: unknown = await getToken.call(session, { skipCache: true });
+    return typeof token === "string" && token.length > 0 ? "refreshed" : "none";
+  });
 /** Clerk's cookies that carry the session token and when it was issued. */
 const isSessionCookie = ({ name }: { name: string }) =>
   name.startsWith("__session") || name.startsWith("__client_uat");
@@ -462,16 +488,18 @@ test("records streamed for one account show none of it when a page that misses t
   ).toBeVisible({ timeout: 20000 });
   expect(checks.length).toBeGreaterThan(0);
   expect(await secretShown(page)).toEqual({ shown: false });
-  // The server refused a request that carried A's session token, still
-  // valid, as for nobody signed in.
+  // The server refused a request that carried A's session token, while
+  // the token was still valid, as for nobody signed in.
   const tokensA = sessionA
     .filter(({ name }) => name.startsWith("__session"))
     .map(({ value }) => value);
   expect(tokensA.length).toBeGreaterThan(0);
   await expect
     .poll(() =>
-      refusals.some((cookies) =>
-        tokensA.some((token) => cookies.includes(token)),
+      refusals.some(({ cookies, at }) =>
+        tokensA.some(
+          (token) => cookies.includes(token) && at < expiresAt(token),
+        ),
       ),
     )
     .toBe(true);
@@ -519,19 +547,7 @@ test("a session refresh for the same account keeps the streamed view and what is
     if (shell) Reflect.set(shell, "__kept", true);
   });
   // Clerk refreshes the session's token.
-  const refreshed = await page.evaluate(async () => {
-    const clerk: unknown = Reflect.get(window, "Clerk");
-    const session: unknown =
-      clerk && typeof clerk === "object" ? Reflect.get(clerk, "session") : null;
-    const getToken: unknown =
-      session && typeof session === "object"
-        ? Reflect.get(session, "getToken")
-        : null;
-    if (typeof getToken !== "function") return "no getToken";
-    const token: unknown = await getToken.call(session, { skipCache: true });
-    return typeof token === "string" && token.length > 0 ? "refreshed" : "none";
-  });
-  expect(refreshed).toBe("refreshed");
+  expect(await refreshToken(page)).toBe("refreshed");
   await page.waitForTimeout(1000);
   // The view and the unsaved change stay, and the page reads nothing.
   await expect(goal).toHaveValue("A goal not saved yet");
