@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 import config from "./playwright.config";
 const [server] = [config.webServer].flat();
 const inherited = Object.fromEntries(
@@ -16,10 +16,18 @@ export default defineConfig({
     "streamed-account.spec.ts",
     "workout-header.spec.ts",
   ],
-  // The provider checks run on the browser projects against the main server.
-  projects: config.projects
-    ?.filter((project) => project.name !== "configured")
-    .map((project) => ({ ...project, testMatch: undefined })),
+  // The provider checks run on the browser projects against the main server,
+  // and the checks tagged @webkit also run in WebKit.
+  projects: [
+    ...(config.projects
+      ?.filter((project) => project.name !== "configured")
+      .map((project) => ({ ...project, testMatch: undefined })) ?? []),
+    {
+      name: "webkit",
+      grep: /@webkit/,
+      use: { ...devices["Desktop Safari"], channel: undefined },
+    },
+  ],
   // A synthetic TestFlight link, so the welcome page offers the iPhone beta.
   webServer: server && {
     ...server,

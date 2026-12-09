@@ -304,3 +304,41 @@ test("an assistant's choice of set leaves focus where it is when its control sta
   expect(document.activeElement).toBe(reps);
   await close();
 });
+
+test("a press on another exercise's set number after Controlled closes the finished exercise and moves Done and Skip", async () => {
+  const close = await render(createWorkout(settings, routine, date, false, []));
+  const press = async (element: HTMLElement | null | undefined, wait = 30) => {
+    if (!element) throw new Error("Missing a control");
+    await act(async () => {
+      element.click();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    });
+  };
+  // Done moves on to the next set each time, so this finishes Goblet squat.
+  for (const set of [1, 2, 3])
+    await press(named(`Goblet squat set ${set} complete`));
+  // Selecting one of its sets before it closes keeps it open.
+  await press(named("Goblet squat set 2, done"));
+  const controlled = [
+    ...document.querySelectorAll<HTMLElement>("[data-set='1'] [role=checkbox]"),
+  ].find((box) => box.closest("[data-exercise='0']"));
+  await press(controlled);
+  // Sets start Controlled, so the press clears it.
+  expect(controlled?.getAttribute("aria-checked")).toBe("false");
+  // As in WebKit, a click leaves focus on the page. Controlled then holds
+  // focus, as after a key press, so the press below removes the focused
+  // control with no focus event to follow.
+  expect(document.activeElement).toBe(document.body);
+  controlled?.focus();
+  expect(document.activeElement).toBe(controlled ?? null);
+  // Past the 800 ms a finished exercise stays open.
+  await press(named("Flat dumbbell bench press set 2, planned"), 1000);
+  expect(named("Goblet squat, done, 3 of 3 sets done")).not.toBeNull();
+  expect(controlled?.isConnected).toBe(false);
+  // Done and Skip act on the pressed set.
+  expect(named("Flat dumbbell bench press set 2 complete")).not.toBeNull();
+  await press(named("Flat dumbbell bench press set 2 skip"));
+  expect(named("Flat dumbbell bench press set 2, skipped")).not.toBeNull();
+  expect(named("Flat dumbbell bench press set 1, in progress")).not.toBeNull();
+  await close();
+});

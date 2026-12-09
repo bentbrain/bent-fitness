@@ -1068,6 +1068,79 @@ test("after a reload, recovered text and a set finished while the page opens sav
   expect(await storedTypedValues(page, key)).toEqual({});
 });
 
+// WebKit leaves focus on the page after a click on a button, so a press on
+// another exercise's set number removes Controlled with no focus event to
+// follow. The webkit project runs this check too.
+test(
+  "a press on another exercise's set number after Controlled closes the finished exercise and moves Done and Skip",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.clock.install();
+    await page.reload();
+    await startPastWorkout(page);
+    const status = page.locator("[data-slot=sync-state]");
+    const bar = page.locator("[data-slot=set-bar]");
+    const done = (set: number) =>
+      bar.getByRole("button", {
+        name: `Goblet squat set ${set} complete`,
+        exact: true,
+      });
+    // Done moves on to the next set each time, so this finishes Goblet squat.
+    await done(1).click();
+    await done(2).click();
+    // The clock stops while the last set's Done and the next press run, so
+    // Goblet squat stays open for its 800 ms whatever the test's pace. It
+    // stops 5 s ahead, so a slow runner can't reach that time first, and no
+    // timer the jump runs belongs to the finished exercise, which starts
+    // after it.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
+    await done(3).click();
+    // Selecting one of its sets before it closes keeps it open.
+    await page.getByRole("button", { name: /^Goblet squat set 2, / }).click();
+    await page.clock.resume();
+    const controlled = page.getByRole("checkbox", {
+      name: "Controlled (Goblet squat set 2)",
+    });
+    // Sets start Controlled, so the press clears it.
+    await controlled.click();
+    await expect(controlled).not.toBeChecked();
+    await page
+      .getByRole("button", { name: /^Flat dumbbell bench press set 2, / })
+      .click();
+    // Goblet squat closes to its row.
+    await expect(
+      page.getByRole("button", {
+        name: "Goblet squat, done, 3 of 3 sets done",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(controlled).toHaveCount(0);
+    // Done and Skip act on the pressed set.
+    await expect(
+      bar.getByRole("button", {
+        name: "Flat dumbbell bench press set 2 complete",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await bar
+      .getByRole("button", {
+        name: "Flat dumbbell bench press set 2 skip",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("button", {
+        name: "Flat dumbbell bench press set 2, skipped",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Flat dumbbell bench press set 1, / }),
+    ).not.toHaveAccessibleName(/skipped$/);
+    await expect(status).toHaveText("Saved");
+  },
+);
+
 test("after a reload, a workout kept only on this device opens", async ({
   page,
 }) => {
