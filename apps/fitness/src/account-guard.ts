@@ -15,7 +15,9 @@ import { madeInHeader } from "@bent/fitness-contracts";
  * happens for a moment while Clerk starts or refreshes its session. That
  * refusal fails the request without locking the page. It holds no account
  * data, and the request can run again once the account is signed in:
- * changes stay queued on this device until then.
+ * changes stay queued on this device until then. The refusal also asks
+ * Clerk in this tab to check its session again, so a session that has
+ * ended signs the page out: see `checkSignIn`.
  */
 
 /** What a locked page says. */
@@ -145,6 +147,65 @@ export class SignedOut extends Error {
     super(signedOutMessage);
   }
 }
+let signInCheck: (() => Promise<unknown>) | null = null;
+let checking: Promise<void> | null = null;
+/**
+ * Sets how the page asks Clerk to check its session again, until the
+ * returned call: see `checkSignIn`.
+ */
+export function checkSignInWith(check: () => Promise<unknown>) {
+  signInCheck = check;
+  return () => {
+    if (signInCheck === check) signInCheck = null;
+  };
+}
+/**
+ * Asks Clerk in this tab to check its session again, as after the server
+ * refused a request because nobody is signed in. Clerk signs the page out
+ * when the session has ended. Refusals that arrive while a check runs share
+ * it. Settles once the check has finished, whatever it found.
+ */
+export function checkSignIn(): Promise<void> {
+  const check = signInCheck;
+  if (!check) return Promise.resolve();
+  checking ??= check()
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .finally(() => {
+      checking = null;
+    });
+  return checking;
+}
+/** How long to wait before sending a refused request again. */
+const refusedRetryMs = 1000;
+/**
+ * Runs `send`. When the server refuses it because nobody is signed in, waits
+ * for Clerk's check of the session, then runs `send` once more after a short
+ * wait while Clerk still reports the session `session` named before
+ * sending, as when Fitness couldn't confirm the session for a moment. A
+ * session that has ended signs the page out instead, and the refusal
+ * stands, as it does once `signal` aborts.
+ */
+export async function sendAfterSignInCheck<T>(
+  send: () => Promise<T>,
+  session: () => string | null,
+  signal: AbortSignal,
+  retryMs = refusedRetryMs,
+): Promise<T> {
+  const before = session();
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof SignedOut) || before === null) throw error;
+    await checkSignIn();
+    if (signal.aborted || session() !== before) throw error;
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    if (signal.aborted || session() !== before) throw error;
+    return send();
+  }
+}
 /** Refuses a request made for `expected` once the page no longer shows it. */
 export function checkBeforeSending(expected: string) {
   if (locked || shown !== expected) throw new AccountSwitched();
@@ -154,12 +215,16 @@ export function checkBeforeSending(expected: string) {
  * another account, or account data that names none (`null`), locks the
  * page. A refusal because nobody is signed in (`""`) fails the request
  * without locking. An answer that arrives after the page moved on to
- * another account in this tab is dropped.
+ * another account in this tab is dropped. A refusal for nobody asks Clerk
+ * to check its session again: see `checkSignIn`.
  */
 export function checkAnswer(expected: string, answeredFor: string | null) {
   if (locked || shown !== expected) throw new AccountSwitched();
   if (answeredFor === expected) return;
-  if (answeredFor === "") throw new SignedOut();
+  if (answeredFor === "") {
+    void checkSignIn();
+    throw new SignedOut();
+  }
   lockAccount();
   throw new AccountSwitched();
 }

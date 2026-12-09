@@ -42,7 +42,9 @@ import { confirmOwner } from "../server/account-check";
 import {
   accountLocked,
   checkBeforeSending,
+  checkSignInWith,
   linkSignals,
+  sendAfterSignInCheck,
   subscribeAccountLock,
   watchAccount,
 } from "../account-guard";
@@ -113,6 +115,11 @@ export function AuthenticatedApp() {
   );
   const check = useSessionCheck();
   const session = useSignedInSession();
+  // A request the server refuses because nobody is signed in asks Clerk to
+  // fetch this tab's sign-in again. A session that has ended is gone from
+  // it, so the page signs out and shows the landing page.
+  const clerk = useClerk();
+  useEffect(() => checkSignInWith(async () => clerk.client?.reload()), [clerk]);
   // The records the server streamed with the page wait here for Clerk to
   // report a session. Its first report settles them: a view it opens for
   // their session uses them, and the page drops them either way.
@@ -491,7 +498,13 @@ function Account({
           checkBeforeSending(owner);
           return records;
         }
-        return loadCloud({ data: { contract: appContract }, signal });
+        // A load refused while Clerk still reports the session runs once
+        // more: see sendAfterSignInCheck.
+        return sendAfterSignInCheck(
+          () => loadCloud({ data: { contract: appContract }, signal }),
+          session,
+          signal,
+        );
       },
       save: (request, owner, signal) =>
         saveCloud({ data: { request, contract: appContract, owner }, signal }),

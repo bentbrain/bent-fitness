@@ -75,12 +75,13 @@ function signedIn(auth: Record<string, unknown>) {
  * A Backend API error reply, as the SDK throws it: with Clerk's error code
  * when Clerk answered, or none, as from a gateway.
  */
-function apiError(status: number, code?: string) {
+function apiError(status: number, code?: string, retryAfter?: number) {
   return new ClerkAPIResponseError(`Clerk responded ${status}`, {
     data: code
       ? [{ code, message: "not found", long_message: "not found" }]
       : [],
     status,
+    retryAfter,
   });
 }
 
@@ -107,6 +108,12 @@ function createFake() {
     userDeletionFails: false,
     deletedUsers: new Set<string>(),
     usersDown: false,
+    /** How many more user lookups Clerk limits with a 429. */
+    usersLimited: 0,
+    /** The wait, in seconds, Clerk names when it limits a user lookup. */
+    usersRetryAfter: undefined as number | undefined,
+    /** User lookups Clerk answered or refused. */
+    userLookups: 0,
     /** Holds each user lookup until it settles. */
     usersStall: null as Promise<void> | null,
     /**
@@ -166,6 +173,9 @@ function createFake() {
       fake.userDeletionFails = false;
       fake.deletedUsers.clear();
       fake.usersDown = false;
+      fake.usersLimited = 0;
+      fake.usersRetryAfter = undefined;
+      fake.userLookups = 0;
       fake.usersStall = null;
       fake.create = "ok";
       fake.revokeFails.clear();
@@ -290,8 +300,13 @@ function createFake() {
         return { id, deleted: true, object: "user" };
       },
       async getUser(id: string) {
+        fake.userLookups++;
         if (fake.usersStall) await fake.usersStall;
         if (fake.usersDown) throw apiError(502);
+        if (fake.usersLimited > 0) {
+          fake.usersLimited--;
+          throw apiError(429, undefined, fake.usersRetryAfter);
+        }
         const user = fake.users.get(id);
         if (!user) throw apiError(404);
         return {
