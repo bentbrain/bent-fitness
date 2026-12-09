@@ -51,13 +51,9 @@ function SetInput({
 }) {
   const key = fieldKey(exercise, set, field);
   return (
-    <View
-      className={cn(
-        "flex-1 gap-1",
-        layout === "paired" ? "min-w-[45%]" : layout === "dense" ? "min-w-0" : "min-w-[72px]",
-      )}
-    >
-      <AppText textRole="caption" tone="muted" numberOfLines={1}>
+    <View className={cn("flex-1 gap-1", layout === "row" ? "min-w-[72px]" : "min-w-0")}>
+      {/* A narrow input's heading takes a second line, as on the website. */}
+      <AppText textRole="caption" tone="muted" numberOfLines={layout === "row" ? 1 : 2}>
         {caption}
       </AppText>
       <AppTextInput
@@ -119,6 +115,60 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
           const problems = setKeys(ei, si).flatMap((key) =>
             inputs.errors[key] ? [{ key, text: inputs.errors[key] }] : [],
           );
+          const fields = [
+            loadWording(p, units).weighed ? (
+              <SetInput
+                key="loadKg"
+                inputs={inputs}
+                label={`${name} weight, ${loadWording(p, units).unit}`}
+                caption={loadWording(p, units).heading}
+                exercise={ei}
+                set={si}
+                field="loadKg"
+                integer={false}
+                layout={layout}
+              />
+            ) : null,
+            <SetInput
+              key="value"
+              inputs={inputs}
+              label={`${name} ${p.side ? "left " : ""}${unit}`}
+              caption={p.mode === "seconds" ? (p.side ? "Left seconds" : "Seconds") : p.side ? "Left reps" : "Reps"}
+              exercise={ei}
+              set={si}
+              field="value"
+              integer={p.mode === "reps"}
+              layout={layout}
+            />,
+            p.side ? (
+              <SetInput
+                key="right"
+                inputs={inputs}
+                label={`${name} right ${unit}`}
+                caption={p.mode === "seconds" ? "Right seconds" : "Right reps"}
+                exercise={ei}
+                set={si}
+                field="right"
+                integer={p.mode === "reps"}
+                layout={layout}
+              />
+            ) : null,
+            p.mode === "reps" ? (
+              <SetInput
+                key="rir"
+                inputs={inputs}
+                label={`${name} reps in reserve`}
+                caption="Reps left"
+                exercise={ei}
+                set={si}
+                field="rir"
+                integer
+                layout={layout}
+              />
+            ) : null,
+          ].filter((field) => field !== null);
+          // Paired inputs sit in rows of two, so each takes half the width.
+          const pairs = [fields.slice(0, 2), fields.slice(2)].filter((pair) => pair.length > 0);
           return (
             <View
               key={si}
@@ -139,63 +189,21 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
                     {si + 1}
                   </AppText>
                 </View>
-                {/* Four inputs pair up below 360 points and at large text sizes,
-                    as on the workout screen, each under its own heading. */}
-                <View
-                  className={cn(
-                    "min-w-0 flex-1 flex-row items-end",
-                    layout === "paired" ? "flex-wrap gap-x-1.5 gap-y-2" : "gap-2",
-                  )}
-                >
-                  {loadWording(p, units).weighed ? (
-                    <SetInput
-                      inputs={inputs}
-                      label={`${name} weight, ${loadWording(p, units).unit}`}
-                      caption={loadWording(p, units).heading}
-                      exercise={ei}
-                      set={si}
-                      field="loadKg"
-                      integer={false}
-                      layout={layout}
-                    />
-                  ) : null}
-                  <SetInput
-                    inputs={inputs}
-                    label={`${name} ${p.side ? "left " : ""}${unit}`}
-                    caption={
-                      p.mode === "seconds" ? (p.side ? "Left seconds" : "Seconds") : p.side ? "Left reps" : "Reps"
-                    }
-                    exercise={ei}
-                    set={si}
-                    field="value"
-                    integer={p.mode === "reps"}
-                    layout={layout}
-                  />
-                  {p.side ? (
-                    <SetInput
-                      inputs={inputs}
-                      label={`${name} right ${unit}`}
-                      caption={p.mode === "seconds" ? "Right seconds" : "Right reps"}
-                      exercise={ei}
-                      set={si}
-                      field="right"
-                      integer={p.mode === "reps"}
-                      layout={layout}
-                    />
-                  ) : null}
-                  {p.mode === "reps" ? (
-                    <SetInput
-                      inputs={inputs}
-                      label={`${name} reps in reserve`}
-                      caption="Reps left"
-                      exercise={ei}
-                      set={si}
-                      field="rir"
-                      integer
-                      layout={layout}
-                    />
-                  ) : null}
-                </View>
+                {/* Inputs sit two to a row, each under its own heading, when
+                    four share a screen narrower than 360 points and at large
+                    text sizes, as on the workout screen. */}
+                {layout === "paired" ? (
+                  <View className="min-w-0 flex-1 gap-2">
+                    {pairs.map((pair, index) => (
+                      <View key={index} className="flex-row items-end gap-1.5">
+                        {pair}
+                        {pair.length < 2 ? <View className="flex-1" /> : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View className="min-w-0 flex-1 flex-row items-end gap-2">{fields}</View>
+                )}
               </View>
               <View className="flex-row flex-wrap items-center gap-2">
                 <Pressable
