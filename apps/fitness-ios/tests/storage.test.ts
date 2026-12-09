@@ -166,16 +166,73 @@ describe("device storage", () => {
       CREATE TABLE snapshots_v9 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
       CREATE TABLE snapshots_v8 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
       CREATE TABLE snapshots_v6 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
     `);
     sqlite.query("INSERT INTO snapshots_v9 VALUES (?, ?)").run(owner, JSON.stringify(newer));
     sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(owner, JSON.stringify(older));
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "fitness:records:v9", '{"pending":[]}');
     sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(other, JSON.stringify(newer));
     sqlite.query("INSERT INTO snapshots_v6 VALUES (?, ?)").run(other, JSON.stringify(older));
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(other, "fitness:records:v8", '{"pending":[]}');
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(other, "fitness:records:v6", '{"pending":[]}');
 
     openTables(db);
     const storage = tableStorage(() => db);
     expect(storage.readSnapshot(owner)).toEqual(newer);
     expect(storage.readSnapshot(other)).toEqual(newer);
+  });
+
+  test("migration discards v9 and v8 rows whose sign-out marker was removed without its trigger", () => {
+    const { db, sqlite } = device();
+    const queued = change(operation(1), 10);
+    sqlite.exec(`
+      CREATE TABLE snapshots_v9 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE pending_v9 (operation_id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, at INTEGER NOT NULL, item TEXT NOT NULL);
+      CREATE TABLE contracts_v9 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE snapshots_v8 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE pending_v8 (operation_id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, at INTEGER NOT NULL, item TEXT NOT NULL);
+      CREATE TABLE contracts_v8 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
+    `);
+    // owner signed out of an older v9 build (no fitness:records:v9 marker left);
+    // its mirror in v8 must not restore it, while newer drafts stay.
+    sqlite.query("INSERT INTO snapshots_v9 VALUES (?, ?)").run(owner, JSON.stringify(records));
+    sqlite.query("INSERT INTO pending_v9 VALUES (?, ?, ?, ?)").run(operation(1), owner, 10, JSON.stringify(queued));
+    sqlite.query("INSERT INTO contracts_v9 VALUES (?, ?)").run(owner, 19);
+    sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(owner, JSON.stringify(records));
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "fitness:records:v8", '{"pending":[]}');
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "typed", "12");
+    // other signed out of a v8 build (no fitness:records:v8 marker left).
+    sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(other, JSON.stringify(records));
+    sqlite
+      .query("INSERT INTO pending_v8 VALUES (?, ?, ?, ?)")
+      .run(operation(2), other, 20, JSON.stringify(change(operation(2), 20)));
+    sqlite.query("INSERT INTO contracts_v8 VALUES (?, ?)").run(other, 18);
+
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const drafts = tableDrafts(() => db);
+    expect(storage.readSnapshot(owner)).toBeNull();
+    expect(storage.readPending(owner)).toEqual([]);
+    expect(storage.readContract(owner)).toBeNull();
+    expect(drafts.all(owner)).toEqual({ typed: "12" });
+    expect(storage.readSnapshot(other)).toBeNull();
+    expect(storage.readPending(other)).toEqual([]);
+    expect(storage.readContract(other)).toBeNull();
+  });
+
+  test("opening removes stray legacy marker drafts even when no legacy tables or triggers remain", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    const storage = tableStorage(() => db);
+    const drafts = tableDrafts(() => db);
+    storage.writeSnapshot(owner, records, 19);
+    drafts.set(owner, "typed", "7");
+    sqlite.query("INSERT INTO drafts VALUES (?, ?, ?)").run(owner, "fitness:records:v8", '{"pending":[]}');
+
+    openTables(db);
+    expect(storage.readSnapshot(owner)).toEqual(records);
+    expect(drafts.all(owner)).toEqual({ typed: "7" });
   });
 
   test("signing out deletes the account's snapshot, queue, drafts and contract while keeping other accounts", () => {

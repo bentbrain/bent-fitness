@@ -85,6 +85,12 @@ const legacyMarkers = [
   "fitness:records:v8",
   "fitness:records:v9",
 ] as const;
+const v9Marker = "fitness:records:v9";
+const markedLegacyGenerations = [
+  [["snapshots_v6", "pending_v6", "contracts_v6"], "fitness:records:v6"],
+  [["snapshots_v7", "pending_v7", "contracts_v7"], "fitness:records:v7"],
+  [["snapshots_v8", "pending_v8", "contracts_v8"], "fitness:records:v8"],
+] as const;
 const legacyMarkerList = legacyMarkers.map(() => "?").join(", ");
 const legacyTriggerName = /^forget_(records|mirror)_[a-z0-9_]+$/;
 
@@ -129,29 +135,51 @@ export function openTables(db: Database) {
       .map((row) => nameRow.parse(row).name),
   );
 
-  if (legacyTriggers.length === 0 && present.size === 0) return;
+  const hasLegacyMarkers =
+    db.getFirstSync(`SELECT 1 FROM drafts WHERE key IN (${legacyMarkerList})`, ...legacyMarkers) !== null;
+
+  if (legacyTriggers.length === 0 && present.size === 0 && !hasLegacyMarkers) return;
 
   db.withTransactionSync(() => {
     // Drop legacy draft-delete triggers before removing marker rows from drafts.
     for (const trigger of legacyTriggers) db.runSync(`DROP TRIGGER IF EXISTS ${trigger}`);
 
-    for (const table of legacyPending) {
-      if (!present.has(table)) continue;
-      db.runSync(
-        `INSERT OR IGNORE INTO pending_v9 (operation_id, owner, at, item) SELECT operation_id, owner, at, item FROM ${table}`,
-      );
+    if (legacyTriggers.length > 0 || present.size > 0) {
+      // Preserve sign-out semantics from marker-based builds before migrating:
+      // rows whose generation marker was removed at sign-out are discarded.
+      const signedOutV9 = "SELECT owner FROM snapshots_v9 WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)";
+      for (const table of [...legacySnapshots, ...legacyContracts]) {
+        if (present.has(table)) db.runSync(`DELETE FROM ${table} WHERE owner IN (${signedOutV9})`, v9Marker);
+      }
+      for (const table of ["snapshots_v9", "pending_v9", "contracts_v9"] as const) {
+        db.runSync(`DELETE FROM ${table} WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)`, v9Marker);
+      }
+      for (const [tables, marker] of markedLegacyGenerations) {
+        for (const table of tables) {
+          if (present.has(table))
+            db.runSync(`DELETE FROM ${table} WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)`, marker);
+        }
+      }
+
+      for (const table of legacyPending) {
+        if (!present.has(table)) continue;
+        db.runSync(
+          `INSERT OR IGNORE INTO pending_v9 (operation_id, owner, at, item) SELECT operation_id, owner, at, item FROM ${table}`,
+        );
+      }
+      for (const table of legacySnapshots) {
+        if (!present.has(table)) continue;
+        db.runSync(`INSERT OR IGNORE INTO snapshots_v9 (owner, records) SELECT owner, records FROM ${table}`);
+      }
+      for (const table of legacyContracts) {
+        if (!present.has(table)) continue;
+        db.runSync(`INSERT OR IGNORE INTO contracts_v9 (owner, contract) SELECT owner, contract FROM ${table}`);
+      }
+      for (const table of legacyTables) {
+        if (present.has(table)) db.runSync(`DROP TABLE IF EXISTS ${table}`);
+      }
     }
-    for (const table of legacySnapshots) {
-      if (!present.has(table)) continue;
-      db.runSync(`INSERT OR IGNORE INTO snapshots_v9 (owner, records) SELECT owner, records FROM ${table}`);
-    }
-    for (const table of legacyContracts) {
-      if (!present.has(table)) continue;
-      db.runSync(`INSERT OR IGNORE INTO contracts_v9 (owner, contract) SELECT owner, contract FROM ${table}`);
-    }
-    for (const table of legacyTables) {
-      if (present.has(table)) db.runSync(`DROP TABLE IF EXISTS ${table}`);
-    }
+
     db.runSync(`DELETE FROM drafts WHERE key IN (${legacyMarkerList})`, ...legacyMarkers);
   });
 }
