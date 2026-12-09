@@ -6,6 +6,7 @@ import {
   appContractHeader,
   madeInHeader,
   photoOwnerParam,
+  unavailableRetryStarts,
   unavailableRetryWait,
 } from "@bent/fitness-contracts";
 import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
@@ -69,7 +70,8 @@ export async function firstLoad<T>(
       const wait = unavailableRetryWait(runs, now() - started);
       if (wait === null || stopped()) throw error;
       await pause(wait);
-      if (stopped()) throw error;
+      // A wait runs long while the app is in the background.
+      if (stopped() || !unavailableRetryStarts(now() - started)) throw error;
     }
   }
 }

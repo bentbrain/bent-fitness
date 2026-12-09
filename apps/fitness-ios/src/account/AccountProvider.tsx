@@ -132,15 +132,18 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     // The engine's requests belong to the sign-in that opened this account;
     // a change still queued after signing out is never sent under another.
     const generation = session.generation();
-    const created: SyncEngine = new SyncEngine({
+    // Until Fitness answers a load, a load refused because account services
+    // are unavailable runs again on its own: see firstLoad.
+    let answered = false;
+    return new SyncEngine({
       owner,
       storage: sqliteStorage,
       transport: {
-        // Until Fitness answers a load, a load refused because account
-        // services are unavailable runs again on its own: see firstLoad.
-        load: () => {
+        load: async () => {
           const load = () => api.loadRecords(generation);
-          return created.getState().loaded ? load() : firstLoad(load);
+          const result = answered ? await load() : await firstLoad(load);
+          answered = true;
+          return result;
         },
         // A change Fitness refuses as invalid would be refused again, so it
         // is held for the person to discard rather than sent forever.
@@ -152,7 +155,6 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
           }),
       },
     });
-    return created;
   }, [owner]);
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
 

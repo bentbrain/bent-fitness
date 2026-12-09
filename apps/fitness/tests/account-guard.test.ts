@@ -685,6 +685,21 @@ test("a first load runs again while account services are unavailable, for as lon
   expect(lasting.sent()).toBe(5);
   expect(lastingClock.waits).toEqual([1000, 2000, 4000, 8000]);
 
+  // A wait, or Clerk's check, that runs long past 20 seconds runs nothing
+  // more.
+  const slow = unavailableFor(100);
+  let slowTime = 0;
+  await expect(
+    guard.sendAfterSignInCheck(slow.send, () => session, live, {
+      whileUnavailable: true,
+      now: () => slowTime,
+      pause: async (ms) => {
+        slowTime += ms + 19_500;
+      },
+    }),
+  ).rejects.toThrow(guard.ServicesUnavailable);
+  expect(slow.sent()).toBe(1);
+
   // After the first load, the refusal runs once more, as for nobody.
   const later = unavailableFor(100);
   const laterClock = clock();

@@ -248,6 +248,21 @@ describe("an account's first load", () => {
     expect(timing.waits).toEqual([1000, 2000, 4000, 8000]);
   });
 
+  test("runs nothing more when a wait ends more than 20 seconds after the first run", async () => {
+    const { api, sent } = answering(100);
+    let time = 0;
+    await expect(
+      firstLoad(() => api.loadRecords(), {
+        now: () => time,
+        // The app was in the background while it waited.
+        pause: async (ms) => {
+          time += ms + 19_500;
+        },
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(sent()).toBe(1);
+  });
+
   test("stops once the load is no longer wanted, and for any other answer", async () => {
     const stopping = answering(100);
     let open = true;

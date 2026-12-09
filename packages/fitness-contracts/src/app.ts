@@ -362,17 +362,24 @@ export type AppRecords = z.infer<typeof AppRecords>;
  */
 export const accountServicesUnavailableMessage =
   "Account services are unavailable. Try again shortly.";
-/** How long after the first run an account's first load may start again. */
-const unavailableRetryWithinMs = 20_000;
+/**
+ * Whether an account's first load may run again `elapsedMs` after its first
+ * run, while account services are unavailable: within 20 seconds, which
+ * leaves that run time within the website's 30-second deadline for a load.
+ * Checked again once a wait ends, since a wait can run long, as while the
+ * iPhone app is in the background.
+ */
+export function unavailableRetryStarts(elapsedMs: number) {
+  return elapsedMs <= 20_000;
+}
 /**
  * How long an account's first load waits before it runs again, after `runs`
  * runs that Fitness answered with account services unavailable, the first
  * of them `elapsedMs` ago. The wait is 1 second, then twice as long each
- * time. It's null once the next run would start more than 20 seconds after
- * the first, which leaves that run time within the website's 30-second
- * deadline for a load: the load then shows the answer.
+ * time. It's null once the next run would start too late for
+ * `unavailableRetryStarts`: the load then shows the answer.
  */
 export function unavailableRetryWait(runs: number, elapsedMs: number) {
   const wait = 1000 * 2 ** (runs - 1);
-  return elapsedMs + wait <= unavailableRetryWithinMs ? wait : null;
+  return unavailableRetryStarts(elapsedMs + wait) ? wait : null;
 }

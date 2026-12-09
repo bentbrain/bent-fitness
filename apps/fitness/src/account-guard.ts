@@ -1,6 +1,7 @@
 import {
   accountServicesUnavailableMessage,
   madeInHeader,
+  unavailableRetryStarts,
   unavailableRetryWait,
 } from "@bent/fitness-contracts";
 
@@ -264,6 +265,8 @@ export async function sendAfterSignInCheck<T>(
       if (signal.aborted || session() !== before) throw error;
       await unlessAborted(pause(wait), signal);
       if (signal.aborted || session() !== before) throw error;
+      // Clerk's check and the wait can run long.
+      if (unavailable && !unavailableRetryStarts(now() - started)) throw error;
     }
   }
 }
