@@ -17,6 +17,7 @@ import {
   shareAdvances,
   shareCapHeight,
   shareGlyphRanges,
+  shareWidestAdvance,
 } from "./share-font-metrics";
 import type { ShareFontFace } from "./share-font-metrics";
 
@@ -84,13 +85,16 @@ const glyphIndex = (() => {
   return index;
 })();
 
-/** A character's advance in thousandths of an em; a wide guess for one the table doesn't cover. */
+/**
+ * A character's advance in thousandths of an em. One the face doesn't
+ * cover, such as an emoji or a Chinese character, is drawn in another font,
+ * so it counts as wide as the face's widest character: text then shrinks or
+ * shortens to fit instead of running off the card.
+ */
 function advance(face: ShareFontFace, code: number) {
   const at = glyphIndex.get(code);
   const known = at === undefined ? -1 : shareAdvances[face][at]!;
-  if (known >= 0) return known;
-  // Wide scripts and emoji take about an em; anything else, a broad letter.
-  return code >= 0x2e80 ? 1000 : 700;
+  return known >= 0 ? known : shareWidestAdvance[face];
 }
 
 /** The width a line of text takes, without kerning, which only narrows it. */

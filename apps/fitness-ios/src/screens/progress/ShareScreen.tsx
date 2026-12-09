@@ -39,7 +39,7 @@ import { cn } from "../../ui/utils";
 import { historySessions, sessionName } from "./history";
 import type { RunEntry, WorkoutEntry } from "./history";
 import { routeQuery, useRunDetails } from "./runDetails";
-import { CardImages, cardImageKey, nextCard, pngDataUrl } from "./cardImages";
+import { CardImages, cardContentRevision, cardImageKey, nextCard, pngDataUrl } from "./cardImages";
 import type { CardImageSize } from "./cardImages";
 import { useSvgSnapshots } from "./CardSnapshot";
 import { cardExportSize, nativeRouteSlot, routeDataUrl, writeCardFile } from "./shareCard";
@@ -265,11 +265,14 @@ function ShareBody({
     };
   }, []);
 
+  // Names pictures by the figures they show, so ones drawn before the run's details arrived are drawn again.
+  const revision = useMemo(() => cardContentRevision(content), [content]);
+
   // Every card's picture, in the order they're drawn: the chosen card, the thumbnails, then the other cards.
   const wanted = useMemo(() => {
     const card = (option: ShareTemplate, size: CardImageSize) => {
       const routeId = size === "preview" ? (routes.image(option)?.id ?? null) : null;
-      return { key: cardImageKey(option, size, fields, routeId), template: option, size };
+      return { key: cardImageKey(option, size, revision, fields, routeId), template: option, size };
     };
     return [
       ...(routes.waiting(template) ? [] : [card(template, "preview")]),
@@ -279,7 +282,7 @@ function ShareBody({
         .map((option) => card(option, "preview")),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `routes.version` stands for the route images.
-  }, [templates, template, fields, routes.version]);
+  }, [templates, template, revision, fields, routes.version]);
   const chosenKey = wanted[0]?.template === template && wanted[0].size === "preview" ? wanted[0].key : "";
 
   // Draws the next card waiting: the chosen card at once, the others when the screen is idle.
@@ -311,6 +314,7 @@ function ShareBody({
     }
     const idle = requestIdleCallback(start, { timeout: 400 });
     return () => cancelIdleCallback(idle);
+    // A picture is stored under the key it was scheduled with, which names the content it was drawn from.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `wanted` stands for the content, fields and route images; `drawn` counts finished pictures.
   }, [wanted, busy, drawn]);
 
@@ -390,7 +394,8 @@ function ShareBody({
 
   const large = useLargeText();
   const label = shareCopy.cardLabel(info.title, content.kind);
-  const disabled = busy !== null || waitingForRoute;
+  // A card that draws the route exports only once its route is drawn.
+  const disabled = busy !== null || waitingForRoute || routes.failed;
 
   return (
     <ScrollView
@@ -410,7 +415,8 @@ function ShareBody({
           {info.transparent ? <Backdrop kind={backdrop} /> : null}
           {/* Every card drawn so far stays in place, so choosing one shows it at once. */}
           {templates.map((option) => {
-            const uri = shownImage(option, "preview");
+            // The chosen card's SVG shows instead of its picture when the picture couldn't be drawn.
+            const uri = live && option === template ? undefined : shownImage(option, "preview");
             return uri ? (
               <Image
                 key={option}

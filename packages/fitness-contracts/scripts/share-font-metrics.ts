@@ -20,22 +20,8 @@ const faces = {
   displayExtraBold: "InterDisplay-ExtraBold.ttf",
 } as const;
 
-/**
- * The characters the table covers: Latin with its accents, general
- * punctuation and the signs cards use, such as × and −.
- */
-const ranges: [number, number][] = [
-  [0x20, 0x7e],
-  [0xa0, 0x24f],
-  [0x2010, 0x2027],
-  [0x2030, 0x203a],
-  [0x2044, 0x2044],
-  [0x20ac, 0x20ac],
-  [0x2116, 0x2116],
-  [0x2122, 0x2122],
-  [0x2190, 0x2193],
-  [0x2212, 0x2212],
-];
+/** The highest code point checked, above every character Inter covers. */
+const lastCode = 0x1ffff;
 
 type Tables = Map<string, { offset: number; length: number }>;
 
@@ -138,22 +124,55 @@ function capHeight() {
   return Math.round([...heights][0]! * 10000) / 10000;
 }
 
-/** Each covered character's advance in thousandths of an em, or -1 when the face has no glyph for it. */
-function advances(file: string) {
+/** Each printing character's advance in thousandths of an em, by code point, in one face. */
+function faceAdvances(file: string) {
   const { font, found, unitsPerEm } = read(file);
   const metrics = font.getUint16(table(found, "hhea") + 34);
   const hmtx = table(found, "hmtx");
   const glyphOf = glyphMap(font, found);
-  const advanceOf = (glyph: number) =>
-    font.getUint16(hmtx + Math.min(glyph, metrics - 1) * 4);
+  const byCode = new Map<number, number>();
+  for (let code = 0x20; code <= lastCode; code += 1) {
+    // Control characters and surrogates draw nothing.
+    if ((code >= 0x7f && code <= 0x9f) || (code >= 0xd800 && code <= 0xdfff))
+      continue;
+    const glyph = glyphOf(code);
+    if (glyph === 0) continue;
+    const units = font.getUint16(hmtx + Math.min(glyph, metrics - 1) * 4);
+    byCode.set(code, Math.round((units / unitsPerEm) * 1000));
+  }
+  return byCode;
+}
+
+const measured = Object.fromEntries(
+  Object.entries(faces).map(([face, file]) => [face, faceAdvances(file)]),
+);
+
+/** Every character any face covers, as inclusive ranges of code points. */
+const ranges: [number, number][] = [];
+for (const code of [
+  ...new Set(
+    Object.values(measured).flatMap((advances) => [...advances.keys()]),
+  ),
+].sort((a, b) => a - b)) {
+  const last = ranges.at(-1);
+  if (last && last[1] + 1 === code) last[1] = code;
+  else ranges.push([code, code]);
+}
+
+/** Each covered character's advance in one face, in the order of `ranges`; -1 where the face has no glyph. */
+function advances(face: string) {
+  const advances = measured[face]!;
   return ranges.flatMap(([start, end]) =>
-    Array.from({ length: end - start + 1 }, (_, index) => {
-      const glyph = glyphOf(start + index);
-      return glyph === 0
-        ? -1
-        : Math.round((advanceOf(glyph) / unitsPerEm) * 1000);
-    }),
+    Array.from(
+      { length: end - start + 1 },
+      (_, index) => advances.get(start + index) ?? -1,
+    ),
   );
+}
+
+/** The widest character in one face. */
+function widest(face: string) {
+  return Math.max(...measured[face]!.values());
 }
 
 const hex = (code: number) => `0x${code.toString(16)}`;
@@ -168,7 +187,7 @@ const lines = [
   "/** The height of capitals and figures, as a share of the font size. */",
   `export const shareCapHeight = ${capHeight()};`,
   "",
-  "/** The characters `shareAdvances` covers, as inclusive ranges of code points, in order. */",
+  "/** Every character the faces cover, as inclusive ranges of code points, in order. */",
   `export const shareGlyphRanges: readonly (readonly [number, number])[] = [${ranges
     .map(([start, end]) => `[${hex(start)}, ${hex(end)}]`)
     .join(", ")}];`,
@@ -178,9 +197,14 @@ const lines = [
   " * of `shareGlyphRanges`; -1 where the face has no glyph.",
   " */",
   "export const shareAdvances: Record<ShareFontFace, readonly number[]> = {",
-  ...Object.entries(faces).map(
-    ([face, file]) => `  ${face}: [${advances(file).join(",")}],`,
+  ...Object.keys(faces).map(
+    (face) => `  ${face}: [${advances(face).join(",")}],`,
   ),
+  "};",
+  "",
+  "/** The advance of the widest character each face covers, in thousandths of an em. */",
+  "export const shareWidestAdvance: Record<ShareFontFace, number> = {",
+  ...Object.keys(faces).map((face) => `  ${face}: ${widest(face)},`),
   "};",
   "",
 ];

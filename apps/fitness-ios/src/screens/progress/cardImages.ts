@@ -1,4 +1,4 @@
-import type { ShareFields, ShareTemplate } from "@bent/fitness-contracts/share";
+import type { ShareContent, ShareFields, ShareTemplate } from "@bent/fitness-contracts/share";
 
 /**
  * Pictures of share cards, drawn once each and kept while the share screen
@@ -8,12 +8,36 @@ import type { ShareFields, ShareTemplate } from "@bent/fitness-contracts/share";
 
 export type CardImageSize = "preview" | "thumb";
 
-/** What a picture shows: the card, its size, the switched-on fields and the route image drawn into it. */
-export function cardImageKey(template: ShareTemplate, size: CardImageSize, fields: ShareFields, route: number | null) {
+/**
+ * A short fingerprint of the figures a card shows, the same for the same
+ * figures. It changes when, say, a run's splits arrive after Share opens.
+ */
+export function cardContentRevision(content: ShareContent) {
+  // FNV-1a over the content's JSON.
+  const text = JSON.stringify(content);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(36)}.${text.length.toString(36)}`;
+}
+
+/**
+ * What a picture shows: the card, its size, the figures (by
+ * `cardContentRevision`), the switched-on fields and the route image drawn into it.
+ */
+export function cardImageKey(
+  template: ShareTemplate,
+  size: CardImageSize,
+  revision: string,
+  fields: ShareFields,
+  route: number | null,
+) {
   const switched = Object.entries(fields)
     .filter(([, on]) => on !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify([template, size, switched, route]);
+  return JSON.stringify([template, size, revision, switched, route]);
 }
 
 type Entry = { template: ShareTemplate; size: CardImageSize; uri: string };

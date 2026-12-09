@@ -1,17 +1,47 @@
 import { describe, expect, test } from "bun:test";
-import { CardImages, cardImageKey, nextCard, pngDataUrl } from "../src/screens/progress/cardImages";
+import { runShareContent } from "@bent/fitness-contracts/share";
+import {
+  CardImages,
+  cardContentRevision,
+  cardImageKey,
+  nextCard,
+  pngDataUrl,
+} from "../src/screens/progress/cardImages";
 
 describe("share card pictures", () => {
-  test("name a picture by its card, size, fields and route image", () => {
+  test("name a picture by its card, size, figures, fields and route image", () => {
     const fields = { distance: true, pace: false };
-    expect(cardImageKey("splits", "preview", fields, null)).toBe(
-      cardImageKey("splits", "preview", { pace: false, distance: true }, null),
-    );
-    expect(cardImageKey("splits", "preview", fields, null)).not.toBe(cardImageKey("splits", "thumb", fields, null));
-    expect(cardImageKey("splits", "preview", fields, null)).not.toBe(
-      cardImageKey("splits", "preview", { ...fields, pace: true }, null),
-    );
-    expect(cardImageKey("nightMap", "preview", fields, 1)).not.toBe(cardImageKey("nightMap", "preview", fields, 2));
+    const key = (...args: Partial<Parameters<typeof cardImageKey>>) =>
+      cardImageKey(
+        args[0] ?? "splits",
+        args[1] ?? "preview",
+        args[2] ?? "r1",
+        args[3] ?? fields,
+        args[4] === undefined ? null : args[4],
+      );
+    expect(key()).toBe(key("splits", "preview", "r1", { pace: false, distance: true }));
+    expect(key()).not.toBe(key("splits", "thumb"));
+    expect(key()).not.toBe(key("splits", "preview", "r2"));
+    expect(key()).not.toBe(key("splits", "preview", "r1", { ...fields, pace: true }));
+    expect(key("nightMap", "preview", "r1", fields, 1)).not.toBe(key("nightMap", "preview", "r1", fields, 2));
+  });
+
+  test("draw a card again when its figures arrive after Share opens", () => {
+    const run = { date: "2026-12-09", minutes: 43, distanceKm: 8.4 };
+    const splits = Array.from({ length: 8 }, () => ({ seconds: 305, metres: 1000 }));
+    const details = { movingSeconds: 2580, elapsedSeconds: 2600, splits, series: [] };
+    // Share opens before the run's stored details load, then they arrive.
+    const before = runShareContent({ name: "Easy run", run });
+    const same = runShareContent({ name: "Easy run", run: { ...run } });
+    const after = runShareContent({ name: "Easy run", run, details });
+    expect(cardContentRevision(before)).toBe(cardContentRevision(same));
+    expect(cardContentRevision(before)).not.toBe(cardContentRevision(after));
+    const fields = { splits: true };
+    const images = new CardImages(4);
+    const drawn = cardImageKey("splits", "preview", cardContentRevision(before), fields, null);
+    images.add(drawn, "splits", "preview", "data:empty");
+    const wanted = [{ key: cardImageKey("splits", "preview", cardContentRevision(after), fields, null) }];
+    expect(nextCard(wanted, images)).toBe(wanted[0]);
   });
 
   test("keep the most recently used pictures up to the limit", () => {

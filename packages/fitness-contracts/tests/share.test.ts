@@ -27,7 +27,11 @@ import {
   shareFontFamilies,
   textWidth,
 } from "../src/share-card";
-import { shareAdvances, shareGlyphRanges } from "../src/share-font-metrics";
+import {
+  shareAdvances,
+  shareGlyphRanges,
+  shareWidestAdvance,
+} from "../src/share-font-metrics";
 
 const details = {
   movingSeconds: 2538,
@@ -385,8 +389,11 @@ describe("share cards", () => {
     expect(textWidth("8.42", { ...font, spacing: 2 })).toBeCloseTo(
       textWidth("8.42", font) + 8,
     );
-    // Characters the table doesn't cover count as wide.
-    expect(textWidth("走", { ...font, size: 10 })).toBe(10);
+    // Characters the faces don't cover count as their widest character.
+    for (const char of ["走", "😀"])
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(
+        shareWidestAdvance.displayExtraBold / 100,
+      );
   });
 
   test("covers every character in the table for each face", () => {
@@ -401,6 +408,24 @@ describe("share cards", () => {
         true,
       );
     }
+    // Accented Latin, Greek and Cyrillic letters are measured, not guessed.
+    const inTable = (code: number) =>
+      shareGlyphRanges.some(([start, end]) => code >= start && code <= end);
+    for (const [start, end] of [
+      [0xc0, 0xff],
+      [0x100, 0x148],
+      [0x14a, 0x17f],
+      [0x391, 0x3a1],
+      [0x3a3, 0x3c9],
+      [0x400, 0x45f],
+    ] as const)
+      for (let code = start; code <= end; code += 1)
+        expect(inTable(code)).toBe(true);
+    const font = { family: shareFontFamilies.display, weight: 800, size: 10 };
+    expect(textWidth("Ш", font)).toBeGreaterThan(textWidth("Ж", font) * 0.9);
+    expect(textWidth("Ш", font)).toBeLessThan(
+      shareWidestAdvance.displayExtraBold / 100,
+    );
   });
 });
 
@@ -861,6 +886,55 @@ describe("card layout", () => {
           }),
         ),
       ).toEqual([]);
+  });
+
+  test("keeps names in other scripts inside every card", () => {
+    for (const name of [
+      "Ш".repeat(17),
+      "Воскресная длинная пробежка вдоль реки и обратно через мосты",
+      "Κυριακάτικο μεγάλο τρέξιμο δίπλα στο ποτάμι",
+      "Chạy dài sáng Chủ nhật dọc bờ sông và qua những cây cầu",
+      "日曜日のロングラン、川沿いを走って橋を渡って戻る",
+      "Long run 🏃‍♀️🔥🌉 over the bridges and back 🎉",
+    ]) {
+      const runContent = runShareContent({
+        name,
+        run,
+        details,
+        hasRoute: true,
+      });
+      for (const template of runShareTemplates)
+        expect(
+          overflow(
+            shareCardSvg({
+              template,
+              content: runContent,
+              fields: defaultRunShareFields,
+              routeImage: "data:image/png;base64,AA==",
+            }),
+          ),
+        ).toEqual([]);
+      const workoutContent = workoutShareContent(
+        {
+          ...workout,
+          name,
+          exercises: Array.from({ length: 3 }, (_, index) =>
+            exercise(index, name),
+          ),
+        },
+        "kg",
+      );
+      for (const template of workoutShareTemplates)
+        expect(
+          overflow(
+            shareCardSvg({
+              template,
+              content: workoutContent,
+              fields: defaultWorkoutShareFields,
+            }),
+          ),
+        ).toEqual([]);
+    }
   });
 
   test("draws a row for every kilometre on Splits, however long the run", () => {
