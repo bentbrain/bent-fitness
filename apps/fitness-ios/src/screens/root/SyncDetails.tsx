@@ -32,6 +32,8 @@ export function SyncDetails() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const status = syncStatus(sync, inputPending);
+  // Fitness's copy from the latest load, which Use cloud version keeps.
+  const cloud = sync.conflictCloud ?? null;
 
   async function exportPending() {
     setMessage(null);
@@ -145,7 +147,13 @@ export function SyncDetails() {
           <AppText textRole="footnote" weight="semibold" tone="secondary" className="px-1">
             Cloud version
           </AppText>
-          <JsonBlock text={JSON.stringify(sync.conflict.current?.data ?? null, null, 2)} testID="sync-cloud-version" />
+          {cloud ? (
+            <JsonBlock text={JSON.stringify(cloud.data, null, 2)} testID="sync-cloud-version" />
+          ) : (
+            <Card className="p-3">
+              <AppText testID="sync-cloud-version">This record was removed on another device.</AppText>
+            </Card>
+          )}
           <AppText textRole="footnote" weight="semibold" tone="secondary" className="px-1">
             Changes on this iPhone
           </AppText>

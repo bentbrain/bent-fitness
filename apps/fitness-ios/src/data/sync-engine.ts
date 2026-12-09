@@ -89,6 +89,12 @@ export type SyncState = {
   storedContract: number;
   error: string;
   conflict: (SaveResult & { status: "conflict" }) | null;
+  /**
+   * Fitness's copy of the conflicting record, as Use cloud version keeps it:
+   * from the latest load since the conflict, or else from the conflict reply.
+   * Null when Fitness has no such record. Absent when no conflict is open.
+   */
+  conflictCloud?: RecordEntry | null;
   pending: number;
   /** Record IDs with a change still in the sync queue, including acknowledged saves awaiting reload. */
   pendingRecordIds?: string[];
@@ -133,6 +139,8 @@ export class SyncEngine {
    * conflict shows how Fitness has the account later than the reply does.
    */
   private conflictReply: (SaveResult & { status: "conflict" }) | null = null;
+  /** The record the conflict is about: the one the reply holds, or else the one the change named. */
+  private conflictRecordId: string | null = null;
   private listeners = new Set<() => void>();
   private snapshot: SyncState;
   private base: Omit<SyncState, "records" | "pending" | "profilePending" | "settings"> = {
@@ -190,6 +198,7 @@ export class SyncEngine {
     const queuedSettings = this.queue.find((p) => p.acknowledgedAt === undefined && p.request.id === settingsId);
     const loadedSettings = this.cloud.find((r) => r.id === settingsId);
     const conflict = this.conflictId === settingsId ? this.base.conflict : null;
+    const conflictRecord = this.conflictRecordId;
     const settled =
       queuedSettings &&
       (conflict ||
@@ -204,6 +213,9 @@ export class SyncEngine {
       settings: settings?.kind === "settings" ? settings : undefined,
       // Fitness's settings as it last said, when it has newer ones or turned the change down.
       ...(settled ? { cloudSettings: loadedSettings?.data.kind === "settings" ? loadedSettings.data : null } : {}),
+      ...(conflictRecord !== null
+        ? { conflictCloud: this.keptCloud().records.find((r) => sameRecordId(r.id, conflictRecord)) ?? null }
+        : {}),
     };
   }
 
@@ -304,6 +316,17 @@ export class SyncEngine {
     };
   }
 
+  /**
+   * The cloud copy Use cloud version keeps: the conflict reply's record in
+   * place of the one held, or the records a load since the conflict showed.
+   */
+  private keptCloud() {
+    const reply = this.conflictReply;
+    const kept =
+      reply && this.conflictId !== null ? this.cloudCopy(this.conflictId, reply.current, reply.contract) : null;
+    return kept ?? { records: this.cloud, contract: this.base.storedContract };
+  }
+
   /** Loads the account and keeps it as the cloud copy. */
   private reload() {
     return this.serial(async () => {
@@ -376,6 +399,7 @@ export class SyncEngine {
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
           this.conflictReply = result;
+          this.conflictRecordId = result.current?.id ?? item.request.id;
           if (item.request.id === settingsId) this.keepCloud(settingsId, result.current, result.contract);
           this.emit({
             conflict: result,
@@ -513,11 +537,7 @@ export class SyncEngine {
   async useCloud() {
     const id = this.conflictId;
     if (!id) return;
-    const reply = this.conflictReply;
-    const kept = (reply && this.cloudCopy(id, reply.current, reply.contract)) ?? {
-      records: this.cloud,
-      contract: this.base.storedContract,
-    };
+    const kept = this.keptCloud();
     const dropped = this.queue.filter((p) => sameRecordId(p.request.id, id)).map((p) => p.request.operationId);
     try {
       this.storage.writeSnapshot(this.owner, kept.records, kept.contract, dropped);
@@ -532,6 +552,7 @@ export class SyncEngine {
     this.readQueue();
     this.conflictId = null;
     this.conflictReply = null;
+    this.conflictRecordId = null;
     this.emit({ conflict: null, error: "", loaded: false });
     if (await this.refresh()) this.emit({ editorReset: this.base.editorReset + 1 });
   }

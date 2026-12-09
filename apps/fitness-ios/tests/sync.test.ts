@@ -458,6 +458,58 @@ describe("sync engine", () => {
     expect(device.snapshots.get(owner)?.some((r) => r.id === run.id)).toBe(false);
   });
 
+  test("the conflict shows Fitness's copy from the latest load, and when Fitness has none", async () => {
+    const run = {
+      id: "00000000-0000-4000-8000-0000000000c2",
+      revision: 1,
+      data: { kind: "run" as const, date: "2026-11-20", minutes: 30, distanceKm: 5, notes: "" },
+      updatedAt: new Date(0).toISOString(),
+    };
+    const fitness = fakeFitness([settingsRecord, run]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    expect(engine.getState().conflictCloud).toBeUndefined();
+    const edited = { ...run, revision: 2, data: { ...run.data, notes: "Elsewhere" } };
+    fitness.records.set(run.id, edited);
+    expect(engine.put({ ...run.data, notes: "Here" }, run.id)).toBe(true);
+    await engine.flush();
+    expect(engine.getState().conflictCloud).toEqual(edited);
+    // Another device edits the run again, then removes it, while the conflict shows.
+    const again = { ...run, revision: 3, data: { ...run.data, notes: "Again" } };
+    fitness.records.set(run.id, again);
+    await engine.refresh();
+    expect(engine.getState().conflictCloud).toEqual(again);
+    fitness.records.delete(run.id);
+    await engine.refresh();
+    expect(engine.getState().conflictCloud).toBeNull();
+    // The conflict itself stays the reply, so it isn't opened again as a new one.
+    expect(engine.getState().conflict?.current).toEqual(edited);
+    await engine.useCloud();
+    expect(engine.getState().conflict).toBeNull();
+    expect(engine.getState().conflictCloud).toBeUndefined();
+  });
+
+  test("the conflict shows the other record a conflict reply names", async () => {
+    const weight = (kg: number) => ({ kind: "weight" as const, date: "2026-11-20", kg });
+    const theirs = {
+      id: "00000000-0000-4000-8000-0000000000b3",
+      revision: 1,
+      data: weight(80),
+      updatedAt: new Date(0).toISOString(),
+    };
+    const fitness = fakeFitness([settingsRecord, theirs]);
+    fitness.transport.save = async () => ({ status: "conflict", current: theirs });
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    expect(engine.put(weight(81), "00000000-0000-4000-8000-0000000000b4")).toBe(true);
+    await engine.flush();
+    expect(engine.getState().conflictCloud).toEqual(theirs);
+    const newer = { ...theirs, revision: 2, data: weight(79) };
+    fitness.records.set(theirs.id, newer);
+    await engine.refresh();
+    expect(engine.getState().conflictCloud).toEqual(newer);
+  });
+
   test("a stored settings conflict keeps the contract its reply came under", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const newer = { ...settingsRecord, revision: 2, data: { ...settings, calories: 1900 } };

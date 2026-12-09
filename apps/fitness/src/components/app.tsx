@@ -606,9 +606,15 @@ function Account({
           </CardHeader>
           <CardContent>
             <Disclosure className="mb-3" summary="Cloud version">
-              <pre className={conflictCodeClass}>
-                {JSON.stringify(sync.conflict.current?.data ?? null, null, 2)}
-              </pre>
+              {sync.conflict.current ? (
+                <pre className={conflictCodeClass}>
+                  {JSON.stringify(sync.conflict.current.data, null, 2)}
+                </pre>
+              ) : (
+                <p className="my-3">
+                  This record was removed on another device.
+                </p>
+              )}
             </Disclosure>
             <Disclosure className="mb-3" summary="Device changes">
               <pre className={conflictCodeClass}>{sync.draftExport()}</pre>
