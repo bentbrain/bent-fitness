@@ -233,6 +233,112 @@ describe("search results", () => {
     ).toEqual([routineA, own.routine, reused.routine]);
   });
 
+  test("routines that share a name each keep their own View plan action", () => {
+    // Strength B renamed to Strength A: two routines, one name.
+    const renamed = {
+      ...settings,
+      routines: settings.routines.map((routine) =>
+        routine.id === routineB.id
+          ? { ...routine, name: "Strength A" }
+          : routine,
+      ),
+    };
+    const plans = (options: { today?: string; settings?: typeof settings }) =>
+      searchGroups({
+        settings: renamed,
+        records,
+        today,
+        query: "view strength a",
+        storedContract: appContract,
+        ...options,
+      })[0]?.results.map(({ title, spoken, target }) => [
+        title,
+        spoken,
+        target,
+      ]);
+    expect(plans({})).toEqual([
+      [
+        "View Strength A plan",
+        "View Strength A plan, Wed 2 Dec, planned",
+        {
+          to: "plan",
+          date: today,
+          routineId: routineA.id,
+          sessionId: regularSessionId,
+        },
+      ],
+      [
+        "View Strength A plan",
+        "View Strength A plan, Fri 4 Dec, planned",
+        {
+          to: "plan",
+          date: "2026-12-04",
+          routineId: routineB.id,
+          sessionId: regularSessionId,
+        },
+      ],
+    ]);
+    // On Thursday, Friday holds the renamed Strength B and an added session
+    // with a routine of its own and the same name. Each says its place, as
+    // This week names them.
+    const own: ExtraSession = {
+      id: "00000000-0000-4000-8000-000000000073",
+      type: "strength",
+      routine: {
+        ...routineA,
+        id: "00000000-0000-4000-8000-0000000000c2",
+      },
+    };
+    expect(
+      plans({
+        today: "2026-12-03",
+        settings: { ...renamed, extraSessions: { "2026-12-04": [own] } },
+      }),
+    ).toEqual([
+      [
+        "View Strength A (1 of 2) plan",
+        "View Strength A (1 of 2) plan, Fri 4 Dec, planned",
+        {
+          to: "plan",
+          date: "2026-12-04",
+          routineId: routineB.id,
+          sessionId: regularSessionId,
+        },
+      ],
+      [
+        "View Strength A (2 of 2) plan",
+        "View Strength A (2 of 2) plan, Fri 4 Dec, added, planned",
+        {
+          to: "plan",
+          date: "2026-12-04",
+          routineId: own.routine?.id,
+          sessionId: own.id,
+        },
+      ],
+    ]);
+  });
+
+  test("an added session of a routine already offered shares its action", () => {
+    // Friday adds a second Strength A session after Wednesday's.
+    const again: ExtraSession = {
+      id: "00000000-0000-4000-8000-000000000074",
+      type: "strength",
+      routine: routineA,
+    };
+    const titles = searchGroups({
+      settings: { ...settings, extraSessions: { "2026-12-04": [again] } },
+      records,
+      today,
+      query: "view",
+      storedContract: appContract,
+    })[0]?.results.map(({ title, detail }) => [title, detail]);
+    expect(titles).toEqual([
+      ["View Strength A plan", "Wed 2 Dec"],
+      ["View Strength B plan", "Fri 4 Dec"],
+      ["View run plan", "Sat 5 Dec"],
+    ]);
+  });
+
   test("before linked sessions, plans and runs open without a session", () => {
     const actions =
       search("", { storedContract: multipleSessionsContract - 1 })[0]
