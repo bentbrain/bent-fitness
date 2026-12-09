@@ -9,7 +9,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -398,6 +398,7 @@ test("the native iPhone suite runs for changes that reach the app, its contracts
       [["apps/fitness/src/server/db.ts"], [fitness]],
       [["packages/design-tokens/src/index.css"], [designTokens, fitnessIos]],
       [["apps/fitness-ios/package.json", "bun.lock"], [fitnessIos]],
+      [["patches/react-native@0.81.4.patch"], []],
       [["scripts/ci-scope.mjs"], []],
       [[".github/workflows/quality.yml"], []],
     ])
@@ -606,11 +607,26 @@ test("the Fitness iOS Verification push paths are the shared native iPhone input
     );
   assert.ok(workspaces.some((item) => item.path === "apps/fitness-ios"));
   // Each root input names a tracked file, or a directory with tracked files.
+  // `bun patch` writes to patches/, which holds files only while a dependency
+  // is patched.
   for (const pattern of iosNativeInputs.filter((p) => !insideWorkspace(p))) {
+    if (pattern === "patches/**") continue;
     const matches = pathFilter([pattern]);
     assert.ok(tracked.some(matches), `${pattern} matches no tracked file`);
   }
   const verified = pathFilter(iosNativeInputs);
+  // Each patch file a package.json names is a native input.
+  for (const manifest of tracked.filter((file) =>
+    /(^|\/)package\.json$/.test(file),
+  )) {
+    const { patchedDependencies = {} } = JSON.parse(
+      readFileSync(join(repositoryRoot, manifest), "utf8"),
+    );
+    for (const patch of Object.values(patchedDependencies)) {
+      const file = posix.join(posix.dirname(manifest), patch);
+      assert.ok(verified(file), `${manifest}: ${file}`);
+    }
+  }
   for (const file of [
     ...unrelatedRootFiles,
     "apps/blog/src/content/post.md",
@@ -624,6 +640,7 @@ test("the Fitness iOS Verification push paths are the shared native iPhone input
     ...rootInputs,
     "apps/fitness-ios/src/app.tsx",
     "apps/fitness/tests/ios-roundtrip.test.ts",
+    "patches/react-native@0.81.4.patch",
     "apps/fitness/src/server/db.ts",
     "packages/fitness-contracts/src/index.ts",
   ])
