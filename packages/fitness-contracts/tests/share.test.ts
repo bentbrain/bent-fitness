@@ -21,7 +21,17 @@ import {
   workoutShareContent,
   workoutShareTemplates,
 } from "../src/share";
-import { routeSlot, shareCardSvg, textWidth } from "../src/share-card";
+import {
+  routeSlot,
+  shareCardSvg,
+  shareFontFamilies,
+  textWidth,
+} from "../src/share-card";
+import {
+  shareAdvances,
+  shareGlyphRanges,
+  shareWidestAdvance,
+} from "../src/share-font-metrics";
 
 const details = {
   movingSeconds: 2538,
@@ -255,7 +265,7 @@ describe("share cards", () => {
           content: workoutContent,
           fields: defaultWorkoutShareFields,
         }),
-      ).toContain("BENT FITNESS");
+      ).toContain("bent fitness");
   });
 
   test("escapes names", () => {
@@ -280,7 +290,67 @@ describe("share cards", () => {
       fields: defaultRunShareFields,
     });
     expect(solid).toContain('<rect width="360" height="640" fill="#c8f53b"/>');
-    expect(clear).not.toContain('<rect width="360" height="640" fill=');
+    // A transparent card keeps only its soft dark gradient behind the words.
+    expect(clear).not.toMatch(/<rect width="360" height="640" fill="#/);
+    expect(clear).toContain(
+      '<rect width="360" height="640" fill="url(#scrim)"/>',
+    );
+  });
+
+  test("draws no filters", () => {
+    const cards = [
+      ...runShareTemplates.flatMap((template) =>
+        [false, true].map((overlay) =>
+          shareCardSvg({
+            template,
+            content: runContent,
+            fields: { ...defaultRunShareFields, splits: true },
+            routeImage: "data:image/png;base64,AA==",
+            overlay,
+          }),
+        ),
+      ),
+      ...workoutShareTemplates.map((template) =>
+        shareCardSvg({
+          template,
+          content: workoutContent,
+          fields: defaultWorkoutShareFields,
+        }),
+      ),
+    ];
+    for (const svg of cards) expect(svg).not.toMatch(/<filter|filter=/);
+  });
+
+  test("sets figures in Inter Display and labels in Inter, one figure size a card", () => {
+    for (const template of runShareTemplates) {
+      const svg = shareCardSvg({
+        template,
+        content: runContent,
+        fields: { ...defaultRunShareFields, climb: true, energy: true },
+      });
+      const families = new Set(
+        [...svg.matchAll(/font-family="([^"]+)"/g)].map((match) => match[1]),
+      );
+      expect([...families].sort()).toEqual(["Inter", "Inter Display"]);
+      const figures = runContent.stats
+        .slice(0, shareTemplateInfo[template].figures)
+        .map((stat) => `${stat.value} ${stat.unit}`.trim());
+      const sizes = new Set(
+        figures.map(
+          (figure) =>
+            svg
+              .match(
+                new RegExp(
+                  `font-family="Inter Display" font-size="([\\d.]+)" font-weight="(\\d+)"[^>]*>${figure.replace("/", "\\/")}<`,
+                ),
+              )
+              ?.slice(1)
+              .join(" ") ?? "missing",
+        ),
+      );
+      expect(sizes.size).toBe(1);
+      expect([...sizes][0]).not.toBe("missing");
+    }
   });
 
   test("places the route only when the run has one", () => {
@@ -302,10 +372,64 @@ describe("share cards", () => {
     ).toBeNull();
   });
 
-  test("measures monospaced text", () => {
-    expect(
-      textWidth("8.42", { size: "8xl", weight: "bold", tracking: "tighter" }),
-    ).toBeCloseTo(4 * 96 * 0.55);
+  test("measures text with each face's own advances", () => {
+    const font = {
+      family: shareFontFamilies.display,
+      weight: 800,
+      size: 100,
+    };
+    const advance = (char: string) =>
+      shareAdvances.displayExtraBold[char.codePointAt(0)! - 0x20]! / 10;
+    expect(textWidth("8.42", font)).toBeCloseTo(
+      advance("8") + advance(".") + advance("4") + advance("2"),
+    );
+    // Proportional: a narrow letter takes less room than a wide one.
+    expect(textWidth("iiii", font)).toBeLessThan(textWidth("MMMM", font));
+    // Letter spacing adds to every character.
+    expect(textWidth("8.42", { ...font, spacing: 2 })).toBeCloseTo(
+      textWidth("8.42", font) + 8,
+    );
+    // Chinese, Japanese and Korean characters the faces don't cover count as 1.1 em, halfwidth ones as 0.55 em.
+    for (const char of ["走", "の", "ト", "한", "Ａ"])
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(11);
+    for (const char of ["ﾄ", "ｰ", "ﾡ"])
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(5.5);
+    // Any other character they don't cover counts as their widest character.
+    expect(textWidth("😀", { ...font, size: 10 })).toBeCloseTo(
+      shareWidestAdvance.displayExtraBold / 100,
+    );
+  });
+
+  test("covers every character in the table for each face", () => {
+    const covered = shareGlyphRanges.reduce(
+      (total, [start, end]) => total + end - start + 1,
+      0,
+    );
+    for (const advances of Object.values(shareAdvances)) {
+      expect(advances.length).toBe(covered);
+      // Basic Latin is complete in every face.
+      expect(advances.slice(0, 0x7f - 0x20).every((width) => width > 0)).toBe(
+        true,
+      );
+    }
+    // Accented Latin, Greek and Cyrillic letters are measured, not guessed.
+    const inTable = (code: number) =>
+      shareGlyphRanges.some(([start, end]) => code >= start && code <= end);
+    for (const [start, end] of [
+      [0xc0, 0xff],
+      [0x100, 0x148],
+      [0x14a, 0x17f],
+      [0x391, 0x3a1],
+      [0x3a3, 0x3c9],
+      [0x400, 0x45f],
+    ] as const)
+      for (let code = start; code <= end; code += 1)
+        expect(inTable(code)).toBe(true);
+    const font = { family: shareFontFamilies.display, weight: 800, size: 10 };
+    expect(textWidth("Ш", font)).toBeGreaterThan(textWidth("Ж", font) * 0.9);
+    expect(textWidth("Ш", font)).toBeLessThan(
+      shareWidestAdvance.displayExtraBold / 100,
+    );
   });
 });
 
@@ -546,56 +670,90 @@ describe("card layout", () => {
     expect(svg).toContain("more exercises");
   });
 
-  test("keeps long figures, rows and split charts inside the card", () => {
-    // Each text's horizontal extent, from its position, anchor and monospaced advance.
-    const overflow = (svg: string) => {
-      const texts = [...svg.matchAll(/<text ([^>]*)>([^<]*)</g)].map(
-        ([, attributes, escaped]) => {
-          const attribute = (name: string) =>
-            attributes!.match(new RegExp(`(?:^| )${name}="([^"]*)"`))?.[1];
-          const value = escaped!
-            .replaceAll("&lt;", "<")
-            .replaceAll("&gt;", ">")
-            .replaceAll("&quot;", '"')
-            .replaceAll("&amp;", "&");
-          const width =
-            value.length *
-            (Number(attribute("font-size")) * 0.6 +
-              Number(attribute("letter-spacing") ?? 0));
-          const anchor = attribute("text-anchor");
-          const left =
-            Number(attribute("x")) -
-            (anchor === "end" ? width : anchor === "middle" ? width / 2 : 0);
-          return {
-            value,
-            baseline: Number(attribute("y")),
-            left,
-            right: left + width,
-          };
-        },
-      );
-      // Texts on the same line, such as neighbouring figures, mustn't run into each other.
-      const collisions = texts.flatMap((text, index) =>
-        texts
-          .slice(index + 1)
+  /**
+   * What's wrong with a card's layout: words outside the card's margins or
+   * running into other words, and bars outside the card or of negative width.
+   */
+  const overflow = (svg: string) => {
+    const texts = [...svg.matchAll(/<text ([^>]*)>([^<]*)</g)].map(
+      ([, attributes, escaped]) => {
+        const attribute = (name: string) =>
+          attributes!.match(new RegExp(`(?:^| )${name}="([^"]*)"`))?.[1];
+        const value = escaped!
+          .replaceAll("&lt;", "<")
+          .replaceAll("&gt;", ">")
+          .replaceAll("&quot;", '"')
+          .replaceAll("&apos;", "'")
+          .replaceAll("&amp;", "&");
+        const size = Number(attribute("font-size"));
+        const width = textWidth(value, {
+          family: attribute("font-family")!,
+          weight: Number(attribute("font-weight")),
+          size,
+          spacing: Number(attribute("letter-spacing") ?? 0),
+        });
+        const anchor = attribute("text-anchor");
+        const left =
+          Number(attribute("x")) -
+          (anchor === "end" ? width : anchor === "middle" ? width / 2 : 0);
+        const baseline = Number(attribute("y"));
+        return {
+          value,
+          baseline,
+          // The top of capitals and figures.
+          top: baseline - size * 0.7275,
+          left,
+          right: left + width,
+        };
+      },
+    );
+    // Words mustn't run into each other, on the same line or the next.
+    const collisions = texts.flatMap((text, index) =>
+      texts
+        .slice(index + 1)
+        .filter(
+          (other) =>
+            other.top < text.baseline - 0.5 &&
+            text.top < other.baseline - 0.5 &&
+            other.left < text.right - 0.5 &&
+            text.left < other.right - 0.5,
+        )
+        .map((other) => `${text.value} over ${other.value}`),
+    );
+    const bars = [
+      ...svg.matchAll(
+        /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="(-?[\d.]+)"/g,
+      ),
+    ].map(([, x, y, width]) => ({
+      x: Number(x),
+      y: Number(y),
+      width: Number(width),
+    }));
+    return texts
+      .filter(
+        (text) =>
+          text.left < 23.5 ||
+          text.right > 336.5 ||
+          text.top < 0 ||
+          text.baseline > 640,
+      )
+      .map((text) => text.value)
+      .concat(
+        bars.filter((bar) => bar.width < 0).map(() => "negative bar"),
+        bars
           .filter(
-            (other) =>
-              Math.abs(other.baseline - text.baseline) < 1 &&
-              other.left < text.right - 0.5 &&
-              text.left < other.right - 0.5,
+            (bar) =>
+              bar.x < 23.5 ||
+              bar.x + bar.width > 336.5 ||
+              bar.y < 0 ||
+              bar.y > 640,
           )
-          .map((other) => `${text.value} over ${other.value}`),
+          .map((bar) => `bar at ${bar.x}, ${bar.y}`),
+        collisions,
       );
-      return texts
-        .filter((text) => text.left < -0.5 || text.right > 360.5)
-        .map((text) => text.value)
-        .concat(
-          [...svg.matchAll(/<rect [^>]*width="(-[\d.]+)"/g)].map(
-            () => "negative bar",
-          ),
-          collisions,
-        );
-    };
+  };
+
+  test("keeps long figures, rows and split charts inside the card", () => {
     const long = {
       ...workout,
       finishedAt: "2026-12-08T08:05:00.000Z",
@@ -668,6 +826,241 @@ describe("card layout", () => {
           }),
         ),
       ).toEqual([]);
+  });
+
+  const exercise = (index: number, name = `Exercise ${index + 1}`) => ({
+    prescription: {
+      id: `custom-${index}`,
+      name,
+      sets: 3,
+      min: 8,
+      max: 10,
+      mode: "reps" as const,
+      side: false,
+      rest: 60,
+      load: "dumbbell" as const,
+    },
+    sets: [set(10, 20 + index), set(10, 20 + index), set(9, 20 + index)],
+  });
+
+  test("keeps long names inside every card", () => {
+    const name =
+      "Saturday's long hilly trail run out past the reservoir, the quarry and back over Mount Coot-tha";
+    const runContent = runShareContent({
+      name,
+      run,
+      details,
+      hasRoute: true,
+    });
+    for (const template of runShareTemplates)
+      for (const fields of [
+        defaultRunShareFields,
+        { ...defaultRunShareFields, climb: true, energy: true, splits: true },
+      ])
+        expect(
+          overflow(
+            shareCardSvg({
+              template,
+              content: runContent,
+              fields,
+              routeImage: "data:image/png;base64,AA==",
+            }),
+          ),
+        ).toEqual([]);
+    const workoutContent = workoutShareContent(
+      {
+        ...workout,
+        name,
+        exercises: Array.from({ length: 6 }, (_, index) =>
+          exercise(
+            index,
+            `Single-arm incline dumbbell press with a pause at the bottom ${index + 1}`,
+          ),
+        ),
+      },
+      "lb",
+    );
+    for (const template of workoutShareTemplates)
+      expect(
+        overflow(
+          shareCardSvg({
+            template,
+            content: workoutContent,
+            fields: { ...defaultWorkoutShareFields, reps: true },
+          }),
+        ),
+      ).toEqual([]);
+  });
+
+  test("keeps names in other scripts inside every card", () => {
+    for (const name of [
+      "Ш".repeat(17),
+      "Воскресная длинная пробежка вдоль реки и обратно через мосты",
+      "Κυριακάτικο μεγάλο τρέξιμο δίπλα στο ποτάμι",
+      "Chạy dài sáng Chủ nhật dọc bờ sông và qua những cây cầu",
+      "日曜日のロングラン、川沿いを走って橋を渡って戻る",
+      "Long run 🏃‍♀️🔥🌉 over the bridges and back 🎉",
+    ]) {
+      const runContent = runShareContent({
+        name,
+        run,
+        details,
+        hasRoute: true,
+      });
+      for (const template of runShareTemplates)
+        expect(
+          overflow(
+            shareCardSvg({
+              template,
+              content: runContent,
+              fields: defaultRunShareFields,
+              routeImage: "data:image/png;base64,AA==",
+            }),
+          ),
+        ).toEqual([]);
+      const workoutContent = workoutShareContent(
+        {
+          ...workout,
+          name,
+          exercises: Array.from({ length: 3 }, (_, index) =>
+            exercise(index, name),
+          ),
+        },
+        "kg",
+      );
+      for (const template of workoutShareTemplates)
+        expect(
+          overflow(
+            shareCardSvg({
+              template,
+              content: workoutContent,
+              fields: defaultWorkoutShareFields,
+            }),
+          ),
+        ).toEqual([]);
+    }
+  });
+
+  test("shows short Japanese names in full", () => {
+    for (const name of ["日曜日の脚トレ", "日曜日の胸トレ", "日曜のﾄﾚｰﾆﾝｸﾞ"]) {
+      const workoutContent = workoutShareContent({ ...workout, name }, "kg");
+      for (const template of workoutShareTemplates)
+        expect(
+          shareCardSvg({
+            template,
+            content: workoutContent,
+            fields: defaultWorkoutShareFields,
+          }),
+        ).toContain(`>${name}<`);
+    }
+  });
+
+  test("draws a row for every kilometre on Splits, however long the run", () => {
+    for (const count of [2, 8, 13, 21, 42, 80, 160]) {
+      const content = runShareContent({
+        name: "Long one",
+        run: { ...run, distanceKm: count + 0.4, minutes: count * 6 },
+        details: {
+          ...details,
+          movingSeconds: count * 360,
+          splits: Array.from({ length: count }, (_, index) => ({
+            seconds: 330 + ((index * 7) % 40),
+            metres: 1000,
+          })),
+        },
+      });
+      const svg = shareCardSvg({
+        template: "splits",
+        content,
+        fields: { ...defaultRunShareFields, climb: true, energy: true },
+      });
+      expect(overflow(svg)).toEqual([]);
+      const rows = [
+        ...svg.matchAll(
+          /<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="[\d.]+" fill="(?:#c8f53b|rgba\(255,255,255,0\.88\))"\/>/g,
+        ),
+      ].map((match) => ({
+        top: Number(match[1]),
+        bottom: Number(match[1]) + Number(match[2]),
+      }));
+      expect(rows.length).toBe(count);
+      // Each bar sits below the last, all above the rule over the figures.
+      for (const [index, row] of rows.entries())
+        if (index) expect(row.top).toBeGreaterThan(rows[index - 1]!.bottom);
+      const ruleTop = Number(
+        svg.match(
+          /<rect x="28" y="([\d.]+)" width="304" height="1" fill="rgba/,
+        )![1],
+      );
+      expect(rows.at(-1)!.bottom).toBeLessThan(ruleTop);
+    }
+  });
+
+  test("keeps a long workout's squares, bars and list inside the card", () => {
+    const content = workoutShareContent(
+      {
+        ...workout,
+        exercises: Array.from({ length: 40 }, (_, index) => exercise(index)),
+      },
+      "kg",
+    );
+    for (const template of workoutShareTemplates) {
+      const svg = shareCardSvg({
+        template,
+        content,
+        fields: { ...defaultWorkoutShareFields, reps: true },
+      });
+      expect(overflow(svg)).toEqual([]);
+      if (template === "sessionCard") {
+        const squares = [
+          ...svg.matchAll(
+            /<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="4"/g,
+          ),
+        ];
+        expect(squares.length).toBe(120);
+        const gridBottom = Math.max(
+          ...squares.map((square) => Number(square[1]) + Number(square[2])),
+        );
+        const firstRule = Number(
+          svg.match(
+            /<rect x="28" y="([\d.]+)" width="304" height="1" fill="rgba/,
+          )![1],
+        );
+        expect(gridBottom).toBeLessThan(firstRule);
+      }
+    }
+  });
+
+  test("keeps Volt total's bars a positive width with dozens of exercises", () => {
+    for (const count of [5, 34, 35, 38, 39, 60]) {
+      const svg = shareCardSvg({
+        template: "voltTotal",
+        content: workoutShareContent(
+          {
+            ...workout,
+            exercises: Array.from({ length: count }, (_, index) =>
+              exercise(index),
+            ),
+          },
+          "kg",
+        ),
+        fields: defaultWorkoutShareFields,
+      });
+      const bars = [
+        ...svg.matchAll(
+          /<rect x="([\d.-]+)" y="[\d.-]+" width="([\d.-]+)" height="[\d.]+" rx="([\d.]+)" fill="#141612"/g,
+        ),
+      ]
+        // Pills share the ink; their ends are fully rounded.
+        .filter((match) => match[3] !== "13")
+        .map((match) => ({ x: Number(match[1]), width: Number(match[2]) }));
+      expect(bars.length).toBe(count);
+      for (const bar of bars) {
+        expect(bar.width).toBeGreaterThan(0);
+        expect(bar.x + bar.width).toBeLessThanOrEqual(332.01);
+      }
+      expect(overflow(svg)).toEqual([]);
+    }
   });
 
   test("offers Weights on Lift sticker only when an exercise it lists has one", () => {

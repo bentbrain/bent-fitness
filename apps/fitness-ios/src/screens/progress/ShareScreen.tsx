@@ -18,15 +18,17 @@ import {
 } from "@bent/fitness-contracts/share";
 import type { ShareContent, ShareField, ShareFields, ShareTemplate } from "@bent/fitness-contracts/share";
 import { routeSlot, shareCardSvg, shareColours } from "@bent/fitness-contracts/share-card";
+import type { RouteSlot } from "@bent/fitness-contracts/share-card";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { setImageAsync } from "expo-clipboard";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import Svg, { Defs, LinearGradient, Pattern, Rect, Stop, SvgXml } from "react-native-svg";
 import { FitnessHealth, FitnessShare } from "../../../modules/fitness-health";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { ActionButton, Button } from "../../ui/Button";
+import { Image } from "../../ui/Image";
 import { EmptyState, Notice } from "../../ui/Layout";
 import { Segmented } from "../../ui/Form";
 import { Symbol } from "../../ui/Symbol";
@@ -37,7 +39,10 @@ import { cn } from "../../ui/utils";
 import { historySessions, sessionName } from "./history";
 import type { RunEntry, WorkoutEntry } from "./history";
 import { routeQuery, useRunDetails } from "./runDetails";
-import { cardExportSize, cardPng, nativeRouteSlot, routeDataUrl, writeCardFile } from "./shareCard";
+import { CardImages, cardContentRevision, cardImageKey, nextCard, pngDataUrl } from "./cardImages";
+import type { CardImageSize } from "./cardImages";
+import { useSvgSnapshots } from "./CardSnapshot";
+import { cardExportSize, nativeRouteSlot, routeDataUrl, writeCardFile } from "./shareCard";
 
 /** The preview's size in points: a 9:16 card that leaves room for the choices below. */
 const preview = { width: 234, height: 416 };
@@ -108,13 +113,14 @@ function RunShare({ run }: { run: RunEntry }) {
     () => runShareContent({ name, run: run.data, details: stored?.details, hasRoute }),
     [name, run.data, stored, hasRoute],
   );
+  const routeSource = useMemo(() => (query && hasRoute ? { query, pace } : null), [query, hasRoute, pace]);
   return (
     <ShareBody
       content={content}
       templates={runTemplatesFor(hasRoute)}
       defaults={defaultRunShareFields}
       date={run.data.date}
-      route={query && hasRoute ? { query, pace } : null}
+      route={routeSource}
     />
   );
 }
@@ -134,50 +140,82 @@ function WorkoutShare({ workout }: { workout: WorkoutEntry }) {
   );
 }
 
+type RouteSource = { query: ReturnType<typeof routeQuery>; pace: { fast: number; slow: number } | null };
+
 /**
- * The route image for the chosen card, drawn natively and held as a data URL.
- * `failed` is set when the iPhone couldn't draw it; `retry` draws it again.
+ * Route images for the cards that draw the route, drawn natively one at a
+ * time, the chosen card's first, and held as data URLs while the screen is
+ * open. `failed` is set when the iPhone couldn't draw the chosen card's
+ * route; `retry`, or choosing the card again, draws it again.
  */
-function useRouteImage(
-  route: { query: ReturnType<typeof routeQuery>; pace: { fast: number; slow: number } | null } | null,
-  slot: ReturnType<typeof routeSlot>,
-) {
-  const cache = useRef(new Map<string, string>());
-  const [image, setImage] = useState<{ key: string; url: string } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = route && slot ? JSON.stringify([route.query, slot]) : "";
+function useRouteImages(route: RouteSource | null, slots: Map<ShareTemplate, RouteSlot | null>, chosen: ShareTemplate) {
+  const cache = useRef(new Map<string, { id: number; url: string }>());
+  const failures = useRef(new Set<string>());
+  const loading = useRef(false);
+  const ids = useRef(0);
+  const mounted = useRef(true);
+  const [loaded, setLoaded] = useState(0);
+  const keyOf = (template: ShareTemplate) => {
+    const slot = slots.get(template);
+    return route && slot ? JSON.stringify([route.query, slot]) : "";
+  };
+  const order = [chosen, ...[...slots.keys()].filter((template) => template !== chosen)];
+  const keys = order.map(keyOf);
+  const chosenKey = keys[0]!;
+
   useEffect(() => {
-    if (!route || !slot) return;
-    // A card drawn again, by Try again or by coming back to it, starts without the failure.
-    setFailed((current) => (current === key ? null : current));
-    const cached = cache.current.get(key);
-    if (cached) {
-      setImage({ key, url: cached });
-      return;
-    }
-    let live = true;
-    FitnessShare.renderRoute(route.query, nativeRouteSlot(slot, route.pace))
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // A card chosen again starts without its route's failure.
+  useEffect(() => {
+    if (failures.current.delete(chosenKey)) setLoaded((count) => count + 1);
+  }, [chosenKey]);
+
+  useEffect(() => {
+    if (!route || loading.current) return;
+    const at = keys.findIndex((key) => key !== "" && !cache.current.has(key) && !failures.current.has(key));
+    if (at < 0) return;
+    const key = keys[at]!;
+    loading.current = true;
+    FitnessShare.renderRoute(route.query, nativeRouteSlot(slots.get(order[at]!)!, route.pace))
       .then((file) => (file ? routeDataUrl(file) : null))
       .then((url) => {
         if (!url) throw new Error(shareCopy.routeFailed);
-        cache.current.set(key, url);
-        if (live) setImage({ key, url });
+        ids.current += 1;
+        cache.current.set(key, { id: ids.current, url });
       })
-      .catch(() => {
-        if (live) setFailed(key);
+      .catch(() => failures.current.add(key))
+      .finally(() => {
+        loading.current = false;
+        if (mounted.current) setLoaded((count) => count + 1);
       });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the inputs.
-  }, [key, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for the route and slots.
+  }, [keys.join("\n"), loaded]);
+
   return {
-    url: image?.key === key ? image.url : undefined,
-    failed: key !== "" && failed === key,
-    retry: () => setAttempt((count) => count + 1),
+    /** The route image drawn for `template`, or undefined while it's drawn, when it failed or when the card draws none. */
+    image: (template: ShareTemplate) => cache.current.get(keyOf(template)),
+    /** Whether `template` waits for its route image. */
+    waiting: (template: ShareTemplate) => {
+      const key = keyOf(template);
+      return key !== "" && !cache.current.has(key) && !failures.current.has(key);
+    },
+    failed: chosenKey !== "" && failures.current.has(chosenKey),
+    /** Counts route images drawn or failed, so pictures that wait for them are drawn next. */
+    version: loaded,
+    retry: () => {
+      failures.current.delete(chosenKey);
+      setLoaded((count) => count + 1);
+    },
   };
 }
+
+/** Card pictures kept at once: two sets of every card at both sizes, so switching a figure back shows at once too. */
+const keptImages = 24;
 
 function ShareBody({
   content,
@@ -190,7 +228,7 @@ function ShareBody({
   templates: ShareTemplate[];
   defaults: ShareFields;
   date: string;
-  route: { query: ReturnType<typeof routeQuery>; pace: { fast: number; slow: number } | null } | null;
+  route: RouteSource | null;
 }) {
   const [picked, setPicked] = useState<ShareTemplate | null>(null);
   const template = picked && templates.includes(picked) ? picked : templates[0]!;
@@ -198,29 +236,118 @@ function ShareBody({
   const [backdrop, setBackdrop] = useState<"photo" | "clear">("photo");
   const [busy, setBusy] = useState<"stories" | "copy" | "save" | "share" | null>(null);
   const [status, setStatus] = useState<Status>(null);
-  const svg = useRef<Svg>(null);
   const info = shareTemplateInfo[template];
-  const slot = fields.map === false && info.route === "optional" ? null : routeSlot(template, content, fields);
-  const { url: routeImage, failed: routeFailed, retry: retryRoute } = useRouteImage(route, slot);
-  const waitingForRoute = Boolean(slot && route && !routeImage);
-  const xml = useMemo(
-    () => shareCardSvg({ template, content, fields, routeImage, ...preview }),
-    [template, content, fields, routeImage],
+  const slots = useMemo(
+    () =>
+      new Map(
+        templates.map((option) => [
+          option,
+          fields.map === false && shareTemplateInfo[option].route === "optional"
+            ? null
+            : routeSlot(option, content, fields),
+        ]),
+      ),
+    [templates, content, fields],
   );
+  const routes = useRouteImages(route, slots, template);
+  const routeImage = routes.image(template)?.url;
+  const waitingForRoute = routes.waiting(template);
   const choices = shareFieldsFor(content, template);
+  const { snapshot, element: drawing } = useSvgSnapshots();
+  const [images] = useState(() => new CardImages(keptImages));
+  const [drawn, setDrawn] = useState(0);
+  const busyDrawing = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-  function toggle(field: ShareField) {
+  // Names pictures by the figures they show, so ones drawn before the run's details arrived are drawn again.
+  const revision = useMemo(() => cardContentRevision(content), [content]);
+
+  // Every card's picture, in the order they're drawn: the chosen card, the thumbnails, then the other cards.
+  const wanted = useMemo(() => {
+    const card = (option: ShareTemplate, size: CardImageSize) => {
+      const routeId = size === "preview" ? (routes.image(option)?.id ?? null) : null;
+      return { key: cardImageKey(option, size, revision, fields, routeId), template: option, size };
+    };
+    return [
+      ...(routes.waiting(template) ? [] : [card(template, "preview")]),
+      ...templates.map((option) => card(option, "thumb")),
+      ...templates
+        .filter((option) => option !== template && !routes.waiting(option))
+        .map((option) => card(option, "preview")),
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `routes.version` stands for the route images.
+  }, [templates, template, revision, fields, routes.version]);
+  const chosenKey = wanted[0]?.template === template && wanted[0].size === "preview" ? wanted[0].key : "";
+
+  // Draws the next card waiting: the chosen card at once, the others when the screen is idle.
+  useEffect(() => {
+    if (busyDrawing.current || busy) return;
+    const card = nextCard(wanted, images);
+    if (!card) return;
+    const start = () => {
+      busyDrawing.current = true;
+      const size = card.size === "preview" ? preview : thumb;
+      const xml = shareCardSvg({
+        template: card.template,
+        content,
+        fields,
+        routeImage: card.size === "preview" ? routes.image(card.template)?.url : undefined,
+        ...size,
+      });
+      snapshot(xml, size, card.key === chosenKey)
+        .then((base64) => images.add(card.key, card.template, card.size, pngDataUrl(base64)))
+        .catch(() => images.fail(card.key))
+        .finally(() => {
+          busyDrawing.current = false;
+          if (mounted.current) setDrawn((count) => count + 1);
+        });
+    };
+    if (card.key === chosenKey) {
+      start();
+      return;
+    }
+    const idle = requestIdleCallback(start, { timeout: 400 });
+    return () => cancelIdleCallback(idle);
+    // A picture is stored under the key it was scheduled with, which names the content it was drawn from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `wanted` stands for the content, fields and route images; `drawn` counts finished pictures.
+  }, [wanted, busy, drawn]);
+
+  const shownImage = (option: ShareTemplate, size: CardImageSize) => {
+    const exact = wanted.find((card) => card.template === option && card.size === size);
+    return (exact && images.get(exact.key)) ?? images.latest(option, size);
+  };
+  // A card that couldn't be drawn as a picture shows its SVG instead.
+  const live = chosenKey !== "" && images.hasFailed(chosenKey);
+  const liveXml = useMemo(
+    () => (live ? shareCardSvg({ template, content, fields, routeImage, ...preview }) : ""),
+    [live, template, content, fields, routeImage],
+  );
+
+  const toggle = useCallback(
+    (field: ShareField) => {
+      haptic("selection");
+      setFields((current) => toggleShareField(content, template, current, field));
+    },
+    [content, template],
+  );
+  const pick = useCallback((option: ShareTemplate) => {
     haptic("selection");
-    setFields((current) => toggleShareField(content, template, current, field));
-  }
+    setPicked(option);
+  }, []);
 
-  /** Runs one action on a fresh PNG of the card, then deletes the file. */
+  /** Runs one action on a fresh PNG of the card at export size, then deletes the file. */
   async function run(action: NonNullable<typeof busy>, act: (file: { uri: string }, base64: string) => Promise<void>) {
     setBusy(action);
     setStatus(null);
     let written: ReturnType<typeof writeCardFile> | null = null;
     try {
-      const base64 = await cardPng(svg.current);
+      const base64 = await snapshot(shareCardSvg({ template, content, fields, routeImage }), cardExportSize(), true);
       written = writeCardFile(shareFileName(content.kind, date), base64);
       await act(written.file, base64);
     } catch (error) {
@@ -267,7 +394,8 @@ function ShareBody({
 
   const large = useLargeText();
   const label = shareCopy.cardLabel(info.title, content.kind);
-  const disabled = busy !== null || waitingForRoute;
+  // A card that draws the route exports only once its route is drawn.
+  const disabled = busy !== null || waitingForRoute || routes.failed;
 
   return (
     <ScrollView
@@ -278,19 +406,31 @@ function ShareBody({
     >
       <View className="items-center gap-3">
         <View
-          className="overflow-hidden rounded-2xl bg-ink border-continuous"
+          className="h-[416px] w-[234px] overflow-hidden rounded-2xl bg-ink border-continuous"
           accessible
           accessibilityRole="image"
           accessibilityLabel={label}
           testID="share-preview"
         >
           {info.transparent ? <Backdrop kind={backdrop} /> : null}
-          <SvgXml xml={xml} width={preview.width} height={preview.height} />
-          {/* The card at its export size, which Copy, Save, Share and Instagram Stories send. */}
-          <View className="absolute top-0 left-0 opacity-0" pointerEvents="none" accessibilityElementsHidden>
-            <SvgXml xml={xml} override={{ ref: svg, ...cardExportSize() }} />
-          </View>
+          {/* Every card drawn so far stays in place, so choosing one shows it at once. */}
+          {templates.map((option) => {
+            // The chosen card's SVG shows instead of its picture when the picture couldn't be drawn.
+            const uri = live && option === template ? undefined : shownImage(option, "preview");
+            return uri ? (
+              <Image
+                key={option}
+                source={{ uri }}
+                className={cn("absolute inset-0", option === template ? "opacity-100" : "opacity-0")}
+                cachePolicy="none"
+                transition={null}
+              />
+            ) : null;
+          })}
+          {live ? <SvgXml xml={liveXml} width={preview.width} height={preview.height} /> : null}
         </View>
+        {/* The card being drawn, at a thumbnail, preview or export size, out of sight. */}
+        {drawing}
         {info.transparent ? (
           <View className="w-56">
             <Segmented
@@ -314,13 +454,9 @@ function ShareBody({
             <TemplateThumb
               key={option}
               template={option}
-              content={content}
-              fields={fields}
+              uri={shownImage(option, "thumb")}
               selected={option === template}
-              onPress={() => {
-                haptic("selection");
-                setPicked(option);
-              }}
+              onPick={pick}
             />
           ))}
         </ScrollView>
@@ -332,17 +468,17 @@ function ShareBody({
           {choices.map((field) => (
             <FieldChip
               key={field}
-              label={shareFieldLabels[field]}
+              field={field}
               on={shareFieldOn(content, template, fields, field)}
               disabled={!shareFieldAvailable(fields, field)}
-              onPress={() => toggle(field)}
+              onToggle={toggle}
             />
           ))}
         </View>
       </View>
 
       <View className="gap-4 border-t border-border pt-5">
-        {routeFailed ? (
+        {routes.failed ? (
           <Notice
             tone="danger"
             testID="share-route-failed"
@@ -351,7 +487,7 @@ function ShareBody({
                 label={shareCopy.tryAgain}
                 tone="plain"
                 size="compact"
-                onPress={retryRoute}
+                onPress={routes.retry}
                 testID="share-route-retry"
               />
             }
@@ -411,21 +547,20 @@ function ShareBody({
   );
 }
 
-function TemplateThumb({
+/** A card to choose, shown as its finished picture. */
+const TemplateThumb = memo(function TemplateThumb({
   template,
-  content,
-  fields,
+  uri,
   selected,
-  onPress,
+  onPick,
 }: {
   template: ShareTemplate;
-  content: ShareContent;
-  fields: ShareFields;
+  uri: string | undefined;
   selected: boolean;
-  onPress: () => void;
+  onPick: (template: ShareTemplate) => void;
 }) {
   const info = shareTemplateInfo[template];
-  const xml = useMemo(() => shareCardSvg({ template, content, fields, ...thumb }), [template, content, fields]);
+  const onPress = useCallback(() => onPick(template), [onPick, template]);
   return (
     <Pressable
       onPress={onPress}
@@ -437,31 +572,33 @@ function TemplateThumb({
     >
       <View
         className={cn(
-          "overflow-hidden rounded-lg border-2 bg-ink border-continuous",
+          "h-[116px] w-[67px] overflow-hidden rounded-lg border-2 bg-ink border-continuous",
           selected ? "border-volt" : "border-transparent",
         )}
       >
         {info.transparent ? <Backdrop kind="photo" size={thumb} /> : null}
-        <SvgXml xml={xml} width={thumb.width} height={thumb.height} />
+        {uri ? <Image source={{ uri }} className="h-[112px] w-[63px]" cachePolicy="none" transition={null} /> : null}
       </View>
       <AppText textRole="caption" weight={selected ? "semibold" : "regular"} tone={selected ? "default" : "muted"}>
         {info.title}
       </AppText>
     </Pressable>
   );
-}
+});
 
-function FieldChip({
-  label,
+const FieldChip = memo(function FieldChip({
+  field,
   on,
   disabled,
-  onPress,
+  onToggle,
 }: {
-  label: string;
+  field: ShareField;
   on: boolean;
   disabled: boolean;
-  onPress: () => void;
+  onToggle: (field: ShareField) => void;
 }) {
+  const onPress = useCallback(() => onToggle(field), [onToggle, field]);
+  const label = shareFieldLabels[field];
   return (
     <Pressable
       onPress={onPress}
@@ -481,7 +618,7 @@ function FieldChip({
       </AppText>
     </Pressable>
   );
-}
+});
 
 /**
  * Behind a transparent card's preview: a dusk gradient standing in for a

@@ -68,9 +68,9 @@ const config: ExpoConfig = {
     [
       "expo-font",
       {
-        // Share cards and the flyover set all their text in Geist Mono.
-        fonts: ["Medium", "SemiBold", "Bold"].map(
-          (weight) => `../../packages/fitness-contracts/assets/fonts/geist-mono/GeistMono-${weight}.ttf`,
+        // Share cards and the Flyover overlay set their text in Inter and Inter Display.
+        fonts: ["Inter-Medium", "Inter-SemiBold", "Inter-Bold", "InterDisplay-Bold", "InterDisplay-ExtraBold"].map(
+          (face) => `../../packages/fitness-contracts/assets/fonts/inter/${face}.ttf`,
         ),
       },
     ],
