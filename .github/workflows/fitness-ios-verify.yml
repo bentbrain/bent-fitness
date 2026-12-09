@@ -509,17 +509,17 @@ jobs:
         with:
           path: node_modules/expo-modules-jsi/apple/Products
           key: >-
-            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
+            fitness-ios-expo-modules-jsi-v3-xcode-27.2-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
             'package.json', 'patches/**') }}
       - name: Restore the compilation cache
         id: compilation-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/fitness-ios/compilation-cache
-          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
           restore-keys: |
-            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-
-            fitness-ios-compilation-cache-v1-xcode-26.6-
+            fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-
+            fitness-ios-compilation-cache-v1-xcode-27.2-
       - name: Build the production app
         run: node scripts/native.mjs build
       - name: Save the ExpoModulesJSI framework

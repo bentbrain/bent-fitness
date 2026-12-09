@@ -166,10 +166,10 @@ const compilationCacheRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
   "          path: ${{ runner.temp }}/fitness-ios/compilation-cache\n" +
-  "          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}\n" +
+  "          key: fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-${{ github.run_id }}\n" +
   "          restore-keys: |\n" +
-  "            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-\n" +
-  "            fitness-ios-compilation-cache-v1-xcode-26.6-\n";
+  "            fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-\n" +
+  "            fitness-ios-compilation-cache-v1-xcode-27.2-\n";
 const downloadsRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
@@ -183,7 +183,7 @@ const expoModulesJsiRestore =
   "        with:\n" +
   "          path: node_modules/expo-modules-jsi/apple/Products\n" +
   "          key: >-\n" +
-  "            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
+  "            fitness-ios-expo-modules-jsi-v3-xcode-27.2-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
   "            'package.json', 'patches/**') }}\n";
 
 test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
@@ -246,7 +246,7 @@ test("Quality's native suite reads the compilation and download caches main's pr
   );
   assert.ok(
     quality.includes(
-      "        if: >-\n          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,\n          format('fitness-ios-compilation-cache-v1-xcode-26.6-{0}-', hashFiles('bun.lock')))\n",
+      "        if: >-\n          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,\n          format('fitness-ios-compilation-cache-v1-xcode-27.2-{0}-', hashFiles('bun.lock')))\n",
     ),
   );
   assert.ok(
