@@ -1065,6 +1065,17 @@ function setFields(p: Prescription, units: Settings["units"]): SetField[] {
   return fields;
 }
 
+/**
+ * Whether a set's fields fill a row of four, such as a weight, both sides'
+ * reps and reps left. Such a row narrows its fields' text below 640px and,
+ * on a screen narrower than 360px, shows them two to a row, each under its
+ * own heading, so a weight such as 12.25 shows in full. The workout screen
+ * and History's set editor share this layout, as the iPhone app does.
+ */
+function pairsFields(fields: SetField[]) {
+  return fields.length > 3;
+}
+
 function SetInput({
   inputs,
   place: { exerciseIndex: ei, setIndex: si },
@@ -1207,6 +1218,7 @@ export function ExerciseList({
         );
     }
     const fields = setFields(p, settings.units);
+    const paired = pairsFields(fields);
     return (
       <Card
         as="article"
@@ -1239,8 +1251,9 @@ export function ExerciseList({
                   // number and Controlled share a top line above the fields
                   // and actions.
                   "@min-[50rem]:grid-cols-[2.75rem_repeat(4,minmax(0,6.5rem))_minmax(0,1fr)_auto]",
-                  fields.length === 4
-                    ? "grid-cols-[repeat(4,minmax(0,1fr))]"
+                  // Four fields pair up below 360px, as on the workout screen.
+                  paired
+                    ? "grid-cols-[repeat(4,minmax(0,1fr))] max-[360px]:grid-cols-2"
                     : "grid-cols-[repeat(3,minmax(0,1fr))]",
                 )}
                 key={si}
@@ -1271,6 +1284,7 @@ export function ExerciseList({
                       place={{ exerciseIndex: ei, setIndex: si }}
                       set={name}
                       spec={spec}
+                      dense={paired}
                     />
                   </label>
                 ))}
@@ -1748,7 +1762,7 @@ function ExerciseCard({
         aria-hidden="true"
         className={cn(
           "flex items-center gap-2 px-4 text-[0.6875rem] leading-tight font-semibold tracking-wider text-muted-foreground uppercase",
-          fields.length > 3 && "max-[360px]:hidden max-sm:gap-1.5",
+          pairsFields(fields) && "max-[360px]:hidden max-sm:gap-1.5",
         )}
       >
         <span className="w-12 flex-none">Set</span>
@@ -1757,7 +1771,7 @@ function ExerciseCard({
             key={spec.field}
             className={cn(
               "min-w-0 flex-1 truncate",
-              fields.length > 3 && "max-sm:text-center",
+              pairsFields(fields) && "max-sm:text-center",
             )}
           >
             {spec.heading}
@@ -1822,7 +1836,7 @@ function SetRow({
   const select = () => {
     if (!selected) onSelect(place);
   };
-  const paired = fields.length > 3;
+  const paired = pairsFields(fields);
   return (
     <div
       data-slot="set"

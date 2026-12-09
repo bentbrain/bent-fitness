@@ -8,12 +8,13 @@
     "e2e/**/*.spec.ts",
     "e2e/provider-accounts.ts",
     "e2e/remove-photo-objects.ts",
+    "e2e/*-harness.tsx",
     "scripts/*.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
     "tests/**/*.ts",
-    "e2e/**/*.ts",
+    "e2e/**/*.{ts,tsx}",
     "scripts/*.ts"
   ],
   "ignoreDependencies": ["@bent/design-tokens"],

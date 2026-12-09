@@ -407,3 +407,71 @@ for (const width of [320, 360])
       page.getByRole("button", { name: `${exercise} set 1, done` }),
     ).toBeVisible();
   });
+
+for (const width of [320, 360])
+  test(`shows five-character weights in full in History's set editor at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    hydrateOnNavigation(context);
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/privacy");
+    // The real History page, drawn with a synthetic finished workout and no
+    // account.
+    await page.evaluate(async (harness) => {
+      await import(/* @vite-ignore */ harness);
+    }, "/e2e/history-harness.tsx");
+    await page.getByRole("button", { name: /^Correct Strength A/ }).click();
+    await expect(
+      page.getByRole("heading", { name: /^Correct Strength A/, level: 1 }),
+    ).toBeVisible();
+    const exercise = "Supported one-arm row";
+    const weight = (set: number) =>
+      page.getByRole("spinbutton", {
+        name: `${exercise} set ${set} weight, kg per dumbbell`,
+      });
+    for (const [set, shown] of [
+      [1, "12.25"],
+      [2, "112.5"],
+    ] as const) {
+      await expect(weight(set)).toHaveValue(shown);
+      await weight(set).scrollIntoViewIfNeeded();
+      await expect(weight(set)).toBeInViewport({ ratio: 1 });
+      // The value fits its field, with nothing scrolled out of sight.
+      const { scroll, client } = await weight(set).evaluate((input) => ({
+        scroll: input.scrollWidth,
+        client: input.clientWidth,
+      }));
+      expect(scroll, `${shown} at ${width}px`).toBeLessThanOrEqual(client);
+    }
+    // Every set field stays within the screen, and so does the page.
+    for (const field of await page.locator("[data-slot=set] input").all()) {
+      const box = await field.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? width) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    // Each field has a visible heading above it.
+    const set = page.locator("[data-slot=set]").filter({ has: weight(1) });
+    for (const [heading, field] of [
+      ["kg / dumbbell", `${exercise} set 1 weight, kg per dumbbell`],
+      ["Left reps", `${exercise} set 1 reps`],
+      ["Right reps", `${exercise} set 1 right reps`],
+      ["Reps left", `Reps left, ${exercise} set 1`],
+    ]) {
+      const label = set.getByText(heading, { exact: true });
+      await expect(label).toBeVisible();
+      const input = set.getByRole("spinbutton", { name: field, exact: true });
+      await expect(input).toBeVisible();
+      const [above, below] = await Promise.all([
+        label.boundingBox(),
+        input.boundingBox(),
+      ]);
+      expect(
+        (above?.y ?? Infinity) + (above?.height ?? 0),
+        heading,
+      ).toBeLessThanOrEqual(below?.y ?? 0);
+    }
+  });
