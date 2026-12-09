@@ -446,11 +446,12 @@ describe("history", () => {
   test("a session is added unless it fills a planned slot, as Week shows it", () => {
     // Plan from Monday 23 Nov 2026: runs on Tuesday and Saturday, nothing on Thursday.
     const plan = defaultSettings("2026-11-23", "UTC");
-    const run = (n: number, date: string, unplanned?: boolean) =>
-      entry(n, { kind: "run", date, minutes: 30, distanceKm: 5, notes: "", ...(unplanned ? { unplanned } : {}) });
-    const planned = run(400, "2026-12-01");
-    const restDay = run(401, "2026-12-03");
-    const extra = run(402, "2026-12-01");
+    const run = (n: number, date: string, recordedAt: string) =>
+      entry(n, { kind: "run", date, minutes: 30, distanceKm: 5, notes: "", recordedAt });
+    // The run History lists first on a day fills its planned run.
+    const planned = run(400, "2026-12-01", "2026-12-01T18:00:00.000Z");
+    const restDay = run(401, "2026-12-03", "2026-12-03T07:00:00.000Z");
+    const extra = run(402, "2026-12-01", "2026-12-01T07:00:00.000Z");
     const sessions = [planned, restDay, extra];
     const activity = completedActivity(sessions);
     const added = (session: RecordEntry) => {
