@@ -215,6 +215,8 @@ extension HealthKitSource {
 
   static func totals(_ workout: HKWorkout) -> RunRecording.Totals {
     var totals = RunRecording.Totals()
+    // The same total the route view matches workouts on.
+    totals.distanceMetres = workout.statistics(for: HealthTypes.distance)?.sumQuantity()?.doubleValue(for: .meter())
     let heart = workout.statistics(for: HealthTypes.heartRate)
     totals.heartRateAverage = heart?.averageQuantity()?.doubleValue(for: beatsPerMinute)
     totals.heartRateMaximum = heart?.maximumQuantity()?.doubleValue(for: beatsPerMinute)

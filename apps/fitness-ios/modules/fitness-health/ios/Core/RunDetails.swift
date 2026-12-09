@@ -1,7 +1,8 @@
 import Foundation
 
 /// What Health recorded during a run, summarised for Fitness (records
-/// contract 11, `runDetailsSchema`). It never holds the GPS route: elevation
+/// contract 11, `runDetailsSchema`, with the workout's total distance from
+/// contract 18). It never holds the GPS route: elevation
 /// is metres above the run's lowest recorded point.
 public struct RunDetails: Codable, Sendable, Equatable {
   public struct HeartRate: Codable, Sendable, Equatable {
@@ -51,6 +52,10 @@ public struct RunDetails: Codable, Sendable, Equatable {
 
   public var movingSeconds: Double
   public var elapsedSeconds: Double
+  /// The workout's total distance in metres, as Health keeps it, so the
+  /// route view can tell apart workouts that started together. Fitness
+  /// stores it from records contract 18.
+  public var distanceMetres: Double?
   public var heartRate: HeartRate?
   public var cadence: Int?
   public var energyKcal: Double?
@@ -125,6 +130,8 @@ public struct RunRecording: Sendable, Equatable {
 
   /// Totals Health keeps for the workout.
   public struct Totals: Sendable, Equatable {
+    /// The workout's total distance in metres.
+    public var distanceMetres: Double?
     public var heartRateAverage: Double?
     public var heartRateMaximum: Double?
     public var energyKcal: Double?
@@ -206,6 +213,7 @@ public enum RunDetailsBuilder {
     return RunDetails(
       movingSeconds: round(moving, 1),
       elapsedSeconds: round(max(elapsed, moving), 1),
+      distanceMetres: bounded(totals.distanceMetres, 0...500_000, places: 1),
       heartRate: average.flatMap { average in
         maximum.map { RunDetails.HeartRate(average: min(average, $0), maximum: $0) }
       },

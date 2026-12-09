@@ -61,13 +61,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  * - 17: the days a week the owner wants to train (`daysPerWeek` in
  *   settings), the `wall-chair-counter` equipment, and three catalogue
  *   exercises that need it.
+ * - 18: the Apple Health workout's total distance in run details
+ *   (`distanceMetres`), which the iPhone matches a run's route on.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 17;
+export const appContract = 18;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {

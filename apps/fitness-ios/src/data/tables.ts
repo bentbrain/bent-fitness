@@ -356,9 +356,12 @@ function projectRecord(record: RecordEntry, data: Entity): RecordEntry {
  * Builds from this one on read `snapshots_v8` and `pending_v8`. When a
  * later contract adds record fields, this build's tables move to a new
  * generation and `snapshots_v8` becomes a mirror, as `mirrors` describes.
- * Raise this number with the contract either way.
+ * Raise this number with the contract either way. Contract 18 adds
+ * `distanceMetres` to run details, which Fitness serves one run at a time
+ * and this build doesn't keep, so records and these tables stay as they
+ * were.
  */
-export const fieldsCheckedThrough = 17;
+export const fieldsCheckedThrough = 18;
 
 /** The newest contract whose records `snapshots_v6` holds as they are. */
 const contractNineMaximum = runDetailsContract - 1;

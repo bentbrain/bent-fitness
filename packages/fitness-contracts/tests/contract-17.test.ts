@@ -32,7 +32,7 @@ const at = new Date("2026-12-09T00:00:00Z");
 describe("records contract 17", () => {
   test("adds days a week to settings and the wall, chair or counter equipment", () => {
     expect(daysPerWeekContract).toBe(17);
-    expect(appContract).toBe(daysPerWeekContract);
+    expect(appContract).toBeGreaterThanOrEqual(daysPerWeekContract);
     expect(equipmentNames["wall-chair-counter"]).toBe("Wall, chair or counter");
     expect(equipmentContract("wall-chair-counter")).toBe(17);
     expect(equipmentContract("dumbbells")).toBe(1);
