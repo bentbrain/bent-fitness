@@ -23,14 +23,28 @@ enum HealthSheet {
 
   /// Taps Seed in Health Seed and allows write access, tapping Seed again
   /// if HealthKit's request times out before its sheet appears, as it can on
-  /// a newly booted Simulator.
-  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240) {
+  /// a newly booted Simulator. On the iOS 27.2 Simulator the request can
+  /// instead wait without a sheet or an answer, so after `stall` seconds
+  /// with neither, Health Seed is relaunched and asks again.
+  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240, stall: TimeInterval = 90) {
     let status = app.staticTexts["status"]
     let deadline = Date().addingTimeInterval(timeout)
+    var asked = Date()
     app.buttons["seed"].tap()
     while !status.label.hasPrefix("Seeded") && Date() < deadline {
-      if appears(in: app, timeout: 2) { allowAll(in: app) }
-      if status.label.hasPrefix("Failed") { app.buttons["seed"].tap() }
+      if appears(in: app, timeout: 2) {
+        allowAll(in: app)
+        asked = Date()
+      }
+      if status.label.hasPrefix("Failed") {
+        app.buttons["seed"].tap()
+        asked = Date()
+      } else if Date().timeIntervalSince(asked) > stall && deadline.timeIntervalSinceNow > stall {
+        app.terminate()
+        app.launch()
+        app.buttons["seed"].tap()
+        asked = Date()
+      }
     }
   }
 
