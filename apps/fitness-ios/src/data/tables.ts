@@ -342,18 +342,32 @@ function withExerciseLoads(maximum: number, data: Entity): Entity {
 }
 
 /** `data` without the record fields that contracts after `maximum` added. */
-export function readableBy(maximum: number, data: Entity): Entity {
-  const readable = Object.entries(withoutFieldsOf)
+function withoutNewerFields(maximum: number, data: Entity): Entity {
+  return Object.entries(withoutFieldsOf)
     .filter(([contract]) => Number(contract) > maximum)
     .sort(([a], [b]) => Number(b) - Number(a))
     .reduce((projected, [, without]) => without(projected), data);
-  return withExerciseLoads(maximum, readable);
 }
 
-function projectRecord(record: RecordEntry, data: Entity): RecordEntry {
+/**
+ * `data` without the record fields that contracts after `maximum` added,
+ * naming the load type of each exercise builds that declare `maximum`
+ * don't know.
+ */
+export function readableBy(maximum: number, data: Entity): Entity {
+  return withExerciseLoads(maximum, withoutNewerFields(maximum, data));
+}
+
+/** `record` as builds that declare `maximum` can read it. */
+function projectRecord(record: RecordEntry, maximum: number): RecordEntry {
+  const readable = withoutNewerFields(maximum, record.data);
+  const data = withExerciseLoads(maximum, readable);
+  if (data === record.data) return record;
   // An offline edit to a downgrade copy must conflict if a newer build later
-  // sends the older queue. The copy omits fields that live records still hold.
-  return data === record.data ? record : { ...record, data, revision: Number.MAX_SAFE_INTEGER - 1 };
+  // sends the older queue, since the copy omits fields that live records
+  // still hold. A record that differs only by the load types the copy names
+  // keeps its revision: saving them back loses nothing.
+  return readable === record.data ? { ...record, data } : { ...record, data, revision: Number.MAX_SAFE_INTEGER - 1 };
 }
 
 /**
@@ -407,9 +421,7 @@ function mirror(
     db.runSync(
       `INSERT INTO snapshots_v${replica.version} (owner, records) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET records = excluded.records`,
       owner,
-      stored > replica.maximum
-        ? JSON.stringify(records.map((record) => projectRecord(record, readableBy(replica.maximum, record.data))))
-        : text,
+      stored > replica.maximum ? JSON.stringify(records.map((record) => projectRecord(record, replica.maximum))) : text,
     );
     db.runSync(
       `INSERT INTO contracts_v${replica.version} (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract`,

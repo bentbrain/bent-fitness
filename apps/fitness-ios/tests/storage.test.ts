@@ -688,6 +688,11 @@ describe("device storage", () => {
         ...pushUp,
         load: "bodyweight",
       });
+      // Settings leave out newer fields, so an offline edit to them
+      // conflicts. The workout differs only by the load type it names, so
+      // an offline edit to it saves.
+      expect(savedSettings?.revision).toBe(Number.MAX_SAFE_INTEGER - 1);
+      expect(savedWorkout?.revision).toBe(1);
     }
     // Later builds that declare 16 know them, so their copy names only the
     // load type of the exercise contract 17 added.
