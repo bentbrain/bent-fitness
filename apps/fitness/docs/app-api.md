@@ -8,7 +8,7 @@ Send an OAuth access token as `Authorization: Bearer <token>`. The token must na
 
 ## Contract version
 
-Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 18. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
+Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 19. Fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
 
 - `highest`: the highest version the deployment understands.
 - `minimum`: the minimum it serves now, the version the database stores and at least 4.
@@ -38,6 +38,7 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 16      | The repeating weeks a plan replaced and when the current one took effect (`planHistory`, `planChangedOn` and `droppedStrengthDays` in settings), and when each run was first recorded (`recordedAt` on a run) |
 | 17      | Days a week (`daysPerWeek` in settings), the `wall-chair-counter` equipment, and routines, dated plans, added sessions, links and workouts that use the 3 exercises that need it                              |
 | 18      | The Apple Health workout's total distance in run details (`distanceMetres`), which the iPhone app matches a run's route on                                                                                    |
+| 19      | The routines each repeating week a plan replaced took turns through (`routines` in `planHistory`), so earlier strength days keep their routine                                                                |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. Fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 

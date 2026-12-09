@@ -204,6 +204,11 @@ export const planHistoryContract = 16;
  * `wall-chair-counter` equipment.
  */
 export const daysPerWeekContract = 17;
+/**
+ * Records contract 19 adds `routines` to the repeating weeks in
+ * `planHistory`.
+ */
+export const routineHistoryContract = 19;
 /** The most earlier repeating weeks settings keep. */
 export const maximumPlanHistory = 100;
 /**
@@ -214,6 +219,12 @@ const replacedWeekSchema = z
     until: daySchema,
     schedule: scheduleSchema,
     weeklyRuns: weeklyRunsSchema.optional(),
+    /**
+     * Records contract 19: the routines strength days took turns through
+     * while this week applied. A week without them took turns through the
+     * routines of the next week that lists them, or the current ones.
+     */
+    routines: z.array(routineSchema).max(8).optional(),
   })
   .strict();
 export type ReplacedWeek = z.infer<typeof replacedWeekSchema>;
@@ -973,6 +984,21 @@ export function repeatingWeekOn(
 ): Pick<Settings, "schedule" | "weeklyRuns"> {
   return settings.planHistory?.find(({ until }) => date <= until) ?? settings;
 }
+/**
+ * The routines strength days took turns through on `date`: those of the
+ * earlier week in force then, or of the next earlier week that lists them,
+ * or the current ones. From records contract 19, a change to the routines
+ * keeps the ones it replaces with the week in `planHistory`.
+ */
+export function routinesOn(settings: Settings, date: string): Routine[] {
+  const history = settings.planHistory ?? [];
+  const index = history.findIndex(({ until }) => date <= until);
+  if (index < 0) return settings.routines;
+  return (
+    history.slice(index).find((week) => week.routines)?.routines ??
+    settings.routines
+  );
+}
 function sameRepeatingWeek(
   a: Pick<Settings, "schedule" | "weeklyRuns">,
   b: Pick<Settings, "schedule" | "weeklyRuns">,
@@ -988,6 +1014,9 @@ function sameRepeatingWeek(
  * replaces in `planHistory`, up to the day before the change took effect,
  * so earlier dates keep the sessions they had, and `planChangedOn` names
  * that day. Later changes on the same day replace only the current week.
+ * From records contract 19, the week keeps its routines too, and adding,
+ * removing, editing or reordering a routine changes the week, so earlier
+ * strength days keep the routine they had.
  *
  * With `queued`, the save came from a device's queue, and
  * `after.planChangedOn` is the day the device made the change, so a change
@@ -1014,7 +1043,14 @@ export function recordPlanChange(
   delete saved.planChangedOn;
   delete saved.droppedStrengthDays;
   if (storedContract < planHistoryContract) return saved;
-  const history = [...(before?.planHistory ?? [])];
+  const keepsRoutines = storedContract >= routineHistoryContract;
+  // Until Fitness stores contract 19, the weeks keep no routines.
+  const history = (before?.planHistory ?? []).map((week) => {
+    if (keepsRoutines || !week.routines) return week;
+    const kept = { ...week };
+    delete kept.routines;
+    return kept;
+  });
   let changedOn = before?.planChangedOn;
   let dropped = before?.droppedStrengthDays;
   const newest = history.at(-1)?.until;
@@ -1030,7 +1066,11 @@ export function recordPlanChange(
     changedOn =
       next !== undefined && next > after.startDate ? next : after.startDate;
   }
-  if (before && !sameRepeatingWeek(before, after)) {
+  if (
+    before &&
+    (!sameRepeatingWeek(before, after) ||
+      (keepsRoutines && !sameData(before.routines, after.routines)))
+  ) {
     // The first date the current week applied, when Fitness knows it.
     const floor =
       changedOn ?? (newest === undefined ? undefined : addDays(newest, 1));
@@ -1057,6 +1097,7 @@ export function recordPlanChange(
         until: addDays(on, -1),
         schedule: before.schedule,
         ...(before.weeklyRuns ? { weeklyRuns: before.weeklyRuns } : {}),
+        ...(keepsRoutines ? { routines: before.routines } : {}),
       });
     changedOn = on;
   }
@@ -1257,11 +1298,9 @@ function repeatingPlan(settings: Settings, date: string) {
   const { schedule, weeklyRuns } = repeatingWeekOn(settings, date);
   const type = schedule[weekday] ?? "rest";
   const ordinal = strengthOrdinal(settings, date);
+  const routines = routinesOn(settings, date);
   const routine =
-    settings.routines[
-      ((ordinal % settings.routines.length) + settings.routines.length) %
-        settings.routines.length
-    ];
+    routines[((ordinal % routines.length) + routines.length) % routines.length];
   const weekdayName = runWeekday(date);
   return {
     type,

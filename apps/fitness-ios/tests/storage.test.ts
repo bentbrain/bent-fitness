@@ -1,7 +1,15 @@
 import { Database as SQLite } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { defaultSettings, recordSchema, settingsFit, settingsId, settingsSchema } from "@bent/fitness-contracts/domain";
+import {
+  defaultSettings,
+  recordSchema,
+  routinesOn,
+  settingsFit,
+  settingsId,
+  settingsSchema,
+  withSaveHistory,
+} from "@bent/fitness-contracts/domain";
 import { appContract, requiredContract } from "@bent/fitness-contracts";
 import type { RecordEntry } from "@bent/fitness-contracts/domain";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
@@ -20,6 +28,7 @@ import type { Pending } from "../src/data/sync-engine";
 import { SyncEngine as OlderEngine } from "./fixtures/contract-4/sync-engine";
 import { contractSixteenRecords, contractSixteenSettings } from "./fixtures/contract-16-records";
 import { contractSeventeenRecords, contractSeventeenSettings } from "./fixtures/contract-17-records";
+import { contractNineteenRecords, contractNineteenSettings } from "./fixtures/contract-19-records";
 import type { SyncStorage as OlderStorage } from "./fixtures/contract-4/sync-engine";
 
 const owner = "user_synthetic";
@@ -356,11 +365,13 @@ describe("device storage", () => {
       [5, 8],
       [6, 10],
       [7, 16],
+      [8, 18],
     ] as const) {
       const records = copy(version);
       expect(records.map(({ data }) => requiredContract(data) <= maximum)).toEqual([true, true, true, true]);
       expect(records.map(({ id }) => id)).toEqual(contractSixteenRecords.map(({ id }) => id));
-      expect(rows(`contracts_v${version}`)).toEqual([{ owner, contract: maximum }]);
+      // Fitness stores 16, which builds that declare 17 or 18 read as it is.
+      expect(rows(`contracts_v${version}`)).toEqual([{ owner, contract: Math.min(maximum, 16) }]);
     }
 
     // The older build reads its queue, now empty, and exports this
@@ -369,7 +380,7 @@ describe("device storage", () => {
       (
         sqlite
           .query(
-            "SELECT key, value FROM drafts WHERE owner = ? AND key NOT IN ('fitness:records:v2', 'fitness:records:v3', 'fitness:records:v4', 'fitness:records:v5', 'fitness:records:v6', 'fitness:records:v7')",
+            "SELECT key, value FROM drafts WHERE owner = ? AND key NOT IN ('fitness:records:v2', 'fitness:records:v3', 'fitness:records:v4', 'fitness:records:v5', 'fitness:records:v6', 'fitness:records:v7', 'fitness:records:v8')",
           )
           .all(owner) as { key: string; value: string }[]
       ).map(({ key, value }) => [key, value]),
@@ -396,7 +407,7 @@ describe("device storage", () => {
     sqlite.query("DELETE FROM drafts WHERE owner = ?").run(owner);
     expect(storage.readSnapshot(owner)).toBeNull();
     expect(storage.readPending(owner)).toEqual([]);
-    for (const version of [3, 4, 5, 6, 7]) expect(rows(`snapshots_v${version}`)).toEqual([]);
+    for (const version of [3, 4, 5, 6, 7, 8]) expect(rows(`snapshots_v${version}`)).toEqual([]);
   });
 
   test("later builds that declare 16 keep a copy of contract 17 records they can read, and their queue moves", () => {
@@ -480,12 +491,132 @@ describe("device storage", () => {
     for (const version of [3, 4, 5, 6, 7]) expect(rows(`snapshots_v${version}`)).toEqual([]);
   });
 
-  test("a snapshot builds that declare 9 to 16 save in snapshots_v6 leaves the later copy for 16 as it is", () => {
+  test("builds that declare 17 or 18 keep a copy of contract 19 records without the routines of earlier weeks, and their queue moves", () => {
+    // The tables a build that declares 18 left: its own records in
+    // `snapshots_v8`, a queued change, its marker and the copies for
+    // earlier builds.
+    const { db, sqlite, rows } = device();
+    sqlite.exec(`
+      CREATE TABLE snapshots_v8 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE pending_v8 (operation_id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, at INTEGER NOT NULL, item TEXT NOT NULL);
+      CREATE TABLE contracts_v8 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE snapshots_v7 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE contracts_v7 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE snapshots_v6 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+      CREATE TABLE contracts_v6 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+      CREATE TABLE drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
+    `);
+    sqlite.query("INSERT INTO snapshots_v8 VALUES (?, ?)").run(owner, JSON.stringify(contractSeventeenRecords));
+    sqlite.query("INSERT INTO contracts_v8 VALUES (?, 18)").run(owner);
+    sqlite.query("INSERT INTO snapshots_v7 VALUES (?, ?)").run(owner, JSON.stringify(contractSixteenRecords));
+    sqlite.query("INSERT INTO contracts_v7 VALUES (?, 16)").run(owner);
+    sqlite.query("INSERT INTO snapshots_v6 VALUES (?, ?)").run(owner, JSON.stringify(records));
+    sqlite.query("INSERT INTO contracts_v6 VALUES (?, 10)").run(owner);
+    const queued: Pending = {
+      request: { operationId: operation(1), id: settingsId, revision: 10, data: contractSeventeenSettings },
+      at: 1,
+    };
+    sqlite.query("INSERT INTO pending_v8 VALUES (?, ?, 1, ?)").run(operation(1), owner, JSON.stringify(queued));
+    sqlite
+      .query("INSERT INTO drafts VALUES (?, 'fitness:records:v8', ?)")
+      .run(owner, JSON.stringify({ pending: [queued] }));
+    sqlite.query("INSERT INTO drafts VALUES (?, 'fitness:records:v7', '')").run(owner);
+    sqlite.query("INSERT INTO drafts VALUES (?, 'fitness:records:v6', '')").run(owner);
+
+    openTables(db);
+    const storage = tableStorage(() => db);
+    expect(storage.readSnapshot(owner)).toEqual(contractSeventeenRecords);
+    expect(storage.readContract(owner)).toBe(18);
+    expect(storage.readPending(owner)).toEqual([queued]);
+    expect(rows("pending_v8")).toEqual([]);
+    expect(rows("drafts")).toContainEqual({
+      owner,
+      key: "fitness:records:v8",
+      value: JSON.stringify({ note: "Changes a newer bent Fitness build had not saved yet.", pending: [] }),
+    });
+
+    // A load under contract 19 keeps the routines of earlier weeks out of
+    // the copy those builds read, and keeps the fields of 18 and earlier.
+    storage.writeSnapshot(owner, contractNineteenRecords, 19);
+    expect(storage.readSnapshot(owner)).toEqual(contractNineteenRecords);
+    const copy = (version: number) =>
+      JSON.parse(
+        String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+      ) as RecordEntry[];
+    const [settings, ...others] = copy(8);
+    expect(settings).toEqual({
+      id: settingsId,
+      updatedAt: "2026-11-20T00:00:00.000Z",
+      revision: Number.MAX_SAFE_INTEGER - 1,
+      data: {
+        ...contractNineteenSettings,
+        planHistory: [
+          ...(contractSeventeenSettings.planHistory ?? []),
+          { until: "2026-11-17", schedule: contractSeventeenSettings.schedule },
+        ],
+      },
+    });
+    expect(settings?.data.kind === "settings" && settings.data.planHistory?.some((week) => "routines" in week)).toBe(
+      false,
+    );
+    // Records without the field keep their revision, so their edits sync.
+    expect(others).toEqual(contractSeventeenRecords.slice(1));
+    expect(copy(8).map(({ data }) => requiredContract(data))).toEqual([17, 16, 8, 1]);
+    expect(z.array(recordSchema).parse(copy(8))).toEqual(copy(8));
+    expect(rows("contracts_v8")).toEqual([{ owner, contract: 18 }]);
+    expect(copy(7).every(({ data }) => requiredContract(data) <= 16)).toBe(true);
+    expect(rows("contracts_v7")).toEqual([{ owner, contract: 16 }]);
+    expect(copy(6).every(({ data }) => requiredContract(data) <= 10)).toBe(true);
+
+    // A change the build that declares 18 queues moves in at the next
+    // launch, and the copy stays as it is.
+    const older = change(operation(2), 2);
+    sqlite.query("INSERT INTO pending_v8 VALUES (?, ?, 2, ?)").run(operation(2), owner, JSON.stringify(older));
+    const before = copy(8);
+    openTables(db);
+    expect(storage.readPending(owner)).toEqual([queued, older]);
+    expect(copy(8)).toEqual(before);
+
+    // That build signing out deletes this build's records with its own.
+    sqlite.query("DELETE FROM drafts WHERE owner = ?").run(owner);
+    expect(storage.readSnapshot(owner)).toBeNull();
+    expect(storage.readPending(owner)).toEqual([]);
+    for (const version of [3, 4, 5, 6, 7, 8]) expect(rows(`snapshots_v${version}`)).toEqual([]);
+  });
+
+  test("a settings save made from a copy for earlier builds keeps the routines Fitness kept", () => {
+    const { db, sqlite } = device();
+    openTables(db);
+    tableStorage(() => db).writeSnapshot(owner, contractNineteenRecords, 19);
+    // The copies for builds that declare 16 to 18 keep plan history.
+    for (const version of [7, 8]) {
+      const [stored] = JSON.parse(
+        String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
+      ) as RecordEntry[];
+      if (stored?.data.kind !== "settings") throw Error("The copy keeps settings first.");
+      // An earlier build edits the goal from its copy, and a current build
+      // sends that change from its queue once Fitness stores 19.
+      const edited = { ...stored.data, goal: "Run a half marathon" };
+      const saved = withSaveHistory(edited, contractNineteenSettings, 19, new Date("2026-11-20T00:00:00Z"), {
+        queued: true,
+      });
+      if (saved.kind !== "settings") throw Error("Settings stay settings.");
+      // Fitness keeps the earlier weeks it stored, routines and all, so
+      // earlier strength days keep their routine.
+      expect(saved.planHistory).toEqual(contractNineteenSettings.planHistory);
+      expect(saved.planChangedOn).toBe(contractNineteenSettings.planChangedOn);
+      expect(routinesOn(saved, "2026-11-17")).toEqual(contractNineteenSettings.routines.slice(0, 1));
+      expect(saved.goal).toBe("Run a half marathon");
+    }
+  });
+
+  test("a snapshot builds that declare 9 to 16 save in snapshots_v6 leaves the later copies for 16 to 18 as they are", () => {
     const { db, sqlite, rows } = device();
     openTables(db);
     const storage = tableStorage(() => db);
-    storage.writeSnapshot(owner, contractSeventeenRecords, 17);
+    storage.writeSnapshot(owner, contractNineteenRecords, 19);
     const later = rows("snapshots_v7");
+    const latest = rows("snapshots_v8");
     // An earlier build that declares 16 then loads and saves its own records.
     sqlite
       .query("UPDATE snapshots_v6 SET records = ? WHERE owner = ?")
@@ -494,6 +625,8 @@ describe("device storage", () => {
     openTables(db);
     expect(rows("snapshots_v7")).toEqual(later);
     expect(rows("contracts_v7")).toEqual([{ owner, contract: 16 }]);
+    expect(rows("snapshots_v8")).toEqual(latest);
+    expect(rows("contracts_v8")).toEqual([{ owner, contract: 18 }]);
     expect(rows("contracts_v6")).toEqual([{ owner, contract: 10 }]);
     const copy = JSON.parse(
       String(sqlite.query("SELECT records FROM snapshots_v6 WHERE owner = ?").values(owner)[0]?.[0]),
@@ -501,7 +634,7 @@ describe("device storage", () => {
     expect(copy.every(({ data }) => requiredContract(data) <= 10)).toBe(true);
   });
 
-  test("an account that builds that declare 9 to 16 kept gets a copy for later builds that declare 16 when this build opens", () => {
+  test("an account that builds that declare 9 to 16 kept gets a copy for later builds that declare 16 to 18 when this build opens", () => {
     const { db, sqlite, rows } = device();
     sqlite.exec(`
       CREATE TABLE snapshots_v6 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
@@ -517,6 +650,8 @@ describe("device storage", () => {
     // reads every record the earlier build saved.
     expect(rows("snapshots_v7")).toEqual([{ owner, records: JSON.stringify(contractSixteenRecords) }]);
     expect(rows("contracts_v7")).toEqual([{ owner, contract: 16 }]);
+    expect(rows("snapshots_v8")).toEqual([{ owner, records: JSON.stringify(contractSixteenRecords) }]);
+    expect(rows("contracts_v8")).toEqual([{ owner, contract: 16 }]);
     const copy = JSON.parse(
       String(sqlite.query("SELECT records FROM snapshots_v6 WHERE owner = ?").values(owner)[0]?.[0]),
     ) as RecordEntry[];
@@ -812,8 +947,8 @@ describe("device storage", () => {
   });
 
   test("each copy leaves out the fields of every contract after the one its builds read", () => {
-    for (const maximum of [6, 7, 8, 10, 15, 16]) {
-      for (const { data } of contractSeventeenRecords) {
+    for (const maximum of [6, 7, 8, 10, 15, 16, 17, 18]) {
+      for (const { data } of contractNineteenRecords) {
         const readable = readableBy(maximum, data);
         expect(requiredContract(readable)).toBeLessThanOrEqual(maximum);
         // A record without those fields stays the same object.
@@ -822,18 +957,23 @@ describe("device storage", () => {
     }
     expect(readableBy(16, contractSixteenSettings)).toBe(contractSixteenSettings);
     expect(readableBy(17, contractSeventeenSettings)).toBe(contractSeventeenSettings);
+    expect(readableBy(18, contractSeventeenSettings)).toBe(contractSeventeenSettings);
+    expect(readableBy(19, contractNineteenSettings)).toBe(contractNineteenSettings);
+    expect(readableBy(18, contractNineteenSettings)).toEqual({
+      ...contractNineteenSettings,
+      planHistory: contractNineteenSettings.planHistory?.map((week) => ({ ...week, routines: undefined })),
+    });
   });
 
   test("the fields of every records contract this build declares are checked", () => {
     // A records contract that adds record fields needs this build's tables
-    // to move to a new generation, with `snapshots_v8` as a copy that
+    // to move to a new generation, with `snapshots_v9` as a copy that
     // leaves them out. Check the contract's fields, add them to a fixture
-    // like the contract 17 one and to `withoutFieldsOf`, then raise
-    // `fieldsCheckedThrough`. Contract 18 adds a field to run details only,
-    // which aren't records, so the newest record fields are still 17's.
+    // like the contract 19 one and to `withoutFieldsOf`, then raise
+    // `fieldsCheckedThrough`.
     expect(fieldsCheckedThrough).toBe(appContract);
-    const fieldContracts = contractSeventeenRecords.map(({ data }) => requiredContract(data));
-    expect(Math.max(...fieldContracts)).toBe(17);
+    const fieldContracts = contractNineteenRecords.map(({ data }) => requiredContract(data));
+    expect(Math.max(...fieldContracts)).toBe(19);
   });
 
   test("a fresh install keeps records, queued changes and the stored contract in its own tables", () => {
@@ -1145,6 +1285,7 @@ describe("device storage", () => {
       { owner: other, key: "fitness:records:v5", value: expect.any(String) },
       { owner: other, key: "fitness:records:v6", value: expect.any(String) },
       { owner: other, key: "fitness:records:v7", value: expect.any(String) },
+      { owner: other, key: "fitness:records:v8", value: expect.any(String) },
       { owner: other, key: recordsMarker, value: expect.any(String) },
     ]);
   });
@@ -1156,7 +1297,7 @@ describe("device storage", () => {
     storage.writeSnapshot(owner, records, 5);
     storage.addPending(owner, change(operation(1), 1));
     // The marker went without its trigger, as in a database copied without it.
-    sqlite.exec("DROP TRIGGER forget_records_v8");
+    sqlite.exec("DROP TRIGGER forget_records_v9");
     sqlite.query("DELETE FROM drafts WHERE owner = ?").run(owner);
     tableDrafts(() => db).set(owner, "typed", "12");
     openTables(db);
@@ -1201,6 +1342,7 @@ describe("device storage", () => {
       "fitness:records:v5",
       "fitness:records:v6",
       "fitness:records:v7",
+      "fitness:records:v8",
       recordsMarker,
       "typed",
     ]);
