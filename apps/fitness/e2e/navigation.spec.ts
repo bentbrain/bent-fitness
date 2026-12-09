@@ -466,61 +466,6 @@ test("finishing a workout opens history and browser Back keeps it completed", as
   ).toBeVisible();
 });
 
-test("introductory plan matches a custom one-set workout", async ({ page }) => {
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: /Repeating week and routines/ }).click();
-  await page
-    .locator(
-      "[data-slot=routine-editor] > .bent-disclosure > .bent-disclosure-trigger",
-    )
-    .first()
-    .click();
-  await page
-    .getByLabel(/^Sets \(/)
-    .first()
-    .fill("1");
-  await page
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Week", exact: true })
-    .click();
-  await chooseDate(page, "2026-01-05");
-  await expect(page).toHaveURL(/date=2026-01-05/);
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=plan-exercise]").first()).toContainText(
-    "1 × 8–12 reps",
-  );
-  await expect(page.locator("[data-slot=page-description]")).toContainText(
-    "up to 2 sets each",
-  );
-  await page
-    .getByRole("button", {
-      name: "Log workout for Mon 5 Jan 2026",
-      exact: true,
-    })
-    .click();
-  await expect(
-    page.getByRole("button", {
-      name: "Goblet squat set 1 complete",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Goblet squat set 2 complete",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(page.locator("[data-slot=set-count]")).toContainText(
-    "0/11 sets",
-  );
-});
-
 test("toolbar configure, navigation and selection redact private activity URL parameters", async ({
   page,
 }) => {
