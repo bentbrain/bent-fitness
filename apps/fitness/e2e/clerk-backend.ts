@@ -85,7 +85,8 @@ export async function signInTicket(email: string) {
   const response = await clerkBackend("/sign_in_tokens", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId }),
+    // Unused, it lapses after five minutes, as the SDK's own tickets do.
+    body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
   });
   if (!response.ok)
     throw Error(`Clerk answered ${response.status} to the sign-in ticket.`);
@@ -96,15 +97,16 @@ export async function signInTicket(email: string) {
  * `clerk` from `@clerk/testing`, whose email sign-in looks the account up
  * and makes a sign-in token through the Backend API. When Clerk refuses
  * either with 429, before the page has changed, it waits and tries again.
+ * A ticket sign-in isn't tried again: Clerk may have redeemed the ticket
+ * before refusing, and a ticket works once.
  */
 export const clerk = {
   ...testing,
   signIn: async (options: ProviderSignIn) => {
+    if (!("emailAddress" in options)) return testing.signIn(options);
     for (let attempt = 0; ; attempt++) {
       try {
-        return await ("emailAddress" in options
-          ? testing.signIn(options)
-          : testing.signIn(options));
+        return await testing.signIn(options);
       } catch (error) {
         const limited =
           error instanceof Error && error.message.includes("Too Many Requests");
