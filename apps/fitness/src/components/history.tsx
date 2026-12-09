@@ -443,9 +443,11 @@ export function History() {
           History
         </PageTitle>
       </PageHeader>
+      {/* Visually hidden while empty rather than removed, so screen readers
+          read the notice it gets. */}
       <p
         role="status"
-        className="m-0 text-sm font-semibold text-done-soft-foreground empty:hidden"
+        className="m-0 text-sm font-semibold text-done-soft-foreground empty:sr-only"
       >
         {celebrating ? workoutCompletedTitle : notice}
       </p>
