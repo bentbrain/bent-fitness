@@ -35,7 +35,9 @@ import type { ShownDay, Weigh, WeighInEdit } from "./summary";
 export function BodyScreen() {
   const { sync, settings, date, selected, setDate } = useConfiguredAccount();
   const units = settings.units;
-  const [formDate, setFormDate] = useState(date);
+  // The form's date follows the shown day until the person enters one.
+  const [enteredDate, setEnteredDate] = useState<string | null>(null);
+  const formDate = enteredDate ?? date;
   const [weight, setWeight] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -47,13 +49,12 @@ export function BodyScreen() {
   const [editing, setEditing] = useState<WeighInEdit>();
   // A date the person chooses starts a fresh form, as the web page does for
   // each date. The screen itself stays, so the date card keeps VoiceOver on
-  // the step. A new today keeps what is typed, and an empty form moves to it.
+  // the step. A new today keeps what is typed.
   const [formDay, setFormDay] = useState<ShownDay>({ selected, date });
   const change = dayChange(formDay, { selected, date });
   if (change !== "none") setFormDay({ selected, date });
-  if (change === "today" && weight === "" && formDate === formDay.date) setFormDate(date);
   if (change === "chosen") {
-    setFormDate(date);
+    setEnteredDate(null);
     setWeight("");
     setError("");
     setSaved("");
@@ -79,7 +80,7 @@ export function BodyScreen() {
       setEditing(undefined);
       haptic("success");
       setSaved(`Saved ${shownWeight(result.data.kg, units)} for ${formatDate(result.data.date)}.`);
-      setFormDate(date);
+      setEnteredDate(null);
       setWeight("");
       setError("");
     } else if ("edit" in outcome) {
@@ -123,7 +124,7 @@ export function BodyScreen() {
   }
   function edit(weigh: Weigh) {
     setEditing(weighInEdit(sync.records, weigh.date));
-    setFormDate(weigh.date);
+    setEnteredDate(weigh.date);
     setWeight(String(displayLoad(weigh.kg, units)));
     setSaved("");
     setError("");
@@ -219,7 +220,7 @@ export function BodyScreen() {
         <AppText textRole="headline" weight="semibold" accessibilityRole="header">
           Record a weigh-in
         </AppText>
-        <DateField label="Date" value={formDate} onChange={setFormDate} testID="body-form-date" />
+        <DateField label="Date" value={formDate} onChange={setEnteredDate} testID="body-form-date" />
         <NumberField
           label={`Weight · ${units}`}
           unit={units}

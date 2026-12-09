@@ -19,6 +19,8 @@ const replaced = [
   "Event",
   "EventTarget",
   "StorageEvent",
+  // Saving reads the form with FormData, which only happy-dom's can read.
+  "FormData",
 ] as const;
 const added = Object.getOwnPropertyNames(browser).filter(
   (name) => !(name in globalThis),
@@ -165,6 +167,25 @@ function field(name: string) {
   return input;
 }
 
+/** Types `value` into `input` as a person does, so React sees the change. */
+function type(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Saves the weigh-in form. happy-dom's step check refuses weights such as
+ * 80.5 that browsers accept, so this sends the submit event itself.
+ */
+function submit() {
+  const form = document.querySelector("form");
+  if (!form) throw new Error("Missing the form");
+  form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+}
+
 async function change(work: () => unknown) {
   await act(async () => {
     await work();
@@ -189,18 +210,7 @@ test("a meal being typed stays when today moves, and a chosen date opens a fresh
   }
 });
 
-test("an empty weigh-in form moves to a new today", async () => {
-  const { close } = await render("/body");
-  try {
-    expect(field("date").value).toBe(before);
-    await change(() => moveToday(after));
-    expect(field("date").value).toBe(after);
-  } finally {
-    await close();
-  }
-});
-
-test("a weigh-in being typed stays when today moves, and a chosen date opens a fresh form", async () => {
+test("a weigh-in being typed stays when today moves, with the form's date on the new today", async () => {
   const { router, close } = await render("/body");
   try {
     const weight = field("weight");
@@ -209,12 +219,35 @@ test("a weigh-in being typed stays when today moves, and a chosen date opens a f
     await change(() => moveToday(after));
     expect(field("weight")).toBe(weight);
     expect(weight.value).toBe("80.5");
-    expect(field("date").value).toBe(before);
+    expect(field("date").value).toBe(after);
     await change(() =>
       router.navigate({ to: "/body", search: { date: before } }),
     );
     expect(field("weight").value).toBe("");
     expect(field("date").value).toBe(before);
+  } finally {
+    await close();
+  }
+});
+
+test("a date the person enters stays when today moves, and the form follows the page again after a save", async () => {
+  const { close } = await render("/body");
+  try {
+    await change(() => moveToday(after));
+    expect(field("date").value).toBe(after);
+    // The entered date stays, even while it matches today.
+    await change(() => type(field("date"), before));
+    await change(() => moveToday(before));
+    await change(() => moveToday(after));
+    expect(field("date").value).toBe(before);
+    await change(() => type(field("weight"), "80.5"));
+    await change(() => submit());
+    expect(field("weight").value).toBe("");
+    expect(field("date").value).toBe(after);
+    await change(() => type(field("weight"), "81"));
+    await change(() => moveToday("2026-03-27"));
+    expect(field("weight").value).toBe("81");
+    expect(field("date").value).toBe("2026-03-27");
   } finally {
     await close();
   }

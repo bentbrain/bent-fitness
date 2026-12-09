@@ -46,21 +46,13 @@ export function Bodyweight({
   settings: Settings;
 }) {
   const [error, setError] = useState("");
-  // A new today keeps what is typed, and an empty form moves to it.
+  // The form's date follows the page's date, including a new today, until
+  // the person enters one. A new today keeps what is typed.
   const form = useRef<HTMLFormElement>(null);
-  const shownDate = useRef(date);
+  const dateEntered = useRef(false);
   useEffect(() => {
-    const previous = shownDate.current;
-    shownDate.current = date;
-    const fields = form.current?.elements;
-    const day = fields?.namedItem("date");
-    const weight = fields?.namedItem("weight");
-    if (
-      day instanceof HTMLInputElement &&
-      weight instanceof HTMLInputElement &&
-      weight.value === "" &&
-      day.value === previous
-    )
+    const day = form.current?.elements.namedItem("date");
+    if (!dateEntered.current && day instanceof HTMLInputElement)
       day.value = date;
   }, [date]);
   const weights = sync.records
@@ -133,6 +125,10 @@ export function Bodyweight({
       )}
       <form
         ref={form}
+        onChange={(e) => {
+          if (e.target instanceof HTMLInputElement && e.target.name === "date")
+            dateEntered.current = true;
+        }}
         className={cn(
           cardClass,
           "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5",
@@ -155,6 +151,7 @@ export function Bodyweight({
           );
           if (sync.put(result.data, existing?.id)) {
             f.reset();
+            dateEntered.current = false;
             setError("");
           }
         }}

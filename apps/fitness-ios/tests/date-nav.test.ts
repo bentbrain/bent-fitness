@@ -21,7 +21,7 @@ describe("the date card", () => {
     const screen = await source(screens.body);
     const reset = screen.slice(screen.indexOf('if (change === "chosen") {'));
     for (const call of [
-      "setFormDate(date)",
+      "setEnteredDate(null)",
       'setWeight("")',
       'setError("")',
       'setSaved("")',
@@ -29,11 +29,9 @@ describe("the date card", () => {
       "setEditing(undefined)",
     ])
       expect(reset.slice(0, reset.indexOf("}"))).toContain(call);
-    // A new today keeps what is typed, and moves only an empty form's date.
-    expect(screen).toContain('if (change !== "none") setFormDay({ selected, date });');
-    expect(screen).toContain(
-      'if (change === "today" && weight === "" && formDate === formDay.date) setFormDate(date);',
-    );
+    // The form's date follows the shown day, including a new today, until the
+    // person enters one.
+    expect(screen).toContain("const formDate = enteredDate ?? date;");
   });
 
   // A React Native modal can't present while Week's day sheet is up, so the
