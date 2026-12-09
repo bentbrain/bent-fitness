@@ -64,9 +64,10 @@ const budgetSeconds = Number(process.env.FITNESS_FLOW_BUDGET_SECONDS || 0);
 if (!Number.isFinite(budgetSeconds) || budgetSeconds < 0)
   throw new Error("FITNESS_FLOW_BUDGET_SECONDS must be a number of seconds, or unset.");
 const budgetEnd = budgetSeconds > 0 ? Date.now() + budgetSeconds * 1000 : null;
-// Kept from each attempt for its log and the Simulator's removal: the log
-// read, the shutdown and two deletions, 30 seconds each.
-const cleanupMs = 120_000;
+// Kept from each attempt for its log and the Simulator's removal: 30 seconds
+// for the log read, and a minute each for the shutdown and two deletions,
+// which can take that long on CI's iOS 27.2 Simulators.
+const cleanupMs = 210_000;
 // Kept at the end of the budget for the harness to stop, dropping its schema.
 // A harness still running then is killed.
 const stopMs = 30_000;
@@ -122,7 +123,7 @@ function newSimulator(left) {
  * summary.
  */
 function removeSimulator(udid) {
-  const bounded = { stdio: "inherit", timeout: 30_000, killSignal: "SIGKILL" };
+  const bounded = { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" };
   spawnSync("xcrun", ["simctl", "shutdown", udid], bounded);
   for (let i = 0; i < 2; i++) if (spawnSync("xcrun", ["simctl", "delete", udid], bounded).status === 0) return true;
   console.error(`The Simulator ${udid} could not be removed.`);
