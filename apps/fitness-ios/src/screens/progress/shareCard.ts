@@ -15,17 +15,17 @@ export function cardExportSize() {
   return { width: (shareCardSize.width * 3) / scale, height: (shareCardSize.height * 3) / scale };
 }
 
-/** The card an `Svg` view laid out at `cardExportSize` shows, as base64 PNG at 1080 by 1920. */
-export function cardPng(svg: Svg | null): Promise<string> {
+/**
+ * What an `Svg` view laid out at `size` points shows, as base64 PNG at the
+ * screen's scale. At `cardExportSize` that's 1080 by 1920 pixels.
+ */
+export function cardPng(svg: Svg | null, size = cardExportSize()): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!svg) {
       reject(new Error("The card isn't on screen."));
       return;
     }
-    svg.toDataURL(
-      (base64) => (base64 ? resolve(base64) : reject(new Error("The card couldn't be drawn."))),
-      cardExportSize(),
-    );
+    svg.toDataURL((base64) => (base64 ? resolve(base64) : reject(new Error("The card couldn't be drawn."))), size);
   });
 }
 

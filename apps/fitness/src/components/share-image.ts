@@ -2,24 +2,26 @@ import { useEffect, useState } from "react";
 import {
   shareCardScale,
   shareCardSize,
+  shareFontFamilies,
 } from "@bent/fitness-contracts/share-card";
-import medium from "@bent/fitness-contracts/fonts/geist-mono/GeistMono-Medium.woff2";
-import semibold from "@bent/fitness-contracts/fonts/geist-mono/GeistMono-SemiBold.woff2";
-import bold from "@bent/fitness-contracts/fonts/geist-mono/GeistMono-Bold.woff2";
+import displayBold from "@bent/fitness-contracts/fonts/inter/InterDisplay-Bold.woff2";
+import displayExtraBold from "@bent/fitness-contracts/fonts/inter/InterDisplay-ExtraBold.woff2";
+import interMedium from "@bent/fitness-contracts/fonts/inter/Inter-Medium.woff2";
+import interSemiBold from "@bent/fitness-contracts/fonts/inter/Inter-SemiBold.woff2";
+import interBold from "@bent/fitness-contracts/fonts/inter/Inter-Bold.woff2";
 
 /**
- * Turns share cards into images in the browser. A card's SVG carries Geist
- * Mono as embedded `@font-face` rules, because an SVG shown as an image
- * can't load anything outside itself.
+ * Turns share cards into images in the browser. A card's SVG carries Inter
+ * and Inter Display as embedded `@font-face` rules, because an SVG shown as
+ * an image can't load anything outside itself.
  */
 
-/** The family the cards name; the embedded faces answer to it. */
-export const shareFontFamily = "Geist Mono";
-
 const faces = [
-  { url: medium, weight: 500 },
-  { url: semibold, weight: 600 },
-  { url: bold, weight: 700 },
+  { family: shareFontFamilies.display, url: displayBold, weight: 700 },
+  { family: shareFontFamilies.display, url: displayExtraBold, weight: 800 },
+  { family: shareFontFamilies.text, url: interMedium, weight: 500 },
+  { family: shareFontFamilies.text, url: interSemiBold, weight: 600 },
+  { family: shareFontFamilies.text, url: interBold, weight: 700 },
 ];
 
 async function base64Of(url: string) {
@@ -39,8 +41,8 @@ let fontCss: Promise<string> | undefined;
 function loadFontCss() {
   fontCss ??= Promise.all(
     faces.map(
-      async ({ url, weight }) =>
-        `@font-face{font-family:"${shareFontFamily}";font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${await base64Of(url)}) format("woff2")}`,
+      async ({ family, url, weight }) =>
+        `@font-face{font-family:"${family}";font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${await base64Of(url)}) format("woff2")}`,
     ),
   ).then(
     (rules) => rules.join(""),

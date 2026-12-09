@@ -7,20 +7,33 @@ import {
 import type {
   RunShareContent,
   ShareContent,
+  ShareExercise,
   ShareFields,
   ShareStat,
   ShareTemplate,
   WorkoutShareContent,
 } from "./share";
+import {
+  shareAdvances,
+  shareCapHeight,
+  shareGlyphRanges,
+  shareWidestAdvance,
+} from "./share-font-metrics";
+import type { ShareFontFace } from "./share-font-metrics";
 
 /**
  * Draws share cards as SVG, the same on the website and the iPhone. A card
  * is 360 by 640 units, an Instagram Story's 9:16, and exports at three
  * times that: 1080 by 1920 pixels.
  *
- * All text is Geist Mono on Tailwind's type scale. A monospaced font lets
- * the layout measure text without a renderer: each character advances
- * 0.6 of the font size.
+ * Figures and names are set in Inter Display, labels and lists in Inter.
+ * Every figure on a card has one size and weight. The layout measures text
+ * with each face's advance widths from `share-font-metrics.ts`, read from
+ * the font files both apps bundle, so it needs no renderer.
+ *
+ * Cards draw no SVG filters: the iPhone renders a filter as several
+ * full-card bitmaps per element. Transparent cards carry one soft dark
+ * gradient behind their words instead.
  *
  * Cards that draw the route take an image of it from the app, sized to the
  * card's `routeSlot`. The iPhone draws that image from Apple Health, so the
@@ -34,124 +47,134 @@ export const shareCardScale = 3;
 const ink = "#141612";
 const volt = "#c8f53b";
 const white = "#ffffff";
+const chalk = "#f4f4f0";
 /** The dark-mode pace ramp, slow to fast, as the run results map draws it. */
 export const sharePaceRamp = ["#226880", "#28acd0", "#acf0fe"] as const;
 export const shareColours = { ink, volt } as const;
 
-/** Tailwind's font sizes in px. */
-const text = {
-  xs: 12,
-  sm: 14,
-  base: 16,
-  lg: 18,
-  xl: 20,
-  "2xl": 24,
-  "3xl": 30,
-  "4xl": 36,
-  "5xl": 48,
-  "6xl": 60,
-  "7xl": 72,
-  "8xl": 96,
+/** The font families the cards name. The apps load them from `assets/fonts/inter`. */
+export const shareFontFamilies = {
+  text: "Inter",
+  display: "Inter Display",
 } as const;
-type TextSize = keyof typeof text;
-/** Tailwind's letter spacing in em. */
-const tracking = {
-  tighter: -0.05,
-  tight: -0.025,
-  normal: 0,
-  wide: 0.025,
-  wider: 0.05,
-  widest: 0.1,
-} as const;
-type Tracking = keyof typeof tracking;
-const weight = { medium: 500, semibold: 600, bold: 700 } as const;
-type Weight = keyof typeof weight;
-/** The unit beside a hero number, four steps down the scale. */
-const unitFor: Partial<Record<TextSize, TextSize>> = {
-  "8xl": "2xl",
-  "7xl": "xl",
-  "6xl": "lg",
-  "5xl": "base",
-  "3xl": "sm",
+
+/** A font as an SVG text element sets it. `spacing` is letter spacing in card units. */
+export type ShareFont = {
+  family: string;
+  weight: number;
+  size: number;
+  spacing?: number;
 };
 
-type Style = {
-  size: TextSize;
-  weight: Weight;
-  tracking: Tracking;
-  upper?: boolean;
-};
-const styles = {
-  label: { size: "xs", weight: "medium", tracking: "widest", upper: true },
-  title: { size: "2xl", weight: "semibold", tracking: "tight" },
-  stat: { size: "2xl", weight: "semibold", tracking: "tight" },
-  statUnit: { size: "xs", weight: "medium", tracking: "normal" },
-  body: { size: "sm", weight: "medium", tracking: "normal" },
-} satisfies Record<string, Style>;
-const hero = (size: TextSize): Style => ({
-  size,
-  weight: "bold",
-  tracking: "tighter",
-});
-const sizes = Object.keys(text) as TextSize[];
-/** `size`, or the largest smaller size at which `width(size)` is at most `room`. */
-function fitSize(
-  size: TextSize,
-  room: number,
-  width: (size: TextSize) => number,
-): TextSize {
-  for (let index = sizes.indexOf(size); index > 0; index -= 1)
-    if (width(sizes[index]!) <= room) return sizes[index]!;
-  return sizes[0]!;
+function faceOf(font: ShareFont): ShareFontFace {
+  if (font.family === shareFontFamilies.display)
+    return font.weight >= 800 ? "displayExtraBold" : "displayBold";
+  return font.weight >= 700
+    ? "interBold"
+    : font.weight >= 600
+      ? "interSemiBold"
+      : "interMedium";
 }
 
-const advance = 0.6;
-/** The height of capitals and figures, as a share of the font size. */
-const capHeight = 0.72;
+/** Each covered character's position in the advance table. */
+const glyphIndex = (() => {
+  const index = new Map<number, number>();
+  let at = 0;
+  for (const [start, end] of shareGlyphRanges)
+    for (let code = start; code <= end; code += 1) index.set(code, at++);
+  return index;
+})();
 
-function px(style: Style) {
-  return text[style.size];
+/**
+ * Chinese, Japanese and Korean characters and fullwidth forms, which fallback
+ * fonts draw about one em wide.
+ */
+const fullwidth: readonly (readonly [number, number])[] = [
+  [0x1100, 0x115f],
+  [0x2e80, 0x303e],
+  [0x3041, 0x33ff],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xa960, 0xa97f],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe30, 0xfe4f],
+  [0xff01, 0xff60],
+  [0xffe0, 0xffe6],
+  [0x20000, 0x3fffd],
+];
+
+/** Halfwidth katakana, Hangul and symbols, which fallback fonts draw about half an em wide. */
+const halfwidth: readonly (readonly [number, number])[] = [
+  [0xff61, 0xffdc],
+  [0xffe8, 0xffee],
+];
+
+const within = (ranges: typeof fullwidth, code: number) =>
+  ranges.some(([start, end]) => code >= start && code <= end);
+
+/**
+ * A character's advance in thousandths of an em. One the face doesn't
+ * cover is drawn in another font, so it counts a little wider than that
+ * font draws it: 1.1 em for a Chinese, Japanese or Korean character, 0.55 em
+ * for a halfwidth one, and as wide as the face's widest character for any
+ * other, such as an emoji. Text then shrinks or shortens to fit instead of
+ * running off the card.
+ */
+function advance(face: ShareFontFace, code: number) {
+  const at = glyphIndex.get(code);
+  const known = at === undefined ? -1 : shareAdvances[face][at]!;
+  if (known >= 0) return known;
+  if (within(fullwidth, code)) return 1100;
+  if (within(halfwidth, code)) return 550;
+  return shareWidestAdvance[face];
 }
-function cap(style: Style) {
-  return Math.round(px(style) * capHeight * 10) / 10;
+
+/** The width a line of text takes, without kerning, which only narrows it. */
+export function textWidth(value: string, font: ShareFont) {
+  const face = faceOf(font);
+  let width = 0;
+  for (const char of value)
+    width +=
+      (advance(face, char.codePointAt(0)!) / 1000) * font.size +
+      (font.spacing ?? 0);
+  return width;
 }
-/** The width a line of text takes. */
-export function textWidth(value: string, style: Style) {
-  const size = px(style);
-  return [...value].length * size * (advance + tracking[style.tracking]);
+
+/** The height of capitals and figures above the baseline. */
+function cap(font: ShareFont) {
+  return Math.round(font.size * shareCapHeight * 100) / 100;
 }
+
 /** `value` cut to fit `width`, ending in an ellipsis when cut. */
-function fit(value: string, style: Style, width: number) {
+function fit(value: string, font: ShareFont, width: number) {
+  if (textWidth(value, font) <= width) return value;
   const chars = [...value];
-  const each = px(style) * (advance + tracking[style.tracking]);
-  const room = Math.max(1, Math.floor(width / each));
-  return chars.length <= room
-    ? value
-    : `${chars
-        .slice(0, room - 1)
-        .join("")
-        .trimEnd()}…`;
+  for (let count = chars.length - 1; count > 0; count -= 1) {
+    const shown = `${chars.slice(0, count).join("").trimEnd()}…`;
+    if (textWidth(shown, font) <= width) return shown;
+  }
+  return "…";
 }
+
 /** `value` broken into at most `lines` lines that fit `width`. */
-function wrap(value: string, style: Style, width: number, lines = 2) {
-  const each = px(style) * (advance + tracking[style.tracking]);
-  const room = Math.max(1, Math.floor(width / each));
+function wrap(value: string, font: ShareFont, width: number, lines = 2) {
   const out: string[] = [];
   let line = "";
   for (const word of value.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word;
-    if ([...next].length <= room) line = next;
+    if (textWidth(next, font) <= width) line = next;
     else {
       if (line) out.push(line);
       line = word;
     }
   }
   if (line) out.push(line);
-  if (out.length <= lines) return out.map((part) => fit(part, style, width));
+  if (out.length <= lines) return out.map((part) => fit(part, font, width));
   const kept = out.slice(0, lines);
   kept[lines - 1] = fit(
     `${kept[lines - 1]} ${out.slice(lines).join(" ")}`,
-    style,
+    font,
     width,
   );
   return kept;
@@ -166,70 +189,117 @@ export function escapeXml(value: string) {
     .replace(/'/g, "&apos;");
 }
 
+const r = (value: number) => Math.round(value * 100) / 100;
+
+/** Inter at `size` and `weight`. */
+const inter = (size: number, weight: number, spacing = 0): ShareFont => ({
+  family: shareFontFamilies.text,
+  weight,
+  size,
+  spacing,
+});
+/** Inter Display at `size` and `weight`, tracked in a little as large type is. */
+const display = (size: number, weight: number): ShareFont => ({
+  family: shareFontFamilies.display,
+  weight,
+  size,
+  spacing: r(-size * (size >= 24 ? 0.016 : 0.014)),
+});
+/** Small capitals over a section, such as the date or "Exercises". */
+const eyebrowFont = inter(11, 600, 1.2);
+const brandFont = inter(11.5, 600, 0.2);
+
+type Anchor = "start" | "middle" | "end";
+
+function textEl(
+  value: string,
+  x: number,
+  baseline: number,
+  font: ShareFont,
+  fill: string,
+  anchor: Anchor = "start",
+) {
+  return `<text x="${r(x)}" y="${r(baseline)}" font-family="${font.family}" font-size="${font.size}" font-weight="${font.weight}"${font.spacing ? ` letter-spacing="${font.spacing}"` : ""} fill="${fill}"${anchor === "start" ? "" : ` text-anchor="${anchor}"`}>${escapeXml(value)}</text>`;
+}
+
+/** The colours a card's words and lines take. */
 type Tone = {
+  /** Names and figures. */
   text: string;
-  soft: string;
-  accent: string;
+  /** Labels over figures. */
+  label: string;
+  /** The date over the name. */
+  date: string;
+  /** Section headings, such as "Exercises". */
+  section: string;
   rule: string;
-  shadow: boolean;
+  brand: string;
+  /** List rows: names, the sets and reps beside them, the dotted leader between. */
+  row: string;
+  scheme: string;
+  dots: string;
+  /** The highlight: the fastest split, an exercise's weight. */
+  accent: string;
+  /** Bars other than the highlighted ones. */
+  bar: string;
 };
 const tones = {
   dark: {
     text: white,
-    soft: "rgba(255,255,255,0.58)",
+    label: "rgba(244,244,240,0.58)",
+    date: volt,
+    section: "rgba(244,244,240,0.56)",
+    rule: "rgba(255,255,255,0.14)",
+    brand: "rgba(244,244,240,0.64)",
+    row: chalk,
+    scheme: "rgba(244,244,240,0.56)",
+    dots: "rgba(244,244,240,0.16)",
     accent: volt,
-    rule: "rgba(255,255,255,0.16)",
-    shadow: false,
+    bar: "rgba(255,255,255,0.88)",
   },
   photo: {
     text: white,
-    soft: "rgba(255,255,255,0.86)",
+    label: "rgba(255,255,255,0.72)",
+    date: volt,
+    section: "rgba(255,255,255,0.72)",
+    rule: "rgba(255,255,255,0.2)",
+    brand: "rgba(255,255,255,0.8)",
+    row: "rgba(255,255,255,0.8)",
+    scheme: "rgba(255,255,255,0.74)",
+    dots: "rgba(255,255,255,0.32)",
     accent: volt,
-    rule: "rgba(255,255,255,0.4)",
-    shadow: true,
+    bar: "rgba(255,255,255,0.88)",
   },
   volt: {
     text: ink,
-    soft: "rgba(20,22,18,0.62)",
+    label: "rgba(20,22,18,0.62)",
+    date: "rgba(20,22,18,0.64)",
+    section: "rgba(20,22,18,0.62)",
+    rule: "rgba(20,22,18,0.22)",
+    brand: "rgba(20,22,18,0.72)",
+    row: ink,
+    scheme: "rgba(20,22,18,0.62)",
+    dots: "rgba(20,22,18,0.3)",
     accent: ink,
-    rule: ink,
-    shadow: false,
+    bar: "rgba(20,22,18,0.3)",
   },
 } satisfies Record<string, Tone>;
-
-type Anchor = "start" | "middle" | "end";
-
-/** Everything a card needs to know while drawing. */
-type Draw = { family: string; tone: Tone };
-
-function textEl(
-  draw: Draw,
-  value: string,
-  x: number,
-  baseline: number,
-  style: Style,
-  fill: string,
-  anchor: Anchor = "start",
-) {
-  const shown = style.upper ? value.toUpperCase() : value;
-  const spacing = Math.round(px(style) * tracking[style.tracking] * 100) / 100;
-  return `<text x="${r(x)}" y="${r(baseline)}" font-family="${draw.family}" font-size="${px(style)}" font-weight="${weight[style.weight]}"${spacing ? ` letter-spacing="${spacing}"` : ""} fill="${fill}"${anchor === "start" ? "" : ` text-anchor="${anchor}"`}${draw.tone.shadow ? ' filter="url(#textShadow)"' : ""}>${escapeXml(shown)}</text>`;
-}
-const r = (value: number) => Math.round(value * 100) / 100;
 
 /** A block of a card: its height and how to draw it with its top at `y`. */
 type Block = { height: number; draw: (y: number) => string };
 const empty: Block = { height: 0, draw: () => "" };
 
-/** Blocks stacked downward from `top`, `gap` apart; empty ones take no room. */
+/** Blocks stacked downward, `gap` apart; empty ones take no room. */
 function stack(blocks: Block[], gap: number | number[]): Block {
-  const shown = blocks.filter((block) => block.height > 0);
-  const gaps = shown.map((_, index) =>
-    Array.isArray(gap) ? (gap[index] ?? 0) : gap,
-  );
+  const shown = blocks
+    .map((block, index) => ({
+      block,
+      gap: Array.isArray(gap) ? (gap[index - 1] ?? 0) : gap,
+    }))
+    .filter(({ block }) => block.height > 0);
   const height = shown.reduce(
-    (total, block, index) =>
-      total + block.height + (index ? gaps[index - 1]! : 0),
+    (total, { block, gap: above }, index) =>
+      total + block.height + (index ? above : 0),
     0,
   );
   return {
@@ -237,8 +307,8 @@ function stack(blocks: Block[], gap: number | number[]): Block {
     draw: (top) => {
       let y = top;
       return shown
-        .map((block, index) => {
-          if (index) y += gaps[index - 1]!;
+        .map(({ block, gap: above }, index) => {
+          if (index) y += above;
           const out = block.draw(y);
           y += block.height;
           return out;
@@ -247,65 +317,58 @@ function stack(blocks: Block[], gap: number | number[]): Block {
     },
   };
 }
-/** A block's gap above, kept only when the block shows. */
-function spaced(block: Block, above: number): Block {
-  return block.height
-    ? { height: block.height + above, draw: (y) => block.draw(y + above) }
-    : empty;
-}
 
-type Frame = { x: number; width: number; align: Anchor };
+type Frame = { x: number; width: number; align: "start" | "middle" };
 const anchorX = (frame: Frame) =>
-  frame.align === "start"
-    ? frame.x
-    : frame.align === "middle"
-      ? frame.x + frame.width / 2
-      : frame.x + frame.width;
+  frame.align === "start" ? frame.x : frame.x + frame.width / 2;
 
-function label(
-  draw: Draw,
+/** One line of text whose top is the top of its capitals. */
+function line(
   value: string,
+  font: ShareFont,
   frame: Frame,
-  fill = draw.tone.soft,
+  fill: string,
 ): Block {
-  const style = styles.label;
   return {
-    height: cap(style),
+    height: cap(font),
     draw: (y) =>
       textEl(
-        draw,
-        fit(value, style, frame.width),
+        fit(value, font, frame.width),
         anchorX(frame),
-        y + cap(style),
-        style,
+        y + cap(font),
+        font,
         fill,
         frame.align,
       ),
   };
 }
 
+const section = (tone: Tone, value: string, frame: Frame) =>
+  line(value.toUpperCase(), eyebrowFont, frame, tone.section);
+
+/** The date over the name, either left out when switched off. */
 function header(
-  draw: Draw,
+  tone: Tone,
   content: ShareContent,
   fields: ShareFields,
   frame: Frame,
+  font: ShareFont,
 ): Block {
-  const style = styles.title;
   const lines =
-    fields.name !== false ? wrap(content.name, style, frame.width) : [];
+    fields.name !== false ? wrap(content.name, font, frame.width) : [];
+  const leading = Math.round(font.size * 1.2);
   const title: Block = lines.length
     ? {
-        height: cap(style) + (lines.length - 1) * 30,
+        height: cap(font) + (lines.length - 1) * leading,
         draw: (y) =>
           lines
-            .map((line, index) =>
+            .map((part, index) =>
               textEl(
-                draw,
-                line,
+                part,
                 anchorX(frame),
-                y + cap(style) + index * 30,
-                style,
-                draw.tone.text,
+                y + cap(font) + index * leading,
+                font,
+                tone.text,
                 frame.align,
               ),
             )
@@ -313,125 +376,223 @@ function header(
       }
     : empty;
   return stack(
-    [fields.date !== false ? label(draw, content.date, frame) : empty, title],
-    12,
+    [
+      fields.date !== false
+        ? line(content.date.toUpperCase(), eyebrowFont, frame, tone.date)
+        : empty,
+      title,
+    ],
+    // The name's baseline sits 30 below the date's.
+    30 - cap(font),
   );
 }
 
-function heroBlock(
-  draw: Draw,
-  stat: ShareStat | undefined,
-  frame: Frame,
-  size: TextSize,
-  colour = draw.tone.accent,
-  labelColour?: string,
-): Block {
-  if (!stat) return empty;
-  const unitStyleFor = (at: TextSize): Style => ({
-    size: unitFor[at] ?? "base",
-    weight: "medium",
-    tracking: "normal",
-  });
-  // A long figure, such as a workout over an hour, steps down a size until it fits.
-  const fitted = fitSize(
-    size,
-    frame.width,
-    (at) =>
-      textWidth(stat.value, hero(at)) +
-      (stat.unit ? 6 + textWidth(stat.unit, unitStyleFor(at)) : 0),
-  );
-  const style = hero(fitted);
-  const unitStyle = unitStyleFor(fitted);
-  const valueWidth = textWidth(stat.value, style);
-  const unitWidth = stat.unit ? 6 + textWidth(stat.unit, unitStyle) : 0;
-  const number: Block = {
-    height: cap(style),
-    draw: (y) => {
-      const total = valueWidth + unitWidth;
-      const left =
-        frame.align === "start"
-          ? frame.x
-          : frame.align === "middle"
-            ? frame.x + (frame.width - total) / 2
-            : frame.x + frame.width - total;
-      const baseline = y + cap(style);
-      return (
-        textEl(draw, stat.value, left, baseline, style, colour) +
-        (stat.unit
-          ? textEl(
-              draw,
-              stat.unit,
-              left + valueWidth + 6,
-              baseline,
-              unitStyle,
-              draw.tone.text,
-            )
-          : "")
-      );
-    },
-  };
-  return stack([label(draw, stat.label, frame, labelColour), number], 14);
+/** A figure as the card writes it, such as `5:02 /km`. */
+const statText = (stat: ShareStat) =>
+  stat.unit ? `${stat.value} ${stat.unit}` : stat.value;
+
+type Grid = {
+  columns: number;
+  label: ShareFont;
+  /** The size figures start at; all of them step down together when one doesn't fit. */
+  value: number;
+  columnGap: number;
+  rowGap: number;
+};
+
+/** The size at which every figure fits its column, at most `size`. */
+function figureSize(values: string[], size: number, room: number) {
+  let at = size;
+  while (
+    at > 10 &&
+    values.some((value) => textWidth(value, display(at, 800)) > room)
+  )
+    at -= 0.5;
+  return at;
 }
 
+/** Figures with their labels above, in rows of `columns`, every figure the same size. */
 function statGrid(
-  draw: Draw,
+  tone: Tone,
   stats: ShareStat[],
   frame: Frame,
-  columns = 3,
+  grid: Grid,
 ): Block {
   if (!stats.length) return empty;
-  const cols = Math.min(columns, stats.length);
-  const colWidth = (frame.width - (cols - 1) * 12) / cols;
-  const rows = Math.ceil(stats.length / cols);
-  const labelCap = cap(styles.label);
-  const valueCap = cap(styles.stat);
-  const rowHeight = labelCap + 9 + valueCap;
+  const columns = Math.min(grid.columns, stats.length);
+  const width = (frame.width - grid.columnGap * (columns - 1)) / columns;
+  const values = stats.map(statText);
+  const font = display(figureSize(values, grid.value, width), 800);
+  // Label baseline to figure baseline, from the figures' starting size so the rows keep their rhythm.
+  const drop = Math.round(grid.value * 0.96) + 5;
+  const rowHeight = cap(grid.label) + drop;
+  const pitch = grid.label.size + drop + grid.rowGap;
+  const rows = Math.ceil(stats.length / columns);
   return {
-    height: rows * rowHeight + (rows - 1) * 18,
+    height: (rows - 1) * pitch + rowHeight,
     draw: (y) =>
       stats
         .map((stat, index) => {
-          const col = index % cols;
-          const row = Math.floor(index / cols);
-          const top = y + row * (rowHeight + 18);
           const cell: Frame = {
-            x: frame.x + col * (colWidth + 12),
-            width: colWidth,
+            x: frame.x + (index % columns) * (width + grid.columnGap),
+            width,
             align: frame.align,
           };
-          const unitWidth = stat.unit
-            ? 3 + textWidth(stat.unit, styles.statUnit)
-            : 0;
-          // A long figure, such as a run over an hour, steps down a size to stay in its column.
-          const style: Style = {
-            ...styles.stat,
-            size: fitSize(
-              styles.stat.size,
-              colWidth,
-              (at) =>
-                textWidth(stat.value, { ...styles.stat, size: at }) + unitWidth,
-            ),
-          };
-          const valueWidth = textWidth(stat.value, style);
-          const total = valueWidth + unitWidth;
-          const left =
-            cell.align === "start"
-              ? cell.x
-              : cell.align === "middle"
-                ? cell.x + (cell.width - total) / 2
-                : cell.x + cell.width - total;
-          const baseline = top + labelCap + 9 + valueCap;
+          const top = y + Math.floor(index / columns) * pitch;
+          const labelBaseline = top + cap(grid.label);
           return (
-            label(draw, stat.label, cell).draw(top) +
-            textEl(draw, stat.value, left, baseline, style, draw.tone.text) +
-            (stat.unit
+            textEl(
+              fit(stat.label, grid.label, width),
+              anchorX(cell),
+              labelBaseline,
+              grid.label,
+              tone.label,
+              frame.align,
+            ) +
+            textEl(
+              values[index]!,
+              anchorX(cell),
+              labelBaseline + drop,
+              font,
+              tone.text,
+              frame.align,
+            )
+          );
+        })
+        .join(""),
+  };
+}
+
+function rule(tone: Tone, frame: Frame): Block {
+  return {
+    height: 1,
+    draw: (y) =>
+      `<rect x="${frame.x}" y="${r(y)}" width="${frame.width}" height="1" fill="${tone.rule}"/>`,
+  };
+}
+
+/** A part on a row's right, such as `4 × 8` or `80 kg`. */
+type Part = { value: string; font: ShareFont; fill: string };
+
+/**
+ * Rows of a name on the left and parts on the right, joined by a dotted
+ * leader, `step` apart.
+ */
+function dottedRows(
+  tone: Tone,
+  rows: { name: string; nameFill?: string; parts: Part[] }[],
+  frame: Frame,
+  nameFont: ShareFont,
+  step: number,
+): Block {
+  if (!rows.length) return empty;
+  const tallest = Math.max(
+    cap(nameFont),
+    ...rows.flatMap((row) => row.parts.map((part) => cap(part.font))),
+  );
+  return {
+    height: (rows.length - 1) * step + tallest,
+    draw: (y) =>
+      rows
+        .map((row, index) => {
+          const baseline = y + tallest + index * step;
+          let right = frame.x + frame.width;
+          const parts = [...row.parts]
+            .reverse()
+            .map((part, at) => {
+              if (at) right -= 9;
+              const out = textEl(
+                part.value,
+                right,
+                baseline,
+                part.font,
+                part.fill,
+                "end",
+              );
+              right -= textWidth(part.value, part.font);
+              return out;
+            })
+            .join("");
+          const name = fit(
+            row.name,
+            nameFont,
+            right - frame.x - (row.parts.length ? 12 : 0),
+          );
+          const start = frame.x + textWidth(name, nameFont) + 10;
+          const end = right - 10;
+          return (
+            textEl(
+              name,
+              frame.x,
+              baseline,
+              nameFont,
+              row.nameFill ?? tone.row,
+            ) +
+            (row.parts.length && end - start > 10
+              ? `<line x1="${r(start)}" y1="${r(baseline - 3.5)}" x2="${r(end)}" y2="${r(baseline - 3.5)}" stroke="${tone.dots}" stroke-width="1.5" stroke-dasharray="1.4 5.2" stroke-linecap="round"/>`
+              : "") +
+            parts
+          );
+        })
+        .join(""),
+  };
+}
+
+const pace = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/**
+ * Each kilometre's pace as a bar from the left, its number before it and
+ * its pace after, the fastest in the accent. Rows get closer for long runs;
+ * when they're too close for words, the bars stand alone.
+ */
+function splitRows(
+  tone: Tone,
+  splits: number[],
+  frame: Frame,
+  step: number,
+): Block {
+  if (splits.length < 2) return empty;
+  const quickest = Math.min(...splits);
+  const slowest = Math.max(...splits);
+  const span = slowest - quickest || 1;
+  const words = step >= 14;
+  const number = (fast: boolean) => inter(12, fast ? 700 : 600);
+  const paceFont = (fast: boolean) => inter(13, fast ? 700 : 600);
+  const top = words ? cap(paceFont(true)) : 0;
+  const barHeight = words ? 10 : Math.max(1, Math.min(10, step * 0.55));
+  const barLeft = words ? frame.x + 24 : frame.x;
+  const barRoom = words
+    ? frame.width - 24 - (textWidth("00:00", paceFont(true)) + 12)
+    : frame.width;
+  return {
+    height: (splits.length - 1) * step + (words ? top : barHeight),
+    draw: (y) =>
+      splits
+        .map((seconds, index) => {
+          const fast = seconds === quickest;
+          const share = 0.62 + 0.38 * ((slowest - seconds) / span);
+          const baseline = y + top + index * step;
+          const barTop = words ? baseline - 9 : y + index * step;
+          return (
+            (words
               ? textEl(
-                  draw,
-                  stat.unit,
-                  left + valueWidth + 3,
+                  String(index + 1),
+                  frame.x,
                   baseline,
-                  styles.statUnit,
-                  draw.tone.soft,
+                  number(fast),
+                  fast ? tone.accent : tone.label,
+                )
+              : "") +
+            `<rect x="${r(barLeft)}" y="${r(barTop)}" width="${r(barRoom * share)}" height="${r(barHeight)}" rx="${r(barHeight / 2)}" fill="${fast ? tone.accent : tone.bar}"/>` +
+            (words
+              ? textEl(
+                  pace(seconds),
+                  frame.x + frame.width,
+                  baseline,
+                  paceFont(fast),
+                  fast ? tone.accent : tone.text,
+                  "end",
                 )
               : "")
           );
@@ -440,85 +601,63 @@ function statGrid(
   };
 }
 
-function rule(draw: Draw, frame: Frame): Block {
-  return {
-    height: 1,
-    draw: (y) =>
-      `<rect x="${frame.x}" y="${r(y)}" width="${frame.width}" height="1" fill="${draw.tone.rule}"/>`,
-  };
-}
-
-/** Pace by kilometre as bars, the fastest in `fast`. */
-function splitBars(
-  draw: Draw,
-  splits: number[],
-  frame: Frame,
-  fast: string,
-  slow: string,
-): Block {
+/** Pace by kilometre as a small chart of columns under a heading, the fastest in the accent. */
+function splitChart(tone: Tone, splits: number[], frame: Frame): Block {
   if (splits.length < 2) return empty;
   const quickest = Math.min(...splits);
   const slowest = Math.max(...splits);
   const span = slowest - quickest || 1;
-  // Narrower gaps for long runs, so every kilometre keeps a bar.
+  // Narrower gaps for long runs, so every kilometre keeps a column.
   const gap = Math.min(5, (frame.width / splits.length) * 0.3);
-  const barWidth = (frame.width - gap * (splits.length - 1)) / splits.length;
-  const height = 56;
-  return {
-    height: height + 10 + cap(styles.label),
+  const width = (frame.width - gap * (splits.length - 1)) / splits.length;
+  const height = 48;
+  const bars: Block = {
+    height,
     draw: (y) =>
       splits
         .map((seconds, index) => {
-          const share = 0.3 + 0.7 * ((slowest - seconds) / span);
-          const h = Math.round(height * share);
-          return `<rect x="${r(frame.x + index * (barWidth + gap))}" y="${r(y + height - h)}" width="${r(barWidth)}" height="${h}" rx="3" fill="${seconds === quickest ? fast : slow}"/>`;
+          const h = Math.round(
+            height * (0.3 + 0.7 * ((slowest - seconds) / span)),
+          );
+          return `<rect x="${r(frame.x + index * (width + gap))}" y="${r(y + height - h)}" width="${r(width)}" height="${h}" rx="${r(Math.min(3, width / 2))}" fill="${seconds === quickest ? tone.accent : tone.bar}"/>`;
         })
-        .join("") +
-      label(draw, "Km 1", { ...frame, align: "start" }).draw(y + height + 10) +
-      label(draw, "Splits", { ...frame, align: "middle" }).draw(
-        y + height + 10,
-      ) +
-      label(draw, `Km ${splits.length}`, { ...frame, align: "end" }).draw(
-        y + height + 10,
-      ),
+        .join(""),
   };
+  return stack([section(tone, "Km splits", frame), bars], 14);
 }
 
-function brand(draw: Draw, frame: Frame): Block {
-  const style = styles.label;
+/** The volt square and the name, on the card's one alignment. */
+function brand(tone: Tone, frame: Frame, stroke = ink): Block {
   const words = "bent fitness";
-  const width = 12 + 8 + textWidth(words.toUpperCase(), style);
+  const width = 12 + 7 + textWidth(words, brandFont);
   return {
     height: 12,
     draw: (y) => {
       const left =
-        frame.align === "start"
-          ? frame.x
-          : frame.align === "middle"
-            ? frame.x + (frame.width - width) / 2
-            : frame.x + frame.width - width;
+        frame.align === "start" ? frame.x : frame.x + (frame.width - width) / 2;
       return (
-        `<rect x="${r(left)}" y="${r(y)}" width="12" height="12" rx="3" fill="${volt}" stroke="${ink}" stroke-width="2"/>` +
-        textEl(
-          draw,
-          words,
-          left + 20,
-          y + 6 + cap(style) / 2,
-          style,
-          draw.tone.soft,
-        )
+        `<rect x="${r(left)}" y="${r(y)}" width="12" height="12" rx="3" fill="${volt}" stroke="${stroke}" stroke-width="1.5"/>` +
+        textEl(words, left + 19, y + 9.5, brandFont, tone.brand)
       );
     },
   };
 }
 
-const margin = 24;
+const margin = 28;
 const full: Frame = {
   x: margin,
   width: shareCardSize.width - margin * 2,
   align: "start",
 };
 const centred: Frame = { ...full, align: "middle" };
+
+/** Where every card's first line starts and its brand sits. */
+const headerTop = 36;
+const brandTop = 596.5;
+/** Room between a card's last words and the brand under them. */
+const brandGap = 34;
+/** Room around a rule, and between sections. */
+const gap = 18;
 
 /** Where a card draws the route, in card units. Null when the card draws none. */
 export type RouteSlot = {
@@ -538,58 +677,96 @@ export type RouteSlot = {
   radius: number;
 };
 
-type Layout = { body: string; route: RouteSlot | null; background?: string };
+type Layout = {
+  body: string;
+  route: RouteSlot | null;
+  background?: string;
+  /** Gradients the body fills with, by id. */
+  defs?: string;
+};
 
 /** The card's layout for this content and these fields. */
 function layout(
   template: ShareTemplate,
   content: ShareContent,
   fields: ShareFields,
-  family: string,
 ): Layout {
   return content.kind === "run"
-    ? runLayout(template, content, fields, family)
-    : workoutLayout(template, content, fields, family);
+    ? runLayout(template, content, fields)
+    : workoutLayout(template, content, fields);
 }
 
-const bottom = shareCardSize.height - 26;
-/** The standard frame: header from the top, the rest stacked up from the bottom over the brand. */
-function framed(draw: Draw, top: Block, lower: Block, frame: Frame = full) {
-  const base = stack([lower, brand(draw, frame)], 24);
-  return top.draw(30) + base.draw(bottom - base.height);
+/**
+ * The standard card: `top` from the top, `lower` stacked up from the brand
+ * at the bottom. Returns the drawing and where `lower` starts.
+ */
+function framed(tone: Tone, top: Block, lower: Block, frame: Frame = full) {
+  const lowerTop = brandTop - brandGap - lower.height;
+  return {
+    body:
+      top.draw(headerTop) +
+      lower.draw(lowerTop) +
+      brand(tone, frame).draw(brandTop),
+    lowerTop: lower.height ? lowerTop : brandTop,
+  };
 }
-/** Whether `framed` can place these blocks with at least 20 points between them. */
-function fitsFrame(draw: Draw, top: Block, lower: Block, frame: Frame = full) {
-  const base = stack([lower, brand(draw, frame)], 24);
-  return 30 + top.height + 20 <= bottom - base.height;
+/** Whether `framed` can place these blocks with at least 20 units between them. */
+function fitsFrame(top: Block, lower: Block) {
+  return headerTop + top.height + 20 <= brandTop - brandGap - lower.height;
 }
+
+/**
+ * The soft dark gradient behind a transparent card's words, so they read on
+ * any photo: clear above `from`, darkening down to the card's foot.
+ */
+function scrim(id: string, from: number): Layout["defs"] {
+  const stops: [number, number][] = [
+    [from - 70, 0],
+    [from + 60, 0.46],
+    [Math.max(from + 61, 486), 0.72],
+    [640, 0.82],
+  ];
+  return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops
+    .map(
+      ([y, opacity]) =>
+        `<stop offset="${r(Math.min(1, Math.max(0, y / 640)))}" stop-color="${ink}" stop-opacity="${opacity}"/>`,
+    )
+    .join("")}</linearGradient>`;
+}
+const scrimRect = (id: string) =>
+  `<rect width="360" height="640" fill="url(#${id})"/>`;
+
+/** Run cards' figures in two columns. */
+const runGrid: Grid = {
+  columns: 2,
+  label: inter(11.5, 500),
+  value: 25,
+  columnGap: 18,
+  rowGap: 18,
+};
+const nameFont = display(25, 800);
 
 function runLayout(
   template: ShareTemplate,
   content: RunShareContent,
   fields: ShareFields,
-  family: string,
 ): Layout {
   const stats = templateStats(content, template, fields);
-  const lead = stats[0];
-  const rest = stats.slice(1);
   const splits = fields.splits ? content.splits : [];
   const hasHeader = fields.name !== false || fields.date !== false;
   switch (template) {
     case "nightMap": {
-      const draw = { family, tone: tones.dark };
+      const tone = tones.dark;
+      const top = header(tone, content, fields, full, nameFont);
       const lower = stack(
         [
-          heroBlock(draw, lead, full, "8xl"),
-          rest.length ? rule(draw, full) : empty,
-          statGrid(draw, rest, full),
-          spaced(
-            splitBars(draw, splits, full, volt, "rgba(255,255,255,0.22)"),
-            4,
-          ),
+          stats.length ? rule(tone, full) : empty,
+          statGrid(tone, stats, full, runGrid),
+          splitChart(tone, splits, full),
         ],
-        [22, 20, 20],
+        [gap, 22],
       );
+      const { body, lowerTop } = framed(tone, top, lower);
       return {
         background: ink,
         route: {
@@ -599,38 +776,42 @@ function runLayout(
           width: 360,
           height: 640,
           insets: {
-            top: hasHeader ? 128 : 60,
+            top: hasHeader ? headerTop + top.height + 40 : 60,
             right: 40,
-            bottom: 640 - (bottom - 24 - 12 - lower.height) + 24,
+            bottom: 640 - lowerTop + 24,
             left: 40,
           },
           radius: 0,
         },
-        body:
-          `<rect width="360" height="640" fill="url(#nightFade)"/>` +
-          framed(draw, header(draw, content, fields, full), lower),
+        defs: `<linearGradient id="nightFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ink}" stop-opacity="0.88"/><stop offset="0.22" stop-color="${ink}" stop-opacity="0"/><stop offset="${r(Math.min(0.48, Math.max(0.22, (lowerTop - 80) / 640)))}" stop-color="${ink}" stop-opacity="0"/><stop offset="${r(Math.min(0.68, Math.max(0.3, lowerTop / 640)))}" stop-color="${ink}" stop-opacity="0.96"/><stop offset="1" stop-color="${ink}" stop-opacity="0.98"/></linearGradient>`,
+        body: `<rect width="360" height="640" fill="url(#nightFade)"/>` + body,
       };
     }
     case "mapCard": {
-      const draw = { family, tone: tones.dark };
-      const inner: Frame = { x: 24 + 20, width: 312 - 40, align: "start" };
+      const tone = tones.dark;
+      const inner: Frame = { x: 46, width: 268, align: "start" };
       const body = stack(
         [
-          header(draw, content, fields, inner),
-          heroBlock(draw, lead, inner, "6xl"),
-          rest.length ? rule(draw, inner) : empty,
-          statGrid(draw, rest, inner),
-          splitBars(draw, splits, inner, volt, "rgba(255,255,255,0.22)"),
-          brand(draw, inner),
+          header(tone, content, fields, inner, display(22, 800)),
+          stats.length ? rule(tone, inner) : empty,
+          statGrid(tone, stats, inner, {
+            columns: 2,
+            label: inter(11, 500),
+            value: 22,
+            columnGap: 14,
+            rowGap: 16,
+          }),
+          splitChart(tone, splits, inner),
+          brand(tone, inner),
         ],
-        [22, 20, 18, 20, 22],
+        [gap, gap, 22, brandGap],
       );
-      // The map gives up height, down to 120 points, so a long name and every figure still fit.
+      // The map gives up height, down to 120 units, so a long name and every figure still fit.
       const mapHeight = Math.max(
         120,
-        Math.min(236, shareCardSize.height - 32 - 22 - body.height - 22),
+        Math.min(232, shareCardSize.height - 32 - 20 - body.height - 22),
       );
-      const height = mapHeight + 22 + body.height + 22;
+      const height = mapHeight + 20 + body.height + 22;
       const top = Math.max(16, Math.round((640 - height) / 2));
       return {
         route: {
@@ -639,34 +820,41 @@ function runLayout(
           y: top,
           width: 312,
           height: mapHeight,
-          insets: { top: 26, right: 26, bottom: 34, left: 26 },
+          insets: { top: 26, right: 26, bottom: 40, left: 26 },
           radius: 0,
         },
+        defs: `<clipPath id="cardClip"><rect x="24" y="${top}" width="312" height="${height}" rx="28"/></clipPath>`,
         body:
-          `<clipPath id="cardClip"><rect x="24" y="${top}" width="312" height="${height}" rx="28"/></clipPath>` +
           `<rect x="24" y="${top}" width="312" height="${height}" rx="28" fill="${ink}"/>` +
-          `<g clip-path="url(#cardClip)"><rect x="24" y="${top}" width="312" height="${mapHeight}" fill="#1a1c18"/>{route}</g>` +
-          paceKey(draw, 24 + 312 - 14, top + mapHeight - 14) +
-          body.draw(top + mapHeight + 22),
-        background: undefined,
+          `<g clip-path="url(#cardClip)"><rect x="24" y="${top}" width="312" height="${mapHeight}" fill="#1b1e19"/>{route}</g>` +
+          paceKey(336 - 12, top + mapHeight - 10) +
+          body.draw(top + mapHeight + 20),
       };
     }
     case "routeSticker": {
-      const draw = { family, tone: tones.photo };
+      const tone = tones.photo;
+      const rows = dottedRows(
+        tone,
+        stats.map((stat) => ({
+          name: stat.label,
+          parts: [
+            { value: statText(stat), font: display(16, 700), fill: white },
+          ],
+        })),
+        full,
+        inter(13.5, 500),
+        26,
+      );
       const lower = stack(
         [
-          header(draw, content, fields, centred),
-          heroBlock(draw, lead, centred, "7xl", white),
-          statGrid(draw, rest, centred),
-          spaced(
-            splitBars(draw, splits, full, volt, "rgba(255,255,255,0.6)"),
-            2,
-          ),
+          header(tone, content, fields, full, display(22, 700)),
+          stats.length ? rule(tone, full) : empty,
+          rows,
+          splitChart(tone, splits, full),
         ],
-        [24, 24, 22],
+        [gap, gap, 22],
       );
-      const base = stack([lower, brand(draw, centred)], 24);
-      const lowerTop = bottom - base.height;
+      const { body, lowerTop } = framed(tone, empty, lower);
       return {
         route: {
           art: "sticker",
@@ -674,59 +862,92 @@ function runLayout(
           y: 40,
           width: 360,
           height: Math.max(160, lowerTop - 40 - 16),
-          insets: { top: 24, right: 48, bottom: 24, left: 48 },
+          insets: { top: 12, right: 64, bottom: 24, left: 64 },
           radius: 0,
         },
-        body: base.draw(lowerTop),
+        defs: scrim("scrim", lowerTop),
+        body: scrimRect("scrim") + body,
       };
     }
     case "bigNumbers": {
-      const draw = { family, tone: tones.photo };
-      const lines = stats.map((stat, index) =>
-        heroBlock(draw, stat, full, index ? "5xl" : "7xl", white, volt),
-      );
-      const lower = stack(
+      const tone = tones.photo;
+      const block = stack(
         [
-          hasHeader ? header(draw, content, fields, full) : empty,
-          stack(lines, 22),
-          spaced(
-            splitBars(draw, splits, full, volt, "rgba(255,255,255,0.6)"),
-            2,
+          hasHeader
+            ? header(tone, content, fields, centred, display(20, 700))
+            : empty,
+          statGrid(
+            { ...tone, label: "rgba(255,255,255,0.8)" },
+            stats,
+            centred,
+            {
+              columns: 1,
+              label: inter(13, 500),
+              value: 38,
+              columnGap: 0,
+              rowGap: 34,
+            },
           ),
+          splitChart(tone, splits, centred),
         ],
-        [30, 24],
+        [40, 34],
       );
-      return { route: null, body: framed(draw, empty, lower) };
+      // The words sit a little above the middle of the room over the brand.
+      const top = Math.max(40, Math.round((570 - block.height) / 2));
+      return {
+        route: null,
+        defs: `<linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ink}" stop-opacity="0"/><stop offset="0.12" stop-color="${ink}" stop-opacity="0.4"/><stop offset="0.46" stop-color="${ink}" stop-opacity="0.54"/><stop offset="0.82" stop-color="${ink}" stop-opacity="0.56"/><stop offset="1" stop-color="${ink}" stop-opacity="0.36"/></linearGradient>`,
+        body:
+          scrimRect("scrim") +
+          block.draw(top) +
+          brand(tone, centred).draw(brandTop - 2),
+      };
     }
     case "splits": {
-      const draw = { family, tone: tones.photo };
-      const lower = stack(
-        [
-          header(draw, content, fields, full),
-          heroBlock(draw, lead, full, "6xl", white),
-          splitColumns(draw, content.splits, full),
-          rest.length ? rule(draw, full) : empty,
-          statGrid(draw, rest, full),
-        ],
-        [24, 28, 20, 20],
-      );
-      return { route: null, body: framed(draw, empty, lower) };
+      const tone = tones.photo;
+      const head = header(tone, content, fields, full, display(21, 700));
+      const grid = statGrid(tone, stats, full, {
+        columns: 3,
+        label: inter(11, 500),
+        value: 19,
+        columnGap: 12,
+        rowGap: 16,
+      });
+      const lowerWith = (step: number) =>
+        stack(
+          [
+            head,
+            section(tone, "Km splits", full),
+            splitRows(tone, content.splits, full, step),
+            stats.length ? rule(tone, full) : empty,
+            grid,
+          ],
+          [20, gap, gap, gap],
+        );
+      // Rows 23 apart, closer for a long run, so every kilometre fits above the figures.
+      let step = 23;
+      while (step > 1 && !fitsFrame(empty, lowerWith(step))) step -= 0.5;
+      const { body, lowerTop } = framed(tone, empty, lowerWith(step));
+      return {
+        route: null,
+        defs: scrim("scrim", lowerTop),
+        body: scrimRect("scrim") + body,
+      };
     }
     case "volt":
     default: {
-      const draw = { family, tone: tones.volt };
-      const top = header(draw, content, fields, full);
+      const tone = tones.volt;
+      const top = header(tone, content, fields, full, nameFont);
       const lower = stack(
         [
-          heroBlock(draw, lead, full, "8xl", ink),
-          rest.length ? rule(draw, full) : empty,
-          statGrid(draw, rest, full),
-          spaced(splitBars(draw, splits, full, ink, "rgba(20,22,18,0.25)"), 4),
+          stats.length ? rule(tone, full) : empty,
+          statGrid(tone, stats, full, runGrid),
+          splitChart(tone, splits, full),
         ],
-        [22, 20, 20],
+        [gap, 22],
       );
-      const lowerTop = bottom - 12 - 24 - lower.height;
-      const routeTop = 30 + top.height + 20;
+      const { body, lowerTop } = framed(tone, top, lower);
+      const routeTop = headerTop + top.height + 20;
       const showRoute = content.hasRoute && fields.map !== false;
       return {
         background: volt,
@@ -737,141 +958,104 @@ function runLayout(
               y: routeTop,
               width: 360,
               height: Math.max(120, lowerTop - routeTop - 20),
-              insets: { top: 20, right: 44, bottom: 20, left: 44 },
+              insets: { top: 20, right: 72, bottom: 20, left: 72 },
               radius: 0,
             }
           : null,
-        body: framed(draw, top, lower),
+        body,
       };
     }
   }
 }
 
-/** The pace colour key in a map card's corner, right-aligned at `right`. */
-function paceKey(draw: Draw, right: number, baseline: number) {
-  const style = styles.label;
-  const fast = "Fast";
-  const fastWidth = textWidth(fast.toUpperCase(), style);
-  const barRight = right - fastWidth - 6;
-  const barLeft = barRight - 56;
-  const slowRight = barLeft - 6;
+/** The pace colour key in a map card's corner, its right edge at `right` and its foot at `bottom`. */
+function paceKey(right: number, bottom: number) {
+  const font = inter(9, 600);
+  const fill = "rgba(255,255,255,0.76)";
+  const slow = "SLOW";
+  const fast = "FAST";
+  const width =
+    10 + textWidth(slow, font) + 8 + 38 + 6 + textWidth(fast, font) + 10;
+  const left = right - width;
+  const top = bottom - 18;
+  const baseline = top + 9 + cap(font) / 2;
+  const rampLeft = left + 10 + textWidth(slow, font) + 8;
   return (
-    textEl(
-      draw,
-      "Slow",
-      slowRight,
-      baseline,
-      style,
-      "rgba(255,255,255,0.75)",
-      "end",
-    ) +
-    `<rect x="${r(barLeft)}" y="${r(baseline - 7)}" width="56" height="5" rx="2.5" fill="url(#paceRamp)"/>` +
-    textEl(draw, fast, right, baseline, style, "rgba(255,255,255,0.75)", "end")
+    `<rect x="${r(left)}" y="${r(top)}" width="${r(width)}" height="18" rx="9" fill="rgba(20,22,18,0.72)"/>` +
+    textEl(slow, left + 10, baseline, font, fill) +
+    `<rect x="${r(rampLeft)}" y="${r(top + 6.5)}" width="38" height="5" rx="2.5" fill="url(#paceRamp)"/>` +
+    textEl(fast, right - 10, baseline, font, fill, "end")
   );
 }
 
-/** The splits card's columns: each kilometre's pace over its bar, the fastest in volt. */
-function splitColumns(draw: Draw, splits: number[], frame: Frame): Block {
-  if (splits.length < 2) return empty;
-  const quickest = Math.min(...splits);
-  const slowest = Math.max(...splits);
-  const span = slowest - quickest || 1;
-  const gap = Math.min(6, (frame.width / splits.length) * 0.3);
-  const width = (frame.width - gap * (splits.length - 1)) / splits.length;
-  const tall = 150;
-  const small: Style = { size: "xs", weight: "semibold", tracking: "tight" };
-  const showPace = width >= textWidth("0:00", small);
-  const showNumbers = width >= textWidth(String(splits.length), styles.label);
-  return {
-    height: cap(small) + 8 + tall + 10 + cap(styles.label),
-    draw: (y) =>
-      splits
-        .map((seconds, index) => {
-          const h = Math.round(44 + (tall - 44) * ((slowest - seconds) / span));
-          const x = frame.x + index * (width + gap);
-          const mid = x + width / 2;
-          const barTop = y + cap(small) + 8 + tall - h;
-          const pace = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-          return (
-            (showPace
-              ? textEl(draw, pace, mid, barTop - 8, small, white, "middle")
-              : "") +
-            `<rect x="${r(x)}" y="${r(barTop)}" width="${r(width)}" height="${h}" rx="6" fill="${seconds === quickest ? volt : "rgba(255,255,255,0.9)"}"/>` +
-            (showNumbers
-              ? label(draw, String(index + 1), {
-                  x,
-                  width,
-                  align: "middle",
-                }).draw(y + cap(small) + 8 + tall + 10)
-              : "")
-          );
-        })
-        .join(""),
-  };
+/** Workout cards' figures in two columns. */
+const workoutGrid: Grid = { ...runGrid, value: 26 };
+
+/** Exercise rows: the name, then sets and reps, then the heaviest weight in the accent. */
+function exerciseRows(
+  tone: Tone,
+  exercises: ShareExercise[],
+  loads: boolean,
+  more: number,
+  size: number,
+  nameFill?: string,
+): Block {
+  const rows = exercises.map((exercise) => ({
+    name: exercise.name,
+    nameFill,
+    parts: [
+      { value: exercise.scheme, font: inter(size, 500), fill: tone.scheme },
+      ...(loads && exercise.load
+        ? [{ value: exercise.load, font: inter(size, 700), fill: tone.accent }]
+        : []),
+    ],
+  }));
+  if (more > 0)
+    rows.push({
+      name: shareCopy.moreExercises(more),
+      nameFill: tone.scheme,
+      parts: [],
+    });
+  return dottedRows(tone, rows, full, inter(size, 500), 28);
 }
 
 function workoutLayout(
   template: ShareTemplate,
   content: WorkoutShareContent,
   fields: ShareFields,
-  family: string,
 ): Layout {
   const exercises = fields.exercises !== false ? content.exercises : [];
   const loads = fields.weights !== false;
+  const stats = templateStats(content, template, fields);
   switch (template) {
     case "liftSticker": {
-      const draw = { family, tone: tones.photo };
-      const stats = templateStats(content, template, fields);
-      const rows = exercises
-        .slice(0, liftStickerRows)
-        .map((exercise): Block => {
-          const scheme = exercise.scheme;
-          const loadText = loads && exercise.load ? exercise.load : "";
-          // A long row, such as each side of a one-arm row with its weight, steps down a size.
-          const rowStyle = hero(
-            fitSize(
-              "3xl",
-              full.width,
-              (at) =>
-                textWidth(scheme, hero(at)) +
-                (loadText ? 14 + textWidth(loadText, hero(at)) : 0),
-            ),
-          );
-          return {
-            height: cap(styles.label) + 10 + cap(rowStyle),
-            draw: (y) => {
-              const baseline = y + cap(styles.label) + 10 + cap(rowStyle);
-              return (
-                label(draw, exercise.name, full).draw(y) +
-                textEl(draw, scheme, full.x, baseline, rowStyle, white) +
-                (loadText
-                  ? textEl(
-                      draw,
-                      loadText,
-                      full.x + textWidth(scheme, rowStyle) + 14,
-                      baseline,
-                      rowStyle,
-                      volt,
-                    )
-                  : "")
-              );
-            },
-          };
-        });
+      const tone = tones.photo;
+      const listed = exercises.slice(0, liftStickerRows);
       const lower = stack(
         [
-          header(draw, content, fields, full),
-          stack(rows, 18),
-          rows.length && stats.length ? rule(draw, full) : empty,
-          statGrid(draw, stats, full),
+          header(tone, content, fields, full, nameFont),
+          statGrid(tone, stats, full, {
+            columns: 3,
+            label: inter(11.5, 500),
+            value: 19.5,
+            columnGap: 14,
+            rowGap: 16,
+          }),
+          listed.length ? rule(tone, full) : empty,
+          listed.length ? section(tone, "Exercises", full) : empty,
+          exerciseRows(tone, listed, loads, 0, 13.5, white),
         ],
-        [26, 22, 20],
+        [20, 24, gap, gap],
       );
-      return { route: null, body: framed(draw, empty, lower) };
+      const { body, lowerTop } = framed(tone, empty, lower);
+      return {
+        route: null,
+        defs: scrim("scrim", lowerTop),
+        body: scrimRect("scrim") + body,
+      };
     }
     case "voltTotal": {
-      const draw = { family, tone: tones.volt };
-      const stats = templateStats(content, template, fields);
+      const tone = tones.volt;
       const most = Math.max(
         ...content.exercises.map((exercise) => exercise.volume),
         0,
@@ -883,16 +1067,19 @@ function workoutLayout(
               height,
               draw: (y) => {
                 const shown = content.exercises;
-                const gap = 8;
-                const width =
-                  (full.width - gap * (shown.length - 1)) / shown.length;
+                // Narrower gaps for long workouts, so every bar keeps a positive width.
+                const between = Math.min(8, (full.width / shown.length) * 0.3);
+                const width = Math.max(
+                  0.5,
+                  (full.width - between * (shown.length - 1)) / shown.length,
+                );
                 return shown
                   .map((exercise, index) => {
                     const h = Math.max(
                       4,
                       Math.round((exercise.volume / most) * height),
                     );
-                    return `<rect x="${r(full.x + index * (width + gap))}" y="${r(y + height - h)}" width="${r(width)}" height="${h}" rx="8" fill="${ink}"/>`;
+                    return `<rect x="${r(full.x + index * (width + between))}" y="${r(y + height - h)}" width="${r(width)}" height="${h}" rx="${r(Math.min(7, width / 2))}" fill="${ink}"/>`;
                   })
                   .join("");
               },
@@ -903,11 +1090,10 @@ function workoutLayout(
       const lowerWith = (count: number) =>
         stack(
           [
-            heroBlock(draw, stats[0], full, "8xl", ink),
-            stats.length > 1 ? rule(draw, full) : empty,
-            statGrid(draw, stats.slice(1), full),
+            stats.length ? rule(tone, full) : empty,
+            statGrid(tone, stats, full, workoutGrid),
+            names.length ? rule(tone, full) : empty,
             pills(
-              draw,
               count < names.length
                 ? [
                     ...names.slice(0, count),
@@ -917,14 +1103,14 @@ function workoutLayout(
               full,
             ),
           ],
-          [22, 20, 20],
+          [gap, 22, 22],
         );
-      const head = header(draw, content, fields, full);
+      const head = header(tone, content, fields, full, nameFont);
       const topWith = (height: number) => stack([head, bars(height)], 30);
       // Shorter bars first, then fewer named exercises, until the card fits.
-      let height = 130;
+      let height = 112;
       let count = names.length;
-      while (!fitsFrame(draw, topWith(height), lowerWith(count))) {
+      while (!fitsFrame(topWith(height), lowerWith(count))) {
         if (height > 50) height -= 10;
         else if (count > 0) count -= 1;
         else break;
@@ -932,140 +1118,102 @@ function workoutLayout(
       return {
         background: volt,
         route: null,
-        body: framed(draw, topWith(height), lowerWith(count)),
+        body: framed(tone, topWith(height), lowerWith(count)).body,
       };
     }
     case "sessionCard":
     default: {
-      const draw = { family, tone: tones.dark };
-      const stats = templateStats(content, template, fields);
+      const tone = tones.dark;
       // One row of squares per exercise, one square per set, as large as the card has room for.
+      const square = (pitch: number) => r(pitch * 0.74);
       const grid = (pitch: number): Block =>
         content.exercises.length
           ? {
-              height: content.exercises.length * pitch - 5,
+              height:
+                content.exercises.length * pitch - (pitch - square(pitch)),
               draw: (y) =>
                 content.exercises
                   .map((exercise, row) =>
                     Array.from(
                       { length: exercise.sets },
                       (_, col) =>
-                        `<rect x="${full.x + col * pitch}" y="${y + row * pitch}" width="${pitch - 5}" height="${pitch - 5}" rx="4" fill="${volt}"/>`,
+                        `<rect x="${r(full.x + col * pitch)}" y="${r(y + row * pitch)}" width="${square(pitch)}" height="${square(pitch)}" rx="4" fill="${volt}"/>`,
                     ).join(""),
                   )
                   .join(""),
             }
           : empty;
       // The first `count` exercises, then how many more there are.
-      const list = (count: number): Block => {
-        const lines = exercises.slice(0, count).map((exercise) => {
-          const right =
-            loads && exercise.load
-              ? `${exercise.scheme} · ${exercise.load}`
-              : exercise.scheme;
-          const rightWidth = textWidth(right, styles.body);
-          return {
-            name: fit(exercise.name, styles.body, full.width - rightWidth - 12),
-            right,
-          };
-        });
-        const more = exercises.length - count;
-        if (more > 0)
-          lines.push({ name: shareCopy.moreExercises(more), right: "" });
-        if (!lines.length) return empty;
-        return {
-          height: lines.length * 20 - 6,
-          draw: (y) =>
-            lines
-              .map((line, index) => {
-                const baseline = y + index * 20 + cap(styles.body);
-                const extra = index >= count;
-                return (
-                  textEl(
-                    draw,
-                    line.name,
-                    full.x,
-                    baseline,
-                    styles.body,
-                    extra ? draw.tone.soft : white,
-                  ) +
-                  (line.right
-                    ? textEl(
-                        draw,
-                        line.right,
-                        full.x + full.width,
-                        baseline,
-                        styles.body,
-                        draw.tone.soft,
-                        "end",
-                      )
-                    : "")
-                );
-              })
-              .join(""),
-        };
-      };
-      const head = header(draw, content, fields, full);
       const lowerWith = (count: number) =>
         stack(
           [
-            heroBlock(draw, stats[0], full, "8xl"),
-            stats.length > 1 ? rule(draw, full) : empty,
-            statGrid(draw, stats.slice(1), full),
-            list(count),
+            stats.length ? rule(tone, full) : empty,
+            statGrid(tone, stats, full, workoutGrid),
+            exercises.length ? rule(tone, full) : empty,
+            exercises.length ? section(tone, "Exercises", full) : empty,
+            exerciseRows(
+              tone,
+              exercises.slice(0, count),
+              loads,
+              exercises.length - count,
+              13,
+            ),
           ],
-          [22, 20, 22],
+          [gap, 22, gap, gap],
         );
-      // Smaller squares first, then fewer listed exercises, until the card fits.
+      // Smaller squares first, then fewer listed exercises down to three,
+      // then smaller squares again and no list, until the card fits.
       let pitch = 21;
       let count = exercises.length;
-      const topWith = (size: number) => stack([head, grid(size)], 26);
-      while (!fitsFrame(draw, topWith(pitch), lowerWith(count))) {
+      const head = header(tone, content, fields, full, nameFont);
+      const topWith = (size: number) => stack([head, grid(size)], 24);
+      while (!fitsFrame(topWith(pitch), lowerWith(count))) {
         if (pitch > 11) pitch -= 2;
+        else if (count > 3) count -= 1;
+        else if (pitch > 4) pitch -= 1;
         else if (count > 0) count -= 1;
         else break;
       }
       return {
         background: ink,
         route: null,
-        body: framed(draw, topWith(pitch), lowerWith(count)),
+        body: framed(tone, topWith(pitch), lowerWith(count)).body,
       };
     }
   }
 }
 
 /** Names as ink pills that wrap onto new lines. */
-function pills(draw: Draw, names: string[], frame: Frame): Block {
+function pills(names: string[], frame: Frame): Block {
   if (!names.length) return empty;
-  const style: Style = { size: "xs", weight: "medium", tracking: "normal" };
-  const height = 24;
+  const font = inter(11.5, 600);
+  const height = 26;
   const placed: { name: string; x: number; row: number; width: number }[] = [];
   let x = frame.x;
   let row = 0;
   for (const name of names) {
-    const shown = fit(name, style, frame.width - 20);
-    const width = textWidth(shown, style) + 20;
+    const shown = fit(name, font, frame.width - 22);
+    const width = Math.ceil(textWidth(shown, font) + 22);
     if (x + width > frame.x + frame.width && x > frame.x) {
       row += 1;
       x = frame.x;
     }
     placed.push({ name: shown, x, row, width });
-    x += width + 6;
+    x += width + 7;
   }
   const rows = row + 1;
   return {
-    height: rows * height + (rows - 1) * 6,
+    height: rows * height + (rows - 1) * 7,
     draw: (y) =>
       placed
         .map(
           (pill) =>
-            `<rect x="${r(pill.x)}" y="${r(y + pill.row * (height + 6))}" width="${r(pill.width)}" height="${height}" rx="12" fill="${ink}"/>` +
+            `<rect x="${r(pill.x)}" y="${r(y + pill.row * (height + 7))}" width="${r(pill.width)}" height="${height}" rx="13" fill="${ink}"/>` +
             textEl(
-              draw,
               pill.name,
-              pill.x + 10,
-              y + pill.row * (height + 6) + height / 2 + cap(style) / 2,
-              style,
+              pill.x + 11,
+              y + pill.row * (height + 7) + height / 2 + cap(font) / 2,
+              font,
               volt,
             ),
         )
@@ -1080,7 +1228,7 @@ export function routeSlot(
   fields: ShareFields,
 ): RouteSlot | null {
   if (content.kind !== "run" || !content.hasRoute) return null;
-  return layout(template, content, fields, "Geist Mono").route;
+  return layout(template, content, fields).route;
 }
 
 export type ShareCardOptions = {
@@ -1089,9 +1237,7 @@ export type ShareCardOptions = {
   fields: ShareFields;
   /** An image of the route drawn to the card's `routeSlot`, as a URL or data URL. */
   routeImage?: string;
-  /** The font family to name; the website embeds Geist Mono with `fontCss`. */
-  fontFamily?: string;
-  /** CSS placed in the SVG, such as an `@font-face` rule with the font embedded. */
+  /** CSS placed in the SVG, such as `@font-face` rules with Inter embedded. */
   fontCss?: string;
   /** Output size in pixels; 1080 by 1920 unless set. */
   width?: number;
@@ -1102,12 +1248,10 @@ export type ShareCardOptions = {
 
 /** The card as an SVG document. Transparent templates leave the background clear. */
 export function shareCardSvg(options: ShareCardOptions) {
-  const family = options.fontFamily ?? "Geist Mono";
-  const { body, route, background } = layout(
+  const { body, route, background, defs } = layout(
     options.template,
     options.content,
     options.fields,
-    family,
   );
   const width = options.width ?? shareCardSize.width * shareCardScale;
   const height = options.height ?? shareCardSize.height * shareCardScale;
@@ -1123,17 +1267,13 @@ export function shareCardSvg(options: ShareCardOptions) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 360 640">`,
     "<defs>",
     options.fontCss ? `<style>${options.fontCss}</style>` : "",
-    `<linearGradient id="nightFade" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0" stop-color="${ink}" stop-opacity="0.8"/><stop offset="0.24" stop-color="${ink}" stop-opacity="0"/>`,
-    `<stop offset="0.46" stop-color="${ink}" stop-opacity="0"/><stop offset="0.7" stop-color="${ink}" stop-opacity="0.97"/>`,
-    `<stop offset="1" stop-color="${ink}" stop-opacity="0.97"/></linearGradient>`,
     `<linearGradient id="paceRamp" x1="0" y1="0" x2="1" y2="0">${sharePaceRamp
       .map(
         (colour, index) =>
           `<stop offset="${index / 2}" stop-color="${colour}"/>`,
       )
       .join("")}</linearGradient>`,
-    `<filter id="textShadow" x="-20%" y="-60%" width="140%" height="220%"><feDropShadow dx="0" dy="1" stdDeviation="6" flood-color="#000000" flood-opacity="0.4"/></filter>`,
+    defs ?? "",
     "</defs>",
     !transparent && !options.overlay && background
       ? `<rect width="360" height="640" fill="${background}"/>`

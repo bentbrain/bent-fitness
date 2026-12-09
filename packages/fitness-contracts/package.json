@@ -41,9 +41,10 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests *.js",
+    "lint": "eslint src tests scripts *.js",
     "test": "bun test tests",
-    "knip": "knip"
+    "knip": "knip",
+    "fonts:metrics": "bun scripts/share-font-metrics.ts"
   },
   "dependencies": {
     "earcut": "3.2.4",
