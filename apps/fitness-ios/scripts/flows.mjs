@@ -6,15 +6,18 @@
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs [flow]
 //   node scripts/flows.mjs --build-only
 //   node scripts/flows.mjs --prebuild-only && node scripts/flows.mjs --compile-only
+//   CI=true node scripts/flows.mjs --boot
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs --prebuilt [flow]
 //
 // --build-only builds the development app and the seeder against the
 // harness, without a database. --prebuild-only generates the development
 // project, and --compile-only then builds the app and the seeder from it, so
 // CI can restore build caches keyed on the generated project between them.
-// --prebuilt runs the flows on a build already
-// in NATIVE_BUILD_DIR, such as one another CI job made: the app under
-// app/Build/Products and the seeder's test products under seeder/Build/Products.
+// --prebuilt runs the flows on a build already in NATIVE_BUILD_DIR, such as
+// one those two made: the app under app/Build/Products and the seeder's test
+// products under seeder/Build/Products. --boot, on CI only, starts booting
+// the Simulator the flows will use and returns, so Health can start up
+// while the app builds.
 //
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
@@ -50,11 +53,12 @@ const modes = {
   "--prebuild-only": "prebuild",
   "--compile-only": "compile",
   "--prebuilt": "prebuilt",
+  "--boot": "boot",
 };
 const mode = modes[args[0]] ?? "full";
 const building = ["build", "prebuild", "compile"].includes(mode);
 const only = mode === "full" ? args[0] : args[1];
-if (!building && !process.env.FITNESS_TEST_DATABASE_URL) {
+if (!building && mode !== "boot" && !process.env.FITNESS_TEST_DATABASE_URL) {
   console.error("Set FITNESS_TEST_DATABASE_URL to a Postgres database for the harness.");
   process.exit(2);
 }
@@ -162,6 +166,17 @@ function releaseSimulator({ udid, created }) {
   for (let i = 0; i < 2; i++) if (spawnSync("xcrun", ["simctl", "delete", udid], bounded).status === 0) return true;
   console.error(`The Simulator ${udid} could not be removed.`);
   return false;
+}
+
+// On a newly booted iOS 27.2 Simulator, Health can take 11 minutes or more
+// to answer a first request for access, so CI boots the Simulator before it
+// builds the app. The run then finds it already booted.
+if (mode === "boot") {
+  if (!process.env.CI) throw new Error("--boot prepares the Simulator for a CI run, where CI is set.");
+  const simulator = simulatorForRun(null);
+  if (!simulator.booted) run("xcrun", ["simctl", "boot", simulator.udid], { timeout: bootMs });
+  console.log(`Booting the ${SIMULATOR_DEVICE} Simulator ${simulator.udid} for the flows.`);
+  process.exit(0);
 }
 
 // Build the development variant against the harness, and the seeder.

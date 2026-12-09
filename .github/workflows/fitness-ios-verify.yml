@@ -41,20 +41,19 @@ concurrency:
 # This workflow reports on main after merges that touch the native iPhone
 # inputs, daily at 17:00 UTC and on dispatch. Releases do not wait for it.
 # Time budget: the CodeQL Swift build, CodeQL Swift (tools), the production
-# build and the Simulator flow build start together on four of the
-# repository's five macOS runners. CodeQL Swift (app) and (modules) start when
-# the CodeQL build finishes and replay its logged compile commands, and the
-# Simulator flows start when the flow build finishes and run its app and
-# seeder on one Simulator, each as a runner is free. The production build
-# also runs SwiftLint, the module's XCTest suite and the contract round trip.
-# CodeQL Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs
-# at 32, the flows at 45 and the builds at 20; the aggregate starts when they
-# finish and stops at 2.
+# build and the Simulator flows start together on four of the repository's
+# five macOS runners. CodeQL Swift (app) and (modules) start when the CodeQL
+# build finishes and replay its logged compile commands, each as a runner is
+# free. The production build also runs SwiftLint, the module's XCTest suite
+# and the contract round trip, and the Simulator flows build the development
+# app and the seeder first. CodeQL Swift (tools) stops at 35 minutes, the app
+# and modules CodeQL jobs at 32, the Simulator flows at 50 and the builds at
+# 20; the aggregate starts when they finish and stops at 2.
 # In each traced replay the first target also takes about 8 minutes to build
 # the Swift module cache under Rosetta, and each production build takes about
 # 9, so the app and modules jobs share one build.
 # Every build compiles only the arm64 Simulator slice; the CodeQL builds also
-# skip optimisation and dSYM generation, and the flow build skips the dSYM.
+# skip optimisation and dSYM generation, and the Simulator flows skip the dSYM.
 # The CodeQL Swift reports and databases stay out of Code Scanning: pull
 # requests never run these categories, so an upload from main would leave
 # GitHub's CodeQL check on every pull request neutral. check-sarif.mjs enforces
@@ -573,12 +572,12 @@ jobs:
         if: always()
         run: |
           if [ -n "${POSTGRES_BIN:-}" ]; then "$POSTGRES_BIN/pg_ctl" -D "$RUNNER_TEMP/postgres" -w stop; fi
-  simulator-build:
-    # Builds the development app against the local harness and the seeder
-    # once, for the Simulator flows.
-    name: Simulator flow build
+  simulator-flow:
+    # Builds the development app against the local harness and the seeder,
+    # then runs every flow on one Simulator, which boots while the app builds.
+    name: Simulator flows
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 50
     env:
       # The flows run on an Apple silicon Simulator, so the builds make only
       # the arm64 slice, without an index store or a dSYM. The compilation
@@ -593,7 +592,9 @@ jobs:
     steps:
       - name: Keep native build output outside the checkout
         working-directory: .
-        run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
+        run: |
+          echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
+          echo "FLOW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
@@ -601,6 +602,11 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
           node scripts/native.mjs xcode 27.2
+      # Health on a newly booted iOS 27.2 Simulator can take 11 minutes or
+      # more to answer a first request for access, so the Simulator boots
+      # while the app builds.
+      - name: Start booting the Simulator
+        run: node scripts/flows.mjs --boot
       - uses: ./.github/actions/setup
       # The production build saves the downloads.
       - name: Restore the React Native and CocoaPods downloads
@@ -646,49 +652,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/fitness-ios/compilation-cache
           key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
-      # tar keeps the bundles' executable bits and symbolic links.
-      - name: Pack the built app and the seeder's test products
-        run: |
-          tar -cf "$RUNNER_TEMP/fitness-ios-sim-build.tar" -C "$NATIVE_BUILD_DIR" \
-            app/Build/Products/Release-iphonesimulator/bentFitnessDev.app \
-            seeder/Build/Products
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: fitness-ios-sim-build
-          path: ${{ runner.temp }}/fitness-ios-sim-build.tar
-          if-no-files-found: error
-          retention-days: 1
-  simulator-flow:
-    # Runs every flow on one Simulator, which boots once.
-    name: Simulator flows
-    needs: simulator-build
-    runs-on: xcode-27
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: apps/fitness-ios
-    steps:
-      - name: Keep native build output outside the checkout
-        working-directory: .
-        run: |
-          echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-          echo "FLOW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Select Xcode 27.2
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          node scripts/native.mjs xcode 27.2
-      - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: fitness-ios-sim-build
-          path: ${{ runner.temp }}
-      - name: Unpack the built app and the seeder's test products
-        run: |
-          mkdir -p "$NATIVE_BUILD_DIR"
-          tar -xf "$RUNNER_TEMP/fitness-ios-sim-build.tar" -C "$NATIVE_BUILD_DIR"
       - name: Start a temporary Postgres
         run: |
           brew install postgresql@16
@@ -700,17 +663,17 @@ jobs:
           "$pg/createdb" -h 127.0.0.1 -p 55432 -U test fitness_test
           echo "POSTGRES_BIN=$pg" >> "$GITHUB_ENV"
           echo "FITNESS_TEST_DATABASE_URL=postgres://test@127.0.0.1:55432/fitness_test" >> "$GITHUB_ENV"
-      # The flows end 42.5 minutes after the job started, leaving 2.5 of the
-      # job's 45 for the steps after them, each limited to a minute. Each
+      # The flows end 47.5 minutes after the job started, leaving 2.5 of the
+      # job's 50 for the steps after them, each limited to a minute. Each
       # attempt has its own limit and keeps time for the Simulator's cleanup
       # and the harness's stop, and an attempt starts only with enough time
       # left for a whole one, so the job's limit never cuts an attempt, the
       # cleanup or a failed run's upload short.
       - name: Run the Simulator flows against the local harness
         run: |
-          budget=$((FLOW_JOB_STARTED + 2550 - $(date +%s)))
+          budget=$((FLOW_JOB_STARTED + 2850 - $(date +%s)))
           if [ "$budget" -le 0 ]; then
-            echo "The job's setup used the flows' time budget." >&2
+            echo "The job's build used the flows' time budget." >&2
             exit 1
           fi
           FITNESS_FLOW_BUDGET_SECONDS="$budget" node scripts/flows.mjs --prebuilt
@@ -740,7 +703,6 @@ jobs:
       - codeql-swift-modules
       - codeql-swift-tools
       - production-build
-      - simulator-build
       - simulator-flow
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -751,7 +713,7 @@ jobs:
         run: |
           node --input-type=module -e '
             const jobs = JSON.parse(process.env.VERIFY_RESULTS);
-            const expected = ["codeql-swift-build", "codeql-swift-app", "codeql-swift-modules", "codeql-swift-tools", "production-build", "simulator-build", "simulator-flow"];
+            const expected = ["codeql-swift-build", "codeql-swift-app", "codeql-swift-modules", "codeql-swift-tools", "production-build", "simulator-flow"];
             if (Object.keys(jobs).sort().join() !== expected.sort().join() ||
                 Object.values(jobs).some(job => job.result !== "success")) {
               throw new Error("Every Fitness iOS Verification job must succeed");
