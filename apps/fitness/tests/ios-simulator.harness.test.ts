@@ -16,7 +16,9 @@ import { applySchema } from "./apply-schema";
  * the next flow from an empty account and zero counts, and
  * `POST /__reset?settings=none` from one without settings, which opens on
  * onboarding. `POST /__reset?today=run` plans a run for today, so Week and
- * Search offer a run on any day of the week. `POST /__seed`
+ * Search offer a run on any day of the week. Resets run one at a time: a
+ * reset starts after the one before it finishes, including one whose client
+ * stopped waiting. `POST /__seed`
  * fills the account with three weeks of synthetic training, food and
  * weigh-ins for screenshots. Start it with
  * `apps/fitness-ios/scripts/flows.mjs`.
@@ -224,6 +226,9 @@ test.skipIf(!configured)(
     // Samples the imports carried, counted from each request body.
     const sent = { weights: 0, runs: 0 };
     let tokens = 0;
+    // The last reset, settled. The next reset starts after it, so two never
+    // drop and create the schema or clear the counts at the same time.
+    let resets = Promise.resolve();
     let stop = () => undefined as void;
     const stopped = new Promise<void>((resolve) => {
       stop = resolve;
@@ -394,18 +399,22 @@ test.skipIf(!configured)(
           });
         }
         if (request.method === "POST" && path === "/__reset") {
-          await isolated.drop();
-          // `?settings=none` leaves the account without settings, so the app opens on onboarding.
-          // `?today=run` plans a run for today.
-          await prepare(
-            url.searchParams.get("settings") !== "none",
-            url.searchParams.get("today") === "run",
-          );
-          grants.clear();
-          refreshTokens.clear();
-          for (const key of Object.keys(requests)) delete requests[key];
-          sent.weights = 0;
-          sent.runs = 0;
+          const reset = resets.then(async () => {
+            await isolated.drop();
+            // `?settings=none` leaves the account without settings, so the app opens on onboarding.
+            // `?today=run` plans a run for today.
+            await prepare(
+              url.searchParams.get("settings") !== "none",
+              url.searchParams.get("today") === "run",
+            );
+            grants.clear();
+            refreshTokens.clear();
+            for (const key of Object.keys(requests)) delete requests[key];
+            sent.weights = 0;
+            sent.runs = 0;
+          });
+          resets = reset.catch(() => undefined);
+          await reset;
           return new Response(null, { status: 204 });
         }
         // Fitness ends every sign-in: tokens stop working and their
