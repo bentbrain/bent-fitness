@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // This server has synthetic Clerk keys and reaches no Clerk service. The
 // session middleware marks each response it handles with x-clerk-auth-status

@@ -26,6 +26,7 @@ import {
   regularSessionId,
   scheduled,
   scheduledSessions,
+  scheduledSessionsFromStart,
   settingsSchema,
 } from "./domain";
 import type {
@@ -1221,7 +1222,7 @@ export function proposalAdditions(settings: Settings, plan: StoredPlan) {
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([date, sessions]) => {
       const added = new Set(sessions.map(({ id }) => id));
-      const alongsideLabels = scheduledSessions(settings, date)
+      const alongsideLabels = scheduledSessionsFromStart(settings, date)
         .filter(({ id }) => id === undefined || !added.has(id))
         .map(sessionName);
       const { intro } = scheduled(settings, date);

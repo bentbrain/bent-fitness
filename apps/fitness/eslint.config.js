@@ -84,6 +84,25 @@ export default ts.config(
     },
   },
   {
+    // e2e runs must not call the production feedback service, which the
+    // fixture stubs in every browser context.
+    files: ["e2e/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test"],
+              message: "Import test from ./fixtures.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Browser agents only see UI SDK components, so the app builds every
     // control from them.
     files: ["src/**/*.ts", "src/**/*.tsx"],

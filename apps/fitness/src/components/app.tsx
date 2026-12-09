@@ -244,9 +244,11 @@ function AccountFrame({
           render={<header />}
           className={cn(
             "sticky top-0 z-30 flex h-[calc(var(--header)+env(safe-area-inset-top))] items-center gap-2 border-b border-border bg-card pt-[env(safe-area-inset-top)] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))] text-foreground sm:gap-3",
-            // The workout's bar wraps to two lines on phones.
+            // The workout's bar wraps to two lines on phones, with the save
+            // state on the first beside Finish and the set circles below
+            // across the whole width.
             takeover &&
-              "h-auto min-h-[calc(var(--header)+env(safe-area-inset-top))] pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 lg:h-[calc(var(--header)+env(safe-area-inset-top))] lg:pt-[env(safe-area-inset-top)] lg:pb-0",
+              "h-auto min-h-[calc(var(--header)+env(safe-area-inset-top))] gap-y-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 max-lg:flex-wrap sm:gap-y-2 lg:h-[calc(var(--header)+env(safe-area-inset-top))] lg:pt-[env(safe-area-inset-top)] lg:pb-0",
           )}
           aria-label="App header"
         >
@@ -255,7 +257,8 @@ function AccountFrame({
             data-slot="takeover-bar"
             className={cn(
               "flex h-full min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3 lg:flex-nowrap",
-              !takeover && "hidden",
+              // On phones the bar's parts join the header's own rows.
+              takeover ? "max-lg:contents" : "hidden",
             )}
           >
             {slot.placeholder}
@@ -315,9 +318,11 @@ function AccountFrame({
             data-slot="account-tools"
             className={cn(
               "flex min-w-0 flex-initial items-center justify-end gap-1 sm:gap-2",
-              // On phones the workout's title keeps most of the bar, and a
-              // long save state truncates.
-              takeover && "max-lg:max-w-24",
+              // On phones the save state follows Finish in the bar's first
+              // row, and a long one truncates. Its width stays the same
+              // whatever it says, so the bar keeps its height and the workout
+              // below stays in place as it saves.
+              takeover && "max-lg:order-4 max-lg:w-22 max-lg:flex-none",
             )}
             data-feedback-private
             data-feedback-redact

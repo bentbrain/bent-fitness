@@ -126,7 +126,7 @@ const pages: [string, SearchPage, SearchIcon][] = [
  * for a query, in their groups and order:
  *
  * - **Actions**: resume the open workout or start today's planned
- *   workouts, view the next plan of each workout and the next run still to
+ *   workouts, view the next plan of each routine and the next run still to
  *   come this week, record a run, add a weigh-in and add food.
  * - **This week**: every session this week, opening its day in Week.
  * - **Progress**: the key lifts and the easy run pace.
@@ -224,13 +224,14 @@ export function searchGroups({
       });
       if (session.state !== "planned") continue;
       const sessionId = linkedId(plan.id);
-      // The next plan of each workout still to come.
+      // The next plan of each workout still to come, by the session's own
+      // routine, so routines that share a name each keep their action.
       if (
         plan.type === "strength" &&
         plan.routine &&
-        !planned.has(session.name)
+        !planned.has(plan.routine.id)
       ) {
-        planned.add(session.name);
+        planned.add(plan.routine.id);
         const title = `View ${session.name} plan`;
         plans.push({
           key: `plan-${key}`,

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { clerk, syntheticUserIds } from "./clerk-backend";
@@ -15,6 +15,7 @@ import { hydrateOnNavigation } from "./hydration";
 import { editWeek } from "./week-edit";
 import { dateChooser } from "./date-nav";
 import { setUpPlanIfAsked } from "./onboarding";
+import { chooseSet, openExercise } from "./workout-sets";
 import { openFromOutside } from "./open-from-outside";
 
 const email = "fitness-a+clerk_test@example.com";
@@ -1484,6 +1485,8 @@ test("an agent records a set and notes on the workout screen", async ({
   await expect(
     page.getByLabel("Goblet squat set 1 reps", { exact: true }),
   ).toHaveValue("10");
+  // Done moved on to set 2; choosing set 1 again shows its mark.
+  await chooseSet(page, "Goblet squat", 1);
   await expect(
     page.getByRole("checkbox", { name: "Controlled (Goblet squat set 1)" }),
   ).toBeChecked();
@@ -1565,11 +1568,13 @@ test("an agent records a set and notes on the workout screen", async ({
   await repsField.fill("9");
   await page.locator("h1").click();
   await expect(status).toHaveText("Saved");
+  await chooseSet(page, "Goblet squat", 1);
   const unsure = await act(page, [
     {
       ref:
-        again.find((entry) => entry.label === "Controlled (Goblet squat set 1)")
-          ?.ref ?? "",
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Controlled (Goblet squat set 1)",
+        )?.ref ?? "",
       action: "setChecked",
       args: ["indeterminate"],
     },
@@ -1624,24 +1629,80 @@ test("an agent records a set and notes on the workout screen", async ({
   await expect(page.getByLabel("Session notes")).toHaveValue("");
   await expect(repsField).toHaveValue("10");
   await expect(weight).toHaveValue("7");
-  // Finishing fails with the reason when a typed value can't save.
-  const skips = (await snapshot(page)).filter((entry) =>
-    / skip$/.test(entry.label ?? ""),
-  );
-  const skipped = await act(
-    page,
-    skips.map((entry) => ({
-      ref: entry.ref,
-      action: "setPressed",
-      args: [true],
-    })),
-  );
-  expect(skipped.ok, skipped.error?.message).toBe(true);
+  // Finishing fails with the reason when a typed value can't save. The
+  // person skips every set left; Skip moves on to the next set each time.
+  const skip = page
+    .locator("[data-slot=set-bar]")
+    .getByRole("button", { name: / skip$/ });
+  while ((await skip.count()) > 0) await skip.click();
+  // Every Goblet squat set is handled, so it shows as a closed row.
+  await openExercise(page, "Goblet squat");
   await repsField.fill("");
   const finish = await act(page, [{ ref: "Finish workout", action: "press" }]);
   expect(finish.error?.message).toContain("The workout didn't finish.");
   expect(finish.error?.message).toContain("Enter reps");
   await expect(page).toHaveURL(/\/workout\?workoutId=/);
+  expect(failures).toEqual([]);
+});
+
+test("a click in another exercise reaches its set after an agent moves the selection", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  await startPastWorkout(page);
+  const status = page.locator("[data-slot=sync-state]");
+  const bar = page.locator("[data-slot=set-bar]");
+  await bar
+    .getByRole("button", { name: "Goblet squat set 1 complete", exact: true })
+    .click();
+  // The agent marks Goblet squat's last set, which stays selected.
+  const marked = await act(page, [
+    {
+      ref:
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Goblet squat set 2 complete",
+        )?.ref ?? "",
+      action: "setPressed",
+      args: [true],
+    },
+  ]);
+  expect(marked.ok, marked.error?.message).toBe(true);
+  // The person corrects it, and the agent selects the bench press while the
+  // field still has focus, so Goblet squat stays open for the person.
+  const goblet = page.getByLabel("Goblet squat set 2 reps", { exact: true });
+  await goblet.fill("11");
+  const chosen = await act(page, [
+    {
+      ref:
+        (await snapshot(page)).find(
+          (entry) => entry.label === "Flat dumbbell bench press set 1, planned",
+        )?.ref ?? "",
+      action: "press",
+    },
+  ]);
+  expect(chosen.ok, chosen.error?.message).toBe(true);
+  await expect(goblet).toBeFocused();
+  // Past the 800 ms a finished exercise stays open.
+  await page.waitForTimeout(1000);
+  const bench = page.getByLabel("Flat dumbbell bench press set 2 reps", {
+    exact: true,
+  });
+  await bench.click();
+  await expect(bench).toBeFocused();
+  await expect(
+    bar.getByRole("button", {
+      name: "Flat dumbbell bench press set 2 complete",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(status).toHaveText("Saved");
+  // Goblet squat closes to its row once focus has left it.
+  await expect(
+    page.getByRole("button", { name: /^Goblet squat, done, / }),
+  ).toBeVisible();
+  await openExercise(page, "Goblet squat");
+  await expect(goblet).toHaveValue("11");
   expect(failures).toEqual([]);
 });
 

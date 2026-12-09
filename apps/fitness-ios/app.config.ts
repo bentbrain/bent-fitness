@@ -65,6 +65,15 @@ const config: ExpoConfig = {
     },
   },
   plugins: [
+    [
+      "expo-font",
+      {
+        // Share cards and the flyover set all their text in Geist Mono.
+        fonts: ["Medium", "SemiBold", "Bold"].map(
+          (weight) => `../../packages/fitness-contracts/assets/fonts/geist-mono/GeistMono-${weight}.ttf`,
+        ),
+      },
+    ],
     "expo-secure-store",
     "expo-sqlite",
     [
@@ -80,6 +89,7 @@ const config: ExpoConfig = {
       {
         fitnessOrigin: settings.fitnessOrigin,
         allowLocalNetworking: settings.allowLocalNetworking,
+        instagramAppId: settings.instagramAppId,
       },
     ],
     "./modules/workout-activity/app.plugin.js",

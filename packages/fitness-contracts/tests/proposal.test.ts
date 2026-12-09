@@ -13,6 +13,7 @@ import {
   planChanges,
   planningProfile,
   planProposalSchema,
+  proposalAdditions,
   proposalPageNeeded,
   proposalRunSchedule,
   reviewPlan,
@@ -581,6 +582,49 @@ describe("changes to added sessions", () => {
       to: "Removed",
     });
     expect(proposalPageNeeded(plan)).toBe(3);
+  });
+
+  test("a swap or addition before the start date lists only that date's sessions alongside it", () => {
+    // The plan starts the Monday after Tuesday, so Tuesday has no repeating
+    // session, as Week shows it.
+    const settings = settingsSchema.parse({
+      ...withAdded(),
+      startDate: "2026-12-07",
+    });
+    const routineName = settings.routines[0]?.name;
+    const swap = storePlan(
+      {
+        summary: "Swap Tuesday's run.",
+        sessionChanges: { [tuesday]: [{ id: easyId, remove: true }] },
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
+    const addition = storePlan(
+      {
+        summary: "Add a run on Tuesday.",
+        additionalSessions: { [tuesday]: [{ type: "run", run: cooldown }] },
+      },
+      ids,
+    );
+    for (const [plan, alongside] of [
+      [swap, [routineName]],
+      [addition, [easy.name, routineName]],
+    ] as const) {
+      const check = reviewPlan(settings, plan, today);
+      if (!check.ok) throw new Error(JSON.stringify(check.errors));
+      expect(
+        proposalAdditions(check.settings, plan).map(
+          ({ alongsideLabels }) => alongsideLabels,
+        ),
+      ).toEqual([[...alongside]]);
+      expect(
+        proposalRunSchedule(settings, plan, today, check.settings)
+          .weeks.flatMap((week) => week.runs)
+          .filter(({ additional }) => additional)
+          .map(({ alongsideLabels }) => alongsideLabels),
+      ).toEqual([[...alongside]]);
+    }
   });
 
   const trackSteps: StructuredRun["steps"] = [

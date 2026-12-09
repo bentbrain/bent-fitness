@@ -4,6 +4,12 @@ import { cn } from "@bent/ui/utils";
 import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
 import { ScreenHead } from "./ui/screen-parts";
 import { Skeleton } from "./ui/skeleton";
+import {
+  backButtonClass,
+  elapsedClass,
+  finishButtonClass,
+} from "./workout-bar-classes";
+import { buttonVariants } from "@bent/ui/sdk/button";
 import { TakeoverBar } from "./takeover";
 import { weekCopy, weekDays } from "@bent/fitness-contracts/week";
 
@@ -210,16 +216,42 @@ export function WeekSkeleton() {
   );
 }
 
-/** The workout's bar: back, title, set circles, elapsed time and Finish. */
+/**
+ * The workout's bar: back, title, set circles, elapsed time and Finish.
+ * Back, the time and Finish hold their words, hidden, in the bar's own
+ * classes, so they take the same room as on the workout's bar at any text
+ * size, and the save state beside Finish breaks onto its own line at the
+ * same widths.
+ */
 function WorkoutBarSkeleton() {
+  // Forced colours would draw the borders, so there they keep only their
+  // room, as the other placeholders do once their fill is gone.
+  const placeholder = "border-transparent bg-secondary forced-colors:invisible";
   return (
     <>
-      <Skeleton className="order-1 h-10 w-20" />
+      <Skeleton className={cn(backButtonClass, "order-1", placeholder)}>
+        <span className="size-4 flex-none" />
+        <span className="invisible">Week</span>
+      </Skeleton>
       <Skeleton className="order-2 h-5 flex-[1_1_5rem] lg:max-w-[40%] lg:flex-initial lg:basis-48" />
       <span aria-hidden="true" className="order-5 h-0 basis-full lg:hidden" />
       <Skeleton className="order-6 h-3.5 min-w-0 flex-1 lg:order-3" />
-      <Skeleton className="order-7 h-5 w-14 lg:order-4" />
-      <Skeleton className="order-4 h-10 w-20 lg:order-5" />
+      <Skeleton className={cn(elapsedClass, "rounded-md", placeholder)}>
+        <span className="size-4 flex-none" />
+        <strong className="invisible font-medium">0:00</strong>
+      </Skeleton>
+      <Skeleton
+        className={cn(
+          buttonVariants({ appearance: "outline" }),
+          finishButtonClass,
+          "rounded-md",
+          placeholder,
+        )}
+      >
+        <span className="invisible">
+          Finish<span className="hidden sm:inline"> workout</span>
+        </span>
+      </Skeleton>
     </>
   );
 }
@@ -253,9 +285,11 @@ export function WorkoutSkeleton() {
         ))}
       </div>
       <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
-        {/* On phones the timer is pinned to the bottom of the screen, out of
-            the page's flow, so the skeleton leaves it out. */}
+        {/* On phones the timer, Done and Skip are pinned to the bottom of
+            the screen, out of the page's flow, so the skeleton leaves them
+            out. */}
         <Skeleton className="h-56 rounded-xl max-lg:hidden" />
+        <Skeleton className="h-14 rounded-lg max-lg:hidden" />
         <Skeleton className="h-12" />
       </div>
     </SkeletonPage>

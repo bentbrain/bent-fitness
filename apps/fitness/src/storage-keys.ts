@@ -12,6 +12,15 @@ export function workoutRestPrefix(owner: string) {
   return `bent:fitness:rest:v1:${owner}:`;
 }
 
+function sharePrefix(owner: string) {
+  return `bent:fitness:share:v1:${owner}:`;
+}
+
+/** The card and details last chosen for sharing a run or a workout. */
+export function shareChoiceKey(owner: string, kind: "run" | "workout") {
+  return sharePrefix(owner) + kind;
+}
+
 export function workoutInputKey(owner: string, workoutId: string) {
   return workoutPrefix(owner, 2) + workoutId;
 }
@@ -32,6 +41,7 @@ export function clearAccountDrafts(storage: Storage, owner: string) {
     workoutPrefix(owner, 1),
     workoutPrefix(owner, 2),
     workoutRestPrefix(owner),
+    sharePrefix(owner),
   ];
   for (let index = storage.length - 1; index >= 0; index--) {
     const key = storage.key(index);

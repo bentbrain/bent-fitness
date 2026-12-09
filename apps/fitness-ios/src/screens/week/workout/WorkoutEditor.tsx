@@ -19,7 +19,7 @@ import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
 import { RestControls, SessionTimer } from "./SessionTimer";
-import { applySetChange, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
+import { applySetChange, chosenAfterMark, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
 import type { RestStart, SetEntry, SetPlace } from "./session";
 import { SetBar } from "./SetBar";
 import { SetTrack } from "./SetTrack";
@@ -168,9 +168,7 @@ export function WorkoutEditor({
   const [chosen, setChosen] = useState<SetPlace | null>(null);
   /** Once the chosen set is marked, the bar moves on to the next set to handle. */
   function releaseChosen(place: SetPlace) {
-    setChosen((current) =>
-      current?.exerciseIndex === place.exerciseIndex && current.setIndex === place.setIndex ? null : current,
-    );
+    setChosen((current) => chosenAfterMark(current, place));
   }
 
   const hold = useHoldTimer({

@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
-import type { Page, Request } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Cookie, Page, Request } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { z } from "zod";
 import { settingsId } from "@bent/fitness-contracts/domain";
 import {
   ownerId,
@@ -12,7 +13,8 @@ import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
-import { clerk, syntheticUserIds } from "./clerk-backend";
+import { clerk, clerkBackend, syntheticUserIds } from "./clerk-backend";
+import { signedOutMessage } from "../src/account-guard";
 
 // Playwright turns the back/forward cache off unless asked. Launch options
 // apply to a whole file, and only the back/forward cache tests below go back
@@ -323,9 +325,17 @@ test("a page streamed for one account shows none of it when another signs in fro
   expect(await secretShown(page)).toEqual({ shown: false });
 });
 
-test("records streamed for one account show none of it when another signs in from another tab before they arrive", async ({
-  page,
-}) => {
+/**
+ * Opens A's Food page while A's records are still on their way, and signs
+ * A out and B in from another tab once Clerk on the page reports A. With
+ * `staleWrite`, A's session cookies are then written back, as a tab that
+ * missed the sign-out writes them. Returns the checks the page sends that
+ * the streamed records are current.
+ */
+async function switchWhileRecordsArrive(
+  page: Page,
+  { staleWrite = false } = {},
+) {
   await page.goto("/");
   await signInAs(page, emailA);
   await giveSecretMeal(await ownerId(page));
@@ -347,6 +357,7 @@ test("records streamed for one account show none of it when another signs in fro
   });
   await holding;
   let opening: Promise<unknown> = Promise.resolve();
+  let sessionA: Cookie[] = [];
   try {
     opening = page.goto(`/food?date=${mealDay}`);
     await expect(skeleton(page)).toBeVisible();
@@ -356,8 +367,12 @@ test("records streamed for one account show none of it when another signs in fro
         ? Reflect.get(clerk, "loaded") === true
         : false;
     });
+    // A fresh token for A, so it stays valid while the page sends it.
+    if (staleWrite) expect(await refreshToken(page)).toBe("refreshed");
+    sessionA = (await page.context().cookies()).filter(isSessionCookie);
     // In another tab, A signs out and B signs in.
     await switchInAnotherTab(page, emailB);
+    if (staleWrite) await page.context().addCookies(sessionA);
   } finally {
     release();
     await change;
@@ -365,20 +380,164 @@ test("records streamed for one account show none of it when another signs in fro
   await opening;
   // The server read A's records, with the session the page was opened in.
   expect(await sent).toContain(secretMeal);
-  // Fitness confirms who is signed in before A's records show, so the
-  // page locks, or opens B's account if Clerk here has heard of B by then.
-  await expect(onboarding(page).or(lockedMessage(page))).toBeVisible({
-    timeout: 20000,
+  return { checks, sessionA };
+}
+/**
+ * Collects the session tokens sent with each server function call the
+ * server refused because nobody is signed in, by cookie name.
+ */
+function refusalsForNobody(page: Page) {
+  const refusals: { tokens: Map<string, string>; at: number }[] = [];
+  page.on("response", async (response) => {
+    if (!serverFunction(response.request())) return;
+    const at = Date.now();
+    if ((await response.headerValue("x-fitness-account")) !== "") return;
+    const cookies = (await response.request().headerValue("cookie")) ?? "";
+    const tokens = new Map<string, string>();
+    for (const cookie of cookies.split(";")) {
+      const [name = "", ...value] = cookie.trim().split("=");
+      if (name.startsWith("__session")) tokens.set(name, value.join("="));
+    }
+    refusals.push({ tokens, at });
   });
+  return refusals;
+}
+/** A session token's claims: its session, and when it expires. */
+function tokenClaims(token: string) {
+  const payload = token.split(".")[1] ?? "";
+  return z
+    .object({ sid: z.string(), exp: z.number() })
+    .parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+}
+/** When a session token expires, in milliseconds. */
+const expiresAt = (token: string) => tokenClaims(token).exp * 1000;
+/** A session's status, as Clerk's Backend API reports it. */
+async function sessionStatus(sessionId: string) {
+  const response = await clerkBackend(
+    `/sessions/${encodeURIComponent(sessionId)}`,
+  );
+  if (!response.ok) throw new Error("Could not load the session.");
+  return z.object({ status: z.string() }).parse(await response.json()).status;
+}
+/** Asks Clerk on the page for a new session token, which it writes to its cookie. */
+const refreshToken = (page: Page) =>
+  page.evaluate(async () => {
+    const clerk: unknown = Reflect.get(window, "Clerk");
+    const session: unknown =
+      clerk && typeof clerk === "object" ? Reflect.get(clerk, "session") : null;
+    const getToken: unknown =
+      session && typeof session === "object"
+        ? Reflect.get(session, "getToken")
+        : null;
+    if (typeof getToken !== "function") return "no getToken";
+    const token: unknown = await getToken.call(session, { skipCache: true });
+    return typeof token === "string" && token.length > 0 ? "refreshed" : "none";
+  });
+/** Clerk's cookies that carry the session token and when it was issued. */
+const isSessionCookie = ({ name }: { name: string }) =>
+  name.startsWith("__session") || name.startsWith("__client_uat");
+/** The signed-out landing page. */
+const signedOutLanding = (page: Page) =>
+  page.getByRole("button", { name: "Sign in" }).first();
+
+test("records streamed for one account show none of it when another signs in from another tab before they arrive", async ({
+  page,
+}) => {
+  const { checks } = await switchWhileRecordsArrive(page);
+  // Fitness confirms who is signed in before A's records show, so the page
+  // locks. It opens B's account if Clerk here has heard of B by then, or
+  // the signed-out landing page if Clerk here has heard of A's sign-out.
+  await expect(
+    onboarding(page).or(lockedMessage(page)).or(signedOutLanding(page)),
+  ).toBeVisible({ timeout: 20000 });
   expect(await secretShown(page)).toEqual({ shown: false });
-  const pageLocked = await lockedMessage(page).isVisible();
+  const outcome = (await lockedMessage(page).isVisible())
+    ? `Fitness's check locked the page (${checks.length} sent)`
+    : (await signedOutLanding(page).isVisible())
+      ? "Clerk on the page heard of A's sign-out first"
+      : "Clerk on the page heard of B first";
+  test
+    .info()
+    .annotations.push({ type: "account switch", description: outcome });
+  if (await lockedMessage(page).isVisible())
+    expect(checks.length).toBeGreaterThan(0);
+});
+
+test("records streamed for one account show none of it when a page that misses the other tab's sign-out still sends A's session", async ({
+  page,
+}) => {
+  // This page hears about the other tab's sign-out and sign-in only when
+  // Clerk next checks, so Clerk on it still reports A, and writes A's
+  // session token, still valid, back once B is signed in.
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "BroadcastChannel"),
+  );
+  const refusals = refusalsForNobody(page);
+  const { checks, sessionA } = await switchWhileRecordsArrive(page, {
+    staleWrite: true,
+  });
+  // Fitness confirms the session is still active, and who is signed in,
+  // before A's records show. A's session has ended, so Fitness answers as
+  // for nobody signed in, and the page shows that it couldn't confirm the
+  // sign-in. It locks instead once a request carries B's session, and goes
+  // to the signed-out landing page once Clerk here hears of A's sign-out.
+  const refused = page.getByText(signedOutMessage);
+  await expect(
+    lockedMessage(page).or(refused).or(signedOutLanding(page)),
+  ).toBeVisible({ timeout: 20000 });
+  expect(checks.length).toBeGreaterThan(0);
+  expect(await secretShown(page)).toEqual({ shown: false });
+  // The server refused, as for nobody signed in, a request whose session
+  // cookies all held A's token while it was still valid.
+  const tokensA = new Map(
+    sessionA
+      .filter(({ name }) => name.startsWith("__session"))
+      .map(({ name, value }) => [name, value]),
+  );
+  expect(tokensA.size).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      refusals.some(
+        ({ tokens, at }) =>
+          tokens.size > 0 &&
+          [...tokens].every(
+            ([name, token]) =>
+              tokensA.get(name) === token && at < expiresAt(token),
+          ),
+      ),
+    )
+    .toBe(true);
+  // Clerk reports A's session, which those tokens name, as over.
+  const sessions = new Set(
+    [...tokensA.values()].map((t) => tokenClaims(t).sid),
+  );
+  expect(sessions.size).toBe(1);
+  for (const session of sessions)
+    expect(["ended", "removed", "revoked"]).toContain(
+      await sessionStatus(session),
+    );
+  // Trying again, while the page still sends A's session, shows nothing
+  // of A either.
+  const retry = page.getByRole("button", { name: "Retry connection" });
+  if (await retry.isVisible()) {
+    const answered = page.waitForResponse((response) =>
+      isAccountLoad(response.request()),
+    );
+    await retry.click();
+    await answered;
+    await expect(
+      lockedMessage(page).or(refused).or(signedOutLanding(page)),
+    ).toBeVisible();
+  }
+  expect(await secretShown(page)).toEqual({ shown: false });
   test.info().annotations.push({
     type: "account switch",
-    description: pageLocked
+    description: (await lockedMessage(page).isVisible())
       ? `Fitness's check locked the page (${checks.length} sent)`
-      : "Clerk on the page heard of B first",
+      : (await signedOutLanding(page).isVisible())
+        ? "Clerk on the page heard of A's sign-out"
+        : "Fitness answered as for nobody signed in",
   });
-  if (pageLocked) expect(checks.length).toBeGreaterThan(0);
 });
 
 test("a session refresh for the same account keeps the streamed view and what is typed in it", async ({
@@ -401,19 +560,7 @@ test("a session refresh for the same account keeps the streamed view and what is
     if (shell) Reflect.set(shell, "__kept", true);
   });
   // Clerk refreshes the session's token.
-  const refreshed = await page.evaluate(async () => {
-    const clerk: unknown = Reflect.get(window, "Clerk");
-    const session: unknown =
-      clerk && typeof clerk === "object" ? Reflect.get(clerk, "session") : null;
-    const getToken: unknown =
-      session && typeof session === "object"
-        ? Reflect.get(session, "getToken")
-        : null;
-    if (typeof getToken !== "function") return "no getToken";
-    const token: unknown = await getToken.call(session, { skipCache: true });
-    return typeof token === "string" && token.length > 0 ? "refreshed" : "none";
-  });
-  expect(refreshed).toBe("refreshed");
+  expect(await refreshToken(page)).toBe("refreshed");
   await page.waitForTimeout(1000);
   // The view and the unsaved change stay, and the page reads nothing.
   await expect(goal).toHaveValue("A goal not saved yet");

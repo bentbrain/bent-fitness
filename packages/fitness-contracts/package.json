@@ -30,10 +30,14 @@
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
     "./ket-assets/*": "./assets/ket/*",
+    "./fonts/*": "./assets/fonts/*",
     "./reports": "./src/reports.ts",
     "./food-rings": "./src/food-rings.ts",
     "./places": "./src/places.ts",
-    "./landing": "./src/landing.ts"
+    "./landing": "./src/landing.ts",
+    "./workout-session": "./src/workout-session.ts",
+    "./share": "./src/share.ts",
+    "./share-card": "./src/share-card.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -109,6 +109,14 @@ function Privacy() {
         map, the iPhone requests map images of the area from Apple Maps.
       </p>
       <p className={text}>
+        When you share a run or workout from History, the app draws the share
+        card or Flyover video on your device, and it goes only where you send
+        it. A card or video that shows the route shows where you ran. Flyover
+        requests 3D map and satellite imagery of the area from Apple Maps. To
+        save a card or video to Photos, the iPhone asks for permission to add to
+        your library, and the app never reads your photos.
+      </p>
+      <p className={text}>
         During a strength workout, Fitness on Apple Watch records the workout in
         Apple Health with your permission. It reads heart rate and active energy
         to show them on the watch, and saves the strength workout with its

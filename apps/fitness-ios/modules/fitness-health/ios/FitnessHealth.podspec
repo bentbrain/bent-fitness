@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.swift_version  = '5.9'
 
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'HealthKit', 'Security', 'MapKit', 'CoreLocation'
+  s.frameworks = 'HealthKit', 'Security', 'MapKit', 'CoreLocation', 'Photos', 'AVFoundation', 'CoreMedia', 'CoreVideo'
 
   s.source_files = 'Module/**/*.swift', 'Core/**/*.swift', 'Platform/**/*.swift'
 end

@@ -49,3 +49,11 @@ describe("variants", () => {
     expect(() => resolveVariant("preview")).toThrow();
   });
 });
+
+describe("Instagram Stories", () => {
+  test("takes the Meta App ID when it is a number", () => {
+    expect(appSettings("production", { FITNESS_META_APP_ID: " 1234567890 " }).instagramAppId).toBe("1234567890");
+    expect(appSettings("production", { FITNESS_META_APP_ID: "not-an-id" }).instagramAppId).toBe("");
+    expect(appSettings("production", {}).instagramAppId).toBe("");
+  });
+});

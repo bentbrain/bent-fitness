@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { auth, clerkClient } from "@clerk/tanstack-react-start/server";
+import { clerkClient } from "@clerk/tanstack-react-start/server";
 import { reverificationError } from "@clerk/shared/authorization-errors";
 import { clerkNotFound } from "./auth";
+import { activeAuth, SessionUnconfirmed } from "./session";
 import { runDetailsContract } from "@bent/fitness-contracts/run-details";
 import { storedContract } from "./contract";
 import { relation, transaction } from "./db";
@@ -51,9 +52,17 @@ async function eraseFitnessData(owner: string, state?: string) {
 
 /** Deletes the reverified browser account the person explicitly confirmed. */
 export async function deleteFitnessAccount(owner: string, state?: string) {
-  const { userId, has, actor } = await auth();
-  if (!userId || userId !== owner || actor)
+  let signedIn;
+  try {
+    // Only an active session deletes its account.
+    signedIn = await activeAuth();
+  } catch (error) {
+    if (error instanceof SessionUnconfirmed) return { error: error.message };
+    throw error;
+  }
+  if (!signedIn || signedIn.userId !== owner || signedIn.actor)
     return { error: "Sign in as the Fitness account you want to delete." };
+  const { userId, has } = signedIn;
   if (!has?.({ reverification: "strict" }))
     return reverificationError("strict");
 

@@ -1,4 +1,4 @@
-import { auth, clerkClient } from "@clerk/tanstack-react-start/server";
+import { clerkClient } from "@clerk/tanstack-react-start/server";
 import { isClerkAPIResponseError } from "@clerk/shared/error";
 import { deviceKeyKind, fitnessScopes } from "@bent/fitness-contracts";
 import type { ApiErrorCode } from "@bent/fitness-contracts";
@@ -9,6 +9,7 @@ import {
   mcpResource,
   publicSignupEnabled,
 } from "./config";
+import { activeAccount } from "./session";
 import { deviceKeyActive } from "./store";
 import type { DeviceKeyClaims } from "./store";
 
@@ -86,13 +87,18 @@ async function eligibleOwner(userId: string) {
 /** The signed-in browser has no eligible Fitness account. */
 export class OwnerAccessError extends Error {}
 
+/**
+ * The browser's signed-in account, when its session is still active and
+ * the account has Fitness access. Throws `SessionUnconfirmed` when Clerk
+ * can't confirm the session.
+ */
 export async function requireOwner() {
   // Missing configuration is Fitness's problem, not the person's access.
   if (!configurationReady())
     throw new Error(
       "Account services need configuration. Contact the app owner.",
     );
-  const { userId } = await auth();
+  const userId = await activeAccount();
   if (!userId)
     throw new OwnerAccessError("Sign in to access your fitness data.");
   const owner = await eligibleOwner(userId);

@@ -57,6 +57,12 @@ export type AppSettings = {
   fitnessOrigin: string;
   allowLocalNetworking: boolean;
   oauth: OAuthSettings;
+  /**
+   * The Meta App ID Instagram asks for when the app opens its story
+   * composer, from FITNESS_META_APP_ID, or "" when unset. Without it,
+   * Instagram Stories opens the share sheet instead.
+   */
+  instagramAppId: string;
 };
 
 /** Clerk's issuer: HTTPS, or HTTP on this Mac for a development build. */
@@ -93,6 +99,7 @@ export function appSettings(variant: Variant, environment: Record<string, string
     scheme,
     fitnessOrigin,
     allowLocalNetworking,
+    instagramAppId: /^\d+$/.test(environment.FITNESS_META_APP_ID?.trim() ?? "") ? environment.FITNESS_META_APP_ID!.trim() : "",
     oauth: {
       issuer: issuerFrom(variant, environment.FITNESS_OAUTH_ISSUER?.trim()),
       clientId: environment.FITNESS_OAUTH_CLIENT_ID?.trim() ?? "",

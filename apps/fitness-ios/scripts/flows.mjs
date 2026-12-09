@@ -67,9 +67,12 @@ const cleanupMs = 120_000;
 // Kept at the end of the budget for the harness to stop, dropping its schema.
 // A harness still running then is killed.
 const stopMs = 30_000;
-// The least time an attempt needs: on CI, booting a Simulator takes up to
-// 2 minutes, installing the app up to 2 and a flow 3 to 4.
-const attemptMs = 480_000;
+// An attempt starts only with this much time left before its cleanup. On CI
+// the fastest passing attempts take about 7½ minutes, from creating the
+// Simulator to the end of the flow, and an attempt runs on to its deadline.
+// A first attempt that waits out the 150-second sign-in can leave under 8
+// minutes, and 7 still lets the retry start.
+const attemptMs = 420_000;
 // With a budget, a Simulator that boots or installs slowly ends its attempt early.
 const bootMs = 240_000;
 const installMs = 180_000;

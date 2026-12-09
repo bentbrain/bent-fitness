@@ -89,7 +89,8 @@ export const writtenLabel = "Written by your assistant";
  * "Glute bridge, Reps" reads inside "Single-leg glute bridge, Reps each
  * side". A name that still reads inside another, such as one of two
  * exercises written with the same name, adds its place in the list, as in
- * "How to do Squat, Reps, 2 of 30".
+ * "How to do Squat, Reps, 2 of 30", and adds it again until no name reads
+ * inside another.
  */
 export function exerciseTileNames(
   tiles: readonly { name: string; facts: string; written: boolean }[],
@@ -99,9 +100,18 @@ export function exerciseTileNames(
       .filter(Boolean)
       .join(", "),
   );
-  // Each pass lengthens only the names that still read inside another, with
-  // places no other name has, so the names stop matching within a few passes.
-  for (let pass = 0; pass <= tiles.length; pass++) {
+  // Each pass adds a place to the names that still read inside another, and
+  // no two tiles share a place. A name ending in its own place reads inside
+  // another only as far as that name's own words and the first word of its
+  // places, so once a name has more words than the longest name at the
+  // start plus one, it stops growing. Each name grows a bounded number of
+  // times, so the passes always end, and `passes` is that bound.
+  const longest = Math.max(
+    0,
+    ...names.map((name) => matchKey(name).split(" ").length),
+  );
+  const passes = tiles.length * (longest + 2);
+  for (let pass = 0; pass < passes; pass++) {
     const words = names.map((name) => ` ${matchKey(name)} `);
     const inside = words.map((own, index) =>
       words.some((other, at) => at !== index && other.includes(own)),

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import {
   addDays,
   completedActivity,
@@ -29,7 +31,7 @@ import {
 } from "@bent/fitness-contracts/domain";
 import { isPublicPage } from "../src/public-pages";
 import { fits } from "../src/components/fields";
-import { setNames } from "../src/components/workout";
+import { markAnnouncement, setNames } from "../src/components/workout";
 import { approvalNames, withPlaces } from "../src/components/history";
 import { approvalWords, withoutTargets } from "../src/components/confirm";
 import {
@@ -1148,6 +1150,31 @@ describe("saved meal variant names", () => {
     expect(names.get("b")).toBe("400 kcal");
   });
 
+  test("folds every letter exactly as the agent bridge does", async () => {
+    // UI SDK keeps the bridge's folding private, so the test loads it from
+    // the installed package.
+    const sdk = createRequire(import.meta.url).resolve(
+      "@ui-sdk/core/package.json",
+    );
+    const { foldText } = (await import(
+      pathToFileURL(
+        sdk.replace(/package\.json$/, "dist/foundation/text/match.js"),
+      ).href
+    )) as { foldText: (text: string) => string };
+    // How the bridge reads a label as whole words.
+    const bridgeWords = (text: string) =>
+      ` ${foldText(text.replace(/[ßẞ]/g, "ss"))} `
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+    const differing: string[] = [];
+    for (let code = 0x20; code < 0x2500; code++) {
+      const text = `Row ${String.fromCodePoint(code)}ow`;
+      if (matchKey(text) !== bridgeWords(text)) differing.push(text);
+    }
+    expect(differing).toEqual([]);
+    expect(matchKey("Ðumbbell row")).toBe(bridgeWords("dumbbell row"));
+  });
+
   test("saved meal labels never match one another", () => {
     const meals = [
       meal("a", { protein: 12.1 }),
@@ -1271,6 +1298,31 @@ describe("workout control names", () => {
     expect(
       setNames(named(["Goblet squat", "Goblet  squat", "1. Goblet squat"])),
     ).toEqual(["1. Goblet squat", "2. Goblet  squat", "3. 1. Goblet squat"]);
+  });
+
+  test("Done and Skip announce the mark or the clear, then the next set", () => {
+    const next = { name: "Hammer curl", index: 0 };
+    const done = { done: true, skipped: false };
+    expect(markAnnouncement("Goblet squat set 3", done, next, false)).toBe(
+      "Goblet squat set 3 done. Next: Hammer curl, set 1.",
+    );
+    expect(
+      markAnnouncement(
+        "Goblet squat set 3",
+        { done: false, skipped: true },
+        undefined,
+        false,
+      ),
+    ).toBe("Goblet squat set 3 skipped. Every set is handled.");
+    // A cleared set that is still the one to handle names no next set.
+    expect(
+      markAnnouncement(
+        "Goblet squat set 3",
+        { done: false, skipped: false },
+        { name: "Goblet squat", index: 2 },
+        true,
+      ),
+    ).toBe("Goblet squat set 3: mark cleared.");
   });
 });
 

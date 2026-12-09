@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { dateNav } from "@bent/fitness-contracts/date-nav";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
@@ -414,6 +415,31 @@ const weighIns = [
 const listed = 4;
 
 /**
+ * A size for the chart's labels in its 600-unit box that draws them at
+ * about 11 pixels, the size of the picture's other small text, at the width
+ * the picture's card gives the chart. Labels never shrink below the app's.
+ */
+function useChartLabelSize() {
+  const chart = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState(13);
+  useEffect(() => {
+    const node = chart.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => {
+      const width = node.getBoundingClientRect().width;
+      // A hidden picture has no width; its labels keep their last size.
+      if (width <= 0) return;
+      // To the nearest half unit, so small changes in width don't redraw.
+      const fit = Math.round(((11 * 600) / width) * 2) / 2;
+      setSize(Math.max(13, fit));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return { chart, size };
+}
+
+/**
  * Bodyweight, as the page shows it: the tabs, the date card, the card with
  * the latest 7 weigh-ins' average over the chart, and the newest weigh-ins
  * under All weigh-ins, opened.
@@ -423,6 +449,7 @@ function BodyweightScene({ after }: { after: boolean }) {
   const chart = weightChart(points);
   const average = latestAverage(points);
   const today = after ? points.at(-1) : undefined;
+  const labels = useChartLabelSize();
   return (
     <Screen title="Bodyweight">
       <ProgressTabs active="Bodyweight" />
@@ -430,6 +457,7 @@ function BodyweightScene({ after }: { after: boolean }) {
       <Panel className="grid p-3">
         <WeightAverage value={average?.toFixed(1) ?? null} units="kg" />
         <svg
+          ref={labels.chart}
           viewBox="0 0 600 250"
           className="mt-1 block h-auto w-full overflow-visible text-secondary-foreground"
         >
@@ -437,6 +465,7 @@ function BodyweightScene({ after }: { after: boolean }) {
             points={points}
             chart={chart}
             shown={(kg) => `${kg.toFixed(1)} kg`}
+            labelSize={labels.size}
           />
           {today && (
             <circle

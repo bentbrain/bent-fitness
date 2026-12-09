@@ -215,6 +215,14 @@ test("Food draws Saved meals above Last 7 days at every width, as Tab reaches th
   const firstWeek = weekAt[0];
   if (!lastSaved || !firstWeek) throw new Error("Missing a control");
   expect(order.indexOf(lastSaved)).toBeLessThan(order.indexOf(firstWeek));
+  // The empty notice is visually hidden rather than removed, so screen
+  // readers read the text it gets.
+  const status = document.querySelector(
+    "[data-slot=food-form]",
+  )?.previousElementSibling;
+  expect(status?.getAttribute("role")).toBe("status");
+  expect(status?.textContent).toBe("");
+  expect(status?.classList.contains("empty:sr-only")).toBe(true);
   await close();
 });
 
@@ -234,7 +242,7 @@ test("the workout's rest panel follows the exercises in the page, as it is drawn
   const firstSet = document.querySelector("[data-slot=set]");
   if (!timing || !firstSet) throw new Error("Missing the workout");
   // The rest column, drawn beside the exercises from 1024px.
-  const restColumn = timing.parentElement;
+  const restColumn = timing.closest(".lg\\:col-start-2");
   const exerciseColumn = firstSet.closest(".lg\\:col-start-1");
   if (!restColumn || !exerciseColumn)
     throw new Error("Missing a workout column");

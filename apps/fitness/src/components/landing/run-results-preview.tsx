@@ -1,4 +1,5 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
+import { shareCopy } from "@bent/fitness-contracts/share";
 import { cn } from "@bent/ui/utils";
 import { Badge } from "../ui/badge";
 import { RunMap } from "./run-map";
@@ -81,14 +82,14 @@ export function RunResultsSection() {
       <SectionHeading
         id="run-results-heading"
         eyebrow="Run results"
-        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, open the run from Progress to see the kilometre splits, segment results, and pace, heart rate and cadence charts that Apple Health has for it. Drag across the charts to read each one's value at any moment. Edit or remove the run on the same page."
+        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, open the run from Progress to see the kilometre splits, segment results, and pace, heart rate and cadence charts that Apple Health has for it. Drag across the charts to read each one's value at any moment. Edit, share or remove the run on the same page, or open Flyover from the route map to replay the run in 3D on iPhone."
       >
         See how each segment of your run went.
       </SectionHeading>
       <figure className="m-0 grid gap-3">
         <div
           role="img"
-          aria-label="Run results for a 10.2 km tempo run: route map coloured by pace, five planned steps with the second tempo faster than target, kilometre splits, and totals of 54:14 at 5:19 per kilometre with an average heart rate of 152 bpm, and buttons to edit or remove the run"
+          aria-label="Run results for a 10.2 km tempo run: route map coloured by pace, five planned steps with the second tempo faster than target, kilometre splits, and totals of 54:14 at 5:19 per kilometre with an average heart rate of 152 bpm, and buttons to edit, share or remove the run, with Flyover on the route map"
           className="overflow-hidden rounded-2xl border border-border bg-card shadow-card"
         >
           <div aria-hidden="true">
@@ -102,7 +103,7 @@ export function RunResultsSection() {
               <Badge variant="done">Done</Badge>
             </div>
             <div className="flex gap-2 px-4 pb-3">
-              {["Edit run", "Remove"].map((label) => (
+              {["Edit run", shareCopy.share, "Remove"].map((label) => (
                 <span
                   key={label}
                   className={cn(
@@ -211,6 +212,9 @@ function RouteMap() {
         Slower
         <span className="h-1.5 w-14 rounded-full bg-linear-to-r from-pace-slow via-pace-mid to-pace-fast" />
         Faster
+      </span>
+      <span className="absolute right-2.5 bottom-2.5 rounded-full bg-ink px-3 py-1 text-[0.6875rem] font-semibold text-ink-foreground shadow-card">
+        {shareCopy.flyover}
       </span>
     </div>
   );
