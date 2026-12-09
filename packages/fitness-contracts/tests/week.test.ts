@@ -481,7 +481,8 @@ describe("additional sessions on a date", () => {
       "Strength A (2 of 2)",
       "Strength A (1 of 2) (2 of 2)",
     ]);
-    // Names that differ only in case or punctuation read the same too.
+    // Names compare exactly, so they don't depend on the language that
+    // folds letters for the agent bridge.
     const easyRun: ExtraSession = {
       id: "00000000-0000-4000-8000-000000000084",
       type: "run",
@@ -497,7 +498,7 @@ describe("additional sessions on a date", () => {
         thursday,
         monday,
       ).sessions.map(({ name }) => name),
-    ).toEqual(["Easy run (1 of 2)", "easy run (2 of 2)"]);
+    ).toEqual(["Easy run", "easy run"]);
   });
 
   test("keeps a completed regular strength slot even when its recorded routine differed", () => {

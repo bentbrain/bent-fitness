@@ -202,8 +202,10 @@ export type DayState = "done" | "missed" | "planned" | "rest";
  * The planned session's status and any training recorded on the day. The
  * repeating week counts from the plan's start date; dated plans, added
  * sessions and recorded training show before it too. Each session has a
- * name no other session that day reads the same as: sessions whose names
- * read the same carry their place among them, as in "Strength A (1 of 2)".
+ * name no other session that day has: sessions with the same name carry
+ * their place among them, as in "Strength A (1 of 2)". Names compare
+ * exactly, so the server and every device name a day's sessions alike,
+ * whatever their language.
  */
 export function dayInfo(
   settings: Settings,
@@ -217,6 +219,7 @@ export function dayInfo(
   const names = distinctNames(
     plans.map(sessionName),
     (name, place) => `${name} (${place})`,
+    (name) => name,
   );
   const sessions = plans.map((plan, index) => {
     const resultId = results.get(plan.id);
