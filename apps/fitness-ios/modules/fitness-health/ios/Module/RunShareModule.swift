@@ -52,14 +52,18 @@ public final class RunShareModule: Module {
 
       /// Records the whole flyover as a 1080 by 1920 video of `seconds`, with `overlay`, a PNG file
       /// URL, drawn over every frame. Returns the video's file URL.
+      /// The recording starts before this returns, so a `cancelRecording` sent after it always
+      /// finds the recording to stop.
       AsyncFunction("record") { (view: RunFlyoverView, overlay: String?, seconds: Double, promise: Promise) in
-        Task { @MainActor in
-          do {
-            let url = try await view.record(overlay: overlay.flatMap(URL.init(string:)), seconds: seconds)
-            promise.resolve(url.absoluteString)
-          } catch {
-            promise.reject(error)
+        do {
+          try view.record(overlay: overlay.flatMap(URL.init(string:)), seconds: seconds) { result in
+            switch result {
+            case .success(let url): promise.resolve(url.absoluteString)
+            case .failure(let error): promise.reject(error)
+            }
           }
+        } catch {
+          promise.reject(error)
         }
       }.runOnQueue(.main)
 

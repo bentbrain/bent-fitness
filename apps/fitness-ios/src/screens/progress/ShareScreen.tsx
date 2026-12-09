@@ -7,6 +7,7 @@ import {
   runTemplatesFor,
   shareCopy,
   shareFieldLabels,
+  shareFieldAvailable,
   shareFieldOn,
   shareFieldsFor,
   shareFileName,
@@ -25,7 +26,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import Svg, { Defs, LinearGradient, Pattern, Rect, Stop, SvgXml } from "react-native-svg";
 import { FitnessHealth, FitnessShare } from "../../../modules/fitness-health";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { ActionButton } from "../../ui/Button";
+import { ActionButton, Button } from "../../ui/Button";
 import { EmptyState, Notice } from "../../ui/Layout";
 import { Segmented } from "../../ui/Form";
 import { Symbol } from "../../ui/Symbol";
@@ -133,13 +134,18 @@ function WorkoutShare({ workout }: { workout: WorkoutEntry }) {
   );
 }
 
-/** The route image for the chosen card, drawn natively and held as a data URL. */
+/**
+ * The route image for the chosen card, drawn natively and held as a data URL.
+ * `failed` is set when the iPhone couldn't draw it; `retry` draws it again.
+ */
 function useRouteImage(
   route: { query: ReturnType<typeof routeQuery>; pace: { fast: number; slow: number } | null } | null,
   slot: ReturnType<typeof routeSlot>,
 ) {
   const cache = useRef(new Map<string, string>());
   const [image, setImage] = useState<{ key: string; url: string } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const key = route && slot ? JSON.stringify([route.query, slot]) : "";
   useEffect(() => {
     if (!route || !slot) return;
@@ -151,20 +157,27 @@ function useRouteImage(
     let live = true;
     FitnessShare.renderRoute(route.query, nativeRouteSlot(slot, route.pace))
       .then((file) => (file ? routeDataUrl(file) : null))
-      .then(
-        (url) => {
-          if (!url) return;
-          cache.current.set(key, url);
-          if (live) setImage({ key, url });
-        },
-        () => {},
-      );
+      .then((url) => {
+        if (!url) throw new Error(shareCopy.routeFailed);
+        cache.current.set(key, url);
+        if (live) setImage({ key, url });
+      })
+      .catch(() => {
+        if (live) setFailed(key);
+      });
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the inputs.
-  }, [key]);
-  return image?.key === key ? image.url : undefined;
+  }, [key, attempt]);
+  return {
+    url: image?.key === key ? image.url : undefined,
+    failed: key !== "" && failed === key,
+    retry: () => {
+      setFailed(null);
+      setAttempt((count) => count + 1);
+    },
+  };
 }
 
 function ShareBody({
@@ -189,7 +202,7 @@ function ShareBody({
   const svg = useRef<Svg>(null);
   const info = shareTemplateInfo[template];
   const slot = fields.map === false && info.route === "optional" ? null : routeSlot(template, content, fields);
-  const routeImage = useRouteImage(route, slot);
+  const { url: routeImage, failed: routeFailed, retry: retryRoute } = useRouteImage(route, slot);
   const waitingForRoute = Boolean(slot && route && !routeImage);
   const xml = useMemo(
     () => shareCardSvg({ template, content, fields, routeImage, ...preview }),
@@ -322,6 +335,7 @@ function ShareBody({
               key={field}
               label={shareFieldLabels[field]}
               on={shareFieldOn(content, template, fields, field)}
+              disabled={!shareFieldAvailable(fields, field)}
               onPress={() => toggle(field)}
             />
           ))}
@@ -329,6 +343,23 @@ function ShareBody({
       </View>
 
       <View className="gap-4 border-t border-border pt-5">
+        {routeFailed ? (
+          <Notice
+            tone="danger"
+            testID="share-route-failed"
+            action={
+              <Button
+                label={shareCopy.tryAgain}
+                tone="plain"
+                size="compact"
+                onPress={retryRoute}
+                testID="share-route-retry"
+              />
+            }
+          >
+            {shareCopy.routeFailed}
+          </Notice>
+        ) : null}
         {status ? (
           <Notice tone={status.tone} testID="share-status">
             {status.text}
@@ -421,16 +452,28 @@ function TemplateThumb({
   );
 }
 
-function FieldChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+function FieldChip({
+  label,
+  on,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  on: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled }}
       className={cn(
         "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3.5 border-continuous active:opacity-70",
         on ? "border-ink bg-ink" : "border-border-strong bg-card",
+        disabled && "opacity-40",
       )}
     >
       {on ? <Symbol name="checkmark" size={12} tintColorClassName="accent-volt" /> : null}

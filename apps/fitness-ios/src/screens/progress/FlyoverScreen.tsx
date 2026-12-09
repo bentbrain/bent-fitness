@@ -66,6 +66,11 @@ function statsAt(details: RunDetails | undefined, distanceKm: number, fraction: 
   };
 }
 
+function deleteVideo(uri: string) {
+  const file = new File(uri);
+  if (file.exists) file.delete();
+}
+
 /** A slim track that seeks the flyover when dragged or tapped. */
 function Scrubber({
   fraction,
@@ -138,6 +143,8 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
   const [shown, setShown] = useState<boolean | null>(null);
   const [recording, setRecording] = useState(false);
   const [video, setVideo] = useState<string | null>(null);
+  /** Counts Record, Stop and Close, so a recording they end is set aside at any step. */
+  const attempt = useRef(0);
   const [status, setStatus] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const distanceKm = run?.distanceKm ?? 0;
   const large = useLargeText();
@@ -163,12 +170,18 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
   );
   const stats = statsAt(stored?.details, distanceKm, fraction);
 
+  // Closing the flyover ends a recording in progress.
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+    },
+    [],
+  );
+
   // The recorded video is deleted when the flyover closes.
   useEffect(
     () => () => {
-      if (!video) return;
-      const file = new File(video);
-      if (file.exists) file.delete();
+      if (video) deleteVideo(video);
     },
     [video],
   );
@@ -180,26 +193,37 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
   }
 
   async function record() {
+    const current = ++attempt.current;
     setStatus(null);
     setRecording(true);
     setPlaying(false);
     let card: ReturnType<typeof writeCardFile> | null = null;
     try {
       card = writeCardFile("flyover-overlay.png", await cardPng(overlay.current));
+      // Stop or Close came while the overlay was drawn.
+      if (attempt.current !== current) return;
       const file = await flyover.current?.record(card.file.uri, videoSeconds);
-      if (file) {
-        haptic("success");
-        setVideo(file);
+      if (!file) return;
+      if (attempt.current !== current) {
+        deleteVideo(file);
+        return;
       }
+      haptic("success");
+      setVideo(file);
     } catch (error) {
-      if (!(error instanceof Error && /cancel/i.test(error.message))) {
-        haptic("error");
-        setStatus({ tone: "danger", text: error instanceof Error && error.message ? error.message : shareCopy.failed });
-      }
+      if (attempt.current !== current || (error instanceof Error && /cancel/i.test(error.message))) return;
+      haptic("error");
+      setStatus({ tone: "danger", text: error instanceof Error && error.message ? error.message : shareCopy.failed });
     } finally {
       card?.remove();
-      setRecording(false);
+      if (attempt.current === current) setRecording(false);
     }
+  }
+
+  function stop() {
+    attempt.current += 1;
+    setRecording(false);
+    void flyover.current?.cancelRecording();
   }
 
   async function stories(file: string) {
@@ -378,7 +402,7 @@ export function FlyoverScreen({ route }: StaticScreenProps<{ runId: string }>) {
                 tone="danger"
                 size="compact"
                 accessibilityHint={shareCopy.flyoverStop}
-                onPress={() => void flyover.current?.cancelRecording()}
+                onPress={stop}
                 testID="flyover-cancel"
               />
             ) : (

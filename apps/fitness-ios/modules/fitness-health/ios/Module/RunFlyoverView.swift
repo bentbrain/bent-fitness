@@ -40,6 +40,7 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
   private var heading: CLLocationDirection?
   private var routeLine: MKPolyline?
   private let trail = FlyoverTrail()
+  /// The recording in progress, until its call is settled.
   private var recorder: FlyoverRecorder?
 
   /// Seconds the whole run takes at 1×: four a kilometre, from 20 to 90.
@@ -68,6 +69,7 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
   }
 
   deinit {
+    recorder?.cancel()
     link?.invalidate()
     loadTask?.cancel()
   }
@@ -91,7 +93,7 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
   }
 
   /// The orbit turns while it shows, even when playback is paused.
-  private var needsLink: Bool { playing || recorder != nil || orbit }
+  private var needsLink: Bool { playing || recorder?.capturing == true || orbit }
 
   // MARK: Props
 
@@ -287,7 +289,7 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
   }
 
   fileprivate func tick(_ link: CADisplayLink) {
-    if let recorder {
+    if let recorder, recorder.capturing {
       recordFrame(recorder)
       return
     }
@@ -315,12 +317,18 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
 
   // MARK: Recording
 
-  func record(overlay: URL?, seconds: Double) async throws -> URL {
+  /// Starts recording, replacing any recording in progress. `completion` runs once on the main
+  /// queue with the video, or with the error that ended the recording.
+  func record(overlay: URL?, seconds: Double, completion: @escaping (Result<URL, Error>) -> Void) throws {
     guard !coordinates.isEmpty else { throw FlyoverRouteException() }
     cancelRecording()
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("flyover-\(UUID().uuidString).mp4")
     let image = overlay.flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
-    let recorder = try FlyoverRecorder(url: url, seconds: max(5, min(60, seconds)), overlay: image)
+    let length = max(5, min(60, seconds))
+    let recorder = try FlyoverRecorder(url: url, seconds: length, overlay: image) { [weak self] recorder, result in
+      self?.settled(recorder)
+      completion(result)
+    }
     playing = false
     fraction = 0
     heading = nil
@@ -330,35 +338,47 @@ final class RunFlyoverView: ExpoView, MKMapViewDelegate {
     recordSettle = orbit ? 0 : Self.recordSettleTicks
     self.recorder = recorder
     startLink()
-    return try await withCheckedThrowingContinuation { continuation in
-      recorder.continuation = continuation
-    }
   }
 
+  /// Stop and Close: ends the recording at any point, from the first frame until the video is
+  /// written, and deletes its file.
   func cancelRecording() {
-    guard let recorder else { return }
+    recorder?.cancel()
+  }
+
+  /// Lets go of a recording once its call is settled. A cancelled recording may still be
+  /// finishing its file, which it then deletes.
+  private func settled(_ recorder: FlyoverRecorder) {
+    guard self.recorder === recorder else { return }
     self.recorder = nil
     orbitView.recording = false
-    recorder.cancel()
     if !needsLink { stopLink() }
   }
 
   /// Writes what the map shows now, then moves the camera on by one video frame. MapKit draws a
   /// new camera position a few display frames after it's set, while the trail moves at once, so
-  /// each video frame waits `recordSettleTicks` for the map to catch up.
+  /// each video frame waits `recordSettleTicks` for the map to catch up. A writer that fails,
+  /// for example when storage fills, ends the recording.
   private func recordFrame(_ recorder: FlyoverRecorder) {
+    if recorder.writerFailed {
+      recorder.fail()
+      return
+    }
     if recordSettle > 0 {
       recordSettle -= 1
       return
     }
     guard recorder.ready else { return }
     recorder.append(from: self)
+    if recorder.writerFailed {
+      recorder.fail()
+      return
+    }
     send()
     if recorder.finished {
-      self.recorder = nil
       orbitView.recording = false
-      if !needsLink { stopLink() }
       recorder.finish()
+      if !needsLink { stopLink() }
       fraction = 1
       send(force: true)
       return
@@ -513,26 +533,35 @@ final class FlyoverMarker: MKPointAnnotation {
 }
 
 /// Writes flyover frames to an H.264 video at 30 frames a second, 1080 by 1920, cropping the
-/// view's middle to 9:16 and drawing the overlay over each frame.
+/// view's middle to 9:16 and drawing the overlay over each frame. `FlyoverRecording` decides how
+/// each recording ends; this applies its steps to the writer, the file and the call.
 final class FlyoverRecorder {
   static let size = CGSize(width: 1080, height: 1920)
   static let fps: Int32 = 30
 
   let total: Int
   private(set) var frame = 0
-  var continuation: CheckedContinuation<URL, Error>?
+  private var state = FlyoverRecording()
+  private var completion: ((FlyoverRecorder, Result<URL, Error>) -> Void)?
   private let url: URL
   private let writer: AVAssetWriter
   private let input: AVAssetWriterInput
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor
   private let overlay: CGImage?
 
+  var capturing: Bool { state.capturing }
   var ready: Bool { input.isReadyForMoreMediaData }
   var finished: Bool { frame >= total }
+  var writerFailed: Bool { writer.status == .failed }
 
-  init(url: URL, seconds: Double, overlay: CGImage?) throws {
+  /// `completion` runs once, on the main queue, when the recording's call is settled.
+  init(
+    url: URL, seconds: Double, overlay: CGImage?,
+    completion: @escaping (FlyoverRecorder, Result<URL, Error>) -> Void
+  ) throws {
     self.url = url
     self.overlay = overlay
+    self.completion = completion
     total = Int(seconds * Double(Self.fps))
     writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
     input = AVAssetWriterInput(
@@ -553,7 +582,10 @@ final class FlyoverRecorder {
       ])
     guard writer.canAdd(input) else { throw FlyoverRecordingException() }
     writer.add(input)
-    guard writer.startWriting() else { throw FlyoverRecordingException() }
+    guard writer.startWriting() else {
+      try? FileManager.default.removeItem(at: url)
+      throw FlyoverRecordingException()
+    }
     writer.startSession(atSourceTime: .zero)
   }
 
@@ -590,26 +622,42 @@ final class FlyoverRecorder {
     if adaptor.append(buffer, withPresentationTime: time) { frame += 1 }
   }
 
-  func finish() {
-    input.markAsFinished()
-    let continuation = continuation
-    self.continuation = nil
-    let writer = writer
-    let url = url
-    writer.finishWriting {
-      if writer.status == .completed {
-        continuation?.resume(returning: url)
-      } else {
-        continuation?.resume(throwing: FlyoverRecordingException())
-      }
-    }
-  }
+  /// The last frame is written: finishes the file.
+  func finish() { apply(state.handle(.lastFrame)) }
 
-  func cancel() {
-    writer.cancelWriting()
-    continuation?.resume(throwing: FlyoverCancelledException())
-    continuation = nil
-    try? FileManager.default.removeItem(at: url)
+  /// Stop or Close.
+  func cancel() { apply(state.handle(.cancel)) }
+
+  /// The writer failed while frames were going to it.
+  func fail() { apply(state.handle(.writerFailed)) }
+
+  private func apply(_ step: FlyoverRecording.Step) {
+    switch step.writer {
+    case .cancel:
+      if writer.status == .writing { writer.cancelWriting() }
+    case .finish:
+      guard writer.status == .writing else {
+        apply(state.handle(.written(completed: false)))
+        return
+      }
+      input.markAsFinished()
+      // Holds the recorder until the file is written, so a recording closed meanwhile still
+      // deletes it.
+      writer.finishWriting { [self] in
+        let completed = writer.status == .completed
+        DispatchQueue.main.async { self.apply(self.state.handle(.written(completed: completed))) }
+      }
+    case nil:
+      break
+    }
+    if step.deleteFile { try? FileManager.default.removeItem(at: url) }
+    guard let outcome = step.settle, let completion else { return }
+    self.completion = nil
+    switch outcome {
+    case .video: completion(self, .success(url))
+    case .cancelled: completion(self, .failure(FlyoverCancelledException()))
+    case .failed: completion(self, .failure(FlyoverRecordingException()))
+    }
   }
 }
 
