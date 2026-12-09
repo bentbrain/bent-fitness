@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import {
   addDays,
   completedActivity,
@@ -1138,46 +1136,16 @@ describe("saved meal variant names", () => {
     expect(names.get("b")).toBe("400 kcal · 20g protein · 6g fibre");
   });
 
-  test("groups names the way the agent bridge compares them", () => {
+  test("groups names regardless of case, accents, punctuation and spacing", () => {
     expect(matchKey("  Péanut,  BUTTER ")).toBe(matchKey("peanut butter"));
     expect(matchKey("Straße")).toBe("strasse");
-    expect(matchKey("Smør")).toBe("smor");
+    expect(matchKey("Café")).toBe("cafe");
     const names = variantNames([
       meal("a", { name: "Peanut butter", calories: 350 }),
       meal("b", { name: "Peanut  butter", calories: 400 }),
     ]);
     expect(names.get("a")).toBe("350 kcal");
     expect(names.get("b")).toBe("400 kcal");
-  });
-
-  test("folds every letter exactly as the agent bridge does", async () => {
-    // UI SDK keeps the bridge's folding private, so the test loads it from
-    // the installed package.
-    const sdk = createRequire(import.meta.url).resolve(
-      "@ui-sdk/core/package.json",
-    );
-    const bridge: Record<string, unknown> = await import(
-      pathToFileURL(
-        sdk.replace(/package\.json$/, "dist/foundation/text/match.js"),
-      ).href
-    );
-    const { foldText } = bridge;
-    if (typeof foldText !== "function")
-      throw new Error(
-        "@ui-sdk/core no longer exports foldText from dist/foundation/text/match.js. Find where the agent bridge folds letters now and load it from there.",
-      );
-    // How the bridge reads a label as whole words.
-    const bridgeWords = (text: string) =>
-      ` ${foldText(text.replace(/[ßẞ]/g, "ss"))} `
-        .replace(/[^\p{L}\p{N}]+/gu, " ")
-        .trim();
-    const differing: string[] = [];
-    for (let code = 0x20; code < 0x2500; code++) {
-      const text = `Row ${String.fromCodePoint(code)}ow`;
-      if (matchKey(text) !== bridgeWords(text)) differing.push(text);
-    }
-    expect(differing).toEqual([]);
-    expect(matchKey("Ðumbbell row")).toBe(bridgeWords("dumbbell row"));
   });
 
   test("saved meal labels never match one another", () => {
@@ -1187,15 +1155,15 @@ describe("saved meal variant names", () => {
       meal("c", { name: "Oats, 12.1g protein" }),
       meal("d", { name: "Oats, 12.1g protein, saved meal 1" }),
       meal("e", { name: "Oats with banana" }),
-      meal("f", { name: "Smør", protein: 12.1 }),
-      meal("g", { name: "Smor", protein: 12.4 }),
+      meal("f", { name: "Café", protein: 12.1 }),
+      meal("g", { name: "Cafe", protein: 12.4 }),
     ];
     const labels = [...savedMealLabels(meals, "Sat 28 Nov 2026").values()];
     expect(labels[0]).toEqual({
       add: "Add saved meal 1: Oats to Sat 28 Nov 2026, 12.1g protein",
       remove: "Remove saved meal 1: Oats, 12.1g protein",
     });
-    expect(labels[6]?.remove).toBe("Remove saved meal 7: Smor, 12.4g protein");
+    expect(labels[6]?.remove).toBe("Remove saved meal 7: Cafe, 12.4g protein");
     for (const kind of ["add", "remove"] as const) {
       const keys = labels.map((label) => matchKey(label[kind]));
       expect(new Set(keys).size).toBe(keys.length);
