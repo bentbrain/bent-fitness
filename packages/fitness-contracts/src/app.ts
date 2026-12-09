@@ -19,6 +19,7 @@ import {
   planHistoryContract,
   planlessContract,
   recordSchema,
+  routineHistoryContract,
 } from "./domain";
 import { equipmentContract } from "./catalogue";
 import type { EquipmentType } from "./catalogue";
@@ -63,13 +64,16 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   exercises that need it.
  * - 18: the Apple Health workout's total distance in run details
  *   (`distanceMetres`), which the iPhone matches a run's route on.
+ * - 19: the routines each repeating week a plan replaced took turns
+ *   through (`routines` in `planHistory`), so earlier strength days keep
+ *   their routine when the routines change.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 18;
+export const appContract = 19;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -228,6 +232,8 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
   if (data.kind === "settings") {
+    if (data.planHistory?.some((week) => week.routines !== undefined))
+      return routineHistoryContract;
     if (data.daysPerWeek !== undefined) return daysPerWeekContract;
     if (
       data.planHistory !== undefined ||

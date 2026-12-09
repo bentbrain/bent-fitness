@@ -15,6 +15,7 @@ import {
   multipleSessionsContract,
   planHistoryContract,
   recordSchema,
+  routineHistoryContract,
   settingsId,
 } from "@bent/fitness-contracts/domain";
 import { storedEquipment } from "@bent/fitness-contracts/catalogue";
@@ -86,6 +87,9 @@ const legacyTables = [
   "snapshots_v7",
   "pending_v7",
   "contracts_v7",
+  "snapshots_v8",
+  "pending_v8",
+  "contracts_v8",
 ] as const;
 const previousMarker = "fitness:records:v2";
 const contractSixMarker = "fitness:records:v3";
@@ -95,6 +99,8 @@ const contractEightMarker = "fitness:records:v5";
 const contractNineMarker = "fitness:records:v6";
 /** The marker of later builds that declare 16, which read `snapshots_v7`. */
 const contractSixteenMarker = "fitness:records:v7";
+/** The marker of builds that declare 17 or 18, which read `snapshots_v8`. */
+const contractSeventeenMarker = "fitness:records:v8";
 /** Every earlier build's records marker. */
 const olderMarkers = [
   previousMarker,
@@ -103,6 +109,7 @@ const olderMarkers = [
   contractEightMarker,
   contractNineMarker,
   contractSixteenMarker,
+  contractSeventeenMarker,
 ];
 const olderMarkerList = olderMarkers.map(() => "?").join(", ");
 /**
@@ -115,13 +122,13 @@ const olderMarkerList = olderMarkers.map(() => "?").join(", ");
  * changes, kept current with every change to the queue: an older build's
  * export of pending changes includes the ones this build hadn't sent.
  */
-export const recordsMarker = "fitness:records:v8";
+export const recordsMarker = "fitness:records:v9";
 const markerNote = "Changes a newer bent Fitness build had not saved yet.";
 
 /** The marker's value for `owner`: a note and the account's queue. */
 function markerValue(db: Database, owner: string) {
   const pending = db
-    .getAllSync("SELECT item FROM pending_v8 WHERE owner = ? ORDER BY at, operation_id", owner)
+    .getAllSync("SELECT item FROM pending_v9 WHERE owner = ? ORDER BY at, operation_id", owner)
     .map((row): unknown => JSON.parse(rowSchema.parse(row).item));
   return JSON.stringify({ note: markerNote, pending });
 }
@@ -142,7 +149,7 @@ function mark(db: Database, owner: string) {
 /** Delete a downgrade copy along with the current account marker. */
 function guardMirror(db: Database, table: "snapshots" | "snapshots_v2") {
   db.runSync(`
-    CREATE TRIGGER IF NOT EXISTS forget_mirror_${table}_v8
+    CREATE TRIGGER IF NOT EXISTS forget_mirror_${table}_v9
     AFTER DELETE ON drafts WHEN OLD.key = '${recordsMarker}'
     BEGIN
       DELETE FROM ${table} WHERE owner = OLD.owner;
@@ -203,7 +210,7 @@ function withoutRepeats(settings: Settings): Settings {
  * Each returns `data` itself when it has none of them. Contract 10 added
  * none. Contracts 13 and 15 aren't listed, and contract 17 leaves its
  * exercises in: settings with no routines and the exercises 15 and 17
- * added can't be left out of a record.
+ * added can't be left out of a record. Contract 18 added none.
  */
 const withoutFieldsOf: Record<number, (data: Entity) => Entity> = {
   [multipleSessionsContract]: (data) => {
@@ -260,6 +267,15 @@ const withoutFieldsOf: Record<number, (data: Entity) => Entity> = {
       customExercises: data.customExercises?.map((exercise) =>
         newer(exercise.equipment) ? { ...exercise, equipment: earlier(exercise.equipment) } : exercise,
       ),
+    };
+  },
+  [routineHistoryContract]: (data) => {
+    if (data.kind !== "settings" || !data.planHistory?.some((week) => week.routines)) return data;
+    // Earlier builds show each earlier week with the current routines, as
+    // they did before Fitness kept them.
+    return {
+      ...data,
+      planHistory: data.planHistory.map((week) => (week.routines ? { ...week, routines: undefined } : week)),
     };
   },
 };
@@ -353,18 +369,22 @@ function projectRecord(record: RecordEntry, data: Entity): RecordEntry {
 
 /**
  * The newest records contract checked for the fields it adds to records.
- * Builds from this one on read `snapshots_v8` and `pending_v8`. When a
+ * Builds from this one on read `snapshots_v9` and `pending_v9`. When a
  * later contract adds record fields, this build's tables move to a new
- * generation and `snapshots_v8` becomes a mirror, as `mirrors` describes.
- * Raise this number with the contract either way. Contract 18 adds
- * `distanceMetres` to run details, which Fitness serves one run at a time
- * and this build doesn't keep, so records and these tables stay as they
- * were.
+ * generation and `snapshots_v9` becomes a mirror, as `mirrors` describes.
+ * Raise this number with the contract either way.
  */
-export const fieldsCheckedThrough = 18;
+export const fieldsCheckedThrough = 19;
 
 /** The newest contract whose records `snapshots_v6` holds as they are. */
 const contractNineMaximum = runDetailsContract - 1;
+/**
+ * The newest contract whose records `snapshots_v8` holds as they are.
+ * Contract 18 adds `distanceMetres` to run details, which Fitness serves
+ * one run at a time and builds don't keep, so builds that declare 17 and
+ * 18 read the same records.
+ */
+const contractSeventeenMaximum = routineHistoryContract - 1;
 
 /**
  * The snapshot copies kept for builds that read an earlier generation of
@@ -372,7 +392,8 @@ const contractNineMaximum = runDetailsContract - 1;
  * `maximum` added, and names the stored contract as at most `maximum`.
  * Builds that declare 9 to 16 all read `snapshots_v6`, so its copy is one
  * the build that declares 9 reads. Later builds that declare 16 read
- * `snapshots_v7`. When a records contract adds record fields, this
+ * `snapshots_v7`, and builds that declare 17 or 18 read `snapshots_v8`.
+ * When a records contract adds record fields, this
  * build's tables move to a new generation, `withoutFieldsOf` lists the
  * fields, and the generation before becomes a mirror here.
  */
@@ -382,6 +403,7 @@ const mirrors = [
   { version: 5, maximum: watchSpeechContract - 1, marker: contractEightMarker },
   { version: 6, maximum: contractNineMaximum, marker: contractNineMarker },
   { version: 7, maximum: planHistoryContract, marker: contractSixteenMarker },
+  { version: 8, maximum: contractSeventeenMaximum, marker: contractSeventeenMarker },
 ] as const;
 
 function mirror(
@@ -392,7 +414,7 @@ function mirror(
   contract?: number,
   replicas: readonly (typeof mirrors)[number][] = mirrors,
 ) {
-  const [row] = db.getAllSync("SELECT contract FROM contracts_v8 WHERE owner = ?", owner);
+  const [row] = db.getAllSync("SELECT contract FROM contracts_v9 WHERE owner = ?", owner);
   const stored = contract ?? (row ? contractRow.parse(row).contract : 1);
   for (const replica of replicas) {
     // Builds that declare 9 to 16 open onboarding from a snapshot without
@@ -470,25 +492,27 @@ export function openTables(db: Database) {
     CREATE TABLE IF NOT EXISTS snapshots_v7 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS contracts_v7 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS snapshots_v8 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS pending_v8 (
+    CREATE TABLE IF NOT EXISTS contracts_v8 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS snapshots_v9 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS pending_v9 (
       operation_id TEXT PRIMARY KEY NOT NULL,
       owner TEXT NOT NULL,
       at INTEGER NOT NULL,
       item TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS pending_v8_owner ON pending_v8 (owner, at);
+    CREATE INDEX IF NOT EXISTS pending_v9_owner ON pending_v9 (owner, at);
     CREATE TABLE IF NOT EXISTS drafts (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
     CREATE TABLE IF NOT EXISTS deletion_handoffs (
       owner TEXT PRIMARY KEY NOT NULL,
       state TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS device (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS contracts_v8 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS forget_records_v8 AFTER DELETE ON drafts WHEN OLD.key = '${recordsMarker}'
+    CREATE TABLE IF NOT EXISTS contracts_v9 (owner TEXT PRIMARY KEY NOT NULL, contract INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS forget_records_v9 AFTER DELETE ON drafts WHEN OLD.key = '${recordsMarker}'
     BEGIN
-      DELETE FROM snapshots_v8 WHERE owner = OLD.owner;
-      DELETE FROM pending_v8 WHERE owner = OLD.owner;
-      DELETE FROM contracts_v8 WHERE owner = OLD.owner;
+      DELETE FROM snapshots_v9 WHERE owner = OLD.owner;
+      DELETE FROM pending_v9 WHERE owner = OLD.owner;
+      DELETE FROM contracts_v9 WHERE owner = OLD.owner;
       DELETE FROM snapshots_v3 WHERE owner = OLD.owner;
       DELETE FROM contracts_v3 WHERE owner = OLD.owner;
       DELETE FROM snapshots_v4 WHERE owner = OLD.owner;
@@ -499,6 +523,8 @@ export function openTables(db: Database) {
       DELETE FROM contracts_v6 WHERE owner = OLD.owner;
       DELETE FROM snapshots_v7 WHERE owner = OLD.owner;
       DELETE FROM contracts_v7 WHERE owner = OLD.owner;
+      DELETE FROM snapshots_v8 WHERE owner = OLD.owner;
+      DELETE FROM contracts_v8 WHERE owner = OLD.owner;
     END;
   `);
   const present = new Set(
@@ -512,8 +538,9 @@ export function openTables(db: Database) {
   db.withTransactionSync(() => {
     // Detect a removed marker even if a copied database lost the trigger.
     // Clear the mirrored snapshots before migrating older replicas.
-    const signedOut = "SELECT owner FROM snapshots_v8 WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)";
+    const signedOut = "SELECT owner FROM snapshots_v9 WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)";
     for (const table of [
+      "snapshots_v8",
       "snapshots_v7",
       "snapshots_v6",
       "snapshots_v5",
@@ -526,26 +553,35 @@ export function openTables(db: Database) {
       if (table === "snapshots" || table === "snapshots_v2") guardMirror(db, table);
       db.runSync(`DELETE FROM ${table} WHERE owner IN (${signedOut})`, recordsMarker);
     }
-    for (const table of ["contracts_v7", "contracts_v6", "contracts_v5", "contracts_v4", "contracts_v3"])
+    for (const table of [
+      "contracts_v8",
+      "contracts_v7",
+      "contracts_v6",
+      "contracts_v5",
+      "contracts_v4",
+      "contracts_v3",
+    ])
       db.runSync(`DELETE FROM ${table} WHERE owner IN (${signedOut})`, recordsMarker);
     db.runSync(
       `DELETE FROM drafts WHERE key IN (${olderMarkerList}) AND owner IN (${signedOut})`,
       ...olderMarkers,
       recordsMarker,
     );
-    for (const table of ["snapshots_v8", "pending_v8", "contracts_v8"])
+    for (const table of ["snapshots_v9", "pending_v9", "contracts_v9"])
       db.runSync(`DELETE FROM ${table} WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)`, recordsMarker);
-    // Builds that declare 9 to 16 keep their marker with their rows, as
-    // they did when `snapshots_v6` and `snapshots_v7` were their own, so
-    // rows without it were signed out.
+    // Builds that declare 9 to 18 keep their marker with their rows, as
+    // they did when `snapshots_v6`, `snapshots_v7` and `snapshots_v8` were
+    // their own, so rows without it were signed out.
     for (const [tables, marker] of [
       [["snapshots_v6", "pending_v6", "contracts_v6"], contractNineMarker],
       [["snapshots_v7", "pending_v7", "contracts_v7"], contractSixteenMarker],
+      [["snapshots_v8", "pending_v8", "contracts_v8"], contractSeventeenMarker],
     ] as const)
       for (const table of tables)
         if (present.has(table))
           db.runSync(`DELETE FROM ${table} WHERE owner NOT IN (SELECT owner FROM drafts WHERE key = ?)`, marker);
     for (const table of [
+      "pending_v8",
       "pending_v7",
       "pending_v6",
       "pending_v5",
@@ -557,11 +593,12 @@ export function openTables(db: Database) {
       if (!present.has(table)) continue;
       markMoved(db, table);
       db.runSync(
-        `INSERT OR IGNORE INTO pending_v8 (operation_id, owner, at, item) SELECT operation_id, owner, at, item FROM ${table}`,
+        `INSERT OR IGNORE INTO pending_v9 (operation_id, owner, at, item) SELECT operation_id, owner, at, item FROM ${table}`,
       );
       db.runSync(`DELETE FROM ${table}`);
     }
     for (const table of [
+      "snapshots_v8",
       "snapshots_v7",
       "snapshots_v6",
       "snapshots_v5",
@@ -572,9 +609,10 @@ export function openTables(db: Database) {
     ] as const) {
       if (!present.has(table)) continue;
       markMoved(db, table);
-      db.runSync(`INSERT OR IGNORE INTO snapshots_v8 (owner, records) SELECT owner, records FROM ${table}`);
+      db.runSync(`INSERT OR IGNORE INTO snapshots_v9 (owner, records) SELECT owner, records FROM ${table}`);
     }
     for (const table of [
+      "contracts_v8",
       "contracts_v7",
       "contracts_v6",
       "contracts_v5",
@@ -584,7 +622,7 @@ export function openTables(db: Database) {
     ] as const) {
       if (!present.has(table)) continue;
       db.runSync(
-        `INSERT OR IGNORE INTO contracts_v8 (owner, contract) SELECT owner, contract FROM ${table} WHERE owner IN (SELECT owner FROM drafts WHERE key = ?)`,
+        `INSERT OR IGNORE INTO contracts_v9 (owner, contract) SELECT owner, contract FROM ${table} WHERE owner IN (SELECT owner FROM drafts WHERE key = ?)`,
         recordsMarker,
       );
     }
@@ -610,9 +648,12 @@ const mirroredRow = z.object({ owner: z.string(), records: z.string(), contract:
  * those builds can't read, and the copies for builds before them may too.
  * Each such account's copies for those builds and earlier ones are made
  * again from that snapshot, the newest one those builds saved, with the
- * contract they saved it under. Later builds that declare 16 read every
- * record those builds saved, so their copy stays as it is, and an account
- * without one gets one from that snapshot.
+ * contract they saved it under. Later builds that declare 16 to 18 read
+ * every record those builds saved, so their copies stay as they are, and
+ * an account without one gets one from that snapshot. Builds that declare
+ * 17 or 18 keep their own records in `snapshots_v8` with a contract up to
+ * 18, which adds no record fields after 17, so that copy needs nothing
+ * made again.
  */
 function remirror(db: Database) {
   const rows = db.getAllSync(
@@ -630,14 +671,15 @@ function remirror(db: Database) {
     // Records a build that declares 9 to 16 saved are ones this build reads.
     const result = z.array(recordSchema).safeParse(parsed);
     if (!result.success) continue;
-    const later = db.getFirstSync("SELECT 1 FROM snapshots_v7 WHERE owner = ?", owner) !== null;
+    const kept = (version: number) =>
+      db.getFirstSync(`SELECT 1 FROM snapshots_v${version} WHERE owner = ?`, owner) !== null;
     mirror(
       db,
       owner,
       result.data,
       records,
       contract,
-      mirrors.filter((replica) => replica.maximum <= contractNineMaximum || !later),
+      mirrors.filter((replica) => replica.maximum <= contractNineMaximum || !kept(replica.version)),
     );
   }
 }
@@ -658,7 +700,7 @@ export function tableStorage(db: () => Database): SyncStorage {
     mark(db(), owner);
     const text = JSON.stringify(records);
     db().runSync(
-      "INSERT INTO snapshots_v8 (owner, records) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET records = excluded.records",
+      "INSERT INTO snapshots_v9 (owner, records) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET records = excluded.records",
       owner,
       text,
     );
@@ -666,16 +708,16 @@ export function tableStorage(db: () => Database): SyncStorage {
   };
   return {
     readSnapshot(owner) {
-      const row = db().getFirstSync("SELECT records FROM snapshots_v8 WHERE owner = ?", owner);
+      const row = db().getFirstSync("SELECT records FROM snapshots_v9 WHERE owner = ?", owner);
       return row ? z.array(recordSchema).parse(JSON.parse(recordsRow.parse(row).records)) : null;
     },
     writeSnapshot(owner, records, contract, settled = []) {
       db().withTransactionSync(() => {
         for (const operationId of settled)
-          db().runSync("DELETE FROM pending_v8 WHERE owner = ? AND operation_id = ?", owner, operationId);
+          db().runSync("DELETE FROM pending_v9 WHERE owner = ? AND operation_id = ?", owner, operationId);
         const text = writeRecords(owner, records);
         db().runSync(
-          "INSERT INTO contracts_v8 (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract",
+          "INSERT INTO contracts_v9 (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract",
           owner,
           contract,
         );
@@ -684,13 +726,13 @@ export function tableStorage(db: () => Database): SyncStorage {
     },
     readPending(owner) {
       return db()
-        .getAllSync("SELECT item FROM pending_v8 WHERE owner = ? ORDER BY at, operation_id", owner)
+        .getAllSync("SELECT item FROM pending_v9 WHERE owner = ? ORDER BY at, operation_id", owner)
         .map((row): Pending => pendingSchema.parse(JSON.parse(rowSchema.parse(row).item)));
     },
     addPending(owner, item) {
       db().withTransactionSync(() => {
         db().runSync(
-          "INSERT INTO pending_v8 (operation_id, owner, at, item) VALUES (?, ?, ?, ?)",
+          "INSERT INTO pending_v9 (operation_id, owner, at, item) VALUES (?, ?, ?, ?)",
           item.request.operationId,
           owner,
           item.at,
@@ -700,19 +742,19 @@ export function tableStorage(db: () => Database): SyncStorage {
       });
     },
     readContract(owner) {
-      const row = db().getFirstSync("SELECT contract FROM contracts_v8 WHERE owner = ?", owner);
+      const row = db().getFirstSync("SELECT contract FROM contracts_v9 WHERE owner = ?", owner);
       return row ? contractRow.parse(row).contract : null;
     },
     removePending(owner, operationId) {
       db().withTransactionSync(() => {
-        db().runSync("DELETE FROM pending_v8 WHERE owner = ? AND operation_id = ?", owner, operationId);
+        db().runSync("DELETE FROM pending_v9 WHERE owner = ? AND operation_id = ?", owner, operationId);
         mark(db(), owner);
       });
     },
     updatePending(owner, item) {
       db().withTransactionSync(() => {
         db().runSync(
-          "UPDATE pending_v8 SET item = ? WHERE owner = ? AND operation_id = ?",
+          "UPDATE pending_v9 SET item = ? WHERE owner = ? AND operation_id = ?",
           JSON.stringify(item),
           owner,
           item.request.operationId,
@@ -722,7 +764,7 @@ export function tableStorage(db: () => Database): SyncStorage {
     },
     acknowledge(owner, operationId, records, contract) {
       db().withTransactionSync(() => {
-        db().runSync("DELETE FROM pending_v8 WHERE owner = ? AND operation_id = ?", owner, operationId);
+        db().runSync("DELETE FROM pending_v9 WHERE owner = ? AND operation_id = ?", owner, operationId);
         const text = writeRecords(owner, records);
         if (contract === undefined) {
           // A reply without the contract comes from a release before it,
@@ -732,7 +774,7 @@ export function tableStorage(db: () => Database): SyncStorage {
           return;
         }
         db().runSync(
-          "INSERT INTO contracts_v8 (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract",
+          "INSERT INTO contracts_v9 (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract",
           owner,
           contract,
         );
@@ -906,7 +948,7 @@ export function tableDrafts(db: () => Database) {
   return drafts;
 }
 
-const accountTables = ["snapshots_v8", "pending_v8", "drafts", "contracts_v8"];
+const accountTables = ["snapshots_v9", "pending_v9", "drafts", "contracts_v9"];
 /** This build's account tables and the older build's that `db` has. */
 function tablesWithAccounts(db: Database) {
   const legacy = db
