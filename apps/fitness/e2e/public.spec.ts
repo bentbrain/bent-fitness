@@ -350,6 +350,10 @@ for (const width of [320, 360])
       await import(/* @vite-ignore */ harness);
     }, "/e2e/workout-harness.tsx");
     const exercise = "Supported one-arm row";
+    // The workout draws once its records load.
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`^${exercise}, `) }),
+    ).toBeVisible();
     await chooseSet(page, exercise, 1);
     const weight = (set: number) =>
       page.getByRole("spinbutton", {
