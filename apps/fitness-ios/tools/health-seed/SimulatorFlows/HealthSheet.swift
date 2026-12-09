@@ -21,29 +21,39 @@ enum HealthSheet {
     case past30Days = "Past 30 Days and Future Data"
   }
 
-  /// Taps Seed in Health Seed and allows write access, tapping Seed again
-  /// if HealthKit's request times out before its sheet appears, as it can on
-  /// a newly booted Simulator. On the iOS 27.2 Simulator the request can
-  /// instead wait without a sheet or an answer, so after `stall` seconds
-  /// with neither, Health Seed is relaunched and asks again.
-  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 420, stall: TimeInterval = 90) {
+  /// Taps Seed in Health Seed and allows write access. Each wait is for the
+  /// sheet or Health Seed's answer, whichever comes first. When HealthKit's
+  /// request times out before its sheet appears, as it can on a newly booted
+  /// Simulator, Health Seed shows Failed and Seed is tapped again. When the
+  /// request instead waits `stall` seconds with neither, as it can on the
+  /// iOS 27.2 Simulator, Health Seed is relaunched and asks again.
+  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240, stall: TimeInterval = 60) {
     let status = app.staticTexts["status"]
+    let sheet = app.cells[selectAll]
+    let next = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier == %@ OR (identifier == 'status' AND (label BEGINSWITH 'Seeded' OR label BEGINSWITH 'Failed'))",
+        selectAll)
+    ).firstMatch
     let deadline = Date().addingTimeInterval(timeout)
-    var asked = Date()
     app.buttons["seed"].tap()
-    while !status.label.hasPrefix("Seeded") && Date() < deadline {
-      if appears(in: app, timeout: 2) {
-        allowAll(in: app)
-        asked = Date()
-      }
-      if status.label.hasPrefix("Failed") {
-        app.buttons["seed"].tap()
-        asked = Date()
-      } else if Date().timeIntervalSince(asked) > stall && deadline.timeIntervalSinceNow > stall {
+    while deadline.timeIntervalSinceNow > 0 {
+      guard next.waitForExistence(timeout: min(stall, deadline.timeIntervalSinceNow)) else {
+        guard deadline.timeIntervalSinceNow > 0 else { return }
         app.terminate()
         app.launch()
         app.buttons["seed"].tap()
-        asked = Date()
+        continue
+      }
+      if status.label.hasPrefix("Seeded") { return }
+      if sheet.exists {
+        allowAll(in: app)
+        // The sheet closes before Health Seed answers.
+        _ = XCTWaiter.wait(
+          for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)],
+          timeout: 15)
+      } else {
+        app.buttons["seed"].tap()
       }
     }
   }
