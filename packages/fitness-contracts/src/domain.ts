@@ -101,7 +101,7 @@ const unique = <T>(items: readonly T[]) => new Set(items).size === items.length;
 export const customExercisePrefix = "custom-";
 /** The most custom exercises an account keeps. */
 export const maximumCustomExercises = 40;
-/** The most custom exercises an account can switch to the catalogue. */
+/** The most saved links from a custom exercise to a catalogue entry an account keeps. */
 export const maximumExerciseLinks = 500;
 /**
  * An exercise an assistant wrote for one account when the catalogue had

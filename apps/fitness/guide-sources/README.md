@@ -14,7 +14,7 @@ A source record holds:
 
 ## Adding an exercise
 
-1. Add the entry to `packages/fitness-contracts/src/catalogue.ts` with the names people also use for it in `aliases`. An exercise an assistant wrote for an account links to the entry when its name matches the entry's name or an alias and it records the exercise the same way.
+1. Add the entry to `packages/fitness-contracts/src/catalogue.ts` with the names people also use for it in `aliases`. `fitness_list_exercises` matches an assistant's search against the entry's name and its aliases, so the assistant finds the entry under any of them.
 2. Add the exercise id to the next records contract in `packages/fitness-contracts/src/app.ts`, since earlier app builds don't know it. See `apps/fitness/src/server/contract.ts` for the release order.
 3. Add its guide to `packages/fitness-contracts/src/guides.ts` with an empty `revision`, and its source record here, following the steps below.
 4. Until a sheet passes review, `bun scripts/guides.ts record <id>` records the guide and source checksums, and the apps show the guide without pictures. `install` adds the sheet later.
