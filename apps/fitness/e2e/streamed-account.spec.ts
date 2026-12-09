@@ -17,6 +17,7 @@ import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
+import { signedOutMessage } from "../src/account-guard";
 
 // Playwright turns the back/forward cache off unless asked. Launch options
 // apply to a whole file, and only the back/forward cache tests below go back
@@ -341,10 +342,15 @@ test("a page streamed for one account shows none of it when another signs in fro
 
 /**
  * Opens A's Food page while A's records are still on their way, and signs
- * A out and B in from another tab once Clerk on the page reports A. Returns
- * the checks the page sends that the streamed records are current.
+ * A out and B in from another tab once Clerk on the page reports A. With
+ * `staleWrite`, A's session cookies are then written back, as a tab that
+ * missed the sign-out writes them. Returns the checks the page sends that
+ * the streamed records are current.
  */
-async function switchWhileRecordsArrive(page: Page) {
+async function switchWhileRecordsArrive(
+  page: Page,
+  { staleWrite = false } = {},
+) {
   await page.goto("/");
   await signInAs(page, emailA);
   await giveSecretMeal(await ownerId(page));
@@ -375,8 +381,10 @@ async function switchWhileRecordsArrive(page: Page) {
         ? Reflect.get(clerk, "loaded") === true
         : false;
     });
+    const sessionA = (await page.context().cookies()).filter(isSessionCookie);
     // In another tab, A signs out and B signs in.
     await switchInAnotherTab(page, emailB);
+    if (staleWrite) await page.context().addCookies(sessionA);
   } finally {
     release();
     await change;
@@ -386,6 +394,9 @@ async function switchWhileRecordsArrive(page: Page) {
   expect(await sent).toContain(secretMeal);
   return checks;
 }
+/** Clerk's cookies that carry the session token and when it was issued. */
+const isSessionCookie = ({ name }: { name: string }) =>
+  name.startsWith("__session") || name.startsWith("__client_uat");
 /** The signed-out landing page. */
 const signedOutLanding = (page: Page) =>
   page.getByRole("button", { name: "Sign in" }).first();
@@ -417,19 +428,29 @@ test("records streamed for one account show none of it when a page that misses t
   page,
 }) => {
   // This page hears about the other tab's sign-out and sign-in only when
-  // Clerk next checks, so Clerk on it still reports A, and still writes
-  // A's session token, once B is signed in.
+  // Clerk next checks, so Clerk on it still reports A, and writes A's
+  // session token, still valid, back once B is signed in.
   await page.addInitScript(() =>
     Reflect.deleteProperty(window, "BroadcastChannel"),
   );
-  const checks = await switchWhileRecordsArrive(page);
+  const checks = await switchWhileRecordsArrive(page, { staleWrite: true });
   // Fitness confirms the session is still active, and who is signed in,
-  // before A's records show. A's session has ended, so the page locks, or
-  // goes to the signed-out landing page once Clerk here hears of it.
-  await expect(lockedMessage(page).or(signedOutLanding(page))).toBeVisible({
-    timeout: 20000,
-  });
+  // before A's records show. A's session has ended, so Fitness answers as
+  // for nobody signed in: the page shows that it couldn't confirm the
+  // sign-in, or locks once a request carries B's session.
+  await expect(
+    lockedMessage(page)
+      .or(page.getByText(signedOutMessage))
+      .or(signedOutLanding(page)),
+  ).toBeVisible({ timeout: 20000 });
   expect(checks.length).toBeGreaterThan(0);
+  expect(await secretShown(page)).toEqual({ shown: false });
+  // Clerk here hears that A signed out when it next refreshes A's token,
+  // within the token's minute, and the page goes to the signed-out landing
+  // page, unless it has locked.
+  await expect(lockedMessage(page).or(signedOutLanding(page))).toBeVisible({
+    timeout: 75000,
+  });
   expect(await secretShown(page)).toEqual({ shown: false });
   test.info().annotations.push({
     type: "account switch",
