@@ -10,6 +10,7 @@ on:
       # scripts/ci-scope.mjs, which also selects Quality's native suite.
       - package.json
       - bun.lock
+      - patches/**
       - bunfig.toml
       - turbo.json
       - ".github/actions/setup/**"
