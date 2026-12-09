@@ -148,10 +148,13 @@ const selectionCircleVariants = cva(
   },
 );
 
-/** A text link under the week list, underlined so it reads as one. */
+/**
+ * A quiet text link under the week list: regular weight in the muted colour,
+ * with a faint underline so it still reads as a link.
+ */
 const linkClass = cn(
   textLinkVariants({ kind: "standalone" }),
-  "text-meta underline disabled:cursor-default disabled:opacity-45 disabled:hover:decoration-1 data-disabled:cursor-default data-disabled:opacity-45 data-disabled:hover:decoration-1",
+  "text-meta font-normal text-muted-foreground underline decoration-current/40 hover:text-foreground hover:decoration-current/70 hover:decoration-1 disabled:cursor-default disabled:opacity-45 disabled:hover:text-muted-foreground disabled:hover:decoration-current/40 data-disabled:cursor-default data-disabled:opacity-45 data-disabled:hover:text-muted-foreground data-disabled:hover:decoration-current/40",
 );
 
 /** An icon-only button styled for the ink editing header bar. */
@@ -1019,7 +1022,7 @@ export function WeekEditor({
       </p>
       <div
         data-slot="week-edit-links"
-        className="flex flex-wrap gap-x-5 px-gutter pb-3"
+        className="flex flex-wrap justify-center gap-x-5 px-gutter pb-3"
       >
         <ConfirmButton
           className={linkClass}
