@@ -17,6 +17,7 @@ configure("postgresql://test:test@127.0.0.1:9/fitness_unit");
 const { sessionCheck, SessionUnconfirmed } =
   await import("../src/server/session");
 const { requireOwner, OwnerAccessError } = await import("../src/server/auth");
+const { whileLimited } = await import("../src/server/clerk-limit");
 const { signedOut } = await import("../src/server/signed-out");
 const { accountHeader } = await import("../src/account-guard");
 
@@ -371,6 +372,102 @@ describe("sessionCheck", () => {
   });
 });
 
+describe("whileLimited", () => {
+  /** A clock the waits move, and the waits Clerk's limits asked for. */
+  function limiter(
+    options: { retryWithinMs?: number; attempts?: number } = {},
+  ) {
+    let time = 0;
+    const waits: number[] = [];
+    return {
+      waits,
+      run<T>(call: () => Promise<T>) {
+        return whileLimited(call, {
+          ...options,
+          now: () => time,
+          wait: async (ms) => {
+            waits.push(ms);
+            time += ms;
+          },
+        });
+      },
+    };
+  }
+  /** A call that Clerk limits `times` times, then answers. */
+  function limitedCall(times: number, retryAfter?: number) {
+    let calls = 0;
+    const call = async () => {
+      calls++;
+      if (calls <= times) throw clerkError(429, { retryAfter });
+      return "answered";
+    };
+    return { call, calls: () => calls };
+  }
+
+  test("an answer comes back at once", async () => {
+    const { run, waits } = limiter();
+    expect(await run(async () => "answered")).toBe("answered");
+    expect(waits).toEqual([]);
+  });
+
+  test("a limited call runs again after the wait Clerk names", async () => {
+    const { run, waits } = limiter();
+    const { call, calls } = limitedCall(1, 2);
+    expect(await run(call)).toBe("answered");
+    expect(waits).toEqual([2000]);
+    expect(calls()).toBe(2);
+  });
+
+  test("without a named wait, each wait is twice the last", async () => {
+    const { run, waits } = limiter();
+    const { call } = limitedCall(2);
+    expect(await run(call)).toBe("answered");
+    expect(waits).toEqual([250, 500]);
+  });
+
+  test("a named wait of nothing still waits a little", async () => {
+    const { run, waits } = limiter();
+    const { call } = limitedCall(1, 0);
+    expect(await run(call)).toBe("answered");
+    expect(waits).toEqual([250]);
+  });
+
+  test("calls stop after three, with Clerk's limit", async () => {
+    const { run } = limiter();
+    const { call, calls } = limitedCall(5);
+    const error = await run(call).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(ClerkAPIResponseError);
+    expect((error as ClerkAPIResponseError).status).toBe(429);
+    expect(calls()).toBe(3);
+  });
+
+  test("a wait past the time allowed isn't waited", async () => {
+    const { run, waits } = limiter();
+    const { call, calls } = limitedCall(1, 4);
+    await expect(run(call)).rejects.toBeInstanceOf(ClerkAPIResponseError);
+    expect(waits).toEqual([]);
+    expect(calls()).toBe(1);
+  });
+
+  test("other failures aren't tried again", async () => {
+    const { run, waits } = limiter();
+    let calls = 0;
+    const failing = async () => {
+      calls++;
+      throw clerkError(502);
+    };
+    await expect(run(failing)).rejects.toBeInstanceOf(ClerkAPIResponseError);
+    await expect(
+      run(async () => {
+        calls++;
+        throw new Error("Network unreachable");
+      }),
+    ).rejects.toThrow("Network unreachable");
+    expect(calls).toBe(2);
+    expect(waits).toEqual([]);
+  });
+});
+
 describe("the browser's account", () => {
   test("is the account of an active session", async () => {
     fake.reset();
@@ -410,5 +507,47 @@ describe("the browser's account", () => {
     // Nothing is kept, so the session works once Clerk answers.
     fake.sessionsFail = null;
     expect(await requireOwner()).toBe(user);
+  });
+
+  test("is confirmed once Clerk stops limiting the user lookup", async () => {
+    fake.reset();
+    const user = "user_synthetic_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 2;
+    fake.usersRetryAfter = 0;
+    expect(await requireOwner()).toBe(user);
+    expect(fake.userLookups).toBe(3);
+  });
+
+  test("is nobody when the session ends while the user lookup waits for Clerk", async () => {
+    fake.reset();
+    const user = "user_synthetic_ends_while_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 1;
+    fake.usersRetryAfter = 1;
+    const ending = setTimeout(
+      () => fake.endedSessions.add(browserSession(user)),
+      100,
+    );
+    try {
+      await expect(requireOwner()).rejects.toBeInstanceOf(OwnerAccessError);
+      expect(fake.userLookups).toBe(2);
+    } finally {
+      clearTimeout(ending);
+    }
+  });
+
+  test("fails while Clerk keeps limiting the user lookup", async () => {
+    fake.reset();
+    const user = "user_synthetic_still_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 10;
+    fake.usersRetryAfter = 0;
+    const error = await requireOwner().catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(ClerkAPIResponseError);
+    expect(fake.userLookups).toBe(3);
   });
 });
