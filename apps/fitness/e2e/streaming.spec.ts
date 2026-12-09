@@ -910,7 +910,8 @@ test("sign-in waits for the browser while the page loads, and links work from th
   const released = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() === "script") await released;
-    await route.continue();
+    // Falls back to the context's routes, so the feedback service stays stubbed.
+    await route.fallback();
   });
   // Signed out, the sign-in buttons wait for the page's scripts.
   const opening = page.goto("/");
@@ -932,7 +933,7 @@ test("sign-in waits for the browser while the page loads, and links work from th
   );
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() === "script") await releasedAgain;
-    await route.continue();
+    await route.fallback();
   });
   const reopening = page.goto("/");
   await expect(page.locator("[data-skeleton]")).toBeVisible();
