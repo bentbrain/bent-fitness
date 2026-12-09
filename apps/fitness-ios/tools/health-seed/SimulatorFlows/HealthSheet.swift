@@ -26,7 +26,7 @@ enum HealthSheet {
   /// a newly booted Simulator. On the iOS 27.2 Simulator the request can
   /// instead wait without a sheet or an answer, so after `stall` seconds
   /// with neither, Health Seed is relaunched and asks again.
-  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240, stall: TimeInterval = 90) {
+  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 420, stall: TimeInterval = 90) {
     let status = app.staticTexts["status"]
     let deadline = Date().addingTimeInterval(timeout)
     var asked = Date()

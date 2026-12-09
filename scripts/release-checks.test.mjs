@@ -599,7 +599,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const flows = job("simulator-flow");
   assert.ok(
     flows.includes(
-      "    name: Simulator flow (${{ matrix.label }})\n    needs: simulator-build\n    runs-on: xcode-27\n    # Room for two attempts on new Simulators, with cleanup, inside the limit.\n    timeout-minutes: 25\n",
+      "    name: Simulator flow (${{ matrix.label }})\n    needs: simulator-build\n    runs-on: xcode-27\n    # Room for two attempts on new Simulators, with cleanup, inside the limit.\n    timeout-minutes: 45\n",
     ),
   );
   for (const [label, flow] of [
@@ -614,8 +614,8 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       ),
     );
   }
-  // The flow's time budget ends 22.5 minutes after the job started, and the two steps after it
-  // take at most a minute each, so the 25-minute limit never cuts an attempt, its cleanup or
+  // The flow's time budget ends 42.5 minutes after the job started, and the two steps after it
+  // take at most a minute each, so the 45-minute limit never cuts an attempt, its cleanup or
   // a failed flow's upload short, however long setup takes.
   const started = flows.indexOf(
     'echo "FLOW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"\n',
@@ -623,7 +623,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   assert.ok(started > 0 && started < flows.indexOf("uses: actions/checkout@"));
   assert.ok(
     flows.includes(
-      "FLOW: ${{ matrix.flow }}\n        run: |\n          budget=$((FLOW_JOB_STARTED + 1350 - $(date +%s)))\n",
+      "FLOW: ${{ matrix.flow }}\n        run: |\n          budget=$((FLOW_JOB_STARTED + 2550 - $(date +%s)))\n",
     ),
   );
   assert.ok(
@@ -782,7 +782,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       ];
     }),
   );
-  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 25
+  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 45
   // and the builds at 20.
   const limit = (name) =>
     name === "codeql-swift-tools"
@@ -790,7 +790,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       : jobs[name].needs.includes("codeql-swift-build")
         ? 32
         : jobs[name].needs.length
-          ? 25
+          ? 45
           : 20;
   for (const name of declared.filter((name) => jobs[name].macos))
     assert.ok(jobs[name].minutes <= limit(name), `${name} runs too long`);
@@ -820,7 +820,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
   // Every job running to its limit: a build, then a flow or a CodeQL replay, then the aggregate.
   const worst = (name) =>
     jobs[name].minutes + Math.max(0, ...jobs[name].needs.map(worst));
-  assert.equal(worst("verification"), 54);
+  assert.equal(worst("verification"), 67);
 });
 
 test("the required browser aggregate only admits successful work or an intentional empty matrix", async () => {

@@ -70,14 +70,14 @@ const cleanupMs = 120_000;
 // Kept at the end of the budget for the harness to stop, dropping its schema.
 // A harness still running then is killed.
 const stopMs = 30_000;
-// An attempt starts only with this much time left before its cleanup. On CI
-// the fastest passing attempts take about 7½ minutes, from creating the
-// Simulator to the end of the flow, and an attempt runs on to its deadline.
-// A first attempt that waits out the 150-second sign-in can leave under 8
-// minutes, and 7 still lets the retry start.
-const attemptMs = 420_000;
+// An attempt starts only with this much time left before its cleanup. On
+// CI's iOS 27.2 Simulators, passing attempts take about 11 to 12 minutes,
+// from creating the Simulator to the end of the flow, and an attempt runs on
+// to its deadline. A first attempt that waits out Health Seed's 7 minutes
+// still leaves 15 for the retry.
+const attemptMs = 900_000;
 // With a budget, a Simulator that boots or installs slowly ends its attempt early.
-const bootMs = 240_000;
+const bootMs = 300_000;
 const installMs = 180_000;
 
 // The harness has a minute to start answering, each request included.
