@@ -1,5 +1,6 @@
 import { displayLoad, loadWording, toKg, workoutSchema } from "@bent/fitness-contracts/domain";
 import type { Settings, Workout } from "@bent/fitness-contracts/domain";
+import { pairsSetInputs } from "../week/workout/inputs";
 
 type Units = Settings["units"];
 type SetEntry = Workout["exercises"][number]["sets"][number];
@@ -14,6 +15,19 @@ const isLoad = (key: string) => key.endsWith(":loadKg");
 export const fieldKey = (exercise: number, set: number, field: InputField) => `${exercise}:${set}:${field}`;
 export const setKeys = (exercise: number, set: number) =>
   (["loadKg", "value", "right", "rir"] satisfies InputField[]).map((field) => fieldKey(exercise, set, field));
+
+/**
+ * How a corrected set lays out its inputs, matching the workout screen and
+ * the website at the same width. "paired" shows them two to a row: four
+ * inputs on a screen narrower than 360 points, and every row at large text
+ * sizes. "dense" keeps four inputs in one row with narrow padding and
+ * centred values, so a weight such as 12.25 shows in full. "row" is one row
+ * of three inputs or fewer.
+ */
+export function correctionInputLayout(count: number, screenWidth: number, large: boolean) {
+  if (large || pairsSetInputs(count, screenWidth)) return "paired";
+  return count > 3 ? "dense" : "row";
+}
 
 /** The saved value of a field as the editor displays it. */
 function savedText(workout: Workout, key: string, units: Units) {

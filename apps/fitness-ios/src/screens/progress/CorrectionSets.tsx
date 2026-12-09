@@ -1,6 +1,6 @@
 import { useTabNavigation } from "../../navigation/hooks";
 import { useAccount } from "../../account/AccountProvider";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { loadWording } from "@bent/fitness-contracts/domain";
 import type { Settings, Workout } from "@bent/fitness-contracts/domain";
 import { Button, IconButton } from "../../ui/Button";
@@ -8,9 +8,11 @@ import { Card } from "../../ui/Layout";
 import { Symbol } from "../../ui/Symbol";
 import { AppText, AppTextInput } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
+import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { helpTitle, prescriptionText } from "../shared/exercise";
-import { fieldKey, setKeys } from "./correction-inputs";
+import { setInputs } from "../week/workout/inputs";
+import { correctionInputLayout, fieldKey, setKeys } from "./correction-inputs";
 import type { InputField } from "./correction-inputs";
 
 type SetEntry = Workout["exercises"][number]["sets"][number];
@@ -36,6 +38,7 @@ function SetInput({
   set,
   field,
   integer,
+  layout,
 }: {
   inputs: CorrectionInputs;
   label: string;
@@ -44,10 +47,16 @@ function SetInput({
   set: number;
   field: InputField;
   integer: boolean;
+  layout: ReturnType<typeof correctionInputLayout>;
 }) {
   const key = fieldKey(exercise, set, field);
   return (
-    <View className="min-w-[72px] flex-1 gap-1">
+    <View
+      className={cn(
+        "flex-1 gap-1",
+        layout === "paired" ? "min-w-[45%]" : layout === "dense" ? "min-w-0" : "min-w-[72px]",
+      )}
+    >
       <AppText textRole="caption" tone="muted" numberOfLines={1}>
         {caption}
       </AppText>
@@ -60,7 +69,11 @@ function SetInput({
         keyboardType={integer ? "number-pad" : "decimal-pad"}
         inputMode={integer ? "numeric" : "decimal"}
         selectTextOnFocus
-        className={cn("min-h-11 px-3 py-2.5", inputs.errors[key] && "border-danger-foreground")}
+        className={cn(
+          "min-h-11 py-2.5",
+          layout === "dense" ? "px-0.5 text-center" : "px-3",
+          inputs.errors[key] && "border-danger-foreground",
+        )}
         numeric
         testID={`correction-${key.replaceAll(":", "-")}`}
       />
@@ -72,10 +85,13 @@ function SetInput({
 export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: CorrectionInputs }) {
   const navigation = useTabNavigation<"ProgressTab">();
   const { settings } = useAccount();
+  const large = useLargeText();
+  const { width } = useWindowDimensions();
   const units = inputs.units;
   return workout.exercises.map((exercise, ei) => {
     const p = exercise.prescription;
     const unit = p.mode === "seconds" ? "seconds" : "reps";
+    const layout = correctionInputLayout(setInputs(p, units).length, width, large);
     return (
       <Card key={ei} testID={`correction-exercise-${ei}`}>
         <View className="flex-row items-start gap-3">
@@ -113,7 +129,7 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
               )}
               testID={`correction-set-${ei}-${si}`}
             >
-              <View className="flex-row items-end gap-2">
+              <View className={cn("flex-row gap-2", layout === "paired" ? "items-center" : "items-end")}>
                 <View
                   className="size-8 items-center justify-center rounded-full bg-card"
                   accessibilityElementsHidden
@@ -123,48 +139,63 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
                     {si + 1}
                   </AppText>
                 </View>
-                {loadWording(p, units).weighed ? (
+                {/* Four inputs pair up below 360 points and at large text sizes,
+                    as on the workout screen, each under its own heading. */}
+                <View
+                  className={cn(
+                    "min-w-0 flex-1 flex-row items-end",
+                    layout === "paired" ? "flex-wrap gap-x-1.5 gap-y-2" : "gap-2",
+                  )}
+                >
+                  {loadWording(p, units).weighed ? (
+                    <SetInput
+                      inputs={inputs}
+                      label={`${name} weight, ${loadWording(p, units).unit}`}
+                      caption={loadWording(p, units).heading}
+                      exercise={ei}
+                      set={si}
+                      field="loadKg"
+                      integer={false}
+                      layout={layout}
+                    />
+                  ) : null}
                   <SetInput
                     inputs={inputs}
-                    label={`${name} weight, ${loadWording(p, units).unit}`}
-                    caption={loadWording(p, units).heading}
+                    label={`${name} ${p.side ? "left " : ""}${unit}`}
+                    caption={
+                      p.mode === "seconds" ? (p.side ? "Left seconds" : "Seconds") : p.side ? "Left reps" : "Reps"
+                    }
                     exercise={ei}
                     set={si}
-                    field="loadKg"
-                    integer={false}
-                  />
-                ) : null}
-                <SetInput
-                  inputs={inputs}
-                  label={`${name} ${p.side ? "left " : ""}${unit}`}
-                  caption={p.mode === "seconds" ? (p.side ? "Left seconds" : "Seconds") : p.side ? "Left reps" : "Reps"}
-                  exercise={ei}
-                  set={si}
-                  field="value"
-                  integer={p.mode === "reps"}
-                />
-                {p.side ? (
-                  <SetInput
-                    inputs={inputs}
-                    label={`${name} right ${unit}`}
-                    caption={p.mode === "seconds" ? "Right seconds" : "Right reps"}
-                    exercise={ei}
-                    set={si}
-                    field="right"
+                    field="value"
                     integer={p.mode === "reps"}
+                    layout={layout}
                   />
-                ) : null}
-                {p.mode === "reps" ? (
-                  <SetInput
-                    inputs={inputs}
-                    label={`${name} reps in reserve`}
-                    caption="Reps left"
-                    exercise={ei}
-                    set={si}
-                    field="rir"
-                    integer
-                  />
-                ) : null}
+                  {p.side ? (
+                    <SetInput
+                      inputs={inputs}
+                      label={`${name} right ${unit}`}
+                      caption={p.mode === "seconds" ? "Right seconds" : "Right reps"}
+                      exercise={ei}
+                      set={si}
+                      field="right"
+                      integer={p.mode === "reps"}
+                      layout={layout}
+                    />
+                  ) : null}
+                  {p.mode === "reps" ? (
+                    <SetInput
+                      inputs={inputs}
+                      label={`${name} reps in reserve`}
+                      caption="Reps left"
+                      exercise={ei}
+                      set={si}
+                      field="rir"
+                      integer
+                      layout={layout}
+                    />
+                  ) : null}
+                </View>
               </View>
               <View className="flex-row flex-wrap items-center gap-2">
                 <Pressable
