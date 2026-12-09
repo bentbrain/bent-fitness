@@ -135,6 +135,8 @@ beforeAll(async () => {
   expect(created).toContain("fitness_records");
 }, 90_000);
 
+// The hook waits up to 5 seconds for the stop request and 10 for the harness
+// to exit before killing it, so it needs longer than the default 5 seconds.
 afterAll(async () => {
   // A harness a failed test left running stops, dropping its schema, or is killed.
   if (harness?.exitCode === null) {
@@ -152,7 +154,7 @@ afterAll(async () => {
     }
   }
   await sql?.end();
-});
+}, 30_000);
 
 test.skipIf(!sql)(
   "runs a reset after one whose client stopped waiting has finished",
