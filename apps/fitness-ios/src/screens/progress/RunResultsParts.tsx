@@ -84,7 +84,8 @@ function Head({ children, className }: { children: string; className?: string })
   );
 }
 
-type Fact = { icon: SFSymbol; text: string; label: string; key: string };
+type FactKey = "heartRate" | "climb" | "energy" | "weather" | "effort";
+type Fact = { icon: SFSymbol; text: string; label: string; key: FactKey };
 
 /** The run's other figures, as icons with numbers. */
 function runFacts(details: RunDetails): Fact[] {
@@ -145,18 +146,42 @@ const factsRowClass = "mt-3 flex-row flex-wrap gap-x-3 gap-y-1";
 const factClass = "flex-row items-center gap-1";
 const factTextClass = "font-mono text-[13px] leading-4";
 
-/** A full line of figures, one of each kind, to size the skeleton from. */
-const placeholderFacts = ["000", "000 m", "000", "00°", "0/10"];
+/**
+ * Each figure's slot: at least as wide as this text in the current text
+ * size, while loading and once loaded. A full line of figures then wraps
+ * onto the same rows as its skeleton.
+ */
+const factSlots: Record<FactKey, string> = {
+  heartRate: "000",
+  climb: "000 m",
+  energy: "000",
+  weather: "00°",
+  effort: "0/10",
+};
+
+/** A figure's text in its slot. The slot's text has no height, so it only sets the width. */
+function FactText({ slot, text }: { slot: FactKey; text: string }) {
+  return (
+    <View>
+      <AppText tone="muted" numeric className={factTextClass}>
+        {text}
+      </AppText>
+      <AppText numeric className={cn(factTextClass, "h-0 opacity-0")} {...hidden}>
+        {factSlots[slot]}
+      </AppText>
+    </View>
+  );
+}
 
 /**
- * Holds the figures' line while the details load. Each placeholder is laid
- * out like a figure with hidden text, so it grows with the text size and
- * wraps onto the same rows as a full line of figures.
+ * Holds the figures' line while the details load: one placeholder per
+ * figure, each in its figure's slot, so it grows with the text size and
+ * wraps like a full line of figures.
  */
 function FactsSkeleton() {
   return (
     <View className={factsRowClass} {...hidden} testID="run-results-facts-loading">
-      {placeholderFacts.map((text, index) => (
+      {Object.values(factSlots).map((text, index) => (
         <View key={index} className={factClass}>
           <View className="size-[15px]" />
           <AppText numeric className={cn(factTextClass, "opacity-0")}>
@@ -277,9 +302,7 @@ export function RunHeader({
           {facts.map((fact) => (
             <View key={fact.key} accessible accessibilityLabel={fact.label} className={factClass}>
               <Symbol name={fact.icon} size={15} tintColorClassName="accent-foreground-muted" />
-              <AppText tone="muted" numeric className={factTextClass}>
-                {fact.text}
-              </AppText>
+              <FactText slot={fact.key} text={fact.text} />
             </View>
           ))}
         </View>
