@@ -1516,6 +1516,49 @@ function WorkoutExercises({
       ?.focus();
     focusToggle.current = null;
   });
+  // An agent's choice of set can remove the control the person has focus
+  // on, such as the old set's Controlled or an exercise's close control,
+  // and focus would fall to the page. It moves to a control nearby in the
+  // same exercise instead.
+  const lostFocus = useRef<{
+    element: Element;
+    exercise: string;
+    set: string | undefined;
+  } | null>(null);
+  const choose = (place: SetPlace, source?: string) => {
+    const active = document.activeElement;
+    const exercise = active?.closest<HTMLElement>("[data-slot=exercise]");
+    lostFocus.current =
+      source === "agent" &&
+      active &&
+      exercise &&
+      list.current?.contains(exercise)
+        ? {
+            element: active,
+            exercise: exercise.dataset.exercise ?? "",
+            set: active.closest<HTMLElement>("[data-slot=set]")?.dataset.set,
+          }
+        : null;
+    onSelect(place);
+  };
+  useLayoutEffect(() => {
+    const lost = lostFocus.current;
+    lostFocus.current = null;
+    if (!lost || lost.element.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const exercise = list.current?.querySelector(
+      `[data-exercise="${lost.exercise}"]`,
+    );
+    (
+      (lost.set !== undefined &&
+        exercise?.querySelector<HTMLElement>(
+          `[data-set="${lost.set}"] [data-set-number]`,
+        )) ||
+      exercise?.querySelector<HTMLElement>("[data-exercise-toggle]") ||
+      exercise?.querySelector<HTMLElement>("[data-selected] [data-set-number]")
+    )?.focus();
+  });
   // Exercises with a value to check stay open, so a refused save or Finish
   // shows its field.
   const flagged = new Set(
@@ -1626,7 +1669,7 @@ function WorkoutExercises({
                       ? selected.setIndex
                       : undefined
                   }
-                  onSelect={onSelect}
+                  onSelect={choose}
                   act={act}
                   onClose={
                     kept(ei) ? undefined : (source) => toggle(ei, false, source)
@@ -1727,7 +1770,7 @@ function ExerciseCard({
   current: boolean;
   /** The selected set, when it is in this exercise. */
   selected: number | undefined;
-  onSelect: (place: SetPlace) => void;
+  onSelect: (place: SetPlace, source?: string) => void;
   act: (place: SetPlace, change: Partial<SetEntry>, source?: string) => void;
   /** Closes an exercise opened by a click; absent for one kept open. */
   onClose?: (source?: string) => void;
@@ -1877,20 +1920,21 @@ function SetRow({
   units: Settings["units"];
   inputs: WorkoutInputs;
   selected: boolean;
-  onSelect: (place: SetPlace) => void;
+  onSelect: (place: SetPlace, source?: string) => void;
   act: (place: SetPlace, change: Partial<SetEntry>, source?: string) => void;
   /** The last result for this set, as "16 kg × 12 reps". */
   last: string | undefined;
 }) {
   const { exerciseIndex: ei, setIndex: si } = place;
   const state = setState(set, selected);
-  const select = () => {
-    if (!selected) onSelect(place);
+  const select = (source?: string) => {
+    if (!selected) onSelect(place, source);
   };
   const paired = pairsFields(fields);
   return (
     <div
       data-slot="set"
+      data-set={si}
       data-state={set.done ? "done" : set.skipped ? "skipped" : undefined}
       data-selected={selected || undefined}
       className="group/set relative isolate grid gap-2.5 border-t border-border px-4 py-3 transition-colors data-selected:bg-muted"
@@ -1900,13 +1944,14 @@ function SetRow({
         className={cn("flex items-center gap-2", paired && "max-sm:gap-1.5")}
       >
         <Button
+          data-set-number
           aria-pressed={selected}
           aria-label={`${name}, ${planStateLabel(state).toLowerCase()}`}
           // A press selects before the last set's blur can show a message
           // and move this button. Touch sends mousedown only for a completed
           // tap. A click covers keys and agents.
-          onMouseDown={select}
-          onClick={select}
+          onMouseDown={() => select()}
+          onClick={(_event, details) => select(details.source)}
           className="flex min-h-11 w-12 flex-none items-center rounded-md"
         >
           <SetMark state={state} number={si + 1} />
@@ -1941,7 +1986,7 @@ function SetRow({
                 spec={spec}
                 boxed={selected}
                 dense={paired}
-                onEdit={select}
+                onEdit={() => select()}
               />
             </div>
           ))}

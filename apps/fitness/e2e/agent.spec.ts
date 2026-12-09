@@ -1706,6 +1706,66 @@ test("a click in another exercise reaches its set after an agent moves the selec
   expect(failures).toEqual([]);
 });
 
+test("focus stays in the exercise when an agent's choice of set removes the focused control", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  await startPastWorkout(page);
+  const bar = page.locator("[data-slot=set-bar]");
+  const press = async (label: string) => {
+    const result = await act(page, [
+      {
+        ref:
+          (await snapshot(page)).find((entry) => entry.label === label)?.ref ??
+          "",
+        action: "press",
+      },
+    ]);
+    expect(result.ok, result.error?.message).toBe(true);
+  };
+  // The person is on Goblet squat set 1's Controlled when the agent opens
+  // the bench press and selects its first set.
+  const controlled = page.getByRole("checkbox", {
+    name: "Controlled (Goblet squat set 1)",
+  });
+  await controlled.focus();
+  await expect(controlled).toBeFocused();
+  await press("Flat dumbbell bench press, planned, 0 of 3 sets done");
+  await expect(controlled).toBeFocused();
+  await press("Flat dumbbell bench press set 1, planned");
+  await expect(
+    bar.getByRole("button", {
+      name: "Flat dumbbell bench press set 1 complete",
+      exact: true,
+    }),
+  ).toBeVisible();
+  // Controlled left with the selection; focus moves to its set's number.
+  await expect(controlled).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Goblet squat set 1, / }),
+  ).toBeFocused();
+  // The person opens the row and is on its close control when the agent
+  // selects one of its sets, which keeps it open without one. Focus moves
+  // to the selected set's number.
+  await openExercise(page, "Supported one-arm row");
+  const toggle = page.locator("[data-exercise-toggle='2']");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.focus();
+  await press("Supported one-arm row set 1, planned");
+  await expect(toggle).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Supported one-arm row set 1, / }),
+  ).toBeFocused();
+  await expect(
+    bar.getByRole("button", {
+      name: "Supported one-arm row set 1 complete",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(failures).toEqual([]);
+});
+
 test("an assistant's approval doesn't carry over to a changed record", async ({
   page,
 }) => {

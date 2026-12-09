@@ -1,8 +1,12 @@
 import { Window } from "happy-dom";
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, mock, test } from "bun:test";
 
 // The workout runs in a browser; happy-dom supplies the document, storage
-// and media queries.
+// and media queries. The server confirms the signed-in account for the
+// assistant's tools.
+await mock.module("../src/server/account-check", () => ({
+  confirmAccount: async () => null,
+}));
 const browser = new Window({
   url: "https://fitness.bent.build/workout",
   width: 1280,
@@ -38,6 +42,19 @@ for (const name of [...replaced, ...added]) {
   );
 }
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+// The browser's WebMCP, which holds the assistant's tools by their names
+// without the page's suffix.
+type Tool = { name: string; execute: (input: unknown) => Promise<unknown> };
+const tools = new Map<string, Tool>();
+Object.defineProperty(document, "modelContext", {
+  configurable: true,
+  value: {
+    registerTool: async (tool: Tool) => {
+      tools.set(tool.name.replace(/_[0-9a-f]+$/, ""), tool);
+    },
+    unregisterTool: async () => {},
+  },
+});
 afterAll(async () => {
   for (const name of replaced) Reflect.set(globalThis, name, previous[name]);
   for (const name of added) Reflect.deleteProperty(globalThis, name);
@@ -55,8 +72,11 @@ const { formatDuration } = await import("@bent/fitness-contracts/timing");
 const { AccountContext } = await import("../src/components/account-context");
 const { WorkoutEditor } = await import("../src/components/workout");
 const { useSync } = await import("../src/sync");
+const { AgentBridge } = await import("../src/components/agent");
+const { showAccount } = await import("../src/account-guard");
 
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
+import { z } from "zod";
 
 const owner = "user_workout_screen";
 const date = "2026-03-25";
@@ -70,6 +90,7 @@ const setInputPending = () => {};
 /** Renders the workout screen for a synthetic workout. */
 async function render(workout: Workout) {
   localStorage.clear();
+  const hide = showAccount(owner);
   let record: RecordEntry = {
     id: workoutId,
     revision: 1,
@@ -98,6 +119,7 @@ async function render(workout: Workout) {
       {
         value: { sync, settings, date, today: date, owner, setInputPending },
       },
+      createElement(AgentBridge, { readSaveStatus: sync.readSaveStatus }),
       entry?.data.kind === "workout"
         ? createElement(WorkoutEditor, {
             entry: { ...entry, data: entry.data },
@@ -125,7 +147,32 @@ async function render(workout: Workout) {
   return async () => {
     await act(async () => root.unmount());
     container.remove();
+    hide();
   };
+}
+
+const entrySchema = z.object({ ref: z.string(), label: z.string().optional() });
+
+/** Presses the control with `label`, as an assistant does. */
+async function agentPress(label: string) {
+  const snapshot = z
+    .array(entrySchema)
+    .parse(await tools.get("snapshot")?.execute({}));
+  const ref = snapshot.find((entry) => entry.label === label)?.ref;
+  if (!ref) throw new Error(`Missing ${label}`);
+  let result: unknown;
+  await act(async () => {
+    result = await tools
+      .get("act")
+      ?.execute({ steps: [{ ref, action: "press" }] });
+    await settle();
+  });
+  expect(z.object({ ok: z.boolean() }).parse(result).ok).toBe(true);
+}
+
+/** The control with this accessible name. */
+function named(label: string) {
+  return document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
 }
 
 /** The rest panel's caption, beside its timer icon. */
@@ -203,5 +250,57 @@ test("a rest already running when the workout opens shows no length or bar", asy
   expect(document.querySelector("[aria-label='Skip rest']")).not.toBeNull();
   expect(caption()).toBe("");
   expect(bar()).toBeNull();
+  await close();
+});
+
+test("focus stays in the exercise when an assistant's choice of set removes the focused control", async () => {
+  const close = await render(createWorkout(settings, routine, date, false, []));
+  // The person is on Goblet squat set 1's Controlled when the assistant
+  // opens the bench press and selects its first set.
+  const controlled = [
+    ...document.querySelectorAll<HTMLElement>(
+      "[data-slot=set] [role=checkbox]",
+    ),
+  ].find((box) => box.closest("[data-set='0']"));
+  controlled?.focus();
+  expect(document.activeElement).toBe(controlled ?? null);
+  await agentPress("Flat dumbbell bench press, planned, 0 of 3 sets done");
+  expect(document.activeElement).toBe(controlled ?? null);
+  await agentPress("Flat dumbbell bench press set 1, planned");
+  expect(
+    named("Flat dumbbell bench press set 1 complete")?.closest(
+      "[data-slot=set-bar]",
+    ),
+  ).not.toBeNull();
+  // Controlled left with the selection; focus moves to its set's number.
+  expect(controlled?.isConnected).toBe(false);
+  expect(document.activeElement).toBe(named("Goblet squat set 1, planned"));
+
+  // The person opens a row and is on its close control when the assistant
+  // selects one of its sets, which keeps it open without one. Focus moves
+  // to the selected set's number.
+  await act(async () => {
+    named("Supported one-arm row, planned, 0 of 3 sets done")?.click();
+    await settle();
+  });
+  const toggle = document.querySelector<HTMLElement>(
+    "[data-exercise-toggle='2']",
+  );
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  toggle?.focus();
+  await agentPress("Supported one-arm row set 1, planned");
+  expect(toggle?.isConnected).toBe(false);
+  expect(document.activeElement).toBe(
+    named("Supported one-arm row set 1, in progress"),
+  );
+  await close();
+});
+
+test("an assistant's choice of set leaves focus where it is when its control stays", async () => {
+  const close = await render(createWorkout(settings, routine, date, false, []));
+  const reps = named("Goblet squat set 2 reps");
+  reps?.focus();
+  await agentPress("Goblet squat set 3, planned");
+  expect(document.activeElement).toBe(reps);
   await close();
 });
