@@ -24,6 +24,7 @@ describe("places among items that read the same", () => {
 
   test("normalises case, accents, punctuation and sharp s", () => {
     expect(matchKey("  Péanut,  BUTTER ")).toBe("peanut butter");
+    expect(matchKey("Chicken·Rice")).toBe("chicken rice");
     expect(matchKey("Straße")).toBe("strasse");
     expect(matchKey("STRAẞE")).toBe("strasse");
     expect(loggedMealNames(["Café", "Cafe"])).toEqual([

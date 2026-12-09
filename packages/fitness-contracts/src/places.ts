@@ -1,4 +1,4 @@
-const diacritics = /\p{Diacritic}/gu;
+const combiningMarks = /\p{Mn}/gu;
 
 /**
  * Each item's place among the items that share its key, such as "1 of 2", in
@@ -25,7 +25,7 @@ export function matchKey(text: string) {
   return text
     .replace(/[ßẞ]/g, "ss")
     .normalize("NFD")
-    .replace(diacritics, "")
+    .replace(combiningMarks, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
