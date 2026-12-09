@@ -18,7 +18,8 @@ import { applySchema } from "./apply-schema";
  * onboarding. `POST /__reset?today=run` plans a run for today, so Week and
  * Search offer a run on any day of the week. Resets run one at a time: a
  * reset starts after the one before it finishes, including one whose client
- * stopped waiting. `POST /__seed`
+ * stopped waiting. A reset that fails answers 500 and the harness keeps
+ * serving. `POST /__seed`
  * fills the account with three weeks of synthetic training, food and
  * weigh-ins for screenshots. Start it with
  * `apps/fitness-ios/scripts/flows.mjs`.
@@ -414,7 +415,13 @@ test.skipIf(!configured)(
             sent.runs = 0;
           });
           resets = reset.catch(() => undefined);
-          await reset;
+          try {
+            await reset;
+          } catch (error) {
+            // The harness keeps serving, and the next reset starts again from a fresh schema.
+            console.error(error);
+            return fail(500, `The reset failed: ${String(error)}`);
+          }
           return new Response(null, { status: 204 });
         }
         // Fitness ends every sign-in: tokens stop working and their
