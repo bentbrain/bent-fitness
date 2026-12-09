@@ -227,10 +227,11 @@ type Resend = {
  * Clerk still reports the session `session` named before sending, as when
  * Fitness couldn't confirm the session for a moment. With
  * `whileUnavailable`, a refusal because account services are unavailable
- * runs again after each one, with the waits `unavailableRetryWait` sets. A
- * session that has ended signs the page out instead, and the refusal
- * stands. Once `signal` aborts, the refusal stands at once, even while
- * Clerk is still checking.
+ * runs again after each one, with the waits `unavailableRetryWait` sets,
+ * while Clerk still reports the session. It doesn't wait for Clerk's check,
+ * which the refusal started: see `checkAnswer`. A session that has ended
+ * signs the page out instead, and the refusal stands. Once `signal` aborts,
+ * the refusal stands at once, even while Clerk is still checking.
  */
 export async function sendAfterSignInCheck<T>(
   send: () => Promise<T>,
@@ -254,25 +255,20 @@ export async function sendAfterSignInCheck<T>(
       if (!(error instanceof SignedOut) || before === null) throw error;
       const unavailable =
         whileUnavailable && error instanceof ServicesUnavailable;
-      // A refusal too late for another run stands without waiting for Clerk.
-      if (
-        unavailable
-          ? unavailableRetryWait(runs, now() - started) === null
-          : resent
-      )
-        throw error;
-      if (!unavailable) resent = true;
-      await unlessAborted(checkSignIn(), signal);
+      if (unavailable) {
+        const wait = unavailableRetryWait(runs, now() - started);
+        if (wait === null) throw error;
+        await unlessAborted(pause(wait), signal);
+        // The wait can run long, as while the tab is in the background.
+        if (!unavailableRetryStarts(now() - started)) throw error;
+      } else {
+        if (resent) throw error;
+        resent = true;
+        await unlessAborted(checkSignIn(), signal);
+        if (signal.aborted || session() !== before) throw error;
+        await unlessAborted(pause(retryMs), signal);
+      }
       if (signal.aborted || session() !== before) throw error;
-      // Clerk's check can run long, so the wait is set again once it's done.
-      const wait = unavailable
-        ? unavailableRetryWait(runs, now() - started)
-        : retryMs;
-      if (wait === null) throw error;
-      await unlessAborted(pause(wait), signal);
-      if (signal.aborted || session() !== before) throw error;
-      // The wait can run long too.
-      if (unavailable && !unavailableRetryStarts(now() - started)) throw error;
     }
   }
 }

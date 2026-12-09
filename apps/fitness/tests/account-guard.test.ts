@@ -699,45 +699,43 @@ test("a first load runs again while account services are unavailable, for as lon
     }),
   ).rejects.toThrow(guard.ServicesUnavailable);
   expect(slow.sent()).toBe(1);
-  // A Clerk check that ends too late for another run starts no wait.
-  const checked = unavailableFor(100);
-  let checkedTime = 0;
-  const checkedWaits: number[] = [];
-  const stopSlowCheck = guard.checkSignInWith(async () => {
-    checkedTime += 19_500;
-  });
-  await expect(
-    guard.sendAfterSignInCheck(checked.send, () => session, live, {
-      whileUnavailable: true,
-      now: () => checkedTime,
-      pause: async (ms) => {
-        checkedWaits.push(ms);
-      },
-    }),
-  ).rejects.toThrow(guard.ServicesUnavailable);
-  expect(checked.sent()).toBe(1);
-  expect(checkedWaits).toEqual([]);
-  stopSlowCheck();
-  // A refusal that comes too late for another run shows at once, without
-  // waiting for Clerk's check.
-  const stopStalledCheck = guard.checkSignInWith(
-    () => new Promise<void>(() => {}),
+  // Clerk's check, still running, holds back no run. It never settles, so
+  // this uses a page of its own.
+  const checking = await freshGuard("unavailable while Clerk checks");
+  checking.checkSignInWith(() => new Promise<void>(() => {}));
+  expect(() => checking.checkAnswer("user_a", "", true)).toThrow(
+    checking.ServicesUnavailable,
   );
+  let checkingSent = 0;
+  const checkingClock = clock();
+  expect(
+    await checking.sendAfterSignInCheck(
+      async () => {
+        checkingSent++;
+        if (checkingSent <= 2) throw new checking.ServicesUnavailable();
+        return "records";
+      },
+      () => session,
+      live,
+      { whileUnavailable: true, ...checkingClock },
+    ),
+  ).toBe("records");
+  expect(checkingSent).toBe(3);
+  expect(checkingClock.waits).toEqual([1000, 2000]);
+  // A refusal that comes too late for another run shows at once.
   let lateTime = 0;
-  const late = await guard
+  const late = await checking
     .sendAfterSignInCheck(
       async () => {
         lateTime = 19_500;
-        throw new guard.ServicesUnavailable();
+        throw new checking.ServicesUnavailable();
       },
       () => session,
       live,
       { whileUnavailable: true, now: () => lateTime },
     )
     .catch((error: unknown) => error);
-  expect(late).toBeInstanceOf(guard.ServicesUnavailable);
-  stopStalledCheck();
-  guard.checkSignInWith(async () => undefined);
+  expect(late).toBeInstanceOf(checking.ServicesUnavailable);
 
   // After the first load, the refusal runs once more, as for nobody.
   const later = unavailableFor(100);
