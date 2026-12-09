@@ -29,11 +29,15 @@ export function TextLink({ label, onPress, disabled, className, testID, accessib
         haptic("selection");
         onPress();
       }}
-      className={cn("min-h-11 justify-center self-center active:opacity-60", disabled && "opacity-40", className)}
+      className={cn("min-h-11 justify-center self-center", disabled && "opacity-40", className)}
     >
-      <AppText textRole="footnote" tone="muted" className="underline">
-        {label}
-      </AppText>
+      {/* Pressing turns the label to the foreground colour, as hovering does
+          on the website, so it keeps full contrast while held. */}
+      {({ pressed }) => (
+        <AppText textRole="footnote" tone={pressed ? "default" : "muted"} className="underline">
+          {label}
+        </AppText>
+      )}
     </Pressable>
   );
 }
