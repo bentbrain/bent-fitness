@@ -1,13 +1,17 @@
 import Foundation
 
 /// Sending run details: each run carries what Health recorded during it once
-/// a reply says Fitness stores them (records contract 11).
+/// a reply says Fitness stores them (records contract 11). Once a reply says
+/// Fitness also stores the workout's total distance (records contract 18),
+/// every run goes again with its details, so earlier runs gain it too.
 extension SyncEngine {
   struct Uploaded {
     var outcomes: [DeviceOutcome]
     var timezone: String?
     /// The reply said Fitness stores run details.
-    var runDetails: Bool
+    var runDetails = false
+    /// The reply said Fitness stores the workout's total distance in them.
+    var workoutDistance = false
   }
 
   /// Sends the earlier half, then the later one.
@@ -19,18 +23,27 @@ extension SyncEngine {
     let second = try await upload(Array(samples[half...]), expectedTimezone: expectedTimezone, details: details)
     return Uploaded(
       outcomes: first.outcomes + second.outcomes, timezone: second.timezone ?? first.timezone,
-      runDetails: first.runDetails || second.runDetails)
+      runDetails: first.runDetails || second.runDetails,
+      workoutDistance: first.workoutDistance || second.workoutDistance)
   }
 
-  /// Starts sending run details once a reply says Fitness stores them.
+  /// Starts sending run details once a reply says Fitness stores them, and
+  /// sending every run again once a reply says Fitness stores the workout's
+  /// total distance in them. When no run has gone again with its details
+  /// yet, that first resend carries the distance, so there's no second one.
   func noteRunDetails(_ result: Uploaded, in state: inout SyncState) {
+    if result.workoutDistance && state.workoutDistance == nil {
+      let covered = state.runDetails.map { $0.resent != true && $0.through == nil } ?? true
+      state.workoutDistance = RunDetailsProgress(resent: covered ? true : nil)
+    }
     if result.runDetails && state.runDetails == nil { state.runDetails = RunDetailsProgress() }
   }
 
-  /// Asks Fitness whether it stores run details with a request that holds
-  /// no samples, for a sync that had nothing to send.
+  /// Asks Fitness whether it stores run details, and the workout's total
+  /// distance in them, with a request that holds no samples, for a sync that
+  /// had nothing to send.
   func probeRunDetails(_ state: inout SyncState) async throws {
-    guard state.runDetails == nil, state.paused[.run] == nil else { return }
+    guard state.runDetails == nil || state.workoutDistance == nil, state.paused[.run] == nil else { return }
     do {
       let result = try await upload([], expectedTimezone: nil, probe: true)
       if let timezone = result.timezone { state.accountTimezone = timezone }
@@ -43,12 +56,16 @@ extension SyncEngine {
 
   /// Sends every run since the cutoff again with its details, oldest first,
   /// once Fitness stores them and the app has asked for the Health types
-  /// they read. Fitness already decided these runs, so their outcomes don't
-  /// count in the run summary. A run Fitness accepted without a distance
-  /// goes again too. Progress is kept after each request, so a stopped run
-  /// picks up where it left off.
-  func resendRunDetails(_ state: inout SyncState) async throws {
-    guard var progress = state.runDetails, progress.resent != true, state.paused[.run] == nil else { return }
+  /// they read: `\.runDetails` once Fitness stores run details, then
+  /// `\.workoutDistance` once it stores the workout's total distance in
+  /// them. Fitness already decided these runs, so their outcomes don't count
+  /// in the run summary. A run Fitness accepted without a distance goes
+  /// again too. Progress is kept after each request, so a stopped run picks
+  /// up where it left off, and each resend runs once per account.
+  func resendRunDetails(
+    _ state: inout SyncState, _ resend: WritableKeyPath<SyncState, RunDetailsProgress?>
+  ) async throws {
+    guard var progress = state[keyPath: resend], progress.resent != true, state.paused[.run] == nil else { return }
     guard try await read({ try await source.runDetailAccessAsked() }) else { return }
     let time = now()
     var from = max(progress.through ?? state.cutoff, state.cutoff)
@@ -71,6 +88,7 @@ extension SyncEngine {
           apply(result.outcomes, sent: chunk, to: &state, counts: &ignored)
           state.runsWithoutDistance = withoutDistance
           if let timezone = result.timezone { state.accountTimezone = timezone }
+          noteRunDetails(result, in: &state)
         } catch let UploadFailure.needsCorrection(message) {
           state.paused[.run] = message
           try await commit(state)
@@ -79,12 +97,12 @@ extension SyncEngine {
         // Samples are read from their start onwards, so the next read
         // begins just after this run.
         progress.through = last.start.addingTimeInterval(0.001)
-        state.runDetails = progress
+        state[keyPath: resend] = progress
         try await commit(state)
       }
       if let waiting {
         progress.through = all[waiting].start
-        state.runDetails = progress
+        state[keyPath: resend] = progress
         try await commit(state)
         return
       }
@@ -92,7 +110,7 @@ extension SyncEngine {
       progress.through = end
     }
     progress.resent = true
-    state.runDetails = progress
+    state[keyPath: resend] = progress
     try await commit(state)
   }
 
@@ -118,6 +136,7 @@ extension SyncEngine {
       apply(result.outcomes, sent: runs, to: &state, counts: &ignored)
       state.runsWithoutDistance = withoutDistance
       if let timezone = result.timezone { state.accountTimezone = timezone }
+      noteRunDetails(result, in: &state)
     } catch let UploadFailure.needsCorrection(message) {
       state.paused[.run] = message
     }

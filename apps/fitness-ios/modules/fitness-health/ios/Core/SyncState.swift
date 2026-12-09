@@ -83,7 +83,7 @@ public struct RunDetailsProgress: Codable, Sendable, Equatable {
   /// Every run since the cutoff has been sent with its details.
   public var resent: Bool?
 
-  public init() {}
+  public init(resent: Bool? = nil) { self.resent = resent }
 }
 
 public struct SyncState: Codable, Sendable, Equatable {
@@ -117,6 +117,10 @@ public struct SyncState: Codable, Sendable, Equatable {
   public var approvedWithoutDistance: Set<String> = []
   /// Present once a reply says Fitness stores run details.
   public var runDetails: RunDetailsProgress?
+  /// Present once a reply says Fitness stores the workout's total distance
+  /// in run details (records contract 18). Runs sent before then go again
+  /// with their details once the resend for `runDetails` is done.
+  public var workoutDistance: RunDetailsProgress?
 
   /// The runs waiting for distance access that the user has not chosen to
   /// send yet, by sample UUID, sorted. The status screen shows these, and

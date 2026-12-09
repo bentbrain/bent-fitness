@@ -235,6 +235,10 @@ public struct DeviceReply: Codable, Sendable, Equatable {
   /// Fitness stores run details, so runs are sent with them, including runs
   /// sent before. Fitness releases before records contract 11 leave it out.
   public let runDetails: Bool?
+  /// Fitness stores the workout's total distance in run details (records
+  /// contract 18), so runs sent before go again with their details.
+  /// Fitness releases before records contract 18 leave it out.
+  public let workoutDistance: Bool?
 
   /// Decodes a reply and checks it: the device kind, each code with its
   /// result, and exactly one outcome per submitted (ref, type).

@@ -86,6 +86,12 @@ export const DeviceReply = z.object({
    * before then leave it out.
    */
   runDetails: z.literal(true).optional(),
+  /**
+   * Fitness stores the workout's total distance in run details (records
+   * contract 18), so the device sends every run it synced before again
+   * with its details. Fitness releases before then leave it out.
+   */
+  workoutDistance: z.literal(true).optional(),
 });
 export type DeviceReply = z.infer<typeof DeviceReply>;
 

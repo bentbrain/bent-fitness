@@ -189,6 +189,7 @@ async function sync(runs: Run[], device = secret) {
   return (await response.json()) as {
     outcomes: { ref: string; code: string }[];
     runDetails?: true;
+    workoutDistance?: true;
   };
 }
 async function runs() {
@@ -224,6 +225,7 @@ test.skipIf(!configured)(
     const reply = await sync([{ ref: ref(), details }]);
     expect(reply.outcomes[0]?.code).toBe("new");
     expect(reply.runDetails).toBeUndefined();
+    expect(reply.workoutDistance).toBeUndefined();
     const run = await onlyRun();
     expect(run.data.details).toBeUndefined();
     expect(await loadRunDetails(owner, run.id, appContract)).toBeNull();
@@ -269,12 +271,18 @@ test.skipIf(!configured || appContract < workoutDistanceContract)(
     const withDistance = { ...details, distanceMetres: 5412.4 };
     await storeContractForTests(workoutDistanceContract - 1);
     const sample = ref();
-    await sync([{ ref: sample, details: withDistance }]);
+    const before = await sync([{ ref: sample, details: withDistance }]);
+    // The reply asks for the details, not yet for the distance.
+    expect(before.runDetails).toBe(true);
+    expect(before.workoutDistance).toBeUndefined();
     const run = await onlyRun();
     // Until then, the rest of the details are stored without it.
     await summary(run.id, details);
     await storeContractForTests(workoutDistanceContract);
-    await sync([{ ref: sample, details: withDistance }]);
+    // The reply says Fitness stores it, so the iPhone sends earlier runs again.
+    const after = await sync([{ ref: sample, details: withDistance }]);
+    expect(after.runDetails).toBe(true);
+    expect(after.workoutDistance).toBe(true);
     const stored = await loadRunDetails(owner, run.id, appContract);
     expect(stored?.details).toEqual(withDistance);
     expect((await onlyRun()).data.details?.version).toBe(stored?.version);

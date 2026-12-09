@@ -28,6 +28,7 @@ import type { Entity, RecordEntry } from "@bent/fitness-contracts/domain";
 import {
   runDetailsContract,
   runDetailsFor,
+  workoutDistanceContract,
 } from "@bent/fitness-contracts/run-details";
 import { withPlannedRun } from "@bent/fitness-contracts/week";
 import { agentScopes, authenticateImport } from "./auth";
@@ -838,12 +839,14 @@ async function importDeviceHealth(
     )
       throw new TimezoneChanged(timezone);
     const { decisions } = await decide(change, records, samples);
+    const contract = await change.contract();
     const reply: DeviceReply = {
       kind: "device",
       accountTimezone: timezone,
       outcomes: deviceOutcomes(samples.entries, decisions),
-      ...((await change.contract()) >= runDetailsContract
-        ? { runDetails: true as const }
+      ...(contract >= runDetailsContract ? { runDetails: true as const } : {}),
+      ...(contract >= workoutDistanceContract
+        ? { workoutDistance: true as const }
         : {}),
     };
     // Checked before the import commits, so a reply that cannot account for

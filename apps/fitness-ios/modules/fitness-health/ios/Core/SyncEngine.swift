@@ -197,10 +197,11 @@ public struct SyncEngine: Sendable {
         }
         try await recheckDeferred(&state, counts: &counts)
         // Sync now with nothing new to send still learns whether Fitness
-        // stores run details.
+        // stores run details and the workout's distance in them.
         if force && counts.isEmpty { try await probeRunDetails(&state) }
-        let caughtUp = state.runDetails?.resent == true
-        try await resendRunDetails(&state)
+        let caughtUp = state.runDetails?.resent == true && (state.workoutDistance.map { $0.resent == true } ?? true)
+        try await resendRunDetails(&state, \.runDetails)
+        if state.runDetails?.resent == true { try await resendRunDetails(&state, \.workoutDistance) }
         if force && caughtUp { try await resendRecentRunDetails(&state) }
       }
     } catch let stop as RunStop {
@@ -320,7 +321,7 @@ public struct SyncEngine: Sendable {
   func upload(
     _ samples: [HealthSample], expectedTimezone: String?, details: Bool = false, probe: Bool = false
   ) async throws -> Uploaded {
-    guard !samples.isEmpty || probe else { return Uploaded(outcomes: [], timezone: nil, runDetails: false) }
+    guard !samples.isEmpty || probe else { return Uploaded(outcomes: [], timezone: nil) }
     let runs = samples.filter { $0.kind == .run }
     if details, runs.count > limits.detailedRuns, samples.count > 1 {
       return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)
@@ -342,7 +343,9 @@ public struct SyncEngine: Sendable {
     try await fence()
     switch await api.importSamples(request, key: session.key) {
     case let .accepted(reply):
-      return Uploaded(outcomes: reply.outcomes, timezone: reply.accountTimezone, runDetails: reply.runDetails == true)
+      return Uploaded(
+        outcomes: reply.outcomes, timezone: reply.accountTimezone, runDetails: reply.runDetails == true,
+        workoutDistance: reply.workoutDistance == true)
     case .split:
       guard samples.count > 1 else { throw UploadFailure.needsCorrection("A single sample is too large to send.") }
       return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)

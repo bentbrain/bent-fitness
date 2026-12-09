@@ -426,6 +426,102 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertEqual(sentDetails(h).count, 1)
   }
 
+  func testEveryRunGoesAgainOnceFitnessStoresTheWorkoutDistance() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start), Sample.run(2, date("2026-11-19T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertNil(h.state.workoutDistance)
+    XCTAssertEqual(sentDetails(h).count, 2)
+    // Fitness raises to records contract 18. A new run's reply says so,
+    // and the same sync sends every earlier run again with its details.
+    h.fitness.storeWorkoutDistance(true)
+    h.health.add(Sample.run(3, date("2026-11-20T06:00:00+10:00")))
+    h.health.details(Sample.id(3), details)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.workoutDistance?.resent, true)
+    let refs = h.fitness.sentRefs
+    XCTAssertEqual(refs.filter { $0 == Sample.run(1, noon).ref }.count, 3)
+    XCTAssertEqual(refs.filter { $0 == Sample.run(3, noon).ref }.count, 2)
+    XCTAssertEqual(sentDetails(h).count, 6)
+    XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
+    // It happens once: later syncs send only what's new.
+    let before = h.fitness.received.count
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.received.count, before)
+  }
+
+  func testOneResendCarriesTheDistanceWhenFitnessAlreadyStoresItOnTheFirstReply() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start), Sample.run(2, date("2026-11-19T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.health.details(Sample.id(2), details)
+    h.fitness.storeRunDetails(true)
+    h.fitness.storeWorkoutDistance(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertEqual(h.state.workoutDistance?.resent, true)
+    // The backfill sent each run without details, then the resend once with them.
+    XCTAssertEqual(h.fitness.sentRefs.filter { $0 == Sample.run(1, noon).ref }.count, 2)
+    XCTAssertEqual(sentDetails(h).count, 2)
+  }
+
+  func testSyncNowWithNothingNewLearnsThatFitnessStoresTheWorkoutDistance() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, date("2026-11-12T06:00:00+10:00")))
+    h.health.details(Sample.id(1), details)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(sentDetails(h).count, 1)
+    h.fitness.storeWorkoutDistance(true)
+    // An automatic sync with nothing to send makes no request.
+    let sent = h.fitness.received.count
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.received.count, sent)
+    // Sync now asks with an empty request, then sends the run again.
+    try await h.engine().run(mode: .foreground, force: true)
+    XCTAssertEqual(h.fitness.received[sent].refs, [])
+    XCTAssertEqual(h.state.workoutDistance?.resent, true)
+    XCTAssertEqual(sentDetails(h).count, 2)
+  }
+
+  func testTheDistanceResendResumesAfterAStopAndFollowsAnUnfinishedDetailsResend() async throws {
+    var h = harness()
+    h.limits.detailedRuns = 2
+    for day in 11...15 {
+      h.health.add(Sample.run(day, date("2026-11-\(day)T06:00:00+10:00")))
+      h.health.details(Sample.id(day), details)
+    }
+    try await h.engine().run(mode: .foreground)
+    // The details resend stopped part way, then Fitness stored 18.
+    var state = h.state
+    state.runDetails = RunDetailsProgress()
+    state.runDetails?.through = date("2026-11-13T06:00:00+10:00").addingTimeInterval(0.001)
+    try h.storage.save(state)
+    h.fitness.storeRunDetails(true)
+    h.fitness.storeWorkoutDistance(true)
+    let sent = h.fitness.received.count
+    // The second distance resend request's reply is lost.
+    h.fitness.script(.pass, .pass, .pass, .loseReply)
+    await XCTAssertThrowsRunStop(try await h.engine().run(mode: .foreground, force: true))
+    XCTAssertEqual(h.state.runDetails?.resent, true)
+    XCTAssertNotNil(h.state.workoutDistance)
+    XCTAssertNil(h.state.workoutDistance?.resent)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.state.workoutDistance?.resent, true)
+    let resent = h.fitness.received.dropFirst(sent)
+    XCTAssertTrue(resent.allSatisfy { $0.refs.count <= 2 })
+    // Days 14 and 15 finished the details resend; then 11 to 15 went
+    // again, the lost request's two runs twice.
+    let refs = resent.flatMap(\.refs)
+    XCTAssertEqual(refs.filter { $0 == Sample.run(11, noon).ref }.count, 1)
+    XCTAssertEqual(refs.filter { $0 == Sample.run(13, noon).ref }.count, 2)
+    XCTAssertEqual(refs.filter { $0 == Sample.run(15, noon).ref }.count, 2)
+  }
+
   func testARunWhoseDistanceCantBeReadYetHoldsTheResendUntilALaterSync() async throws {
     let h = harness()
     let later = date("2026-11-19T06:00:00+10:00")

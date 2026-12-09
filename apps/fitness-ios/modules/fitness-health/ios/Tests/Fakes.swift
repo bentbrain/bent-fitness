@@ -182,6 +182,7 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
     var today: String?
     var onRequest: (@Sendable (Int) -> Void)?
     var runDetails = false
+    var workoutDistance = false
   }
   private let state = Locked(State())
 
@@ -198,6 +199,9 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
   func onRequest(_ body: (@Sendable (Int) -> Void)?) { state.with { $0.onRequest = body } }
   /// Replies say Fitness stores run details, as from records contract 11.
   func storeRunDetails(_ stores: Bool) { state.with { $0.runDetails = stores } }
+  /// Replies also say Fitness stores the workout's total distance in run
+  /// details, as from records contract 18.
+  func storeWorkoutDistance(_ stores: Bool) { state.with { $0.workoutDistance = stores } }
 
   func send(_ request: URLRequest) async -> HTTPReply? {
     let script: Script? = state.with { $0.scripts.isEmpty ? nil : $0.scripts.removeFirst() }
@@ -250,6 +254,7 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
       }
       var reply: [String: Any] = ["kind": "device", "accountTimezone": state.timezone, "outcomes": outcomes]
       if state.runDetails { reply["runDetails"] = true }
+      if state.workoutDistance { reply["workoutDistance"] = true }
       return HTTPReply(status: 200, body: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data())
     }
   }
