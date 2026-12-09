@@ -14,6 +14,7 @@ export default defineConfig({
     "agent.spec.ts",
     "streaming.spec.ts",
     "streamed-account.spec.ts",
+    "workout-header.spec.ts",
   ],
   // The provider checks run on the browser projects against the main server.
   projects: config.projects
