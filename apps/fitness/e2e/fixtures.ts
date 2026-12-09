@@ -25,14 +25,21 @@ async function stubFeedbackService(context: BrowserContext) {
         return route.fulfill({ contentType: "text/javascript", body: kept });
       // A failed fetch reaches the page as it would without the stub, and the
       // next request tries again.
-      const response = await fetch(`${toolbar.server}${pathname}`).catch(
-        () => null,
-      );
-      if (!response) return route.abort("failed");
-      if (!response.ok) return route.fulfill({ status: response.status });
-      const body = await response.text();
-      loaders.set(pathname, body);
-      return route.fulfill({ contentType: "text/javascript", body });
+      const fetched = await fetch(`${toolbar.server}${pathname}`)
+        .then(async (response) =>
+          response.ok
+            ? { body: await response.text() }
+            : { status: response.status },
+        )
+        // A dropped connection, before or during the body, aborts the request.
+        .catch(() => null);
+      if (!fetched) return route.abort("failed");
+      if ("status" in fetched) return route.fulfill({ status: fetched.status });
+      loaders.set(pathname, fetched.body);
+      return route.fulfill({
+        contentType: "text/javascript",
+        body: fetched.body,
+      });
     }
     if (pathname === "/toolbar")
       return route.fulfill({
