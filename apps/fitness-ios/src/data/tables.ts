@@ -326,14 +326,22 @@ function settingsWithLoads(maximum: number, settings: Settings): Settings {
   // earlier builds can open, without them.
   return settingsFit(named) ? named : settings;
 }
-function withExerciseLoads(maximum: number, data: Entity): Entity {
+/**
+ * `data` naming the load type of each exercise builds that declare
+ * `maximum` don't know. Fitness refuses a correction that changes a
+ * finished workout's prescription, so finished workouts and corrections
+ * name only exercises no build up to `newest` that reads the copy knows:
+ * a build that doesn't know one can't save while Fitness stores the
+ * contract that added it.
+ */
+function withExerciseLoads(maximum: number, newest: number, data: Entity): Entity {
   switch (data.kind) {
     case "settings":
       return settingsWithLoads(maximum, data);
     case "workout":
-      return workoutWithLoads(maximum, data);
+      return workoutWithLoads(data.finishedAt ? newest : maximum, data);
     case "workoutCorrection": {
-      const replacement = data.replacement && workoutWithLoads(maximum, data.replacement);
+      const replacement = data.replacement && workoutWithLoads(newest, data.replacement);
       return replacement === data.replacement ? data : { ...data, replacement };
     }
     default:
@@ -352,16 +360,16 @@ function withoutNewerFields(maximum: number, data: Entity): Entity {
 /**
  * `data` without the record fields that contracts after `maximum` added,
  * naming the load type of each exercise builds that declare `maximum`
- * don't know.
+ * don't know, for a copy that builds up to `newest` read.
  */
-export function readableBy(maximum: number, data: Entity): Entity {
-  return withExerciseLoads(maximum, withoutNewerFields(maximum, data));
+export function readableBy(maximum: number, data: Entity, newest = maximum): Entity {
+  return withExerciseLoads(maximum, newest, withoutNewerFields(maximum, data));
 }
 
-/** `record` as builds that declare `maximum` can read it. */
-function projectRecord(record: RecordEntry, maximum: number): RecordEntry {
+/** `record` as the builds that read `replica` can read it. */
+function projectRecord(record: RecordEntry, { maximum, newest }: (typeof mirrors)[number]): RecordEntry {
   const readable = withoutNewerFields(maximum, record.data);
-  const data = withExerciseLoads(maximum, readable);
+  const data = withExerciseLoads(maximum, newest, readable);
   if (data === record.data) return record;
   // An offline edit to a downgrade copy must conflict if a newer build later
   // sends the older queue, since the copy omits fields that live records
@@ -386,6 +394,7 @@ const contractNineMaximum = runDetailsContract - 1;
  * The snapshot copies kept for builds that read an earlier generation of
  * tables. Each holds the records without the fields that contracts after
  * `maximum` added, and names the stored contract as at most `maximum`.
+ * `newest` is the newest contract a build that reads it declares.
  * Builds that declare 9 to 16 all read `snapshots_v6`, so its copy is one
  * the build that declares 9 reads. Later builds that declare 16 read
  * `snapshots_v7`. When a records contract adds record fields, this
@@ -393,11 +402,16 @@ const contractNineMaximum = runDetailsContract - 1;
  * fields, and the generation before becomes a mirror here.
  */
 const mirrors = [
-  { version: 3, maximum: multipleSessionsContract - 1, marker: contractSixMarker },
-  { version: 4, maximum: mealDetailsContract - 1, marker: contractSevenMarker },
-  { version: 5, maximum: watchSpeechContract - 1, marker: contractEightMarker },
-  { version: 6, maximum: contractNineMaximum, marker: contractNineMarker },
-  { version: 7, maximum: planHistoryContract, marker: contractSixteenMarker },
+  {
+    version: 3,
+    maximum: multipleSessionsContract - 1,
+    newest: multipleSessionsContract - 1,
+    marker: contractSixMarker,
+  },
+  { version: 4, maximum: mealDetailsContract - 1, newest: mealDetailsContract - 1, marker: contractSevenMarker },
+  { version: 5, maximum: watchSpeechContract - 1, newest: watchSpeechContract - 1, marker: contractEightMarker },
+  { version: 6, maximum: contractNineMaximum, newest: planHistoryContract, marker: contractNineMarker },
+  { version: 7, maximum: planHistoryContract, newest: planHistoryContract, marker: contractSixteenMarker },
 ] as const;
 
 function mirror(
@@ -421,7 +435,7 @@ function mirror(
     db.runSync(
       `INSERT INTO snapshots_v${replica.version} (owner, records) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET records = excluded.records`,
       owner,
-      stored > replica.maximum ? JSON.stringify(records.map((record) => projectRecord(record, replica.maximum))) : text,
+      stored > replica.maximum ? JSON.stringify(records.map((record) => projectRecord(record, replica))) : text,
     );
     db.runSync(
       `INSERT INTO contracts_v${replica.version} (owner, contract) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET contract = excluded.contract`,

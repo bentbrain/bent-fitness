@@ -664,6 +664,12 @@ describe("device storage", () => {
     const records = z.array(recordSchema).parse([
       { id: settingsId, revision: 10, updatedAt: "2026-11-20T00:00:00.000Z", data: settings },
       { id: "00000000-0000-4000-8000-00000000015b", revision: 1, updatedAt: "2026-11-20T00:00:00.000Z", data: workout },
+      {
+        id: "00000000-0000-4000-8000-00000000015c",
+        revision: 1,
+        updatedAt: "2026-11-21T00:00:00.000Z",
+        data: { ...workout, date: "2026-11-21", startedAt: "2026-11-21T07:00:00.000Z", finishedAt: null },
+      },
     ]);
     storage.writeSnapshot(owner, records, 17);
     expect(storage.readSnapshot(owner)).toEqual(records);
@@ -671,10 +677,11 @@ describe("device storage", () => {
       JSON.parse(
         String(sqlite.query(`SELECT records FROM snapshots_v${version} WHERE owner = ?`).values(owner)[0]?.[0]),
       ) as RecordEntry[];
-    // Builds that read snapshots_v3 to snapshots_v6 declare 6 to 14 and
-    // don't know the floor exercises. The goblet squat is one they know.
+    // Builds that read snapshots_v3 to snapshots_v6 declare 6 to 16, and
+    // those before 15 don't know the floor exercises. The goblet squat is
+    // one they all know.
     for (const version of [3, 4, 5, 6]) {
-      const [savedSettings, savedWorkout] = copy(version);
+      const [savedSettings, savedWorkout, ongoing] = copy(version);
       expect(savedSettings?.data.kind === "settings" && savedSettings.data.routines[0]?.exercises).toEqual([
         { ...pushUp, load: "bodyweight" },
         { ...deadBug, load: "bodyweight" },
@@ -684,15 +691,21 @@ describe("device storage", () => {
       expect(
         savedSettings?.data.kind === "settings" && savedSettings.data.dayPlans?.["2026-11-21"]?.routine?.exercises,
       ).toEqual([{ ...deadBug, load: "bodyweight" }]);
-      expect(savedWorkout?.data.kind === "workout" && savedWorkout.data.exercises[0]?.prescription).toEqual({
+      // Builds that declare 15 and 16 also read snapshots_v6 and can
+      // correct a finished workout, which must keep its prescription, so
+      // that copy names only exercises none of its builds know in one.
+      expect(savedWorkout?.data.kind === "workout" && savedWorkout.data.exercises[0]?.prescription).toEqual(
+        version === 6 ? pushUp : { ...pushUp, load: "bodyweight" },
+      );
+      // Settings leave out newer fields, so an offline edit to them
+      // conflicts. The workout differs at most by the load type it names,
+      // so an offline edit to it saves.
+      expect(savedSettings?.revision).toBe(Number.MAX_SAFE_INTEGER - 1);
+      expect(savedWorkout?.revision).toBe(1);
+      expect(ongoing?.data.kind === "workout" && ongoing.data.exercises[0]?.prescription).toEqual({
         ...pushUp,
         load: "bodyweight",
       });
-      // Settings leave out newer fields, so an offline edit to them
-      // conflicts. The workout differs only by the load type it names, so
-      // an offline edit to it saves.
-      expect(savedSettings?.revision).toBe(Number.MAX_SAFE_INTEGER - 1);
-      expect(savedWorkout?.revision).toBe(1);
     }
     // Later builds that declare 16 know them, so their copy names only the
     // load type of the exercise contract 17 added.
