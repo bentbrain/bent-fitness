@@ -360,6 +360,25 @@ final class RunDetailsSyncTests: XCTestCase {
     XCTAssertNil(h.state.history.last?.counts["run.already_imported"])
   }
 
+  func testSyncNowSendsTheRecentRunsBeforeAskingWhetherFitnessStoresTheWorkoutDistance() async throws {
+    let h = harness()
+    h.health.add(Sample.run(1, start))
+    h.health.details(Sample.id(1), details)
+    h.fitness.storeRunDetails(true)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertNil(h.state.workoutDistance)
+    var rated = details
+    rated.effort = 7
+    h.health.details(Sample.id(1), rated)
+    // The first request's reply is lost, so Sync now stops there.
+    let sent = h.fitness.received.count
+    h.fitness.script(.loseReply)
+    await XCTAssertThrowsRunStop(try await h.engine().run(mode: .foreground, force: true))
+    XCTAssertEqual(h.fitness.received.count, sent + 1)
+    XCTAssertEqual(h.fitness.received[sent].refs, [Sample.run(1, noon).ref])
+    XCTAssertEqual(sentDetails(h).last?["effort"] as? Double, 7)
+  }
+
   func testTheStatusScreenOffersRunDetailAccessOnceFitnessStoresDetailsUntilTheAppHasAsked() async throws {
     let h = harness()
     // An iPhone connected before run details hasn't been asked.
@@ -529,8 +548,9 @@ final class RunDetailsSyncTests: XCTestCase {
     h.fitness.storeRunDetails(true)
     h.fitness.storeWorkoutDistance(true)
     let sent = h.fitness.received.count
-    // The second distance resend request's reply is lost.
-    h.fitness.script(.pass, .pass, .pass, .loseReply)
+    // The details resend's reply says Fitness stores 18. The second
+    // distance resend request's reply is lost.
+    h.fitness.script(.pass, .pass, .loseReply)
     await XCTAssertThrowsRunStop(try await h.engine().run(mode: .foreground, force: true))
     XCTAssertEqual(h.state.runDetails?.resent, true)
     XCTAssertNotNil(h.state.workoutDistance)

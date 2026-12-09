@@ -120,9 +120,11 @@ extension SyncEngine {
   /// can add to a run after it is saved, and the Watch saves the effort
   /// score only once the runner rates the run, so Sync now picks up what an
   /// earlier sync couldn't read. Their outcomes don't count in the summary.
-  func resendRecentRunDetails(_ state: inout SyncState) async throws {
-    guard state.runDetails?.resent == true, state.paused[.run] == nil else { return }
-    guard try await read({ try await source.runDetailAccessAsked() }) else { return }
+  /// Returns whether a request went.
+  @discardableResult
+  func resendRecentRunDetails(_ state: inout SyncState) async throws -> Bool {
+    guard state.runDetails?.resent == true, state.paused[.run] == nil else { return false }
+    guard try await read({ try await source.runDetailAccessAsked() }) else { return false }
     let time = now()
     let from = max(state.cutoff, time.addingTimeInterval(-limits.recentDetails))
     let runs = Array(
@@ -130,7 +132,7 @@ extension SyncEngine {
         .sorted { $0.start < $1.start }
         .filter { sent($0, at: time, in: state) }
         .suffix(limits.detailedRuns))
-    guard !runs.isEmpty else { return }
+    guard !runs.isEmpty else { return false }
     var ignored: [String: Int] = [:]
     do {
       let result = try await upload(runs, expectedTimezone: nil, details: true)
@@ -143,6 +145,7 @@ extension SyncEngine {
       state.paused[.run] = message
     }
     try await commit(state)
+    return true
   }
 
   /// Whether Fitness already decided this run: it can go now, or it went

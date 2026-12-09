@@ -197,11 +197,16 @@ public struct SyncEngine: Sendable {
         }
         try await recheckDeferred(&state, counts: &counts)
         // Sync now with nothing new to send still learns whether Fitness
-        // stores run details and the workout's distance in them.
-        if force && counts.isEmpty { try await probeRunDetails(&state) }
+        // stores run details, and once the iPhone has sent every run with
+        // them, whether it stores the workout's distance in them. The
+        // recent runs go first, and their reply says so too.
+        if force && counts.isEmpty && state.runDetails == nil { try await probeRunDetails(&state) }
         let caughtUp = state.runDetails?.resent == true
         try await resendRunDetails(&state, \.runDetails)
-        if force && caughtUp { try await resendRecentRunDetails(&state) }
+        if force && caughtUp {
+          let sent = try await resendRecentRunDetails(&state)
+          if counts.isEmpty && !sent { try await probeRunDetails(&state) }
+        }
         if state.runDetails?.resent == true { try await resendRunDetails(&state, \.workoutDistance) }
       }
     } catch let stop as RunStop {
