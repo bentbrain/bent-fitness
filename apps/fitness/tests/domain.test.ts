@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import {
   addDays,
   completedActivity,
@@ -1146,6 +1148,31 @@ describe("saved meal variant names", () => {
     ]);
     expect(names.get("a")).toBe("350 kcal");
     expect(names.get("b")).toBe("400 kcal");
+  });
+
+  test("folds every letter exactly as the agent bridge does", async () => {
+    // UI SDK keeps the bridge's folding private, so the test loads it from
+    // the installed package.
+    const sdk = createRequire(import.meta.url).resolve(
+      "@ui-sdk/core/package.json",
+    );
+    const { foldText } = (await import(
+      pathToFileURL(
+        sdk.replace(/package\.json$/, "dist/foundation/text/match.js"),
+      ).href
+    )) as { foldText: (text: string) => string };
+    // How the bridge reads a label as whole words.
+    const bridgeWords = (text: string) =>
+      ` ${foldText(text.replace(/[ßẞ]/g, "ss"))} `
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+    const differing: string[] = [];
+    for (let code = 0x20; code < 0x2500; code++) {
+      const text = `Row ${String.fromCodePoint(code)}ow`;
+      if (matchKey(text) !== bridgeWords(text)) differing.push(text);
+    }
+    expect(differing).toEqual([]);
+    expect(matchKey("Ðumbbell row")).toBe(bridgeWords("dumbbell row"));
   });
 
   test("saved meal labels never match one another", () => {
