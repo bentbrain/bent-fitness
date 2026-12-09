@@ -41,7 +41,6 @@ import {
   canShareImage,
   download,
   pngOf,
-  shareFontFamily,
   useShareFontCss,
   useSvgUrl,
 } from "./share-image";
@@ -318,7 +317,6 @@ function ShareSheet({
               template,
               content,
               fields: choice.fields,
-              fontFamily: shareFontFamily,
               fontCss: font.css,
             }),
           )
