@@ -205,7 +205,8 @@ enum RunChartsSpeech {
     fill(spec.text.xValue, String(format: "%.2f", value))
   }
 
-  /// The selected moment's values for one chart, or the chart's summary with nothing selected.
+  /// The selected moment's values for one chart, with heart rate's zone after its bpm when there are
+  /// zones, or the chart's summary with nothing selected.
   static func value(_ kind: RunChartPanel.Kind, _ spec: RunChartsSpec, selected: Int?) -> String {
     let text = spec.text
     guard let selected, spec.points.indices.contains(selected) else {
@@ -221,6 +222,7 @@ enum RunChartsSpeech {
     let point = spec.points[selected]
     let pace = point.pace.map { fill(text.paceValue, Self.pace($0)) }
     let heartRate = point.hr.map { fill(text.heartRateValue, "\(Int($0.rounded()))") }
+    let zone = point.hr.flatMap { RunChartsLayout.zone(spec, bpm: $0) }.map { fill(text.zoneValue, "\($0)") }
     let elevation = point.el.map { fill(text.elevationValue, "\(Int($0.rounded()))") }
     let cadence = point.cad.map { fill(text.cadenceValue, "\(Int($0.rounded()))") }
     // Cadence alone gives the elevation that no other chart shows.
@@ -228,8 +230,8 @@ enum RunChartsSpeech {
     let values: [String?]
     switch kind {
     case .pace: values = [pace, elevation]
-    case .heartRate: values = [heartRate, elevation]
-    case .both: values = [pace, heartRate, elevation]
+    case .heartRate: values = [heartRate, zone, elevation]
+    case .both: values = [pace, heartRate, zone, elevation]
     case .cadence: values = [cadence, onlyCadence ? elevation : nil]
     }
     // Where on the run: the distance, then the moving time to the second; on a time
