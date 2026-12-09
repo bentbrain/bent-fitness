@@ -90,11 +90,17 @@ async function eligibleOwner(userId: string) {
 
 /** The signed-in browser has no eligible Fitness account. */
 export class OwnerAccessError extends Error {}
+/** Nobody is signed in to the browser, or the session has ended. */
+export class NobodySignedIn extends OwnerAccessError {
+  constructor() {
+    super("Sign in to access your fitness data.");
+  }
+}
 
 /**
  * The browser's signed-in account, when its session is still active and
- * the account has Fitness access. Throws `SessionUnconfirmed` when Clerk
- * can't confirm the session.
+ * the account has Fitness access. Throws `NobodySignedIn` when the session
+ * has ended, and `SessionUnconfirmed` when Clerk can't confirm it.
  */
 export async function requireOwner() {
   // Missing configuration is Fitness's problem, not the person's access.
@@ -102,14 +108,13 @@ export async function requireOwner() {
     throw new Error(
       "Account services need configuration. Contact the app owner.",
     );
-  const signIn = "Sign in to access your fitness data.";
   const userId = await activeAccount();
-  if (!userId) throw new OwnerAccessError(signIn);
+  if (!userId) throw new NobodySignedIn();
   const owner = await eligibleOwner(userId);
   if (!owner) throw new OwnerAccessError(accountAccessMessage());
   // The user lookup can wait for Clerk's rate limit, so the session is
   // checked again. Clerk's recent answer is reused when the lookup was quick.
-  if ((await activeAccount()) !== owner) throw new OwnerAccessError(signIn);
+  if ((await activeAccount()) !== owner) throw new NobodySignedIn();
   return owner;
 }
 
