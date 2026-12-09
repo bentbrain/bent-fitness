@@ -9,14 +9,19 @@ import type { WorkoutInputs } from "./workout-inputs";
  * that leaving would lose. Closing or reloading the tab uses the browser's
  * own prompt.
  */
+/** The page and workout a location opens. */
+function openWorkout(location: { pathname: string; search: object }) {
+  const id =
+    "workoutId" in location.search ? location.search.workoutId : undefined;
+  return `${location.pathname} ${String(id)}`;
+}
+
 export function useLeaveWithTypedValues(inputs: WorkoutInputs) {
   const loses = () => inputs.memoryOnly && inputs.losesOnClose();
   useBlocker({
-    // A change to the URL that keeps this workout open, such as its
-    // fragment, isn't leaving.
+    // A URL change that keeps this workout open isn't leaving.
     shouldBlockFn: ({ action, current, next }) =>
-      (next.pathname !== current.pathname ||
-        JSON.stringify(next.search) !== JSON.stringify(current.search)) &&
+      openWorkout(next) !== openWorkout(current) &&
       loses() &&
       !confirmLeave(
         "Leave without saving typed values?\n\nSome typed values could not be saved to your account or kept on this device.",
