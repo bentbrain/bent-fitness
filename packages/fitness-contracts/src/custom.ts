@@ -15,7 +15,7 @@ import {
   settingsSchema,
 } from "./domain";
 import type { CustomExercise, Exercise, Routine, Settings } from "./domain";
-import { matchKey } from "./places";
+import { labelMatcher } from "./places";
 
 type WithCustom = Pick<Settings, "customExercises"> | null | undefined;
 type WithLinks =
@@ -95,6 +95,7 @@ export const writtenLabel = "Written by your assistant";
 export function exerciseTileNames(
   tiles: readonly { name: string; facts: string; written: boolean }[],
 ) {
+  const matchKey = labelMatcher();
   let names = tiles.map(({ name, facts, written }) =>
     [`How to do ${name}`, facts, written ? writtenLabel : ""]
       .filter(Boolean)

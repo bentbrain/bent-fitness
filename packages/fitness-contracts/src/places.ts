@@ -90,14 +90,18 @@ function folderFor(locale: string | undefined) {
 
 const folders = new Map<string | undefined, (text: string) => string>();
 
-function foldText(text: string) {
+/**
+ * A `matchKey` that folds letters for the person's language as it reads now.
+ * Make one per naming pass, so the pass resolves the language once.
+ */
+export function labelMatcher() {
   const locale = userLocale();
-  let fold = folders.get(locale);
-  if (!fold) {
-    fold = folderFor(locale);
-    folders.set(locale, fold);
-  }
-  return fold(text.replace(/[ßẞ]/g, "ss"));
+  const fold = folders.get(locale) ?? folderFor(locale);
+  folders.set(locale, fold);
+  return (text: string) =>
+    fold(text.replace(/[ßẞ]/g, "ss"))
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
 }
 
 /**
@@ -106,9 +110,7 @@ function foldText(text: string) {
  * folds them for the person's language.
  */
 export function matchKey(text: string) {
-  return foldText(text)
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return labelMatcher()(text);
 }
 
 /**
@@ -118,11 +120,12 @@ export function matchKey(text: string) {
  * "Oats, 1 of 2", adds its place again until every label reads differently.
  */
 export function loggedMealNames(names: readonly string[]) {
+  const key = labelMatcher();
   let labels = [...names];
   // Each pass lengthens only the labels that still read the same, so the
   // labels differ after at most one pass per meal.
   for (let pass = 0; pass <= names.length; pass++) {
-    const places = placesAmong(labels.map(matchKey));
+    const places = placesAmong(labels.map(key));
     if (places.every((place) => place === undefined)) break;
     labels = labels.map((label, index) => {
       const place = places[index];
