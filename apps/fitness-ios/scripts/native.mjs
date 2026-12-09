@@ -365,14 +365,15 @@ const commands = {
   },
 
   flows([filter]) {
-    const runtime = JSON.parse(output("xcrun", ["simctl", "list", "runtimes", "available", "-j"]))
-      .runtimes.filter((r) => r.platform === "iOS")
-      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-    if (!runtime) throw new Error("No iOS Simulator runtime is installed.");
     // The last iPhone a runtime lists changes with each Xcode and can be a new
-    // form factor, so the flows use one standard model.
+    // form factor, and a runtime can be made for one model only, as one of
+    // the iOS 27.2 runtimes is. The flows use one standard model on the newest
+    // runtime that supports it.
+    const runtime = JSON.parse(output("xcrun", ["simctl", "list", "runtimes", "available", "-j"]))
+      .runtimes.filter((r) => r.platform === "iOS" && r.supportedDeviceTypes.some((t) => t.name === SIMULATOR_DEVICE))
+      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
+    if (!runtime) throw new Error(`No installed iOS Simulator runtime supports the ${SIMULATOR_DEVICE}.`);
     const type = runtime.supportedDeviceTypes.find((t) => t.name === SIMULATOR_DEVICE);
-    if (!type) throw new Error(`The iOS ${runtime.version} Simulator runtime has no ${SIMULATOR_DEVICE}.`);
     const udid = output("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier]).trim();
     try {
       run("xcrun", ["simctl", "boot", udid]);
