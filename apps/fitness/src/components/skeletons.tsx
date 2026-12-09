@@ -224,7 +224,9 @@ export function WeekSkeleton() {
  * same widths.
  */
 function WorkoutBarSkeleton() {
-  const placeholder = "border-transparent bg-secondary";
+  // Forced colours would draw the borders, so there they keep only their
+  // room, as the other placeholders do once their fill is gone.
+  const placeholder = "border-transparent bg-secondary forced-colors:invisible";
   return (
     <>
       <Skeleton className={cn(backButtonClass, "order-1", placeholder)}>
