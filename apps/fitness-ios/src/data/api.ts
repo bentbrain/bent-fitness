@@ -41,16 +41,21 @@ export class SignedOutError extends Error {
   }
 }
 
+/** How long a request may take, reply included, before it fails as a connection error. */
+const requestDeadlineMs = 30_000;
+
 /**
  * The Fitness app API under `/api/app`. Each request sends the account's
  * access token. A `401` refreshes the token once and tries again. A request
  * belongs to the sign-in it started under: it never retries with, or
- * returns a reply to, a later sign-in.
+ * returns a reply to, a later sign-in. A request still running after
+ * `deadlineMs` stops and fails as a connection error.
  */
 export function createApi(
   origin: string,
   session: TokenSource,
   request: (url: string, init?: RequestInit) => Promise<Response> = fetch,
+  deadlineMs = requestDeadlineMs,
 ) {
   async function send(
     path: string,
@@ -110,9 +115,19 @@ export function createApi(
     parse: (response: Response) => Promise<T>,
     generation = session.generation(),
   ): Promise<T> {
-    const value = await parse(await send(path, init, generation));
-    if (generation !== session.generation()) throw new SignedOutError();
-    return value;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), deadlineMs);
+    try {
+      const value = await parse(await send(path, { ...init, signal: controller.signal }, generation));
+      if (generation !== session.generation()) throw new SignedOutError();
+      return value;
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+      if (generation !== session.generation()) throw new SignedOutError();
+      throw new OfflineError("Fitness didn't answer in time. Your changes stay on this iPhone.");
+    } finally {
+      clearTimeout(timer);
+    }
   }
   const json = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
     method: "POST",
