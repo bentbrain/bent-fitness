@@ -4,13 +4,14 @@ import { z } from "zod";
 import {
   catalogue,
   catalogueEntry,
+  equipmentContract,
   equipmentTypes,
   levels,
   loadTypes,
   movementPatterns,
   muscles,
 } from "./catalogue";
-import type { LoadType } from "./catalogue";
+import type { EquipmentType, LoadType } from "./catalogue";
 
 const finite = z.number().finite().nonnegative();
 /** The heaviest load a set records, in kg. */
@@ -198,6 +199,11 @@ export type ExtraSession = z.infer<typeof extraSessionSchema>;
 const scheduleSchema = z.array(z.enum(["strength", "run", "rest"])).length(7);
 /** Records contract 16 adds `planHistory` to settings and `recordedAt` to runs. */
 export const planHistoryContract = 16;
+/**
+ * Records contract 17 adds `daysPerWeek` to settings and the
+ * `wall-chair-counter` equipment.
+ */
+export const daysPerWeekContract = 17;
 /** The most earlier repeating weeks settings keep. */
 export const maximumPlanHistory = 100;
 /**
@@ -354,6 +360,11 @@ export const settingsSchema = z
     experience: z.enum(experienceLevels).optional(),
     /** The time available for one strength session, in minutes. */
     sessionMinutes: z.number().int().min(10).max(240).optional(),
+    /**
+     * Records contract 17: the days a week the owner wants to train, runs
+     * included, as onboarding asks.
+     */
+    daysPerWeek: z.number().int().min(1).max(7).optional(),
     /** Injuries, conditions or movements to avoid, in the owner's words. */
     limitations: z.string().trim().max(1000).optional(),
     /** The kinds of equipment the account trains with. */
@@ -1106,9 +1117,31 @@ function instant(time: string) {
   return Number.isNaN(at) ? time : new Date(at).toISOString();
 }
 /**
+ * `settings` as Fitness keeps them while it stores records `contract`.
+ * Before records contract 17, they keep no `daysPerWeek`, and
+ * `availableEquipment` leaves out the equipment that contract added, so a
+ * profile onboarding saves stays one every build Fitness serves reads.
+ */
+export function storedSettings(settings: Settings, contract: number): Settings {
+  const available = settings.availableEquipment;
+  const newer = (item: EquipmentType) => equipmentContract(item) > contract;
+  if (
+    contract >= daysPerWeekContract ||
+    (settings.daysPerWeek === undefined && !available?.some(newer))
+  )
+    return settings;
+  const saved: Settings = { ...settings };
+  delete saved.daysPerWeek;
+  if (available)
+    saved.availableEquipment = available.filter((item) => !newer(item));
+  return saved;
+}
+/**
  * `data` as a save keeps it in place of `previous`, the record's data
  * before the save, at `at`: settings keep the repeating weeks they
- * replace, and a run keeps the time it was first recorded. Fitness applies
+ * replace, and a run keeps the time it was first recorded. Until Fitness
+ * stores records contract 17, settings keep only the profile fields
+ * earlier contracts read, as `storedSettings` describes. Fitness applies
  * the same rules when it saves. `previousSavedAt` is when Fitness last
  * saved the record, and `queued` marks a save from a device's queue, as
  * `recordPlanChange` describes.
@@ -1124,12 +1157,15 @@ export function withSaveHistory(
   }: { previousSavedAt?: string; queued?: boolean } = {},
 ): Entity {
   if (data.kind === "settings")
-    return recordPlanChange(
-      previous?.kind === "settings" ? previous : null,
-      data,
+    return storedSettings(
+      recordPlanChange(
+        previous?.kind === "settings" ? previous : null,
+        data,
+        storedContract,
+        localDate(data.timezone, at),
+        { queued },
+      ),
       storedContract,
-      localDate(data.timezone, at),
-      { queued },
     );
   if (data.kind === "run")
     return withRecordedAt(

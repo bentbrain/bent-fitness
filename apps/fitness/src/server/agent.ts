@@ -53,9 +53,11 @@ import type {
 import {
   catalogue,
   catalogueEntry,
+  equipmentContract,
   equipmentNames,
   equipmentTypes,
   missingEquipment,
+  storedEquipment,
 } from "@bent/fitness-contracts/catalogue";
 import type { EquipmentType, Muscle } from "@bent/fitness-contracts/catalogue";
 import { guideIllustrated } from "@bent/fitness-contracts/guides";
@@ -1899,7 +1901,7 @@ export async function listExercises(input: {
       })),
     ...(input.includeOptions !== false
       ? {
-          equipment: equipmentTypes.map((id) => ({
+          equipment: storedEquipment(equipmentTypes, contract).map((id) => ({
             id,
             name: equipmentNames[id],
           })),
@@ -2013,6 +2015,15 @@ function checkProposal(
   if ((plan.weeklyRuns || plan.datedRuns) && contract < runningContract)
     throw new AgentError(
       "Structured runs are available when Fitness stores records contract 6.",
+    );
+  // Equipment a newer contract added, which Fitness can't save yet.
+  const [unsaved] = [
+    ...(plan.profile?.availableEquipment ?? []),
+    ...(plan.customExercises ?? []).flatMap((exercise) => exercise.equipment),
+  ].filter((item) => equipmentContract(item) > contract);
+  if (unsaved)
+    throw new AgentError(
+      `${equipmentNames[unsaved]} is available when Fitness stores records contract ${equipmentContract(unsaved)}. Propose the plan without it.`,
     );
   const check = reviewPlan(
     a.settings,
