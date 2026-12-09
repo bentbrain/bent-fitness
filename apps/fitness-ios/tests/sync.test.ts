@@ -346,6 +346,118 @@ describe("sync engine", () => {
     expect(engine.getState()).toMatchObject({ conflict: null, settings: elsewhere, storedContract: 7 });
   });
 
+  test("the cloud version chosen offline stores Fitness's copy, its contract and the dropped change together", async () => {
+    const run = {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      revision: 1,
+      data: { ...meal("Removed elsewhere") },
+      updatedAt: new Date(0).toISOString(),
+    };
+    const fitness = fakeFitness([settingsRecord, run]);
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    // Another device removed the record; this iPhone's edit was based on the older copy.
+    expect(engine.put({ ...run.data, name: "Edited here" }, run.id)).toBe(true);
+    fitness.transport.save = async () => ({ status: "conflict", current: null, contract: 7 });
+    await engine.flush();
+    expect(engine.getState()).toMatchObject({ conflict: { current: null }, pending: 1 });
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, pending: 0, storedContract: 7 });
+    expect(device.pending.get(owner)).toEqual([]);
+    expect(device.contracts.get(owner)).toBe(7);
+    expect(device.snapshots.get(owner)?.some((r) => r.id === run.id)).toBe(false);
+
+    // Reopened offline, the iPhone shows Fitness's copy.
+    const reopened = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await reopened.start();
+    expect(reopened.getState()).toMatchObject({ conflict: null, pending: 0, storedContract: 7, settings });
+    expect(reopened.getState().records.some((r) => r.id === run.id)).toBe(false);
+  });
+
+  test("the cloud version keeps the conflict and the queued change when storing it fails", async () => {
+    const fitness = fakeFitness([settingsRecord]);
+    const elsewhere = { ...settings, calories: 1900 };
+    const newer = { ...settingsRecord, revision: 2, data: elsewhere };
+    fitness.transport.save = async () => ({ status: "conflict", current: newer, contract: 7 });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.put({ ...settings, calories: 2500 }, settingsId)).toBe(true);
+    await engine.flush();
+    const write = device.storage.writeSnapshot;
+    device.storage.writeSnapshot = () => {
+      throw new Error("disk full");
+    };
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({
+      conflict: { current: newer },
+      pending: 1,
+      error: "This iPhone could not keep the cloud version. Try again when device storage is available.",
+    });
+    expect(device.pending.get(owner)).toHaveLength(1);
+
+    // Reopened offline, the queued change is still there to resolve.
+    const reopened = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await reopened.start();
+    expect(reopened.getState()).toMatchObject({ pending: 1, profilePending: true });
+
+    // Once storage works, choosing the cloud version again keeps it.
+    device.storage.writeSnapshot = write;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, pending: 0, settings: elsewhere, storedContract: 7 });
+    expect(device.pending.get(owner)).toEqual([]);
+    expect(device.snapshots.get(owner)?.find((r) => r.id === settingsId)).toEqual(newer);
+  });
+
+  test("the cloud version keeps one copy of another record a conflict reply names", async () => {
+    // Fitness already has a weigh-in for the day, under another ID.
+    const weight = (kg: number) => ({ kind: "weight" as const, date: "2026-11-20", kg });
+    const theirs = {
+      id: "00000000-0000-4000-8000-0000000000b1",
+      revision: 1,
+      data: weight(80),
+      updatedAt: new Date(0).toISOString(),
+    };
+    const fitness = fakeFitness([settingsRecord, theirs]);
+    fitness.transport.save = async () => ({ status: "conflict", current: theirs });
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    expect(engine.put(weight(81), "00000000-0000-4000-8000-0000000000b2")).toBe(true);
+    await engine.flush();
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, pending: 0 });
+    expect(device.snapshots.get(owner)?.filter((r) => r.data.kind === "weight")).toEqual([theirs]);
+  });
+
+  test("the cloud version keeps a removal a load showed after the conflict", async () => {
+    const run = {
+      id: "00000000-0000-4000-8000-0000000000c1",
+      revision: 1,
+      data: { kind: "run" as const, date: "2026-11-20", minutes: 30, distanceKm: 5, notes: "" },
+      updatedAt: new Date(0).toISOString(),
+    };
+    const fitness = fakeFitness([settingsRecord, run]);
+    const device = memoryStorage();
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: device.storage });
+    await engine.start();
+    // Another device edits the run, then removes it after the conflict shows.
+    fitness.records.set(run.id, { ...run, revision: 2, data: { ...run.data, notes: "Elsewhere" } });
+    expect(engine.put({ ...run.data, notes: "Here" }, run.id)).toBe(true);
+    await engine.flush();
+    expect(engine.getState().conflict?.current?.revision).toBe(2);
+    fitness.records.delete(run.id);
+    await engine.refresh();
+    fitness.state.offline = true;
+    await engine.useCloud();
+    expect(engine.getState()).toMatchObject({ conflict: null, pending: 0 });
+    expect(device.snapshots.get(owner)?.some((r) => r.id === run.id)).toBe(false);
+  });
+
   test("a stored settings conflict keeps the contract its reply came under", async () => {
     const fitness = fakeFitness([settingsRecord]);
     const newer = { ...settingsRecord, revision: 2, data: { ...settings, calories: 1900 } };

@@ -128,6 +128,11 @@ export class SyncEngine {
   private lane: Promise<unknown> = Promise.resolve();
   private stopped = false;
   private conflictId: string | null = null;
+  /**
+   * The conflict reply, until a load replaces it. A load that runs after the
+   * conflict shows how Fitness has the account later than the reply does.
+   */
+  private conflictReply: (SaveResult & { status: "conflict" }) | null = null;
   private listeners = new Set<() => void>();
   private snapshot: SyncState;
   private base: Omit<SyncState, "records" | "pending" | "profilePending" | "settings"> = {
@@ -269,16 +274,34 @@ export class SyncEngine {
    * use it after the conflict is resolved or the app reopens offline.
    */
   private keepCloud(id: string, current: RecordEntry | null, contract: number | undefined) {
-    const held = this.cloud.find((r) => sameRecordId(r.id, id));
-    if (current && held && held.revision > current.revision) return;
-    this.cloud = [...this.cloud.filter((r) => !sameRecordId(r.id, id)), ...(current ? [current] : [])];
-    if (contract !== undefined) this.base = { ...this.base, storedContract: contract };
+    const kept = this.cloudCopy(id, current, contract);
+    if (!kept) return;
+    this.cloud = kept.records;
+    this.base = { ...this.base, storedContract: kept.contract };
     try {
       this.storage.writeSnapshot(this.owner, this.cloud, this.base.storedContract);
     } catch {
       // The conflict still shows, and uses this copy, until the app closes;
       // the next load stores Fitness's records.
     }
+  }
+
+  /**
+   * The cloud copy with a conflict reply's record in place of the one held,
+   * and the records contract the reply came under, or null when a load
+   * already holds a newer revision. The reply can name another record, such
+   * as the workout already active or the day's weigh-in, so a record it
+   * holds replaces the held one with its own ID. A reply without a record
+   * says the requested record is gone.
+   */
+  private cloudCopy(id: string, current: RecordEntry | null, contract: number | undefined) {
+    const replaced = current?.id ?? id;
+    const held = this.cloud.find((r) => sameRecordId(r.id, replaced));
+    if (current && held && held.revision > current.revision) return null;
+    return {
+      records: [...this.cloud.filter((r) => !sameRecordId(r.id, replaced)), ...(current ? [current] : [])],
+      contract: contract ?? this.base.storedContract,
+    };
   }
 
   /** Loads the account and keeps it as the cloud copy. */
@@ -298,6 +321,7 @@ export class SyncEngine {
       this.storage.writeSnapshot(this.owner, records, contract, settled);
       if (settled.length) this.readQueue();
       this.cloud = records;
+      this.conflictReply = null;
       this.base = { ...this.base, storedContract: contract };
     });
   }
@@ -351,6 +375,7 @@ export class SyncEngine {
         if (this.stopped) return;
         if (result.status === "conflict") {
           this.conflictId = item.request.id;
+          this.conflictReply = result;
           if (item.request.id === settingsId) this.keepCloud(settingsId, result.current, result.contract);
           this.emit({
             conflict: result,
@@ -478,14 +503,35 @@ export class SyncEngine {
     await this.flush();
   }
 
-  /** Drops this iPhone's queued changes to the conflicting record and reloads it. */
+  /**
+   * Keeps the conflict reply's record as the cloud copy, or the records a
+   * load since the conflict showed, and drops this iPhone's queued changes
+   * to the record, stored together, then reloads. If storing
+   * fails, the conflict and the queued changes stay, so the choice can be
+   * made again.
+   */
   async useCloud() {
     const id = this.conflictId;
     if (!id) return;
-    for (const item of this.queue.filter((p) => sameRecordId(p.request.id, id)))
-      this.storage.removePending(this.owner, item.request.operationId);
+    const reply = this.conflictReply;
+    const kept = (reply && this.cloudCopy(id, reply.current, reply.contract)) ?? {
+      records: this.cloud,
+      contract: this.base.storedContract,
+    };
+    const dropped = this.queue.filter((p) => sameRecordId(p.request.id, id)).map((p) => p.request.operationId);
+    try {
+      this.storage.writeSnapshot(this.owner, kept.records, kept.contract, dropped);
+    } catch {
+      this.emit({
+        error: "This iPhone could not keep the cloud version. Try again when device storage is available.",
+      });
+      return;
+    }
+    this.cloud = kept.records;
+    this.base = { ...this.base, storedContract: kept.contract };
     this.readQueue();
     this.conflictId = null;
+    this.conflictReply = null;
     this.emit({ conflict: null, error: "", loaded: false });
     if (await this.refresh()) this.emit({ editorReset: this.base.editorReset + 1 });
   }
