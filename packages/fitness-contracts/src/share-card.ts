@@ -86,15 +86,38 @@ const glyphIndex = (() => {
 })();
 
 /**
+ * Chinese, Japanese and Korean characters and fullwidth forms, which fallback
+ * fonts draw one em wide.
+ */
+const fullwidth: readonly (readonly [number, number])[] = [
+  [0x1100, 0x115f],
+  [0x2e80, 0x303e],
+  [0x3041, 0x33ff],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xa960, 0xa97f],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe30, 0xfe4f],
+  [0xff01, 0xff60],
+  [0xffe0, 0xffe6],
+  [0x20000, 0x3fffd],
+];
+
+/**
  * A character's advance in thousandths of an em. One the face doesn't
- * cover, such as an emoji or a Chinese character, is drawn in another font,
- * so it counts as wide as the face's widest character: text then shrinks or
- * shortens to fit instead of running off the card.
+ * cover is drawn in another font: a Chinese, Japanese or Korean character
+ * counts as one em, and any other, such as an emoji, as wide as the face's
+ * widest character, so text shrinks or shortens to fit instead of running
+ * off the card.
  */
 function advance(face: ShareFontFace, code: number) {
   const at = glyphIndex.get(code);
   const known = at === undefined ? -1 : shareAdvances[face][at]!;
-  return known >= 0 ? known : shareWidestAdvance[face];
+  if (known >= 0) return known;
+  return fullwidth.some(([start, end]) => code >= start && code <= end)
+    ? 1000
+    : shareWidestAdvance[face];
 }
 
 /** The width a line of text takes, without kerning, which only narrows it. */

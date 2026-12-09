@@ -389,11 +389,13 @@ describe("share cards", () => {
     expect(textWidth("8.42", { ...font, spacing: 2 })).toBeCloseTo(
       textWidth("8.42", font) + 8,
     );
-    // Characters the faces don't cover count as their widest character.
-    for (const char of ["走", "😀"])
-      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(
-        shareWidestAdvance.displayExtraBold / 100,
-      );
+    // Chinese, Japanese and Korean characters the faces don't cover count as one em.
+    for (const char of ["走", "の", "ト", "한", "Ａ"])
+      expect(textWidth(char, { ...font, size: 10 })).toBeCloseTo(10);
+    // Any other character they don't cover counts as their widest character.
+    expect(textWidth("😀", { ...font, size: 10 })).toBeCloseTo(
+      shareWidestAdvance.displayExtraBold / 100,
+    );
   });
 
   test("covers every character in the table for each face", () => {
@@ -934,6 +936,20 @@ describe("card layout", () => {
             }),
           ),
         ).toEqual([]);
+    }
+  });
+
+  test("shows short Japanese names in full", () => {
+    for (const name of ["日曜日の脚トレ", "日曜日の胸トレ"]) {
+      const workoutContent = workoutShareContent({ ...workout, name }, "kg");
+      for (const template of workoutShareTemplates)
+        expect(
+          shareCardSvg({
+            template,
+            content: workoutContent,
+            fields: defaultWorkoutShareFields,
+          }),
+        ).toContain(`>${name}<`);
     }
   });
 
