@@ -612,7 +612,7 @@ function Account({
                 </pre>
               ) : (
                 <p className="my-3">
-                  This record was removed on another device.
+                  Fitness has no cloud version of this record.
                 </p>
               )}
             </Disclosure>

@@ -151,7 +151,7 @@ export function SyncDetails() {
             <JsonBlock text={JSON.stringify(cloud.data, null, 2)} testID="sync-cloud-version" />
           ) : (
             <Card className="p-3">
-              <AppText testID="sync-cloud-version">This record was removed on another device.</AppText>
+              <AppText testID="sync-cloud-version">Fitness has no cloud version of this record.</AppText>
             </Card>
           )}
           <AppText textRole="footnote" weight="semibold" tone="secondary" className="px-1">
