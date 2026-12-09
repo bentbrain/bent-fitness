@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { catalogue } from "../src/catalogue";
 import type { CatalogueExercise } from "../src/catalogue";
 import {
@@ -1248,6 +1248,16 @@ describe("exercise tile names", () => {
       "How to do squat, Reps, 3 of 4",
       "How to do Squat, Reps, Written by your assistant",
     ]);
+  });
+
+  test("resolves the language once for the whole library", () => {
+    const device = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    try {
+      exerciseTileNames([tile("Squat"), tile("Row"), tile("squat")]);
+      expect(device).toHaveBeenCalledTimes(1);
+    } finally {
+      device.mockRestore();
+    }
   });
 
   test("adds places to names that fold to the same letters", () => {

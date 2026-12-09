@@ -1156,11 +1156,16 @@ describe("saved meal variant names", () => {
     const sdk = createRequire(import.meta.url).resolve(
       "@ui-sdk/core/package.json",
     );
-    const { foldText } = (await import(
+    const bridge: Record<string, unknown> = await import(
       pathToFileURL(
         sdk.replace(/package\.json$/, "dist/foundation/text/match.js"),
       ).href
-    )) as { foldText: (text: string) => string };
+    );
+    const { foldText } = bridge;
+    if (typeof foldText !== "function")
+      throw new Error(
+        "@ui-sdk/core no longer exports foldText from dist/foundation/text/match.js. Find where the agent bridge folds letters now and load it from there.",
+      );
     // How the bridge reads a label as whole words.
     const bridgeWords = (text: string) =>
       ` ${foldText(text.replace(/[ßẞ]/g, "ss"))} `
