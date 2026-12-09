@@ -1,6 +1,6 @@
 import { appContract } from "./app";
 import type { Settings } from "./domain";
-import { rankTemplates } from "./templates";
+import { rankTemplates, setupDays } from "./templates";
 import type { Experience, SetupProfile } from "./templates";
 
 export const setupCopy = {
@@ -112,15 +112,17 @@ export function startingProfile(): SetupProfile {
 
 /**
  * The details a saved profile gives onboarding when its owner comes back to
- * choose another way to set up their plan.
+ * choose another way to set up their plan. Days a week outside the choices
+ * onboarding offers become the nearest one.
  */
 export function savedProfile(settings: Settings): SetupProfile {
+  const days = settings.daysPerWeek ?? 3;
   return {
     goal: settings.goal,
     units: settings.units,
     age: settings.age,
     experience: settings.experience ?? "new",
-    days: 3,
+    days: Math.min(Math.max(days, setupDays[0]), setupDays.at(-1) ?? days),
     equipment: settings.availableEquipment ?? [],
   };
 }

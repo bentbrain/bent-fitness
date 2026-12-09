@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   addDays,
   completedActivity,
+  daysPerWeekContract,
   defaultSettings,
   displayLoad,
   effectivePrescription,
@@ -1853,6 +1854,7 @@ export function customExercisesSaved() {
 const profileKeys = [
   "experience",
   "sessionMinutes",
+  "daysPerWeek",
   "limitations",
   "availableEquipment",
   "kettlebellsKg",
@@ -1979,6 +1981,7 @@ export async function getTrainingPlan(owner: string) {
         }
       : null,
     profileSaved: planningProfileSaved(),
+    daysPerWeekSaved: contract >= daysPerWeekContract,
     customExercisesSaved: customExercisesSaved(),
     runCues: settings ? { speakOnWatch: speaksOnWatch(settings) } : null,
     runCuesSaved: contract >= watchSpeechContract,
@@ -2015,6 +2018,10 @@ function checkProposal(
   if ((plan.weeklyRuns || plan.datedRuns) && contract < runningContract)
     throw new AgentError(
       "Structured runs are available when Fitness stores records contract 6.",
+    );
+  if (plan.profile?.daysPerWeek !== undefined && contract < daysPerWeekContract)
+    throw new AgentError(
+      `Days a week is available when Fitness stores records contract ${daysPerWeekContract}. Propose the plan without profile.daysPerWeek.`,
     );
   // Equipment a newer contract added, which Fitness can't save yet.
   const [unsaved] = [

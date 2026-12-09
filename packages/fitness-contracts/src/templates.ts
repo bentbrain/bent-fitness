@@ -5,7 +5,12 @@
 import { requiredContract, storedExercises } from "./app";
 import { catalogue, equipmentTypes, missingEquipment } from "./catalogue";
 import type { EquipmentType } from "./catalogue";
-import { defaultSettings, exercises, settingsSchema } from "./domain";
+import {
+  defaultSettings,
+  exercises,
+  settingsSchema,
+  storedSettings,
+} from "./domain";
 import type { Settings } from "./domain";
 
 export type Experience = NonNullable<Settings["experience"]>;
@@ -371,9 +376,10 @@ export function trainingDays(schedule: readonly Day[]) {
 }
 
 /**
- * The planning profile fields onboarding saves with any plan. `saved` is a
- * profile saved earlier without a plan: its other settings, such as ones an
- * assistant changed, carry over, and the plan starts `today`.
+ * The planning profile fields onboarding saves with any plan, including
+ * the days a week it asks for. `saved` is a profile saved earlier without
+ * a plan: its other settings, such as ones an assistant changed, carry
+ * over, and the plan starts `today`.
  */
 export function profileSettings(
   profile: SetupProfile,
@@ -399,6 +405,7 @@ export function profileSettings(
     units: profile.units,
     age: age ? age.data : null,
     experience: profile.experience,
+    daysPerWeek: profile.days,
     availableEquipment: equipmentTypes.filter((item) =>
       profile.equipment.includes(item),
     ),
@@ -474,42 +481,52 @@ function gentleScore(profile: SetupProfile) {
 export function rankTemplates(profile: SetupProfile, contract: number) {
   const older = profile.age !== null && profile.age >= gentleAge;
   const gym = atGym(profile.equipment);
-  return planTemplates
-    .filter((template) =>
-      template.routines.every((routine) =>
-        routine.exercises.every((item) => {
-          const id = typeof item === "string" ? item : item.id;
-          const entry = catalogue.find((exercise) => exercise.id === id);
-          return (
-            entry && missingEquipment(entry, profile.equipment).length === 0
-          );
-        }),
-      ),
-    )
-    .map((template, index) => {
-      const plan = templatePlan(
-        template,
-        { ...profile, goal: profile.goal.trim() || "Train" },
-        "UTC",
-        "2026-01-05",
-      );
-      const score =
-        (template.levels.includes(profile.experience) ? 0 : 4) +
-        Math.abs(trainingDays(template.schedule) - profile.days) +
-        ((template.kit === "gym") === gym ? 0 : 1) +
-        (template.gentle ? gentleScore(profile) : 0);
-      return { template, plan, score, index };
-    })
-    .filter(({ plan }) => plan !== null && requiredContract(plan) <= contract)
-    .sort(
-      (a, b) =>
-        bodyweightLast(a.template) - bodyweightLast(b.template) ||
-        // From gentleAge, gentle templates come first within each group.
-        (older ? Number(!a.template.gentle) - Number(!b.template.gentle) : 0) ||
-        a.score - b.score ||
-        a.index - b.index,
-    )
-    .map(({ template }) => template);
+  return (
+    planTemplates
+      .filter((template) =>
+        template.routines.every((routine) =>
+          routine.exercises.every((item) => {
+            const id = typeof item === "string" ? item : item.id;
+            const entry = catalogue.find((exercise) => exercise.id === id);
+            return (
+              entry && missingEquipment(entry, profile.equipment).length === 0
+            );
+          }),
+        ),
+      )
+      .map((template, index) => {
+        const plan = templatePlan(
+          template,
+          { ...profile, goal: profile.goal.trim() || "Train" },
+          "UTC",
+          "2026-01-05",
+        );
+        const score =
+          (template.levels.includes(profile.experience) ? 0 : 4) +
+          Math.abs(trainingDays(template.schedule) - profile.days) +
+          ((template.kit === "gym") === gym ? 0 : 1) +
+          (template.gentle ? gentleScore(profile) : 0);
+        return { template, plan, score, index };
+      })
+      // Saves leave out profile fields Fitness can't keep yet, so only the
+      // template's own sessions and exercises decide.
+      .filter(
+        ({ plan }) =>
+          plan !== null &&
+          requiredContract(storedSettings(plan, contract)) <= contract,
+      )
+      .sort(
+        (a, b) =>
+          bodyweightLast(a.template) - bodyweightLast(b.template) ||
+          // From gentleAge, gentle templates come first within each group.
+          (older
+            ? Number(!a.template.gentle) - Number(!b.template.gentle)
+            : 0) ||
+          a.score - b.score ||
+          a.index - b.index,
+      )
+      .map(({ template }) => template)
+  );
 }
 
 /** The most routines a plan built in onboarding has. */

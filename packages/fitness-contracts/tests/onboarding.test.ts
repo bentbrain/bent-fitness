@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { requiredContract } from "../src/app";
-import { planChosen, settingsSchema } from "../src/domain";
+import { planChosen, settingsSchema, storedSettings } from "../src/domain";
 import {
   assistantClients,
   assistantConnector,
@@ -73,14 +73,37 @@ test("a profile alone saves an empty week that needs records contract 13", () =>
     units: "lb",
     age: 40,
     experience: "new",
+    daysPerWeek: 3,
     routines: [],
     schedule: Array(7).fill("rest"),
   });
   expect(planChosen(settings)).toBe(false);
-  expect(requiredContract(settings)).toBe(13);
+  // Days a week needs contract 17; until then saves leave it out.
+  expect(requiredContract(settings)).toBe(17);
+  expect(requiredContract(storedSettings(settings, 16))).toBe(13);
   expect(savedProfile(settings)).toMatchObject({ age: 40 });
   expect(atGym(savedProfile(settings).equipment)).toBe(true);
   expect(profileOnly({ ...profile, goal: "" }, tz, today)).toBeNull();
+});
+
+test("onboarding restores the days a week a saved profile keeps", () => {
+  // Plan with an assistant saves the profile, then Choose another way
+  // starts from it.
+  const settings = profileOnly({ ...profile, days: 5 }, tz, today);
+  if (!settings) throw new Error("profile");
+  expect(settings.daysPerWeek).toBe(5);
+  expect(savedProfile(settings).days).toBe(5);
+  // A profile saved before Fitness kept it starts from three days.
+  expect(savedProfile(storedSettings(settings, 16)).days).toBe(3);
+  // Days an assistant set outside onboarding's choices become the nearest.
+  expect(savedProfile({ ...settings, daysPerWeek: 1 }).days).toBe(2);
+  expect(savedProfile({ ...settings, daysPerWeek: 7 }).days).toBe(6);
+  // Every plan onboarding saves keeps the answer.
+  const template = planTemplates[0];
+  if (!template) throw new Error("template");
+  expect(
+    templatePlan(template, { ...profile, days: 4 }, tz, today)?.daysPerWeek,
+  ).toBe(4);
 });
 
 test("settings with no routines keep every day empty", () => {

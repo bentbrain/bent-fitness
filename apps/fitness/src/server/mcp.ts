@@ -252,7 +252,7 @@ export function instructions(access: AgentAccess) {
     );
   if (access.plan)
     lines.push(
-      "To set up or change the user's training, ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then call fitness_get_training_plan and filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
+      "To set up or change the user's training, call fitness_get_training_plan first. Its plan.profile holds what the user already told Fitness, such as daysPerWeek from onboarding, so confirm those details instead of asking again. Ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
       ...(customExercisesSaved()
         ? [
             "Use catalogue exercises wherever one fits, since they come with written steps and a tutorial video, and some with pictures. When none fits, write a custom exercise in the proposal's customExercises with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
@@ -720,7 +720,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Get the training plan",
         description:
-          "Returns the user's training plan, dated additions and any pending proposal. additionalSessionsSaved says whether fitness_propose_plan can add sessions alongside the existing plan. structuredRunsSaved, profileSaved and customExercisesSaved describe the other fields Fitness can save. runCues.speakOnWatch says whether Apple Watch speaks run cues, and runCuesSaved whether fitness_update_run_cues can change it.",
+          "Returns the user's training plan, dated additions and any pending proposal. additionalSessionsSaved says whether fitness_propose_plan can add sessions alongside the existing plan. structuredRunsSaved, profileSaved, daysPerWeekSaved and customExercisesSaved describe the other fields Fitness can save. runCues.speakOnWatch says whether Apple Watch speaks run cues, and runCuesSaved whether fitness_update_run_cues can change it.",
         inputSchema: {},
         annotations: read,
       },
@@ -811,7 +811,7 @@ export const setUpTraining = [
   "Then ask me, one or two questions at a time:",
   "- what I want from training, such as strength, muscle, fitness or general health",
   "- how much training I've done before",
-  "- how many days a week I can train and how long each session can be",
+  "- how many days a week I can train and how long each session can be. If my profile has daysPerWeek, confirm it instead",
   "- what equipment I can use, including dumbbell weights",
   "- any injuries, conditions or movements to avoid",
   "For strength, call fitness_list_exercises with my availableEquipment and use catalogue exercises that suit my answers. If fitness_get_training_plan says customExercisesSaved and no catalogue exercise fits something I need, write a custom exercise for me. Use a movement code from customMovements when one fits, and tell me which exercises you wrote.",
