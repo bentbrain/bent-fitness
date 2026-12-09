@@ -748,11 +748,15 @@ function Charts({
   // Whether the pointer moved the cursor while the slider wasn't focused, so
   // the live region reads the values; a focused slider reads its own value.
   const [unfocused, setUnfocused] = useState(false);
-  // Where a finger or pen went down on the charts, and whether it has moved
-  // sideways far enough to scrub rather than scroll the page.
-  const touch = useRef<{ x: number; y: number; scrubbing: boolean } | null>(
-    null,
-  );
+  // The finger or pen on the charts, where it went down, and whether it has
+  // moved sideways far enough to scrub rather than scroll the page. Other
+  // fingers are ignored until it lifts.
+  const touch = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    scrubbing: boolean;
+  } | null>(null);
   const narrow = width < 560;
   const left = narrow ? 34 : 46;
   const right = 8;
@@ -796,7 +800,12 @@ function Charts({
   // page, and a tap selects the moment under it.
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse") {
-      touch.current = { x: event.clientX, y: event.clientY, scrubbing: false };
+      touch.current ??= {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        scrubbing: false,
+      };
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -808,7 +817,7 @@ function Charts({
       return;
     }
     const start = touch.current;
-    if (!start) return;
+    if (start?.id !== event.pointerId) return;
     if (!start.scrubbing) {
       const across = Math.abs(event.clientX - start.x);
       if (across < sideways || across <= Math.abs(event.clientY - start.y))
@@ -818,8 +827,8 @@ function Charts({
     pick(event.clientX, event.currentTarget);
   };
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    if (touch.current && !touch.current.scrubbing)
-      pick(event.clientX, event.currentTarget);
+    if (touch.current?.id !== event.pointerId) return;
+    if (!touch.current.scrubbing) pick(event.clientX, event.currentTarget);
     touch.current = null;
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -1010,8 +1019,8 @@ function Charts({
           onPointerMove={onPointer}
           onPointerUp={onPointerUp}
           // The browser takes over a finger that moves up or down to scroll.
-          onPointerCancel={() => {
-            touch.current = null;
+          onPointerCancel={(event) => {
+            if (touch.current?.id === event.pointerId) touch.current = null;
           }}
           onKeyDown={onKey}
           className="absolute inset-0 cursor-crosshair touch-pan-y rounded-lg select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
