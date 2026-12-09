@@ -11,7 +11,7 @@ import { haptic } from "../../ui/haptics";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { helpTitle, prescriptionText } from "../shared/exercise";
-import { setInputs } from "../week/workout/inputs";
+import { inputPairs, setInputs } from "../week/workout/inputs";
 import { correctionInputLayout, fieldKey, setKeys } from "./correction-inputs";
 import type { InputField } from "./correction-inputs";
 
@@ -168,7 +168,7 @@ export function CorrectionSets({ workout, inputs }: { workout: Workout; inputs: 
             ) : null,
           ].filter((field) => field !== null);
           // Paired inputs sit in rows of two, so each takes half the width.
-          const pairs = [fields.slice(0, 2), fields.slice(2)].filter((pair) => pair.length > 0);
+          const pairs = inputPairs(fields);
           return (
             <View
               key={si}

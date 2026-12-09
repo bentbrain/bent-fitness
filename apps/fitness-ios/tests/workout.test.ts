@@ -14,6 +14,7 @@ import {
   fieldKey,
   forgetWorkoutInputs,
   holdInBackground,
+  inputPairs,
   migrateLegacy,
   pairsSetInputs,
   planCommit,
@@ -214,6 +215,14 @@ describe("typed workout values", () => {
     expect(pairsSetInputs(4, 390)).toBe(false);
     expect(pairsSetInputs(3, 320)).toBe(false);
     expect(pairsSetInputs(2, 320)).toBe(false);
+  });
+  test("paired inputs sit in rows of two", () => {
+    expect(inputPairs(["Weight", "Left reps", "Right reps", "Reps left"])).toEqual([
+      ["Weight", "Left reps"],
+      ["Right reps", "Reps left"],
+    ]);
+    expect(inputPairs(["Weight", "Reps", "Reps left"])).toEqual([["Weight", "Reps"], ["Reps left"]]);
+    expect(inputPairs(["Seconds"])).toEqual([["Seconds"]]);
   });
   test("weights follow the load type, and bands record none", () => {
     const base = workout.exercises[0]?.prescription;
