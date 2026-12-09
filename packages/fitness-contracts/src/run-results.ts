@@ -545,6 +545,7 @@ export const runResultsCopy = {
     `Zones from an estimated maximum heart rate of ${maxHeartRate}\u00a0bpm (220 minus your age).`,
   zonesNeedAge: "Add your age in Profile to see heart-rate zones.",
   routeOnIphone: "Drawn from Apple Health on this iPhone.",
+  routeMissing: "This run's route couldn't be loaded on this iPhone.",
   effort: (effort: number) => `Effort ${effort}/10`,
   loadFailed: "Run details didn't load. Pull to try again.",
   none: "This run has no details from Apple Health.",
