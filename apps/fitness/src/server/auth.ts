@@ -10,7 +10,7 @@ import {
   publicSignupEnabled,
 } from "./config";
 import { whileLimited } from "./clerk-limit";
-import { activeAccount } from "./session";
+import { activeAccount, SessionUnconfirmed } from "./session";
 import { deviceKeyActive } from "./store";
 import type { DeviceKeyClaims } from "./store";
 
@@ -100,7 +100,8 @@ export class NobodySignedIn extends OwnerAccessError {
 /**
  * The browser's signed-in account, when its session is still active and
  * the account has Fitness access. Throws `NobodySignedIn` when the session
- * has ended, and `SessionUnconfirmed` when Clerk can't confirm it.
+ * has ended, and `SessionUnconfirmed` when Clerk can't confirm it or look up
+ * its account.
  */
 export async function requireOwner() {
   // Missing configuration is Fitness's problem, not the person's access.
@@ -110,7 +111,12 @@ export async function requireOwner() {
     );
   const userId = await activeAccount();
   if (!userId) throw new NobodySignedIn();
-  const owner = await eligibleOwner(userId);
+  let owner: string | null;
+  try {
+    owner = await eligibleOwner(userId);
+  } catch (error) {
+    throw new SessionUnconfirmed({ cause: error });
+  }
   if (!owner) throw new OwnerAccessError(accountAccessMessage());
   // The user lookup can wait for Clerk's rate limit, so the session is
   // checked again. Clerk's recent answer is reused when the lookup was quick.

@@ -1,5 +1,6 @@
 import { auth, clerkClient } from "@clerk/tanstack-react-start/server";
 import { isClerkAPIResponseError } from "@clerk/shared/error";
+import { accountServicesUnavailableMessage } from "@bent/fitness-contracts";
 
 /**
  * Whether the browser session behind a request is still active, as Clerk
@@ -28,10 +29,13 @@ import { isClerkAPIResponseError } from "@clerk/shared/error";
  *   request makes at most `attempts` lookups while Clerk limits them.
  */
 
-/** Clerk couldn't say whether the session is active. Retrying can succeed. */
+/**
+ * Clerk couldn't say whether the session is active, or look up its account.
+ * Retrying can succeed.
+ */
 export class SessionUnconfirmed extends Error {
   constructor(options?: ErrorOptions) {
-    super("Account services are unavailable. Try again shortly.", options);
+    super(accountServicesUnavailableMessage, options);
   }
 }
 

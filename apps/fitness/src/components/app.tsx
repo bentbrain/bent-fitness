@@ -454,8 +454,11 @@ function Account({
   const saveCloud = useServerFn(save);
   // Requests carry the page's records contract. Saves also carry the owner
   // they were queued for, in case the sign-in changes before sending.
-  const transport = useMemo<Transport>(
-    () => ({
+  const transport = useMemo<Transport>(() => {
+    // Until a load succeeds, a load refused because account services are
+    // unavailable runs again on its own: see sendAfterSignInCheck.
+    let loaded = false;
+    return {
       load: async (signal) => {
         /**
          * Whether the streamed records are still current. The check gets
@@ -496,21 +499,24 @@ function Account({
           streamed?.readFor(session(), user())
         ) {
           checkBeforeSending(owner);
+          loaded = true;
           return records;
         }
         // A load refused while Clerk still reports the session runs once
         // more: see sendAfterSignInCheck.
-        return sendAfterSignInCheck(
+        const answer = await sendAfterSignInCheck(
           () => loadCloud({ data: { contract: appContract }, signal }),
           session,
           signal,
+          { whileUnavailable: !loaded },
         );
+        loaded = true;
+        return answer;
       },
       save: (request, owner, signal) =>
         saveCloud({ data: { request, contract: appContract, owner }, signal }),
-    }),
-    [checkStreamed, clerk, loadCloud, owner, saveCloud, streamed],
-  );
+    };
+  }, [checkStreamed, clerk, loadCloud, owner, saveCloud, streamed]);
   const sync = useSync(owner, transport);
   // Fitness stops syncing an account whose deletion is under way. The page
   // checks that the deletion is this account's before opening its page.

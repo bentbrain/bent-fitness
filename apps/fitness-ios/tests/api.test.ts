@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { madeInHeader, photoOtherAccountMessage } from "@bent/fitness-contracts";
 import type { PhotoUpload } from "@bent/fitness-contracts";
 import { reportCopy, reportQueue } from "@bent/fitness-contracts/reports";
-import { ApiError, SignedOutError, createApi } from "../src/data/api";
+import { ApiError, SignedOutError, createApi, firstLoad } from "../src/data/api";
 import { OfflineError } from "../src/data/sync-engine";
 import { reportFailure } from "../src/screens/root/report";
 
@@ -196,5 +196,98 @@ describe("app API client", () => {
     expect(errors[0]).toBeInstanceOf(SignedOutError);
     expect(reportFailure(errors[0])).toBe(reportCopy.signInChanged);
     expect(reportFailure(errors[1])).toBe(reportCopy.signInChanged);
+  });
+});
+
+describe("an account's first load", () => {
+  /** A clock that moves by each wait, and the waits it saw. */
+  function clock() {
+    let time = 0;
+    const waits: number[] = [];
+    return {
+      now: () => time,
+      pause: async (ms: number) => {
+        waits.push(ms);
+        time += ms;
+      },
+      waits,
+    };
+  }
+  const unavailable = () =>
+    Response.json(
+      { error: "Account services are unavailable. Try again shortly.", code: "auth_unavailable" },
+      { status: 503 },
+    );
+  /** The app API, answering unavailable `refusals` times before the records. */
+  function answering(refusals: number) {
+    const { source } = session();
+    let sent = 0;
+    const api = createApi("https://fitness.example", source, async () => {
+      sent++;
+      return sent <= refusals ? unavailable() : Response.json({ owner: "user_a", records: [] });
+    });
+    return { api, sent: () => sent };
+  }
+
+  test("runs again while account services are unavailable for a moment", async () => {
+    const { api, sent } = answering(3);
+    const timing = clock();
+    expect((await firstLoad(() => api.loadRecords(), timing)).owner).toBe("user_a");
+    expect(sent()).toBe(4);
+    expect(timing.waits).toEqual([1000, 2000, 4000]);
+  });
+
+  test("shows the answer once the next run would start more than 20 seconds after the first", async () => {
+    const { api, sent } = answering(100);
+    const timing = clock();
+    const error = await firstLoad(() => api.loadRecords(), timing).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe("auth_unavailable");
+    expect((error as ApiError).message).toBe("Account services are unavailable. Try again shortly.");
+    expect(sent()).toBe(5);
+    expect(timing.waits).toEqual([1000, 2000, 4000, 8000]);
+  });
+
+  test("stops once the load is no longer wanted, and for any other answer", async () => {
+    const stopping = answering(100);
+    let open = true;
+    await expect(
+      firstLoad(() => stopping.api.loadRecords(), {
+        now: () => 0,
+        pause: async () => {
+          open = false;
+        },
+        stopped: () => !open,
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(stopping.sent()).toBe(1);
+
+    const { source } = session();
+    let sent = 0;
+    const refusing = createApi("https://fitness.example", source, async () => {
+      sent++;
+      return Response.json({ error: "Check your account access.", code: "not_invited" }, { status: 403 });
+    });
+    await expect(firstLoad(() => refusing.loadRecords(), clock())).rejects.toThrow("Check your account access.");
+    expect(sent).toBe(1);
+  });
+
+  test("stops when the sign-in changes while it waits", async () => {
+    const { source, state } = session();
+    let sent = 0;
+    const api = createApi("https://fitness.example", source, async () => {
+      sent++;
+      return unavailable();
+    });
+    const generation = source.generation();
+    await expect(
+      firstLoad(() => api.loadRecords(generation), {
+        now: () => 0,
+        pause: async () => {
+          state.generation = 2;
+        },
+      }),
+    ).rejects.toBeInstanceOf(SignedOutError);
+    expect(sent).toBe(1);
   });
 });

@@ -7,7 +7,7 @@ import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import { FitnessHealth } from "../../modules/fitness-health";
 import type { SyncStatus } from "../../modules/fitness-health";
 import { clerkOAuth, keychainStore, oauthSettings } from "../auth";
-import { ApiError, createApi } from "../data/api";
+import { ApiError, createApi, firstLoad } from "../data/api";
 import type { Api } from "../data/api";
 import { drafts, signOutRecord, sqliteStorage } from "../data/storage";
 import { RejectedChange, SyncEngine } from "../data/sync-engine";
@@ -132,11 +132,16 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     // The engine's requests belong to the sign-in that opened this account;
     // a change still queued after signing out is never sent under another.
     const generation = session.generation();
-    return new SyncEngine({
+    const created: SyncEngine = new SyncEngine({
       owner,
       storage: sqliteStorage,
       transport: {
-        load: () => api.loadRecords(generation),
+        // Until Fitness answers a load, a load refused because account
+        // services are unavailable runs again on its own: see firstLoad.
+        load: () => {
+          const load = () => api.loadRecords(generation);
+          return created.getState().loaded ? load() : firstLoad(load);
+        },
         // A change Fitness refuses as invalid would be refused again, so it
         // is held for the person to discard rather than sent forever.
         save: (request) =>
@@ -147,6 +152,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
           }),
       },
     });
+    return created;
   }, [owner]);
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
 

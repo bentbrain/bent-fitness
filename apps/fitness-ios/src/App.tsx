@@ -12,7 +12,7 @@ import {
   retryDeviceCleanup,
   signOutAndClearAccount,
 } from "./account/website";
-import { ApiError } from "./data/api";
+import { ApiError, firstLoad } from "./data/api";
 import {
   accountErrorSignOutNote,
   signOutFromAccountError,
@@ -196,8 +196,9 @@ function FindAccount() {
     let active = true;
     setError(null);
     const generation = session.generation();
-    api
-      .loadRecords()
+    // A load refused because account services are unavailable runs again
+    // on its own: see firstLoad.
+    firstLoad(() => api.loadRecords(generation), { stopped: () => !active })
       .then((result) => session.setOwner(result.owner, generation))
       .catch((e: unknown) => {
         if (!active) return;

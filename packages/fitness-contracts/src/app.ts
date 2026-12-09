@@ -356,3 +356,23 @@ export const AppRecords = z.object({
   contract: z.number().int().positive().optional(),
 });
 export type AppRecords = z.infer<typeof AppRecords>;
+/**
+ * The reply while Fitness can't confirm the account for a moment, as while
+ * Clerk limits Fitness's requests.
+ */
+export const accountServicesUnavailableMessage =
+  "Account services are unavailable. Try again shortly.";
+/** How long after the first run an account's first load may start again. */
+const unavailableRetryWithinMs = 20_000;
+/**
+ * How long an account's first load waits before it runs again, after `runs`
+ * runs that Fitness answered with account services unavailable, the first
+ * of them `elapsedMs` ago. The wait is 1 second, then twice as long each
+ * time. It's null once the next run would start more than 20 seconds after
+ * the first, which leaves that run time within the website's 30-second
+ * deadline for a load: the load then shows the answer.
+ */
+export function unavailableRetryWait(runs: number, elapsedMs: number) {
+  const wait = 1000 * 2 ** (runs - 1);
+  return elapsedMs + wait <= unavailableRetryWithinMs ? wait : null;
+}

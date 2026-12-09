@@ -1,5 +1,8 @@
 import { expect, mock, test } from "bun:test";
-import { madeInHeader } from "@bent/fitness-contracts";
+import {
+  accountServicesUnavailableMessage,
+  madeInHeader,
+} from "@bent/fitness-contracts";
 import {
   AccountSwitched,
   accountHeader,
@@ -535,14 +538,16 @@ test("a refused request runs once more only while Clerk still reports its sessio
   // Fitness couldn't confirm the session for a moment.
   const once = refusedFor(1);
   expect(
-    await guard.sendAfterSignInCheck(once.send, () => session, live, 1),
+    await guard.sendAfterSignInCheck(once.send, () => session, live, {
+      retryMs: 1,
+    }),
   ).toBe("records");
   expect(once.sent()).toBe(2);
 
   // A second refusal stands.
   const twice = refusedFor(2);
   await expect(
-    guard.sendAfterSignInCheck(twice.send, () => session, live, 1),
+    guard.sendAfterSignInCheck(twice.send, () => session, live, { retryMs: 1 }),
   ).rejects.toThrow(guard.SignedOut);
   expect(twice.sent()).toBe(2);
 
@@ -550,7 +555,7 @@ test("a refused request runs once more only while Clerk still reports its sessio
   ends = true;
   const ended = refusedFor(1);
   await expect(
-    guard.sendAfterSignInCheck(ended.send, () => session, live, 1),
+    guard.sendAfterSignInCheck(ended.send, () => session, live, { retryMs: 1 }),
   ).rejects.toThrow(guard.SignedOut);
   expect(ended.sent()).toBe(1);
 
@@ -559,7 +564,7 @@ test("a refused request runs once more only while Clerk still reports its sessio
   ends = false;
   const none = refusedFor(1);
   await expect(
-    guard.sendAfterSignInCheck(none.send, () => null, live, 1),
+    guard.sendAfterSignInCheck(none.send, () => null, live, { retryMs: 1 }),
   ).rejects.toThrow(guard.SignedOut);
   expect(none.sent()).toBe(1);
   session = "sess_a";
@@ -567,7 +572,9 @@ test("a refused request runs once more only while Clerk still reports its sessio
   stopped.abort();
   const aborted = refusedFor(1);
   await expect(
-    guard.sendAfterSignInCheck(aborted.send, () => session, stopped.signal, 1),
+    guard.sendAfterSignInCheck(aborted.send, () => session, stopped.signal, {
+      retryMs: 1,
+    }),
   ).rejects.toThrow(guard.SignedOut);
   expect(aborted.sent()).toBe(1);
   let failures = 0;
@@ -579,7 +586,7 @@ test("a refused request runs once more only while Clerk still reports its sessio
       },
       () => session,
       live,
-      1,
+      { retryMs: 1 },
     ),
   ).rejects.toThrow("Fitness answered 500.");
   expect(failures).toBe(1);
@@ -590,7 +597,9 @@ test("a refused request runs once more only while Clerk still reports its sessio
   });
   const switched = refusedFor(1);
   await expect(
-    guard.sendAfterSignInCheck(switched.send, () => session, live, 1),
+    guard.sendAfterSignInCheck(switched.send, () => session, live, {
+      retryMs: 1,
+    }),
   ).rejects.toThrow(guard.SignedOut);
   expect(switched.sent()).toBe(1);
 
@@ -603,10 +612,137 @@ test("a refused request runs once more only while Clerk still reports its sessio
     stalled.send,
     () => session,
     stopping.signal,
-    1,
+    { retryMs: 1 },
   );
   await pauseFor(5);
   stopping.abort();
   await expect(waiting).rejects.toThrow(guard.SignedOut);
   expect(stalled.sent()).toBe(1);
+});
+
+test("a first load runs again while account services are unavailable, for as long as the shared rule allows", async () => {
+  const guard = await freshGuard("unavailable");
+  let session: string | null = "sess_a";
+  guard.checkSignInWith(async () => undefined);
+  // A refusal with a 503 status is for account services being unavailable.
+  expect(() => guard.checkAnswer("user_a", "", true)).toThrow(
+    guard.ServicesUnavailable,
+  );
+  expect(new guard.ServicesUnavailable()).toBeInstanceOf(guard.SignedOut);
+  expect(new guard.ServicesUnavailable().message).toBe(
+    accountServicesUnavailableMessage,
+  );
+
+  const live = new AbortController().signal;
+  /** A clock that moves by each wait, and the waits it saw. */
+  const clock = () => {
+    let time = 0;
+    const waits: number[] = [];
+    return {
+      now: () => time,
+      pause: async (ms: number) => {
+        waits.push(ms);
+        time += ms;
+      },
+      waits,
+    };
+  };
+  /** A request the server refuses as unavailable `refusals` times. */
+  const unavailableFor = (refusals: number) => {
+    let sent = 0;
+    return {
+      send: async () => {
+        sent++;
+        if (sent <= refusals) throw new guard.ServicesUnavailable();
+        return "records";
+      },
+      sent: () => sent,
+    };
+  };
+
+  // Clerk stops limiting Fitness's requests after a few seconds.
+  const brief = unavailableFor(3);
+  const briefClock = clock();
+  expect(
+    await guard.sendAfterSignInCheck(brief.send, () => session, live, {
+      whileUnavailable: true,
+      ...briefClock,
+    }),
+  ).toBe("records");
+  expect(brief.sent()).toBe(4);
+  expect(briefClock.waits).toEqual([1000, 2000, 4000]);
+
+  // It keeps limiting them: the last answer shows once the next run would
+  // start more than 20 seconds after the first.
+  const lasting = unavailableFor(100);
+  const lastingClock = clock();
+  await expect(
+    guard.sendAfterSignInCheck(lasting.send, () => session, live, {
+      whileUnavailable: true,
+      ...lastingClock,
+    }),
+  ).rejects.toThrow(accountServicesUnavailableMessage);
+  expect(lasting.sent()).toBe(5);
+  expect(lastingClock.waits).toEqual([1000, 2000, 4000, 8000]);
+
+  // After the first load, the refusal runs once more, as for nobody.
+  const later = unavailableFor(100);
+  const laterClock = clock();
+  await expect(
+    guard.sendAfterSignInCheck(later.send, () => session, live, {
+      retryMs: 1,
+      ...laterClock,
+    }),
+  ).rejects.toThrow(guard.ServicesUnavailable);
+  expect(later.sent()).toBe(2);
+  expect(laterClock.waits).toEqual([1]);
+
+  // A refusal because nobody is signed in still runs once more only.
+  let sent = 0;
+  await expect(
+    guard.sendAfterSignInCheck(
+      async () => {
+        sent++;
+        throw sent === 1
+          ? new guard.ServicesUnavailable()
+          : new guard.SignedOut();
+      },
+      () => session,
+      live,
+      { whileUnavailable: true, ...clock() },
+    ),
+  ).rejects.toThrow(guard.signedOutMessage);
+  expect(sent).toBe(3);
+
+  // Nothing runs again once Clerk reports another session, or none.
+  const switching = unavailableFor(100);
+  await expect(
+    guard.sendAfterSignInCheck(switching.send, () => session, live, {
+      whileUnavailable: true,
+      now: () => 0,
+      pause: async () => {
+        if (switching.sent() === 2) session = null;
+      },
+    }),
+  ).rejects.toThrow(guard.ServicesUnavailable);
+  expect(switching.sent()).toBe(2);
+
+  // A load that stops while it waits fails at once.
+  session = "sess_a";
+  const stopping = new AbortController();
+  const stopped = unavailableFor(100);
+  const waiting = guard.sendAfterSignInCheck(
+    stopped.send,
+    () => session,
+    stopping.signal,
+    {
+      whileUnavailable: true,
+      now: () => 0,
+      pause: () => new Promise<void>(() => {}),
+    },
+  );
+  await pauseFor(5);
+  stopping.abort();
+  await expect(waiting).rejects.toThrow(guard.ServicesUnavailable);
+  expect(stopped.sent()).toBe(1);
 });

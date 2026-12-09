@@ -1,4 +1,8 @@
-import { madeInHeader } from "@bent/fitness-contracts";
+import {
+  accountServicesUnavailableMessage,
+  madeInHeader,
+  unavailableRetryWait,
+} from "@bent/fitness-contracts";
 
 /**
  * Keeps a page that shows one account from receiving or handing out that
@@ -143,8 +147,18 @@ export const signedOutMessage =
   "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
 /** Thrown for a request the server refused because nobody is signed in. */
 export class SignedOut extends Error {
+  constructor(message = signedOutMessage) {
+    super(message);
+  }
+}
+/**
+ * Thrown for a request the server refused for nobody because it couldn't
+ * confirm the account for a moment, as while Clerk limits Fitness's
+ * requests.
+ */
+export class ServicesUnavailable extends SignedOut {
   constructor() {
-    super(signedOutMessage);
+    super(accountServicesUnavailableMessage);
   }
 }
 let signInCheck: (() => Promise<unknown>) | null = null;
@@ -192,11 +206,27 @@ function unlessAborted(waiting: Promise<unknown>, signal: AbortSignal) {
     void waiting.then(done, done);
   });
 }
+type Resend = {
+  /**
+   * Whether a refusal because account services are unavailable runs again
+   * for as long as `unavailableRetryWait` allows, as for an account's first
+   * load.
+   */
+  whileUnavailable?: boolean;
+  /** How long to wait before running a refused request once more. */
+  retryMs?: number;
+  /** Elapsed time, for `unavailableRetryWait`. */
+  now?: () => number;
+  /** Waits `ms` before a refused request runs again. */
+  pause?: (ms: number) => Promise<void>;
+};
 /**
- * Runs `send`. When the server refuses it because nobody is signed in, waits
- * for Clerk's check of the session, then runs `send` once more after a short
- * wait while Clerk still reports the session `session` named before
- * sending, as when Fitness couldn't confirm the session for a moment. A
+ * Runs `send`. When the server refuses it for nobody, waits for Clerk's
+ * check of the session, then runs `send` once more after a short wait while
+ * Clerk still reports the session `session` named before sending, as when
+ * Fitness couldn't confirm the session for a moment. With
+ * `whileUnavailable`, a refusal because account services are unavailable
+ * runs again after each one, with the waits `unavailableRetryWait` sets. A
  * session that has ended signs the page out instead, and the refusal
  * stands. Once `signal` aborts, the refusal stands at once, even while
  * Clerk is still checking.
@@ -205,23 +235,36 @@ export async function sendAfterSignInCheck<T>(
   send: () => Promise<T>,
   session: () => string | null,
   signal: AbortSignal,
-  retryMs = refusedRetryMs,
+  {
+    whileUnavailable = false,
+    retryMs = refusedRetryMs,
+    // Elapsed time that clock corrections don't change.
+    now = () => performance.now(),
+    pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  }: Resend = {},
 ): Promise<T> {
   const before = session();
-  try {
-    return await send();
-  } catch (error) {
-    if (!(error instanceof SignedOut) || before === null) throw error;
-    await unlessAborted(checkSignIn(), signal);
-    if (signal.aborted || session() !== before) throw error;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await unlessAborted(
-      new Promise((resolve) => (timer = setTimeout(resolve, retryMs))),
-      signal,
-    );
-    clearTimeout(timer);
-    if (signal.aborted || session() !== before) throw error;
-    return send();
+  const started = now();
+  let resent = false;
+  for (let runs = 1; ; runs++) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!(error instanceof SignedOut) || before === null) throw error;
+      const unavailable =
+        whileUnavailable && error instanceof ServicesUnavailable;
+      const wait = unavailable
+        ? unavailableRetryWait(runs, now() - started)
+        : resent
+          ? null
+          : retryMs;
+      if (wait === null) throw error;
+      if (!unavailable) resent = true;
+      await unlessAborted(checkSignIn(), signal);
+      if (signal.aborted || session() !== before) throw error;
+      await unlessAborted(pause(wait), signal);
+      if (signal.aborted || session() !== before) throw error;
+    }
   }
 }
 /** Refuses a request made for `expected` once the page no longer shows it. */
@@ -231,17 +274,23 @@ export function checkBeforeSending(expected: string) {
 /**
  * Checks an answer to a request the page made for `expected`. An answer for
  * another account, or account data that names none (`null`), locks the
- * page. A refusal because nobody is signed in (`""`) fails the request
- * without locking. An answer that arrives after the page moved on to
- * another account in this tab is dropped. A refusal for nobody asks Clerk
- * to check its session again: see `checkSignIn`.
+ * page. A refusal for nobody (`""`) fails the request without locking,
+ * as `ServicesUnavailable` when the server says account services are
+ * `unavailable` for a moment, and otherwise as `SignedOut`. An answer that
+ * arrives after the page moved on to another account in this tab is
+ * dropped. A refusal for nobody asks Clerk to check its session again: see
+ * `checkSignIn`.
  */
-export function checkAnswer(expected: string, answeredFor: string | null) {
+export function checkAnswer(
+  expected: string,
+  answeredFor: string | null,
+  unavailable = false,
+) {
   if (locked || shown !== expected) throw new AccountSwitched();
   if (answeredFor === expected) return;
   if (answeredFor === "") {
     void checkSignIn();
-    throw new SignedOut();
+    throw unavailable ? new ServicesUnavailable() : new SignedOut();
   }
   lockAccount();
   throw new AccountSwitched();

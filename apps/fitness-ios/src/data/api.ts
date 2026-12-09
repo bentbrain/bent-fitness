@@ -6,6 +6,7 @@ import {
   appContractHeader,
   madeInHeader,
   photoOwnerParam,
+  unavailableRetryWait,
 } from "@bent/fitness-contracts";
 import type { PhotoSummary, PhotoUpload } from "@bent/fitness-contracts";
 import { resultSchema } from "@bent/fitness-contracts/domain";
@@ -33,6 +34,45 @@ export type TokenSource = {
   /** Changes at each sign-in and sign-out. */
   generation(): number;
 };
+
+type FirstLoadOptions = {
+  /** Elapsed time, for `unavailableRetryWait`. */
+  now?: () => number;
+  /** Waits `ms` before the load runs again. */
+  pause?: (ms: number) => Promise<void>;
+  /** Whether the load is no longer wanted, as when its screen closed. */
+  stopped?: () => boolean;
+};
+
+/**
+ * Runs an account's first load with `load`. While Fitness answers that
+ * account services are unavailable for a moment (`auth_unavailable`), it
+ * runs `load` again with the waits `unavailableRetryWait` sets, as the
+ * website's first load does. The last answer reaches the caller, as does
+ * any other failure, and nothing runs again once `stopped` says so.
+ */
+export async function firstLoad<T>(
+  load: () => Promise<T>,
+  {
+    // Elapsed time that clock corrections don't change.
+    now = () => performance.now(),
+    pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    stopped = () => false,
+  }: FirstLoadOptions = {},
+): Promise<T> {
+  const started = now();
+  for (let runs = 1; ; runs++) {
+    try {
+      return await load();
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "auth_unavailable") throw error;
+      const wait = unavailableRetryWait(runs, now() - started);
+      if (wait === null || stopped()) throw error;
+      await pause(wait);
+      if (stopped()) throw error;
+    }
+  }
+}
 
 /** Thrown for a reply that arrived after the sign-in it was sent for ended. */
 export class SignedOutError extends Error {

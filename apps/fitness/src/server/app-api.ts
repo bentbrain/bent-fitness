@@ -1,4 +1,5 @@
 import {
+  accountServicesUnavailableMessage,
   appContractHeader,
   fitnessScopes,
   madeInHeader,
@@ -103,11 +104,7 @@ function failure(error: string, code: ApiErrorCode, status: number) {
   return json({ error, code }, status, headers);
 }
 const unavailable = () =>
-  failure(
-    "Account services are unavailable. Try again shortly.",
-    "auth_unavailable",
-    503,
-  );
+  failure(accountServicesUnavailableMessage, "auth_unavailable", 503);
 
 /**
  * Older builds would fail to read newer records, or save settings without

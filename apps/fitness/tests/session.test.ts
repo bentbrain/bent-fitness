@@ -543,7 +543,7 @@ describe("the browser's account", () => {
     }
   });
 
-  test("fails while Clerk keeps limiting the user lookup", async () => {
+  test("is unconfirmed while Clerk keeps limiting the user lookup", async () => {
     fake.reset();
     const user = "user_synthetic_still_limited";
     fake.users.set(user, { email: syntheticOwner.email, verified: true });
@@ -551,7 +551,8 @@ describe("the browser's account", () => {
     fake.usersLimited = 10;
     fake.usersRetryAfter = 0;
     const error = await requireOwner().catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(ClerkAPIResponseError);
+    expect(error).toBeInstanceOf(SessionUnconfirmed);
+    expect((error as Error).cause).toBeInstanceOf(ClerkAPIResponseError);
     expect(fake.userLookups).toBe(3);
   });
 });
@@ -572,10 +573,13 @@ async function callFromPage(
     return { ran, error };
   }
 }
-/** The account a refusal names, or "not a refusal". */
-function refusedFor(error: unknown) {
+/**
+ * The account a refusal names, or "not a refusal". A refusal because
+ * account services are unavailable is a 503 for nobody.
+ */
+function refusedFor(error: unknown, status = 409) {
   if (!(error instanceof Response)) return "not a refusal";
-  expect(error.status).toBe(409);
+  expect(error.status).toBe(status);
   return error.headers.get(accountHeader);
 }
 
@@ -621,7 +625,7 @@ describe("a server function a page calls", () => {
     }
   });
 
-  test("is refused for nobody when Clerk can't confirm the session after the user lookup waits", async () => {
+  test("is refused as unavailable when Clerk can't confirm the session after the user lookup waits", async () => {
     fake.reset();
     const user = "user_synthetic_page_unconfirmed_while_limited";
     fake.users.set(user, { email: syntheticOwner.email, verified: true });
@@ -632,10 +636,34 @@ describe("a server function a page calls", () => {
     try {
       const { ran, error } = await callFromPage(user, requireOwner);
       expect(ran).toBe(true);
-      expect(refusedFor(error)).toBe("");
+      expect(refusedFor(error, 503)).toBe("");
     } finally {
       clearTimeout(failing);
     }
+  });
+
+  test("is refused as unavailable, without running, when Clerk can't confirm the session", async () => {
+    fake.reset();
+    const user = "user_synthetic_page_unconfirmed";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.sessionsFail = 502;
+    const { ran, error } = await callFromPage(user, requireOwner);
+    expect(ran).toBe(false);
+    expect(refusedFor(error, 503)).toBe("");
+  });
+
+  test("is refused as unavailable while Clerk keeps limiting the user lookup", async () => {
+    fake.reset();
+    const user = "user_synthetic_page_still_limited";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.browserUser = user;
+    fake.usersLimited = 10;
+    fake.usersRetryAfter = 0;
+    const { ran, error } = await callFromPage(user, requireOwner);
+    expect(ran).toBe(true);
+    expect(refusedFor(error, 503)).toBe("");
+    expect(fake.userLookups).toBe(3);
   });
 
   test("keeps the message for an account without Fitness access", async () => {

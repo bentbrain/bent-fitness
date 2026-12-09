@@ -133,10 +133,15 @@ const accountGuard = createMiddleware({ type: "function" })
         return result;
       } catch (error) {
         // A refusal is an answer for the account the server found signed
-        // in, or, empty, for nobody.
+        // in, or, empty, for nobody. A 503 refusal for nobody says account
+        // services are unavailable for a moment.
         if (refused) {
           discard(refused);
-          checkAnswer(expected, refused.headers.get(accountHeader));
+          checkAnswer(
+            expected,
+            refused.headers.get(accountHeader),
+            refused.status === 503,
+          );
         }
         throw error;
       } finally {
