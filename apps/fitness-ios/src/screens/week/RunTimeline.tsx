@@ -265,20 +265,8 @@ export function RunTimelineBar({
               .map((item) => item.paceText ?? item.targetText)
               .filter(Boolean)
               .join(" / ");
-            return (
-              <Pressable
-                key={group.index}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isGroupActive }}
-                onPress={() => {
-                  const first = group.stepIndices[0];
-                  if (first !== undefined) selectIndex(first, true);
-                }}
-                className={cn(
-                  "flex-row items-center justify-between gap-2 rounded-control px-2.5 py-2 border-continuous",
-                  isGroupActive ? "bg-card-alt" : "bg-transparent",
-                )}
-              >
+            const row = (
+              <>
                 <View className="flex-1 flex-row items-center gap-2">
                   <View className={cn("h-2.5 w-2.5 rounded-sm", zoneBackground[primary.zone])} />
                   <AppText textRole="footnote" weight="semibold" className="flex-1">
@@ -288,6 +276,29 @@ export function RunTimelineBar({
                 <AppText textRole="caption" tone="muted">
                   {detail}
                 </AppText>
+              </>
+            );
+            const rowClass =
+              "flex-row items-center justify-between gap-2 rounded-control px-2.5 py-2 border-continuous";
+            // Without a readout there is no step to pick, so the row is text.
+            if (!interactive)
+              return (
+                <View key={group.index} accessible className={rowClass}>
+                  {row}
+                </View>
+              );
+            return (
+              <Pressable
+                key={group.index}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isGroupActive }}
+                onPress={() => {
+                  const first = group.stepIndices[0];
+                  if (first !== undefined) selectIndex(first, true);
+                }}
+                className={cn(rowClass, isGroupActive ? "bg-card-alt" : "bg-transparent")}
+              >
+                {row}
               </Pressable>
             );
           })}

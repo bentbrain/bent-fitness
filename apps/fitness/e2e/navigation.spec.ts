@@ -1230,11 +1230,12 @@ test("a one-step run plan lists its step once", async ({ page }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto(`/run?date=${date}`);
   const steps = page.locator("[data-slot=run-steps-block]");
-  await expect(steps.locator("[data-slot=run-group-list] li")).toHaveCount(1);
-  await steps.locator("[data-slot=run-group-list] button").click();
-  await expect(
-    steps.locator("[data-slot=run-timeline-bar] button"),
-  ).toHaveCount(0);
+  const rows = steps.locator("[data-slot=run-group-list] li");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Easy");
+  // With one step there is nothing to pick, so neither the bar nor the row
+  // is a button and no step readout appears.
+  await expect(steps.getByRole("button")).toHaveCount(0);
   await expect(steps.locator("[data-slot=run-timeline-readout]")).toHaveCount(
     0,
   );
