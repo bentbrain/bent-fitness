@@ -15,7 +15,7 @@ import {
   settingsSchema,
 } from "./domain";
 import type { CustomExercise, Exercise, Routine, Settings } from "./domain";
-import { labelMatcher } from "./places";
+import { matchKey } from "./places";
 
 type WithCustom = Pick<Settings, "customExercises"> | null | undefined;
 type WithLinks =
@@ -89,40 +89,22 @@ export const writtenLabel = "Written by your assistant";
  * "Glute bridge, Reps" reads inside "Single-leg glute bridge, Reps each
  * side". A name that still reads inside another, such as one of two
  * exercises written with the same name, adds its place in the list, as in
- * "How to do Squat, Reps, 2 of 30", and adds it again until no name reads
- * inside another.
+ * "How to do Squat, Reps, 2 of 30".
  */
 export function exerciseTileNames(
   tiles: readonly { name: string; facts: string; written: boolean }[],
 ) {
-  const matchKey = labelMatcher();
-  let names = tiles.map(({ name, facts, written }) =>
+  const names = tiles.map(({ name, facts, written }) =>
     [`How to do ${name}`, facts, written ? writtenLabel : ""]
       .filter(Boolean)
       .join(", "),
   );
-  // Each pass adds a place to the names that still read inside another, and
-  // no two tiles share a place. A name ending in its own place reads inside
-  // another only as far as that name's own words and the first word of its
-  // places, so once a name has more words than the longest name at the
-  // start plus one, it stops growing. Each name grows a bounded number of
-  // times, so the passes always end, and `passes` is that bound.
-  const longest = Math.max(
-    0,
-    ...names.map((name) => matchKey(name).split(" ").length),
+  const words = names.map((name) => ` ${matchKey(name)} `);
+  return names.map((name, index) =>
+    words.some((other, at) => at !== index && other.includes(words[index]!))
+      ? `${name}, ${index + 1} of ${names.length}`
+      : name,
   );
-  const passes = tiles.length * (longest + 2);
-  for (let pass = 0; pass < passes; pass++) {
-    const words = names.map((name) => ` ${matchKey(name)} `);
-    const inside = words.map((own, index) =>
-      words.some((other, at) => at !== index && other.includes(own)),
-    );
-    if (!inside.includes(true)) break;
-    names = names.map((name, index) =>
-      inside[index] ? `${name}, ${index + 1} of ${names.length}` : name,
-    );
-  }
-  return names;
 }
 
 /** A YouTube search for videos of an exercise. */

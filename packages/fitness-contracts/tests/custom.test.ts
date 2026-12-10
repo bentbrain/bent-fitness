@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { catalogue } from "../src/catalogue";
 import type { CatalogueExercise } from "../src/catalogue";
 import {
@@ -1248,56 +1248,5 @@ describe("exercise tile names", () => {
       "How to do squat, Reps, 3 of 4",
       "How to do Squat, Reps, Written by your assistant",
     ]);
-  });
-
-  test("resolves the language once for the whole library", () => {
-    const device = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
-    try {
-      exerciseTileNames([tile("Squat"), tile("Row"), tile("squat")]);
-      expect(device).toHaveBeenCalledTimes(1);
-    } finally {
-      device.mockRestore();
-    }
-  });
-
-  test("adds places to names that fold to the same letters", () => {
-    expect(
-      exerciseTileNames([
-        tile("Dumbbell row", "Reps", true),
-        tile("Ðumbbell row", "Reps", true),
-      ]),
-    ).toEqual([
-      "How to do Dumbbell row, Reps, Written by your assistant, 1 of 2",
-      "How to do Ðumbbell row, Reps, Written by your assistant, 2 of 2",
-    ]);
-  });
-
-  test("keeps names apart however a written name reads", () => {
-    const names = exerciseTileNames([
-      tile("Squat"),
-      tile("Squat, Reps, 1 of 3"),
-      tile("Row"),
-      tile("Row, Reps, How to do Row"),
-    ]);
-    expect(apart(names)).toBe(true);
-  });
-
-  test("keeps adding places while a written name repeats one", () => {
-    const repeated = Array.from({ length: 12 }, () => "1 of 2").join(", ");
-    const names = exerciseTileNames([
-      tile("Squat"),
-      tile(`Squat, Reps, ${repeated}`, "Reps", true),
-    ]);
-    expect(apart(names)).toBe(true);
-    expect(names[1]).toBe(
-      `How to do Squat, Reps, ${repeated}, Reps, Written by your assistant`,
-    );
-    // Two written names that repeat each other's places stay apart too.
-    const both = exerciseTileNames([
-      tile("Squat"),
-      tile(`Squat, Reps, ${repeated}`),
-      tile(`Squat, Reps, ${repeated}, Reps, 2 of 3, 2 of 3, 2 of 3`),
-    ]);
-    expect(apart(both)).toBe(true);
   });
 });

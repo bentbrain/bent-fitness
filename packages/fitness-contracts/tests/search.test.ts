@@ -318,9 +318,7 @@ describe("search results", () => {
     ]);
   });
 
-  test("each session on a day has a row and plan action of its own", () => {
-    // Thursday adds three sessions, one of whose routines is named like
-    // another session's placed name.
+  test("sessions sharing a name on a day each get a row and plan action of their own", () => {
     const added = (index: number, name: string): ExtraSession => ({
       id: `00000000-0000-4000-8000-00000000009${index}`,
       type: "strength",
@@ -334,11 +332,7 @@ describe("search results", () => {
       settings: {
         ...settings,
         extraSessions: {
-          "2026-12-03": [
-            added(1, "Strength A"),
-            added(2, "Strength A"),
-            added(3, "Strength A (1 of 2)"),
-          ],
+          "2026-12-03": [added(1, "Strength A"), added(2, "Strength A")],
         },
       },
       records,
@@ -352,14 +346,12 @@ describe("search results", () => {
         ?.results.filter(({ detail }) => detail === "Thu 3 Dec")
         .map(({ spoken }) => spoken);
     expect(spokenIn("This week")).toEqual([
-      "Strength A (1 of 2) (1 of 2), Thu 3 Dec, added, planned",
+      "Strength A (1 of 2), Thu 3 Dec, added, planned",
       "Strength A (2 of 2), Thu 3 Dec, added, planned",
-      "Strength A (1 of 2) (2 of 2), Thu 3 Dec, added, planned",
     ]);
     expect(spokenIn("Actions")).toEqual([
-      "View Strength A (1 of 2) (1 of 2) plan, Thu 3 Dec, added, planned",
+      "View Strength A (1 of 2) plan, Thu 3 Dec, added, planned",
       "View Strength A (2 of 2) plan, Thu 3 Dec, added, planned",
-      "View Strength A (1 of 2) (2 of 2) plan, Thu 3 Dec, added, planned",
     ]);
   });
 

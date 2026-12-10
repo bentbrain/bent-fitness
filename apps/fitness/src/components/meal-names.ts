@@ -1,6 +1,6 @@
 import { nutrientInfo, nutrients } from "@bent/fitness-contracts/domain";
 import type { Nutrient } from "@bent/fitness-contracts/domain";
-import { labelMatcher, matchKey } from "@bent/fitness-contracts/places";
+import { matchKey } from "@bent/fitness-contracts/places";
 
 export { matchKey };
 
@@ -26,10 +26,9 @@ function field(value: number | undefined, key: (typeof fields)[number]) {
  * tracked. Meals with a name of their own get none.
  */
 export function variantNames(meals: { id: string; data: Values }[]) {
-  const key = labelMatcher();
   const groups = new Map<string, typeof meals>();
   for (const meal of meals) {
-    const name = key(meal.data.name);
+    const name = matchKey(meal.data.name);
     groups.set(name, [...(groups.get(name) ?? []), meal]);
   }
   const names = new Map<string, string>();
