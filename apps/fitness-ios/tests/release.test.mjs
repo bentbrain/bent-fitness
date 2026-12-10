@@ -1196,7 +1196,7 @@ describe("the Deploy Fitness iOS workflow", () => {
       type: "string",
     });
     expect(workflow.concurrency).toEqual({ group: "fitness-ios-production", "cancel-in-progress": false });
-    expect(Object.keys(workflow.jobs)).toEqual(["build", "submit"]);
+    expect(Object.keys(workflow.jobs)).toEqual(["build", "submit", "public-beta"]);
     expect(submitJob.needs).toBe("build");
     for (const job of [buildJob, submitJob]) {
       for (const guard of [
@@ -1224,26 +1224,40 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(source).not.toMatch(/build_id|BUILD_ID|build:view|inputs\.build_id|--id "/);
   });
 
-  test("sends the submitted build to Public beta with the App Store Connect key, after the release counts", () => {
-    const publicBeta = steps[index(/testflight\.mjs public-beta/, "submit")];
+  test("sends the submitted build to Public beta from its own job, after the release counts", () => {
+    const job = workflow.jobs["public-beta"];
+    // It starts only once the submit job, which holds the step the release lookups count, succeeded.
+    expect(job.needs).toEqual(["build", "submit"]);
+    for (const guard of [
+      "github.repository == 'bentbrain/bent-fitness'",
+      "github.ref == 'refs/heads/main'",
+      "github.event_name == 'workflow_dispatch'",
+    ])
+      expect(job.if).toContain(guard);
+    expect(job.environment).toEqual({ name: "fitness-testflight" });
+    expect(job.env).toEqual({ RELEASE_SHA: "${{ github.sha }}" });
+    expect(job.permissions).toBeUndefined();
+    const [checkout, node, publicBeta] = job.steps;
+    expect(job.steps).toHaveLength(3);
+    expect(checkout.with).toEqual({ ref: "${{ env.RELEASE_SHA }}", "fetch-depth": 0, "persist-credentials": false });
+    expect(node.with).toEqual({ "node-version": "24.18.0" });
     expect(publicBeta.name).toBe("Send the build to Public beta");
     expect(publicBeta.env).toEqual({
+      RELEASE_RECORD: "${{ needs.build.outputs.release }}",
+      SUBMISSION_RECORD: "${{ needs.submit.outputs.submission }}",
       ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}",
       ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}",
       ASC_PRIVATE_KEY: "${{ secrets.ASC_PRIVATE_KEY }}",
     });
-    // No other step receives the App Store Connect key.
-    for (const step of steps) if (step !== publicBeta) expect(JSON.stringify(step)).not.toContain("ASC_");
-    // It runs after the step the release lookups count and the summary, before the cleanup.
-    expect(steps.indexOf(publicBeta)).toBe(index(/Summarize the release/) + 1);
-    expect(submitJob.steps.at(-2)).toBe(publicBeta);
     expect(publicBeta["timeout-minutes"]).toBeGreaterThan(70);
+    expect(job["timeout-minutes"]).toBeGreaterThan(publicBeta["timeout-minutes"]);
+    // The build and submit jobs receive no App Store Connect key.
+    for (const step of steps) expect(JSON.stringify(step)).not.toContain("ASC_");
     // It sends the build to the App Store Connect app that EAS Submit uploads to.
     const eas = JSON.parse(readFileSync(new URL("../eas.json", import.meta.url), "utf8"));
-    expect(publicBeta.run).toContain(`--app-id ${eas.submit.production.ios.ascAppId} `);
-    expect(publicBeta.run).toContain('--group "Public beta"');
-    expect(publicBeta.run).toContain('--release "$RUNNER_TEMP/verified.json"');
-    expect(publicBeta.run).toContain('--previous "$RUNNER_TEMP/previous-release.txt"');
+    expect(publicBeta.run).toBe(
+      `node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id ${eas.submit.production.ios.ascAppId} --group "Public beta" --limit-minutes 70`,
+    );
   });
 
   test("grants read permissions only", () => {
@@ -1484,8 +1498,10 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(submitJob.outputs).toEqual({ submission: "${{ steps.record.outputs.submission }}" });
     expect(steps[index(/record-submission/, "submit")].id).toBe("record");
     expect(steps[index(/seal-archive/, "build")].id).toBe("seal");
-    // The submit job's lookup and open step read it, both from env.
-    expect(source.match(/needs\.build\.outputs/g)).toHaveLength(2);
+    // The submit job's lookup and open step read it, both from env, and so does the Public beta job.
+    expect(source.match(/needs\.build\.outputs/g)).toHaveLength(3);
+    expect(source.match(/needs\.submit\.outputs/g)).toHaveLength(1);
+    for (const step of workflow.jobs["public-beta"].steps) if (step.run) expect(step.run).not.toContain("${{");
     expect(steps[index(/open-archive/, "submit")].env).toEqual({
       EXPO_TOKEN: "${{ secrets.EXPO_TOKEN }}",
       BUILT_RELEASE: "${{ needs.build.outputs.release }}",

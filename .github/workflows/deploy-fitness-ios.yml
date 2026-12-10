@@ -583,19 +583,6 @@ jobs:
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs summary --file "$RUNNER_TEMP/verified.json"
           --sha "$RELEASE_SHA" --status submitted >> "$GITHUB_STEP_SUMMARY"
-      # Once App Store Connect has processed the build, this adds it to the Public beta group,
-      # sets What to Test from the commits since the previous release and submits it for Beta
-      # App Review. The release already counts, so rerunning the failed job retries only the
-      # steps still to do.
-      - name: Send the build to Public beta
-        timeout-minutes: 75
-        env:
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-        run: >-
-          node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id 6839425352 --group "Public beta"
-          --release "$RUNNER_TEMP/verified.json" --previous "$RUNNER_TEMP/previous-release.txt" --limit-minutes 70
       - name: Remove build files
         if: always()
         run: >-
@@ -606,3 +593,40 @@ jobs:
           "$RUNNER_TEMP/eas-existing-submissions.json" "$RUNNER_TEMP/eas-submit.out" "$RUNNER_TEMP/eas-submit.err"
           "$RUNNER_TEMP/eas-adopted.txt" "$RUNNER_TEMP/eas-submission.json" "$RUNNER_TEMP/oauth.json"
           "$RUNNER_TEMP/eas-toolchain" "$RUNNER_TEMP/eas-static" "$RUNNER_TEMP/previous-release.txt"
+
+  # Sends the submitted build to the external TestFlight group "Public beta" once App Store
+  # Connect has processed it. It runs after the submit job, whose `Submit the build to
+  # TestFlight` step makes the release count, so rerunning this job alone retries only the
+  # Public beta steps. Its environment holds only the App Store Connect key.
+  public-beta:
+    needs: [build, submit]
+    if: >-
+      github.repository == 'bentbrain/bent-fitness' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    environment:
+      name: fitness-testflight
+    env:
+      RELEASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.18.0
+      - name: Send the build to Public beta
+        timeout-minutes: 75
+        env:
+          RELEASE_RECORD: ${{ needs.build.outputs.release }}
+          SUBMISSION_RECORD: ${{ needs.submit.outputs.submission }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: >-
+          node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id 6839425352 --group "Public beta"
+          --limit-minutes 70

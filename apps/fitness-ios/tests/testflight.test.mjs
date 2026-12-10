@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { apiClient, apiToken, saveFeedback, sendToGroup, TestFlightError, whatToTest } from "../scripts/testflight.mjs";
+import {
+  apiClient,
+  apiToken,
+  releaseFromRecords,
+  sendToGroup,
+  TestFlightError,
+  whatToTest,
+} from "../scripts/testflight.mjs";
 
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -216,61 +220,37 @@ describe("sendToGroup", () => {
   });
 });
 
-describe("saveFeedback", () => {
-  test("saves new screenshot and crash feedback once, without tester details", async () => {
-    const out = mkdtempSync(join(tmpdir(), "testflight-feedback-"));
-    try {
-      const { api } = fakeApi({
-        "GET /v1/apps/6839425352/betaFeedbackScreenshotSubmissions": {
-          data: [
-            {
-              id: "shot-1",
-              attributes: {
-                createdDate: "2026-12-10T01:00:00Z",
-                comment: "The ring overlaps the label",
-                email: "tester@example.com",
-                deviceModel: "iPhone18,1",
-                osVersion: "27.1",
-                screenshots: [{ url: "https://feedback.example/shot.png", width: 1206, height: 2622 }],
-              },
-              relationships: { build: { data: { id: "build-1" } }, tester: { data: { id: "tester-1" } } },
-            },
-          ],
-          included: [{ type: "builds", id: "build-1", attributes: { version: "57" } }],
-        },
-        "GET /v1/apps/6839425352/betaFeedbackCrashSubmissions": {
-          data: [{ id: "crash-1", attributes: { createdDate: "2026-12-09T01:00:00Z", comment: "Crashed on save" } }],
-        },
-        "GET /v1/betaFeedbackCrashSubmissions/crash-1/crashLog": {
-          data: { attributes: { logText: "Thread 0 crashed" } },
-        },
-      });
-      const downloads = [];
-      const download = async (url, init) => {
-        downloads.push({ url, auth: init?.headers });
-        return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
-      };
-      const saved = await saveFeedback(api, { appId: "6839425352", out, download });
-      expect(saved.map((entry) => entry.id)).toEqual(["crash-1", "shot-1"]);
-      expect(downloads).toEqual([{ url: "https://feedback.example/shot.png", auth: undefined }]);
-      const shot = JSON.parse(readFileSync(join(out, "screenshot-shot-1", "feedback.json"), "utf8"));
-      expect(shot).toEqual({
-        id: "shot-1",
-        kind: "screenshot",
-        createdDate: "2026-12-10T01:00:00Z",
-        comment: "The ring overlaps the label",
-        deviceModel: "iPhone18,1",
-        osVersion: "27.1",
-        build: "57",
-        files: ["screenshot-1.png"],
-      });
-      expect(readFileSync(join(out, "crash-crash-1", "crash.log"), "utf8")).toBe("Thread 0 crashed");
-      expect(statSync(join(out, "screenshot-shot-1", "screenshot-1.png")).mode & 0o777).toBe(0o600);
-      expect(readdirSync(out).sort()).toEqual(["crash-crash-1", "screenshot-shot-1"]);
-      expect(await saveFeedback(api, { appId: "6839425352", out, download })).toEqual([]);
-      expect(downloads).toHaveLength(1);
-    } finally {
-      rmSync(out, { recursive: true, force: true });
-    }
+describe("releaseFromRecords", () => {
+  const sha = "a".repeat(40);
+  const previousRelease = "b".repeat(40);
+  const release = {
+    sha,
+    archiveSha256: "c".repeat(64),
+    version: "1.0.0",
+    buildNumber: "56",
+    qualityRunId: "1",
+    qualityAttempt: "1",
+    previousRelease,
+  };
+  const environment = (overrides = {}) => ({
+    RELEASE_SHA: sha,
+    RELEASE_RECORD: JSON.stringify(release),
+    SUBMISSION_RECORD: JSON.stringify({ submissionId: "id", buildNumber: "56", archiveSha256: "c".repeat(64) }),
+    ...overrides,
+  });
+
+  test("reads the build's version, build number and previous release", () => {
+    expect(releaseFromRecords(environment())).toEqual({ version: "1.0.0", buildNumber: "56", previousRelease });
+  });
+
+  test("refuses records of another commit, another build or no records", () => {
+    expect(() => releaseFromRecords(environment({ RELEASE_SHA: "d".repeat(40) }))).toThrow("this run's commit");
+    expect(() => releaseFromRecords(environment({ SUBMISSION_RECORD: JSON.stringify({ buildNumber: "55" }) }))).toThrow(
+      "another build",
+    );
+    expect(() =>
+      releaseFromRecords(environment({ RELEASE_RECORD: JSON.stringify({ ...release, previousRelease: sha }) })),
+    ).toThrow("this run's commit");
+    expect(() => releaseFromRecords(environment({ RELEASE_RECORD: "" }))).toThrow("release record");
   });
 });

@@ -1,25 +1,18 @@
-// TestFlight automation for bent Fitness through the App Store Connect API. It
-// uses only Node's standard library, so it also runs as a single copied file.
+// TestFlight automation for bent Fitness through the App Store Connect API, run by the
+// Public beta job of the Deploy Fitness iOS workflow (.github/workflows/deploy-fitness-ios.yml).
 //
-//   public-beta --app-id <id> --group <name> --release <verified build summary>
-//               [--previous <file holding the previous release commit>] [--limit-minutes <minutes>]
-//       Reads ASC_ISSUER_ID, ASC_KEY_ID and ASC_PRIVATE_KEY. Waits for App Store Connect to
-//       finish processing the build, adds it to the external group, sets What to Test from
-//       the commits since the previous release, turns on tester notifications and submits
-//       the build for Beta App Review. Running it again for the same build changes nothing
-//       that is already done.
-//   feedback --app-id <id> --keys <keys.json> --out <dir>
-//       Saves each screenshot and crash feedback entry it hasn't saved before under <dir>,
-//       one folder per entry, and prints the new entries as JSON. keys.json holds
-//       {"issuerId", "feedback": {"keyId", "path"}}, where path is the key's .p8 file.
+//   public-beta --app-id <id> --group <name> [--limit-minutes <minutes>]
+//       Reads RELEASE_SHA, RELEASE_RECORD (the build job's release record),
+//       SUBMISSION_RECORD (the submit job's submission record), ASC_ISSUER_ID, ASC_KEY_ID
+//       and ASC_PRIVATE_KEY. Waits for App Store Connect to finish processing the build,
+//       adds it to the external group, sets What to Test from the commits since the
+//       previous release, turns on tester notifications and submits the build for Beta App
+//       Review. Running it again for the same build changes nothing that is already done.
 //
 // The API key signs a short-lived token and is sent only to api.appstoreconnect.apple.com.
-// Screenshot downloads use the signed URLs App Store Connect returns, without the token.
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, sign } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const API = "https://api.appstoreconnect.apple.com";
@@ -201,9 +194,8 @@ export function whatToTest(subjects) {
   return [header, ...kept].join("\n");
 }
 
-/** The first-parent commit subjects from `previous` to HEAD in the checkout. */
+/** The first-parent commit subjects from `previous`, a checked commit SHA, to HEAD in the checkout. */
 function commitSubjects(previous) {
-  if (!/^[0-9a-f]{40}$/.test(previous)) fail("The previous release file must hold a full commit SHA.");
   return execFileSync("git", ["log", "--first-parent", "--format=%s", `${previous}..HEAD`], {
     encoding: "utf8",
   })
@@ -269,96 +261,6 @@ export async function sendToGroup(api, options) {
   );
 }
 
-const SAFE_ID = /^[A-Za-z0-9-]{1,100}$/;
-
-const FEEDBACK_FIELDS = [
-  "createdDate",
-  "comment",
-  "deviceModel",
-  "deviceFamily",
-  "osVersion",
-  "appPlatform",
-  "devicePlatform",
-  "locale",
-  "timeZone",
-  "connectionType",
-  "batteryPercentage",
-  "appUptimeInMilliseconds",
-  "pairedAppleWatch",
-];
-
-const imageExtension = (contentType) =>
-  ({ "image/png": "png", "image/jpeg": "jpg", "image/heic": "heic" })[contentType?.split(";")[0]] ?? "img";
-
-/** A feedback entry's details, without the tester's name or email. */
-export function feedbackRecord(kind, item, builds) {
-  const record = { id: item.id, kind };
-  for (const field of FEEDBACK_FIELDS)
-    if (item.attributes?.[field] !== undefined && item.attributes[field] !== null)
-      record[field] = item.attributes[field];
-  const build = builds.get(item.relationships?.build?.data?.id);
-  if (build) record.build = build;
-  return record;
-}
-
-function includedBuilds(page) {
-  const builds = new Map();
-  for (const item of page?.included ?? [])
-    if (item?.type === "builds" && typeof item.attributes?.version === "string")
-      builds.set(item.id, item.attributes.version);
-  return builds;
-}
-
-/** Saves feedback entries not already under `out` and returns them, oldest first. */
-export async function saveFeedback(api, { appId, out, download = globalThis.fetch }) {
-  await mkdir(out, { recursive: true, mode: 0o700 });
-  const saved = [];
-  for (const kind of ["screenshot", "crash"]) {
-    const collection = kind === "screenshot" ? "betaFeedbackScreenshotSubmissions" : "betaFeedbackCrashSubmissions";
-    for await (const page of api.pages(`/v1/apps/${appId}/${collection}?limit=200&include=build`)) {
-      const builds = includedBuilds(page);
-      for (const item of page?.data ?? []) {
-        if (!SAFE_ID.test(item?.id ?? "")) fail("App Store Connect returned a feedback entry with an unexpected ID.");
-        const dir = join(out, `${kind}-${item.id}`);
-        if (existsSync(join(dir, "feedback.json"))) continue;
-        const partial = `${dir}.partial`;
-        await rm(partial, { recursive: true, force: true });
-        await mkdir(partial, { mode: 0o700 });
-        const record = feedbackRecord(kind, item, builds);
-        const files = [];
-        if (kind === "screenshot") {
-          const screenshots = Array.isArray(item.attributes?.screenshots) ? item.attributes.screenshots : [];
-          for (const [index, screenshot] of screenshots.entries()) {
-            const url = String(screenshot?.url ?? "")
-              .replace("{w}", String(screenshot?.width ?? 0))
-              .replace("{h}", String(screenshot?.height ?? 0))
-              .replace("{f}", "png");
-            if (!url.startsWith("https://")) continue;
-            const response = await download(url, { signal: AbortSignal.timeout(MINUTE) });
-            if (!response.ok) fail(`Couldn't download a screenshot for feedback ${item.id} (${response.status}).`);
-            const file = `screenshot-${index + 1}.${imageExtension(response.headers.get("content-type"))}`;
-            await writeFile(join(partial, file), Buffer.from(await response.arrayBuffer()), { mode: 0o600 });
-            files.push(file);
-          }
-        } else {
-          const log = await api.request("GET", `/v1/betaFeedbackCrashSubmissions/${item.id}/crashLog`);
-          const text = log?.data?.attributes?.logText;
-          if (typeof text === "string" && text) {
-            await writeFile(join(partial, "crash.log"), text, { mode: 0o600 });
-            files.push("crash.log");
-          }
-        }
-        record.files = files;
-        await writeFile(join(partial, "feedback.json"), `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
-        await rm(dir, { recursive: true, force: true });
-        await rename(partial, dir);
-        saved.push({ ...record, dir });
-      }
-    }
-  }
-  return saved.sort((a, b) => String(a.createdDate).localeCompare(String(b.createdDate)));
-}
-
 function options(argv, names) {
   const found = {};
   for (let index = 0; index < argv.length; index += 2) {
@@ -379,19 +281,41 @@ function required(found, name) {
 const APP_ID = /^\d{1,20}$/;
 const BUNDLE_VERSION = /^\d+(\.\d+){0,2}$/;
 
+const SHA = /^[0-9a-f]{40}$/;
+
+/** The build to send, from the build job's release record and the submit job's submission record. */
+export function releaseFromRecords(environment) {
+  const sha = environment.RELEASE_SHA ?? "";
+  let release;
+  let submission;
+  try {
+    release = JSON.parse(environment.RELEASE_RECORD ?? "");
+    submission = JSON.parse(environment.SUBMISSION_RECORD ?? "");
+  } catch {
+    fail("Pass the build job's release record and the submit job's submission record.");
+  }
+  const { version, buildNumber, previousRelease } = release ?? {};
+  if (
+    !SHA.test(sha) ||
+    release?.sha !== sha ||
+    !BUNDLE_VERSION.test(version ?? "") ||
+    !BUNDLE_VERSION.test(buildNumber ?? "") ||
+    !SHA.test(previousRelease ?? "") ||
+    previousRelease === sha
+  )
+    fail("The build job's release record doesn't describe a build of this run's commit.");
+  if (submission?.buildNumber !== buildNumber) fail("The submit job submitted another build than the build job's.");
+  return { version, buildNumber, previousRelease };
+}
+
 export const commands = {
   async "public-beta"(argv) {
-    const found = options(argv, ["--app-id", "--group", "--release", "--previous", "--limit-minutes"]);
+    const found = options(argv, ["--app-id", "--group", "--limit-minutes"]);
     const appId = required(found, "--app-id");
-    const { version, buildNumber } = JSON.parse(await readFile(required(found, "--release"), "utf8")) ?? {};
     const limit = found["--limit-minutes"] ?? "60";
     if (!APP_ID.test(appId)) fail("Pass --app-id as the numeric App Store Connect app ID.");
-    if (!BUNDLE_VERSION.test(version) || !BUNDLE_VERSION.test(buildNumber))
-      fail("The release summary needs the build's version and build number.");
     if (!/^[1-9]\d{0,2}$/.test(limit)) fail("Pass --limit-minutes as a whole number of minutes, at most 999.");
-    const notes = found["--previous"]
-      ? whatToTest(commitSubjects((await readFile(found["--previous"], "utf8")).trim()))
-      : undefined;
+    const { version, buildNumber, previousRelease } = releaseFromRecords(process.env);
     const api = apiClient({
       issuerId: process.env.ASC_ISSUER_ID,
       keyId: process.env.ASC_KEY_ID,
@@ -402,27 +326,12 @@ export const commands = {
       group: required(found, "--group"),
       version,
       buildNumber,
-      notes,
+      notes: whatToTest(commitSubjects(previousRelease)),
       limitMs: Number(limit) * MINUTE,
       sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
       now: Date.now,
       log: (line) => console.log(line),
     });
-  },
-  async feedback(argv) {
-    const found = options(argv, ["--app-id", "--keys", "--out"]);
-    const appId = required(found, "--app-id");
-    if (!APP_ID.test(appId)) fail("Pass --app-id as the numeric App Store Connect app ID.");
-    const keys = JSON.parse(await readFile(required(found, "--keys"), "utf8"));
-    const keyPath = keys?.feedback?.path;
-    if (typeof keyPath !== "string") fail("The keys file needs feedback.path.");
-    const api = apiClient({
-      issuerId: keys.issuerId,
-      keyId: keys.feedback.keyId,
-      privateKey: await readFile(keyPath, "utf8"),
-    });
-    const saved = await saveFeedback(api, { appId, out: resolve(required(found, "--out")) });
-    process.stdout.write(`${JSON.stringify(saved, null, 2)}\n`);
   },
 };
 
