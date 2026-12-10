@@ -10,7 +10,7 @@ Design tokens live in packages/design-tokens and shared React controls in packag
 
 Run affected application checks and the public-source audit before publishing. Preserve every existing quality, independent review, security and release gate. Production deployment requires the established guarded release route and qualification.
 
-Use pull requests and conventional commits. Changes to application, server, shared package or release code need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only, documentation-only, and tiny low-risk copy or styling tweaks (under 30 lines with no behaviour, data, or auth change) merge once their checks pass. Never bypass protections or fabricate review statuses.
+Use pull requests and conventional commits. Changes to `AGENTS.md` or to application, server, shared package or release code (including any change under `apps/`, `packages/` or `products/`, regardless of size) need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only and other documentation-only pull requests merge once their checks pass. Never bypass protections or fabricate review statuses.
 
 ## Review bar and non-goals
 
