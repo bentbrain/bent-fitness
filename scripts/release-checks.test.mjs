@@ -585,8 +585,8 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     flows,
     /^      XCODEBUILD_SETTINGS: >-\n        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES\n/m,
   );
-  // The Simulator starts booting after the prebuild and before the compile, so Health has
-  // started up by the first flow.
+  // The runtime's dyld shared cache is built and the Simulator starts booting after the prebuild
+  // and the cache restores and before the compile, so Health has started up by the first flow.
   order(flows, [
     "node scripts/flows.mjs --prebuild-only",
     "node scripts/flows.mjs --boot",
@@ -617,6 +617,11 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   assert.ok(at(downloadsRestore) < at("flows.mjs --prebuild-only\n"));
   assert.ok(at("flows.mjs --prebuild-only\n") < at(expoModulesJsiRestore));
   assert.ok(at(expoModulesJsiRestore) < at("flows.mjs --compile-only\n"));
+  // A busy runner can't hash the cache keys in time, so the restores come before the boot.
+  assert.ok(at(expoModulesJsiRestore) < at("flows.mjs --boot\n"));
+  assert.ok(
+    at("name: Restore the compilation cache\n") < at("flows.mjs --boot\n"),
+  );
   assert.ok(
     at("flows.mjs --compile-only\n") <
       at("name: Save the ExpoModulesJSI framework\n"),

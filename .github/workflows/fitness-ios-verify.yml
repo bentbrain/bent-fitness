@@ -613,13 +613,6 @@ jobs:
           key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
       - name: Generate the development native project
         run: node scripts/flows.mjs --prebuild-only
-      # Health on a newly booted iOS 27.2 Simulator can take 11 minutes or
-      # more to answer a first request for access, while the Simulator's
-      # first boot keeps the runner busy. Booting from here overlaps that
-      # with the compile alone: begun before setup, it slowed setup and the
-      # prebuild from about 2 minutes to 18.
-      - name: Start booting the Simulator
-        run: node scripts/flows.mjs --boot
       # Keyed as in the production build, on the Podfile.lock this project's
       # pod install wrote.
       - name: Restore the ExpoModulesJSI framework
@@ -639,6 +632,13 @@ jobs:
           restore-keys: |
             fitness-ios-flow-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-
             fitness-ios-flow-compilation-cache-v1-xcode-27.2-
+      # A Simulator booted before its runtime's dyld shared cache exists keeps
+      # the runner busy for about 20 minutes, and Health on it takes 11
+      # minutes or more to answer a first request for access. The image can
+      # leave that cache to the first boot, so this step builds it, then
+      # starts booting the Simulator while the app compiles.
+      - name: Build the dyld shared cache and start booting the Simulator
+        run: node scripts/flows.mjs --boot
       - name: Build the development app and the seeder
         run: node scripts/flows.mjs --compile-only
       - name: Save the ExpoModulesJSI framework

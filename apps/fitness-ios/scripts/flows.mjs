@@ -96,6 +96,9 @@ const stopMs = 30_000;
 const attemptMs = 480_000;
 // With a budget, a Simulator that boots or installs slowly ends early.
 const bootMs = 240_000;
+// Building a runtime's dyld shared cache, which the image can leave to the
+// first boot.
+const dyldMs = 1_200_000;
 const installMs = 180_000;
 // The development app, which each flow installs afresh.
 const appId = "build.bent.fitness.dev";
@@ -144,14 +147,15 @@ function simulatorForRun(end) {
     const existing = (list("devices").devices[runtime.identifier] ?? []).find(
       (device) => device.deviceTypeIdentifier === type.identifier,
     );
-    if (existing) return { udid: existing.udid, created: false, booted: existing.state === "Booted" };
+    if (existing)
+      return { udid: existing.udid, runtime: runtime.identifier, created: false, booted: existing.state === "Booted" };
   }
   const udid = execFileSync("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier], {
     encoding: "utf8",
     timeout: until(end),
     killSignal: "SIGKILL",
   }).trim();
-  return { udid, created: true, booted: false };
+  return { udid, runtime: runtime.identifier, created: true, booted: false };
 }
 
 /**
@@ -168,12 +172,22 @@ function releaseSimulator({ udid, created }) {
   return false;
 }
 
-// On a newly booted iOS 27.2 Simulator, Health can take 11 minutes or more
-// to answer a first request for access, so CI boots the Simulator before it
-// compiles the app. The run then finds it already booted.
+// CI builds the runtime's dyld shared cache, then starts booting the
+// Simulator before it compiles the app. A Simulator booted without that cache
+// loads every framework into each of its processes: the runner stays busy
+// for about 20 minutes, and Health takes 11 minutes or more to answer a
+// first request for access. The run then finds the Simulator already booted.
 if (mode === "boot") {
   if (!process.env.CI) throw new Error("--boot prepares the Simulator for a CI run, where CI is set.");
   const simulator = simulatorForRun(null);
+  const started = Date.now();
+  const cache = ["simctl", "runtime", "dyld_shared_cache", "update"];
+  const update = spawnSync("xcrun", [...cache, simulator.runtime], { stdio: "inherit", timeout: dyldMs });
+  // simctl names some runtimes by another identifier, so a refused one
+  // updates every runtime's cache instead.
+  if (update.error) throw update.error;
+  if (update.status !== 0) run("xcrun", [...cache, "--all"], { timeout: dyldMs });
+  console.log(`The dyld shared cache took ${Math.round((Date.now() - started) / 1000)} seconds.`);
   if (!simulator.booted) run("xcrun", ["simctl", "boot", simulator.udid], { timeout: bootMs });
   console.log(`Booting the ${SIMULATOR_DEVICE} Simulator ${simulator.udid} for the flows.`);
   process.exit(0);
