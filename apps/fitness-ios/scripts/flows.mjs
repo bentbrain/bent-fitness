@@ -17,7 +17,7 @@
 // one those two made: the app under app/Build/Products and the seeder's test
 // products under seeder/Build/Products. --boot, on CI only, starts booting
 // the Simulator the flows will use and returns, so Health can start up
-// while the app builds.
+// while the app compiles.
 //
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
@@ -170,7 +170,7 @@ function releaseSimulator({ udid, created }) {
 
 // On a newly booted iOS 27.2 Simulator, Health can take 11 minutes or more
 // to answer a first request for access, so CI boots the Simulator before it
-// builds the app. The run then finds it already booted.
+// compiles the app. The run then finds it already booted.
 if (mode === "boot") {
   if (!process.env.CI) throw new Error("--boot prepares the Simulator for a CI run, where CI is set.");
   const simulator = simulatorForRun(null);

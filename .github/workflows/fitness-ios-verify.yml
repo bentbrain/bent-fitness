@@ -574,7 +574,7 @@ jobs:
           if [ -n "${POSTGRES_BIN:-}" ]; then "$POSTGRES_BIN/pg_ctl" -D "$RUNNER_TEMP/postgres" -w stop; fi
   simulator-flow:
     # Builds the development app against the local harness and the seeder,
-    # then runs every flow on one Simulator, which boots while the app builds.
+    # then runs every flow on one Simulator, which boots while they compile.
     name: Simulator flows
     runs-on: xcode-27
     timeout-minutes: 50
@@ -602,11 +602,6 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
           node scripts/native.mjs xcode 27.2
-      # Health on a newly booted iOS 27.2 Simulator can take 11 minutes or
-      # more to answer a first request for access, so the Simulator boots
-      # while the app builds.
-      - name: Start booting the Simulator
-        run: node scripts/flows.mjs --boot
       - uses: ./.github/actions/setup
       # The production build saves the downloads.
       - name: Restore the React Native and CocoaPods downloads
@@ -618,6 +613,13 @@ jobs:
           key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
       - name: Generate the development native project
         run: node scripts/flows.mjs --prebuild-only
+      # Health on a newly booted iOS 27.2 Simulator can take 11 minutes or
+      # more to answer a first request for access, while the Simulator's
+      # first boot keeps the runner busy. Booting from here overlaps that
+      # with the compile alone: begun before setup, it slowed setup and the
+      # prebuild from about 2 minutes to 18.
+      - name: Start booting the Simulator
+        run: node scripts/flows.mjs --boot
       # Keyed as in the production build, on the Podfile.lock this project's
       # pod install wrote.
       - name: Restore the ExpoModulesJSI framework

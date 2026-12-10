@@ -585,10 +585,11 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     flows,
     /^      XCODEBUILD_SETTINGS: >-\n        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES\n/m,
   );
-  // The Simulator starts booting before the build, so Health has started up by the first flow.
+  // The Simulator starts booting after the prebuild and before the compile, so Health has
+  // started up by the first flow.
   order(flows, [
-    "node scripts/flows.mjs --boot",
     "node scripts/flows.mjs --prebuild-only",
+    "node scripts/flows.mjs --boot",
     "node scripts/flows.mjs --compile-only",
   ]);
   // The build reads the downloads the production build saves, and keeps the
