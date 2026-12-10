@@ -5,21 +5,29 @@
 //
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs [flow]
 //   node scripts/flows.mjs --build-only
+//   node scripts/flows.mjs --prebuild-only && node scripts/flows.mjs --compile-only
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs --prebuilt [flow]
 //
 // --build-only builds the development app and the seeder against the
-// harness, without a database. --prebuilt runs the flows on a build already
+// harness, without a database. --prebuild-only generates the development
+// project, and --compile-only then builds the app and the seeder from it, so
+// CI can restore build caches keyed on the generated project between them.
+// --prebuilt runs the flows on a build already
 // in NATIVE_BUILD_DIR, such as one another CI job made: the app under
 // app/Build/Products and the seeder's test products under seeder/Build/Products.
 //
-// Each flow runs on a new Simulator with a fresh install, so Health access
-// starts unanswered. The Simulator, the harness and its schema are removed
-// at the end. FITNESS_FLOW_BUDGET_SECONDS gives the flows a time budget, for
-// a CI job's limit: each attempt, from resetting the harness to the end of
-// its test, must finish with time kept for its cleanup; the reset, booting
-// and installing each have their own limit, so a slow harness or Simulator
-// ends its attempt early; and a retry starts only when enough of the budget
-// is left for a whole attempt.
+// The flows share one Simulator: on CI, the image's own iPhone 17 when it
+// has one, otherwise a new one that the run removes at the end. It boots
+// once, and Health Seed writes the synthetic samples once, before the first
+// Apple Health flow. Before each flow the harness is reset, Fitness is quit
+// and removed, the Simulator's Keychain is reset and Fitness is installed again,
+// so it starts signed out with Health access unanswered while Health keeps
+// the samples. The harness and its schema are removed at the end.
+// FITNESS_FLOW_BUDGET_SECONDS gives the flows a time budget, for a CI job's
+// limit: booting has its own limit, each attempt, from resetting the harness
+// to the end of its test, has its own limit and ends with time kept for the
+// cleanup, and an attempt starts only when enough of the budget is left for
+// a whole one.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -30,14 +38,23 @@ import { post, resetHarness } from "./flow-harness.mjs";
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const fitness = resolve(app, "../fitness");
 const seeder = join(app, "tools/health-seed");
+/** The Simulator model the flows run on, on the newest iOS runtime. */
+const SIMULATOR_DEVICE = "iPhone 17";
 // Build output stays in this user's caches unless NATIVE_BUILD_DIR names another place.
 const buildDir = resolve(process.env.NATIVE_BUILD_DIR || join(homedir(), "Library/Caches/fitness-ios-build"));
 const port = Number(process.env.FITNESS_IOS_SIM_PORT || 39125);
 const origin = `http://127.0.0.1:${port}`;
 const args = process.argv.slice(2);
-const mode = args[0] === "--build-only" ? "build" : args[0] === "--prebuilt" ? "prebuilt" : "full";
+const modes = {
+  "--build-only": "build",
+  "--prebuild-only": "prebuild",
+  "--compile-only": "compile",
+  "--prebuilt": "prebuilt",
+};
+const mode = modes[args[0]] ?? "full";
+const building = ["build", "prebuild", "compile"].includes(mode);
 const only = mode === "full" ? args[0] : args[1];
-if (mode !== "build" && !process.env.FITNESS_TEST_DATABASE_URL) {
+if (!building && !process.env.FITNESS_TEST_DATABASE_URL) {
   console.error("Set FITNESS_TEST_DATABASE_URL to a Postgres database for the harness.");
   process.exit(2);
 }
@@ -62,21 +79,26 @@ const budgetSeconds = Number(process.env.FITNESS_FLOW_BUDGET_SECONDS || 0);
 if (!Number.isFinite(budgetSeconds) || budgetSeconds < 0)
   throw new Error("FITNESS_FLOW_BUDGET_SECONDS must be a number of seconds, or unset.");
 const budgetEnd = budgetSeconds > 0 ? Date.now() + budgetSeconds * 1000 : null;
-// Kept from each attempt for its log and the Simulator's removal: the log
-// read, the shutdown and two deletions, 30 seconds each.
-const cleanupMs = 120_000;
+// Kept at the end of the budget for the Simulator: 30 seconds for a failed
+// attempt's log, and a minute each for its shutdown and two deletions, which
+// can take that long on CI's iOS 27.2 Simulators.
+const cleanupMs = 210_000;
 // Kept at the end of the budget for the harness to stop, dropping its schema.
 // A harness still running then is killed.
 const stopMs = 30_000;
-// An attempt starts only with this much time left before its cleanup. On CI
-// the fastest passing attempts take about 7½ minutes, from creating the
-// Simulator to the end of the flow, and an attempt runs on to its deadline.
-// A first attempt that waits out the 150-second sign-in can leave under 8
-// minutes, and 7 still lets the retry start.
-const attemptMs = 420_000;
-// With a budget, a Simulator that boots or installs slowly ends its attempt early.
+// Each attempt's limit, from resetting the harness to the end of its test.
+// An attempt starts only when the budget has this much left before the
+// cleanup.
+const attemptMs = 480_000;
+// The seeding attempt's limit. Health on a newly booted iOS 27.2 Simulator
+// answers a first request for access only 11 to 15 minutes after boot, so
+// Health Seed waits up to 9 minutes for it, after Search.
+const seedMs = 720_000;
+// With a budget, a Simulator that boots or installs slowly ends early.
 const bootMs = 240_000;
 const installMs = 180_000;
+// The development app, which each flow installs afresh.
+const appId = "build.bent.fitness.dev";
 
 // The harness has a minute to start answering, each request included.
 async function waitForHarness() {
@@ -92,47 +114,72 @@ async function waitForHarness() {
   throw new Error("The harness did not start within a minute.");
 }
 
+/** The time left before `end`, for a command's timeout; none without an end. */
+const until = (end) => (end === null ? undefined : Math.max(1000, end - Date.now()));
+
 /**
- * Creates a Simulator for one attempt. `left` gives the time left before the
- * attempt's deadline, read again for each command. The attempt boots it.
+ * Finds the Simulator for the run. On CI, the image's own iPhone 17 on the
+ * newest runtime that supports it is used when there is one; otherwise the
+ * run creates one and removes it at the end. `created` tells which.
  */
-function newSimulator(left) {
-  const bounded = () => ({ encoding: "utf8", timeout: left(), killSignal: "SIGKILL" });
-  const runtime = JSON.parse(execFileSync("xcrun", ["simctl", "list", "runtimes", "available", "-j"], bounded()))
-    .runtimes.filter((r) => r.platform === "iOS")
+function simulatorForRun(end) {
+  const list = (what) =>
+    JSON.parse(
+      execFileSync("xcrun", ["simctl", "list", what, "available", "-j"], {
+        encoding: "utf8",
+        timeout: until(end),
+        killSignal: "SIGKILL",
+      }),
+    );
+  // The last iPhone a runtime lists changes with each Xcode and can be a new
+  // form factor, and a runtime can be made for one model only, as one of
+  // the iOS 27.2 runtimes is. The flows use one standard model on the newest
+  // runtime that supports it.
+  const runtime = list("runtimes")
+    .runtimes.filter((r) => r.platform === "iOS" && r.supportedDeviceTypes.some((t) => t.name === SIMULATOR_DEVICE))
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-  if (!runtime) throw new Error("No iOS Simulator runtime is installed.");
-  const type = runtime.supportedDeviceTypes.filter((t) => t.productFamily === "iPhone").at(-1);
-  return execFileSync(
-    "xcrun",
-    ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier],
-    bounded(),
-  ).trim();
+  if (!runtime) throw new Error(`No installed iOS Simulator runtime supports the ${SIMULATOR_DEVICE}.`);
+  const type = runtime.supportedDeviceTypes.find((t) => t.name === SIMULATOR_DEVICE);
+  if (process.env.CI) {
+    const existing = (list("devices").devices[runtime.identifier] ?? []).find(
+      (device) => device.deviceTypeIdentifier === type.identifier,
+    );
+    if (existing) return { udid: existing.udid, created: false, booted: existing.state === "Booted" };
+  }
+  const udid = execFileSync("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier], {
+    encoding: "utf8",
+    timeout: until(end),
+    killSignal: "SIGKILL",
+  }).trim();
+  return { udid, created: true, booted: false };
 }
 
 /**
- * Removes a Simulator, trying the deletion twice. Returns whether it is gone,
- * and names a Simulator that stays at once, in case the run stops before its
- * summary.
+ * Shuts the Simulator down, and removes one the run created, trying the
+ * deletion twice. Returns whether a created Simulator is gone, and names
+ * one that stays at once, in case the run stops before its summary.
  */
-function removeSimulator(udid) {
-  const bounded = { stdio: "inherit", timeout: 30_000, killSignal: "SIGKILL" };
+function releaseSimulator({ udid, created }) {
+  const bounded = { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" };
   spawnSync("xcrun", ["simctl", "shutdown", udid], bounded);
+  if (!created) return true;
   for (let i = 0; i < 2; i++) if (spawnSync("xcrun", ["simctl", "delete", udid], bounded).status === 0) return true;
   console.error(`The Simulator ${udid} could not be removed.`);
   return false;
 }
-/** Simulators the run could not remove; the run fails and names them. */
-const leftovers = [];
 
 // Build the development variant against the harness, and the seeder.
 const env = { ...process.env, ...build };
+if (mode !== "prebuilt" && mode !== "compile") run("node", ["scripts/native.mjs", "prebuild"], { env });
+if (mode === "prebuild") {
+  console.log("Generated the development project for the Simulator flows.");
+  process.exit(0);
+}
 if (mode !== "prebuilt") {
-  run("node", ["scripts/native.mjs", "prebuild"], { env });
   run("node", ["scripts/native.mjs", "build"], { env });
   run("node", ["scripts/native.mjs", "seeder"], { env });
 }
-if (mode === "build") {
+if (building) {
   console.log("Built the development app and the seeder for the Simulator flows.");
   process.exit(0);
 }
@@ -170,41 +217,68 @@ const harness = spawn("bun", ["test", "tests/ios-simulator.harness.test.ts", "--
 });
 const harnessExited = new Promise((resolve) => harness.once("exit", resolve));
 let failed = false;
+let simulator;
 try {
   await waitForHarness();
   mkdirSync(buildDir, { recursive: true });
-  const flows = (only ? [only] : null) ?? [
+  // The time left before the cleanup.
+  const deadline = budgetEnd === null ? null : budgetEnd - stopMs - cleanupMs;
+  // The Simulator boots once for every flow.
+  const bootEnd = deadline === null ? null : Math.min(deadline, Date.now() + bootMs);
+  simulator = simulatorForRun(bootEnd);
+  const { udid } = simulator;
+  if (!simulator.booted) run("xcrun", ["simctl", "boot", udid], { timeout: until(bootEnd) });
+  run("xcrun", ["simctl", "bootstatus", udid, "-b"], { timeout: until(bootEnd) });
+
+  const search = "testSearchRunActionsKeepTheOpenRunForm";
+  const health = [
     "testDeniedHealthAccessSendsNothing",
-    "testAllowedHealthAccessSyncsTheSeededHistory",
     "testPartialHealthAccessHoldsRunsWithoutDistance",
-    "testSearchRunActionsKeepTheOpenRunForm",
+    "testAllowedHealthAccessSyncsTheSeededHistory",
   ];
-  // A flow that fails runs once more on a new Simulator: a newly booted
-  // Simulator can time out launching an app. Both attempts are logged.
-  const attempt = async (flow, number) => {
-    // The attempt ends early enough to leave its cleanup and the harness's
-    // stop in the budget.
-    const deadline = budgetEnd === null ? null : budgetEnd - stopMs - cleanupMs;
-    if (deadline !== null && deadline - Date.now() < attemptMs) {
-      console.error(`${flow}, attempt ${number}: not enough of the time budget is left for an attempt.`);
+  const chosen = only ? [only] : [search, ...health];
+  // Search needs no Health samples, so it runs first, while Health starts up
+  // on the new Simulator. Health Seed then writes the samples once, waiting
+  // for Health to answer, before the first Apple Health flow; each of those flows seeds again on its own,
+  // which then finds the samples and Health Seed's access already there.
+  const steps = [
+    ...chosen.filter((flow) => flow === search).map((flow) => ({ name: flow, app: true })),
+    ...(chosen.some((flow) => flow !== search)
+      ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }]
+      : []),
+    ...chosen.filter((flow) => flow !== search).map((flow) => ({ name: flow, app: true })),
+  ];
+  let installed = false;
+  const attempt = async (step, number) => {
+    const limit = step.limit ?? attemptMs;
+    if (deadline !== null && deadline - Date.now() < limit) {
+      console.error(`${step.name}, attempt ${number}: not enough of the time budget is left for an attempt.`);
       return false;
     }
-    const left = () => (deadline === null ? undefined : Math.max(1000, deadline - Date.now()));
-    let udid;
+    const end = deadline === null ? null : Date.now() + limit;
     try {
-      // Each attempt starts from an empty account and zero request counts. A
-      // reset that fails or doesn't answer in time fails the attempt.
-      await resetHarness(origin, deadline);
-      udid = newSimulator(left);
-      // With a budget, booting and installing each have a limit of their own.
-      const capped = (ms) => {
-        const end = deadline === null ? null : Math.min(deadline, Date.now() + ms);
-        return () => (end === null ? undefined : Math.max(1000, end - Date.now()));
-      };
-      const booting = capped(bootMs);
-      run("xcrun", ["simctl", "boot", udid], { timeout: booting() });
-      run("xcrun", ["simctl", "bootstatus", udid, "-b"], { timeout: booting() });
-      run("xcrun", ["simctl", "install", udid, appPath], { timeout: capped(installMs)() });
+      if (step.app) {
+        // Each flow starts from an empty account and zero request counts. A
+        // reset that fails or doesn't answer in time fails the attempt.
+        await resetHarness(origin, end);
+        // Removing Fitness clears its Health access, and resetting the
+        // Keychain its sign-in and device key, which outlast the app.
+        const installEnd = end === null ? null : Math.min(end, Date.now() + installMs);
+        if (installed) {
+          // Uninstalling Fitness while an earlier flow left it running can
+          // hang for minutes, so it is quit first; it may not be running.
+          spawnSync("xcrun", ["simctl", "terminate", udid, appId], {
+            stdio: "inherit",
+            timeout: until(installEnd),
+            killSignal: "SIGKILL",
+          });
+          run("xcrun", ["simctl", "uninstall", udid, appId], { timeout: until(installEnd) });
+        }
+        installed = false;
+        run("xcrun", ["simctl", "keychain", udid, "reset"], { timeout: until(installEnd) });
+        run("xcrun", ["simctl", "install", udid, appPath], { timeout: until(installEnd) });
+        installed = true;
+      }
       const source =
         mode === "prebuilt"
           ? ["-xctestrun", testRun[0]]
@@ -217,8 +291,8 @@ try {
           `id=${udid}`,
           ...(mode === "prebuilt" ? [] : ["-derivedDataPath", join(buildDir, "seeder")]),
           "-resultBundlePath",
-          join(buildDir, `flows-${flow}-${number}-${Date.now()}.xcresult`),
-          `-only-testing:SimulatorFlows/SyncFlowTests/${flow}`,
+          join(buildDir, `flows-${step.name}-${number}-${Date.now()}.xcresult`),
+          `-only-testing:SimulatorFlows/${step.test ?? `SyncFlowTests/${step.name}`}`,
           // The verbose diagnostics XCTest collects after a failure keep
           // xcodebuild running for minutes, time a retry needs; the result
           // bundle and the app's log are kept.
@@ -226,14 +300,13 @@ try {
           "never",
           "test-without-building",
         ],
-        { cwd: seeder, env: { ...process.env, TEST_RUNNER_FITNESS_SIM_ORIGIN: origin }, timeout: left() },
+        { cwd: seeder, env: { ...process.env, TEST_RUNNER_FITNESS_SIM_ORIGIN: origin }, timeout: until(end) },
       );
       return true;
     } catch (error) {
-      console.error(`${flow}, attempt ${number}: ${error.message}`);
-      if (!udid) return false;
-      // Keep the app's own log for the failed flow; it records codes only.
-      // Collecting it is bounded, so it leaves time for the retry.
+      console.error(`${step.name}, attempt ${number}: ${error.message}`);
+      // Keep the apps' own logs for the failed attempt; Fitness records codes
+      // only. Collecting them is bounded, so it leaves time for the retry.
       const log = spawnSync(
         "xcrun",
         [
@@ -247,21 +320,24 @@ try {
           "--style",
           "compact",
           "--predicate",
-          'process BEGINSWITH "bentFitness"',
+          'process BEGINSWITH "bentFitness" OR process == "HealthSeed"',
         ],
         { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 30_000, killSignal: "SIGKILL" },
       );
-      writeFileSync(join(buildDir, `flows-${flow}-${number}-app.log`), log.stdout ?? "");
+      writeFileSync(join(buildDir, `flows-${step.name}-${number}-app.log`), log.stdout ?? "");
       return false;
-    } finally {
-      if (udid && !removeSimulator(udid)) leftovers.push(udid);
     }
   };
-  for (const flow of flows) {
-    if (await attempt(flow, 1)) continue;
-    console.error(`${flow} failed; running it again on a new Simulator.`);
-    if (!(await attempt(flow, 2))) failed = true;
+  // A step that fails runs once more on the same Simulator, after Fitness is
+  // installed again. Both attempts are logged.
+  for (const step of steps) {
+    if (await attempt(step, 1)) continue;
+    console.error(`${step.name} failed; running it again.`);
+    if (!(await attempt(step, 2))) failed = true;
   }
+} catch (error) {
+  console.error(error.message);
+  failed = true;
 } finally {
   let timer;
   const stopped = await Promise.race([
@@ -281,10 +357,7 @@ try {
     await harnessExited;
     failed = true;
   }
-}
-if (leftovers.length) {
-  console.error(`These Simulators could not be removed: ${leftovers.join(", ")}`);
-  failed = true;
+  if (simulator && !releaseSimulator(simulator)) failed = true;
 }
 if (failed) process.exit(1);
 console.log("Simulator flows passed.");

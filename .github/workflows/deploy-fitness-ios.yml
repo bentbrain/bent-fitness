@@ -35,7 +35,7 @@ jobs:
       github.repository == 'bentbrain/bent-fitness' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 210
     environment:
       name: fitness-ios-production
@@ -197,11 +197,11 @@ jobs:
         run: node apps/fitness-ios/scripts/release-ios.mjs check-no-earlier-submit --sha "$RELEASE_SHA"
       # The workspace is installed only for the build, after the EAS steps that hold the token run from the static directory.
       - uses: ./.github/actions/setup
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node apps/fitness-ios/scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node apps/fitness-ios/scripts/native.mjs xcode 27.2
       - name: Require a clean checkout of the exact commit
         run: |
           set -euo pipefail

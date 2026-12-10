@@ -107,14 +107,15 @@ describe("the Simulator flows' harness reset", () => {
     expect(error?.message).toBe("The harness reset answered 500.");
   });
 
-  test("runs inside each attempt, so a failed reset fails that attempt and the retry rules apply", () => {
+  test("runs inside each flow's attempt, so a failed reset fails that attempt and the retry rules apply", () => {
     const flows = readFileSync(new URL("../scripts/flows.mjs", import.meta.url), "utf8");
-    const attempt = flows.slice(flows.indexOf("const attempt = async"), flows.indexOf("for (const flow of flows)"));
+    const attempt = flows.slice(flows.indexOf("const attempt = async"), flows.indexOf("for (const step of steps)"));
     const tried = attempt.indexOf("    try {\n");
-    const reset = attempt.indexOf("await resetHarness(origin, deadline);");
+    const reset = attempt.indexOf("await resetHarness(origin, end);");
     expect(tried).toBeGreaterThan(attempt.indexOf("not enough of the time budget is left"));
     expect(reset).toBeGreaterThan(tried);
-    expect(reset).toBeLessThan(attempt.indexOf("udid = newSimulator(left);"));
+    // The reset comes before Fitness is installed again for the flow.
+    expect(reset).toBeLessThan(attempt.indexOf('run("xcrun", ["simctl", "install", udid, appPath]'));
     expect(attempt.indexOf("    } catch (error) {\n")).toBeGreaterThan(reset);
     expect(flows.match(/resetHarness\(/g)).toHaveLength(1);
     expect(flows).not.toContain("/__reset");

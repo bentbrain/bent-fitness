@@ -20,7 +20,7 @@
     "native:build": "node scripts/native.mjs build",
     "native:test": "node scripts/native.mjs core-test",
     "roundtrip": "node scripts/roundtrip.mjs",
-    "eas-build-post-install": "node scripts/native.mjs xcode 26.6"
+    "eas-build-post-install": "node scripts/native.mjs xcode 27.2"
   },
   "dependencies": {
     "@bent/fitness-contracts": "workspace:*",

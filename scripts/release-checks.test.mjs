@@ -137,9 +137,13 @@ test("one CI scope job selects the browser suites and the native iPhone suite", 
   const native = qualityJob(source, "fitness-ios-native-suite");
   assert.ok(
     native.includes(
-      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: macos-26\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
+      "    needs: ci-scope\n    if: needs.ci-scope.outputs.ios_native == 'true'\n    runs-on: xcode-27\n    # Successful runs take up to 20 minutes, and a cold native build longer.\n    timeout-minutes: 30\n",
     ),
   );
+  assert.ok(
+    native.includes("sudo xcode-select -s /Applications/Xcode_27.2.app\n"),
+  );
+  assert.ok(native.includes("native.mjs xcode 27.2\n"));
   assert.ok(native.includes("run: node scripts/roundtrip.mjs"));
   assert.ok(!native.includes("flows.mjs"));
   const gate = qualityJob(source, "fitness-ios-native");
@@ -162,10 +166,10 @@ const compilationCacheRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
   "          path: ${{ runner.temp }}/fitness-ios/compilation-cache\n" +
-  "          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}\n" +
+  "          key: fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-${{ github.run_id }}\n" +
   "          restore-keys: |\n" +
-  "            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-\n" +
-  "            fitness-ios-compilation-cache-v1-xcode-26.6-\n";
+  "            fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-\n" +
+  "            fitness-ios-compilation-cache-v1-xcode-27.2-\n";
 const downloadsRestore =
   "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n" +
   "        with:\n" +
@@ -179,7 +183,7 @@ const expoModulesJsiRestore =
   "        with:\n" +
   "          path: node_modules/expo-modules-jsi/apple/Products\n" +
   "          key: >-\n" +
-  "            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
+  "            fitness-ios-expo-modules-jsi-v3-xcode-27.2-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',\n" +
   "            'package.json', 'patches/**') }}\n";
 
 test("Quality's native suite reads the compilation and download caches main's production build saves", async () => {
@@ -242,7 +246,7 @@ test("Quality's native suite reads the compilation and download caches main's pr
   );
   assert.ok(
     quality.includes(
-      "        if: >-\n          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,\n          format('fitness-ios-compilation-cache-v1-xcode-26.6-{0}-', hashFiles('bun.lock')))\n",
+      "        if: >-\n          github.event_name != 'merge_group' && !startsWith(steps.compilation-cache.outputs.cache-matched-key,\n          format('fitness-ios-compilation-cache-v1-xcode-27.2-{0}-', hashFiles('bun.lock')))\n",
     ),
   );
   assert.ok(
@@ -303,7 +307,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
         ((action === "github/codeql-action/init" ||
           action === "github/codeql-action/analyze") &&
           pinned.includes(`@${ref}`)) ||
-        // The flow shards download the flow build; Quality has no artifact to download. v4.3.0.
+        // The flow job downloads the flow build; Quality has no artifact to download. v4.3.0.
         (action === "actions/download-artifact" &&
           ref === "d3f86a106a0bac45b974a628896c90dbdf5c8093"),
       action,
@@ -425,6 +429,30 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       name,
     );
   }
+  // CodeQL analyzes Swift up to 6.3, so its jobs build with Xcode 26.6; the
+  // production build and the Simulator flows use the release's Xcode 27.2.
+  for (const [names, version] of [
+    [
+      [
+        "codeql-swift-build",
+        "codeql-swift-app",
+        "codeql-swift-modules",
+        "codeql-swift-tools",
+      ],
+      "26.6",
+    ],
+    [["production-build", "simulator-build", "simulator-flow"], "27.2"],
+  ])
+    for (const name of names) {
+      const body = job(name);
+      assert.ok(
+        body.includes(
+          `sudo xcode-select -s /Applications/Xcode_${version}.app\n`,
+        ),
+        name,
+      );
+      assert.ok(body.includes(`native.mjs xcode ${version}\n`), name);
+    }
   // One job builds the production app for the app and modules jobs: one unoptimised arm64 Simulator slice without a dSYM.
   const codeqlBuild = job("codeql-swift-build");
   assert.ok(
@@ -515,7 +543,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   const production = job("production-build");
   assert.ok(
     production.includes(
-      "    name: Production build\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    name: Production build\n    runs-on: xcode-27\n    timeout-minutes: 20\n",
     ),
   );
   assert.ok(production.includes("    env:\n      APP_VARIANT: production\n"));
@@ -546,18 +574,60 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     production.indexOf("name: Start a temporary Postgres\n") <
       production.indexOf("run: node scripts/roundtrip.mjs\n"),
   );
-  // One job builds the development app and the seeder for every flow shard.
+  // One job builds the development app and the seeder for the flows.
   const build = job("simulator-build");
   assert.ok(
     build.includes(
-      "    name: Simulator flow build\n    runs-on: macos-26\n    timeout-minutes: 20\n",
+      "    name: Simulator flow build\n    runs-on: xcode-27\n    timeout-minutes: 20\n",
     ),
   );
   assert.match(
     build,
     /^      XCODEBUILD_SETTINGS: >-\n        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES\n/m,
   );
-  order(build, ["node scripts/flows.mjs --build-only"]);
+  order(build, [
+    "node scripts/flows.mjs --prebuild-only",
+    "node scripts/flows.mjs --compile-only",
+  ]);
+  // The flow build reads the downloads the production build saves, and
+  // keeps the ExpoModulesJSI framework and a compilation cache of its own
+  // settings.
+  assert.ok(build.includes(downloadsRestore));
+  assert.ok(build.includes(expoModulesJsiRestore));
+  assert.ok(
+    build.includes(
+      "COMPILATION_CACHE_ENABLE_CACHING=YES\n        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G\n",
+    ),
+  );
+  assert.ok(
+    build.includes(
+      compilationCacheRestore.replaceAll(
+        "fitness-ios-compilation-cache-",
+        "fitness-ios-flow-compilation-cache-",
+      ),
+    ),
+  );
+  const at = (text) => {
+    const position = build.indexOf(text);
+    assert.ok(position > 0, text);
+    return position;
+  };
+  assert.ok(at(downloadsRestore) < at("flows.mjs --prebuild-only\n"));
+  assert.ok(at("flows.mjs --prebuild-only\n") < at(expoModulesJsiRestore));
+  assert.ok(at(expoModulesJsiRestore) < at("flows.mjs --compile-only\n"));
+  assert.ok(
+    at("flows.mjs --compile-only\n") <
+      at("name: Save the ExpoModulesJSI framework\n"),
+  );
+  assert.ok(
+    at("flows.mjs --compile-only\n") < at("name: Save the compilation cache\n"),
+  );
+  assert.equal(
+    build.match(
+      /uses: actions\/cache\/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n/g,
+    ).length,
+    2,
+  );
   assert.ok(
     build.includes(
       "app/Build/Products/Release-iphonesimulator/bentFitnessDev.app \\\n            seeder/Build/Products\n",
@@ -568,34 +638,24 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
       "          name: fitness-ios-sim-build\n          path: ${{ runner.temp }}/fitness-ios-sim-build.tar\n          if-no-files-found: error\n",
     ),
   );
+  // One job runs every flow on one Simulator.
   const flows = job("simulator-flow");
   assert.ok(
     flows.includes(
-      "    name: Simulator flow (${{ matrix.label }})\n    needs: simulator-build\n    runs-on: macos-26\n    # Room for two attempts on new Simulators, with cleanup, inside the limit.\n    timeout-minutes: 25\n",
+      "    name: Simulator flows\n    needs: simulator-build\n    runs-on: xcode-27\n    timeout-minutes: 45\n",
     ),
   );
-  for (const [label, flow] of [
-    ["denied", "testDeniedHealthAccessSendsNothing"],
-    ["allowed", "testAllowedHealthAccessSyncsTheSeededHistory"],
-    ["partial", "testPartialHealthAccessHoldsRunsWithoutDistance"],
-    ["search", "testSearchRunActionsKeepTheOpenRunForm"],
-  ]) {
-    assert.ok(
-      flows.includes(
-        `          - label: ${label}\n            flow: ${flow}\n`,
-      ),
-    );
-  }
-  // The flow's time budget ends 22.5 minutes after the job started, and the two steps after it
-  // take at most a minute each, so the 25-minute limit never cuts an attempt, its cleanup or
-  // a failed flow's upload short, however long setup takes.
+  assert.ok(!flows.includes("matrix"));
+  // The flows' time budget ends 42.5 minutes after the job started, and the two steps after it
+  // take at most a minute each, so the 45-minute limit never cuts an attempt, the cleanup or
+  // a failed run's upload short, however long setup takes.
   const started = flows.indexOf(
     'echo "FLOW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"\n',
   );
   assert.ok(started > 0 && started < flows.indexOf("uses: actions/checkout@"));
   assert.ok(
     flows.includes(
-      "FLOW: ${{ matrix.flow }}\n        run: |\n          budget=$((FLOW_JOB_STARTED + 1350 - $(date +%s)))\n",
+      "      - name: Run the Simulator flows against the local harness\n        run: |\n          budget=$((FLOW_JOB_STARTED + 2550 - $(date +%s)))\n",
     ),
   );
   assert.ok(
@@ -610,10 +670,10 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
   );
   assert.ok(
     flows.includes(
-      '          FITNESS_FLOW_BUDGET_SECONDS="$budget" node scripts/flows.mjs --prebuilt "$FLOW"\n',
+      '          FITNESS_FLOW_BUDGET_SECONDS="$budget" node scripts/flows.mjs --prebuilt\n',
     ),
   );
-  // No flow shard builds the app or runs the module's checks; each runs the flow build's app and seeder.
+  // The flow job builds no app and runs none of the module's checks; it runs the flow build's app and seeder.
   assert.ok(
     !/native\.mjs (prebuild|build|seeder|lint|core-test)\n|roundtrip\.mjs/.test(
       flows,
@@ -624,8 +684,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     "name: Unpack the built app and the seeder's test products\n",
   );
   assert.ok(
-    unpack > 0 &&
-      unpack < flows.indexOf('node scripts/flows.mjs --prebuilt "$FLOW"'),
+    unpack > 0 && unpack < flows.indexOf("node scripts/flows.mjs --prebuilt\n"),
   );
   const aggregate = job("verification");
   assert.ok(
@@ -746,7 +805,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       return [
         name,
         {
-          macos: /^    runs-on: macos-/m.test(body),
+          macos: /^    runs-on: (macos-26|xcode-27)$/m.test(body),
           runners: Math.max(1, shards),
           minutes,
           needs: needs(body),
@@ -754,15 +813,15 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
       ];
     }),
   );
-  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 25
-  // and the builds at 20.
+  // The tools job stops at 35 minutes, the app and modules CodeQL jobs at 32, the flows at 45
+  // and the other builds at 20.
   const limit = (name) =>
     name === "codeql-swift-tools"
       ? 35
       : jobs[name].needs.includes("codeql-swift-build")
         ? 32
         : jobs[name].needs.length
-          ? 25
+          ? 45
           : 20;
   for (const name of declared.filter((name) => jobs[name].macos))
     assert.ok(jobs[name].minutes <= limit(name), `${name} runs too long`);
@@ -781,7 +840,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
   assert.deepEqual(jobs["simulator-flow"].needs, ["simulator-build"]);
   assert.deepEqual(jobs["codeql-swift-app"].needs, ["codeql-swift-build"]);
   assert.deepEqual(jobs["codeql-swift-modules"].needs, ["codeql-swift-build"]);
-  assert.equal(jobs["simulator-flow"].runners, 4);
+  assert.equal(jobs["simulator-flow"].runners, 1);
   assert.ok(!source.includes("max-parallel"));
   assert.deepEqual(
     jobs.verification.needs,
@@ -792,7 +851,7 @@ test("Fitness iOS Verification fits five macOS runners and keeps every job short
   // Every job running to its limit: a build, then a flow or a CodeQL replay, then the aggregate.
   const worst = (name) =>
     jobs[name].minutes + Math.max(0, ...jobs[name].needs.map(worst));
-  assert.equal(worst("verification"), 54);
+  assert.equal(worst("verification"), 67);
 });
 
 test("the required browser aggregate only admits successful work or an intentional empty matrix", async () => {

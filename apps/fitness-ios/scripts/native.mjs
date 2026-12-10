@@ -41,6 +41,8 @@ const seederDerived = join(buildDir, "seeder");
 const core = join(app, "modules/fitness-health/ios");
 const runProgress = join(app, "modules/workout-activity/ios");
 const seeder = join(app, "tools/health-seed");
+/** The Simulator model the flows run on, on the newest iOS runtime. */
+const SIMULATOR_DEVICE = "iPhone 17";
 const variant = process.env.APP_VARIANT || "production";
 
 function run(command, args, options = {}) {
@@ -363,11 +365,15 @@ const commands = {
   },
 
   flows([filter]) {
+    // The last iPhone a runtime lists changes with each Xcode and can be a new
+    // form factor, and a runtime can be made for one model only, as one of
+    // the iOS 27.2 runtimes is. The flows use one standard model on the newest
+    // runtime that supports it.
     const runtime = JSON.parse(output("xcrun", ["simctl", "list", "runtimes", "available", "-j"]))
-      .runtimes.filter((r) => r.platform === "iOS")
+      .runtimes.filter((r) => r.platform === "iOS" && r.supportedDeviceTypes.some((t) => t.name === SIMULATOR_DEVICE))
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-    if (!runtime) throw new Error("No iOS Simulator runtime is installed.");
-    const type = runtime.supportedDeviceTypes.filter((t) => t.productFamily === "iPhone").at(-1);
+    if (!runtime) throw new Error(`No installed iOS Simulator runtime supports the ${SIMULATOR_DEVICE}.`);
+    const type = runtime.supportedDeviceTypes.find((t) => t.name === SIMULATOR_DEVICE);
     const udid = output("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier]).trim();
     try {
       run("xcrun", ["simctl", "boot", udid]);

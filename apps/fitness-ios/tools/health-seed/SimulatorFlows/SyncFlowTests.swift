@@ -3,8 +3,9 @@ import XCTest
 /// End-to-end flows for a development build of bent Fitness that talks to
 /// the local harness from `scripts/flows.mjs`: the real Fitness handlers on
 /// Postgres, with synthetic Clerk sign-in. `FITNESS_SIM_ORIGIN` names the
-/// harness; without it these tests are skipped. Each flow is one test, run
-/// on its own new Simulator by `scripts/flows.mjs`.
+/// harness; without it these tests are skipped. Each flow is one test.
+/// `scripts/flows.mjs` runs them on one Simulator, resetting the harness and
+/// installing the app again before each.
 @MainActor
 final class SyncFlowTests: XCTestCase {
   static let appId = "build.bent.fitness.dev"
@@ -44,6 +45,9 @@ final class SyncFlowTests: XCTestCase {
     if (testRun?.totalFailureCount ?? 0) > 0 { throw FlowStopped() }
   }
 
+  /// Writes the synthetic samples. When an earlier test has seeded the
+  /// Simulator, Health Seed already has write access and replaces the samples
+  /// at once.
   private func seed() throws {
     let seeder = XCUIApplication()
     try launch(seeder)

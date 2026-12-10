@@ -44,12 +44,12 @@ concurrency:
 # build and the Simulator flow build start together on four of the
 # repository's five macOS runners. CodeQL Swift (app) and (modules) start when
 # the CodeQL build finishes and replay its logged compile commands, and the
-# four Simulator flows start when the flow build finishes and run its app
-# and seeder, each as a runner is free. The production build also runs
-# SwiftLint, the module's XCTest suite and the contract round trip. CodeQL
-# Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs at 32,
-# the flows at 25 and the builds at 20; the aggregate starts when they finish
-# and stops at 2.
+# Simulator flows start when the flow build finishes and run its app and
+# seeder on one Simulator, each as a runner is free. The production build
+# also runs SwiftLint, the module's XCTest suite and the contract round trip.
+# CodeQL Swift (tools) stops at 35 minutes, the app and modules CodeQL jobs
+# at 32, the flows at 45 and the builds at 20; the aggregate starts when they
+# finish and stops at 2.
 # In each traced replay the first target also takes about 8 minutes to build
 # the Swift module cache under Rosetta, and each production build takes about
 # 9, so the app and modules jobs share one build.
@@ -60,6 +60,11 @@ concurrency:
 # GitHub's CodeQL check on every pull request neutral. check-sarif.mjs enforces
 # zero raw findings here, and each original report is kept as a workflow
 # artifact.
+# The production build and the Simulator flows use Xcode 27.2 on the xcode-27
+# image, as releases do. The CodeQL Swift jobs use Xcode 26.6 on macos-26:
+# CodeQL analyzes Swift up to 6.3 and can't trace builds under Xcode 27 or
+# macOS 27. Under Swift 6.3, code behind `#if compiler(>=6.4)` is left out
+# of the analysis.
 jobs:
   codeql-swift-build:
     # Builds the production app once for the app and modules CodeQL jobs,
@@ -449,7 +454,7 @@ jobs:
     # Info.plist and contents on the arm64 Simulator slice, SwiftLint, the
     # module's XCTest suite and the contract round trip.
     name: Production build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       APP_VARIANT: production
@@ -468,10 +473,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
       - name: Restore the React Native and CocoaPods downloads
         id: downloads
@@ -504,17 +509,17 @@ jobs:
         with:
           path: node_modules/expo-modules-jsi/apple/Products
           key: >-
-            fitness-ios-expo-modules-jsi-v3-xcode-26.6-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
+            fitness-ios-expo-modules-jsi-v3-xcode-27.2-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
             'package.json', 'patches/**') }}
       - name: Restore the compilation cache
         id: compilation-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/fitness-ios/compilation-cache
-          key: fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
           restore-keys: |
-            fitness-ios-compilation-cache-v1-xcode-26.6-${{ hashFiles('bun.lock') }}-
-            fitness-ios-compilation-cache-v1-xcode-26.6-
+            fitness-ios-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-
+            fitness-ios-compilation-cache-v1-xcode-27.2-
       - name: Build the production app
         run: node scripts/native.mjs build
       - name: Save the ExpoModulesJSI framework
@@ -570,16 +575,18 @@ jobs:
           if [ -n "${POSTGRES_BIN:-}" ]; then "$POSTGRES_BIN/pg_ctl" -D "$RUNNER_TEMP/postgres" -w stop; fi
   simulator-build:
     # Builds the development app against the local harness and the seeder
-    # once, for the four flow shards.
+    # once, for the Simulator flows.
     name: Simulator flow build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       # The flows run on an Apple silicon Simulator, so the builds make only
-      # the arm64 slice, without an index store or a dSYM.
+      # the arm64 slice, without an index store or a dSYM. The compilation
+      # cache follows these settings, so this job keeps its own.
       XCODEBUILD_SETTINGS: >-
         ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
-        COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf
+        COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf COMPILATION_CACHE_ENABLE_CACHING=YES
+        COMPILATION_CACHE_CAS_PATH=$(NATIVE_BUILD_DIR)/compilation-cache COMPILATION_CACHE_LIMIT_SIZE=3G
     defaults:
       run:
         working-directory: apps/fitness-ios
@@ -590,13 +597,55 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
+      # The production build saves the downloads.
+      - name: Restore the React Native and CocoaPods downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/Library/Caches/ReactNative
+            ~/Library/Caches/CocoaPods
+          key: fitness-ios-downloads-v1-${{ hashFiles('node_modules/react-native/package.json') }}
+      - name: Generate the development native project
+        run: node scripts/flows.mjs --prebuild-only
+      # Keyed as in the production build, on the Podfile.lock this project's
+      # pod install wrote.
+      - name: Restore the ExpoModulesJSI framework
+        id: expo-modules-jsi
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: >-
+            fitness-ios-expo-modules-jsi-v3-xcode-27.2-${{ hashFiles('apps/fitness-ios/ios/Podfile.lock', 'bun.lock',
+            'package.json', 'patches/**') }}
+      - name: Restore the compilation cache
+        id: compilation-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: fitness-ios-flow-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            fitness-ios-flow-compilation-cache-v1-xcode-27.2-${{ hashFiles('bun.lock') }}-
+            fitness-ios-flow-compilation-cache-v1-xcode-27.2-
       - name: Build the development app and the seeder
-        run: node scripts/flows.mjs --build-only
+        run: node scripts/flows.mjs --compile-only
+      - name: Save the ExpoModulesJSI framework
+        if: steps.expo-modules-jsi.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: ${{ steps.expo-modules-jsi.outputs.cache-primary-key }}
+      # Each run saves its cache, so main's newest cache follows main's
+      # newest native code.
+      - name: Save the compilation cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/fitness-ios/compilation-cache
+          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
       # tar keeps the bundles' executable bits and symbolic links.
       - name: Pack the built app and the seeder's test products
         run: |
@@ -610,23 +659,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   simulator-flow:
-    name: Simulator flow (${{ matrix.label }})
+    # Runs every flow on one Simulator, which boots once.
+    name: Simulator flows
     needs: simulator-build
-    runs-on: macos-26
-    # Room for two attempts on new Simulators, with cleanup, inside the limit.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: denied
-            flow: testDeniedHealthAccessSendsNothing
-          - label: allowed
-            flow: testAllowedHealthAccessSyncsTheSeededHistory
-          - label: partial
-            flow: testPartialHealthAccessHoldsRunsWithoutDistance
-          - label: search
-            flow: testSearchRunActionsKeepTheOpenRunForm
+    runs-on: xcode-27
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/fitness-ios
@@ -639,10 +676,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          node scripts/native.mjs xcode 26.6
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -663,27 +700,26 @@ jobs:
           "$pg/createdb" -h 127.0.0.1 -p 55432 -U test fitness_test
           echo "POSTGRES_BIN=$pg" >> "$GITHUB_ENV"
           echo "FITNESS_TEST_DATABASE_URL=postgres://test@127.0.0.1:55432/fitness_test" >> "$GITHUB_ENV"
-      # The flow ends 22.5 minutes after the job started, leaving 2.5 of the
-      # job's 25 for the steps after it, each limited to a minute. Each attempt
-      # keeps time for its cleanup and the harness's stop, and a retry starts
-      # only with enough time left for a whole attempt, so the job's limit
-      # never cuts an attempt, its cleanup or a failed flow's upload short.
-      - name: Run the Simulator flow against the local harness
-        env:
-          FLOW: ${{ matrix.flow }}
+      # The flows end 42.5 minutes after the job started, leaving 2.5 of the
+      # job's 45 for the steps after them, each limited to a minute. Each
+      # attempt has its own limit and keeps time for the Simulator's cleanup
+      # and the harness's stop, and an attempt starts only with enough time
+      # left for a whole one, so the job's limit never cuts an attempt, the
+      # cleanup or a failed run's upload short.
+      - name: Run the Simulator flows against the local harness
         run: |
-          budget=$((FLOW_JOB_STARTED + 1350 - $(date +%s)))
+          budget=$((FLOW_JOB_STARTED + 2550 - $(date +%s)))
           if [ "$budget" -le 0 ]; then
-            echo "The job's setup used the flow's time budget." >&2
+            echo "The job's setup used the flows' time budget." >&2
             exit 1
           fi
-          FITNESS_FLOW_BUDGET_SECONDS="$budget" node scripts/flows.mjs --prebuilt "$FLOW"
+          FITNESS_FLOW_BUDGET_SECONDS="$budget" node scripts/flows.mjs --prebuilt
       - name: Retain the Simulator flow results
         if: failure()
         timeout-minutes: 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: fitness-ios-flows-${{ matrix.label }}
+          name: fitness-ios-flows
           path: |
             ${{ runner.temp }}/fitness-ios/flows-*.xcresult
             ${{ runner.temp }}/fitness-ios/flows-*-app.log
