@@ -4,11 +4,14 @@ import {
   applySetChange,
   elapsedSeconds,
   formatDuration,
+  movedRestLength,
   parseRestOverride,
   prescribedRestLabel,
+  recordedLength,
   remainingRest,
   restChoices,
   restDurationForSet,
+  startedRest,
   suggestedRest,
 } from "../src/timing";
 
@@ -131,5 +134,95 @@ describe("marking a set Done", () => {
         { startRest: false, now: 1000 },
       ).restUntil,
     ).toBe(workout.restUntil);
+  });
+});
+
+describe("the running rest's full length", () => {
+  const workout = createWorkout(
+    settings,
+    settings.routines[0]!,
+    "2026-01-05",
+    false,
+    [],
+  );
+
+  test("is the length of the rest that started, not the next exercise's", () => {
+    // The last set of an exercise whose rest differs from the next one's.
+    const ei = workout.exercises.findIndex(
+      (exercise, index) =>
+        exercise.prescription.rest !==
+        workout.exercises[index + 1]?.prescription.rest,
+    );
+    const exercise = workout.exercises[ei]!;
+    const last = exercise.sets.length - 1;
+    // Every set before it is done.
+    const before = {
+      ...workout,
+      exercises: workout.exercises.map((item, index) =>
+        index > ei
+          ? item
+          : {
+              ...item,
+              sets: item.sets.map((set, si) =>
+                index === ei && si === last ? set : { ...set, done: true },
+              ),
+            },
+      ),
+    };
+    const at = 1_000_000;
+    const done = applySetChange(
+      before,
+      ei,
+      last,
+      { done: true },
+      { startRest: true, now: at },
+    );
+    const started = startedRest(before.restUntil, done.restUntil, at);
+    expect(started).toEqual({
+      deadline: at + exercise.prescription.rest * 1000,
+      seconds: exercise.prescription.rest,
+    });
+    expect(recordedLength(started, done.restUntil)).toBe(
+      exercise.prescription.rest,
+    );
+    // The next exercise's rest, which a new rest would use, is another length.
+    expect(suggestedRest(done)).not.toBe(exercise.prescription.rest);
+    // A chosen length is the length that started.
+    const chosen = applySetChange(
+      before,
+      ei,
+      last,
+      { done: true },
+      { startRest: true, now: at, restSeconds: 45 },
+    );
+    expect(
+      recordedLength(
+        startedRest(before.restUntil, chosen.restUntil, at),
+        chosen.restUntil,
+      ),
+    ).toBe(45);
+  });
+
+  test("is known only for a rest this device saw start", () => {
+    const start = { deadline: 90_000, seconds: 90 };
+    expect(recordedLength(start, 90_000)).toBe(90);
+    expect(recordedLength(null, 90_000)).toBeNull();
+    expect(recordedLength(start, 120_000)).toBeNull();
+    expect(recordedLength(start, null)).toBeNull();
+    // A save that leaves the deadline as it was starts no rest.
+    expect(startedRest(90_000, 90_000, 0)).toBeNull();
+    expect(startedRest(90_000, null, 0)).toBeNull();
+  });
+
+  test("moves with − 15 s and + 15 s", () => {
+    // 60 s into a 2:00 rest.
+    const at = 60_000;
+    expect(movedRestLength(120, 135_000, 15, at)).toBe(135);
+    expect(movedRestLength(120, 105_000, -15, at)).toBe(105);
+    // Never shorter than the time left.
+    expect(movedRestLength(20, 135_000, 15, at)).toBe(75);
+    // A rest that ended, or one without a known length, has none.
+    expect(movedRestLength(120, null, -15, at)).toBeNull();
+    expect(movedRestLength(null, 135_000, 15, at)).toBeNull();
   });
 });

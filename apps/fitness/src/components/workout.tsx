@@ -36,12 +36,16 @@ import {
   applySetChange,
   elapsedSeconds,
   formatDuration,
+  movedRestLength,
   parseRestOverride,
   prescribedRestLabel,
+  recordedLength,
   remainingRest,
   restChoices,
+  startedRest,
   suggestedRest,
 } from "@bent/fitness-contracts/timing";
+import type { RestStart } from "@bent/fitness-contracts/timing";
 import { agentMovedFocus, plainName, useAgentCheck } from "./agent-hooks";
 import { fits, Hidden, SelectField } from "./fields";
 import { fieldKey, setKeys, useWorkoutInputs } from "./workout-inputs";
@@ -177,8 +181,23 @@ export function WorkoutEditor({
       // Ignore unavailable device storage.
     }
   }
-  function setRest(restUntil: number | null, source?: string) {
-    setNow(Date.now());
+  // The rest as this page started it, for its full length in "of 2:00"
+  // and the bar. A rest started elsewhere, or before the page opened, has
+  // no known length.
+  const [restStart, setRestStart] = useState<RestStart | null>(null);
+  const restLength = recordedLength(restStart, workout.restUntil);
+  /**
+   * Sets the rest's deadline, as pressed at `at`. `seconds` is the rest's
+   * full length when it differs from the time to the deadline, as after
+   * − 15 s or + 15 s, or null when the length isn't known.
+   */
+  function setRest(
+    restUntil: number | null,
+    source?: string,
+    at = Date.now(),
+    seconds?: number | null,
+  ) {
+    setNow(at);
     const saved = inputs.commit({
       keys: [],
       change: (current) => ({ ...current, restUntil }),
@@ -187,6 +206,15 @@ export function WorkoutEditor({
     // A person sees why on the page; an agent's press fails.
     if (!saved && source === "agent")
       throw new Error(`The rest timer didn't change. ${inputs.failure()}`);
+    if (saved && restUntil !== null)
+      setRestStart(
+        seconds === null
+          ? null
+          : {
+              deadline: restUntil,
+              seconds: seconds ?? Math.round((restUntil - at) / 1000),
+            },
+      );
   }
   function setRestLength(seconds: number) {
     setRestOverride(seconds);
@@ -246,16 +274,20 @@ export function WorkoutEditor({
     const { exerciseIndex: ei, setIndex: si } = place;
     const agent = source === "agent";
     const at = Date.now();
+    let started: RestStart | null = null;
     const saved = inputs.commit({
       keys: agent ? [] : setKeys(ei, si),
       dropInvalid: !agent && change.skipped === true,
       place: `${ei}:${si}`,
-      change: (current) =>
-        applySetChange(current, ei, si, change, {
+      change: (current) => {
+        const next = applySetChange(current, ei, si, change, {
           startRest: true,
           now: at,
           restSeconds: restOverride,
-        }),
+        });
+        started = startedRest(current.restUntil, next.restUntil, at);
+        return next;
+      },
     });
     if (!saved) {
       if (agent)
@@ -263,6 +295,11 @@ export function WorkoutEditor({
           `${names[ei]} set ${si + 1} didn't save. ${inputs.failure()}`,
         );
       return;
+    }
+    // The countdown reads from the press, as the rest's length does.
+    if (started) {
+      setNow(at);
+      setRestStart(started);
     }
     if (change.done === undefined && change.skipped === undefined) return;
     const nextChosen = agent ? place : chosenAfterMark(chosen, place);
@@ -295,7 +332,15 @@ export function WorkoutEditor({
   }
   const shift = (seconds: number, source?: string) => {
     if (workout.restUntil === null) return;
-    setRest(Math.max(Date.now(), workout.restUntil + seconds * 1000), source);
+    const at = Date.now();
+    const deadline = Math.max(at, workout.restUntil + seconds * 1000);
+    // A recorded length moves with the rest; an unrecorded rest stays unrecorded.
+    setRest(
+      deadline,
+      source,
+      at,
+      movedRestLength(restLength, deadline, seconds, at),
+    );
   };
   return (
     <>
@@ -465,7 +510,7 @@ export function WorkoutEditor({
             <RestPanel
               rest={rest}
               restDone={restDone}
-              restDuration={restDuration}
+              restLength={restLength}
               nextSet={nextSet}
               message={
                 inputs.message?.place === "timer" ? inputs.message.text : ""
@@ -547,7 +592,7 @@ export function WorkoutEditor({
 function RestPanel({
   rest,
   restDone,
-  restDuration,
+  restLength,
   nextSet,
   message,
   onShift,
@@ -555,7 +600,8 @@ function RestPanel({
 }: {
   rest: number;
   restDone: boolean;
-  restDuration: number;
+  /** The running rest's full length, when this page saw it start. */
+  restLength: number | null;
   nextSet: { name: string; index: number } | undefined;
   message: string;
   onShift: (seconds: number, source?: string) => void;
@@ -577,7 +623,9 @@ function RestPanel({
           size={16}
           className="in-data-[state=running]:text-volt"
         />
-        {running ? `of ${formatDuration(restDuration)}` : "Rest"}
+        {running
+          ? restLength !== null && `of ${formatDuration(restLength)}`
+          : "Rest"}
       </p>
       <div
         role="timer"
@@ -603,10 +651,13 @@ function RestPanel({
       </div>
       {running && (
         <>
-          <ProgressBar
-            value={restDuration > 0 ? 1 - rest / restDuration : 1}
-            className="h-1.5 bg-ink-foreground/15 max-lg:col-span-full"
-          />
+          {/* A rest this page didn't see start has no known length, so no bar. */}
+          {restLength !== null && (
+            <ProgressBar
+              value={restLength > 0 ? 1 - rest / restLength : 1}
+              className="h-1.5 bg-ink-foreground/15 max-lg:col-span-full"
+            />
+          )}
           <div className="flex gap-2 max-lg:col-start-2 max-lg:row-start-1">
             <Button
               className={controlClass}

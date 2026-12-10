@@ -3,7 +3,13 @@ import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Pressable, View } from "react-native";
 import type { Workout } from "@bent/fitness-contracts/domain";
-import { elapsedSeconds, formatDuration, prescribedRestLabel, remainingRest } from "@bent/fitness-contracts/timing";
+import {
+  elapsedSeconds,
+  formatDuration,
+  movedRestLength,
+  prescribedRestLabel,
+  remainingRest,
+} from "@bent/fitness-contracts/timing";
 import { Button } from "../../../ui/Button";
 import { Notice } from "../../../ui/Layout";
 import { Symbol } from "../../../ui/Symbol";
@@ -237,11 +243,7 @@ export function SessionTimer({
     const at = Date.now();
     const deadline = moveRest(workout.restUntil, seconds, at);
     // A recorded length moves with the rest; an unrecorded rest stays unrecorded.
-    onRest(
-      deadline,
-      at,
-      deadline === null || fullLength === null ? null : Math.max(remainingRest(deadline, at), fullLength + seconds),
-    );
+    onRest(deadline, at, movedRestLength(fullLength, deadline, seconds, at));
   }
 
   const beat = useBeat(rest, motion);
