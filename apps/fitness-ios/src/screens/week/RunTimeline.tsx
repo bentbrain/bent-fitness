@@ -336,7 +336,15 @@ export function RunStepsTimeline({ run }: { run: StructuredRun }) {
           {stats}
         </AppText>
       ) : null}
-      <RunTimelineBar timeline={timeline} showReadout showLegend showBreakdown />
+      {/* A one-step run's breakdown row already says everything about the
+          step, so the bar shows no readout to pick a step from. */}
+      <RunTimelineBar
+        timeline={timeline}
+        interactive={timeline.segments.length > 1}
+        showReadout
+        showLegend
+        showBreakdown
+      />
     </View>
   );
 }
