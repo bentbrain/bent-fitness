@@ -1219,6 +1219,28 @@ test("after a reload, a run plan edit builds on the change waiting on this devic
   expect(run?.steps[0]?.target).toBe(900);
 });
 
+test("a one-step run plan lists its step once", async ({ page }) => {
+  const date = "2027-03-16";
+  await page.goto(`/run?date=${date}&editPlan=true`);
+  await page.getByLabel("Run name", { exact: true }).fill("Synthetic easy");
+  await page.getByRole("button", { name: "Add Easy", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save run plan", exact: true })
+    .click();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.goto(`/run?date=${date}`);
+  const steps = page.locator("[data-slot=run-steps-block]");
+  const rows = steps.locator("[data-slot=run-group-list] li");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Easy");
+  // With one step there is nothing to pick, so neither the bar nor the row
+  // is a button and no step readout appears.
+  await expect(steps.getByRole("button")).toHaveCount(0);
+  await expect(steps.locator("[data-slot=run-timeline-readout]")).toHaveCount(
+    0,
+  );
+});
+
 test("a run plan built from blocks saves each rep and opens as a repeat again", async ({
   page,
 }) => {

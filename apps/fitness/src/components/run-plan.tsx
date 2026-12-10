@@ -421,36 +421,51 @@ export function RunTimelineBar({
                 active !== null && group.stepIndices.includes(active);
               const primary = group.steps[0];
               if (!primary) return null;
+              const row = (
+                <>
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+                    <RunZoneDot zone={primary.zone} />
+                    <strong className="min-w-0 wrap-anywhere">
+                      {group.summary}
+                    </strong>
+                  </span>
+                  <span className="font-mono text-meta wrap-anywhere text-muted-foreground">
+                    {group.steps
+                      .map((item) => item.paceText ?? item.targetText)
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </span>
+                </>
+              );
+              const rowClass =
+                "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-transparent px-2.5 py-2 text-left text-sm text-foreground";
               return (
                 <li key={group.index} className="min-w-0">
-                  <Button
-                    type="button"
-                    data-active={isGroupActive ? "" : undefined}
-                    className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-transparent px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:border-border hover:bg-muted data-active:border-border data-active:bg-muted"
-                    onPointerEnter={(event) => {
-                      if (event.pointerType === "mouse") {
-                        setPinned(false);
+                  {/* Without a readout there is no step to pick, so the row is text. */}
+                  {interactive ? (
+                    <Button
+                      type="button"
+                      data-active={isGroupActive ? "" : undefined}
+                      className={cn(
+                        rowClass,
+                        "transition-colors hover:border-border hover:bg-muted data-active:border-border data-active:bg-muted",
+                      )}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") {
+                          setPinned(false);
+                          setActive(group.stepIndices[0] ?? null);
+                        }
+                      }}
+                      onClick={() => {
+                        setPinned(true);
                         setActive(group.stepIndices[0] ?? null);
-                      }
-                    }}
-                    onClick={() => {
-                      setPinned(true);
-                      setActive(group.stepIndices[0] ?? null);
-                    }}
-                  >
-                    <span className="inline-flex max-w-full min-w-0 items-center gap-2">
-                      <RunZoneDot zone={primary.zone} />
-                      <strong className="min-w-0 wrap-anywhere">
-                        {group.summary}
-                      </strong>
-                    </span>
-                    <span className="font-mono text-meta wrap-anywhere text-muted-foreground">
-                      {group.steps
-                        .map((item) => item.paceText ?? item.targetText)
-                        .filter(Boolean)
-                        .join(" / ")}
-                    </span>
-                  </Button>
+                      }}
+                    >
+                      {row}
+                    </Button>
+                  ) : (
+                    <div className={rowClass}>{row}</div>
+                  )}
                 </li>
               );
             })}
@@ -489,8 +504,11 @@ export function RunSteps({ run }: { run: StructuredRun }) {
       {stats && (
         <p className="m-0 font-mono text-meta text-muted-foreground">{stats}</p>
       )}
+      {/* A one-step run's breakdown row already says everything about the
+          step, so the bar shows no readout to pick a step from. */}
       <RunTimelineBar
         timeline={timeline}
+        interactive={timeline.segments.length > 1}
         showInlineReadout
         showLegend
         showBreakdown
