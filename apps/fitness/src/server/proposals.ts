@@ -52,7 +52,6 @@ export const planProposal = createServerFn({ method: "GET" })
       proposal.plan,
       localDate(settings.timezone),
       records,
-      { stored: true },
     );
     return {
       owner,
