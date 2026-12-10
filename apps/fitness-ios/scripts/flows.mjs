@@ -19,8 +19,8 @@
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
 // once, and Health Seed writes the synthetic samples once, before the first
-// Apple Health flow. Before each flow the harness is reset, Fitness is
-// removed, the Simulator's Keychain is reset and Fitness is installed again,
+// Apple Health flow. Before each flow the harness is reset, Fitness is quit
+// and removed, the Simulator's Keychain is reset and Fitness is installed again,
 // so it starts signed out with Health access unanswered while Health keeps
 // the samples. The harness and its schema are removed at the end.
 // FITNESS_FLOW_BUDGET_SECONDS gives the flows a time budget, for a CI job's
@@ -264,7 +264,16 @@ try {
         // Removing Fitness clears its Health access, and resetting the
         // Keychain its sign-in and device key, which outlast the app.
         const installEnd = end === null ? null : Math.min(end, Date.now() + installMs);
-        if (installed) run("xcrun", ["simctl", "uninstall", udid, appId], { timeout: until(installEnd) });
+        if (installed) {
+          // Uninstalling Fitness while an earlier flow left it running can
+          // hang for minutes, so it is quit first; it may not be running.
+          spawnSync("xcrun", ["simctl", "terminate", udid, appId], {
+            stdio: "inherit",
+            timeout: until(installEnd),
+            killSignal: "SIGKILL",
+          });
+          run("xcrun", ["simctl", "uninstall", udid, appId], { timeout: until(installEnd) });
+        }
         installed = false;
         run("xcrun", ["simctl", "keychain", udid, "reset"], { timeout: until(installEnd) });
         run("xcrun", ["simctl", "install", udid, appPath], { timeout: until(installEnd) });
