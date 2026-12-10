@@ -1,10 +1,7 @@
 import { expect, test } from "./fixtures";
 import type { Page, Request, Route } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { clerk, clerkBackend, syntheticUserIds } from "./clerk-backend";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -49,18 +46,8 @@ async function openBodyweight(page: Page) {
 }
 /** Removes the synthetic accounts' rows and their photos' objects. */
 async function removeSyntheticAccounts() {
-  for (const email of syntheticEmails) {
-    const r = await fetch(
-      "https://api.clerk.com/v1/users?email_address=" +
-        encodeURIComponent(email),
-      {
-        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
-      },
-    );
-    if (!r.ok) throw new Error("Could not load synthetic users.");
-    const users = z.array(z.object({ id: z.string() })).parse(await r.json());
-    await removeAccounts(users.map((user) => user.id));
-  }
+  for (const email of syntheticEmails)
+    await removeAccounts(await syntheticUserIds(email));
 }
 test.beforeEach(async () => {
   // The configuration and marker checks run before any lookup or change.
@@ -109,7 +96,10 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     emailAddress: "fitness-a+clerk_test@example.com",
   });
   await page.reload();
-  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.getByRole("status").first()).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
@@ -573,7 +563,10 @@ function photoReads(page: Page) {
 async function signInAs(page: Page, email: string) {
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
-  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.getByRole("status").first()).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(page.getByRole("status").first()).toHaveText("Saved");
 }
@@ -2230,12 +2223,8 @@ test("a page left on one account locks once another signs in from another tab, a
 async function syntheticProfiles() {
   const profiles = [];
   for (const email of syntheticEmails) {
-    const r = await fetch(
-      "https://api.clerk.com/v1/users?email_address=" +
-        encodeURIComponent(email),
-      {
-        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
-      },
+    const r = await clerkBackend(
+      `/users?email_address=${encodeURIComponent(email)}`,
     );
     if (!r.ok) throw new Error("Could not load synthetic users.");
     profiles.push(

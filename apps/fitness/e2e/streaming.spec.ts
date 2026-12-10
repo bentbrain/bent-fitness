@@ -1,10 +1,7 @@
 import { expect, test } from "./fixtures";
 import type { Page, Request } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { clerk, syntheticUserIds } from "./clerk-backend";
 import { z } from "zod";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import {
@@ -30,15 +27,8 @@ test.beforeEach(async ({ page, context }) => {
   await serveGuidePictures(context);
   // The configuration and marker checks run before any lookup or change.
   await (await testDatabase()).end();
-  const response = await fetch(
-    "https://api.clerk.com/v1/users?email_address=" + encodeURIComponent(email),
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
-  );
-  if (!response.ok) throw Error("Synthetic account lookup failed");
-  const users = z
-    .array(z.object({ id: z.string() }))
-    .parse(await response.json());
-  await removeAccounts(users.map((user) => user.id));
+  const ids = await syntheticUserIds(email);
+  await removeAccounts(ids);
   await setupClerkTestingToken({ page });
 });
 test.afterEach(async ({ context }) => {
@@ -50,7 +40,10 @@ async function signIn(page: Page) {
   await page.goto("/");
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),

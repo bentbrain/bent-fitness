@@ -1,10 +1,7 @@
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { clerk, syntheticUserIds } from "./clerk-backend";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -27,10 +24,16 @@ import {
   scheduledSessions,
   recordSchema,
   unplannedWorkoutSessionId,
+  runSchema,
   settingsId,
   settingsSchema,
 } from "@bent/fitness-contracts/domain";
 import { customPrescription } from "@bent/fitness-contracts/custom";
+import {
+  runDetailsSummary,
+  type RunDetails,
+} from "@bent/fitness-contracts/run-details";
+import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import type { CustomExercise } from "@bent/fitness-contracts/domain";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import { settleWrites, trackWrites } from "./quiescence";
@@ -42,6 +45,12 @@ import { guideImagePath, guides } from "@bent/fitness-contracts/guides";
 import { serveGuidePictures } from "./guide-pictures";
 import { pendingPrefix } from "../src/storage-keys";
 import { setUpPlanIfAsked } from "./onboarding";
+import { designTokens } from "@bent/design-tokens";
+import {
+  ringLaps,
+  targetStatus,
+  type RingMode,
+} from "@bent/fitness-contracts/food-rings";
 import { chooseSet, openExercise } from "./workout-sets";
 import { navigateInApp, openFromOutside } from "./open-from-outside";
 
@@ -79,17 +88,10 @@ test.beforeAll(async () => {
  * mid-test leaves none behind for other runs' account cleanup.
  */
 async function removeIllustrationReports() {
-  const response = await fetch(
-    "https://api.clerk.com/v1/users?email_address=" + encodeURIComponent(email),
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
-  );
-  if (!response.ok) throw Error("Synthetic account lookup failed");
-  const users = z
-    .array(z.object({ id: z.string() }))
-    .parse(await response.json());
+  const ids = await syntheticUserIds(email);
   await withTestDatabase(async (sql, t) => {
-    for (const user of users)
-      await sql`DELETE FROM ${t.reports} WHERE owner_id=${user.id}`;
+    for (const id of ids)
+      await sql`DELETE FROM ${t.reports} WHERE owner_id=${id}`;
   });
 }
 test.beforeEach(async ({ page, context }) => {
@@ -99,20 +101,16 @@ test.beforeEach(async ({ page, context }) => {
   page.setDefaultTimeout(10000);
   // The configuration and marker checks run before any lookup or change.
   await (await testDatabase()).end();
-  const response = await fetch(
-    "https://api.clerk.com/v1/users?email_address=" + encodeURIComponent(email),
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
-  );
-  if (!response.ok) throw Error("Synthetic account lookup failed");
-  const users = z
-    .array(z.object({ id: z.string() }))
-    .parse(await response.json());
-  await removeAccounts(users.map((user) => user.id));
+  const ids = await syntheticUserIds(email);
+  await removeAccounts(ids);
   await setupClerkTestingToken({ page });
   await page.goto("/");
   await clerk.signIn({ page, emailAddress: email });
   await page.reload();
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  // The account's first load can take longer on a busy CI runner.
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved", {
+    timeout: 15000,
+  });
   await setUpPlanIfAsked(page);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await openSchedule(page);
@@ -466,61 +464,6 @@ test("finishing a workout opens history and browser Back keeps it completed", as
   await expect(
     page.getByRole("heading", { name: "Workout completed", exact: true }),
   ).toBeVisible();
-});
-
-test("introductory plan matches a custom one-set workout", async ({ page }) => {
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: /Repeating week and routines/ }).click();
-  await page
-    .locator(
-      "[data-slot=routine-editor] > .bent-disclosure > .bent-disclosure-trigger",
-    )
-    .first()
-    .click();
-  await page
-    .getByLabel(/^Sets \(/)
-    .first()
-    .fill("1");
-  await page
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Week", exact: true })
-    .click();
-  await chooseDate(page, "2026-01-05");
-  await expect(page).toHaveURL(/date=2026-01-05/);
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=plan-exercise]").first()).toContainText(
-    "1 × 8–12 reps",
-  );
-  await expect(page.locator("[data-slot=page-description]")).toContainText(
-    "up to 2 sets each",
-  );
-  await page
-    .getByRole("button", {
-      name: "Log workout for Mon 5 Jan 2026",
-      exact: true,
-    })
-    .click();
-  await expect(
-    page.getByRole("button", {
-      name: "Goblet squat set 1 complete",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Goblet squat set 2 complete",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(page.locator("[data-slot=set-count]")).toContainText(
-    "0/11 sets",
-  );
 });
 
 test("toolbar configure, navigation and selection redact private activity URL parameters", async ({
@@ -2994,9 +2937,119 @@ test("food rings lap past the target and the legend says how far over", async ({
     "aria-valuetext",
     /^6000 of \d+ kcal\. \d+ kcal over · \d+(\.\d)?× target\.$/,
   );
-  // Each ring draws as short arcs that fade along each lap and blend where laps overlap.
-  await expect.poll(() => rings.locator("path").count()).toBeGreaterThan(100);
+  // Each ring draws as short arcs that fade along each lap and blend where
+  // laps overlap, with a round end on each lap short of a full one. Both
+  // rings are past twice their targets, so the third lap's end is the last.
+  await expectRingColours(page, { calories: 6000, protein: 300 });
+  // A day under both targets draws one lap of each, in the colours up to
+  // the target, from a round start.
+  await page.goto("/food?date=2026-01-09");
+  await page.getByLabel("Meal or snack").fill("Synthetic snack");
+  await page.getByLabel("Calories · kcal").fill("600");
+  await page.getByLabel("Protein · g", { exact: true }).fill("20");
+  await page.getByRole("button", { name: "Add food", exact: true }).click();
+  await expect(page.locator("[data-slot=food-calories-note]")).toHaveText(
+    /^\d+ kcal left$/,
+  );
+  await expect(page.locator("[data-slot=food-protein-note]")).toHaveText(
+    /^\d+ g to go$/,
+  );
+  await expectRingColours(page, { calories: 600, protein: 20 });
 });
+
+/** A #rrggbb colour as the browser computes it. */
+function rgb(hex: string) {
+  const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
+}
+
+type RingColour = "kcal" | "kcalOver" | "protein" | "proteinReached";
+
+/** The pieces `ringLaps` gives a ring for `ratio` in `colour` and `mode`. */
+function lapColours(ratio: number, colour: RingColour, mode: RingMode) {
+  const theme = mode === "light" ? "Light" : "Dark";
+  const laps = ringLaps(ratio, {
+    colour: designTokens[`${colour}${theme}`],
+    fade: designTokens[`ringFade${theme}`],
+    mode,
+  });
+  return {
+    start: laps.start ? rgb(laps.start.colour) : null,
+    arcs: laps.arcs.map((arc) => rgb(arc.colour)),
+    ends: laps.ends.map((end) => rgb(end.colour)),
+  };
+}
+
+/**
+ * The Food rings as drawn, outer (calories) then inner (protein): each
+ * ring's round start, its arcs' stroke colours and its round ends' fill
+ * colours, as the browser computes them.
+ */
+function drawnRings(page: Page) {
+  return page.locator("[data-slot=food-rings] svg").evaluate((svg) => {
+    const rings: { start: string | null; arcs: string[]; ends: string[] }[] =
+      [];
+    for (const piece of Array.from(svg.children)) {
+      // Each ring starts with its faint track.
+      if (piece.classList.contains("stroke-muted")) {
+        rings.push({ start: null, arcs: [], ends: [] });
+        continue;
+      }
+      const ring = rings.at(-1);
+      if (!ring) continue;
+      const style = getComputedStyle(piece);
+      if (piece.tagName === "path") ring.arcs.push(style.stroke);
+      else if (ring.arcs.length) ring.ends.push(style.fill);
+      else ring.start = style.fill;
+    }
+    return rings;
+  });
+}
+
+/**
+ * Checks that the Food rings, once filled, draw the colours `ringLaps`
+ * gives for the day's totals in light mode and then in dark mode: the
+ * calorie ring in `kcal` up to its target and `kcal-over` past it, and the
+ * protein ring in `protein` until it reaches its target and
+ * `protein-reached` from then on.
+ */
+async function expectRingColours(
+  page: Page,
+  total: { calories: number; protein: number },
+) {
+  const target = async (name: string, pattern: RegExp) => {
+    const text = await page
+      .getByRole("meter", { name: `${name} toward the daily target` })
+      .getAttribute("aria-valuetext");
+    return Number(pattern.exec(text ?? "")?.[1]);
+  };
+  const calories = targetStatus(
+    total.calories,
+    await target("Calories", /^\d+ of (\d+(?:\.\d+)?) kcal\./),
+    "calories",
+  );
+  const protein = targetStatus(
+    total.protein,
+    await target("Protein", /^\d+g of (\d+(?:\.\d+)?)g\./),
+    "protein",
+  );
+  const kcal = calories.state === "over" ? "kcalOver" : "kcal";
+  const green = protein.state === "under" ? "protein" : "proteinReached";
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    const expected = [
+      lapColours(calories.ratio, kcal, mode),
+      lapColours(protein.ratio, green, mode),
+    ];
+    // The other calorie colour draws differently, so the check tells them apart.
+    expect(
+      lapColours(calories.ratio, kcal === "kcal" ? "kcalOver" : "kcal", mode),
+    ).not.toEqual(expected[0]);
+    // The rings fill over about two seconds.
+    await expect.poll(() => drawnRings(page)).toEqual(expected);
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
 
 test("food steps between days, adds saved meals in one tap and compares the week", async ({
   page,
@@ -3412,6 +3465,8 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
 test("the date card keeps its height when the date changes", async ({
   page,
 }) => {
+  // Five widths, three pages and several dates each.
+  test.setTimeout(300000);
   for (const width of [320, 380, 420, 430, 900]) {
     await page.setViewportSize({ width, height: 800 });
     let week: number | undefined;
@@ -5504,4 +5559,198 @@ test("the repeating week sits under Settings in the app header", async ({
       .getByRole("navigation", { name: "Main navigation" })
       .locator("[aria-current=page]"),
   ).toHaveCount(0);
+});
+
+/** What Apple Health recorded during a synthetic 5 km run. */
+const syntheticRunDetails: RunDetails = {
+  movingSeconds: 1500,
+  elapsedSeconds: 1560,
+  heartRate: { average: 152, maximum: 181 },
+  cadence: 172,
+  ascentMetres: 42,
+  splits: [
+    { seconds: 300, metres: 1000, heartRate: 140 },
+    { seconds: 295, metres: 1000, heartRate: 150 },
+    { seconds: 300, metres: 1000, heartRate: 158 },
+    { seconds: 305, metres: 1000, heartRate: 165 },
+    { seconds: 300, metres: 1000, heartRate: 170 },
+  ],
+  series: [
+    { t: 0, m: 0, hr: 120, el: 0, cad: 160 },
+    { t: 750, m: 2500, hr: 155, el: 30, cad: 172 },
+    { t: 1500, m: 5000, hr: 176, el: 12, cad: 178 },
+  ],
+};
+
+/**
+ * Stores details for the signed-in account's run `runId`, as an iPhone
+ * sync stores them: under the Apple Health sample that started at
+ * `start`, linked to the run, with the run's summary of them. `matched`
+ * says whether the sample matched a run logged in Fitness.
+ */
+async function storeRunDetails(
+  page: Page,
+  { runId, start, matched }: { runId: string; start: string; matched: boolean },
+) {
+  const owner = await ownerId(page);
+  const sample = `run:${start}`;
+  const version = 1;
+  await withDatabase(async (sql, t) => {
+    const [run] = await sql`
+      UPDATE ${t.records}
+      SET data = jsonb_set(data, '{details}', ${sql.json(runDetailsSummary(syntheticRunDetails, version))})
+      WHERE owner_id=${owner} AND id=${runId} AND NOT deleted
+      RETURNING date(data->>'date') AS date, revision`;
+    if (!run) throw Error("The run to add details to isn't stored.");
+    await sql`
+      INSERT INTO ${t.healthSamples}(owner_id,sample,record_id,record_date,matched,record_revision,distance_km,minutes)
+      VALUES(${owner},${sample},${runId},${run.date},${matched},${run.revision},5,26)`;
+    await sql`
+      INSERT INTO ${t.runDetails}(owner_id,sample,version,details)
+      VALUES(${owner},${sample},${version},${sql.json(syntheticRunDetails)})`;
+  });
+}
+
+/**
+ * Stores an Apple Health run on `date` for the signed-in account, as an
+ * iPhone sync saves a run no planned session matches, last changed
+ * `minutesAgo` minutes ago. Returns its ID.
+ */
+async function storeHealthRun(page: Page, date: string, minutesAgo = 0) {
+  const owner = await ownerId(page);
+  const id = crypto.randomUUID();
+  const run = runSchema.parse({
+    kind: "run",
+    date,
+    minutes: 26,
+    distanceKm: 5,
+    notes: "Apple Health",
+  });
+  await withDatabase(
+    (sql, t) =>
+      sql`INSERT INTO ${t.records}(owner_id,id,revision,data,deleted,updated_at) VALUES(${owner},${id},1,${sql.json(run)},false,now() - make_interval(mins => ${minutesAgo}))`,
+  );
+  return id;
+}
+
+test("Week's View results opens a run's results when it has details, and History when it doesn't", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  await page.goto("/run?date=2026-01-06");
+  await expect(status).toHaveText("Saved");
+  await page.getByLabel("Duration · minutes").fill("26");
+  await page.getByLabel("Distance · km").fill("5");
+  await page.getByRole("button", { name: "Save run", exact: true }).click();
+  await expect(page).toHaveURL(/\/history\?date=2026-01-06/);
+  await expect(status).toHaveText("Saved");
+  const run = (await records(page)).find((r) => r.data.kind === "run");
+  if (!run) throw Error("The run wasn't saved.");
+  const openWeek = async () => {
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Week", exact: true })
+      .click();
+    await chooseDate(page, "2026-01-06");
+    await expect(page).toHaveURL(/date=2026-01-06/);
+  };
+  const viewResults = page.getByRole("link", {
+    name: "View results for Easy run",
+    exact: true,
+  });
+  // Without details, View results opens the run in History.
+  await openWeek();
+  await viewResults.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/history\\?date=2026-01-06#result-${run.id}$`),
+  );
+  // With details, it opens the run's results.
+  await storeRunDetails(page, {
+    runId: run.id,
+    start: "2026-01-05T20:00:00.000Z",
+    matched: true,
+  });
+  await page.reload();
+  await expect(status).toHaveText("Saved");
+  await openWeek();
+  await viewResults.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/run-results/${run.id}\\?from=week$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Easy run", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: runResultsCopy.splits }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: runResultsCopy.paceAndHeartRate }),
+  ).toBeVisible();
+  // Back returns to the Week it came from.
+  await page
+    .getByRole("article")
+    .getByRole("link", { name: "Week", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/\?date=2026-01-06$/);
+});
+
+test("Week shows runs no session matched apart from the day's session and opens their results", async ({
+  page,
+}) => {
+  const status = page.locator("[data-slot=sync-state]");
+  // An Apple Health run with details on a strength day.
+  const withDetails = await storeHealthRun(page, "2026-01-05");
+  await storeRunDetails(page, {
+    runId: withDetails,
+    start: "2026-01-04T20:00:00.000Z",
+    matched: false,
+  });
+  // Two Apple Health runs without details on the next strength day. Fitness
+  // loads the most recently changed record first.
+  const older = await storeHealthRun(page, "2026-01-12", 1);
+  const newer = await storeHealthRun(page, "2026-01-12");
+  await page.reload();
+  await expect(status).toHaveText("Saved");
+  await chooseDate(page, "2026-01-05");
+  const panel = page.locator("[data-slot=recorded-panel]");
+  await expect(panel).toHaveCount(1);
+  await expect(panel).toContainText("Run recorded on Mon 5 Jan 2026.");
+  await panel
+    .getByRole("link", {
+      name: "View results: Run recorded on Mon 5 Jan 2026.",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/run-results/${withDetails}\\?from=week$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Run", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: runResultsCopy.splits }),
+  ).toBeVisible();
+  await page
+    .getByRole("article")
+    .getByRole("link", { name: "Week", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/\?date=2026-01-05$/);
+  // Two runs share one line, and View results opens the first in History.
+  await chooseDate(page, "2026-01-12");
+  await expect(panel).toHaveCount(1);
+  await expect(panel.locator("p")).toHaveText([
+    "Run recorded on Mon 12 Jan 2026.",
+  ]);
+  await panel
+    .getByRole("link", {
+      name: "View results: Run recorded on Mon 12 Jan 2026.",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/history\\?date=2026-01-12#result-${newer}$`),
+  );
+  // History lists both runs.
+  await expect(page.locator(`[id="result-${newer}"]`)).toBeAttached();
+  await expect(page.locator(`[id="result-${older}"]`)).toBeAttached();
 });

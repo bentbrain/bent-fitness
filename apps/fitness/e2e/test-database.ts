@@ -91,6 +91,8 @@ function testTables(sql: TransactionSql) {
     operations: relation(sql, "fitness_operations"),
     proposals: relation(sql, "fitness_plan_proposals"),
     photos: relation(sql, "fitness_photos"),
+    healthSamples: relation(sql, "fitness_health_samples"),
+    runDetails: relation(sql, "fitness_run_details"),
     reports: relation(sql, "fitness_illustration_reports"),
     pendingDeletions: relation(sql, "fitness_pending_clerk_deletions"),
     deletionReceipts: relation(sql, "fitness_account_deletion_receipts"),
@@ -116,8 +118,8 @@ export async function withTestDatabase<T>(
 /**
  * Removes everything the provider checks store for these accounts: plan
  * proposals and illustration reports first, since they reference the
- * account, then deletion requests and receipts, photos, operation
- * receipts, records and the account, and then the photos' objects in the
+ * account, then deletion requests and receipts, photos, run details and
+ * Apple Health samples, operation receipts, records and the account, and then the photos' objects in the
  * development bucket.
  */
 export async function removeAccounts(owners: readonly string[]) {
@@ -133,6 +135,8 @@ export async function removeAccounts(owners: readonly string[]) {
         await sql`DELETE FROM ${t.pendingDeletions} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.deletionReceipts} WHERE owner_digest=sha256(convert_to(${owner}, 'UTF8'))`;
         await sql`DELETE FROM ${t.photos} WHERE owner_id=${owner}`;
+        await sql`DELETE FROM ${t.runDetails} WHERE owner_id=${owner}`;
+        await sql`DELETE FROM ${t.healthSamples} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.operations} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.records} WHERE owner_id=${owner}`;
         await sql`DELETE FROM ${t.accounts} WHERE owner_id=${owner}`;

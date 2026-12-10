@@ -295,3 +295,14 @@ Roll back only to a deployment whose `/api/contract` reports a `schema` and a `h
 ### Provider checks
 
 `bunx playwright test -c playwright.provider.config.ts` runs the sign-in, navigation and assistant checks with a Clerk development application and a synthetic account. They delete that account's rows and raise the stored records contract as the raise command does, in the database `DATABASE_URL` names and the schema `FITNESS_DATABASE_SCHEMA` names. So they refuse to run unless that database is kept for them alone and marked once with `COMMENT ON DATABASE <name> IS 'fitness:test-database'`. Never mark the production database, or one that earlier releases also use.
+
+Before the checks start, they create their synthetic accounts in the Clerk development application when they're missing: `fitness-a+clerk_test@example.com` and `fitness-b+clerk_test@example.com`, which `FITNESS_ALLOWED_EMAILS` should list, and `fitness-denied+clerk_test@example.com`, which it shouldn't. The accounts have no password; the checks sign in with Clerk testing tokens and sign-in tokens. The checks that upload equipment photos need the `FITNESS_R2_` variables and `FITNESS_PHOTOS_BUCKET` for a development bucket.
+
+The **Fitness Provider Checks** workflow runs them on pull requests and on `main` when the website or a shared package changes. It splits them across eight jobs, each with a new Postgres database that it migrates and marks. At most four jobs run at once, because they share the Clerk development application's limit of 100 Backend API requests every 10 seconds. The workflow reads these repository secrets:
+
+- `FITNESS_PROVIDER_CLERK_PUBLISHABLE_KEY` and `FITNESS_PROVIDER_CLERK_SECRET_KEY`: the Clerk development application's `pk_test_` and `sk_test_` keys.
+- `FITNESS_PROVIDER_R2_ACCOUNT_ID`, `FITNESS_PROVIDER_R2_ACCESS_KEY_ID`, `FITNESS_PROVIDER_R2_SECRET_ACCESS_KEY` and `FITNESS_PROVIDER_PHOTOS_BUCKET`: an R2 bucket kept for these checks and an API token limited to it.
+
+After the checks, each job removes the photo objects its database names, even when the checks fail, time out or are cancelled. A job whose runner stops before that step leaves its objects behind, so give the bucket a lifecycle rule that deletes objects a day after they're uploaded.
+
+Pull requests from forks and from Dependabot skip the checks and say so: forks don't receive the secrets, and Dependabot branches run third-party code, including after someone else pushes to them.

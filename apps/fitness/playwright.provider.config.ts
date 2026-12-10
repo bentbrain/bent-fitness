@@ -28,5 +28,9 @@ export default defineConfig({
       FITNESS_TESTFLIGHT_URL: "https://testflight.apple.com/join/Synthetic123",
     },
   },
+  // Creates the synthetic accounts in the Clerk development application.
+  globalSetup: "./e2e/provider-accounts.ts",
+  // Each check sets up its own account, so shards can split a file.
+  fullyParallel: true,
   timeout: 120000,
 });

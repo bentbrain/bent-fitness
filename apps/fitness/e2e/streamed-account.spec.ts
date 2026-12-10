@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures";
 import type { Cookie, Page, Request } from "@playwright/test";
-import {
-  clerk,
-  clerkSetup,
-  setupClerkTestingToken,
-} from "@clerk/testing/playwright";
+import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { z } from "zod";
 import { settingsId } from "@bent/fitness-contracts/domain";
 import {
@@ -17,6 +13,12 @@ import { settleWrites, trackWrites } from "./quiescence";
 import { hydrateOnNavigation } from "./hydration";
 import { serveGuidePictures } from "./guide-pictures";
 import { onboarding, setUpPlanIfAsked } from "./onboarding";
+import {
+  clerk,
+  clerkBackend,
+  signInTicket,
+  syntheticUserIds,
+} from "./clerk-backend";
 import { signedOutMessage } from "../src/account-guard";
 
 // Playwright turns the back/forward cache off unless asked. Launch options
@@ -36,20 +38,8 @@ const secret = "A goal only account A holds";
 
 /** Removes the synthetic accounts' rows and their photos' objects. */
 async function removeSyntheticAccounts() {
-  for (const email of syntheticEmails) {
-    const response = await fetch(
-      "https://api.clerk.com/v1/users?email_address=" +
-        encodeURIComponent(email),
-      {
-        headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
-      },
-    );
-    if (!response.ok) throw new Error("Could not load synthetic users.");
-    const users = z
-      .array(z.object({ id: z.string() }))
-      .parse(await response.json());
-    await removeAccounts(users.map((user) => user.id));
-  }
+  for (const email of syntheticEmails)
+    await removeAccounts(await syntheticUserIds(email));
 }
 test.beforeAll(async () => {
   await clerkSetup({ publishableKey: process.env.VITE_CLERK_PUBLISHABLE_KEY });
@@ -235,12 +225,16 @@ async function holdClerk(page: Page) {
   return release;
 }
 /** Signs out and signs in `email` from another tab. */
-async function switchInAnotherTab(page: Page, email: string) {
+async function switchInAnotherTab(page: Page, email: string, ticket?: string) {
   const other = await page.context().newPage();
   await setupClerkTestingToken({ page: other });
   await other.goto("/beta");
   await clerk.signOut({ page: other });
-  await clerk.signIn({ page: other, emailAddress: email });
+  await clerk.signIn(
+    ticket === undefined
+      ? { page: other, emailAddress: email }
+      : { page: other, signInParams: { strategy: "ticket", ticket } },
+  );
   await other.close();
 }
 const skeleton = (page: Page) => page.locator("[data-skeleton]");
@@ -398,6 +392,9 @@ async function switchWhileRecordsArrive(
   await signInAs(page, emailA);
   await giveSecretMeal(await ownerId(page));
   await watchForSecret(page, secretMeal);
+  // B's ticket is made now: the server drops held records after 10 seconds,
+  // and Clerk's rate limit could otherwise make the switch below wait longer.
+  const ticketB = await signInTicket(emailB);
   const sent = documentFor(page, "/food");
   // Fitness checks the streamed records, and who is signed in, before
   // they show.
@@ -429,7 +426,7 @@ async function switchWhileRecordsArrive(
     if (staleWrite) expect(await refreshToken(page)).toBe("refreshed");
     sessionA = (await page.context().cookies()).filter(isSessionCookie);
     // In another tab, A signs out and B signs in.
-    await switchInAnotherTab(page, emailB);
+    await switchInAnotherTab(page, emailB, ticketB);
     if (staleWrite) await page.context().addCookies(sessionA);
   } finally {
     release();
@@ -471,9 +468,8 @@ function tokenClaims(token: string) {
 const expiresAt = (token: string) => tokenClaims(token).exp * 1000;
 /** A session's status, as Clerk's Backend API reports it. */
 async function sessionStatus(sessionId: string) {
-  const response = await fetch(
-    `https://api.clerk.com/v1/sessions/${encodeURIComponent(sessionId)}`,
-    { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
+  const response = await clerkBackend(
+    `/sessions/${encodeURIComponent(sessionId)}`,
   );
   if (!response.ok) throw new Error("Could not load the session.");
   return z.object({ status: z.string() }).parse(await response.json()).status;
