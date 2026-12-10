@@ -224,12 +224,80 @@ async function setWhatToTest(api, appId, buildId, text) {
     });
 }
 
+const IN_REVIEW = new Set(["WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW"]);
+const REVIEW_POLL_MS = 5 * MINUTE;
+
+/** The build numbers of other builds of `version` that are waiting for or in Beta App Review. */
+async function buildsInReview(api, { appId, version, buildId }) {
+  const query = new URLSearchParams({
+    "filter[app]": appId,
+    "filter[preReleaseVersion.version]": version,
+    include: "buildBetaDetail",
+    limit: "200",
+  });
+  const reply = await api.request("GET", `/v1/builds?${query}`);
+  const details = new Map(
+    (reply?.included ?? [])
+      .filter((item) => item?.type === "buildBetaDetails")
+      .map((item) => [item.id, item.attributes?.externalBuildState]),
+  );
+  return (reply?.data ?? [])
+    .filter(
+      (build) => build.id !== buildId && IN_REVIEW.has(details.get(build.relationships?.buildBetaDetail?.data?.id)),
+    )
+    .map((build) => build.attributes?.version);
+}
+
+/**
+ * Submits the build for Beta App Review. Apple reviews one build of a version at a time, so
+ * while another build of the version is waiting for or in review, it checks again every five
+ * minutes until `deadline`.
+ */
+async function submitForReview(api, { appId, version, buildNumber, build, detail, deadline, sleep, now, log }) {
+  let reported = "";
+  for (;;) {
+    const blocking = await buildsInReview(api, { appId, version, buildId: build.id });
+    if (blocking.length === 0) {
+      const state = (await api.request("GET", `/v1/buildBetaDetails/${detail.id}`))?.data?.attributes
+        ?.externalBuildState;
+      if (SUBMITTED.has(state)) return state;
+      try {
+        await api.request("POST", "/v1/betaAppReviewSubmissions", {
+          data: {
+            type: "betaAppReviewSubmissions",
+            relationships: { build: { data: { type: "builds", id: build.id } } },
+          },
+        });
+        return "submitted";
+      } catch (error) {
+        // Another build of the version can enter review between the check and the submission.
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        if ((await buildsInReview(api, { appId, version, buildId: build.id })).length === 0) throw error;
+        continue;
+      }
+    }
+    const names = blocking.join(", ");
+    if (names !== reported) {
+      log(
+        `Waiting for build ${names} of ${version} to leave Beta App Review; Apple reviews one build of a version at a time.`,
+      );
+      reported = names;
+    }
+    if (now() >= deadline)
+      fail(
+        `Build ${version} (${buildNumber}) isn't submitted for Beta App Review: build ${names} of ${version} is still in review. Rerun the Public beta job once it leaves review.`,
+      );
+    await sleep(REVIEW_POLL_MS);
+  }
+}
+
 /**
  * Sends a processed build to the external group: adds it to the group, sets What to Test,
  * turns on tester notifications and submits it for Beta App Review when it needs review.
  */
 export async function sendToGroup(api, options) {
   const { appId, group: groupName, version, buildNumber, notes, log } = options;
+  const deadline = options.now() + options.limitMs;
   const group = await findGroup(api, appId, groupName);
   const { build, detail } = await processedBuild(api, options);
   await api.request("POST", `/v1/betaGroups/${group.id}/relationships/builds`, {
@@ -246,11 +314,11 @@ export async function sendToGroup(api, options) {
     });
   const state = detail.attributes.externalBuildState;
   if (state === "READY_FOR_BETA_SUBMISSION") {
-    await api.request("POST", "/v1/betaAppReviewSubmissions", {
-      data: { type: "betaAppReviewSubmissions", relationships: { build: { data: { type: "builds", id: build.id } } } },
-    });
-    log(`Submitted build ${version} (${buildNumber}) for Beta App Review. Testers get it when Apple approves it.`);
-    return "submitted";
+    const result = await submitForReview(api, { ...options, build, detail, deadline });
+    if (result === "submitted")
+      log(`Submitted build ${version} (${buildNumber}) for Beta App Review. Testers get it when Apple approves it.`);
+    else log(`Build ${version} (${buildNumber}) is already ${result.toLowerCase().replaceAll("_", " ")}.`);
+    return result;
   }
   if (SUBMITTED.has(state)) {
     log(`Build ${version} (${buildNumber}) is already ${state.toLowerCase().replaceAll("_", " ")}.`);

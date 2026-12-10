@@ -1249,14 +1249,16 @@ describe("the Deploy Fitness iOS workflow", () => {
       ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}",
       ASC_PRIVATE_KEY: "${{ secrets.ASC_PRIVATE_KEY }}",
     });
-    expect(publicBeta["timeout-minutes"]).toBeGreaterThan(70);
+    expect(publicBeta["timeout-minutes"]).toBeGreaterThan(330);
+    // GitHub's limit for a hosted job.
+    expect(job["timeout-minutes"]).toBeLessThanOrEqual(360);
     expect(job["timeout-minutes"]).toBeGreaterThan(publicBeta["timeout-minutes"]);
     // The build and submit jobs receive no App Store Connect key.
     for (const step of steps) expect(JSON.stringify(step)).not.toContain("ASC_");
     // It sends the build to the App Store Connect app that EAS Submit uploads to.
     const eas = JSON.parse(readFileSync(new URL("../eas.json", import.meta.url), "utf8"));
     expect(publicBeta.run).toBe(
-      `node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id ${eas.submit.production.ios.ascAppId} --group "Public beta" --limit-minutes 70`,
+      `node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id ${eas.submit.production.ios.ascAppId} --group "Public beta" --limit-minutes 330`,
     );
   });
 

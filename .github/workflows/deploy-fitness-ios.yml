@@ -605,7 +605,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 350
     environment:
       name: fitness-testflight
     env:
@@ -620,7 +620,7 @@ jobs:
         with:
           node-version: 24.18.0
       - name: Send the build to Public beta
-        timeout-minutes: 75
+        timeout-minutes: 340
         env:
           RELEASE_RECORD: ${{ needs.build.outputs.release }}
           SUBMISSION_RECORD: ${{ needs.submit.outputs.submission }}
@@ -629,4 +629,4 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: >-
           node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id 6839425352 --group "Public beta"
-          --limit-minutes 70
+          --limit-minutes 330

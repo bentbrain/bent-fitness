@@ -127,6 +127,31 @@ describe("sendToGroup", () => {
     ],
     included: [{ type: "buildBetaDetails", id: "detail-1", attributes: { externalBuildState, autoNotifyEnabled } }],
   });
+  // Lists other builds of the version: build 56 in `externalBuildState`, plus this build.
+  const versionBuilds = (externalBuildState) => ({
+    data: [
+      {
+        id: "build-0",
+        attributes: { version: "56" },
+        relationships: { buildBetaDetail: { data: { id: "detail-0" } } },
+      },
+      {
+        id: "build-1",
+        attributes: { version: "57" },
+        relationships: { buildBetaDetail: { data: { id: "detail-1" } } },
+      },
+    ],
+    included: [
+      { type: "buildBetaDetails", id: "detail-0", attributes: { externalBuildState } },
+      { type: "buildBetaDetails", id: "detail-1", attributes: { externalBuildState: "IN_BETA_REVIEW" } },
+    ],
+  });
+  // The build lookup names the build number; the review check lists the whole version.
+  const builds =
+    (lookup, version) =>
+    ({ path }) =>
+      path.includes("filter%5Bversion%5D") ? lookup() : version();
+  const ready = { data: { attributes: { externalBuildState: "READY_FOR_BETA_SUBMISSION" } } };
   const options = (extra) => ({
     appId: "6839425352",
     group: "Public beta",
@@ -143,7 +168,11 @@ describe("sendToGroup", () => {
     const states = [{ data: [] }, build("PROCESSING", "PROCESSING"), build("VALID", "READY_FOR_BETA_SUBMISSION")];
     const { api, calls } = fakeApi({
       "GET /v1/betaGroups": { data: [group] },
-      "GET /v1/builds": () => states.shift(),
+      "GET /v1/builds": builds(
+        () => states.shift(),
+        () => versionBuilds("BETA_APPROVED"),
+      ),
+      "GET /v1/buildBetaDetails/detail-1": ready,
       "POST /v1/betaGroups/group-1/relationships/builds": null,
       "GET /v1/apps/6839425352": { data: { attributes: { primaryLocale: "en-AU" } } },
       "GET /v1/builds/build-1/betaBuildLocalizations": { data: [] },
@@ -175,6 +204,48 @@ describe("sendToGroup", () => {
     expect(writes[2].body.data.attributes).toEqual({ autoNotifyEnabled: true });
     expect(writes[3].body.data.relationships.build.data.id).toBe("build-1");
     expect(lines[0]).toBe("Build 1.2.0 (57): waiting for App Store Connect to list it.");
+  });
+
+  test("waits for another build of the version to leave Beta App Review, then submits", async () => {
+    const reviews = ["WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED"];
+    const { api, calls } = fakeApi({
+      "GET /v1/betaGroups": { data: [group] },
+      "GET /v1/builds": builds(
+        () => build("VALID", "READY_FOR_BETA_SUBMISSION", true),
+        () => versionBuilds(reviews.shift()),
+      ),
+      "GET /v1/buildBetaDetails/detail-1": ready,
+      "POST /v1/betaGroups/group-1/relationships/builds": null,
+      "POST /v1/betaAppReviewSubmissions": { data: { id: "review-1" } },
+    });
+    const lines = [];
+    const waits = [];
+    const result = await sendToGroup(
+      api,
+      options({ log: (line) => lines.push(line), sleep: async (ms) => void waits.push(ms) }),
+    );
+    expect(result).toBe("submitted");
+    expect(waits).toEqual([5 * 60_000, 5 * 60_000]);
+    expect(lines).toContain(
+      "Waiting for build 56 of 1.2.0 to leave Beta App Review; Apple reviews one build of a version at a time.",
+    );
+    expect(calls.filter((call) => call.path === "/v1/betaAppReviewSubmissions")).toHaveLength(1);
+  });
+
+  test("stops at the limit while another build of the version is still in review", async () => {
+    let time = 0;
+    const { api, calls } = fakeApi({
+      "GET /v1/betaGroups": { data: [group] },
+      "GET /v1/builds": builds(
+        () => build("VALID", "READY_FOR_BETA_SUBMISSION", true),
+        () => versionBuilds("WAITING_FOR_BETA_REVIEW"),
+      ),
+      "POST /v1/betaGroups/group-1/relationships/builds": null,
+    });
+    await expect(
+      sendToGroup(api, options({ now: () => time, sleep: async (ms) => void (time += ms), limitMs: 12 * 60_000 })),
+    ).rejects.toThrow("build 56 of 1.2.0 is still in review. Rerun the Public beta job once it leaves review.");
+    expect(calls.some((call) => call.path === "/v1/betaAppReviewSubmissions")).toBe(false);
   });
 
   test("leaves a build that is already submitted or approved as it is", async () => {
