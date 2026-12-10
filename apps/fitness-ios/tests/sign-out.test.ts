@@ -65,15 +65,9 @@ async function signedIn(owner: string | null) {
   return { session, values };
 }
 
-/** An iPhone with records, queues and drafts for two accounts, and an older build's copy. */
+/** An iPhone with records, queues and drafts for two accounts. */
 function device() {
   const sqlite = new SQLite(":memory:");
-  sqlite.exec(`
-    CREATE TABLE snapshots (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
-    CREATE TABLE pending (operation_id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, at INTEGER NOT NULL, item TEXT NOT NULL);
-  `);
-  for (const owner of ["user_a", "user_b"])
-    sqlite.query("INSERT INTO snapshots (owner, records) VALUES (?, ?)").run(owner, JSON.stringify(records));
   const db: Database = {
     execSync: (source) => void sqlite.exec(source),
     runSync: (source, ...params) => sqlite.query(source).run(...params),
@@ -99,7 +93,6 @@ function device() {
     pending: owners("pending_v9"),
     drafts: owners("drafts"),
     contracts: owners("contracts_v9"),
-    olderSnapshots: owners("snapshots"),
     device: sqlite.query("SELECT key FROM device").all(),
   });
   return { db, kept };
@@ -165,7 +158,6 @@ describe("signing out", () => {
       pending: ["user_b"],
       drafts: ["user_b"],
       contracts: ["user_b"],
-      olderSnapshots: ["user_b"],
     });
   });
 
@@ -355,7 +347,6 @@ describe("a sign-out that iOS ends midway", () => {
       pending: ["user_b"],
       drafts: ["user_b"],
       contracts: ["user_b"],
-      olderSnapshots: ["user_b"],
       device: [{ key: "reminders" }],
     });
     // Nothing is left to do at the launch after.
