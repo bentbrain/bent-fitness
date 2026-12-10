@@ -9,6 +9,5 @@
     "modules/workout-activity/*.{ts,js}",
     "modules/fitness-charts/*.ts"
   ],
-  "ignoreDependencies": ["expo-updates"],
-  "ignore": ["tests/fixtures/**"]
+  "ignoreDependencies": ["expo-updates"]
 }
