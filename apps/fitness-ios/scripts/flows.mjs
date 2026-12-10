@@ -6,18 +6,15 @@
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs [flow]
 //   node scripts/flows.mjs --build-only
 //   node scripts/flows.mjs --prebuild-only && node scripts/flows.mjs --compile-only
-//   CI=true node scripts/flows.mjs --boot
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs --prebuilt [flow]
 //
 // --build-only builds the development app and the seeder against the
 // harness, without a database. --prebuild-only generates the development
 // project, and --compile-only then builds the app and the seeder from it, so
 // CI can restore build caches keyed on the generated project between them.
-// --prebuilt runs the flows on a build already in NATIVE_BUILD_DIR, such as
-// one those two made: the app under app/Build/Products and the seeder's test
-// products under seeder/Build/Products. --boot, on CI only, starts booting
-// the Simulator the flows will use and returns, so Health can start up
-// while the app compiles.
+// --prebuilt runs the flows on a build already
+// in NATIVE_BUILD_DIR, such as one another CI job made: the app under
+// app/Build/Products and the seeder's test products under seeder/Build/Products.
 //
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
@@ -53,12 +50,11 @@ const modes = {
   "--prebuild-only": "prebuild",
   "--compile-only": "compile",
   "--prebuilt": "prebuilt",
-  "--boot": "boot",
 };
 const mode = modes[args[0]] ?? "full";
 const building = ["build", "prebuild", "compile"].includes(mode);
 const only = mode === "full" ? args[0] : args[1];
-if (!building && mode !== "boot" && !process.env.FITNESS_TEST_DATABASE_URL) {
+if (!building && !process.env.FITNESS_TEST_DATABASE_URL) {
   console.error("Set FITNESS_TEST_DATABASE_URL to a Postgres database for the harness.");
   process.exit(2);
 }
@@ -94,11 +90,12 @@ const stopMs = 30_000;
 // An attempt starts only when the budget has this much left before the
 // cleanup.
 const attemptMs = 480_000;
+// The seeding attempt's limit. Health on a newly booted iOS 27.2 Simulator
+// answers a first request for access only 11 to 15 minutes after boot, so
+// Health Seed waits up to 9 minutes for it, after Search.
+const seedMs = 720_000;
 // With a budget, a Simulator that boots or installs slowly ends early.
 const bootMs = 240_000;
-// Building a runtime's dyld shared cache, which the image can leave to the
-// first boot.
-const dyldMs = 1_200_000;
 const installMs = 180_000;
 // The development app, which each flow installs afresh.
 const appId = "build.bent.fitness.dev";
@@ -147,15 +144,14 @@ function simulatorForRun(end) {
     const existing = (list("devices").devices[runtime.identifier] ?? []).find(
       (device) => device.deviceTypeIdentifier === type.identifier,
     );
-    if (existing)
-      return { udid: existing.udid, runtime: runtime.identifier, created: false, booted: existing.state === "Booted" };
+    if (existing) return { udid: existing.udid, created: false, booted: existing.state === "Booted" };
   }
   const udid = execFileSync("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier], {
     encoding: "utf8",
     timeout: until(end),
     killSignal: "SIGKILL",
   }).trim();
-  return { udid, runtime: runtime.identifier, created: true, booted: false };
+  return { udid, created: true, booted: false };
 }
 
 /**
@@ -170,27 +166,6 @@ function releaseSimulator({ udid, created }) {
   for (let i = 0; i < 2; i++) if (spawnSync("xcrun", ["simctl", "delete", udid], bounded).status === 0) return true;
   console.error(`The Simulator ${udid} could not be removed.`);
   return false;
-}
-
-// CI builds the runtime's dyld shared cache, then starts booting the
-// Simulator before it compiles the app. A Simulator booted without that cache
-// loads every framework into each of its processes: the runner stays busy
-// for about 20 minutes, and Health takes 11 minutes or more to answer a
-// first request for access. The run then finds the Simulator already booted.
-if (mode === "boot") {
-  if (!process.env.CI) throw new Error("--boot prepares the Simulator for a CI run, where CI is set.");
-  const simulator = simulatorForRun(null);
-  const started = Date.now();
-  const cache = ["simctl", "runtime", "dyld_shared_cache", "update"];
-  const update = spawnSync("xcrun", [...cache, simulator.runtime], { stdio: "inherit", timeout: dyldMs });
-  // simctl names some runtimes by another identifier, so a refused one
-  // updates every runtime's cache instead.
-  if (update.error) throw update.error;
-  if (update.status !== 0) run("xcrun", [...cache, "--all"], { timeout: dyldMs });
-  console.log(`The dyld shared cache took ${Math.round((Date.now() - started) / 1000)} seconds.`);
-  if (!simulator.booted) run("xcrun", ["simctl", "boot", simulator.udid], { timeout: bootMs });
-  console.log(`Booting the ${SIMULATOR_DEVICE} Simulator ${simulator.udid} for the flows.`);
-  process.exit(0);
 }
 
 // Build the development variant against the harness, and the seeder.
@@ -263,21 +238,24 @@ try {
   ];
   const chosen = only ? [only] : [search, ...health];
   // Search needs no Health samples, so it runs first, while Health starts up
-  // on the new Simulator. Health Seed then writes the samples once, before
-  // the first Apple Health flow; each of those flows seeds again on its own,
+  // on the new Simulator. Health Seed then writes the samples once, waiting
+  // for Health to answer, before the first Apple Health flow; each of those flows seeds again on its own,
   // which then finds the samples and Health Seed's access already there.
   const steps = [
     ...chosen.filter((flow) => flow === search).map((flow) => ({ name: flow, app: true })),
-    ...(chosen.some((flow) => flow !== search) ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples" }] : []),
+    ...(chosen.some((flow) => flow !== search)
+      ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }]
+      : []),
     ...chosen.filter((flow) => flow !== search).map((flow) => ({ name: flow, app: true })),
   ];
   let installed = false;
   const attempt = async (step, number) => {
-    if (deadline !== null && deadline - Date.now() < attemptMs) {
+    const limit = step.limit ?? attemptMs;
+    if (deadline !== null && deadline - Date.now() < limit) {
       console.error(`${step.name}, attempt ${number}: not enough of the time budget is left for an attempt.`);
       return false;
     }
-    const end = deadline === null ? null : Date.now() + attemptMs;
+    const end = deadline === null ? null : Date.now() + limit;
     try {
       if (step.app) {
         // Each flow starts from an empty account and zero request counts. A
