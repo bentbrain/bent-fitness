@@ -1224,6 +1224,28 @@ describe("the Deploy Fitness iOS workflow", () => {
     expect(source).not.toMatch(/build_id|BUILD_ID|build:view|inputs\.build_id|--id "/);
   });
 
+  test("sends the submitted build to Public beta with the App Store Connect key, after the release counts", () => {
+    const publicBeta = steps[index(/testflight\.mjs public-beta/, "submit")];
+    expect(publicBeta.name).toBe("Send the build to Public beta");
+    expect(publicBeta.env).toEqual({
+      ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}",
+      ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}",
+      ASC_PRIVATE_KEY: "${{ secrets.ASC_PRIVATE_KEY }}",
+    });
+    // No other step receives the App Store Connect key.
+    for (const step of steps) if (step !== publicBeta) expect(JSON.stringify(step)).not.toContain("ASC_");
+    // It runs after the step the release lookups count and the summary, before the cleanup.
+    expect(steps.indexOf(publicBeta)).toBe(index(/Summarize the release/) + 1);
+    expect(submitJob.steps.at(-2)).toBe(publicBeta);
+    expect(publicBeta["timeout-minutes"]).toBeGreaterThan(70);
+    // It sends the build to the App Store Connect app that EAS Submit uploads to.
+    const eas = JSON.parse(readFileSync(new URL("../eas.json", import.meta.url), "utf8"));
+    expect(publicBeta.run).toContain(`--app-id ${eas.submit.production.ios.ascAppId} `);
+    expect(publicBeta.run).toContain('--group "Public beta"');
+    expect(publicBeta.run).toContain('--release "$RUNNER_TEMP/verified.json"');
+    expect(publicBeta.run).toContain('--previous "$RUNNER_TEMP/previous-release.txt"');
+  });
+
   test("grants read permissions only", () => {
     expect(Object.values(workflow.permissions).every((level) => level === "read")).toBe(true);
     for (const job of [buildJob, submitJob]) expect(job.permissions).toBeUndefined();
@@ -1300,7 +1322,8 @@ describe("the Deploy Fitness iOS workflow", () => {
       [/record-submission --submit-output/, "submit"],
     ])
       expect(steps[index(pattern, job)].env?.EXPO_TOKEN).toBeUndefined();
-    expect(source.match(/secrets\./g)).toHaveLength(withToken.length);
+    // The Public beta step holds the three App Store Connect secrets; no step holds any other.
+    expect(source.match(/secrets\./g)).toHaveLength(withToken.length + 3);
   });
 
   test("keeps every EAS CLI message in private files and shows only a fixed message", () => {

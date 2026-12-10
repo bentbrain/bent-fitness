@@ -583,6 +583,19 @@ jobs:
         run: >-
           node apps/fitness-ios/scripts/release-ios.mjs summary --file "$RUNNER_TEMP/verified.json"
           --sha "$RELEASE_SHA" --status submitted >> "$GITHUB_STEP_SUMMARY"
+      # Once App Store Connect has processed the build, this adds it to the Public beta group,
+      # sets What to Test from the commits since the previous release and submits it for Beta
+      # App Review. The release already counts, so rerunning the failed job retries only the
+      # steps still to do.
+      - name: Send the build to Public beta
+        timeout-minutes: 75
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: >-
+          node apps/fitness-ios/scripts/testflight.mjs public-beta --app-id 6839425352 --group "Public beta"
+          --release "$RUNNER_TEMP/verified.json" --previous "$RUNNER_TEMP/previous-release.txt" --limit-minutes 70
       - name: Remove build files
         if: always()
         run: >-
