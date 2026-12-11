@@ -595,8 +595,10 @@ private struct SetEditor: View {
     WKInterfaceDevice.current().play(.click)
   }
 
-  /// A finished hold records every target and marks the set done.
+  /// A finished hold records every target and marks the set done. The Watch
+  /// cues the end itself; the save's confirmation follows from iPhone.
   private func record(_ running: WatchHold) {
+    WKInterfaceDevice.current().play(.stop)
     hold = nil
     value = running.seconds
     if let seconds = running.right { right = seconds }
