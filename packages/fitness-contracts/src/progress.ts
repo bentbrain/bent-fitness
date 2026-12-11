@@ -618,8 +618,12 @@ export function exerciseHistory(
   const heading = p.mode === "seconds" ? "Longest hold" : "Best set";
   if (!series) return { heading, sessions: [] };
   const { units } = settings;
+  // Format only the visible rows. Their changes still use the full history.
+  const start = Math.max(0, series.points.length - exerciseHistoryLimit);
   const sessions = series.points
-    .map((point, index) => {
+    .slice(start)
+    .map((point, offset) => {
+      const index = start + offset;
       const before = series.points[index - 1];
       const best = pointText(point, series, units);
       const change = before
@@ -639,7 +643,6 @@ export function exerciseHistory(
         }`,
       };
     })
-    .slice(-exerciseHistoryLimit)
     .reverse();
   return { heading, sessions };
 }
