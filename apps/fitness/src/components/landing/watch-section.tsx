@@ -55,10 +55,11 @@ export function WatchSection() {
   }, [motion]);
   return (
     <section
+      id="watch"
       aria-labelledby="watch-heading"
-      className="border-t border-ink-foreground/10 bg-ink text-ink-foreground"
+      className="border-t border-ink-foreground/10 bg-graphite text-ink-foreground"
     >
-      <div className="mx-auto grid max-w-page gap-8 px-gutter py-14 md:py-20">
+      <div className="mx-auto grid max-w-landing gap-8 px-gutter py-14 md:py-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <SectionHeading id="watch-heading" eyebrow="Apple Watch" tone="ink">
             Sets on your wrist.
@@ -78,15 +79,15 @@ export function WatchSection() {
                   if (!pressed) return;
                   setMode(option);
                 }}
-                className="h-8 rounded-full px-4 text-[0.8125rem] font-semibold text-ink-muted transition-colors hover:text-ink-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
+                className="h-10 rounded-full px-5 text-[0.9375rem] font-semibold text-ink-muted transition-colors hover:text-ink-foreground aria-pressed:bg-volt aria-pressed:text-volt-foreground"
               >
                 {option === "strength" ? "Strength" : "Run"}
               </Toggle>
             ))}
           </div>
         </div>
-        <div className="grid items-center gap-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
-          <div className="grid justify-items-center gap-4">
+        <div className="grid items-center gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-12">
+          <div className="grid justify-items-center gap-6 rounded-3xl bg-radial from-ink-foreground/12 to-transparent py-4 md:py-10">
             <Watch label={watchLabel[mode]}>
               {mode === "strength" ? (
                 <StrengthScreens playing={playing} />
@@ -98,7 +99,7 @@ export function WatchSection() {
             <Button
               onClick={() => setChoice(playing ? "pause" : "play")}
               className={cn(
-                "h-8 rounded-full border-[1.5px] border-ink-foreground/30 px-4 text-[0.8125rem] font-semibold text-ink-foreground",
+                "h-10 rounded-full border-[1.5px] border-ink-foreground/30 px-4 text-[0.8125rem] font-semibold text-ink-foreground",
                 mode === "run" && "invisible",
               )}
             >
@@ -106,10 +107,16 @@ export function WatchSection() {
             </Button>
           </div>
           <div className="grid">
-            <div aria-hidden="true" className="invisible [grid-area:1/1]">
+            <div
+              aria-hidden="true"
+              className="invisible hidden [grid-area:1/1] md:block"
+            >
               <StrengthSide />
             </div>
-            <div aria-hidden="true" className="invisible [grid-area:1/1]">
+            <div
+              aria-hidden="true"
+              className="invisible hidden [grid-area:1/1] md:block"
+            >
               <RunSide shown={runCues.length} />
             </div>
             <div className="self-center [grid-area:1/1]">

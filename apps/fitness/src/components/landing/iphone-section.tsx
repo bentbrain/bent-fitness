@@ -8,19 +8,19 @@ import { SectionHeading } from "./sections";
 
 /**
  * The iPhone section: the Live Activity, Today widget, workout reminder and
- * Apple Health sync, each drawn the way iOS shows it. `action` is the beta
- * link, when the beta is open.
+ * Apple Health sync, each drawn the way iOS shows it.
  */
 export function IPhoneSection({ action }: { action?: ReactNode }) {
   return (
     <section
+      id="iphone"
       aria-labelledby="iphone-heading"
       className="border-t border-border"
     >
-      <div className="mx-auto grid max-w-page gap-8 px-gutter py-14 md:py-20">
+      <div className="mx-auto grid max-w-landing gap-8 px-gutter py-14 md:py-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <SectionHeading id="iphone-heading" eyebrow="iPhone">
-            Timers, widgets, reminders and Apple Health.
+            See your next set on the Lock Screen.
           </SectionHeading>
           {action}
         </div>
@@ -28,8 +28,7 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
           <Tile
             name="Live Activity"
             text="Your next set and rest or hold countdown on the Lock Screen and in the expanded Dynamic Island."
-            label="Lock Screen Live Activity and Dynamic Island showing a 1:24 rest before Goblet squat, set 3 of 4, 22.5 kg for 8 to 10 reps"
-            wallpaper="bg-radial-[120%_90%_at_20%_0%] from-wall-night-from via-wall-night-via to-wall-night-to"
+            {...liveActivityArtwork}
           >
             <LiveActivity />
           </Tile>
@@ -96,7 +95,14 @@ function Tile({
   );
 }
 
-function LiveActivity() {
+export const liveActivityArtwork = {
+  label:
+    "Lock Screen Live Activity and Dynamic Island showing a 1:24 rest before Goblet squat, set 3 of 4, 22.5 kg for 8 to 10 reps",
+  wallpaper:
+    "bg-radial-[120%_90%_at_20%_0%] from-wall-night-from via-wall-night-via to-wall-night-to",
+};
+
+export function LiveActivity() {
   return (
     <div aria-hidden="true" className="contents">
       <div className="flex h-[30px] w-[150px] items-center justify-between rounded-full bg-watch-screen px-2.5 text-[12.5px] font-semibold text-volt tabular-nums">

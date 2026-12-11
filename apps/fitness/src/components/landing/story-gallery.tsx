@@ -31,7 +31,7 @@ function speaker(order: readonly Assistant[], index: number) {
 /**
  * The example conversations. Wider screens get a stage with a tab for each
  * story that plays through them in turn; phones get a row of cards to
- * swipe. The assistants answer in the shuffled order the hero shows.
+ * swipe. The assistants answer in the shuffled order the introduction shows.
  */
 export function StoryGallery({
   order,
@@ -313,12 +313,12 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
               <div
                 key={item.key}
                 aria-hidden="true"
-                className="invisible grid content-end gap-3 [grid-area:1/1]"
+                className="invisible grid content-center gap-3 [grid-area:1/1]"
               >
                 <Chat story={item} name={speaker(order, index)} phase={2} />
               </div>
             ))}
-            <div className="grid content-end gap-3 [grid-area:1/1]">
+            <div className="grid content-center gap-3 [grid-area:1/1]">
               <Chat
                 story={story}
                 name={speaker(order, current)}

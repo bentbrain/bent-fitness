@@ -1,9 +1,6 @@
 import type { ReactNode } from "react";
-import { appFeatures } from "@bent/fitness-contracts/landing";
-import type { AppFeature } from "@bent/fitness-contracts/landing";
 import { cn } from "@bent/ui/utils";
 import { Icon } from "../icons";
-import type { IconName } from "../icons";
 
 /** A landing section's eyebrow, heading and optional lede. */
 export function SectionHeading({
@@ -69,9 +66,6 @@ export function TickList({ items }: { items: string[] }) {
   );
 }
 
-/** A section heading set as an eyebrow, for sections the content explains. */
-const eyebrowHeading = "m-0 text-eyebrow text-muted-foreground uppercase";
-
 const steps: { name: string; text: string }[] = [
   {
     name: "Connect",
@@ -79,70 +73,37 @@ const steps: { name: string; text: string }[] = [
   },
   {
     name: "Message",
-    text: "Drop in a meal, a weigh-in, a run or a race goal like any other message.",
+    text: "Describe a meal, tell your assistant how far you ran or share a race goal.",
   },
   {
     name: "Check in Fitness",
-    text: "Open or refresh Fitness to see the meals, runs and weigh-ins your assistant saved. Training plans wait on the web for you to review and accept.",
+    text: "Open or refresh Fitness to see what your assistant logged. Review and accept proposed training plans on the web.",
   },
 ];
 
 /** The three steps from connecting an assistant to seeing the change. */
 export function HowItWorks() {
   return (
-    <section
-      aria-labelledby="how-heading"
-      className="mx-auto grid max-w-page gap-5 px-gutter py-12 md:py-16"
-    >
-      <h2 id="how-heading" className={eyebrowHeading}>
+    <section aria-labelledby="how-heading" className="grid gap-5">
+      <h2 id="how-heading" className="m-0 text-xl font-bold">
         How it works
       </h2>
-      <ol className="m-0 grid list-none gap-px overflow-hidden rounded-2xl border border-border bg-border p-0 md:grid-cols-3">
+      <ol className="m-0 grid list-none gap-6 p-0 md:grid-cols-3">
         {steps.map((step, index) => (
-          <li key={step.name} className="grid content-start gap-2 bg-card p-5">
+          <li
+            key={step.name}
+            className="grid content-start gap-2 border-t border-ink-foreground/20 pt-5"
+          >
             <span className="grid size-7 place-items-center rounded-full bg-volt font-mono text-[0.8125rem] font-bold text-volt-foreground">
               {index + 1}
             </span>
             <strong className="mt-1 text-card-title">{step.name}</strong>
-            <span className="text-meta text-muted-foreground">{step.text}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-const featureIcons: Record<AppFeature, IconName> = {
-  week: "week",
-  workouts: "exercises",
-  food: "food",
-  progress: "progress",
-};
-
-/** What each part of the app does on the web and iPhone. */
-export function FeatureGrid() {
-  return (
-    <section
-      aria-labelledby="features-heading"
-      className="mx-auto grid max-w-page gap-5 px-gutter py-12 md:py-16"
-    >
-      <h2 id="features-heading" className={eyebrowHeading}>
-        On the web and iPhone
-      </h2>
-      <ul className="m-0 grid list-none gap-px overflow-hidden rounded-2xl border border-border bg-border p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {appFeatures.map((feature) => (
-          <li
-            key={feature.name}
-            className="grid content-start gap-2 bg-card p-5"
-          >
-            <Icon name={featureIcons[feature.id]} size={22} />
-            <strong className="mt-1 text-card-title">{feature.name}</strong>
-            <span className="text-meta text-muted-foreground">
-              {feature.text}
+            <span className="text-meta text-ink-foreground/75">
+              {step.text}
             </span>
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   );
 }

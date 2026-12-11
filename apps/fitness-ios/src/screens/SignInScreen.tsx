@@ -71,7 +71,7 @@ export function SignInScreen({ message }: { message?: string }) {
               className="flex-1"
               maxFontSizeMultiplier={1.6}
             >
-              {landingCopy.headline}
+              {landingCopy.headline} {landingCopy.secondLine}
             </AppText>
           </View>
           {/* As on the landing page, where an assistant can connect. */}

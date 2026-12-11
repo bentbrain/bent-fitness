@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { hydrateOnNavigation } from "./hydration";
 
 // This server has synthetic Clerk keys and reaches no Clerk service. The
 // session middleware marks each response it handles with x-clerk-auth-status
@@ -114,6 +115,53 @@ test("serves public pages without a session handshake, even with an expired sess
       expect(response.headers()["x-clerk-auth-status"]).toBeUndefined();
       expect(await response.text()).toContain("bent Fitness privacy");
     }
+});
+
+test("visitors can preview features and reach the iPhone beta while signup is by invitation", async ({
+  context,
+  page,
+  request,
+}) => {
+  hydrateOnNavigation(context);
+  // Use the signed-out server response without the synthetic Clerk
+  // instance's browser handshake.
+  await page.route("/", async (route) =>
+    route.fulfill({ response: await request.get("/") }),
+  );
+  await page.route("https://example.invalid/**", (route) => route.abort());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Your fitness, in one place.",
+  );
+  await expect(
+    page.getByText("Access is by invitation.").first(),
+  ).toBeVisible();
+  await expect(page.getByText("Create account")).toHaveCount(0);
+  await page.getByRole("button", { name: "Explore Fitness" }).click();
+  await page.getByRole("menuitem", { name: "Features" }).click();
+  await expect(page.locator("#features")).toBeInViewport();
+  for (const name of ["Week", "Workouts", "Food", "Progress"]) {
+    const trigger = page.getByRole("button", { name: `Preview ${name}` });
+    await trigger.click();
+    const preview = page.getByRole("dialog", { name });
+    await expect(preview.getByRole("img")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  }
+  await page
+    .getByRole("link", { name: "See run results for Tempo intervals" })
+    .click();
+  await expect(page.locator("#run")).toBeInViewport();
+  await page
+    .getByRole("link", { name: "Join the iPhone beta" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/beta$/);
+  await expect(
+    page.getByRole("heading", { name: "Join the iPhone beta" }),
+  ).toBeVisible();
 });
 
 test("keeps a TestFlight invitation private and serves setup availability without sign-in", async ({
