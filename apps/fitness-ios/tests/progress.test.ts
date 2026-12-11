@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { completedActivity, exercises } from "@bent/fitness-contracts/domain";
+import { addDays, completedActivity, exercises } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import { runSessions } from "@bent/fitness-contracts/week";
 import { dailyWeights } from "@bent/fitness-contracts/progress";
@@ -252,12 +252,32 @@ describe("progress summary", () => {
     const chart = bodyChart(dailyWeights(records));
     expect(chart.points.map((p) => p.kg)).toEqual([80, 82, 79]);
     expect(chart.trend.map((p) => p.kg)).toEqual([80, 81, 241 / 3]);
+    expect(chart.trend.map((p) => p.count)).toEqual([1, 2, 3]);
     expect(chart.lowest).toBe(79);
     expect(chart.highest).toBe(82);
     expect(chart.average).toBe(241 / 3);
     expect(weighInOn(records, "2026-11-02")?.kg).toBe(82);
     expect(replacedWeighIn(records, "2026-11-02")).toBe(id(11));
     expect(bodyChart([]).average).toBeNull();
+  });
+
+  test("the bodyweight chart's first weigh-in averages the ones before it", () => {
+    const daily = Array.from({ length: 61 }, (_, i) => ({
+      id: id(i),
+      date: addDays("2026-01-01", i),
+      kg: 80 + (i % 2),
+    }));
+    const latest = bodyChart(daily);
+    expect(latest.points).toHaveLength(60);
+    // 2 Jan averages 1 Jan (80) and 2 Jan (81).
+    expect(latest.trend[0]).toEqual({ date: "2026-01-02", kg: 80.5, count: 2 });
+    expect(weighInLabels(latest.points, "kg", latest.trend)[0]?.detail).toBe("81.0 kg\nAverage of 2: 80.5 kg");
+    expect(bodyChart(daily.slice(1)).trend[0]?.count).toBe(1);
+    const month = bodyChart(daily, "4w");
+    expect(month.points).toHaveLength(28);
+    expect(month.trend[0]?.count).toBe(7);
+    expect(bodyChart(daily, "all").points).toHaveLength(61);
+    expect(month.average).toBe(latest.average);
   });
 
   test("checks typed weigh-ins", () => {
@@ -334,7 +354,13 @@ describe("chart popovers", () => {
       { date: "2026-11-03", kg: 80.25 },
       { date: "2026-11-05", kg: 81.2 },
     ];
-    expect(weighInLabels(points, "kg", [80.5, 80.375, 80.65])).toEqual([
+    expect(
+      weighInLabels(points, "kg", [
+        { kg: 80.5, count: 1 },
+        { kg: 80.375, count: 2 },
+        { kg: 80.65, count: 3 },
+      ]),
+    ).toEqual([
       { title: "Mon 2 Nov", detail: "80.5 kg\nAverage of 1: 80.5 kg" },
       { title: "Tue 3 Nov", detail: "80.3 kg\nAverage of 2: 80.4 kg\n−0.3 kg since Mon 2 Nov" },
       { title: "Thu 5 Nov", detail: "81.2 kg\nAverage of 3: 80.7 kg\n+1.0 kg since Tue 3 Nov" },
@@ -344,15 +370,16 @@ describe("chart popovers", () => {
       "176.9 lb\n−0.6 lb since Mon 2 Nov",
       "179.0 lb\n+2.1 lb since Tue 3 Nov",
     ]);
-    // The average counts at most 7 weigh-ins.
+    // The count comes with the average, so a chart's first weigh-in can
+    // count the ones before it.
     const many = Array.from({ length: 9 }, (_, i) => ({ date: `2026-11-1${i}`, kg: 80 }));
     expect(
       weighInLabels(
         many,
         "kg",
-        many.map(() => 80),
-      )[8]?.detail,
-    ).toBe("80.0 kg\nAverage of 7: 80.0 kg\nNo change since Tue 17 Nov");
+        many.map(() => ({ kg: 80, count: 7 })),
+      ).map((label) => label.detail.split("\n")[1]),
+    ).toEqual(many.map(() => "Average of 7: 80.0 kg"));
   });
 
   test("weight changes carry a sign, and one that rounds away is no change", () => {

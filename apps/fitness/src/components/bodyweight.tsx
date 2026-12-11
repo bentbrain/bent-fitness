@@ -7,17 +7,19 @@ import {
   weightSchema,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
+import {
+  defaultWeightChartRange,
+  weightChartPoints,
+  weightChartRanges,
+  weightTrend,
+} from "@bent/fitness-contracts/progress";
+import type { WeightChartRange } from "@bent/fitness-contracts/progress";
 import type { Sync } from "../sync";
 import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
 import { DateNav } from "./date-nav";
 import { TextField } from "./fields";
-import {
-  WeightAverage,
-  WeightChartMarks,
-  latestAverage,
-  weightChart,
-} from "./weight-chart";
+import { WeightAverage, WeightChartMarks, weightChart } from "./weight-chart";
 import { ProgressTabs } from "./progress-screen";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
@@ -46,6 +48,7 @@ export function Bodyweight({
   settings: Settings;
 }) {
   const [error, setError] = useState("");
+  const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
   const weights = sync.records
     .flatMap((r) =>
       r.data.kind === "weight"
@@ -56,13 +59,13 @@ export function Bodyweight({
   const daily = weights.filter(
     (w, i) => weights.findLastIndex((v) => v.date === w.date) === i,
   );
-  const points = daily.slice(-60);
+  const points = weightChartPoints(daily, range);
   const chart = weightChart(points);
-  const { lowest, highest, x, y, trend } = chart;
+  const { lowest, highest, x, y } = chart;
   const rounded = (kg: number) =>
     (Math.round(displayLoad(kg, settings.units) * 10) / 10).toFixed(1);
   const shown = (kg: number) => `${rounded(kg)} ${settings.units}`;
-  const average = latestAverage(daily);
+  const { average } = weightTrend(daily);
   return (
     <Page
       className="block gap-0 wrap-normal"
@@ -77,6 +80,25 @@ export function Bodyweight({
           value={average !== null ? rounded(average) : null}
           units={settings.units}
         />
+        {points.length > 0 && (
+          <div
+            role="group"
+            aria-label="Chart range"
+            className="mt-3 flex w-full gap-0.5 rounded-full border border-border bg-muted p-0.75 sm:w-fit"
+          >
+            {weightChartRanges.map((option) => (
+              <Button
+                key={option.value}
+                type="button"
+                className="min-h-8 min-w-0 flex-1 rounded-full px-0.5 py-1.5 text-[0.6875rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-card sm:flex-none sm:px-3 sm:text-meta"
+                aria-pressed={range === option.value}
+                onClick={() => setRange(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        )}
         {points.length ? (
           <ChartPopover
             slot="weight-chart"
@@ -93,8 +115,8 @@ export function Bodyweight({
             }))}
             detail={(index) =>
               weighInDetail(points, index, settings.units, {
-                kg: trend[index]?.kg ?? 0,
-                count: Math.min(index + 1, 7),
+                kg: points[index]?.average ?? 0,
+                count: points[index]?.count ?? 0,
               })
             }
           >

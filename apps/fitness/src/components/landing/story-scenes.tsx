@@ -8,6 +8,7 @@ import {
   formatShortDate,
 } from "@bent/fitness-contracts/domain";
 import { targetStatus } from "@bent/fitness-contracts/food-rings";
+import { weightAverages, weightTrend } from "@bent/fitness-contracts/progress";
 import type {
   PlanState,
   RingSegment,
@@ -31,12 +32,7 @@ import { SessionSwatch } from "../ui/session-swatch";
 import { StatusCircle } from "../ui/status-circle";
 import { FoodArc, TotalsRing } from "../ui/totals-ring";
 import { clockText, sessionText } from "../session-colours";
-import {
-  WeightAverage,
-  WeightChartMarks,
-  latestAverage,
-  weightChart,
-} from "../weight-chart";
+import { WeightAverage, WeightChartMarks, weightChart } from "../weight-chart";
 import type { StoryKey } from "./stories";
 
 /**
@@ -445,9 +441,9 @@ function useChartLabelSize() {
  * under All weigh-ins, opened.
  */
 function BodyweightScene({ after }: { after: boolean }) {
-  const points = after ? weighIns : weighIns.slice(0, -1);
+  const points = weightAverages(after ? weighIns : weighIns.slice(0, -1));
   const chart = weightChart(points);
-  const average = latestAverage(points);
+  const { average } = weightTrend(points);
   const today = after ? points.at(-1) : undefined;
   const labels = useChartLabelSize();
   return (
