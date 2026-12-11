@@ -64,7 +64,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Private tracker for strength sessions, runs, food and bodyweight. Instructions for AI assistants are at /llms.txt.",
+          "Plan workouts and track runs, meals and bodyweight in a private log on the web and iPhone. Record workouts on Apple Watch.",
       },
       { name: "apple-mobile-web-app-capable", content: "yes" },
     ],

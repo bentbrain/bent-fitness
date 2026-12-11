@@ -1,6 +1,7 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { shareCopy } from "@bent/fitness-contracts/share";
 import { cn } from "@bent/ui/utils";
+import { Icon } from "../icons";
 import { Badge } from "../ui/badge";
 import { RunMap } from "./run-map";
 import { SectionHeading } from "./sections";
@@ -72,19 +73,71 @@ function paceFill(minutes: number) {
   return "fill-pace-slow";
 }
 
+/** A link to the same example run further down the page. */
+export function RunSummary() {
+  return (
+    <a
+      href="#run"
+      aria-label="See run results for Tempo intervals"
+      className="group grid w-full max-w-84 min-w-0 gap-4 self-end justify-self-end rounded-2xl border border-ink-foreground/20 bg-graphite/65 p-5 shadow-xl backdrop-blur-lg transition-colors hover:border-volt/70 max-md:justify-self-start max-sm:max-w-none md:max-lg:hidden"
+    >
+      <div className="flex items-center gap-2 font-semibold">
+        <Icon name="run" size={22} className="text-volt" />
+        Tempo intervals
+        <Icon
+          name="arrowRight"
+          size={18}
+          className="ml-auto -rotate-45 text-ink-foreground/70 group-hover:text-volt"
+        />
+      </div>
+      <svg viewBox="0 0 300 44" aria-hidden="true" className="w-full text-volt">
+        <defs>
+          <linearGradient id="pace-fade" x2="0" y2="1">
+            <stop stopColor="currentColor" stopOpacity=".35" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M0 10H300M0 26H300M0 42H300"
+          className="stroke-ink-foreground/15"
+          strokeDasharray="3 4"
+        />
+        <path
+          d="M0 36 5 33 9 35 15 30 18 32 24 30 29 33 34 28 39 30 44 27 49 31 53 30 57 32 62 17 65 19 69 13 72 16 77 12 80 15 85 10 90 13 93 11 98 14 104 10 110 14 114 9 118 13 124 11 129 15 132 13 137 16 142 10 147 12 152 30 156 33 161 28 165 30 171 11 175 14 179 8 184 12 189 7 195 10 199 7 204 11 211 5 215 9 219 6 224 12 229 7 235 11 240 8 244 11 249 9 253 17 258 31 263 28 269 35 273 30 277 32 283 28 288 32 293 29 300 33"
+          fill="url(#pace-fade)"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="flex justify-between gap-3">
+        {totals.slice(0, 3).map(([value, label]) => (
+          <span key={label} className="grid gap-0.5">
+            <strong className="text-xl leading-tight tracking-tight tabular-nums">
+              {value}
+            </strong>
+            <span className="text-xs text-ink-foreground/70">{label}</span>
+          </span>
+        ))}
+      </div>
+    </a>
+  );
+}
+
 /** The run results section, with a tempo run as the app shows it. */
 export function RunResultsSection() {
   return (
     <section
+      id="run"
       aria-labelledby="run-results-heading"
-      className="mx-auto grid max-w-page gap-6 px-gutter py-14 md:py-20"
+      className="mx-auto grid max-w-landing gap-8 px-gutter py-14 md:py-20"
     >
       <SectionHeading
         id="run-results-heading"
         eyebrow="Run results"
-        lede="Finish a run on Apple Watch and it saves your planned segments to Apple Health. With Apple Health sync on and run details allowed, open the run from Progress to see the kilometre splits, segment results, and pace, heart rate and cadence charts that Apple Health has for it. Drag across the charts to read each one's value at any moment. Edit, share or remove the run on the same page, or open Flyover from the route map to replay the run in 3D on iPhone."
+        lede="Record a planned run on Apple Watch. Turn on Apple Health sync and allow run details to compare each segment with your target in Progress. Drag across the charts to check your pace, heart rate and cadence."
       >
-        See how each segment of your run went.
+        Where did you pick up the pace?
       </SectionHeading>
       <figure className="m-0 grid gap-3">
         <div
@@ -196,8 +249,8 @@ export function RunResultsSection() {
           </div>
         </div>
         <figcaption className="text-meta text-muted-foreground">
-          The route map stays on your iPhone. Splits, planned steps and charts
-          show on both iPhone and the website.
+          Review splits, planned steps and charts on the web or iPhone. The
+          route map stays on your iPhone, where Flyover replays your run in 3D.
         </figcaption>
       </figure>
     </section>

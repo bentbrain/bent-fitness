@@ -5,9 +5,10 @@
  */
 
 export const landingCopy = {
-  headline: "Fitness has entered the chat",
+  headline: "Your fitness,",
+  secondLine: "in one place.",
   /** Shown where an assistant can connect. */
-  aiOptional: "AI is optional. You can do all of it by hand in the app.",
+  aiOptional: "Log directly in Fitness or connect an AI assistant to help.",
 } as const;
 
 /** The parts of the app both screens describe. */
@@ -18,21 +19,21 @@ export const appFeatures: { id: AppFeature; name: string; text: string }[] = [
   {
     id: "week",
     name: "Week",
-    text: "Your planned strength sessions, runs and rest days, with the next session ready to start.",
+    text: "Plan strength sessions, runs and rest days. Start your next session from your week.",
   },
   {
     id: "workouts",
     name: "Workouts",
-    text: "Sets logged by reps, weight or time, a rest timer, form cues for each exercise and tutorial videos for catalogue exercises.",
+    text: "Log reps, weight or time. Follow form cues and time your rests between sets.",
   },
   {
     id: "food",
     name: "Food",
-    text: "Daily calories and protein against your targets, optional carbs, fat and fibre, and one-tap saved meals.",
+    text: "Log saved meals in one tap. See how close you are to your calorie and protein targets.",
   },
   {
     id: "progress",
     name: "Progress",
-    text: "Sessions by week, strength by exercise, completed runs and your bodyweight trend.",
+    text: "Compare your lifts and runs over time and follow your bodyweight trend.",
   },
 ];

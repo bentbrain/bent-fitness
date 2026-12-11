@@ -401,6 +401,8 @@
 
   /* The page container and the desktop navigation. */
   --container-page: 68rem;
+  --container-landing: 78rem;
+  --color-graphite: #0b0c0d;
   --width-sidebar: 15rem;
 
   /* Apple Watch and iOS surfaces in the landing page's illustrations. They

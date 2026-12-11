@@ -2,6 +2,14 @@ import type { ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
 
 const paths = {
+  menu: <path d="M3 6h18M3 12h18M3 18h18" />,
+  arrowRight: <path d="M4 12h16m-7-7 7 7-7 7" />,
+  phone: (
+    <>
+      <rect x="5.5" y="2" width="13" height="20" rx="3" />
+      <path d="M10.5 18.5h3" />
+    </>
+  ),
   week: (
     <>
       <rect x="3.5" y="5" width="17" height="15" />

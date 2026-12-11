@@ -978,7 +978,9 @@ test("signed out, the first response is the whole welcome page", async ({
 }) => {
   const html = await (await page.request.get("/")).text();
   const body = html.slice(html.indexOf("<body"));
-  expect(body).toContain(">Fitness has entered the chat</h1>");
+  expect(body).toContain('id="landing-title"');
+  expect(body).toContain("Your fitness,");
+  expect(body).toContain("in one place.</span></h1>");
   expect(body).toContain(">Sign in</button>");
   expect(body).not.toContain("Loading account");
   expect(body).not.toContain("data-skeleton");
