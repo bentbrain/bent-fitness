@@ -1713,7 +1713,7 @@ test("food entries can be edited and removed, and the body chart labels recorded
   await page.getByLabel("Meal or snack").fill("Synthetic oats");
   await page.getByLabel("Calories · kcal").fill("350.5");
   await page.getByLabel("Protein · g", { exact: true }).fill("12");
-  await page.getByLabel("Save as a regular meal").check();
+  await page.getByLabel("Add to Saved meals").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(
     page.getByText("Added Synthetic oats for Mon 5 Jan 2026."),
@@ -1754,10 +1754,10 @@ test("food entries can be edited and removed, and the body chart labels recorded
   await page.getByLabel("Meal or snack").fill("synthetic oats");
   await page.getByLabel("Calories · kcal").fill("350.5");
   await page.getByLabel("Protein · g", { exact: true }).fill("12");
-  await page.getByLabel("Save as a regular meal").check();
+  await page.getByLabel("Add to Saved meals").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(
-    page.getByText("It is already in Regular meals.", { exact: false }),
+    page.getByText("It is already in Saved meals.", { exact: false }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
@@ -3080,7 +3080,7 @@ test("food steps between days, adds saved meals in one tap and compares the week
   await page.getByLabel("Meal or snack").fill("Synthetic oats");
   await page.getByLabel("Calories · kcal").fill("350");
   await page.getByLabel("Protein · g", { exact: true }).fill("12");
-  await page.getByLabel("Save as a regular meal").check();
+  await page.getByLabel("Add to Saved meals").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.locator("[data-slot=food-totals]")).toContainText("350");
   await expect(

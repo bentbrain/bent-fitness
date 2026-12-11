@@ -34,6 +34,7 @@
     "./reports": "./src/reports.ts",
     "./food-rings": "./src/food-rings.ts",
     "./places": "./src/places.ts",
+    "./saved-meals": "./src/saved-meals.ts",
     "./landing": "./src/landing.ts",
     "./workout-session": "./src/workout-session.ts",
     "./share": "./src/share.ts",

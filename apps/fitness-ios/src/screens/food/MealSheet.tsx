@@ -9,7 +9,7 @@ import { NumberField, TextField } from "../../ui/Form";
 import { ListSection, ListToggleRow } from "../../ui/List";
 import { Notice, Screen } from "../../ui/Layout";
 import { haptic } from "../../ui/haptics";
-import { editStatus, hasRegular, mealInput, mealSummary, parseMeal, regularFor, savedMessage } from "./meals";
+import { editStatus, keepMeal, mealInput, mealSavedMessage, mealSummary, parseMeal } from "./meals";
 import type { EditState, Meal, MealInput, Opened } from "./meals";
 import { useFoodNavigation } from "./navigation";
 import { setFoodNotice } from "./notice";
@@ -108,10 +108,9 @@ export function FoodMealScreen({ route }: StaticScreenProps<FoodMealParams>): JS
       haptic("error");
       return;
     }
-    const duplicate = hasRegular(sync.records, result.meal);
-    if (keep && !duplicate) sync.put(regularFor(result.meal));
-    setFoodNotice(savedMessage(result.meal, Boolean(target), keep && duplicate));
-    haptic("success");
+    const kept = keep ? keepMeal(sync.records, result.meal, (meal) => sync.put(meal)) : undefined;
+    setFoodNotice(mealSavedMessage(result.meal, Boolean(target), kept), kept === "notSaved" ? result.meal : undefined);
+    haptic(kept === "notSaved" ? "warning" : "success");
     navigation.goBack();
   }
 

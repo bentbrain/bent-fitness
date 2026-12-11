@@ -139,7 +139,7 @@ test("an agent finds every control by name on each screen", async ({
       [
         "Add food",
         "Meal or snack",
-        "Save as a regular meal",
+        "Add to Saved meals",
         "Calories toward the daily target",
       ],
     ],
@@ -321,7 +321,7 @@ test("an agent reaches every control by its name, or its region and name", async
   await page.getByLabel("Meal or snack").fill("Oats");
   await page.getByLabel("Calories · kcal").fill("350");
   await page.getByLabel("Protein · g", { exact: true }).fill("12");
-  await page.getByLabel("Save as a regular meal").check();
+  await page.getByLabel("Add to Saved meals").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto("/body");
@@ -570,7 +570,7 @@ async function addSavedMeal(page: Page, name: string) {
   await page.getByLabel("Meal or snack").fill(name);
   await page.getByLabel("Calories · kcal").fill("350");
   await page.getByLabel("Protein · g", { exact: true }).fill("12");
-  await page.getByLabel("Save as a regular meal").check();
+  await page.getByLabel("Add to Saved meals").check();
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 }
@@ -1111,7 +1111,7 @@ test("an agent tells saved meals with the same name apart", async ({
     await page.getByLabel("Meal or snack").fill("Oats");
     await page.getByLabel("Calories · kcal").fill("350");
     await page.getByLabel("Protein · g", { exact: true }).fill(protein);
-    await page.getByLabel("Save as a regular meal").check();
+    await page.getByLabel("Add to Saved meals").check();
     await page.getByRole("button", { name: "Add food", exact: true }).click();
     await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   }
@@ -1144,7 +1144,7 @@ test("an agent fills in and submits the food form", async ({ page }) => {
     { ref: "Meal or snack", action: "setValue", args: ["Agent porridge"] },
     { ref: "Calories · kcal", action: "setValue", args: ["320"] },
     { ref: "Protein · g", action: "setValue", args: ["11"] },
-    { ref: "Save as a regular meal", action: "setChecked", args: [true] },
+    { ref: "Add to Saved meals", action: "setChecked", args: [true] },
     { ref: "Add food", action: "press" },
   ]);
   expect(result.ok, result.error?.message).toBe(true);

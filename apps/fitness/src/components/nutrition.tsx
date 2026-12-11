@@ -10,7 +10,6 @@ import {
   formNutrients,
   formatDate,
   formatShortDate,
-  matchesSavedMeal,
   mealEntryError,
   mealFromSaved,
   mealNutrientValues,
@@ -21,7 +20,6 @@ import {
   nutrientNote,
   nutrientTone,
   nutrientTotals,
-  regularSchema,
   retainedNutrition,
   totals,
   trackedNutrients,
@@ -29,6 +27,11 @@ import {
 import type { Entity, Settings } from "@bent/fitness-contracts/domain";
 import { targetStatus } from "@bent/fitness-contracts/food-rings";
 import { loggedMealNames } from "@bent/fitness-contracts/places";
+import {
+  keepMeal,
+  keptMealMessage,
+  mealSavedMessage,
+} from "@bent/fitness-contracts/saved-meals";
 import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
@@ -84,7 +87,11 @@ export function Nutrition({
     if (fields.length > shownFields.length) setShownFields(fields);
   }, [fieldKey]);
   const eaten = nutrientTotals(sync.records, date);
-  const [notice, setNotice] = useState("");
+  // The latest status message, and the food it names when that food was
+  // logged but wasn't added to Saved meals, so the person can try again.
+  const [notice, setNotice] = useState<{ text: string; unsaved?: Meal }>({
+    text: "",
+  });
   // The meal version the form opened with. Saving checks it is still current.
   const [editing, setEditing] = useState<Opened<Meal>>();
   const opened = useRef<Opened<Meal>>(undefined);
@@ -166,29 +173,26 @@ export function Nutrition({
       }
     }
     if (!sync.put(result.data, target?.id, target?.revision ?? 0)) return;
-    const duplicate = sync.records.some(
-      (record) =>
-        record.data.kind === "regular" &&
-        matchesSavedMeal(record.data, result.data),
-    );
-    if (data.get("regular") && !duplicate)
-      sync.put(
-        regularSchema.parse({
-          kind: "regular",
-          name: result.data.name,
-          calories: result.data.calories,
-          protein: result.data.protein,
-          nutrition: result.data.nutrition,
-          ...mealNutrientValues(result.data),
-        }),
-      );
-    setNotice(
-      `${target ? "Updated" : "Added"} ${result.data.name} for ${formatDate(result.data.date)}.${data.get("regular") && duplicate ? " It is already in Regular meals." : ""}`,
-    );
+    const kept = data.get("regular")
+      ? keepMeal(sync.records, result.data, (meal) => sync.put(meal))
+      : undefined;
+    setNotice({
+      text: mealSavedMessage(result.data, Boolean(target), kept),
+      unsaved: kept === "notSaved" ? result.data : undefined,
+    });
     open(undefined);
     element.reset();
     setError("");
   }
+  /** Adds logged food to Saved meals again, without logging it twice. */
+  function keepUnsaved(meal: Meal) {
+    const kept = keepMeal(sync.records, meal, (saved) => sync.put(saved));
+    setNotice({
+      text: keptMealMessage(meal, kept),
+      unsaved: kept === "notSaved" ? meal : undefined,
+    });
+  }
+  const { unsaved } = notice;
   const shown = editing?.data;
   const saved = live?.data.kind === "meal" ? live.data : undefined;
   const regulars = sync.records.flatMap((record) =>
@@ -320,12 +324,34 @@ export function Nutrition({
         </div>
         {/* Visually hidden while empty rather than removed, so screen readers
             read the notice it gets. */}
-        <p
-          role="status"
-          className="m-0 text-sm text-done-soft-foreground empty:sr-only"
+        <div
+          data-slot="food-notice"
+          className={cn(
+            unsaved
+              ? "flex flex-wrap items-center gap-x-3 gap-y-2"
+              : "contents",
+          )}
         >
-          {notice}
-        </p>
+          <p
+            role="status"
+            className={cn(
+              "m-0 text-sm text-done-soft-foreground empty:sr-only",
+              unsaved && "text-missed-soft-foreground",
+            )}
+          >
+            {notice.text}
+          </p>
+          {unsaved && (
+            <Button
+              appearance="outline"
+              size="sm"
+              onClick={() => keepUnsaved(unsaved)}
+            >
+              <Icon name="plus" size={14} />
+              Add to Saved meals
+            </Button>
+          )}
+        </div>
         <form
           ref={form}
           data-slot="food-form"
@@ -417,7 +443,7 @@ export function Nutrition({
             <Checkbox
               className="mr-auto"
               name="regular"
-              label="Save as a regular meal"
+              label="Add to Saved meals"
             />
             {editing && (
               <Button appearance="outline" onClick={() => open(undefined)}>
@@ -517,8 +543,7 @@ export function Nutrition({
             </ul>
           ) : (
             <p className={cn(emptyClass, "mb-0")}>
-              No food recorded for this date. Add a meal or choose a regular
-              meal.
+              No food recorded for this date. Add a meal or choose a saved meal.
             </p>
           )}
         </section>
@@ -541,9 +566,9 @@ export function Nutrition({
                     title={foodSummary(r.data, tracked)}
                     onClick={() => {
                       if (sync.put(mealFromSaved(r.data, date)))
-                        setNotice(
-                          `Added ${r.data.name} for ${formatDate(date)}.`,
-                        );
+                        setNotice({
+                          text: `Added ${r.data.name} for ${formatDate(date)}.`,
+                        });
                     }}
                   >
                     <Icon name="plus" size={14} className="mt-px" />
@@ -558,8 +583,8 @@ export function Nutrition({
             </ul>
           ) : (
             <p className={cn(mutedTextClass, "mb-0")}>
-              Tick Save as a regular meal when you add food to reuse it here
-              with one tap.
+              Tick Add to Saved meals when you add food to reuse it here with
+              one tap.
             </p>
           )}
           {regulars.length > 0 && (
