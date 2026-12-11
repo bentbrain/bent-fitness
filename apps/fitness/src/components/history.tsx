@@ -13,6 +13,7 @@ import {
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
+import { workoutSeconds } from "@bent/fitness-contracts/workout-comparison";
 import { runSessions } from "@bent/fitness-contracts/week";
 import type { RunSession } from "@bent/fitness-contracts/week";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
@@ -48,6 +49,7 @@ import { SessionSwatch } from "@/components/ui/session-swatch";
 import { StatusCircle } from "@/components/ui/status-circle";
 import { textLinkVariants } from "./ui/text-link";
 import { useWide } from "./use-wide";
+import { WorkoutComparison } from "./workout-comparison";
 import { historyColumnsClass, historyDetailColumnClass } from "./skeletons";
 
 declare module "@tanstack/react-router" {
@@ -99,14 +101,6 @@ function addedSession(data: Session["data"]) {
 function setCounts(workout: Workout) {
   const sets = workout.exercises.flatMap((exercise) => exercise.sets);
   return { done: sets.filter((set) => set.done).length, total: sets.length };
-}
-
-/** A workout's length from start to finish, in seconds. */
-function workoutSeconds(workout: Workout) {
-  if (!workout.finishedAt) return undefined;
-  const seconds =
-    (Date.parse(workout.finishedAt) - Date.parse(workout.startedAt)) / 1000;
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 const months = [
@@ -860,6 +854,9 @@ function SessionDetail({
         </div>
       </header>
       <div className="px-4 py-4 lg:px-8 lg:py-5">
+        {data.kind === "workout" && (
+          <WorkoutComparison workoutId={record.id} className="mb-2" />
+        )}
         {data.kind === "workout" && (
           <ol className="m-0 list-none p-0">
             {data.exercises.map((exercise, i) => (

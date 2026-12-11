@@ -4,6 +4,8 @@ import type { PlanState } from "@bent/fitness-contracts/logbook";
 import { dayInfo } from "@bent/fitness-contracts/week";
 import type { RunSession, SessionFacts } from "@bent/fitness-contracts/week";
 
+export { workoutSeconds } from "@bent/fitness-contracts/workout-comparison";
+
 type Run = Extract<Entity, { kind: "run" }>;
 type Correction = Extract<Entity, { kind: "workoutCorrection" }>;
 export type WorkoutEntry = RecordEntry & { data: Workout };
@@ -206,13 +208,6 @@ export function historyFacts(data: SessionEntry["data"]): SessionFacts {
     return { kind: "run", km: Math.round(data.distanceKm * 100) / 100, seconds: Math.round(data.minutes * 60) };
   const sets = data.exercises.flatMap((exercise) => exercise.sets);
   return { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length };
-}
-
-/** A workout's length from start to finish in seconds, when both are known. */
-export function workoutSeconds(data: Workout) {
-  if (!data.finishedAt) return undefined;
-  const seconds = Math.round((Date.parse(data.finishedAt) - Date.parse(data.startedAt)) / 1000);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 /** A set's status circle: done, skipped, or not recorded when the workout finished without it. */

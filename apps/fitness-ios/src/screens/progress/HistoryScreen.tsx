@@ -32,6 +32,7 @@ import {
 } from "./history";
 import type { CorrectionEntry, SessionEntry } from "./history";
 import { historyNotice } from "./notice";
+import { WorkoutComparison } from "./WorkoutComparison";
 
 /** The weekday and date, as the Week list shows them. */
 function DateCell({ date, onVolt }: { date: string; onVolt: boolean }) {
@@ -334,6 +335,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
           {shownNotice.message}
         </Notice>
       ) : null}
+      {shownNotice && completedWorkout ? <WorkoutComparison workoutId={completedWorkout} /> : null}
       {!groups.length && !removed ? (
         <EmptyState
           icon="list.bullet.rectangle"
