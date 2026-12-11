@@ -42,7 +42,8 @@ const ownerA = "integration:" + crypto.randomUUID(),
   scheduleOwner = "integration:" + crypto.randomUUID(),
   summariesOwner = "integration:" + crypto.randomUUID(),
   identityOwner = "integration:" + crypto.randomUUID(),
-  plannedRunOwner = "integration:" + crypto.randomUUID();
+  plannedRunOwner = "integration:" + crypto.randomUUID(),
+  weeklyOwner = "integration:" + crypto.randomUUID();
 const timezone = "Australia/Brisbane";
 const today = localDate(timezone);
 beforeAll(async () => {
@@ -73,6 +74,7 @@ afterAll(async () => {
     summariesOwner,
     identityOwner,
     plannedRunOwner,
+    weeklyOwner,
   ]) {
     await sql`DELETE FROM fitness_operations WHERE owner_id=${owner}`;
     await sql`DELETE FROM fitness_records WHERE owner_id=${owner}`;
@@ -2193,6 +2195,55 @@ test.skipIf(!configured)(
     expect(
       (await call("fitness_get_day", { date: portionDate }, day)).food.meals,
     ).toHaveLength(3);
+  },
+);
+
+test.skipIf(!configured)(
+  "weekly training reports the planned sessions results matched",
+  async () => {
+    const { call } = await connect(weeklyOwner);
+    // The default plan runs on Tuesday and Saturday; these runs are on
+    // Tuesday and Thursday.
+    const monday = mondayOf(addDays(today, -14));
+    for (const date of [addDays(monday, 1), addDays(monday, 3)])
+      await saveRecord(weeklyOwner, {
+        operationId: key(),
+        id: crypto.randomUUID(),
+        revision: 0,
+        data: { kind: "run", date, minutes: 30, distanceKm: 5, notes: "" },
+      });
+    const weekly = z.object({
+      planAvailable: z.boolean(),
+      weeks: z.array(anything),
+    });
+    const unplanned = await call(
+      "fitness_get_weekly_training",
+      { date: monday },
+      weekly,
+    );
+    expect(unplanned).toMatchObject({ planAvailable: false });
+    expect(unplanned.weeks).toEqual([
+      { monday, strength: { done: 0 }, runs: { done: 2 } },
+    ]);
+    await saveRecord(weeklyOwner, {
+      operationId: key(),
+      id: settingsId,
+      revision: 0,
+      data: defaultSettings(monday, timezone),
+    });
+    const planned = await call(
+      "fitness_get_weekly_training",
+      { date: monday },
+      weekly,
+    );
+    expect(planned).toMatchObject({ planAvailable: true });
+    expect(planned.weeks).toEqual([
+      {
+        monday,
+        strength: { done: 0, planned: 3, matched: 0 },
+        runs: { done: 2, planned: 2, matched: 1 },
+      },
+    ]);
   },
 );
 

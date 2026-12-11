@@ -460,7 +460,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Get weekly training",
         description:
-          "Counts planned and completed runs and strength sessions, up to four weeks.",
+          "Counts planned and completed runs and strength sessions, up to four weeks. With a plan, matched counts the planned sessions that a result on the same day completed.",
         inputSchema: {
           date: date.optional(),
           weeks: z.number().int().min(1).max(4).optional(),
