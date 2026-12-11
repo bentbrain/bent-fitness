@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { FocusEvent, ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
@@ -111,30 +112,8 @@ export function WorkoutEditor({
     setInputPending(inputs.pending);
   }, [inputs.pending, setInputPending]);
   useEffect(() => () => setInputPending(false), [setInputPending]);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const rest = remainingRest(workout.restUntil, now);
-  const elapsed = elapsedSeconds(workout.startedAt, now);
-  const runningDeadline = useRef<number | null>(null);
-  const [endedDeadline, setEndedDeadline] = useState<number | null>(null);
-  useEffect(() => {
-    if (rest > 0) runningDeadline.current = workout.restUntil;
-    else if (
-      workout.restUntil !== null &&
-      runningDeadline.current === workout.restUntil
-    ) {
-      runningDeadline.current = null;
-      setEndedDeadline(workout.restUntil);
-      navigator.vibrate?.([200, 100, 200]);
-    }
-  }, [rest, workout.restUntil]);
-  const restDone =
-    endedDeadline !== null &&
-    endedDeadline === workout.restUntil &&
-    now - endedDeadline < restNoticeSeconds * 1000;
+  // Only the elapsed time and the rest timer redraw as the clock ticks.
+  const [clock] = useState(createWorkoutClock);
   const sets = workout.exercises.flatMap((exercise) =>
     exercise.sets.map((set, index) => ({
       set,
@@ -197,7 +176,7 @@ export function WorkoutEditor({
     at = Date.now(),
     seconds?: number | null,
   ) {
-    setNow(at);
+    clock.set(at);
     const saved = inputs.commit({
       keys: [],
       change: (current) => ({ ...current, restUntil }),
@@ -298,7 +277,7 @@ export function WorkoutEditor({
     }
     // The countdown reads from the press, as the rest's length does.
     if (started) {
-      setNow(at);
+      clock.set(at);
       setRestStart(started);
     }
     if (change.done === undefined && change.skipped === undefined) return;
@@ -399,7 +378,7 @@ export function WorkoutEditor({
             className={elapsedClass}
           >
             <Icon name="clock" size={16} />
-            <strong className="font-medium">{formatDuration(elapsed)}</strong>
+            <WorkoutElapsed clock={clock} startedAt={workout.startedAt} />
           </span>
           <Button
             appearance="outline"
@@ -508,8 +487,8 @@ export function WorkoutEditor({
         <div className="grid min-w-0 content-start gap-4 lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top)+1.5rem)] lg:col-start-2 lg:row-start-1">
           <WorkoutDock>
             <RestPanel
-              rest={rest}
-              restDone={restDone}
+              clock={clock}
+              restUntil={workout.restUntil}
               restLength={restLength}
               nextSet={nextSet}
               message={
@@ -584,22 +563,74 @@ export function WorkoutEditor({
 }
 
 /**
+ * The time the workout's elapsed time and rest timer show. It reads the
+ * device clock every second while either is on screen, and is set to the
+ * moment of a press that changes the rest, so the countdown reads from the
+ * press. Only the parts that show it redraw when it changes.
+ */
+function createWorkoutClock() {
+  let now = Date.now();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const listeners = new Set<() => void>();
+  const change = (at: number) => {
+    now = at;
+    for (const listener of listeners) listener();
+  };
+  return {
+    read: () => now,
+    set: change,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      timer ??= setInterval(() => change(Date.now()), 1000);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        clearInterval(timer);
+        timer = undefined;
+      };
+    },
+  };
+}
+type WorkoutClock = ReturnType<typeof createWorkoutClock>;
+
+function useWorkoutClock(clock: WorkoutClock) {
+  return useSyncExternalStore(clock.subscribe, clock.read, clock.read);
+}
+
+/** The workout's elapsed time in the workout bar. */
+function WorkoutElapsed({
+  clock,
+  startedAt,
+}: {
+  clock: WorkoutClock;
+  startedAt: string;
+}) {
+  const now = useWorkoutClock(clock);
+  return (
+    <strong className="font-medium">
+      {formatDuration(elapsedSeconds(startedAt, now))}
+    </strong>
+  );
+}
+
+/**
  * The rest timer. While it runs it is the screen's one ink surface, with
  * the time left in volt at 88 px (64 px on phones); its last 3 seconds
  * beat. At 0:00 it turns `done-soft` and says Rest done. With reduced
  * motion the change is instant and nothing beats.
  */
 function RestPanel({
-  rest,
-  restDone,
+  clock,
+  restUntil,
   restLength,
   nextSet,
   message,
   onShift,
   onSkip,
 }: {
-  rest: number;
-  restDone: boolean;
+  clock: WorkoutClock;
+  /** The running rest's deadline, from the workout. */
+  restUntil: number | null;
   /** The running rest's full length, when this page saw it start. */
   restLength: number | null;
   nextSet: { name: string; index: number } | undefined;
@@ -607,6 +638,23 @@ function RestPanel({
   onShift: (seconds: number, source?: string) => void;
   onSkip: (source?: string) => void;
 }) {
+  const now = useWorkoutClock(clock);
+  const rest = remainingRest(restUntil, now);
+  // The rest that ended while the page was open; it vibrates the phone once.
+  const runningDeadline = useRef<number | null>(null);
+  const [endedDeadline, setEndedDeadline] = useState<number | null>(null);
+  useEffect(() => {
+    if (rest > 0) runningDeadline.current = restUntil;
+    else if (restUntil !== null && runningDeadline.current === restUntil) {
+      runningDeadline.current = null;
+      setEndedDeadline(restUntil);
+      navigator.vibrate?.([200, 100, 200]);
+    }
+  }, [rest, restUntil]);
+  const restDone =
+    endedDeadline !== null &&
+    endedDeadline === restUntil &&
+    now - endedDeadline < restNoticeSeconds * 1000;
   const running = rest > 0;
   const state = running ? "running" : restDone ? "rest-finished" : "idle";
   const controlClass =

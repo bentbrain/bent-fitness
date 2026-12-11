@@ -67,6 +67,9 @@ const workoutId = "00000000-0000-4000-8000-00000000c000";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const setInputPending = () => {};
 
+/** How many times the workout screen has drawn, by its reads of the records. */
+let editorRenders = 0;
+
 /** Renders the workout screen for a synthetic workout. */
 async function render(workout: Workout) {
   localStorage.clear();
@@ -102,7 +105,13 @@ async function render(workout: Workout) {
         ? createElement(WorkoutEditor, {
             entry: { ...entry, data: entry.data },
             settings,
-            sync,
+            // The screen reads the records once each time it draws.
+            sync: new Proxy(sync, {
+              get(target, key, receiver) {
+                if (key === "records") editorRenders += 1;
+                return Reflect.get(target, key, receiver);
+              },
+            }),
             onFinish: () => {},
             onDiscard: () => {},
           })
@@ -203,5 +212,23 @@ test("a rest already running when the workout opens shows no length or bar", asy
   expect(document.querySelector("[aria-label='Skip rest']")).not.toBeNull();
   expect(caption()).toBe("");
   expect(bar()).toBeNull();
+  await close();
+});
+
+test("the rest timer counts down without redrawing the exercises", async () => {
+  const close = await render({
+    ...createWorkout(settings, routine, date, false, []),
+    restUntil: Date.now() + 10 * 60 * 1000,
+  });
+  const timer = () =>
+    document.querySelector("[data-slot=workout-timing] [role=timer]")
+      ?.textContent;
+  const drawn = editorRenders;
+  const before = timer();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+  });
+  expect(timer()).not.toBe(before);
+  expect(editorRenders).toBe(drawn);
   await close();
 });
