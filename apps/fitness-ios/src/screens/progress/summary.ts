@@ -1,6 +1,7 @@
 import { displayLoad, formatShortDate, loadTypeWording, toKg, weightSchema } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
-import type { StrengthPoint, StrengthSeries } from "@bent/fitness-contracts/progress";
+import { pointText, strengthChange } from "@bent/fitness-contracts/progress";
+import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { editStatus } from "../food/meals";
 import type { Opened } from "../food/meals";
 import type { PointLabel } from "../../ui/chartSelection";
@@ -17,35 +18,13 @@ export function shownWeight(kg: number, units: Units) {
   return `${roundedWeight(kg, units)} ${units}`;
 }
 
-/** One set result as the strength cards show it. */
-export function pointText(point: StrengthPoint, series: StrengthSeries, units: Units) {
-  const amount =
-    series.mode === "seconds"
-      ? `${point.value} s`
-      : series.load === "band"
-        ? `${point.value} reps`
-        : `${displayLoad(point.loadKg, units)} ${units} × ${point.value}`;
-  return series.side ? `${amount} each side` : amount;
-}
-
 /** A change in weight with its sign, such as "+0.4 kg"; "No change" when it rounds to zero. */
 export function weightChange(kg: number, units: Units) {
   const shown = Math.round(displayLoad(Math.abs(kg), units) * 10) / 10;
   return shown ? `${kg > 0 ? "+" : "−"}${shown.toFixed(1)} ${units}` : "No change";
 }
 
-/** The change from one session to the next: the load when it changed, otherwise the reps or seconds. */
-export function strengthChange(from: StrengthPoint, to: StrengthPoint, series: StrengthSeries, units: Units) {
-  const signed = (value: number, unit: string) => `${value > 0 ? "+" : "−"}${Math.abs(value)} ${unit}`;
-  if (series.mode === "reps") {
-    const load = Math.round((displayLoad(to.loadKg, units) - displayLoad(from.loadKg, units)) * 100) / 100;
-    if (load) return signed(load, units);
-  }
-  const delta = to.value - from.value;
-  if (!delta) return "No change";
-  if (series.mode === "seconds") return signed(delta, "s");
-  return signed(delta, Math.abs(delta) === 1 ? "rep" : "reps");
-}
+export { pointText, strengthChange };
 
 /** The popover for each session on a strength card's chart: the best set and the change since the one before. */
 export function strengthLabels(series: StrengthSeries, units: Units): PointLabel[] {

@@ -1,6 +1,7 @@
 import {
   addDays,
   completedActivity,
+  displayLoad,
   formatShortDate,
   loadTypeOf,
   mondayOf,
@@ -455,6 +456,25 @@ function bestSet(exercise: Workout["exercises"][number], band: boolean) {
 }
 
 /**
+ * The strength series an exercise's results chart in: its exercise ID,
+ * measurement and sides. A weighed exercise recorded with a load type other
+ * than the one it would have without one charts apart. Timed holds record
+ * seconds whatever the load type, so they keep one chart. A custom exercise
+ * switched to a catalogue entry charts with it.
+ */
+export function strengthSeriesKey(
+  p: Pick<Exercise, "id" | "mode" | "side" | "load">,
+  links?: Settings["exerciseLinks"],
+) {
+  const load = loadTypeOf(p);
+  const id = linkedExerciseId(p, links);
+  const implicit = loadTypeOf({ id, mode: p.mode });
+  return `${id}:${p.mode}:${p.side ? "sides" : "single"}${
+    load === implicit || p.mode === "seconds" ? "" : `:${load}`
+  }`;
+}
+
+/**
  * The best completed set per session for each exercise, grouped by exercise,
  * measurement and sides, oldest session first. Corrections replace or hide
  * their original workouts.
@@ -485,15 +505,7 @@ export function strengthSeries(
       const load = loadTypeOf(p);
       const best = bestSet(exercise, load === "band");
       if (!best) continue;
-      // A weighed exercise recorded with a load type other than the one it
-      // would have without one charts apart. Timed holds record seconds
-      // whatever the load type, so they keep one chart.
-      // A custom exercise switched to a catalogue entry charts with it.
-      const id = linkedExerciseId(p, links);
-      const implicit = loadTypeOf({ id, mode: p.mode });
-      const key = `${id}:${p.mode}:${p.side ? "sides" : "single"}${
-        load === implicit || p.mode === "seconds" ? "" : `:${load}`
-      }`;
+      const key = strengthSeriesKey(p, links);
       const entry = series.get(key) ?? {
         key,
         name: p.name,
@@ -524,6 +536,115 @@ export function strengthSeries(
         a.points.at(-1)?.date ?? "",
       ) || a.name.localeCompare(b.name),
   );
+}
+
+type Units = Settings["units"];
+
+/** One session's best set as the strength cards show it, such as "12 kg × 8". */
+export function pointText(
+  point: StrengthPoint,
+  series: Pick<StrengthSeries, "mode" | "load" | "side">,
+  units: Units,
+) {
+  const amount =
+    series.mode === "seconds"
+      ? `${point.value} s`
+      : series.load === "band"
+        ? `${point.value} reps`
+        : `${displayLoad(point.loadKg, units)} ${units} × ${point.value}`;
+  return series.side ? `${amount} each side` : amount;
+}
+
+/**
+ * The change from one session to the next: the load when it changed,
+ * otherwise the reps or seconds.
+ */
+export function strengthChange(
+  from: StrengthPoint,
+  to: StrengthPoint,
+  series: Pick<StrengthSeries, "mode">,
+  units: Units,
+) {
+  const signed = (value: number, unit: string) =>
+    `${value > 0 ? "+" : "−"}${Math.abs(value)} ${unit}`;
+  if (series.mode === "reps") {
+    const load =
+      Math.round(
+        (displayLoad(to.loadKg, units) - displayLoad(from.loadKg, units)) * 100,
+      ) / 100;
+    if (load) return signed(load, units);
+  }
+  const delta = to.value - from.value;
+  if (!delta) return "No change";
+  if (series.mode === "seconds") return signed(delta, "s");
+  return signed(delta, Math.abs(delta) === 1 ? "rep" : "reps");
+}
+
+/** The most earlier sessions an exercise card lists. */
+export const exerciseHistoryLimit = 3;
+
+/** One earlier session of an exercise, as its card lists it. */
+export type ExerciseHistorySession = {
+  /** The workout the session comes from, or its date when it has none. */
+  key: string;
+  date: string;
+  /** The date as "Fri 20 Nov". */
+  day: string;
+  /** The best completed set, such as "12 kg × 8". */
+  best: string;
+  /** The change from the session before, such as "+2 kg"; "First session" for the first. */
+  change: string;
+  /** The row as one sentence. */
+  spoken: string;
+};
+
+/**
+ * An exercise's latest completed sessions, newest first, up to
+ * `exerciseHistoryLimit`: each one's date, best completed set and change
+ * from the session before. Sessions come from the strength series the
+ * exercise charts in on Progress, so corrections, linked custom exercises,
+ * sides, bands and holds count the same way there. Empty with no
+ * completed session.
+ */
+export function exerciseHistory(
+  records: RecordEntry[],
+  p: Pick<Exercise, "id" | "mode" | "side" | "load">,
+  settings: Pick<Settings, "exerciseLinks" | "units">,
+): { heading: string; sessions: ExerciseHistorySession[] } {
+  const key = strengthSeriesKey(p, settings.exerciseLinks);
+  const series = strengthSeries(records, settings.exerciseLinks).find(
+    (entry) => entry.key === key,
+  );
+  const heading = p.mode === "seconds" ? "Longest hold" : "Best set";
+  if (!series) return { heading, sessions: [] };
+  const { units } = settings;
+  // Format only the visible rows. Their changes still use the full history.
+  const start = Math.max(0, series.points.length - exerciseHistoryLimit);
+  const sessions = series.points
+    .slice(start)
+    .map((point, offset) => {
+      const index = start + offset;
+      const before = series.points[index - 1];
+      const best = pointText(point, series, units);
+      const change = before
+        ? strengthChange(before, point, series, units)
+        : "First session";
+      const day = formatShortDate(point.date);
+      return {
+        key: point.workoutId ?? `${point.date}:${index}`,
+        date: point.date,
+        day,
+        best,
+        change,
+        spoken: `${day}: ${heading.toLowerCase()} ${best}, ${
+          before
+            ? `${change === "No change" ? "no change" : change} since ${formatShortDate(before.date)}`
+            : "first session"
+        }`,
+      };
+    })
+    .reverse();
+  return { heading, sessions };
 }
 
 /** The latest weigh-in for each date, oldest first. */

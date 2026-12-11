@@ -4,10 +4,8 @@ import {
   formatShortDate,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
-import type {
-  StrengthPoint,
-  StrengthSeries,
-} from "@bent/fitness-contracts/progress";
+import { pointText, strengthChange } from "@bent/fitness-contracts/progress";
+import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import type { ChartDetail } from "./chart-popover";
 
 type Units = Settings["units"];
@@ -24,45 +22,7 @@ export function weightChange(kg: number, units: Units) {
   return `${kg > 0 ? "+" : "−"}${shown.toFixed(1)} ${units}`;
 }
 
-/** One set result as the strength cards show it, such as "12 kg × 8". */
-export function pointText(
-  point: StrengthPoint,
-  series: StrengthSeries,
-  units: Units,
-) {
-  const amount =
-    series.mode === "seconds"
-      ? `${point.value} s`
-      : series.load === "band"
-        ? `${point.value} reps`
-        : `${displayLoad(point.loadKg, units)} ${units} × ${point.value}`;
-  return series.side ? `${amount} each side` : amount;
-}
-
-/**
- * The change from one session to the next: the load when it changed,
- * otherwise the reps or seconds.
- */
-export function strengthChange(
-  from: StrengthPoint,
-  to: StrengthPoint,
-  series: StrengthSeries,
-  units: Units,
-) {
-  const signed = (value: number, unit: string) =>
-    `${value > 0 ? "+" : "−"}${Math.abs(value)} ${unit}`;
-  if (series.mode === "reps") {
-    const load =
-      Math.round(
-        (displayLoad(to.loadKg, units) - displayLoad(from.loadKg, units)) * 100,
-      ) / 100;
-    if (load) return signed(load, units);
-  }
-  const delta = to.value - from.value;
-  if (!delta) return "No change";
-  if (series.mode === "seconds") return signed(delta, "s");
-  return signed(delta, Math.abs(delta) === 1 ? "rep" : "reps");
-}
+export { pointText, strengthChange };
 
 /** The popover for one session on a strength chart. */
 export function strengthDetail(
