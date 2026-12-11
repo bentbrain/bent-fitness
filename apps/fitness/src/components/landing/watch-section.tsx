@@ -10,7 +10,7 @@ type WatchMode = "strength" | "run";
 const strengthLede =
   "Start or resume today's strength workout from your wrist. Adjust the weight and reps, tap Done, and the rest countdown starts.";
 const strengthPoints = [
-  "Rest and hold countdowns on your wrist",
+  "Start timed holds and follow rest countdowns on your wrist",
   "Heart rate and active energy saved to Apple Health",
   "Today's plan, calories and protein on the Watch home screen",
 ];

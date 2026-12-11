@@ -78,6 +78,8 @@ private struct WorkoutView: View {
   @ObservedObject var run: RunWorkout
   @ObservedObject var strength: StrengthWorkout
   @Environment(\.scenePhase) private var scenePhase
+  /// A hold started on this Watch for a timed set.
+  @State private var hold: WatchHold?
 
   private var phoneMessage: String? { run.plan == nil ? phone.message : nil }
 
@@ -264,7 +266,12 @@ private struct WorkoutView: View {
           if let end = workout.restUntil, now - end < 600_000 {
             RestDone()
           }
-          SetEditor(workout: workout, target: next, enabled: phone.reachable && !phone.sending) {
+          SetEditor(
+            workout: workout, target: next, enabled: phone.reachable && !phone.sending,
+            now: context.date, hold: $hold
+          ) {
+            run.dismissMessage()
+            strength.dismissMessage()
             phone.send($0, from: snapshot)
           }
           .id(snapshot.identity)
@@ -409,7 +416,11 @@ private struct SetEditor: View {
   let workout: WorkoutSnapshot.Workout
   let target: WorkoutSnapshot.SetTarget
   let enabled: Bool
+  let now: Date
+  @Binding var hold: WatchHold?
   let send: (WorkoutCommand) -> Void
+  /// Moves on when a hold phase ends, while the Watch screen is off between clock ticks.
+  @State private var phaseEnded = Date.distantPast
   @State private var weight: Double
   @State private var value: Double
   @State private var right: Double
@@ -419,54 +430,186 @@ private struct SetEditor: View {
     workout: WorkoutSnapshot.Workout,
     target: WorkoutSnapshot.SetTarget,
     enabled: Bool,
+    now: Date,
+    hold: Binding<WatchHold?>,
     send: @escaping (WorkoutCommand) -> Void
   ) {
     self.workout = workout
     self.target = target
     self.enabled = enabled
+    self.now = now
+    _hold = hold
     self.send = send
     _weight = State(initialValue: target.weight?.value ?? 0)
     _value = State(initialValue: target.value)
     _right = State(initialValue: target.right ?? 0)
   }
 
+  /// The Watch's hold on this set, if one is running.
+  private var running: WatchHold? {
+    guard let hold, hold.workoutId == workout.workoutId, hold.exerciseIndex == target.exerciseIndex,
+      hold.setIndex == target.setIndex
+    else { return nil }
+    return hold
+  }
+
+  private var clock: Date { max(now, phaseEnded) }
+
+  private var phase: WatchHold.Phase? { running?.phase(at: clock) }
+
+  /// Changes whenever the hold moves to another phase.
+  private var phaseKey: String {
+    guard let phase else { return "none" }
+    return "\(phase.title):\(phase.endsAt?.timeIntervalSince1970 ?? 0)"
+  }
+
   var body: some View {
-    let measure = target.timed ? "Seconds" : "Reps"
     VStack(alignment: .leading, spacing: 10) {
       Text(target.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
       Text("Set \(target.setIndex + 1) of \(target.count)").font(.footnote).foregroundStyle(.secondary)
-      if let load = target.weight {
-        Adjustment(label: load.label, value: $weight, increment: load.step, minimum: 0, maximum: load.maximum)
-      }
-      if !target.side {
-        Adjustment(label: measure, value: $value, increment: 1, minimum: 0, maximum: 600)
+      if let running, let phase, let endsAt = phase.endsAt {
+        holdCountdown(running, phase: phase, endsAt: endsAt)
       } else {
-        Adjustment(label: "Left \(measure.lowercased())", value: $value, increment: 1, minimum: 0, maximum: 600)
-        Adjustment(label: "Right \(measure.lowercased())", value: $right, increment: 1, minimum: 0, maximum: 600)
+        editor
       }
+    }
+    .onAppear {
+      // A hold on a set handled meanwhile, for example on iPhone, ends. One
+      // that ran out while this set was off screen records now.
+      if hold != nil, running == nil { hold = nil }
+      if let running, phase == .done { record(running) }
+    }
+    .onChange(of: phaseKey) { previous, _ in
+      guard let running, let phase, previous != "none" || phase == .done else { return }
+      switch phase {
+      case .done: record(running)
+      case .hold: WKInterfaceDevice.current().play(.start)
+      case .ready: WKInterfaceDevice.current().play(.notification)
+      }
+    }
+    .task(id: phaseKey) {
+      guard let endsAt = phase?.endsAt else { return }
+      do {
+        try await Task.sleep(for: .seconds(max(0, endsAt.timeIntervalSinceNow)))
+        phaseEnded = .now
+      } catch {
+        // A new phase or a stopped hold replaces this wait.
+      }
+    }
+  }
+
+  private func holdCountdown(_ running: WatchHold, phase: WatchHold.Phase, endsAt: Date) -> some View {
+    let holding = if case .hold = phase { true } else { false }
+    return VStack(alignment: .leading, spacing: 8) {
+      TimerCountdown(title: phase.title, seconds: max(0, Int(ceil(endsAt.timeIntervalSince(clock)))))
       Button {
-        var command = WorkoutCommand.set("done", workout, target)
-        command.units = workout.units
-        command.weight = target.weight == nil ? nil : weight
-        command.value = value
-        command.right = !target.side ? nil : right
-        send(command)
+        stop(running)
+      } label: {
+        Label(holding ? "Stop and record" : "Cancel hold", systemImage: "stop.fill")
+      }
+      .buttonStyle(.bordered)
+      .frame(maxWidth: .infinity)
+    }
+  }
+
+  @ViewBuilder
+  private var editor: some View {
+    let measure = target.timed ? "Seconds" : "Reps"
+    let step: ((Double, Bool) -> Double)? = target.timed ? { WatchHold.steppedSeconds($0, up: $1) } : nil
+    let increment: Double = target.timed ? 15 : 1
+    let minimum: Double = target.timed ? 15 : 0
+    if let load = target.weight {
+      Adjustment(label: load.label, value: $weight, increment: load.step, minimum: 0, maximum: load.maximum)
+    }
+    if !target.side {
+      Adjustment(label: measure, value: $value, increment: increment, minimum: minimum, maximum: 600, step: step)
+    } else {
+      Adjustment(
+        label: "Left \(measure.lowercased())", value: $value, increment: increment, minimum: minimum, maximum: 600,
+        step: step
+      )
+      Adjustment(
+        label: "Right \(measure.lowercased())", value: $right, increment: increment, minimum: minimum,
+        maximum: 600, step: step
+      )
+    }
+    let ready = value > 0 && (!target.side || right > 0)
+    if target.timed {
+      Button {
+        start()
+      } label: {
+        Text("Start hold · \(holdLabel(value))\(target.side ? " each side" : "")").foregroundStyle(watchPrimaryInk)
+      }
+      .buttonStyle(.borderedProminent)
+      .frame(maxWidth: .infinity)
+      .disabled(!ready)
+      .accessibilityHint("Counts down 5 seconds to get into position, then the hold.")
+      // Records the set as entered, without the timer.
+      Button("Done") { done(value: value, right: right) }
+        .buttonStyle(.bordered)
+        .frame(maxWidth: .infinity)
+        .disabled(!enabled || !ready)
+    } else {
+      Button {
+        done(value: value, right: right)
       } label: {
         Text("Done").foregroundStyle(watchPrimaryInk)
       }
       .buttonStyle(.borderedProminent)
       .frame(maxWidth: .infinity)
-      .disabled(!enabled || value <= 0 || (target.side && right <= 0))
-
-      Button("Skip set") { confirmSkip = true }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .disabled(!enabled)
-        .confirmationDialog("Skip this set?", isPresented: $confirmSkip) {
-          Button("Skip set", role: .destructive) { send(.set("skip", workout, target)) }
-        }
+      .disabled(!enabled || !ready)
     }
+    Button("Skip set") { confirmSkip = true }
+      .buttonStyle(.plain)
+      .foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .disabled(!enabled)
+      .confirmationDialog("Skip this set?", isPresented: $confirmSkip) {
+        Button("Skip set", role: .destructive) { send(.set("skip", workout, target)) }
+      }
+  }
+
+  /// "0:30", or "22.5 s" for decimal seconds, as on iPhone.
+  private func holdLabel(_ seconds: Double) -> String {
+    seconds == seconds.rounded()
+      ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+      : "\(seconds.formatted()) s"
+  }
+
+  private func start() {
+    phaseEnded = .distantPast
+    hold = WatchHold(
+      workoutId: workout.workoutId, exerciseIndex: target.exerciseIndex, setIndex: target.setIndex,
+      startedAt: .now, seconds: value, right: target.side ? right : nil
+    )
+    WKInterfaceDevice.current().play(.click)
+  }
+
+  /// Ends the hold now. Seconds held on each side reached fill the set, which
+  /// Done then records.
+  private func stop(_ running: WatchHold) {
+    let held = running.held(at: .now)
+    if let seconds = held.value { value = seconds }
+    if let seconds = held.right { right = seconds }
+    hold = nil
+    WKInterfaceDevice.current().play(.click)
+  }
+
+  /// A finished hold records every target and marks the set done.
+  private func record(_ running: WatchHold) {
+    hold = nil
+    value = running.seconds
+    if let seconds = running.right { right = seconds }
+    done(value: running.seconds, right: running.right ?? right)
+  }
+
+  private func done(value: Double, right: Double) {
+    var command = WorkoutCommand.set("done", workout, target)
+    command.units = workout.units
+    command.weight = target.weight == nil ? nil : weight
+    command.value = value
+    command.right = !target.side ? nil : right
+    send(command)
   }
 }
 
@@ -476,6 +619,8 @@ private struct Adjustment: View {
   let increment: Double
   let minimum: Double
   let maximum: Double
+  /// The next value up or down, when it isn't `increment` away.
+  var step: ((Double, Bool) -> Double)?
 
   var body: some View {
     HStack(spacing: 4) {
@@ -504,7 +649,7 @@ private struct Adjustment: View {
 
   private func adjustment(_ symbol: String, accessibility: String, delta: Double) -> some View {
     Button {
-      value = min(maximum, max(minimum, value + delta))
+      value = step?(value, delta > 0) ?? min(maximum, max(minimum, value + delta))
     } label: {
       Image(systemName: symbol)
         .font(.title3.weight(.semibold))

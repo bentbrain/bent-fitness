@@ -26,6 +26,7 @@ const sourcePaths = [
   "RunWorkoutView.swift",
   "StrengthSessionState.swift",
   "StrengthWorkout.swift",
+  "WatchHold.swift",
   "../Shared/CueVoice.swift",
   "../Shared/FitnessPalette.swift",
   "../Shared/FoodRingLaps.swift",
