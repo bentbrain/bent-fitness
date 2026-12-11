@@ -1,9 +1,7 @@
 import {
   addDays,
   foodSummary,
-  formatDate,
   formatShortDate,
-  matchesSavedMeal,
   mealEntryError,
   mealFromSaved,
   mealNutrientValues,
@@ -13,7 +11,6 @@ import {
   nutrientNote,
   nutrientTone,
   nutrientTotals,
-  regularSchema,
   retainedNutrition,
   sameData,
   totals,
@@ -21,6 +18,14 @@ import {
 } from "@bent/fitness-contracts/domain";
 import type { Entity, Nutrient, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import { targetStatus } from "@bent/fitness-contracts/food-rings";
+
+export {
+  hasSavedMeal,
+  keepMeal,
+  keptMealMessage,
+  mealSavedMessage,
+  savedMealFor,
+} from "@bent/fitness-contracts/saved-meals";
 
 export type Meal = Extract<Entity, { kind: "meal" }>;
 export type Regular = Extract<Entity, { kind: "regular" }>;
@@ -94,28 +99,6 @@ export function parseMeal(
     ...values,
   });
   return result.success ? { meal: result.data } : { error: mealEntryError(tracked) };
-}
-
-/** Whether this meal already has a matching saved entry. */
-export function hasRegular(records: RecordEntry[], meal: MealValues) {
-  return records.some((record) => record.data.kind === "regular" && matchesSavedMeal(record.data, meal));
-}
-
-/** The saved meal to store for a meal. */
-export function regularFor(meal: Meal): Regular {
-  return regularSchema.parse({
-    kind: "regular",
-    name: meal.name,
-    calories: meal.calories,
-    protein: meal.protein,
-    nutrition: meal.nutrition,
-    ...mealNutrientValues(meal),
-  });
-}
-
-/** The message shown after a meal is saved. */
-export function savedMessage(meal: Meal, updated: boolean, alreadySaved: boolean) {
-  return `${updated ? "Updated" : "Added"} ${meal.name} for ${formatDate(meal.date)}.${alreadySaved ? " It is already in Saved meals." : ""}`;
 }
 
 /** "450 kcal · 30g protein · 40g carbs", with the tracked nutrients the meal recorded. */

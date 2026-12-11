@@ -19,6 +19,8 @@ import {
   blendColor,
   dayLabels,
   daySummary,
+  keepMeal,
+  keptMealMessage,
   lastSevenDays,
   mealDetails,
   mealFromRegular,
@@ -27,6 +29,7 @@ import {
   regulars,
   weekDescription,
 } from "./meals";
+import type { Meal } from "./meals";
 import { useFoodNavigation } from "./navigation";
 import { setFoodNotice, useFoodNotice } from "./notice";
 
@@ -34,7 +37,7 @@ import { setFoodNotice, useFoodNotice } from "./notice";
 export function FoodScreen(): JSX.Element {
   const { sync, settings, date, today } = useConfiguredAccount();
   const navigation = useFoodNavigation();
-  const notice = useFoodNotice();
+  const { message: notice, unsaved } = useFoodNotice();
   const large = useLargeText();
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -66,6 +69,13 @@ export function FoodScreen(): JSX.Element {
     setFailed(!changed);
     if (!changed) haptic("error");
     return changed;
+  }
+
+  /** Adds logged food to Saved meals again, without logging it twice. */
+  function keepUnsaved(meal: Meal) {
+    const kept = keepMeal(sync.records, meal, (saved) => sync.put(saved));
+    setFoodNotice(keptMealMessage(meal, kept), kept === "notSaved" ? meal : undefined);
+    haptic(kept === "notSaved" ? "error" : "success");
   }
 
   function addFood() {
@@ -157,11 +167,26 @@ export function FoodScreen(): JSX.Element {
       </View>
 
       {notice ? (
-        <Notice tone="success" testID="food-notice">
+        <Notice
+          tone={unsaved ? "warning" : "success"}
+          testID="food-notice"
+          action={
+            unsaved ? (
+              <Button
+                label="Add to Saved meals"
+                icon="plus"
+                tone="secondary"
+                size="compact"
+                onPress={() => keepUnsaved(unsaved)}
+                testID="food-notice-save-meal"
+              />
+            ) : null
+          }
+        >
           {notice}
         </Notice>
       ) : null}
-      {failed && sync.error ? (
+      {(failed || unsaved) && sync.error ? (
         <Notice tone="danger" testID="food-sync-error">
           {sync.error}
         </Notice>

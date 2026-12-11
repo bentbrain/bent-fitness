@@ -475,3 +475,75 @@ for (const width of [320, 360])
       ).toBeLessThanOrEqual(below?.y ?? 0);
     }
   });
+
+test("adds food to Saved meals once, and offers to try again when that save fails", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real Food page, drawn with synthetic meals and no account.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Food" }),
+  ).toBeVisible();
+  const status = page.getByRole("status");
+  const entries = page.locator("[data-slot=list-row]");
+  const savedMeals = page.getByRole("button", {
+    name: /^Add saved meal \d+: /,
+  });
+  const retry = page.getByRole("button", { name: "Add to Saved meals" });
+  async function addFood(name: string, calories: string) {
+    await page.getByLabel("Meal or snack").fill(name);
+    await page.getByLabel("Calories · kcal").fill(calories);
+    await page.getByLabel("Protein · g", { exact: true }).fill("9");
+    await page.getByRole("checkbox", { name: "Add to Saved meals" }).check();
+    await page.getByRole("button", { name: "Add food", exact: true }).click();
+  }
+  await expect(entries).toHaveCount(2);
+  await expect(savedMeals).toHaveCount(1);
+
+  // The first save logs the food and adds it to Saved meals.
+  await addFood("Synthetic toast", "300");
+  await expect(status).toHaveText("Added Synthetic toast for Mon 5 Jan 2026.");
+  await expect(entries).toHaveCount(3);
+  await expect(savedMeals).toHaveCount(2);
+
+  // Food that matches a saved meal doesn't add it again.
+  await addFood("synthetic TOAST", "300");
+  await expect(status).toHaveText(
+    "Added synthetic TOAST for Mon 5 Jan 2026. It is already in Saved meals.",
+  );
+  await expect(entries).toHaveCount(4);
+  await expect(savedMeals).toHaveCount(2);
+
+  // Device storage refuses the saved meal once, as when it is full. The
+  // food stays logged, and the page says the saved meal is missing.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    let refused = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused && value.includes('"kind":"regular"')) {
+        refused = true;
+        throw new DOMException("Storage is full.", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await addFood("Synthetic soup", "180");
+  await expect(status).toHaveText(
+    "Added Synthetic soup for Mon 5 Jan 2026. It wasn't added to Saved meals.",
+  );
+  await expect(entries).toHaveCount(5);
+  await expect(savedMeals).toHaveCount(2);
+
+  // Trying again saves only the saved meal: the day keeps one entry.
+  await retry.click();
+  await expect(status).toHaveText("Added Synthetic soup to Saved meals.");
+  await expect(retry).toHaveCount(0);
+  await expect(entries).toHaveCount(5);
+  await expect(entries.filter({ hasText: "Synthetic soup" })).toHaveCount(1);
+  await expect(savedMeals).toHaveCount(3);
+});

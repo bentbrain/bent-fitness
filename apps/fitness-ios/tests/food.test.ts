@@ -5,18 +5,20 @@ import {
   dayLabels,
   daySummary,
   editStatus,
-  hasRegular,
+  hasSavedMeal,
+  keepMeal,
+  keptMealMessage,
   lastSevenDays,
   mealFromRegular,
   mealDetails,
   mealInput,
+  mealSavedMessage,
   mealSummary,
   mealsOn,
   parseAmount,
   parseMeal,
-  regularFor,
   regulars,
-  savedMessage,
+  savedMealFor,
   weekDescription,
 } from "../src/screens/food/meals";
 
@@ -143,30 +145,30 @@ describe("edit checks", () => {
 
 describe("saved meals", () => {
   test("match by name in any case, calories and protein", () => {
-    expect(hasRegular(records, { name: "yoghurt AND berries", calories: 250, protein: 20 })).toBe(true);
-    expect(hasRegular(records, { name: "Yoghurt and berries", calories: 251, protein: 20 })).toBe(false);
-    expect(hasRegular(records, { name: "Porridge", calories: 420.4, protein: 18.6 })).toBe(false);
-    expect(hasRegular(records, { name: "Yoghurt and berries", calories: 250, protein: 20, carbs: 30 })).toBe(false);
+    expect(hasSavedMeal(records, { name: "yoghurt AND berries", calories: 250, protein: 20 })).toBe(true);
+    expect(hasSavedMeal(records, { name: "Yoghurt and berries", calories: 251, protein: 20 })).toBe(false);
+    expect(hasSavedMeal(records, { name: "Porridge", calories: 420.4, protein: 18.6 })).toBe(false);
+    expect(hasSavedMeal(records, { name: "Yoghurt and berries", calories: 250, protein: 20, carbs: 30 })).toBe(false);
   });
 
   test("keeps a sourced meal distinct from a template with the same amounts", () => {
     const name = "Yoghurt and berries";
     const nutrition = { source: "label" as const, confidence: "high" as const };
     const meal = { kind: "meal" as const, date: day, name, calories: 250, protein: 20, nutrition };
-    expect(hasRegular(records, meal)).toBe(false);
-    const saved = regularFor(meal);
+    expect(hasSavedMeal(records, meal)).toBe(false);
+    const saved = savedMealFor(meal);
     expect(saved.nutrition).toEqual(nutrition);
-    expect(hasRegular([...records, record(saved)], meal)).toBe(true);
+    expect(hasSavedMeal([...records, record(saved)], meal)).toBe(true);
   });
 
   test("convert between meals and saved meals", () => {
     const meal = { kind: "meal" as const, date: day, name: "Toast", calories: 300, protein: 9 };
-    expect(regularFor(meal)).toEqual({ kind: "regular", name: "Toast", calories: 300, protein: 9 });
+    expect(savedMealFor(meal)).toEqual({ kind: "regular", name: "Toast", calories: 300, protein: 9 });
     expect(mealFromRegular({ kind: "regular", name: "Toast", calories: 300, protein: 9 }, "2026-11-21")).toEqual({
       ...meal,
       date: "2026-11-21",
     });
-    expect(regularFor({ ...meal, fat: 4 })).toEqual({
+    expect(savedMealFor({ ...meal, fat: 4 })).toEqual({
       kind: "regular",
       name: "Toast",
       calories: 300,
@@ -179,6 +181,21 @@ describe("saved meals", () => {
     });
   });
 
+  test("keep a logged meal once, and try again after a failed save without logging it again", () => {
+    const meal = { kind: "meal" as const, date: day, name: "Toast", calories: 300, protein: 9 };
+    const logged = [...records, record(meal)];
+    const writes: Entity[] = [];
+    const put = (stored: boolean) => (saved: Entity) => {
+      writes.push(saved);
+      return stored;
+    };
+    expect(keepMeal(logged, meal, put(false))).toBe("notSaved");
+    expect(keepMeal(logged, meal, put(true))).toBe("saved");
+    expect(writes).toEqual([savedMealFor(meal), savedMealFor(meal)]);
+    expect(keepMeal([...logged, record(savedMealFor(meal))], meal, put(true))).toBe("alreadySaved");
+    expect(writes).toHaveLength(2);
+  });
+
   test("list saved meals and the day's meals", () => {
     expect(regulars(records).map((item) => item.data.name)).toEqual(["Yoghurt and berries"]);
     expect(mealsOn(records, day).map((item) => item.data.name)).toEqual(["Porridge", "Chicken wrap"]);
@@ -189,9 +206,15 @@ describe("saved meals", () => {
 describe("messages", () => {
   const meal = { kind: "meal" as const, date: day, name: "Toast", calories: 300.4, protein: 9.6 };
   test("say what was saved and for which day", () => {
-    expect(savedMessage(meal, false, false)).toBe("Added Toast for Fri 20 Nov 2026.");
-    expect(savedMessage(meal, true, false)).toBe("Updated Toast for Fri 20 Nov 2026.");
-    expect(savedMessage(meal, false, true)).toBe("Added Toast for Fri 20 Nov 2026. It is already in Saved meals.");
+    expect(mealSavedMessage(meal, false)).toBe("Added Toast for Fri 20 Nov 2026.");
+    expect(mealSavedMessage(meal, true, "saved")).toBe("Updated Toast for Fri 20 Nov 2026.");
+    expect(mealSavedMessage(meal, false, "alreadySaved")).toBe(
+      "Added Toast for Fri 20 Nov 2026. It is already in Saved meals.",
+    );
+    expect(mealSavedMessage(meal, false, "notSaved")).toBe(
+      "Added Toast for Fri 20 Nov 2026. It wasn't added to Saved meals.",
+    );
+    expect(keptMealMessage(meal, "saved")).toBe("Added Toast to Saved meals.");
   });
   test("summarise rounded amounts", () => {
     expect(mealSummary(meal)).toBe("300 kcal · 10g protein");

@@ -217,9 +217,11 @@ test("Food draws Saved meals above Last 7 days at every width, as Tab reaches th
   expect(order.indexOf(lastSaved)).toBeLessThan(order.indexOf(firstWeek));
   // The empty notice is visually hidden rather than removed, so screen
   // readers read the text it gets.
-  const status = document.querySelector(
+  const notice = document.querySelector(
     "[data-slot=food-form]",
   )?.previousElementSibling;
+  expect(notice?.getAttribute("data-slot")).toBe("food-notice");
+  const status = notice?.firstElementChild;
   expect(status?.getAttribute("role")).toBe("status");
   expect(status?.textContent).toBe("");
   expect(status?.classList.contains("empty:sr-only")).toBe(true);
