@@ -15,6 +15,7 @@ import { useLargeText } from "../../../ui/textSize";
 import { cn } from "../../../ui/utils";
 import { helpTitle, prescriptionText } from "../../shared/exercise";
 import { DoneMark } from "./DoneMark";
+import { ExerciseHistory } from "./ExerciseHistory";
 import { HoldCountdown } from "./HoldTimer";
 import type { HoldTimer } from "./HoldTimer";
 import { targetLabel, targetSeconds } from "./hold";
@@ -120,10 +121,10 @@ const setDot = {
 
 /**
  * The workout's exercises. The current exercise, the first with a set to
- * handle, is open: its name at 24 points, the prescription, How to and a
- * row per set. Every other exercise is one row with its status circle and
- * a dot per set, done sets in the session's colour; tapping it opens its
- * sets. The selected set, the next to handle unless another is chosen, has
+ * handle, is open: its name at 24 points, the prescription, How to, its
+ * recent sessions and a row per set. Every other exercise is one row with
+ * its status circle and a dot per set, done sets in the session's colour;
+ * tapping it opens its sets. The selected set, the next to handle unless another is chosen, has
  * its fields boxed, Controlled and the last result for that set, and the
  * Done and Skip bar acts on it.
  */
@@ -366,6 +367,7 @@ function ExerciseCard({
             </AppText>
           </View>
         ) : null}
+        <ExerciseHistory history={history} prescription={p} settings={settings} testID={`exercise-${ei}-history`} />
       </View>
       {/* Large text and paired inputs show each input's heading above it. */}
       {large || paired ? null : (

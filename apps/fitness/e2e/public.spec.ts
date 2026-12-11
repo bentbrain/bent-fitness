@@ -408,6 +408,66 @@ for (const width of [320, 360])
     ).toBeVisible();
   });
 
+test("an open exercise lists its recent sessions without moving typing", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real workout screen, with four finished Strength A workouts before it.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/workout-history-harness.tsx");
+  const exercise = "Goblet squat";
+  await expect(
+    page.getByRole("heading", { name: new RegExp(`^${exercise}, `) }),
+  ).toBeVisible();
+  const recent = page.getByRole("button", { name: "Recent sessions" });
+  // Only the open exercise lists its sessions, closed until asked.
+  await expect(recent).toHaveCount(1);
+  await expect(recent).toHaveAttribute("aria-expanded", "false");
+  const table = page.getByRole("table");
+  await expect(table).toBeHidden();
+  await recent.click();
+  await expect(recent).toHaveAttribute("aria-expanded", "true");
+  // The latest three sessions, newest first, with the change from the one before.
+  const rows = table.getByRole("row");
+  await expect(rows).toHaveText([
+    /^Date\s*Best set\s*Change$/,
+    /^Thu 1 Jan\s*14 kg × 10\s*\+2 kg$/,
+    /^Mon 29 Dec\s*12 kg × 10\s*No change$/,
+    /^Mon 22 Dec\s*12 kg × 10\s*\+2 kg$/,
+  ]);
+  // Last time and the weight advice stay.
+  await expect(page.locator("[data-slot=last-result]")).toHaveText(
+    "Last time: 14 kg × 10 reps",
+  );
+  await expect(
+    page.getByText(
+      "Repeat the load and build controlled reps within the range.",
+    ),
+  ).toBeVisible();
+  // Typing in a set keeps its focus and value with the sessions open.
+  const weight = page.getByRole("spinbutton", {
+    name: `${exercise} set 1 weight, kg per dumbbell`,
+  });
+  await weight.fill("15");
+  await expect(weight).toBeFocused();
+  await expect(weight).toHaveValue("15");
+  await expect(rows).toHaveCount(4);
+  // An exercise with no completed session shows no list.
+  await page.goto("/privacy");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/workout-harness.tsx");
+  await expect(
+    page.getByRole("heading", { name: new RegExp(`^${exercise}, `) }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Recent sessions" }),
+  ).toHaveCount(0);
+});
+
 for (const width of [320, 360])
   test(`shows five-character weights in full in History's set editor at ${width}px`, async ({
     page,

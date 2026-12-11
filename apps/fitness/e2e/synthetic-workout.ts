@@ -38,11 +38,53 @@ export const workout: Workout = {
   ),
 };
 
-/** Keeps the account's records in memory, applying each save. */
-export function memoryTransport(saved: Workout): Transport {
+/**
+ * Four finished Strength A workouts in the weeks before, each set done:
+ * Goblet squat at 10, 12, 12 and 14 kg for 10 reps.
+ */
+export function earlierWorkouts(): RecordEntry[] {
+  return [
+    { day: "2025-12-15", loadKg: 10 },
+    { day: "2025-12-22", loadKg: 12 },
+    { day: "2025-12-29", loadKg: 12 },
+    { day: "2026-01-01", loadKg: 14 },
+  ].map(({ day, loadKg }, index) => {
+    const earlier = createWorkout(settings, routine, day, false, []);
+    const finishedAt = `${day}T08:00:00.000Z`;
+    return {
+      id: `00000000-0000-4000-8000-0000000000e${index}`,
+      revision: 1,
+      updatedAt: finishedAt,
+      data: {
+        ...earlier,
+        finishedAt,
+        exercises: earlier.exercises.map((exercise) => ({
+          ...exercise,
+          sets: exercise.sets.map((set) => ({
+            ...set,
+            loadKg,
+            value: 10,
+            right: exercise.prescription.side ? 10 : null,
+            done: true,
+          })),
+        })),
+      },
+    };
+  });
+}
+
+/**
+ * Keeps the account's records in memory, applying each save. `earlier`
+ * adds finished workouts.
+ */
+export function memoryTransport(
+  saved: Workout,
+  earlier: RecordEntry[] = [],
+): Transport {
   const updatedAt = new Date().toISOString();
   let records: RecordEntry[] = [
     { id: settingsId, revision: 1, data: settings, updatedAt },
+    ...earlier,
     { id: workoutId, revision: 1, data: saved, updatedAt },
   ];
   return {

@@ -33,6 +33,7 @@ import type {
 import { useAccount } from "./account-context";
 import type { Sync } from "../sync";
 import { ExerciseHelp, prescriptionText } from "./exercises";
+import { ExerciseHistory } from "./exercise-history";
 import {
   applySetChange,
   elapsedSeconds,
@@ -1442,9 +1443,9 @@ const setDot = {
 /**
  * The workout's exercises. The current exercise, the first with a set to
  * handle, is open: its name at 34 px (24 px on phones), the prescription,
- * How to and a row per set. Every other exercise is one row with its status
- * circle and a dot per set, done sets in the session's colour; clicking it
- * opens its sets. The selected set, the next to handle unless another is
+ * How to, its recent sessions and a row per set. Every other exercise is
+ * one row with its status circle and a dot per set, done sets in the
+ * session's colour; clicking it opens its sets. The selected set, the next to handle unless another is
  * chosen, has its fields boxed, Controlled and the last result for that set.
  */
 /** Focus is somewhere in the exercise, its open and close control included. */
@@ -1854,6 +1855,11 @@ function ExerciseCard({
             {advice.text}
           </p>
         )}
+        <ExerciseHistory
+          history={history}
+          prescription={p}
+          settings={settings}
+        />
       </div>
       {/* Below 360px a four-field row pairs its fields, each under its own
           heading, so these headings give way. */}
