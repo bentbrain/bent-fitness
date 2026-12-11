@@ -102,6 +102,41 @@ export function weeklySummary(
   });
 }
 
+export type WeekMatchedSessions = {
+  monday: string;
+  strength: number;
+  runs: number;
+};
+
+/**
+ * Planned sessions a result completed in each week, oldest first, by the
+ * day matching Progress uses: a result completes a session on its own day
+ * only, each result completes one session at most, and a linked result
+ * completes only the session it links to. Results use corrections, and
+ * sessions added to a day count as planned.
+ */
+export function weeklyMatchedSessions(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+  weeks: number,
+): WeekMatchedSessions[] {
+  const activity = completedActivity(records);
+  const current = mondayOf(today);
+  return Array.from({ length: weeks }, (_, index) => {
+    const monday = addDays(current, (index - weeks + 1) * 7);
+    const matched: WeekMatchedSessions = { monday, strength: 0, runs: 0 };
+    for (const day of weekDays(monday)) {
+      const plans = scheduledSessionsFromStart(settings, day);
+      const results = sessionResults(plans, activity.get(day));
+      for (const plan of plans)
+        if (results.has(plan.id))
+          matched[plan.type === "strength" ? "strength" : "runs"]++;
+    }
+    return matched;
+  });
+}
+
 /**
  * A recorded session's colour: a run is Run, and a workout takes its
  * routine's slot, found by ID and then by name, or Other once the routine

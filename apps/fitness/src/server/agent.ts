@@ -79,7 +79,11 @@ import {
   weekdays,
 } from "@bent/fitness-contracts/running";
 import type { StructuredRun } from "@bent/fitness-contracts/running";
-import { dailyWeights, weeklySummary } from "@bent/fitness-contracts/progress";
+import {
+  dailyWeights,
+  weeklyMatchedSessions,
+  weeklySummary,
+} from "@bent/fitness-contracts/progress";
 import {
   dayInfo,
   sessionName,
@@ -497,23 +501,34 @@ export async function getWeeklyTraining(
   const date = input.date ?? a.today;
   const weeks = input.weeks ?? 1;
   const monday = weekStartFor(date, weeks);
+  const settings = a.settings;
+  const summaries = weeklySummary(
+    settings ?? defaultSettings(date, a.timezone),
+    a.records,
+    monday,
+    weeks,
+  );
+  if (!settings)
+    return {
+      timezone: a.timezone,
+      planAvailable: false,
+      weeks: summaries.map((week) => ({
+        ...week,
+        strength: { done: week.strength.done },
+        runs: { done: week.runs.done },
+      })),
+    };
+  const matched = weeklyMatchedSessions(settings, a.records, monday, weeks);
   return {
     timezone: a.timezone,
-    planAvailable: Boolean(a.settings),
-    weeks: weeklySummary(
-      a.settings ?? defaultSettings(date, a.timezone),
-      a.records,
-      monday,
-      weeks,
-    ).map((week) =>
-      a.settings
-        ? week
-        : {
-            ...week,
-            strength: { done: week.strength.done },
-            runs: { done: week.runs.done },
-          },
-    ),
+    planAvailable: true,
+    // `done` counts every recorded session; `matched` counts the planned
+    // sessions those results completed, as Progress shows them.
+    weeks: summaries.map((week, index) => ({
+      ...week,
+      strength: { ...week.strength, matched: matched[index]?.strength ?? 0 },
+      runs: { ...week.runs, matched: matched[index]?.runs ?? 0 },
+    })),
   };
 }
 

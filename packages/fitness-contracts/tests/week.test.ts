@@ -26,7 +26,11 @@ import { requiredContract } from "../src/app";
 import { plannedRunContract, sameRunPlan } from "../src/running";
 import type { RunStep } from "../src/running";
 import { ringCount, ringLabel } from "../src/logbook";
-import { weeklyPlan, weeklySummary } from "../src/progress";
+import {
+  weeklyMatchedSessions,
+  weeklyPlan,
+  weeklySummary,
+} from "../src/progress";
 import {
   canReorganise,
   deleteDaySessions,
@@ -1112,6 +1116,102 @@ describe("weekly plan progress", () => {
       fraction: 1,
     });
     expect(planProgress({ done: 0, planned: 0 })).toBeNull();
+  });
+});
+
+describe("matched weekly sessions", () => {
+  const sunday = days[6]!;
+  // Planned sessions Progress shows as done for the week, by activity.
+  const progressDone = (plan: Settings, records: RecordEntry[]) => {
+    const sessions = (weeklyPlan(plan, records, sunday, 1)[0]?.days ?? [])
+      .flatMap((day) => day.sessions)
+      .filter(({ planned, state }) => planned && state === "done");
+    return {
+      strength: sessions.filter(({ kind }) => kind !== "run").length,
+      runs: sessions.filter(({ kind }) => kind === "run").length,
+    };
+  };
+
+  test("a run on an unplanned day counts as done but completes no planned run", () => {
+    // Runs are planned for Tuesday and Saturday; these are on Tuesday and Thursday.
+    const records = [record(run(days[1]!)), record(run(days[3]!))];
+    expect(weeklySummary(settings, records, sunday, 1)[0]?.runs).toEqual({
+      done: 2,
+      planned: 2,
+    });
+    expect(weeklyMatchedSessions(settings, records, sunday, 1)).toEqual([
+      { monday, strength: 0, runs: 1 },
+    ]);
+    expect(progressDone(settings, records)).toEqual({ strength: 0, runs: 1 });
+    expect(
+      weeklyMatchedSessions(settings, records, addDays(sunday, 7), 2),
+    ).toEqual([
+      { monday, strength: 0, runs: 1 },
+      { monday: addDays(monday, 7), strength: 0, runs: 0 },
+    ]);
+  });
+
+  test("an added session counts once its own linked result is recorded", () => {
+    const added: ExtraSession = {
+      id: "00000000-0000-4000-8000-0000000000e1",
+      type: "run",
+    };
+    const plan: Settings = {
+      ...settings,
+      extraSessions: { [days[3]!]: [added] },
+    };
+    const records = [
+      record(run(days[1]!)),
+      record({ ...run(days[3]!), planSessionId: added.id }),
+      // A second Thursday run and a Sunday run complete no planned session.
+      record(run(days[3]!)),
+      record(run(sunday)),
+    ];
+    expect(weeklySummary(plan, records, sunday, 1)[0]?.runs).toEqual({
+      done: 4,
+      planned: 3,
+      plannedDone: 2,
+    });
+    expect(weeklyMatchedSessions(plan, records, sunday, 1)[0]).toEqual({
+      monday,
+      strength: 0,
+      runs: 2,
+    });
+    expect(progressDone(plan, records)).toEqual({ strength: 0, runs: 2 });
+  });
+
+  test("corrected workouts count on their corrected day", () => {
+    const original = record(finishedWorkout(monday));
+    const data = finishedWorkout(monday);
+    const matched = (records: RecordEntry[]) =>
+      weeklyMatchedSessions(settings, records, sunday, 1)[0]?.strength;
+    expect(matched([original])).toBe(1);
+    // Moved to Thursday, a rest day, the workout no longer completes Monday's session.
+    const moved = [
+      original,
+      record({
+        kind: "workoutCorrection",
+        workoutId: original.id,
+        replacement: { ...data, date: days[3]! },
+        reason: "Corrected date",
+      }),
+    ];
+    expect(matched(moved)).toBe(0);
+    expect(weeklySummary(settings, moved, sunday, 1)[0]?.strength.done).toBe(1);
+    expect(progressDone(settings, moved).strength).toBe(0);
+    const removed = [
+      original,
+      record({
+        kind: "workoutCorrection",
+        workoutId: original.id,
+        replacement: null,
+        reason: "Removed",
+      }),
+    ];
+    expect(matched(removed)).toBe(0);
+    expect(weeklySummary(settings, removed, sunday, 1)[0]?.strength.done).toBe(
+      0,
+    );
   });
 });
 
