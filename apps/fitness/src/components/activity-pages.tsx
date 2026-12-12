@@ -282,7 +282,12 @@ export function WorkoutScreen({ workoutId }: { workoutId: string }) {
           tone="ink"
           className="justify-items-center gap-4 px-6 py-10 text-center sm:py-12"
         >
-          <Ket expression="celebrate" motion size={104} appearance="dark" />
+          <Ket
+            expression="celebrate"
+            motion
+            size={104}
+            className="self-center"
+          />
           <h1 className="m-0 text-page-title">{workoutCompletedTitle}</h1>
           <p className="m-0 max-w-prose text-ink-muted">
             View your results in History. Check the save status before closing

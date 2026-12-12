@@ -20,7 +20,7 @@ const config: ExpoConfig = {
   ios: {
     icon: {
       light: "../../packages/fitness-contracts/assets/ket/icon.png",
-      dark: "../../packages/fitness-contracts/assets/ket/icon-dark.png",
+      dark: "../../packages/fitness-contracts/assets/ket/icon.png",
       tinted: "../../packages/fitness-contracts/assets/ket/icon-tinted.png",
     },
     bundleIdentifier: settings.bundleIdentifier,

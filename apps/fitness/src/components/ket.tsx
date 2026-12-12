@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@bent/ui/utils";
-import { useAppearance, useThemePreference } from "../theme";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import type {
-  KetAppearance,
+  KetTouch,
   createKetRenderer,
 } from "@bent/fitness-contracts/ket-live";
 import neutral from "@bent/fitness-contracts/ket-assets/ket-default.png";
@@ -12,13 +11,6 @@ import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
 import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
 import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
 import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
-import neutralDark from "@bent/fitness-contracts/ket-assets/ket-default-dark.png";
-import nudgeDark from "@bent/fitness-contracts/ket-assets/ket-nudge-dark.png";
-import focusDark from "@bent/fitness-contracts/ket-assets/ket-focus-dark.png";
-import restDark from "@bent/fitness-contracts/ket-assets/ket-rest-dark.png";
-import winkDark from "@bent/fitness-contracts/ket-assets/ket-wink-dark.png";
-import celebrateDark from "@bent/fitness-contracts/ket-assets/ket-celebrate-dark.png";
-
 /** Ket's sizes in pixels, each with its Tailwind size class. */
 const sizes = {
   28: "size-7",
@@ -32,82 +24,50 @@ const sizes = {
 };
 type KetSize = keyof typeof sizes;
 
-const assets: Record<KetAppearance, Record<KetExpression, string>> = {
-  light: { default: neutral, nudge, focus, rest, wink, celebrate },
-  dark: {
-    default: neutralDark,
-    nudge: nudgeDark,
-    focus: focusDark,
-    rest: restDark,
-    wink: winkDark,
-    celebrate: celebrateDark,
-  },
+const assets: Record<KetExpression, string> = {
+  default: neutral,
+  nudge,
+  focus,
+  rest,
+  wink,
+  celebrate,
 };
 
-/**
- * Decorative artwork. The surrounding labels carry the state and action.
- * Ket follows the page's light or dark appearance unless `appearance` sets
- * one, as on the ink header.
- */
+/** Decorative artwork. The surrounding labels carry the state and action. */
 export function Ket({
   expression = "default",
   size = 28,
   motion = false,
   continuous = false,
-  appearance: fixed,
   className,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
   continuous?: boolean;
-  appearance?: KetAppearance;
   className?: string;
 }) {
-  const theme = useThemePreference();
-  const shown = useAppearance();
-  const set = fixed ?? (theme === "system" ? undefined : theme);
-  const appearance = set ?? shown;
-  // The root box carries the size, the slot and any class override. Inside
-  // the animated wrapper, the still artwork fills the same box as the canvas.
   const root = cn(
     "inline-block flex-none align-middle",
     sizes[size],
     className,
   );
-  const fill = "block size-full";
-  const img = (
+  const image = (
     <img
-      data-slot={motion || !set ? "ket-image" : "ket"}
-      className={motion || !set ? fill : root}
+      data-slot={motion ? "ket-image" : "ket"}
+      className={motion ? "block size-full" : root}
       data-ket={expression}
-      src={assets[set ?? "light"][expression]}
+      src={assets[expression]}
       width={size}
       height={size}
       alt=""
     />
-  );
-  // Following the device, the browser picks the artwork before the page runs.
-  const image = set ? (
-    img
-  ) : (
-    <picture
-      data-slot={motion ? "ket-picture" : "ket"}
-      className={motion ? fill : root}
-    >
-      <source
-        media="(prefers-color-scheme: dark)"
-        srcSet={assets.dark[expression]}
-      />
-      {img}
-    </picture>
   );
   return motion ? (
     <LiveKet
       expression={expression}
       size={size}
       continuous={continuous}
-      appearance={appearance}
       className={className}
     >
       {image}
@@ -121,19 +81,21 @@ function LiveKet({
   expression,
   size,
   continuous,
-  appearance,
   className,
   children,
 }: {
   expression: KetExpression;
   size: KetSize;
   continuous: boolean;
-  appearance: KetAppearance;
   className?: string;
   children: React.ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const look = useRef({ x: 0, y: 0 });
+  const look = useRef<KetTouch>({ x: 0, y: 0 });
+  function resetGaze() {
+    look.current.x = 0;
+    look.current.y = 0;
+  }
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -177,10 +139,7 @@ function LiveKet({
         const { createKetRenderer } =
           await import("@bent/fitness-contracts/ket-live");
         if (request !== current || gl.isContextLost()) return;
-        renderer = createKetRenderer(gl, expression, {
-          continuous,
-          appearance,
-        });
+        renderer = createKetRenderer(gl, expression, { continuous });
         renderer.draw(0, look.current);
         if (gl.getError() !== gl.NO_ERROR) {
           stop();
@@ -218,7 +177,7 @@ function LiveKet({
       surface.removeEventListener("webglcontextlost", contextLost);
       surface.removeEventListener("webglcontextrestored", startDrawing);
     };
-  }, [expression, continuous, appearance]);
+  }, [expression, continuous]);
 
   return (
     <span
@@ -240,22 +199,22 @@ function LiveKet({
         data-ket-live={expression}
         aria-hidden="true"
         className={ready ? "visible" : "invisible"}
+        onPointerDown={(event) => {
+          if (event.button === 0) look.current.patAt = performance.now();
+        }}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           look.current = {
+            ...look.current,
             x: (2 * (event.clientX - bounds.left)) / bounds.width - 1,
             y: (2 * (event.clientY - bounds.top)) / bounds.height - 1,
           };
         }}
-        onPointerLeave={() => {
-          look.current = { x: 0, y: 0 };
-        }}
+        onPointerLeave={resetGaze}
         onPointerUp={(event) => {
-          if (event.pointerType !== "mouse") look.current = { x: 0, y: 0 };
+          if (event.pointerType !== "mouse") resetGaze();
         }}
-        onPointerCancel={() => {
-          look.current = { x: 0, y: 0 };
-        }}
+        onPointerCancel={resetGaze}
       />
     </span>
   );
