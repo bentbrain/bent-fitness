@@ -231,7 +231,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(initialDate);
   const monday = mondayOf(date);
   const nav = dateNav("week", date, today);
-  const [opened] = useState(() => openWeekDraft(saved, today, sync.records));
+  const [opened] = useState(() => openWeekDraft(saved, today));
   const [history, setHistory] = useState(emptyWeekEditHistory);
   const settings = history.done.at(-1)?.after ?? opened.settings;
   const [message, setMessage] = useState("");
@@ -245,12 +245,14 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
       setMessage(editCopy.newer);
       return false;
     }
-    setHistory(recordWeekEdit(history, settings, result.settings, date));
+    setHistory(
+      recordWeekEdit(history, settings, result.settings, date, sync.records),
+    );
     setMessage("");
     return true;
   }
   function save() {
-    const error = saveWeekDraft(opened, settings, today, sync.records, sync);
+    const error = saveWeekDraft(opened, history, today, sync.records, sync);
     if (error) {
       setMessage(error);
       return false;

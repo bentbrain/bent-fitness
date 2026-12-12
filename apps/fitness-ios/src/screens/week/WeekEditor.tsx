@@ -116,7 +116,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(initialDate);
   const monday = mondayOf(date);
   const nav = dateNav("week", date, today);
-  const [opened] = useState(() => openWeekDraft(saved, today, sync.records));
+  const [opened] = useState(() => openWeekDraft(saved, today));
   const [history, setHistory] = useState(emptyWeekEditHistory);
   const settings = history.done.at(-1)?.after ?? opened.settings;
   const [message, setMessage] = useState("");
@@ -131,13 +131,13 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
     const result = change(settings);
     if ("error" in result) return fail(result.error);
     if (requiredContract(result.settings) > sync.storedContract) return fail(editCopy.newer);
-    setHistory(recordWeekEdit(history, settings, result.settings, date));
+    setHistory(recordWeekEdit(history, settings, result.settings, date, sync.getRecords()));
     setMessage("");
     haptic("selection");
     return true;
   }
   function save(next?: () => void) {
-    const error = saveWeekDraft(opened, settings, today, sync.getRecords(), sync);
+    const error = saveWeekDraft(opened, history, today, sync.getRecords(), sync);
     if (error) return fail(error);
     haptic("success");
     onClose();

@@ -1441,18 +1441,15 @@ function editedDates(before: Settings, after: Settings) {
 }
 
 /** The plan the editor opened. Edits stay in memory until Save. */
-export function openWeekDraft(
-  settings: Settings,
-  today: string,
-  records: RecordEntry[],
-) {
-  return { settings, today, active: activityDates(records) };
+export function openWeekDraft(settings: Settings, today: string) {
+  return { settings, today };
 }
 
-// Reset can clear past overrides and an active day can take another session.
-// Only dates that became locked since the draft opened block Redo or Save.
+// A completed workout permits a later addition. It still protects the day
+// from earlier edits, even when another session was added after the sync.
 function hasNewlyLockedDay(
   dates: string[],
+  edits: WeekEdit[],
   opened: ReturnType<typeof openWeekDraft>,
   today: string,
   records: RecordEntry[],
@@ -1461,14 +1458,15 @@ function hasNewlyLockedDay(
   return dates.some(
     (day) =>
       (day >= opened.today && day < today) ||
-      (active.has(day) && !opened.active.has(day)),
+      (active.has(day) &&
+        edits.some((edit) => edit.daysWithoutActivity.includes(day))),
   );
 }
 
 /** Save every edited week in one revision, preserving newer plans and activity. */
 export function saveWeekDraft(
   opened: ReturnType<typeof openWeekDraft>,
-  draft: Settings,
+  history: WeekEditHistory,
   today: string,
   records: RecordEntry[],
   sync: {
@@ -1477,11 +1475,13 @@ export function saveWeekDraft(
     put: (settings: Settings, id: string, revision: number) => boolean;
   },
 ): string | null {
+  const draft = history.done.at(-1)?.after;
+  if (!draft) return null;
   const dates = editedDates(opened.settings, draft);
   if (!dates.length) return null;
   const latest = sync.latest(settingsId);
   if (!sameData(latest.data, opened.settings)) return editCopy.stale;
-  if (hasNewlyLockedDay(dates, opened, today, records))
+  if (hasNewlyLockedDay(dates, history.done, opened, today, records))
     return editCopy.activityChanged;
   if (requiredContract(draft) > sync.storedContract) return editCopy.newer;
   return sync.put(draft, settingsId, latest.revision)
@@ -1490,7 +1490,13 @@ export function saveWeekDraft(
 }
 
 /** Each step remembers the date shown when it was made. */
-export type WeekEdit = { before: Settings; after: Settings; date: string };
+export type WeekEdit = {
+  before: Settings;
+  after: Settings;
+  date: string;
+  /** Changed days without a workout or run at the time of this edit. */
+  daysWithoutActivity: string[];
+};
 export type WeekEditHistory = { done: WeekEdit[]; undone: WeekEdit[] };
 export const emptyWeekEditHistory: WeekEditHistory = { done: [], undone: [] };
 
@@ -1499,8 +1505,16 @@ export function recordWeekEdit(
   before: Settings,
   after: Settings,
   date: string,
+  records: RecordEntry[],
 ): WeekEditHistory {
-  return { done: [...history.done, { before, after, date }], undone: [] };
+  const active = activityDates(records);
+  const daysWithoutActivity = editedDates(before, after).filter(
+    (day) => !active.has(day),
+  );
+  return {
+    done: [...history.done, { before, after, date, daysWithoutActivity }],
+    undone: [],
+  };
 }
 
 /**
@@ -1550,6 +1564,7 @@ export function redoWeekEdit(
   if (
     hasNewlyLockedDay(
       editedDates(latest, step.settings),
+      history.undone.slice(-1),
       opened,
       today,
       records,
