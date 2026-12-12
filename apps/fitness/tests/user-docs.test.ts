@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { appContract } from "@bent/fitness-contracts";
+import { weighInCopy } from "@bent/fitness-contracts/bodyweight";
 import { defaultSettings } from "@bent/fitness-contracts/domain";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
+import { runCopy } from "@bent/fitness-contracts/running";
 import { searchGroups } from "@bent/fitness-contracts/search";
 import { editCopy, weekCopy } from "@bent/fitness-contracts/week";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -18,7 +20,7 @@ const guide = readFileSync(
 );
 const mcp = readFileSync(new URL("../docs/mcp.md", import.meta.url), "utf8");
 
-test("the user guide covers the shared Go to pages, setup choices and week controls", () => {
+test("the user guide covers shared pages, setup choices and recording controls", () => {
   const today = "2026-01-05";
   const pages = searchGroups({
     settings: defaultSettings(today, "UTC"),
@@ -36,6 +38,10 @@ test("the user guide covers the shared Go to pages, setup choices and week contr
     editCopy.edit,
     weekCopy.reset,
     weekCopy.schedule,
+    runCopy.edit,
+    runCopy.schedule,
+    runCopy.save,
+    weighInCopy.save,
   ])
     expect(guide).toContain(`**${label}**`);
 });
@@ -99,11 +105,18 @@ test("the MCP guide lists every connection scope", () => {
 });
 
 async function discover(grant: string[]) {
+  const permissions = {
+    read: grant.includes(agentScopes.read),
+    write: grant.includes(agentScopes.write),
+    targets: grant.includes(agentScopes.targets),
+    plan: grant.includes(agentScopes.plan),
+  };
+  expect(agentAccess("oauth_token", grant)).toEqual(permissions);
   const [local, remote] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "docs", version: "1" });
   const server = createFitnessMcpServer("test", {
     connectionId: "test",
-    ...agentAccess("oauth_token", grant),
+    ...permissions,
   });
   try {
     await Promise.all([server.connect(remote), client.connect(local)]);

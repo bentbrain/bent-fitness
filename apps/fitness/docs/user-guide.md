@@ -40,7 +40,9 @@ Check **Last time** for your previous results. To help Fitness suggest a weight 
 
 ## Plan and record a run
 
-Open a run in **Week** and choose **View run plan**, or choose **Plan a run** on a rest day. For intervals, add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
+In **Week**, choose today or a future date. For a scheduled run, open **View run plan**. Choose **Edit run plan** to change an existing structured run or **Plan a run** to add steps to an easy run. On a rest day, choose **Plan a run** directly.
+
+For intervals, add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
 
 Choose time or distance for each step. To set a pace range, enter both bounds in minutes and seconds per kilometre, faster pace first. Check whether the run applies to **This date** or repeats weekly, then choose **Save run plan**.
 
@@ -62,7 +64,7 @@ To fix a meal, open its day, choose **Edit** beside the entry and select **Save 
 
 Open **Progress** to compare planned sessions with completed ones, review last week and see trends. **Strength** breaks results down by exercise. **Runs** shows your running history. A session recorded on a different day still counts as training, but it doesn't complete the original day's plan.
 
-- In **Bodyweight**, check the date and units, enter your weight and choose **Save weigh-in**. Use **Edit** to change that day's value. The dashed line averages up to seven weigh-ins.
+- Open **Bodyweight**. On iPhone, tap **Weigh-ins** below the summary. Check the date and units, enter your weight and choose **Save weigh-in**. Use **Edit** to change that day's value. The dashed line averages up to seven weigh-ins.
 - In **History**, open a strength session and choose **Correct workout**, edit the result and choose **Save correction**. **Restore original** removes the correction. Restore a removed strength workout under **Removed workouts**.
 - For a run, choose **Edit run** and **Save run changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
 
@@ -72,7 +74,7 @@ In **Settings → Reminders** on iPhone, allow notifications, choose a time and 
 
 For strength training, open Fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
-For a run, check the plan on the Watch and tap **Start**. Or choose **Start on Apple Watch** on iPhone and open Fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open Fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
 
 ### Import weigh-ins and runs
 
@@ -88,4 +90,13 @@ If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For 
 
 Let changes finish syncing before switching devices or signing out. After working offline on iPhone, reconnect and open Fitness. If the website shows **Needs attention**, read the message and retry the connection. If two devices changed the same record, choose **Export pending changes** before using the cloud version. The cloud version replaces your local draft.
 
-Under **Settings → Data**, choose **Export account data and photos** for a copy of your records and photos. Keep the file private. To permanently remove your account, choose **Delete account**, check the account shown and type `DELETE` to confirm. Records in Apple Health stay there. Read the [privacy notice](https://fitness.bent.build/privacy) for details.
+Under **Settings → Data**, choose **Export account data and photos** for a copy of your records and photos. Keep the file private. Read the [privacy notice](https://fitness.bent.build/privacy) for details.
+
+### Delete your account
+
+Export anything you want to keep first. Deletion permanently removes your Fitness sign-in and data. Records in Apple Health stay there.
+
+1. Open **Settings → Data → Delete account**. Check the email address on the confirmation page.
+2. Type `DELETE` and choose **Permanently delete account**.
+3. If you started in the iPhone app, wait for confirmation in the browser and choose **Return to bent Fitness and clear this iPhone**. Closing the browser before returning can leave the offline copy on your phone.
+4. To remove other offline copies, sign out on any iPhone that still has a copy and clear Fitness site data in other browsers.

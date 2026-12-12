@@ -24,7 +24,7 @@ For a training plan, choose **Copy setup prompt** in Fitness and paste it into t
 | `fitness:targets` | Change daily calorie and protein targets, choose whether to track carbs, fat and fibre, and set their targets.                           |
 | `fitness:plan`    | Read your plan and planning profile, including injury and limitation notes, propose changes and set whether Apple Watch speaks run cues. |
 
-With write access alone, a connection can change only entries it created that nobody else has changed. A weigh-in submitted this way keeps another source's value for that date. Check **Progress → Bodyweight** to confirm the result. Use read and write access to change earlier entries, log saved meals by ID or link a run to a planned session.
+With write access alone, a connection can change only entries it created that nobody else has changed. If another source recorded your weight that day, Fitness keeps that value. To confirm a submission, open **Progress → Bodyweight** on the website or **Progress → Bodyweight → Weigh-ins** on iPhone and check the date. Use read and write access to change earlier entries, log saved meals by ID or link a run to a planned session.
 
 Remove the Fitness connection in your assistant to disconnect. To change permissions, connect again and review the new request.
 
