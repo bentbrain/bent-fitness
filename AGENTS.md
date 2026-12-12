@@ -16,6 +16,8 @@ Use pull requests and conventional commits. Changes to `AGENTS.md` or to applica
 
 Every pull request that adds, changes or removes a user-facing feature must update the affected instructions in [the user guide](apps/fitness/docs/user-guide.md) or [the MCP guide](apps/fitness/docs/mcp.md) in the same pull request. This includes the website, iPhone, Apple Watch, shared rules, server behaviour, permission changes and releases that enable features. Cover changed labels, steps, defaults, limits, platform availability and what happens to existing data. Remove obsolete guidance. Verify the steps against each affected app and use synthetic examples.
 
+The website publishes these Markdown files at `/docs`. Keep each topic reachable from the guide index, search and related instructions. When changing headings, check links and update the topic list in `apps/fitness/src/doc-topics.ts`. Verify the published pages at phone and desktop widths without signing in.
+
 For assistant changes, check the MCP guide against the routes, scopes, tool schemas and prompts. Keep [the assistant reference](apps/fitness/docs/assistants.md) and `/llms.txt` in sync where they describe the change. Keep the tool inventory in the MCP guide and link to it elsewhere. Run `bun test tests/user-docs.test.ts` from `apps/fitness`. Extend the checks when a new feature has labels or contracts that can be verified automatically.
 
 Identify the updated sections in the PR description, or explain why the user instructions still apply. Reviewers should check the instructions against the final behaviour and flag missing or inaccurate guidance before merge.

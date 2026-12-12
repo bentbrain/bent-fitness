@@ -11,6 +11,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolRequestParamsSchema } from "@modelcontextprotocol/sdk/types.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { docTopics } from "../src/doc-topics";
+import { isPublicPage } from "../src/public-pages";
 import { agentAccess, agentScopes } from "../src/server/auth";
 import { createFitnessMcpServer } from "../src/server/mcp";
 
@@ -19,6 +21,20 @@ const guide = readFileSync(
   "utf8",
 );
 const mcp = readFileSync(new URL("../docs/mcp.md", import.meta.url), "utf8");
+
+test("every guide has a unique public page and an entry in the topic directory", () => {
+  const titles = Array.from(guide.matchAll(/^## (.+)$/gm), (match) => match[1]);
+  expect(docTopics.map((topic) => topic.title)).toEqual([
+    ...titles,
+    mcp.split("\n")[0].slice(2),
+  ]);
+  expect(new Set(docTopics.map((topic) => topic.slug)).size).toBe(
+    docTopics.length,
+  );
+  for (const topic of docTopics)
+    expect(isPublicPage("/docs/" + topic.slug)).toBe(true);
+  expect(isPublicPage("/docs/unknown")).toBe(false);
+});
 
 test("the user guide covers shared pages, setup choices and recording controls", () => {
   const today = "2026-01-05";

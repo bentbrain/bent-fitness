@@ -90,6 +90,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
     { href: "#iphone", name: "iPhone" },
     { href: "#watch", name: "Apple Watch" },
     { href: "#run", name: "Run results" },
+    { href: "/docs", name: "Guides" },
     ...(assistant ? [{ href: "#assistants", name: "AI assistants" }] : []),
   ];
   const check = useSessionCheck();
@@ -130,7 +131,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
           <Brand motion />
           <nav
             aria-label="Explore Fitness"
-            className="hidden items-center gap-8 text-[0.9375rem] font-medium text-ink-foreground/80 lg:flex"
+            className="hidden items-center gap-5 text-[0.9375rem] font-medium text-ink-foreground/80 lg:flex xl:gap-8"
           >
             {links.map(({ href, name }) => (
               <a key={href} className="hover:text-volt" href={href}>
@@ -258,12 +259,17 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
       </main>
       <footer className="mx-auto flex max-w-landing flex-wrap items-center justify-between gap-4 px-gutter py-8">
         <Brand />
-        <Link
-          to="/privacy"
-          className="text-meta text-ink-muted hover:text-volt"
-        >
-          Privacy policy
-        </Link>
+        <div className="flex gap-5 text-meta text-ink-muted">
+          <a href="/docs" className="hover:text-volt">
+            Fitness guides
+          </a>
+          <Link
+            to="/privacy"
+            className="text-meta text-ink-muted hover:text-volt"
+          >
+            Privacy policy
+          </Link>
+        </div>
       </footer>
     </div>
   );

@@ -1,3 +1,5 @@
+import { docTopics } from "./doc-topics";
+
 /**
  * Pages anyone can read without signing in or account services: they render
  * outside Clerk, and before the app is configured. `/llms.txt` tells AI
@@ -6,6 +8,8 @@
  */
 const publicPages = new Set([
   "/privacy",
+  "/docs",
+  ...docTopics.map(({ slug }) => `/docs/${slug}`),
   "/llms.txt",
   "/api/setup",
   "/api/contract",

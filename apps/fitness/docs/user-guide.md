@@ -2,7 +2,7 @@
 
 Open [Fitness](https://fitness.bent.build) to plan your week, record a session or log a meal. Sign in with the same account on the website and iPhone to see what you recorded on either device.
 
-[First plan](#choose-your-first-plan) · [Week](#change-your-week) · [Strength](#record-a-strength-workout) · [Runs](#plan-and-record-a-run) · [Food](#log-food) · [Progress and bodyweight](#check-progress-and-correct-a-result) · [iPhone and Apple Watch](#use-iphone-and-apple-watch) · [Sync and privacy](#manage-your-data) · [Assistants and MCP](mcp.md)
+[First plan](#choose-your-first-plan) · [Week](#change-your-week) · [Exercises](#find-an-exercise) · [Strength](#record-a-strength-workout) · [Runs](#plan-and-record-a-run) · [Food](#log-food) · [Progress and bodyweight](#check-progress-and-correct-a-result) · [iPhone and Apple Watch](#use-iphone-and-apple-watch) · [Sync and privacy](#manage-your-data) · [Assistants and MCP](mcp.md)
 
 ## Choose your first plan
 
@@ -22,6 +22,8 @@ Use **Search or start…** on the website or **Search** on iPhone to find a sess
 
 In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. Fitness uses your account timezone.
 
+### Move or add a session
+
 **For a one-off change**, choose **Edit week** on the website or iPhone. Your changes stay in a draft as you switch weeks.
 
 - Drag a session to another day in the same week, including a rest day. On the website, you can also focus the handle and use the up and down arrows.
@@ -35,12 +37,22 @@ If you have unsaved changes when you open **Structured run** or **Edit the repea
 
 **Reset week to repeating plan** clears changes and extra sessions for that week, even on earlier days. Days with a started or recorded session keep all their sessions.
 
-**For a change every week**, choose **Edit the repeating schedule** in the week editor or open **Repeating week** from Settings. Set the start date and choose Strength, Run or Rest for each day. Under **Routines**, edit exercises, sets, ranges and rest times. Choose **Save settings**. Strength days cycle through your routines in order. For example, with three strength days and two routines, you get A, B, A one week and B, A, B the next.
+### Change your repeating schedule
+
+Choose **Edit the repeating schedule** in the week editor or open **Repeating week** from Settings. Set the start date and choose Strength, Run or Rest for each day. Under **Routines**, edit exercises, sets, ranges and rest times. Choose **Save settings**. Strength days cycle through your routines in order. For example, with three strength days and two routines, you get A, B, A one week and B, A, B the next.
+
+## Find an exercise
+
+Open **Exercises** and type a name in **Search exercises**. Choose **All** to browse the catalogue, pick a routine to see just its exercises or choose **Not in your routines** to find something new.
+
+Select an exercise to see **Set up**, **Move** and **Watch for**. Check **How to record it** before you start. **Last time** shows your previous result when you have one.
+
+Some illustrations use AI. Use **Report a problem with this illustration** if a picture looks wrong.
 
 ## Record a strength workout
 
 1. Open today's routine in **Week** and choose **Start workout**. To log a workout you already did, open its original date and use **Log workout for** that date. **Do this workout today** records it today.
-2. Open **Exercises** for the setup, movement and recording instructions. Watch the tutorial before trying a new exercise. Some illustrations use AI. Use **Report a problem with this illustration** if a picture looks wrong.
+2. Choose **How to** to [check the exercise instructions](#find-an-exercise). Watch the tutorial before trying a new exercise.
 3. For each set, enter the weight where applicable and the reps or seconds. Fill in both sides when shown. **Reps left** means how many more you could have done. Tick **Controlled** if you kept control throughout the set.
 4. Choose **Done** to record the set and start the rest timer. Adjust or skip the rest as needed. Use **Skip** for a set you didn't do. **Undo** reverses the last Done or Skip.
 5. Add any session notes. Once every set is done or skipped, choose **Finish**. If you leave early, open **Resume workout** in Week to continue.
@@ -51,9 +63,13 @@ Check **Last time** for your previous results. To help Fitness suggest a weight 
 
 In **Week**, choose today or a future date. For a scheduled run, open **View run plan**. Choose **Edit run plan** to change an existing structured run or **Plan a run** to add steps to an easy run. On a rest day, choose **Plan a run** directly.
 
-For intervals, add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
+### Build an interval run
+
+Add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
 
 Choose time or distance for each step. To set a pace range, enter both bounds in minutes and seconds per kilometre, faster pace first. Check whether the run applies to **This date** or repeats weekly, then choose **Save run plan**.
+
+### Record a run
 
 After the run, open its day and the run you completed. Enter minutes, kilometres and any notes, then choose **Save run**. On a rest day use **Record an unscheduled run**. If you recorded it with Apple Watch, [check Health sync](#import-weigh-ins-and-runs) before entering it again.
 
@@ -63,23 +79,35 @@ After the run, open its day and the run you completed. Enter minutes, kilometres
 2. Enter a name, calories in kcal and protein in grams. To reuse this serving, tick **Add to Saved meals**. Choose **Add food** and check the day's totals.
 3. Choose **Change targets** to set daily calories and protein or track carbs, fat and fibre. Save your settings.
 
+### Save and repeat meals
+
 Tap a meal under **Saved meals** to log it once. Use **Manage saved meals** on the website or **Manage** on iPhone to remove a shortcut. Previous entries stay in your log.
 
 To repeat yesterday's breakfast, select today as the destination, open **Repeat meals** and choose **By date**. Pick yesterday, tick the items, adjust each portion with the minus and plus buttons and add the selection. **Recent** also works if you can't remember the date.
 
-To fix a meal, open its day, choose **Edit** beside the entry and select **Save food changes**. Use **Remove** to delete a duplicate.
+### Edit or remove a meal
+
+Open its day, choose **Edit** beside the entry and select **Save food changes**. Use **Remove** to delete a duplicate.
 
 ## Check progress and correct a result
 
 Open **Progress** to compare planned sessions with completed ones, review last week and see trends. **Strength** breaks results down by exercise. **Runs** shows your running history. A session recorded on a different day still counts as training, but it doesn't complete the original day's plan.
 
-- Open **Bodyweight**. On iPhone, tap **Weigh-ins** below the summary. Check the date and units, enter your weight and choose **Save weigh-in**. Use **Edit** to change that day's value. The dashed line averages up to seven weigh-ins.
-- In **History**, open a strength session and choose **Correct workout**, edit the result and choose **Save correction**. **Restore original** removes the correction. Restore a removed strength workout under **Removed workouts**.
-- For a run, choose **Edit run** and **Save run changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
+### Record a weigh-in
+
+Open **Bodyweight**. On iPhone, tap **Weigh-ins** below the summary. Check the date and units, enter your weight and choose **Save weigh-in**. Use **Edit** to change that day's value. The dashed line averages up to seven weigh-ins.
+
+### Correct or share a session
+
+In **History**, open a strength session and choose **Correct workout**, edit the result and choose **Save correction**. **Restore original** removes the correction. Restore a removed strength workout under **Removed workouts**.
+
+For a run, choose **Edit run** and **Save run changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
 
 ## Use iPhone and Apple Watch
 
 In **Settings → Reminders** on iPhone, allow notifications, choose a time and decide whether to include rest days. Tap a reminder to open its day. Add the **Today** widget to your Home Screen or Lock Screen to see sessions and food totals.
+
+### Train with Apple Watch
 
 For strength training, open Fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
@@ -98,6 +126,8 @@ If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For 
 ## Manage your data
 
 Let changes finish syncing before switching devices or signing out. After working offline on iPhone, reconnect and open Fitness. If the website shows **Needs attention**, read the message and retry the connection. If two devices changed the same record, choose **Export pending changes** before using the cloud version. The cloud version replaces your local draft.
+
+### Export your data
 
 Under **Settings → Data**, choose **Export account data and photos** for a copy of your records and photos. Keep the file private. Read the [privacy notice](https://fitness.bent.build/privacy) for details.
 

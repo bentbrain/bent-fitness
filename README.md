@@ -2,7 +2,7 @@
 
 Fitness plans the week's workouts, guides each session, logs food and tracks progress. The website runs at [fitness.bent.build](https://fitness.bent.build) and the iPhone app, bent Fitness, ships through TestFlight.
 
-[Fitness user guide](apps/fitness/docs/user-guide.md) · [Connect an assistant and browse MCP tools](apps/fitness/docs/mcp.md)
+[Fitness guides](https://fitness.bent.build/docs) · [Connect an assistant and browse MCP tools](https://fitness.bent.build/docs/mcp)
 
 | Workspace                                        | Contents                                                                                                                           |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
