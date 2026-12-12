@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 /// Today's session at the top of the Watch home: its colour bar, its name
 /// and its status circle. The circle replaces the state's words, so the
@@ -81,5 +82,86 @@ struct RestDone: View {
       Text("Rest done").font(.footnote.weight(.semibold)).foregroundStyle(FitnessPalette.doneDark)
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// Tap the current values to edit. Scrolling the workout never changes them.
+struct SetSummary: View {
+  let target: WorkoutSnapshot.SetTarget
+  let weight: Double
+  let value: Double
+  let right: Double
+
+  var body: some View {
+    HStack(spacing: 4) {
+      VStack(alignment: .leading, spacing: 2) {
+        if let load = target.weight {
+          Text("\(weight.formatted()) \(load.label)")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+        }
+        Text(target.amountLabel(value: value, right: right))
+          .font(.title3.bold())
+      }
+      .monospacedDigit()
+      Spacer(minLength: 0)
+      Image(systemName: "pencil").accessibilityHidden(true)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 5)
+    .frame(maxWidth: .infinity, minHeight: 44)
+    .background(.secondary.opacity(0.2), in: RoundedRectangle(cornerRadius: 14))
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+  }
+}
+
+struct Adjustment: View {
+  let label: String
+  @Binding var value: Double
+  let increment: Double
+  let minimum: Double
+  let maximum: Double
+  /// The next value up or down, when it isn't `increment` away.
+  var step: ((Double, Bool) -> Double)?
+
+  var body: some View {
+    HStack(spacing: 4) {
+      adjustment("minus", accessibility: "Decrease \(label)", delta: -increment)
+        .disabled(value <= minimum)
+      VStack(spacing: 2) {
+        Text(value, format: .number.precision(.fractionLength(0...2)))
+          .monospacedDigit()
+          .font(.body.weight(.semibold))
+          .minimumScaleFactor(0.65)
+          .lineLimit(1)
+        Text(label)
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .minimumScaleFactor(0.8)
+      }
+      .frame(maxWidth: .infinity)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(label)
+      .accessibilityValue(value.formatted())
+      adjustment("plus", accessibility: "Increase \(label)", delta: increment)
+        .disabled(value >= maximum)
+    }
+  }
+
+  private func adjustment(_ symbol: String, accessibility: String, delta: Double) -> some View {
+    Button {
+      value = step?(value, delta > 0) ?? min(maximum, max(minimum, value + delta))
+      WKInterfaceDevice.current().play(.click)
+    } label: {
+      Image(systemName: symbol)
+        .font(.title3.weight(.semibold))
+        .frame(width: 48, height: 48)
+        .background(.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 15))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(accessibility)
   }
 }

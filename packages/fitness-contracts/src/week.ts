@@ -23,10 +23,12 @@ import {
 } from "./domain";
 import { weekDates } from "./date-nav";
 import { distinctNames } from "./places";
+import { planStateLabel } from "./logbook";
 import type { PlanState, RingSegment, SessionKind } from "./logbook";
 import {
   plannedRunContract,
   runCopy,
+  runStepTarget,
   runTimeline,
   runWeekday,
   sameRunPlan,
@@ -1505,6 +1507,8 @@ export function saveRunPlan(
 /** Words the Week screens share. */
 export const weekCopy = {
   title: "Week",
+  full: "Full week",
+  compact: "Compact week",
   previousWeek: "Previous week",
   nextWeek: "Next week",
   today: "Today",
@@ -1636,6 +1640,68 @@ export function sessionFacts(
   return { kind: "plan" };
 }
 
+/** The first outstanding plan gets the main action. A workout already
+ * running has its own Resume action above the plans. */
+export function dayAgenda(
+  info: ReturnType<typeof dayInfo>,
+  day: string,
+  active?: Entity,
+) {
+  const cards = dayCards(info, day, active);
+  const summary = dayActivitySummary(info);
+  const primary = active
+    ? undefined
+    : cards.find((card) => card.state === "planned");
+  return { cards, summary, primary };
+}
+
+/** A day with several activities shows its progress, or a total only when
+ * every plan has a duration. A free run has no fixed length. */
+export function dayActivitySummary({ sessions }: ReturnType<typeof dayInfo>) {
+  if (sessions.length < 2) return null;
+  const count = `${sessions.length} activities`;
+  const done = sessions.filter((session) => session.state === "done").length;
+  if (done) return `${count} · ${done} done`;
+  let total = 0;
+  let estimated = false;
+  for (const session of sessions) {
+    const facts = sessionFacts(session, []);
+    if (facts.kind !== "plan" || !facts.minutes) return count;
+    total += facts.minutes;
+    estimated ||= Boolean(facts.approximate);
+  }
+  return `${count} · ${estimated ? "about " : ""}${total} min`;
+}
+
+/** In a shared day, a single unpaced step fits under the run title.
+ * Missed runs keep their target until a result takes its place.
+ * Paced runs and intervals keep their interactive timeline. */
+export function compactRunTarget(
+  run: StructuredRun | undefined,
+  grouped: boolean,
+  state: DayState,
+) {
+  if (state !== "planned" && state !== "missed") return null;
+  const step = run?.steps[0];
+  return grouped && run?.steps.length === 1 && step && !step.pace
+    ? runStepTarget(step)
+    : null;
+}
+
+/** A strength plan has room to spell out the counts in the selected day. */
+export function strengthPlanSummary(facts: SessionFacts) {
+  if (facts.kind !== "plan" || facts.exercises === undefined) return null;
+  return [
+    facts.minutes === undefined ? undefined : `${facts.minutes} min`,
+    `${facts.exercises} ${facts.exercises === 1 ? "exercise" : "exercises"}`,
+    facts.maxSets === undefined
+      ? undefined
+      : `Up to ${facts.maxSets} sets each`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The facts as words, for a row's label. */
 export function sessionFactsText(facts: SessionFacts): string {
   switch (facts.kind) {
@@ -1720,6 +1786,48 @@ export function weekSessionRows(
     });
   }
   return rows;
+}
+
+/** The strip and full list announce every session. The strip has room for two
+ * marks. On busier days the count leads into the complete plan. */
+export function weekDayDisplay(
+  day: string,
+  today: string,
+  info: ReturnType<typeof dayInfo>,
+  sessions: WeekSessionRow[],
+) {
+  const [weekday = "", number = ""] = formatShortDate(day).split(" ");
+  const isToday = day === today;
+  const restState: PlanState = info.state === "done" ? "done" : "rest";
+  const descriptions = sessions.map((row) =>
+    [
+      row.name,
+      planStateLabel(row.state, row.added).toLowerCase(),
+      sessionFactsText(row.facts),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  );
+  if (!sessions.length)
+    descriptions.push(
+      restState === "done"
+        ? `${weekCopy.rest}, ${info.status.toLowerCase()}`
+        : weekCopy.rest,
+    );
+  const label = [
+    formatDate(day),
+    isToday ? "today" : undefined,
+    ...descriptions,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const marks =
+    sessions.length > 2
+      ? sessions.length
+      : sessions.map(({ key, kind, state }) =>
+          state === "planned" ? { key, swatch: kind } : { key, state },
+        );
+  return { weekday, number, isToday, restState, label, marks };
 }
 
 /**

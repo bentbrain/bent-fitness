@@ -111,14 +111,16 @@ function DateNavSkeleton({
     <div
       {...(part ? { "data-part": "date-nav" } : { "data-slot": "date-nav" })}
       className={cn(
-        "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
+        week
+          ? "flex min-h-18 items-center rounded-xl bg-muted px-1"
+          : "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
         className,
       )}
     >
       <div
         className={cn(
           "flex min-w-0 items-center gap-1",
-          week ? "translate-y-[2.13125rem]" : "translate-y-[1.5625rem]",
+          week ? "flex-1" : "translate-y-[1.5625rem]",
         )}
       >
         <Skeleton className="size-11 rounded-full" />
@@ -130,11 +132,10 @@ function DateNavSkeleton({
             <TextSkeleton>Monday 1 January</TextSkeleton>
             <span className="size-3.5" />
           </span>
-          {week && <span className="text-meta">{"\u00a0"}</span>}
         </p>
         <Skeleton className="size-11 rounded-full" />
       </div>
-      <span className="min-h-11" />
+      {!week && <span className="min-h-11" />}
     </div>
   );
 }
@@ -151,7 +152,7 @@ const ringNameClass =
 export function WeekSkeleton() {
   return (
     <SkeletonPage
-      className="gap-0 lg:min-h-[calc(100dvh-var(--header)-env(safe-area-inset-top))] lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]"
+      className="gap-0 lg:min-h-[calc(100dvh-var(--header)-env(safe-area-inset-top))] lg:grid-cols-[minmax(0,29rem)_minmax(0,1fr)]"
       data-feedback-private
       data-feedback-redact
     >
@@ -180,10 +181,19 @@ export function WeekSkeleton() {
             </span>
           ))}
         </div>
-        <ol className="m-0 list-none divide-y divide-border border-y border-border p-0">
+        <ol className="m-0 list-none border-b border-border p-0 max-lg:grid max-lg:grid-cols-7 max-lg:px-gutter max-lg:pb-3 lg:divide-y lg:divide-border lg:border-t">
           {weekDays("2026-01-05").map((day) => (
             <li key={day}>
-              <div className="flex min-h-16 items-center gap-3 px-gutter sm:min-h-12">
+              <div className="flex flex-col items-center gap-1 py-2 lg:hidden">
+                <div className="grid justify-items-center gap-0.5">
+                  <span className="text-[0.6875rem]">
+                    <TextSkeleton>MON</TextSkeleton>
+                  </span>
+                  <Skeleton className="size-7 rounded-full" />
+                </div>
+                <Skeleton className="size-4 rounded-full" />
+              </div>
+              <div className="hidden min-h-14 items-center gap-3 px-gutter lg:flex">
                 <Skeleton className="h-4 w-15" />
                 <Skeleton className="h-4 flex-1" />
                 <Skeleton className="size-4 rounded-full" />
@@ -191,12 +201,6 @@ export function WeekSkeleton() {
             </li>
           ))}
         </ol>
-        {/* The Edit week link under the list. */}
-        <div className="px-gutter py-3">
-          <span className="flex min-h-11 items-center">
-            <Skeleton className="h-4 w-18" />
-          </span>
-        </div>
       </div>
       <div
         data-slot="week-main"

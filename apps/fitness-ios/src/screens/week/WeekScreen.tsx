@@ -6,9 +6,11 @@ import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo, editCopy, weekCopy } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Card, Notice, Stack } from "../../ui/Layout";
+import { haptic } from "../../ui/haptics";
 import { TabScreen } from "../../ui/TabScreen";
+import { useLargeText } from "../../ui/textSize";
 import { TextLink } from "../../ui/TextLink";
-import { DaySheet } from "./DaySheet";
+import { DayContents, DaySheet } from "./DaySheet";
 import { chooseWeekDay, saveStatus } from "./logic";
 import { useOpenDaySheet } from "./navigation";
 import { useWeekEditor } from "./WeekEditor";
@@ -18,14 +20,7 @@ import { WeekList } from "./WeekList";
 import { WeekRings } from "./WeekRings";
 import { useStartWorkout } from "./useStartWorkout";
 
-/**
- * The week: its dates, the totals rings and one row per day, with the
- * selected day in a row above the tab bar. Choosing a day opens its plan
- * in a sheet. Closing the row hides it until a day is chosen or the date
- * changes. Edit week, under the days, turns them into the week's editor,
- * with its action bar above the tab bar in place of the sheet until editing
- * is done.
- */
+/** A strip above the plan, or the full list with its day sheet. */
 export function WeekScreen() {
   const { sync, date, setDate, settings, today } = useConfiguredAccount();
   const openSheet = useOpenDaySheet();
@@ -37,13 +32,23 @@ export function WeekScreen() {
   const [sheetHeight, setSheetHeight] = useState(96);
   const [closedOn, setClosedOn] = useState<string | null>(null);
   const [message, setMessage] = useState<WeekMessage | null>(null);
+  const large = useLargeText();
+  const [full, setFull] = useState(false);
+  const expanded = large || full;
   const [editing, setEditing] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
   const editor = useWeekEditor({ monday, onDone: () => setEditing(false), onMessage: setMessage });
   // A closed sheet opens again for another date.
   if (closedOn !== null && closedOn !== date) setClosedOn(null);
-  // Choosing a day opens its plan, and its row is there when the plan closes.
-  const chooseDay = (day: string) => chooseWeekDay(day, { date, setDate, showRow: () => setClosedOn(null), openSheet });
+  // The strip updates the visible plan in place. Tap the selected date to expand it.
+  function chooseDay(day: string) {
+    if (!expanded && day !== date) {
+      haptic("selection");
+      setDate(day);
+      return;
+    }
+    chooseWeekDay(day, { date, setDate, showRow: () => setClosedOn(null), openSheet });
+  }
   return (
     <SafeAreaListener onChange={({ insets }) => setBottom(insets.bottom)}>
       <View className="flex-1 bg-screen">
@@ -51,6 +56,30 @@ export function WeekScreen() {
           title={weekCopy.title}
           expression={dayKet(workout.active ? "inProgress" : info.state)}
           testID="screen-week"
+          accessory={
+            !editing && (
+              <View className="flex-row items-center gap-4">
+                {!large ? (
+                  <TextLink
+                    testID="week-toggle"
+                    label={full ? weekCopy.compact : weekCopy.full}
+                    onPress={() => {
+                      setClosedOn(null);
+                      setFull(!full);
+                    }}
+                  />
+                ) : null}
+                <TextLink
+                  label={editCopy.edit}
+                  onPress={() => {
+                    setMessage(null);
+                    setEditing(true);
+                  }}
+                  testID="week-edit"
+                />
+              </View>
+            )
+          }
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
@@ -70,25 +99,22 @@ export function WeekScreen() {
             {editing ? (
               editor.list
             ) : (
-              <Card className="gap-0 overflow-hidden p-0">
-                <WeekList monday={monday} onChoose={chooseDay} />
-                <View className="border-t border-border px-4">
-                  <TextLink
-                    label={editCopy.edit}
-                    onPress={() => {
-                      setMessage(null);
-                      setEditing(true);
-                    }}
-                    testID="week-edit"
-                  />
-                </View>
-              </Card>
+              <>
+                <Card className="gap-0 overflow-hidden p-0">
+                  <WeekList monday={monday} onChoose={chooseDay} compact={!expanded} />
+                </Card>
+                {!expanded ? (
+                  <View testID="day-panel" className="pt-2">
+                    <DayContents workout={workout} />
+                  </View>
+                ) : null}
+              </>
             )}
           </Stack>
           {/* Room for the compact sheet or the editor's bar, so the last day scrolls clear of it. */}
           <View
             // eslint-disable-next-line no-restricted-syntax -- the sheet's height is measured at runtime.
-            style={{ height: editing ? barHeight : sheetHeight }}
+            style={{ height: editing ? barHeight : expanded ? sheetHeight : 0 }}
           />
         </TabScreen>
         {editing ? (
@@ -102,14 +128,16 @@ export function WeekScreen() {
             {editor.bar}
           </View>
         ) : null}
-        <DaySheet
-          day={date}
-          workout={workout}
-          bottom={bottom}
-          open={!editing && closedOn !== date}
-          onClose={() => setClosedOn(date)}
-          onCompactHeight={setSheetHeight}
-        />
+        {expanded ? (
+          <DaySheet
+            day={date}
+            workout={workout}
+            bottom={bottom}
+            open={!editing && closedOn !== date}
+            onClose={() => setClosedOn(date)}
+            onCompactHeight={setSheetHeight}
+          />
+        ) : null}
       </View>
     </SafeAreaListener>
   );

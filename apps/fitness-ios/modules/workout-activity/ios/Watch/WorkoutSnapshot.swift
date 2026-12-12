@@ -81,6 +81,17 @@ struct WorkoutSnapshot: Decodable {
     let right: Double?
     let timed: Bool
     let weight: Weight?
+
+    /// Use the current edits, including unequal targets or an early stop on either side.
+    func amountLabel(value: Double, right: Double) -> String {
+      func amount(_ number: Double) -> String {
+        if timed { return "\(number.formatted()) s" }
+        return "\(number.formatted()) \(number == 1 ? "rep" : "reps")"
+      }
+      guard side else { return amount(value) }
+      if value == right { return "\(amount(value)) each" }
+      return "L \(amount(value)) · R \(amount(right))"
+    }
   }
 
   struct Weight: Decodable {

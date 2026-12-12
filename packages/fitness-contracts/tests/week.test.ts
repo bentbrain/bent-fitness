@@ -45,6 +45,9 @@ import {
   undoWeekEdit,
   emptyWeekEditHistory,
   canResetWeek,
+  compactRunTarget,
+  dayActivitySummary,
+  dayAgenda,
   dayCards,
   dayInfo,
   daySessionLimitReached,
@@ -72,11 +75,13 @@ import {
   isActiveSession,
   sessionFacts,
   sessionFactsText,
+  strengthPlanSummary,
   sessionKindOf,
   planStateOf,
   weekDays,
   strayActiveWorkout,
   weekRings,
+  weekDayDisplay,
   weekSessionRows,
   weekSlots,
   workoutPlanResultId,
@@ -144,6 +149,63 @@ describe("additional sessions on a date", () => {
     ...settings,
     extraSessions: { [monday]: [strength, easy, secondRun] },
   };
+
+  test("only a one-step run without pace replaces its timeline with an exact target on a shared day", () => {
+    const step: RunStep = { name: "Run", metric: "time", target: 1800 };
+    const run = { name: "Easy run", steps: [step] };
+    expect(compactRunTarget(run, true, "planned")).toBe("30 min");
+    expect(compactRunTarget(run, true, "missed")).toBe("30 min");
+    expect(compactRunTarget(run, true, "done")).toBeNull();
+    expect(compactRunTarget(run, false, "planned")).toBeNull();
+    expect(
+      compactRunTarget({ ...run, steps: [step, step] }, true, "planned"),
+    ).toBeNull();
+    expect(
+      compactRunTarget(
+        { ...run, steps: [{ ...step, pace: { fast: 290, slow: 320 } }] },
+        true,
+        "planned",
+      ),
+    ).toBeNull();
+  });
+
+  test("the day counts all activities and only totals known durations", () => {
+    const day = (session: ExtraSession) =>
+      dayInfo(
+        { ...settings, extraSessions: { [monday]: [session] } },
+        new Map(),
+        monday,
+        monday,
+      );
+    const timed = day({
+      ...easy,
+      run: {
+        name: "Easy run",
+        steps: [{ name: "Run", metric: "time", target: 1800 }],
+      },
+    });
+    expect(
+      dayActivitySummary(dayInfo(settings, new Map(), monday, monday)),
+    ).toBeNull();
+    expect(dayActivitySummary(day(easy))).toBe("2 activities");
+    expect(dayActivitySummary(timed)).toBe("2 activities · 65 min");
+    expect(dayAgenda(timed, monday).primary?.name).toBe("Strength A");
+    expect(
+      dayAgenda(
+        timed,
+        monday,
+        createWorkout(settings, routineA, monday, true, []),
+      ).primary,
+    ).toBeUndefined();
+    const [strengthSession, runSession] = timed.sessions;
+    if (!strengthSession || !runSession)
+      throw new Error("Expected both sessions");
+    strengthSession.state = "done";
+    expect(dayAgenda(timed, monday).primary?.name).toBe("Easy run");
+    expect(dayActivitySummary(timed)).toBe("2 activities · 1 done");
+    runSession.state = "done";
+    expect(dayActivitySummary(timed)).toBe("2 activities · 2 done");
+  });
 
   test("a new run links to its session only while that session has no result", () => {
     const tuesday = days[1]!;
@@ -1887,6 +1949,20 @@ describe("the Logbook week", () => {
     });
     expect(sessionFactsText(facts[1]![0]!)).toBe("5.2 km in 31 min 30 s");
     expect(
+      strengthPlanSummary({
+        kind: "plan",
+        minutes: 35,
+        exercises: 6,
+        maxSets: 2,
+      }),
+    ).toBe("35 min · 6 exercises · Up to 2 sets each");
+    expect(strengthPlanSummary({ kind: "plan", exercises: 1 })).toBe(
+      "1 exercise",
+    );
+    expect(
+      strengthPlanSummary({ kind: "plan", minutes: 30, km: 5 }),
+    ).toBeNull();
+    expect(
       sessionFactsText({ kind: "plan", minutes: 35, exercises: 6, maxSets: 2 }),
     ).toBe("35 min, 6 exercises, up to 2 sets");
     expect(
@@ -2042,6 +2118,36 @@ describe("the Logbook week", () => {
         [],
       ),
     ).toBeUndefined();
+  });
+
+  test("compact days show the session colour, its result or a count while naming every session", () => {
+    const day = addDays(monday, 4);
+    const info = dayInfo(settings, activity, day, today);
+    const [row] = weekSessionRows(settings, info, day, records);
+    if (!row) throw new Error("Missing planned workout");
+    const done: typeof row = { ...row, key: "second", state: "done" };
+    const marks = weekDayDisplay(day, today, info, [row, done]);
+    expect(marks.marks).toEqual([
+      { key: "regular", swatch: "a" },
+      { key: "second", state: "done" },
+    ]);
+    const busy = weekDayDisplay(day, today, info, [
+      row,
+      done,
+      { ...row, key: "third", name: "Evening run" },
+    ]);
+    expect(busy.marks).toBe(3);
+    expect(busy.label).toContain("Evening run, planned");
+    const rest = addDays(monday, 3);
+    // The fixture includes an extra activity on this rest day.
+    expect(
+      weekDayDisplay(rest, today, dayInfo(settings, activity, rest, today), [])
+        .restState,
+    ).toBe("done");
+    expect(
+      weekDayDisplay(rest, today, dayInfo(settings, new Map(), rest, today), [])
+        .restState,
+    ).toBe("rest");
   });
 
   test("each Week row lists the day's sessions with their facts and status circles", () => {
