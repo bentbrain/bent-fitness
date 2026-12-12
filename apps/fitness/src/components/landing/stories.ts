@@ -88,7 +88,7 @@ export const stories: Story[] = [
     reply:
       "Two of three were faster than your 6:10–6:40 /km target. Tuesday averaged 5:48 /km and Saturday 5:54 /km. Thursday was 6:24 /km, right in range.",
     scene:
-      "Progress, Runs view: easy run pace at 5:54 per kilometre, down 0:24 per kilometre in 8 weeks, above this week's runs on Tuesday, Thursday and Saturday.",
+      "Progress, Runs view: easy run pace at 5:54 per kilometre, down 0:24 per kilometre in 8 weeks, then run records by distance and this week's runs on Tuesday, Thursday and Saturday.",
     unchanged: true,
   },
 ];

@@ -145,29 +145,24 @@ function strengthLifts(
 }
 
 /**
- * Seconds per kilometre for each easy run with a distance in the weeks shown,
- * oldest first. Runs with set steps, such as intervals, are left out.
+ * Every easy run with a distance, oldest first, with its seconds per
+ * kilometre. Runs with set steps, such as intervals, are left out.
  */
-export function runPaces(
-  settings: Settings,
-  records: RecordEntry[],
-  today: string,
-) {
-  const start = windowStart(today);
+export function easyRuns(settings: Settings, records: RecordEntry[]) {
   const runs = runSessions(settings, records);
   return (
     trainingRecords(records)
       .flatMap((record) =>
         record.data.kind === "run" &&
         !runs.get(record.id)?.structured &&
-        record.data.distanceKm > 0 &&
-        record.data.date >= start &&
-        record.data.date <= today
+        record.data.distanceKm > 0
           ? [
               {
                 id: record.id,
                 date: record.data.date,
                 recorded: recordedTime(record),
+                distanceKm: record.data.distanceKm,
+                minutes: record.data.minutes,
                 seconds: Math.round(
                   (record.data.minutes * 60) / record.data.distanceKm,
                 ),
@@ -182,6 +177,18 @@ export function runPaces(
           a.recorded.localeCompare(b.recorded) ||
           a.id.localeCompare(b.id),
       )
+  );
+}
+
+/** Each easy run with a distance in the weeks shown, oldest first. */
+export function runPaces(
+  settings: Settings,
+  records: RecordEntry[],
+  today: string,
+) {
+  const start = windowStart(today);
+  return easyRuns(settings, records).filter(
+    (run) => run.date >= start && run.date <= today,
   );
 }
 

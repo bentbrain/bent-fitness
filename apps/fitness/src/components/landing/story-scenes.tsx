@@ -5,10 +5,15 @@ import { dateNav } from "@bent/fitness-contracts/date-nav";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
 import {
   addDays,
+  defaultSettings,
   formatDate,
   formatShortDate,
 } from "@bent/fitness-contracts/domain";
 import { targetStatus } from "@bent/fitness-contracts/food-rings";
+import {
+  runRecords,
+  runRecordsCopy,
+} from "@bent/fitness-contracts/personal-records";
 import {
   defaultWeightChartRange,
   weightAverages,
@@ -739,13 +744,30 @@ function Ring({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Easy runs, newest first, as Progress lists them, with seconds per km. */
-const runList: { weekday: string; day: string; km: number; pace: number }[] = [
-  { weekday: "Sat", day: "5 Dec", km: 10, pace: 354 },
-  { weekday: "Thu", day: "3 Dec", km: 6, pace: 384 },
-  { weekday: "Tue", day: "1 Dec", km: 8, pace: 348 },
-  { weekday: "Sat", day: "28 Nov", km: 9, pace: 372 },
-  { weekday: "Thu", day: "26 Nov", km: 6, pace: 378 },
+const runList: { date: string; km: number; pace: number }[] = [
+  { date: "2026-12-05", km: 10, pace: 354 },
+  { date: "2026-12-03", km: 6, pace: 384 },
+  { date: "2026-12-01", km: 8, pace: 348 },
+  { date: "2026-11-28", km: 9, pace: 372 },
+  { date: "2026-11-26", km: 6, pace: 378 },
 ];
+
+/** The run records those runs set, as Progress works them out. */
+const runListRecords = runRecords(
+  defaultSettings("2026-11-23", "UTC"),
+  runList.map((run, index) => ({
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    revision: 1,
+    updatedAt: `${run.date}T07:00:00.000Z`,
+    data: {
+      kind: "run",
+      date: run.date,
+      distanceKm: run.km,
+      minutes: (run.km * run.pace) / 60,
+      notes: "",
+    },
+  })),
+);
 
 /**
  * The pace trend across those runs, oldest first, drawn as Progress draws
@@ -794,7 +816,7 @@ function ProgressTabs({ active }: { active: (typeof progressTabs)[number] }) {
 
 /**
  * Progress → Runs, the screen the runs review reads from: the easy run pace
- * trend and every run, newest first. The comparison with each run's pace
+ * trend, the run records and every run, newest first. The comparison with each run's pace
  * target is the assistant's, so the screen itself stays as it is.
  */
 function PaceScene() {
@@ -838,33 +860,57 @@ function PaceScene() {
           </span>
         </span>
       </Panel>
+      <span className="px-0.5 text-eyebrow tracking-wider text-muted-foreground uppercase">
+        {runRecordsCopy.title}
+      </span>
       <Panel className="divide-y divide-border">
-        {runList.map((run) => (
+        {runListRecords.map((record) => (
           <div
-            key={`${run.weekday} ${run.day}`}
-            className="flex min-h-10 items-center gap-2 px-3 py-2 whitespace-nowrap"
+            key={record.key}
+            className="flex items-center gap-2 px-3 py-2 whitespace-nowrap"
           >
-            <span className="w-[4.25rem] flex-none">
-              <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">
-                {run.weekday}
-              </span>{" "}
-              <span className="font-mono text-[0.75rem] font-semibold">
-                {run.day}
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{record.range}</span>
+              <span className="block truncate text-[0.6875rem] text-muted-foreground tabular-nums">
+                {record.detail}
               </span>
             </span>
-            <SessionSwatch kind="run" />
-            <span className="min-w-0 flex-1 truncate font-semibold max-sm:invisible">
-              Easy run
+            <span className="flex-none font-mono font-semibold tabular-nums">
+              {record.pace}
             </span>
-            <span className="font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums">
-              {run.km} km
-            </span>
-            <span className="w-11 flex-none text-right font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
-              {clockText(run.km * run.pace)}
-            </span>
-            <StatusCircle state="done" hidden />
           </div>
         ))}
+      </Panel>
+      <Panel className="divide-y divide-border">
+        {runList.map((run) => {
+          const [weekday, day, month] = formatShortDate(run.date).split(" ");
+          return (
+            <div
+              key={run.date}
+              className="flex min-h-10 items-center gap-2 px-3 py-2 whitespace-nowrap"
+            >
+              <span className="w-[4.25rem] flex-none">
+                <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">
+                  {weekday}
+                </span>{" "}
+                <span className="font-mono text-[0.75rem] font-semibold">
+                  {day} {month}
+                </span>
+              </span>
+              <SessionSwatch kind="run" />
+              <span className="min-w-0 flex-1 truncate font-semibold max-sm:invisible">
+                Easy run
+              </span>
+              <span className="font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums">
+                {run.km} km
+              </span>
+              <span className="w-11 flex-none text-right font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+                {clockText(run.km * run.pace)}
+              </span>
+              <StatusCircle state="done" hidden />
+            </div>
+          );
+        })}
       </Panel>
     </Screen>
   );

@@ -573,6 +573,52 @@ test("History compares a finished workout with its routine's previous session", 
   await expect(page.getByRole("region", { name: /^Since / })).toHaveCount(0);
 });
 
+test("Progress shows each exercise's record and the fastest easy run in each distance range", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  // The real Progress page with synthetic Strength A workouts, one corrected
+  // to a lighter squat, and easy runs beside an interval run and a run
+  // under 1 km.
+  await page.goto("/privacy?view=strength");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/progress-harness.tsx");
+  const card = (name: string) =>
+    page.locator("[data-slot=strength-card]", { hasText: name });
+  // The corrected 26 kg squat no longer counts; the heaviest set does.
+  const squat = card("Goblet squat").locator("[data-slot=strength-record]");
+  await expect(squat.getByRole("term")).toHaveText("Record · Mon 22 Dec");
+  await expect(squat.getByRole("definition")).toHaveText("24 kg × 8");
+  // A timed hold's record is its longest hold, and sides use the weaker side.
+  await expect(
+    card("Forearm plank").locator("[data-slot=strength-record]"),
+  ).toContainText("60 s");
+  await expect(
+    card("Supported one-arm row").locator("[data-slot=strength-record]"),
+  ).toContainText("14 kg × 12 each side");
+  // A card with one session has no record yet.
+  await expect(
+    card("Hammer curl").locator("[data-slot=strength-record]"),
+  ).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Page sections" })
+    .getByRole("link", { name: "Runs", exact: true })
+    .click();
+  const records = page.getByRole("region", { name: "Run records" });
+  await expect(records.getByRole("listitem")).toHaveText(
+    [
+      "1 to 5 kilometres: 5:30 per kilometre, 3.2 kilometres in 17 minutes 36 seconds on Tue 23 Dec",
+      "5 to 10 kilometres: 5:12 per kilometre, 6.2 kilometres in 32 minutes 14 seconds on Sat 3 Jan",
+      "10 to 21.1 kilometres: 5:50 per kilometre, 10.2 kilometres in 59 minutes 30 seconds on Sat 20 Dec",
+    ].map((spoken) => new RegExp(`^${spoken}`)),
+  );
+  await expect(records).toContainText(
+    "Fastest average pace in each distance range, from whole runs without set steps.",
+  );
+});
+
 for (const width of [320, 360])
   test(`shows five-character weights in full in History's set editor at ${width}px`, async ({
     page,
