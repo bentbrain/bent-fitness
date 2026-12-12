@@ -228,17 +228,19 @@ export function removeWeighIn(
 }
 
 /**
- * Brings back a weigh-in this device removed: its exact data on its date,
- * as a new record. It goes ahead only while no weigh-in is saved for that
- * date and the removed record hasn't come back, so a newer weigh-in stays
- * and the date never gets two.
+ * Restores the exact value while the date is still free. Keep Undo on the
+ * queued removal's record so choosing the cloud version discards both.
+ * After the removal syncs, the device has no revision and adds a new record.
  */
 export function restoreWeighIn(
   sync: WeighInSync,
   records: RecordEntry[],
   removed: SeenWeighIn,
 ): "saved" | "exists" | "failed" {
-  if (sync.latest(removed.id).data || weighInOn(records, removed.data.date))
-    return "exists";
-  return sync.put(removed.data) ? "saved" : "failed";
+  const original = sync.latest(removed.id);
+  if (original.data || weighInOn(records, removed.data.date)) return "exists";
+  const saved = original.revision
+    ? sync.put(removed.data, removed.id, original.revision)
+    : sync.put(removed.data);
+  return saved ? "saved" : "failed";
 }

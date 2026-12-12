@@ -241,6 +241,26 @@ describe("weigh-in edits and removals", () => {
     expect(weighIns.map((record) => record.data)).toEqual([weight(80.25)]);
   });
 
+  test("choosing the cloud weigh-in also discards Undo queued behind a stale removal", async () => {
+    const server = fitness();
+    const engine = await engineOn(server);
+    const seen = seenWeighIn(records(engine), weighInId);
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    server.records.set(weighInId, entry(2, 79));
+
+    expect(removeWeighIn(engine, seen)).toBe("saved");
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("saved");
+    expect(engine.getState().pending).toBe(2);
+    await engine.flush();
+    expect(engine.getState().conflict?.status).toBe("conflict");
+    await engine.useCloud();
+    await engine.flush();
+
+    expect(server.saves).toHaveLength(1);
+    expect(engine.getState()).toMatchObject({ pending: 0, conflict: null });
+    expect(shownWeight(engine)).toEqual(weight(79));
+  });
+
   test("Undo keeps a weigh-in another device saved for the date since", async () => {
     const server = fitness();
     const engine = await engineOn(server);
