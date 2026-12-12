@@ -61,7 +61,7 @@ export function RecordedPanel({ day, text, resultId }: { day: string; text: stri
 }
 
 /** The unfinished workout, with its elapsed time and a way back into it. */
-export function ResumePanel({ record }: { record: RecordEntry }) {
+export function ResumePanel({ record, grouped }: { record: RecordEntry; grouped: boolean }) {
   const navigation = useWeekNavigation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -79,9 +79,11 @@ export function ResumePanel({ record }: { record: RecordEntry }) {
         <AppText textRole="title" weight="heavy" accessibilityRole="header" className="flex-1">
           {workout.name}
         </AppText>
-        <AppText textRole="label" weight="medium" tone="muted">
-          {formatDate(workout.date)}
-        </AppText>
+        {!grouped ? (
+          <AppText textRole="label" weight="medium" tone="muted">
+            {formatDate(workout.date)}
+          </AppText>
+        ) : null}
       </View>
       <View className="flex-row items-baseline gap-4">
         <AppText

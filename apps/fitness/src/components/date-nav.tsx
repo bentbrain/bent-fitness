@@ -16,6 +16,7 @@ import {
   monthOf,
   stepDay,
 } from "@bent/fitness-contracts/date-nav";
+import { weekCopy } from "@bent/fitness-contracts/week";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
 import { useAccount } from "./account-context";
 import { fits } from "./fields";
@@ -56,13 +57,11 @@ let left: { path: DatePath; date: string; part: Part | null } | null = null;
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
  * over the full date or how far away it is, or the week on Week. ‹ and ›
  * step a day (a week on Week), the date opens the calendar, and on any
- * other day a full-width Back to today button names where it goes. Each
+ * other day Back to today returns to the current date. Each
  * change adds a browser history entry and is announced.
  *
- * The card keeps one height: Back to today's row is always reserved, and on
- * today the date moves down half a row to sit in the middle, so nothing
- * below moves when the button comes or goes. Week also reserves the line
- * that names the chosen day, and on today moves down half that line too.
+ * Week keeps Back to today beside the steps. Other screens reserve a row
+ * below them. The date stays centred when the action is hidden.
  */
 export function DateNav({
   path,
@@ -75,6 +74,7 @@ export function DateNav({
 }) {
   const { date, today } = useAccount();
   const nav = dateNav(screen, date, today);
+  const week = screen === "week";
   const root = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
@@ -133,7 +133,9 @@ export function DateNav({
       ref={root}
       data-slot="date-nav"
       className={cn(
-        "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
+        week
+          ? "flex items-center rounded-xl bg-muted px-1"
+          : "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
         className,
       )}
       data-feedback-private
@@ -142,19 +144,17 @@ export function DateNav({
       <div
         className={cn(
           "flex min-w-0 items-center gap-1 motion-safe:transition-transform",
-          // Half of Back to today's row and the gap above it (2.75rem +
-          // 0.375rem), and on Week half the chosen day's line too (0.8125rem
-          // at 1.4 line height).
-          !nav.away &&
-            (screen === "week"
-              ? "translate-y-[2.13125rem]"
-              : "translate-y-[1.5625rem]"),
+          week && "flex-1 gap-0",
+          !week && !nav.away && "translate-y-[1.5625rem]",
         )}
       >
         <Step path={path} part="previous" step={nav.previous} />
         <Button
           data-date-part="chooser"
-          className="@container grid min-h-11 min-w-0 flex-1 rounded-md px-2 py-1 text-center transition-colors hover:bg-muted"
+          className={cn(
+            "@container grid min-h-11 min-w-0 flex-1 content-center rounded-md px-2 py-1 text-center transition-colors hover:bg-muted",
+            week && "min-h-18 px-0 hover:bg-card",
+          )}
           aria-haspopup="dialog"
           aria-label={nav.chooseLabel}
           onClick={() => {
@@ -184,14 +184,9 @@ export function DateNav({
               <span className="truncate">{nav.detail}</span>
               <Icon name="down" size={14} />
             </span>
-            {screen === "week" && (
-              <span
-                className={cn(
-                  "max-w-full truncate text-meta text-muted-foreground tabular-nums",
-                  !nav.chosen && "invisible",
-                )}
-              >
-                {nav.chosen ?? "\u00a0"}
+            {nav.chosen && (
+              <span className="max-w-full truncate text-[min(0.8125rem,7.6cqi)] leading-[1.1375rem] text-muted-foreground tabular-nums">
+                {nav.chosen}
               </span>
             )}
           </span>
@@ -200,7 +195,12 @@ export function DateNav({
       </div>
       {nav.back ? (
         <Button
-          className={cn(outlineClass, "motion-safe:animate-fade-in")}
+          className={cn(
+            week
+              ? "grid min-h-11 min-w-11 justify-items-center rounded-lg px-1 text-xs font-semibold text-foreground no-underline hover:bg-card"
+              : outlineClass,
+            "motion-safe:animate-fade-in",
+          )}
           render={
             <Link
               to={path}
@@ -226,9 +226,11 @@ export function DateNav({
           }
         >
           <Icon name="return" size={18} />
-          <span className="truncate">{nav.back.text}</span>
+          <span className="truncate">
+            {week ? weekCopy.today : nav.back.text}
+          </span>
         </Button>
-      ) : (
+      ) : week ? null : (
         <span aria-hidden="true" className="invisible min-h-11" />
       )}
       <p ref={live} className="sr-only" aria-live="polite" />

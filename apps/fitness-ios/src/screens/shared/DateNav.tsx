@@ -12,6 +12,7 @@ import {
   monthOf,
   shortDay,
 } from "@bent/fitness-contracts/date-nav";
+import { weekCopy } from "@bent/fitness-contracts/week";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
 import { useAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
@@ -45,10 +46,11 @@ function useChangeDate(screen: DateScreen) {
  * The day Week, Food and Bodyweight show, in words: "Today" or "Fri 4 Dec"
  * over the full date or how far away it is, or the week on Week. ‹ and ›
  * step a day (a week on Week), the date opens the calendar, and on any
- * other day a full-width Back to today button names where it goes. The
+ * other day Back to today returns to the current day. The
  * three screens share the chosen day; new entries use it.
  *
- * The card keeps one height: Back to today's row is always laid out, and on
+ * On Week the return button sits beside the steps at standard text sizes.
+ * Other cards keep one height: Back to today's row is always laid out, and on
  * today the date moves down to centre across both rows, so nothing below
  * moves when the button comes or goes. Week also lays out the line that
  * names the chosen day, and on today moves down half that line too.
@@ -69,6 +71,7 @@ export function DateNav({
   const { date, today } = useAccount();
   const nav = dateNav(screen, date, today);
   const large = useLargeText();
+  const compact = screen === "week" && !large;
   const motion = useMotionAllowed();
   const navigation = useNavigation();
   const change = useChangeDate(screen);
@@ -136,6 +139,7 @@ export function DateNav({
       className={cn(
         "min-h-11 items-center justify-center rounded-control px-2 py-1 active:bg-card-alt",
         !large && "flex-1",
+        compact && "min-h-[72px]",
       )}
       testID="date-pick"
     >
@@ -148,13 +152,13 @@ export function DateNav({
         </AppText>
         <Symbol name="chevron.down" size={11} weight="semibold" tintColorClassName="accent-foreground-muted" />
       </View>
-      {screen === "week" ? (
+      {screen === "week" && (!compact || nav.chosen) ? (
         <AppText
           textRole="footnote"
           tone="muted"
           numeric
           {...line}
-          onLayout={(event) => setChosenLine(event.nativeEvent.layout.height)}
+          onLayout={compact ? undefined : (event) => setChosenLine(event.nativeEvent.layout.height)}
           className={cn("text-center", !nav.chosen && "opacity-0")}
         >
           {nav.chosen ?? " "}
@@ -162,6 +166,28 @@ export function DateNav({
       ) : null}
     </Pressable>
   );
+  if (compact) {
+    return (
+      <View testID="date-nav" className={cn("flex-row items-center rounded-card bg-card-alt px-1", className)}>
+        {steps("previous")}
+        {chooser}
+        {steps("next")}
+        {nav.back ? (
+          <Button
+            label={weekCopy.today}
+            icon="arrow.uturn.backward"
+            size="compact"
+            tone="bare"
+            accessibilityLabel={nav.back.label}
+            onPress={() => change(today)}
+            testID="date-today"
+            className="min-h-11 flex-col gap-0 px-1"
+          />
+        ) : null}
+      </View>
+    );
+  }
+
   const back = (
     <Button
       // On today the button is laid out unseen, at the size it will have.

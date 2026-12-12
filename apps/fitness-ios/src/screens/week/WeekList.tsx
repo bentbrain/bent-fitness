@@ -1,6 +1,5 @@
-import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
-import { planStateLabel } from "@bent/fitness-contracts/logbook";
-import { dayInfo, sessionFactsText, weekCopy, weekDays, weekSessionRows } from "@bent/fitness-contracts/week";
+import { completedActivity } from "@bent/fitness-contracts/domain";
+import { dayInfo, weekDayDisplay, weekCopy, weekDays, weekSessionRows } from "@bent/fitness-contracts/week";
 import { Pressable, View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { SessionSwatch } from "../../ui/SessionSwatch";
@@ -13,39 +12,31 @@ import { activeWorkout } from "./logic";
 
 /**
  * One row per day: the weekday and date, each session's colour, name and
- * facts, and its status circle. The selected day is volt and today's date
+ * facts, and its status circle. The selected day is tinted and today's date
  * sits in a filled circle. Each row reads as one sentence, such as
  * "Fri 4 Dec, today, Strength B, planned, 35 min, 6 exercises".
  * Choosing a day calls `onChoose`, which opens its plan.
  */
-export function WeekList({ monday, onChoose }: { monday: string; onChoose: (day: string) => void }) {
+export function WeekList({
+  monday,
+  onChoose,
+  compact,
+}: {
+  monday: string;
+  compact: boolean;
+  onChoose: (day: string) => void;
+}) {
   const { settings, sync, today, date } = useConfiguredAccount();
   const activity = completedActivity(sync.records);
   const active = activeWorkout(sync.records)?.data;
   const large = useLargeText();
   return (
-    <View accessibilityLabel="Training week" testID="week-list">
+    <View accessibilityLabel="Training week" testID="week-list" className={cn(compact && "flex-row p-1")}>
       {weekDays(monday).map((day, index) => {
         const info = dayInfo(settings, activity, day, today);
         const selected = day === date;
-        const isToday = day === today;
-        const [weekday = "", number = ""] = formatShortDate(day).split(" ");
-        const sessions = weekSessionRows(settings, info, day, sync.records, active).map((row) => ({
-          ...row,
-          spoken: [row.name, planStateLabel(row.state, row.added).toLowerCase(), sessionFactsText(row.facts)]
-            .filter(Boolean)
-            .join(", "),
-        }));
-        const restState = info.state === "done" ? "done" : "rest";
-        const label = [
-          formatDate(day),
-          isToday ? "today" : undefined,
-          ...(sessions.length
-            ? sessions.map(({ spoken }) => spoken)
-            : [info.state === "done" ? `${weekCopy.rest}, ${info.status.toLowerCase()}` : weekCopy.rest]),
-        ]
-          .filter(Boolean)
-          .join(", ");
+        const sessions = weekSessionRows(settings, info, day, sync.records, active);
+        const { weekday, number, isToday, label, restState, marks } = weekDayDisplay(day, today, info, sessions);
         return (
           <Pressable
             key={day}
@@ -56,17 +47,21 @@ export function WeekList({ monday, onChoose }: { monday: string; onChoose: (day:
             accessibilityState={{ selected }}
             onPress={() => onChoose(day)}
             className={cn(
-              "min-h-16 flex-row items-center gap-3 px-4 py-3 active:opacity-70",
-              index > 0 && "border-t border-border",
-              selected && "bg-volt",
+              "items-center active:opacity-70",
+              compact ? "flex-1 gap-1 rounded-control py-2" : "min-h-16 flex-row gap-3 px-4 py-3",
+              !compact && index > 0 && "border-t border-border",
+              selected && "bg-primary-soft",
+              compact && selected && "border border-primary-line",
               large && "flex-col items-stretch",
             )}
           >
-            <View className={cn("flex-row items-center gap-2", !large && "w-[58px]")}>
+            <View
+              className={cn("items-center", compact ? "gap-0.5" : "flex-row gap-2", !large && !compact && "w-[58px]")}
+            >
               <AppText
                 weight="semibold"
-                tone={selected ? "onVolt" : "muted"}
-                className={cn("text-[12px] leading-4 tracking-[0.6px] uppercase", !large && "w-8")}
+                tone="muted"
+                className={cn("text-[12px] leading-4 tracking-[0.6px] uppercase", !large && !compact && "w-8")}
               >
                 {weekday}
               </AppText>
@@ -74,20 +69,33 @@ export function WeekList({ monday, onChoose }: { monday: string; onChoose: (day:
                 className={cn(
                   "items-center justify-center rounded-full",
                   large ? "min-h-7 min-w-7 px-1.5" : "size-7",
-                  isToday && (selected ? "bg-volt-foreground" : "bg-primary"),
+                  isToday && "bg-primary",
                 )}
               >
-                <AppText
-                  weight="bold"
-                  numeric
-                  tone={isToday ? (selected ? "volt" : "inverse") : selected ? "onVolt" : "default"}
-                  className="text-[16px] leading-5"
-                >
+                <AppText weight="bold" numeric tone={isToday ? "inverse" : "default"} className="text-[16px] leading-5">
                   {number}
                 </AppText>
               </View>
             </View>
-            {sessions.length ? (
+            {compact ? (
+              <View className="h-4 flex-row items-center justify-center gap-1">
+                {typeof marks === "number" ? (
+                  <AppText textRole="label" weight="semibold">
+                    {marks}
+                  </AppText>
+                ) : marks.length ? (
+                  marks.map((session) =>
+                    session.swatch ? (
+                      <SessionSwatch key={session.key} kind={session.swatch} size="sm" />
+                    ) : (
+                      <StatusCircle key={session.key} state={session.state} size={16} hidden />
+                    ),
+                  )
+                ) : (
+                  <StatusCircle state={restState} size={16} hidden />
+                )}
+              </View>
+            ) : sessions.length ? (
               <View className={cn("gap-2.5", !large && "flex-1")}>
                 {sessions.map((session) => (
                   <View key={session.key} className="flex-row items-center gap-3">
@@ -95,34 +103,24 @@ export function WeekList({ monday, onChoose }: { monday: string; onChoose: (day:
                     <View className="flex-1 gap-1">
                       <AppText
                         weight="semibold"
-                        tone={selected ? "onVolt" : "default"}
                         numberOfLines={large ? undefined : 1}
                         className="text-[17px] leading-[22px]"
                       >
                         {session.name}
                       </AppText>
-                      <SessionFactsLine facts={session.facts} kind={session.kind} onVolt={selected} />
+                      <SessionFactsLine facts={session.facts} kind={session.kind} />
                     </View>
-                    <StatusCircle
-                      state={session.state}
-                      added={session.added}
-                      surface={selected ? "volt" : "card"}
-                      hidden
-                    />
+                    <StatusCircle state={session.state} added={session.added} hidden />
                   </View>
                 ))}
               </View>
             ) : (
               <View className={cn("flex-row items-center gap-3", !large && "flex-1")}>
                 <View className="size-2.5" />
-                <AppText
-                  weight="semibold"
-                  tone={selected ? "onVolt" : "muted"}
-                  className="flex-1 text-[17px] leading-[22px]"
-                >
+                <AppText weight="semibold" tone="muted" className="flex-1 text-[17px] leading-[22px]">
                   {weekCopy.rest}
                 </AppText>
-                <StatusCircle state={restState} surface={selected ? "volt" : "card"} hidden />
+                <StatusCircle state={restState} hidden />
               </View>
             )}
           </Pressable>
