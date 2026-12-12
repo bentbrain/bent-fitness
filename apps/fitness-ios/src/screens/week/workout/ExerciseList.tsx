@@ -77,12 +77,14 @@ function useSetFocus() {
 export function useSetAction({
   inputs,
   restOverride,
+  restStart,
   hold,
   onRestStarted,
   onMarked,
 }: {
   inputs: WorkoutInputs;
   restOverride?: number | null;
+  restStart: RestStart | null;
   hold?: HoldTimer;
   /** Called with the rest a saved set action started, for its full length. */
   onRestStarted?: (rest: RestStart) => void;
@@ -103,7 +105,7 @@ export function useSetAction({
         const next = applySetChange(value, ei, si, change, { startRest: true, now: at, restSeconds: restOverride });
         replaced = next.restUntil !== value.restUntil ? value.restUntil : null;
         started = startedRest(value.restUntil, next.restUntil, at);
-        marked = markUndo(value, next, place);
+        marked = markUndo(value, next, place, restStart);
         return next;
       },
     });

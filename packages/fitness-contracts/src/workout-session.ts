@@ -1,4 +1,5 @@
 import type { Workout } from "./domain";
+import type { RestStart } from "./timing";
 
 /*
  * The workout logger's set rules, shared by the website and the iPhone app:
@@ -95,6 +96,8 @@ export type MarkUndo = {
   after: Mark;
   restBefore: number | null;
   restAfter: number | null;
+  /** The earlier rest's full length, when this device saw it start. */
+  restStartBefore: RestStart | null;
 };
 
 const markOf = ({ done, skipped }: SetEntry): Mark => ({ done, skipped });
@@ -104,6 +107,7 @@ export function markUndo(
   before: Workout,
   after: Workout,
   place: SetPlace,
+  restStart: RestStart | null = null,
 ): MarkUndo | null {
   const was = before.exercises[place.exerciseIndex]?.sets[place.setIndex];
   const now = after.exercises[place.exerciseIndex]?.sets[place.setIndex];
@@ -115,6 +119,8 @@ export function markUndo(
     after: markOf(now),
     restBefore: before.restUntil,
     restAfter: after.restUntil,
+    restStartBefore:
+      restStart?.deadline === before.restUntil ? restStart : null,
   };
 }
 

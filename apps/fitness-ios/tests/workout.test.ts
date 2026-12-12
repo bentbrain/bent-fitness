@@ -300,15 +300,19 @@ describe("saving typed values", () => {
     expect(plan.workout.restUntil).toBeNull();
   });
   test("Undo after Done saves only the mark and rest, and keeps typed values on the iPhone", () => {
-    const workout = fresh();
+    const workout = { ...fresh(), restUntil: 85_000 };
+    const restStart = { deadline: workout.restUntil, seconds: 135 };
     const done = applySetChange(workout, 0, 0, { done: true, skipped: false }, { startRest: true, now: 0 });
-    const undo = markUndo(workout, done, { exerciseIndex: 0, setIndex: 0 });
+    const place = { exerciseIndex: 0, setIndex: 0 };
+    const undo = markUndo(workout, done, place, restStart);
     if (!undo) throw new Error("Expected an undo");
     const buffer = { "0:1:value": { text: "7", base: "0", units: "kg" as const } };
     const plan = planCommit(done, buffer, "kg", { keys: [], change: (w) => undoMark(w, undo) ?? w });
     if (plan.status !== "ready") throw new Error("Expected a save");
     expect(plan.done).toEqual([]);
     expect(plan.workout).toEqual(workout);
+    expect(recordedLength(undo.restStartBefore, plan.workout.restUntil)).toBe(135);
+    expect(markUndo(workout, done, place, { ...restStart, deadline: 70_000 })?.restStartBefore).toBeNull();
   });
   test("a weight typed in another unit saves in the unit it was typed in", () => {
     const plan = planCommit(fresh(), { "0:0:loadKg": { text: "22.05", base: "0", units: "lb" } }, "kg");

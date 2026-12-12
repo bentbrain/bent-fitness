@@ -248,7 +248,14 @@ export function WorkoutEditor({
   const selected = selectedSet(workout, chosen);
   // The last Done or Skip, for Undo. Only the latest is kept.
   const [lastMark, setLastMark] = useState<MarkUndo | null>(null);
-  const setAction = useSetAction({ inputs, restOverride, hold, onRestStarted: setRestStart, onMarked: setLastMark });
+  const setAction = useSetAction({
+    inputs,
+    restOverride,
+    restStart,
+    hold,
+    onRestStarted: setRestStart,
+    onMarked: setLastMark,
+  });
   function act(place: SetPlace, change: Partial<SetEntry>) {
     const saved = setAction(place, change);
     if (saved && (change.done !== undefined || change.skipped !== undefined)) releaseChosen(place);
@@ -282,7 +289,7 @@ export function WorkoutEditor({
     if (restMoved) {
       // The rest Done started ends early, and its alert with it.
       if (lastMark.restBefore !== null) noteRestReplaced(lastMark.restAfter, at);
-      setRestStart(null);
+      setRestStart(lastMark.restStartBefore);
     }
     setChosen(lastMark.place);
     return true;

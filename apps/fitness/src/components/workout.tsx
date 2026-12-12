@@ -276,7 +276,7 @@ export function WorkoutEditor({
           restSeconds: restOverride,
         });
         started = startedRest(current.restUntil, next.restUntil, at);
-        marked = markUndo(current, next, place);
+        marked = markUndo(current, next, place, restStart);
         return next;
       },
     });
@@ -354,7 +354,7 @@ export function WorkoutEditor({
     setLastMark(null);
     if (restMoved) {
       clock.set(at);
-      setRestStart(null);
+      setRestStart(lastMark.restStartBefore);
     }
     setChosen(place);
     // Undo leaves the bar, so focus goes to the set's Done.
