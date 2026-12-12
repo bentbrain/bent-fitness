@@ -53,12 +53,12 @@ type Features = [number, number, number, number];
 
 // Half width, smile depth, shape (smile, round, laugh) and tilt.
 const mouths: Record<KetExpression, Features> = {
-  default: [0, 0, 2, 0],
+  default: [0.32, 0, 2, 0],
   nudge: [0.132, 0, 1, 0],
   focus: [0.163, 0.058, 0, 0.12],
-  wink: [0, 0, 2, 0],
+  wink: [0.32, 0, 2, 0],
   rest: [0.148, 0.06, 0, 0],
-  celebrate: [0, 0, 2, 0],
+  celebrate: [0.32, 0, 2, 0],
 };
 
 function hop(seconds: number) {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext } from "react";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 
@@ -52,8 +52,6 @@ export function useChangeThemePreference() {
   return useContext(ThemePreferenceContext).change;
 }
 
-const changeEvent = "fitness-theme-change";
-
 /**
  * Saves the Appearance setting for a year and applies it to the page at
  * once, so the next server render matches what the person sees now.
@@ -73,32 +71,4 @@ export function saveThemePreference(theme: ThemePreference) {
     const scheme = meta.dataset.scheme === "dark" ? "dark" : "light";
     meta.content = themeColors[theme === "system" ? scheme : theme];
   }
-  window.dispatchEvent(new Event(changeEvent));
-}
-
-const darkQuery = "(prefers-color-scheme: dark)";
-
-function subscribe(onChange: () => void) {
-  const media = matchMedia(darkQuery);
-  media.addEventListener("change", onChange);
-  window.addEventListener(changeEvent, onChange);
-  return () => {
-    media.removeEventListener("change", onChange);
-    window.removeEventListener(changeEvent, onChange);
-  };
-}
-
-function current(): Appearance {
-  const root = document.documentElement.classList;
-  if (root.contains("dark")) return "dark";
-  if (root.contains("light")) return "light";
-  return matchMedia(darkQuery).matches ? "dark" : "light";
-}
-
-/**
- * The appearance the page shows now, for drawings that CSS can't recolour,
- * such as Ket's animation. The server's render assumes light.
- */
-export function useAppearance(): Appearance {
-  return useSyncExternalStore(subscribe, current, () => "light");
 }
