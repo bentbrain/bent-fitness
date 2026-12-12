@@ -6,7 +6,7 @@ import { defaultSettings } from "@bent/fitness-contracts/domain";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
 import { runCopy } from "@bent/fitness-contracts/running";
 import { searchGroups } from "@bent/fitness-contracts/search";
-import { editCopy, weekCopy } from "@bent/fitness-contracts/week";
+import { editCopy, sessionCopy, weekCopy } from "@bent/fitness-contracts/week";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolRequestParamsSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -35,15 +35,33 @@ test("the user guide covers shared pages, setup choices and recording controls",
     setupCopy.choose.template.title,
     setupCopy.choose.manual.title,
     setupCopy.choose.assistant.title,
-    editCopy.edit,
-    weekCopy.reset,
-    weekCopy.schedule,
     runCopy.edit,
     runCopy.schedule,
     runCopy.save,
     weighInCopy.save,
   ])
     expect(guide).toContain(`**${label}**`);
+});
+
+test("Change your week names the controls for moving and saving sessions", () => {
+  const section = guide.split("## Change your week\n")[1]?.split("\n## ")[0];
+  for (const label of [
+    editCopy.edit,
+    editCopy.moveHere,
+    editCopy.duplicate,
+    editCopy.delete,
+    sessionCopy.add,
+    sessionCopy.addRun,
+    sessionCopy.addStructuredRun,
+    editCopy.undo,
+    editCopy.redo,
+    editCopy.save,
+    editCopy.cancel,
+    editCopy.continue,
+    weekCopy.reset,
+    weekCopy.schedule,
+  ])
+    expect(section).toContain(`**${label}**`);
 });
 
 // The first columns identify each row. The last column is free-form guidance.

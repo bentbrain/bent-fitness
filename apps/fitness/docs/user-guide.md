@@ -22,7 +22,16 @@ Use **Search or start…** on the website or **Search** on iPhone to find a sess
 
 In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. Fitness uses your account timezone.
 
-**For a one-off change**, choose **Edit week**. Drag a session by its handle to another day in the same week. On the website you can also focus the handle and use the up and down arrows. Select sessions to **Duplicate** or **Delete** them. Use **Add session** to put a routine, easy run or structured run alongside another session. Changes save as you go. Use **Undo** or **Redo** while editing, then choose **Done**.
+**For a one-off change**, choose **Edit week** on the website or iPhone. Your changes stay in a draft as you switch weeks.
+
+- Drag a session to another day in the same week, including a rest day. On the website, you can also focus the handle and use the up and down arrows.
+- To move sessions to another week, select them, use the arrows above the list to switch weeks and choose **Move here** on the destination day.
+- Select sessions to **Duplicate** or **Delete** them. Past days and days with a started or recorded session keep their existing sessions. You can still use **Add session** to add a routine, **Easy run** or **Structured run** for today or a future date.
+- Use **Undo** and **Redo** across weeks. If a workout syncs after you edit that day, undo the changes to the locked day before saving.
+
+Choose **Save** to apply your changes across all weeks at once. **Cancel** discards the draft. On the website, Escape also discards the draft unless you're dragging a session. During a drag, Escape cancels just the drag.
+
+If you have unsaved changes when you open **Structured run** or **Edit the repeating schedule**, choose **Save and continue** to save the draft and leave the editor. **Cancel** keeps the draft open.
 
 **Reset week to repeating plan** clears changes and extra sessions for that week, even on earlier days. Days with a started or recorded session keep all their sessions.
 
