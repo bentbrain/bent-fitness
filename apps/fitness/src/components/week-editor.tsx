@@ -491,9 +491,11 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
     const pointerCancel = (event: globalThis.PointerEvent) => {
       if (press.current?.pointer === event.pointerId) end();
     };
+    // Catch Escape before the dialog treats it as Cancel.
     const keyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape" && press.current?.dragging) {
         event.preventDefault();
+        event.stopPropagation();
         end();
       }
     };
@@ -504,14 +506,14 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
     window.addEventListener("pointermove", pointerMove);
     window.addEventListener("pointerup", pointerUp);
     window.addEventListener("pointercancel", pointerCancel);
-    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keydown", keyDown, true);
     window.addEventListener("touchmove", touchMove, { passive: false });
     return () => {
       end();
       window.removeEventListener("pointermove", pointerMove);
       window.removeEventListener("pointerup", pointerUp);
       window.removeEventListener("pointercancel", pointerCancel);
-      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keydown", keyDown, true);
       window.removeEventListener("touchmove", touchMove);
     };
   }, []);

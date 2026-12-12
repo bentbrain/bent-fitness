@@ -1475,7 +1475,7 @@ export function saveWeekDraft(
         (active.has(day) && !opened.active.has(day)),
     )
   )
-    return editCopy.stale;
+    return editCopy.activityChanged;
   if (requiredContract(draft) > sync.storedContract) return editCopy.newer;
   return sync.put(draft, settingsId, latest.revision)
     ? null
@@ -1497,9 +1497,8 @@ export function recordWeekEdit(
 }
 
 /**
- * Steps back or forward one change. It goes ahead only while the plan is
- * still as that change left it, and leaves past days and days with a
- * recorded or started session as they are.
+ * Undo only rolls back unsaved edits, so it can unwind a conflict after
+ * a workout syncs. Redo and Save still check the affected dates.
  */
 function stepWeekEdit(
   history: WeekEditHistory,
@@ -1519,6 +1518,7 @@ function stepWeekEdit(
       : [edit.before, edit.after];
   if (!sameData(latest, current)) return { error: editCopy.changed };
   if (
+    direction === "redo" &&
     editedDates(current, target).some(
       (day) =>
         !sameData(
@@ -1563,7 +1563,9 @@ export const editCopy = {
   saveFirst: "Save your changes before leaving the editor?",
   continue: "Save and continue",
   stale:
-    "Your plan or activity changed. Cancel and reopen the editor to see the latest version.",
+    "Your plan changed. Cancel and reopen the editor to see the latest version.",
+  activityChanged:
+    "A day you edited is now locked. Undo the changes to that day and save again.",
   moveHere: "Move here",
   moveTo: (day: string) => `Move here, ${day}`,
   undo: "Undo",

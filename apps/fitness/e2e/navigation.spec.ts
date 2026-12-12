@@ -3354,6 +3354,22 @@ test("week changes stay in one draft until Save, Cancel or Escape", async ({
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await editWeek(page);
   await move();
+  // The first Escape cancels only the drag. The second cancels the draft.
+  const rows = editor.getByRole("listitem");
+  const handle = rows.nth(1).locator("[data-drag-handle]").first();
+  const source = await handle.boundingBox();
+  const rest = await rows.nth(3).boundingBox();
+  if (!source || !rest) throw Error("Missing week editor rows");
+  const x = source.x + source.width / 2;
+  await page.mouse.move(x, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, rest.y + rest.height / 2, { steps: 8 });
+  await expect(rows.nth(3)).toHaveAttribute("data-over");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(handle).toBeVisible();
+  await expect(rows.nth(3)).toContainText("Rest");
+  await expect(mondaySessions).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(editor).toBeHidden();
   await editWeek(page);
