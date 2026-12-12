@@ -142,7 +142,7 @@ test("Week shows a read-only plan inline and honours saved workout links", async
   ).toHaveCount(0);
   const preview = page.locator("[data-slot=plan-exercise]").first();
   await preview
-    .getByRole("button", { name: "Goblet squat", exact: true })
+    .getByRole("button", { name: "Goblet squat details", exact: true })
     .click();
   await expect(preview.locator("[data-slot=plan-details]")).toContainText(
     "Last time",
@@ -171,7 +171,7 @@ test("Week shows a read-only plan inline and honours saved workout links", async
   ).toBeVisible();
   await expect(page).toHaveTitle("Week · Fitness · bent.build");
   await expect(
-    preview.getByRole("button", { name: "Goblet squat", exact: true }),
+    preview.getByRole("button", { name: "Goblet squat details", exact: true }),
   ).toBeFocused();
   await page.screenshot({
     path: `private/screenshots/workout-plan-${info.project.name}.png`,
@@ -609,7 +609,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     .locator("[data-slot=exercise-tile]")
     .filter({ hasText: "Goblet squat" })
     .click();
-  await expect(page).toHaveURL(/guides\?exercise=squat/);
+  await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=squat$/);
   for (const target of [
     "[data-slot=exercise-detail] [data-slot=fact-list]",
     "[data-slot=content]",
@@ -622,6 +622,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     await expect(page.locator("html")).toHaveCSS("cursor", "crosshair");
     await page.locator(target).dispatchEvent("click");
     await expect(payloads).not.toContainText(privateRoutine);
+    await expect(payloads).not.toContainText("2026-01-05");
   }
 });
 
@@ -3337,6 +3338,10 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   await expect(
     page.getByRole("button", { name: "Done", exact: true }),
   ).toBeFocused();
+  if (isMobile) {
+    await expect(page.locator("[data-slot=week-board]")).toBeHidden();
+    await expect(dateChooser(page)).toBeVisible();
+  }
   const rows = editor.getByRole("listitem");
   const sessions = (day: number) => rows.nth(day).locator("[data-session]");
   const handles = (day: number) => rows.nth(day).locator("[data-drag-handle]");
@@ -3418,10 +3423,15 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   await expect(sessions(6)).toHaveText(["Easy run"]);
   if (isMobile) {
     // A held touch on the handle picks Sunday's run up and drops it on Saturday.
-    await handles(6).first().scrollIntoViewIfNeeded();
+    await expect(handles(6).first()).toBeInViewport({ ratio: 1 });
     const run = await handles(6).first().boundingBox();
     const saturday = await rows.nth(5).boundingBox();
     if (!run || !saturday) throw Error("Missing week editor rows");
+    const tabs = await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .boundingBox();
+    if (!tabs) throw Error("Missing mobile navigation");
+    expect(run.y + run.height).toBeLessThanOrEqual(tabs.y);
     const touch = await page.context().newCDPSession(page);
     const x = run.x + run.width / 2;
     const at = (y: number) => [{ x, y }];

@@ -115,6 +115,7 @@ export function WeekScreen() {
   return (
     <Dashboard
       title="Week"
+      editingWeek={editing}
       dock={<ProposalNotice />}
       actions={
         !editing && <EditWeekLink ref={edit} onClick={() => toggle(true)} />

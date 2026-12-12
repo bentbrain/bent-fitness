@@ -113,6 +113,7 @@ export function WorkoutList({
                 <span className="grid min-w-0 gap-1">
                   <span className="flex items-center gap-x-1 sm:gap-x-2">
                     <Button
+                      aria-label={`${ex.name} details`}
                       aria-expanded={current}
                       aria-controls={current ? detailsId : undefined}
                       onClick={() => select(current ? null : i)}

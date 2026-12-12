@@ -41,12 +41,14 @@ export function Dashboard({
   actions,
   aside,
   dock,
+  editingWeek = false,
   children,
 }: {
   title: "Week" | "Exercises" | "Food" | "Progress" | "Bodyweight";
   actions?: ReactNode;
   aside?: ReactNode;
   dock?: ReactNode;
+  editingWeek?: boolean;
   children: ReactNode;
 }) {
   const { sync, date, today } = useAccount();
@@ -66,7 +68,7 @@ export function Dashboard({
           </span>
         </div>
         <div data-slot="page-actions" className="flex items-center gap-3">
-          {week && (
+          {week && !editingWeek && (
             <Button
               className="flex min-h-11 items-center gap-1 text-meta font-semibold text-foreground lg:hidden"
               aria-expanded={full}
@@ -127,13 +129,16 @@ export function Dashboard({
                   }
                 />
               )}
-              <WeekTotals monday={monday} records={sync.records} />
-              <WeekList
-                path={path}
-                monday={monday}
-                full={full}
-                onChoose={() => setFull(false)}
-              />
+              {/* On phones the editable days replace the read-only overview. */}
+              <div className={cn("contents", editingWeek && "max-lg:hidden")}>
+                <WeekTotals monday={monday} records={sync.records} />
+                <WeekList
+                  path={path}
+                  monday={monday}
+                  full={full}
+                  onChoose={() => setFull(false)}
+                />
+              </div>
             </Card>
             {path !== "/food" && <FoodSummary />}
           </div>

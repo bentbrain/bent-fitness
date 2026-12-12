@@ -138,7 +138,7 @@ export function DateNav({
         <Step path={path} part="previous" step={nav.previous} />
         <Button
           data-date-part="chooser"
-          className="@container grid min-h-16 min-w-0 flex-1 content-center rounded-md py-1 text-center transition-colors hover:bg-card"
+          className="@container grid min-h-16 min-w-0 flex-1 content-center rounded-md text-center transition-colors hover:bg-card"
           aria-haspopup="dialog"
           aria-label={nav.chooseLabel}
           onClick={() => {
