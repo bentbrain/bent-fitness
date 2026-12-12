@@ -1,0 +1,91 @@
+# Using bent Fitness
+
+Open [Fitness](https://fitness.bent.build) to plan your week, record a session or log a meal. Sign in with the same account on the website and iPhone to see what you recorded on either device.
+
+[First plan](#choose-your-first-plan) · [Week](#change-your-week) · [Strength](#record-a-strength-workout) · [Runs](#plan-and-record-a-run) · [Food](#log-food) · [Progress and bodyweight](#check-progress-and-correct-a-result) · [iPhone and Apple Watch](#use-iphone-and-apple-watch) · [Sync and privacy](#manage-your-data) · [Assistants and MCP](mcp.md)
+
+## Choose your first plan
+
+1. Select **Create account** or **Sign in** and verify your primary email. If access is by invitation, use the invited address. For iPhone, open the [beta page](https://fitness.bent.build/beta) when enrolment is open and follow the TestFlight invitation.
+2. Under **About you**, enter your goal, experience, training days per week including runs, equipment and display units. Choose **Continue**.
+3. Choose how to set up your week.
+
+| Choice                     | What to do                                                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start from a template**  | Review the suggested days and exercises. Choose **Show all templates** to compare plans or **Use this plan** to start.                                                                          |
+| **Build it myself**        | Set at least one strength day, add a routine and choose its exercises. Choose **Save my plan**.                                                                                                 |
+| **Plan with an assistant** | When available, this saves your details with an empty week. [Connect your assistant](mcp.md#connect-an-assistant), ask for a plan and review it in Fitness. Your week fills in when you accept. |
+
+Use **Search or start…** on the website or **Search** on iPhone to find a session, an exercise in your routines or an action like adding a weigh-in.
+
+## Change your week
+
+In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. Fitness uses your account timezone.
+
+**For a one-off change**, choose **Edit week**. Drag a session by its handle to another day in the same week. On the website you can also focus the handle and use the up and down arrows. Select sessions to **Duplicate** or **Delete** them. Use **Add session** to put a routine, easy run or structured run alongside another session. Changes save as you go. Use **Undo** or **Redo** while editing, then choose **Done**.
+
+**Reset week to repeating plan** clears changes and extra sessions for that week, even on earlier days. Days with a started or recorded session keep all their sessions.
+
+**For a change every week**, choose **Edit the repeating schedule** in the week editor or open **Repeating week** from Settings. Set the start date and choose Strength, Run or Rest for each day. Under **Routines**, edit exercises, sets, ranges and rest times. Choose **Save settings**. Strength days cycle through your routines in order. For example, with three strength days and two routines, you get A, B, A one week and B, A, B the next.
+
+## Record a strength workout
+
+1. Open today's routine in **Week** and choose **Start workout**. To log a workout you already did, open its original date and use **Log workout for** that date. **Do this workout today** records it today.
+2. Open **Exercises** for the setup, movement and recording instructions. Watch the tutorial before trying a new exercise. Some illustrations use AI. Use **Report a problem with this illustration** if a picture looks wrong.
+3. For each set, enter the weight where applicable and the reps or seconds. Fill in both sides when shown. **Reps left** means how many more you could have done. Tick **Controlled** if you kept control throughout the set.
+4. Choose **Done** to record the set and start the rest timer. Adjust or skip the rest as needed. Use **Skip** for a set you didn't do. **Undo** reverses the last Done or Skip.
+5. Add any session notes. Once every set is done or skipped, choose **Finish**. If you leave early, open **Resume workout** in Week to continue.
+
+Check **Last time** for your previous results. To help Fitness suggest a weight you have, update **Your equipment** in Settings. Enter the weight of one dumbbell for each size.
+
+## Plan and record a run
+
+Open a run in **Week** and choose **View run plan**, or choose **Plan a run** on a rest day. For intervals, add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
+
+Choose time or distance for each step. To set a pace range, enter both bounds in minutes and seconds per kilometre, faster pace first. Check whether the run applies to **This date** or repeats weekly, then choose **Save run plan**.
+
+After the run, open its day and the run you completed. Enter minutes, kilometres and any notes, then choose **Save run**. On a rest day use **Record an unscheduled run**. If you recorded it with Apple Watch, [check Health sync](#import-weigh-ins-and-runs) before entering it again.
+
+## Log food
+
+1. In **Food**, check the date. Choose **Add meal** on the website or type the name and tap **Add** on iPhone.
+2. Enter a name, calories in kcal and protein in grams. To reuse this serving, tick **Add to Saved meals**. Choose **Add food** and check the day's totals.
+3. Choose **Change targets** to set daily calories and protein or track carbs, fat and fibre. Save your settings.
+
+Tap a meal under **Saved meals** to log it once. Use **Manage saved meals** on the website or **Manage** on iPhone to remove a shortcut. Previous entries stay in your log.
+
+To repeat yesterday's breakfast, select today as the destination, open **Repeat meals** and choose **By date**. Pick yesterday, tick the items, adjust each portion with the minus and plus buttons and add the selection. **Recent** also works if you can't remember the date.
+
+To fix a meal, open its day, choose **Edit** beside the entry and select **Save food changes**. Use **Remove** to delete a duplicate.
+
+## Check progress and correct a result
+
+Open **Progress** to compare planned sessions with completed ones, review last week and see trends. **Strength** breaks results down by exercise. **Runs** shows your running history. A session recorded on a different day still counts as training, but it doesn't complete the original day's plan.
+
+- In **Bodyweight**, check the date and units, enter your weight and choose **Save weigh-in**. Use **Edit** to change that day's value. The dashed line averages up to seven weigh-ins.
+- In **History**, open a strength session and choose **Correct workout**, edit the result and choose **Save correction**. **Restore original** removes the correction. Restore a removed strength workout under **Removed workouts**.
+- For a run, choose **Edit run** and **Save run changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
+
+## Use iPhone and Apple Watch
+
+In **Settings → Reminders** on iPhone, allow notifications, choose a time and decide whether to include rest days. Tap a reminder to open its day. Add the **Today** widget to your Home Screen or Lock Screen to see sessions and food totals.
+
+For strength training, open Fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
+
+For a run, check the plan on the Watch and tap **Start**. Or choose **Start on Apple Watch** on iPhone and open Fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+
+### Import weigh-ins and runs
+
+1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. Check the account and how much history to send. Select **Confirm and continue**.
+2. Tap **Choose Health access**. Allow Weight for weigh-ins and Workouts and Walking + Running Distance for runs. Other permissions can add details such as heart rate. The GPS route stays on the device.
+3. Check **Readable history**, tap **Start the first sync** and keep Fitness open until it finishes. Later imports run in the background and when you open the app.
+
+If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → bent Fitness** on iPhone. Sending a run without distance records 0 km.
+
+**Signing out leaves Apple Health sync connected.** Choose **Disconnect** in the Apple Health settings in Fitness to stop future imports. Entries already in Fitness stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
+
+## Manage your data
+
+Let changes finish syncing before switching devices or signing out. After working offline on iPhone, reconnect and open Fitness. If the website shows **Needs attention**, read the message and retry the connection. If two devices changed the same record, choose **Export pending changes** before using the cloud version. The cloud version replaces your local draft.
+
+Under **Settings → Data**, choose **Export account data and photos** for a copy of your records and photos. Keep the file private. To permanently remove your account, choose **Delete account**, check the account shown and type `DELETE` to confirm. Records in Apple Health stay there. Read the [privacy notice](https://fitness.bent.build/privacy) for details.

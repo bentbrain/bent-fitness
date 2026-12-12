@@ -12,6 +12,14 @@ Run affected application checks and the public-source audit before publishing. P
 
 Use pull requests and conventional commits. Changes to `AGENTS.md` or to application, server, shared package or release code (including any change under `apps/`, `packages/` or `products/`, regardless of size) need an independent Sol review of the final head against the current base, recorded as the `Independent review` status; CI-only and other documentation-only pull requests merge once their checks pass. Never bypass protections or fabricate review statuses.
 
+## User documentation
+
+Every pull request that adds, changes or removes a user-facing feature must update the affected instructions in [the user guide](apps/fitness/docs/user-guide.md) or [the MCP guide](apps/fitness/docs/mcp.md) in the same pull request. This includes the website, iPhone, Apple Watch, shared rules, server behaviour, permission changes and releases that enable features. Cover changed labels, steps, defaults, limits, platform availability and what happens to existing data. Remove obsolete guidance. Verify the steps against each affected app and use synthetic examples.
+
+For assistant changes, check the MCP guide against the routes, scopes, tool schemas and prompts. Keep [the assistant reference](apps/fitness/docs/assistants.md) and `/llms.txt` in sync where they describe the change. Keep the tool inventory in the MCP guide and link to it elsewhere. Run `bun test tests/user-docs.test.ts` from `apps/fitness`. Extend the checks when a new feature has labels or contracts that can be verified automatically.
+
+Identify the updated sections in the PR description, or explain why the user instructions still apply. Reviewers should check the instructions against the final behaviour and flag missing or inaccurate guidance before merge.
+
 ## Review bar and non-goals
 
 Review and implement for people using Fitness normally on supported paths. Drop style nits, speculative edge cases and optional expansions rather than filing GitHub issues for them. File an issue only for a confirmed, realistic, user-impacting defect outside the current PR's scope, and label agent-filed issues `needs-triage`. Autonomous triage threads implement only issues the owner created or explicitly labelled `ready`.
