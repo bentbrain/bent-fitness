@@ -19,6 +19,7 @@ export {
   parseWeighIn,
   removeWeighIn,
   replacedWeighIn,
+  restoreWeighIn,
   roundedWeight,
   saveWeighIn,
   seenWeighIn,
@@ -28,7 +29,7 @@ export {
   weighInOn,
   weightLimits,
 } from "@bent/fitness-contracts/bodyweight";
-export type { Weigh, WeighInEdit } from "@bent/fitness-contracts/bodyweight";
+export type { SeenWeighIn, Weigh, WeighInEdit } from "@bent/fitness-contracts/bodyweight";
 
 /** A change in weight with its sign, such as "+0.4 kg"; "No change" when it rounds to zero. */
 export function weightChange(kg: number, units: Units) {

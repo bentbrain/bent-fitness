@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import {
@@ -18,6 +18,7 @@ import type { WeightChartRange } from "@bent/fitness-contracts/progress";
 import {
   parseWeighIn,
   removeWeighIn,
+  restoreWeighIn,
   roundedWeight,
   saveWeighIn,
   seenWeighIn,
@@ -64,6 +65,17 @@ import {
 /** The card these weigh-in parts sit on. */
 const cardClass = cn(surfaceClass, "mb-4 p-4.5");
 
+/**
+ * The last removal on this page, shown where Remove was pressed: the day's
+ * weigh-in or All weigh-ins. Undo brings back `undo` once.
+ */
+type Removal = {
+  from: "day" | "all";
+  message: string;
+  problem: boolean;
+  undo?: SeenWeighIn;
+};
+
 export function Bodyweight({
   sync,
   date,
@@ -81,9 +93,20 @@ export function Bodyweight({
   const [notice, setNotice] = useState("");
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
+  const [removal, setRemoval] = useState<Removal>();
   const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
   const weightInput = useRef<HTMLInputElement>(null);
   const dayHeading = useId();
+  // Where focus goes once a weigh-in Undo restored shows: the control
+  // for it in the list Undo was in, in place of the Undo button that went.
+  const focusRestored = useRef<{ list: Element; control: string }>(undefined);
+  useEffect(() => {
+    const target = focusRestored.current;
+    const element = target?.list.querySelector(target.control);
+    if (!(element instanceof HTMLElement)) return;
+    focusRestored.current = undefined;
+    element.focus();
+  });
   const daily = dailyWeights(sync.records);
   const onDay = weighInOn(sync.records, date);
   const points = weightChartPoints(daily, range);
@@ -103,6 +126,7 @@ export function Bodyweight({
     const outcome = saveWeighIn(sync, sync.records, result.data, editing);
     if (outcome.result === "saved") {
       setEditing(undefined);
+      setRemoval(undefined);
       setNotice(weighInCopy.saved(result.data.kg, units, result.data.date));
       setFormDate(date);
       setWeight("");
@@ -126,21 +150,30 @@ export function Bodyweight({
     setWeight(weighInValue(weigh.kg, units));
     setNotice("");
     setError("");
+    setRemoval(undefined);
     weightInput.current?.focus();
   }
   /** Removes the weigh-in the person confirmed, only while it's still the version they saw. */
   function remove(
     weigh: Weigh,
     seen: SeenWeighIn | undefined,
+    from: Removal["from"],
     source: string | undefined,
   ) {
     const outcome = removeWeighIn(sync, seen);
     if (outcome === "saved") {
-      setNotice(weighInCopy.removed(weigh.date));
+      setNotice("");
       setError("");
+      setRemoval({
+        from,
+        message: weighInCopy.removed(weigh.date),
+        problem: false,
+        undo: seen,
+      });
       return;
     }
     setNotice("");
+    setRemoval(undefined);
     const message =
       outcome === "changed"
         ? weighInMovedOn.removeChanged
@@ -154,8 +187,90 @@ export function Bodyweight({
           "The weigh-in wasn't removed. The save status at the top of the page shows why.",
       );
   }
+  /**
+   * Brings back the removed weigh-in once. When a weigh-in for its date
+   * arrived since, that one stays; when saving fails, Undo stays to try
+   * again.
+   */
+  function undo(removed: SeenWeighIn, source: string | undefined) {
+    if (!removal) return;
+    const outcome = restoreWeighIn(sync, sync.records, removed);
+    const { date: day, kg } = removed.data;
+    const list = document.activeElement?.closest(
+      "[data-slot=removal-notice]",
+    )?.parentElement;
+    if (outcome === "saved" && list)
+      focusRestored.current = {
+        list,
+        control:
+          removal.from === "day"
+            ? "[data-action=edit-day-weigh-in]"
+            : `[data-weigh-in-date="${day}"]`,
+      };
+    setRemoval({
+      from: removal.from,
+      problem: outcome !== "saved",
+      message:
+        outcome === "saved"
+          ? weighInCopy.restored(kg, units, day)
+          : outcome === "exists"
+            ? weighInCopy.restoreExists(day)
+            : weighInCopy.restoreFailed,
+      undo: outcome === "failed" ? removed : undefined,
+    });
+    if (outcome !== "saved" && source === "agent")
+      throw new Error(
+        outcome === "exists"
+          ? weighInCopy.restoreExists(day)
+          : "The weigh-in wasn't restored. The save status at the top of the page shows why.",
+      );
+  }
+  /**
+   * What the last removal from `from` did, with Undo while it can be
+   * undone. The status stays on the page while empty, so screen readers
+   * read what it gets.
+   */
+  const removalNotice = (from: Removal["from"], className: string) => {
+    const shown = removal?.from === from ? removal : undefined;
+    const removed = shown?.undo;
+    return (
+      <div
+        data-slot="removal-notice"
+        className={cn(
+          "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm",
+          shown && className,
+        )}
+      >
+        <p
+          role="status"
+          className="m-0 min-w-0 flex-1 text-done-soft-foreground empty:sr-only"
+        >
+          {shown && !shown.problem ? shown.message : ""}
+        </p>
+        {shown?.problem && (
+          <p
+            role="alert"
+            className="m-0 min-w-0 flex-1 text-missed-soft-foreground"
+          >
+            {shown.message}
+          </p>
+        )}
+        {removed && (
+          <Button
+            appearance="outline"
+            className={recordButtonClass}
+            aria-label={weighInCopy.undoLabel(removed.data.date)}
+            onClick={(_event, details) => undo(removed, details.source)}
+          >
+            <Icon name="undo" size={16} />
+            {weighInCopy.undo}
+          </Button>
+        )}
+      </div>
+    );
+  };
   /** The Remove button for a weigh-in, named `label`, which asks first. */
-  const removeButton = (weigh: Weigh, label: string) => {
+  const removeButton = (weigh: Weigh, label: string, from: Removal["from"]) => {
     const seen = seenWeighIn(sync.records, weigh.id);
     return (
       <ConfirmButton
@@ -170,7 +285,7 @@ export function Bodyweight({
         agentConfirm={`Removes the weigh-in for ${formatDate(weigh.date)}`}
         // Acts on the weigh-in the person saw, not a newer one.
         target={seen && seenTarget(seen)}
-        onConfirm={(source) => remove(weigh, seen, source)}
+        onConfirm={(source) => remove(weigh, seen, from, source)}
       >
         Remove
       </ConfirmButton>
@@ -261,16 +376,18 @@ export function Bodyweight({
                 appearance="outline"
                 className={recordButtonClass}
                 aria-label="Edit this weigh-in"
+                data-action="edit-day-weigh-in"
                 onClick={() => edit(onDay)}
               >
                 Edit
               </Button>
-              {removeButton(onDay, "Remove this weigh-in")}
+              {removeButton(onDay, "Remove this weigh-in", "day")}
             </div>
           </div>
         ) : (
           <p className={cn(emptyClass, "mb-0")}>{weighInCopy.none}</p>
         )}
+        {removalNotice("day", "mt-3")}
       </section>
       <form
         className={cn(cardClass, "grid items-start gap-3.5 sm:grid-cols-2")}
@@ -337,6 +454,7 @@ export function Bodyweight({
         )}
       </form>
       <Disclosure className="mb-3" summary="All weigh-ins">
+        {removalNotice("all", "mb-2")}
         {[...daily].reverse().map((w) => (
           <div data-slot="list-row" className={recordRowClass} key={w.id}>
             <Button
@@ -346,6 +464,7 @@ export function Bodyweight({
                 <Link
                   to="/body"
                   search={dateSearch(w.date, today)}
+                  data-weigh-in-date={w.date}
                   // The day shows from the date card at the top, which
                   // takes focus and announces it. A modified or middle
                   // click opens a new tab and leaves this one as it is.
@@ -376,7 +495,7 @@ export function Bodyweight({
                 className={cn("text-emphasis", w.date !== date && "invisible")}
               />
             </Button>
-            {removeButton(w, weighInCopy.remove(w.date))}
+            {removeButton(w, weighInCopy.remove(w.date), "all")}
           </div>
         ))}
       </Disclosure>

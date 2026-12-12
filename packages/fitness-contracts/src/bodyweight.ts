@@ -56,6 +56,16 @@ export const weighInCopy = {
   saved: (kg: number, units: Units, date: string) =>
     `Saved ${shownWeight(kg, units)} for ${formatDate(date)}.`,
   removed: (date: string) => `Removed the weigh-in for ${formatDate(date)}.`,
+  undo: "Undo",
+  /** Undo's name for screen readers and browser agents. */
+  undoLabel: (date: string) =>
+    `Undo removing the weigh-in for ${formatDate(date)}`,
+  restored: (kg: number, units: Units, date: string) =>
+    `Restored ${shownWeight(kg, units)} for ${formatDate(date)}.`,
+  restoreExists: (date: string) =>
+    `There's already a weigh-in for ${formatDate(date)}, so the removed one wasn't restored.`,
+  restoreFailed:
+    "The weigh-in could not be restored. Check the message above, then try Undo again.",
   saveFailed: "This weigh-in could not be saved. Check the message above.",
 };
 
@@ -215,4 +225,20 @@ export function removeWeighIn(
   const status = seenStatus(seen, sync.latest(seen.id));
   if (status !== "current") return status;
   return sync.put(null, seen.id, seen.revision) ? "saved" : "failed";
+}
+
+/**
+ * Brings back a weigh-in this device removed: its exact data on its date,
+ * as a new record. It goes ahead only while no weigh-in is saved for that
+ * date and the removed record hasn't come back, so a newer weigh-in stays
+ * and the date never gets two.
+ */
+export function restoreWeighIn(
+  sync: WeighInSync,
+  records: RecordEntry[],
+  removed: SeenWeighIn,
+): "saved" | "exists" | "failed" {
+  if (sync.latest(removed.id).data || weighInOn(records, removed.data.date))
+    return "exists";
+  return sync.put(removed.data) ? "saved" : "failed";
 }

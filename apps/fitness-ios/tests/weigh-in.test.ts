@@ -5,7 +5,7 @@ import type { Mutation, RecordEntry, SaveResult } from "@bent/fitness-contracts/
 import { SyncEngine } from "../src/data/sync-engine";
 import { openTables, tableStorage } from "../src/data/tables";
 import type { Database } from "../src/data/tables";
-import { removeWeighIn, saveWeighIn, seenWeighIn, weighInEdit } from "../src/screens/progress/summary";
+import { removeWeighIn, restoreWeighIn, saveWeighIn, seenWeighIn, weighInEdit } from "../src/screens/progress/summary";
 
 const owner = "user_synthetic";
 const weighInId = "00000000-0000-4000-8000-000000000001";
@@ -224,12 +224,49 @@ describe("weigh-in edits and removals", () => {
     expect([...server.records.values()].filter((record) => record.data.kind === "weight")).toHaveLength(2);
   });
 
+  test("Undo restores the removed weigh-in once, as saved before", async () => {
+    const server = fitness();
+    server.records.set(weighInId, entry(1, 80.25));
+    const engine = await engineOn(server);
+    const seen = seenWeighIn(records(engine), weighInId);
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(engine, seen)).toBe("saved");
+    await engine.flush();
+    expect(server.records.has(weighInId)).toBe(false);
+
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("saved");
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("exists");
+    await engine.flush();
+    const weighIns = [...server.records.values()].filter((record) => record.data.kind === "weight");
+    expect(weighIns.map((record) => record.data)).toEqual([weight(80.25)]);
+  });
+
+  test("Undo keeps a weigh-in another device saved for the date since", async () => {
+    const server = fitness();
+    const engine = await engineOn(server);
+    const seen = seenWeighIn(records(engine), weighInId);
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(engine, seen)).toBe("saved");
+    await engine.flush();
+    server.records.set("00000000-0000-4000-8000-000000000002", {
+      ...entry(1, 79),
+      id: "00000000-0000-4000-8000-000000000002",
+    });
+    await engine.refresh();
+
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("exists");
+    await engine.flush();
+    const weighIns = [...server.records.values()].filter((record) => record.data.kind === "weight");
+    expect(weighIns.map((record) => record.data)).toEqual([weight(79)]);
+  });
+
   test("the Body screen saves and removes weigh-ins through these checks", async () => {
     const screen = await Bun.file(new URL("../src/screens/progress/BodyScreen.tsx", import.meta.url)).text();
     expect(screen).not.toContain("sync.put(");
     expect(screen).toContain("saveWeighIn(sync, sync.getRecords(), result.data, editing)");
     expect(screen).toContain("setEditing(outcome.edit)");
     expect(screen).toContain("removeWeighIn(sync, seen)");
+    expect(screen).toContain("restoreWeighIn(sync, sync.getRecords(), removed)");
     expect(screen).toContain("setEditing(weighInEdit(sync.records, weigh.date))");
   });
 });
