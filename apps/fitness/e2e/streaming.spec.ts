@@ -546,6 +546,14 @@ for (const [width, height] of [
       await page.keyboard.press("Tab");
       await expect.poll(clear).toBe("clear");
     }
+    // A short plan can end above the notice. Open all seven rows so a day
+    // sits behind the notice regardless of which session is selected.
+    if (width < 1024) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page
+        .getByRole("button", { name: "Full week", exact: true })
+        .click();
+    }
     // A control under the notice, which the browser sees as on screen, moves
     // clear of it once it has focus.
     const under = await page.evaluate(() => {
@@ -906,15 +914,16 @@ test("sign-in waits for the browser while the page loads, and links work from th
     // Falls back to the context's routes, so the feedback service stays stubbed.
     await route.fallback();
   });
-  // Signed out, the sign-in buttons wait for the page's scripts.
+  // An inert button is absent from the accessibility tree until scripts load.
   const opening = page.goto("/");
-  const actions = page.locator("[data-slot=action-row]");
-  const signInButton = actions.locator("button", { hasText: "Sign in" });
+  const signInButton = page.locator("button", { hasText: /^Sign in$/ });
   await expect(signInButton).toHaveAttribute("inert", "");
   release();
   await opening;
   await expect(signInButton).not.toHaveAttribute("inert");
-  await expect(actions.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
   await page.unroute("**/*");
 
   // Signed in, the page's skeleton shows, and the navigation's links
