@@ -1,36 +1,10 @@
 # Assistants and agents
 
-Fitness runs an MCP server at `/api/mcp`. Tell an assistant what you ate and it logs each item with estimated calories, protein and the nutrients you track, then reports the day's totals. It can also log weigh-ins and runs, change your targets and propose a training plan.
+See [Use Fitness with an assistant](mcp.md) for connection instructions, permissions, endpoints and examples.
 
 ## Tools
 
-| Tool                          | What it does                                                                                               |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `fitness_get_day`             | One day's food, weigh-in, plan, workouts and runs, with optional section selection                         |
-| `fitness_get_history`         | Daily food, weigh-ins, workouts and runs for up to 62 days                                                 |
-| `fitness_search_meals`        | Logged or saved meals matching part of a name                                                              |
-| `fitness_search_workouts`     | Completed strength workouts filtered by workout or exercise, with optional matching sets                   |
-| `fitness_list_schedule`       | Scheduled strength and run sessions by date, type or status                                                |
-| `fitness_get_protein_summary` | Days with and without logged meals and days at the current protein target                                  |
-| `fitness_get_trends`          | Two to four weeks of weight, logged intake and completed training                                          |
-| `fitness_get_weekly_training` | Weekly planned and completed runs and strength sessions                                                    |
-| `fitness_review_runs`         | Weekly pace comparisons for completed runs matched to their plans                                          |
-| `fitness_help`                | Tool schema version, usage guide and connection permissions                                                |
-| `fitness_list_saved_meals`    | Saved meals                                                                                                |
-| `fitness_add_meals`           | Logs meals to a day, with optional compact totals                                                          |
-| `fitness_update_meal`         | Changes a meal                                                                                             |
-| `fitness_add_saved_meals`     | Saves meals for one-tap logging                                                                            |
-| `fitness_update_saved_meal`   | Changes a saved meal                                                                                       |
-| `fitness_update_food_targets` | Changes calorie and protein targets and which of carbs, fat and fibre to track                             |
-| `fitness_delete_entries`      | Removes meals, saved meals, runs or weigh-ins by ID                                                        |
-| `fitness_undo_last_addition`  | Removes a connection's latest unchanged addition batch                                                     |
-| `fitness_log_weight`          | Submits the day's bodyweight in kg or lb                                                                   |
-| `fitness_log_run`             | Records a run today or earlier                                                                             |
-| `fitness_list_exercises`      | The exercise catalogue, with optional name, muscle and equipment filters                                   |
-| `fitness_get_training_plan`   | The goal, repeating week, routines, dumbbell weights, custom exercises, planning profile and any proposal  |
-| `fitness_propose_plan`        | Proposes a repeating week and routines, with any custom exercises they use, for the owner to accept        |
-| `fitness_get_plan_proposal`   | Whether a proposal is pending, accepted, dismissed or replaced                                             |
-| `fitness_update_run_cues`     | Sets whether Apple Watch speaks run cues when iPhone can't play them through headphones or Bluetooth audio |
+The [tool and prompt reference](mcp.md#tools-and-prompt) lists the access and inputs each call needs. Use `tools/list` on the connected client for its current schemas.
 
 Dates use the account timezone. Single-day tools default to today. Strength workouts are read-only in MCP. Record and correct them in Fitness.
 
@@ -52,7 +26,7 @@ Every change carries a `requestId` chosen by the assistant. Retry with the same 
 - Use `fitness_get_day` with `view: "food-summary"` for meal names, intake and remaining targets. If protein is still due, the summary includes how many grams remain.
 - Use `fitness_get_trends` for 2 to 4 seven-day periods ending on `to` or today. Intake averages use days with meals. Weight averages use recorded weigh-ins. Training includes completed strength sets, run distance and run duration.
 - With read access, link a logged run to its planned run by passing the session's `id` from `fitness_list_schedule` as `planSessionId` in `fitness_log_run`. Linking needs `runLinksSaved: true` from `fitness_help`; until then Fitness refuses it and the run can be logged without the link. Fitness also refuses a session that isn't a run on that date or already has a result. Once Fitness stores records contract 14, a linked run keeps the name of the planned run it completes, and the receipt includes it as `planned`.
-- Use `fitness_get_weekly_training` for planned and completed counts for the week containing `date`. Each activity's `done` counts every recorded session. With a plan, `planned` counts the planned sessions, including sessions added to a day, and `matched` counts the planned sessions a result completed, as Progress shows them. A result completes a session on its own day only, so runs on Tuesday and Thursday against runs planned for Tuesday and Saturday report 2 done and 1 matched. Without a plan, `planAvailable` is `false` and each activity has only `done`. With read and plan access, use `fitness_review_runs` to compare matched runs with their current pace targets. Plan access also includes pace comparisons in linked run receipts. A run needs a recorded distance and the same target pace range on every step for a comparison. The review counts faster runs whose planned names start with "Easy".
+- Use `fitness_get_weekly_training` for planned and completed counts for the week containing `date`. Set `weeks` to include up to four weeks. Each activity's `done` counts every recorded session. With a plan, `planned` counts the planned sessions, including sessions added to a day, and `matched` counts the planned sessions a result completed, as Progress shows them. A result completes a session on its own day only, so runs on Tuesday and Thursday against runs planned for Tuesday and Saturday report 2 done and 1 matched. Without a plan, `planAvailable` is `false` and each activity has only `done`. With read and plan access, use `fitness_review_runs` to compare matched runs with their current pace targets. Plan access also includes pace comparisons in linked run receipts. A run needs a recorded distance and the same target pace range on every step for a comparison. The review counts faster runs whose planned names start with "Easy".
 
 Meal search, workout search and schedule results default to 10 matches per page. Pass `nextCursor` as `cursor` with the same filters to read the next page. Schedule listings include the repeating plan from its start date and added sessions on their own dates. After a settings edit, start a schedule listing again with the same date range and omit the cursor. Meal and workout searches cover all available dates when both date filters are omitted.
 

@@ -2,6 +2,8 @@
 
 The native iPhone app for [Fitness](../fitness/README.md). It plans and logs strength sessions and runs, tracks food and bodyweight, shows progress, and syncs Apple Health weigh-ins and running workouts in the background. It has the website's week, workouts, exercises, food, progress and settings, with the same rules, and works offline with changes saved on the iPhone until Fitness can be reached. Review and accept an assistant's plan proposal on the website; the accepted plan then shows in the app.
 
+[Fitness user guide](../fitness/docs/user-guide.md) · [Connect an assistant and browse MCP tools](../fitness/docs/mcp.md)
+
 Ket, the little kettlebell, changes expression as you work out. Tap an animated Ket to see a hop and heart-shaped eyes. With Reduce Motion on, Ket holds each pose.
 
 - **Week:** the week board with each day's planned, done and missed sessions, the day's plan, starting and resuming workouts, logging runs, dragging sessions to other days of the week and resetting the week, and weekly totals.

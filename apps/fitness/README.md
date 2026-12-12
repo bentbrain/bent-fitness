@@ -2,6 +2,8 @@
 
 Plan strength sessions and runs, log workouts with a rest timer, and track food and bodyweight. Sign in at [fitness.bent.build](https://fitness.bent.build). The same account works in [bent Fitness](../fitness-ios/README.md), the iPhone app.
 
+[Fitness user guide](docs/user-guide.md) · [Connect an assistant and browse MCP tools](docs/mcp.md)
+
 <img src="../www/assets/screenshots/fitness-desktop.webp" width="720" alt="Fitness week view on desktop with two completed sessions, today's Strength B workout, weekly totals and the exercise list.">
 
 ## What it does
