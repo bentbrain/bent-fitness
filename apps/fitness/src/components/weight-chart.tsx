@@ -142,15 +142,26 @@ export function WeightChartMarks({
           fill="var(--chart-1)"
         />
       ))}
-      <polyline
-        points={trend
-          .map((point) => `${x(point.date)},${y(point.kg)}`)
-          .join(" ")}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeDasharray="8 5"
-      />
+      {points.length === 1 && first ? (
+        first.average !== first.kg && (
+          <circle
+            cx={x(first.date)}
+            cy={y(first.average)}
+            r="4"
+            fill="currentColor"
+          />
+        )
+      ) : (
+        <polyline
+          points={trend
+            .map((point) => `${x(point.date)},${y(point.kg)}`)
+            .join(" ")}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeDasharray="8 5"
+        />
+      )}
       <text className={chartText} fontSize={labelSize} x="30" y="240">
         {first ? formatShortDate(first.date) : ""}
       </text>

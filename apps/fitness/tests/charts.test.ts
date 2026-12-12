@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { weightChartPoints } from "@bent/fitness-contracts/progress";
+import { weightChart, WeightChartMarks } from "../src/components/weight-chart";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import {
   foodDayDetail,
@@ -109,6 +113,25 @@ describe("chart popover fit", () => {
       cardFits({ width: 320, height: 40 }, { width: 300, height: 54 }),
     ).toBe(false);
   });
+});
+
+test("a lone visible weigh-in shows a separate marker for a different average", () => {
+  const daily = [
+    { date: "2026-10-01", kg: 80 },
+    { date: "2026-11-15", kg: 78 },
+  ];
+  function marks(history: typeof daily) {
+    const points = weightChartPoints(history, "4w");
+    const chart = weightChart(points);
+    const svg = renderToStaticMarkup(
+      createElement(WeightChartMarks, { points, chart, shown: String }),
+    );
+    return { svg, chart };
+  }
+  const { svg, chart } = marks(daily);
+  expect(svg).toContain('cy="' + chart.y(78) + '"');
+  expect(svg).toContain('cy="' + chart.y(79) + '"');
+  expect(marks(daily.slice(1)).svg.match(/<circle/g)).toHaveLength(1);
 });
 
 describe("chart popover text", () => {

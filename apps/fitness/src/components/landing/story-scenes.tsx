@@ -8,7 +8,12 @@ import {
   formatShortDate,
 } from "@bent/fitness-contracts/domain";
 import { targetStatus } from "@bent/fitness-contracts/food-rings";
-import { weightAverages, weightTrend } from "@bent/fitness-contracts/progress";
+import {
+  defaultWeightChartRange,
+  weightAverages,
+  weightChartRanges,
+  weightTrend,
+} from "@bent/fitness-contracts/progress";
 import type {
   PlanState,
   RingSegment,
@@ -452,6 +457,20 @@ function BodyweightScene({ after }: { after: boolean }) {
       <DateCard screen="body" date={storyDay} />
       <Panel className="grid p-3">
         <WeightAverage value={average?.toFixed(1) ?? null} units="kg" />
+        <div className="mt-2 flex rounded-full border border-border bg-muted p-0.5 text-center text-[0.625rem] font-semibold text-muted-foreground">
+          {weightChartRanges.map(({ value, label }) => (
+            <span
+              key={value}
+              className={cn(
+                "flex-1 rounded-full py-1 whitespace-nowrap",
+                value === defaultWeightChartRange &&
+                  "bg-primary text-primary-foreground shadow-card",
+              )}
+            >
+              {label}
+            </span>
+          ))}
+        </div>
         <svg
           ref={labels.chart}
           viewBox="0 0 600 250"
