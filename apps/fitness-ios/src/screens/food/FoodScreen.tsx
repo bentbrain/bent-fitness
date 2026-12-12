@@ -3,6 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
 import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { loggedMealNames } from "@bent/fitness-contracts/places";
+import {
+  removedMealCopy,
+  removedMealMessage,
+  restoreMeal,
+  restoredMealMessage,
+} from "@bent/fitness-contracts/removed-meal";
+import type { RemovedMeal } from "@bent/fitness-contracts/removed-meal";
 import { repeatCopy } from "@bent/fitness-contracts/repeat-meals";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
@@ -32,13 +39,14 @@ import {
 } from "./meals";
 import type { Meal } from "./meals";
 import { useFoodNavigation } from "./navigation";
-import { setFoodNotice, useFoodNotice } from "./notice";
+import { setFoodNotice, showRemoval, useFoodNotice } from "./notice";
 
 /** The day's intake against its targets, the day's meals, saved meals and the last seven days. */
 export function FoodScreen(): JSX.Element {
   const { sync, settings, date, today } = useConfiguredAccount();
   const navigation = useFoodNavigation();
-  const { message: notice, unsaved } = useFoodNotice();
+  const { message: notice, unsaved, removal } = useFoodNotice();
+  const removed = removal?.removed;
   const large = useLargeText();
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -55,6 +63,9 @@ export function FoodScreen(): JSX.Element {
   useEffect(() => {
     if (notice) AccessibilityInfo.announceForAccessibility(notice);
   }, [notice]);
+  useEffect(() => {
+    if (removal) AccessibilityInfo.announceForAccessibility(removal.message);
+  }, [removal]);
   // Signing out closes the screen; the next account starts without a message.
   useEffect(() => () => setFoodNotice(""), []);
 
@@ -76,8 +87,23 @@ export function FoodScreen(): JSX.Element {
   /** Adds logged food to Saved meals again, without logging it twice. */
   function keepUnsaved(meal: Meal) {
     const kept = keepMeal(sync.records, meal, (saved) => sync.put(saved));
-    setFoodNotice(keptMealMessage(meal, kept), kept === "notSaved" ? meal : undefined);
+    setFoodNotice(keptMealMessage(meal, kept), {
+      removal: removed ? removal : undefined,
+      unsaved: kept === "notSaved" ? meal : undefined,
+    });
     haptic(kept === "notSaved" ? "error" : "success");
+  }
+
+  /** Adds the food just removed back to its day. */
+  function undoRemoval(meal: RemovedMeal) {
+    const restored = restoreMeal(sync, meal);
+    const failedAgain = restored === "notRestored";
+    showRemoval({
+      message: restoredMealMessage(meal.data, restored),
+      removed: failedAgain ? meal : undefined,
+      warning: failedAgain,
+    });
+    if (attempt(!failedAgain)) haptic("success");
   }
 
   function addFood() {
@@ -97,7 +123,12 @@ export function FoodScreen(): JSX.Element {
         text: "Remove",
         style: "destructive",
         onPress: () => {
-          if (attempt(sync.put(null, meal.id, meal.revision))) haptic("success");
+          if (!attempt(sync.put(null, meal.id, meal.revision))) return;
+          showRemoval({
+            message: removedMealMessage(meal.data),
+            removed: { id: meal.id, restoreId: crypto.randomUUID(), data: meal.data },
+          });
+          haptic("success");
         },
       },
     ]);
@@ -186,6 +217,26 @@ export function FoodScreen(): JSX.Element {
           }
         >
           {notice}
+        </Notice>
+      ) : null}
+      {removal ? (
+        <Notice
+          tone={removal.warning ? "warning" : "success"}
+          testID="food-removal-notice"
+          action={
+            removed ? (
+              <Button
+                label={removedMealCopy.undo}
+                icon="arrow.uturn.backward"
+                tone="secondary"
+                size="compact"
+                onPress={() => undoRemoval(removed)}
+                testID="food-notice-undo"
+              />
+            ) : null
+          }
+        >
+          {removal.message}
         </Notice>
       ) : null}
       {(failed || unsaved) && sync.error ? (

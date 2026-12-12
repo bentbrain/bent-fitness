@@ -1,7 +1,7 @@
 /**
  * Draws the Food page in the page that imports this module, with no
  * account: two synthetic meals on the day, three on earlier days and one
- * saved meal, kept in memory. Browser checks load a public page, import
+ * saved meal, kept in memory, and the app's confirmation dialog. Browser checks load a public page, import
  * this module through the dev server and add food on the real page.
  */
 import { useState } from "react";
@@ -16,6 +16,7 @@ import { appContract } from "@bent/fitness-contracts";
 import { settingsId } from "@bent/fitness-contracts/domain";
 import type { RecordEntry } from "@bent/fitness-contracts/domain";
 import { AccountContext } from "../src/components/account-context";
+import { ConfirmDialog } from "../src/components/confirm";
 import { Nutrition } from "../src/components/nutrition";
 import { useSync } from "../src/sync";
 import type { Transport } from "../src/sync";
@@ -45,6 +46,7 @@ let records: RecordEntry[] = [
       name: "Synthetic wrap",
       calories: 610,
       protein: 42,
+      nutrition: { source: "estimate", confidence: "medium" },
     },
     updatedAt,
   },
@@ -136,6 +138,7 @@ function Account() {
       >
         <Nutrition sync={sync} date={date} settings={settings} />
       </main>
+      <ConfirmDialog />
     </AccountContext.Provider>
   );
 }

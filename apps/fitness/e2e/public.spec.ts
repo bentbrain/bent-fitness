@@ -750,6 +750,22 @@ test("adds food to Saved meals once, and offers to try again when that save fail
   await expect(entries).toHaveCount(5);
   await expect(savedMeals).toHaveCount(2);
 
+  // Removing and restoring another entry leaves the retry for soup available.
+  await page.getByRole("button", { name: "Remove Synthetic wrap" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Remove Synthetic wrap?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(retry).toBeVisible();
+  await expect(status.filter({ hasText: "Synthetic soup" })).toContainText(
+    "wasn't added to Saved meals",
+  );
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("[data-slot=food-removal-notice]")).toContainText(
+    "Added Synthetic wrap back",
+  );
+  await expect(retry).toBeVisible();
+
   // Trying again saves only the saved meal: the day keeps one entry.
   await retry.click();
   await expect(status).toHaveText("Added Synthetic soup to Saved meals.");
@@ -757,6 +773,65 @@ test("adds food to Saved meals once, and offers to try again when that save fail
   await expect(entries).toHaveCount(5);
   await expect(entries.filter({ hasText: "Synthetic soup" })).toHaveCount(1);
   await expect(savedMeals).toHaveCount(3);
+});
+
+test("undoes removing a logged meal once, and offers Undo again when that save fails", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real Food page, drawn with synthetic meals and no account.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Food" }),
+  ).toBeVisible();
+  const status = page.locator("[data-slot=food-removal-notice]");
+  const entries = page.locator("[data-slot=list-row]");
+  const wrap = entries.filter({ hasText: "Synthetic wrap" });
+  const undo = page.getByRole("button", { name: "Undo" });
+  await expect(entries).toHaveCount(2);
+  const logged = await wrap.innerText();
+  expect(logged).toContain("Estimated nutrition · medium confidence");
+
+  // Removing still asks first, then offers Undo.
+  await page.getByRole("button", { name: "Remove Synthetic wrap" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Remove Synthetic wrap?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(status).toHaveText(
+    "Removed Synthetic wrap from Mon 5 Jan 2026.",
+  );
+  await expect(wrap).toHaveCount(0);
+
+  // Device storage refuses the first Undo, as when it is full. Undo stays.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    let refused = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused && value.includes('"name":"Synthetic wrap"')) {
+        refused = true;
+        throw new DOMException("Storage is full.", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await undo.click();
+  await expect(status).toHaveText("Synthetic wrap wasn't added back.");
+  await expect(wrap).toHaveCount(0);
+
+  // Trying again adds the entry back once, as it was.
+  await undo.click();
+  await expect(status).toHaveText(
+    "Added Synthetic wrap back to Mon 5 Jan 2026.",
+  );
+  await expect(undo).toHaveCount(0);
+  await expect(entries).toHaveCount(2);
+  await expect(wrap).toHaveCount(1);
+  expect(await wrap.innerText()).toBe(logged);
 });
 
 test("repeats earlier meals with portions, and adds only the rest after a failed save", async ({

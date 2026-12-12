@@ -6,6 +6,7 @@ import { requiredContract } from "@bent/fitness-contracts";
 import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
 import { addRunBlock, parseRunBlocksPlan, runPlanDraft } from "@bent/fitness-contracts/run-blocks";
 import { saveRunPlan } from "@bent/fitness-contracts/week";
+import { restoreMeal } from "@bent/fitness-contracts/removed-meal";
 import type { Mutation, RecordEntry, SaveResult } from "@bent/fitness-contracts/domain";
 import { OfflineError, RejectedChange, SyncEngine } from "../src/data/sync-engine";
 import type { Pending, SyncStorage, Transport } from "../src/data/sync-engine";
@@ -55,6 +56,7 @@ function memoryStorage() {
 /** A synthetic Fitness: records by ID with revisions, and an optional outage. */
 function fakeFitness(initial: RecordEntry[] = []) {
   const records = new Map(initial.map((r) => [r.id, r]));
+  const deleted = new Map<string, number>();
   const saves: Mutation[] = [];
   const state = { offline: false, saves };
   const transport = {
@@ -66,8 +68,10 @@ function fakeFitness(initial: RecordEntry[] = []) {
       if (state.offline) throw new OfflineError();
       state.saves.push(request);
       const current = records.get(request.id) ?? null;
-      if ((current?.revision ?? 0) !== request.revision) return { status: "conflict", current };
+      if ((current?.revision ?? deleted.get(request.id) ?? 0) !== request.revision)
+        return { status: "conflict", current };
       if (!request.data) {
+        deleted.set(request.id, request.revision + 1);
         records.delete(request.id);
         return { status: "saved", record: null, first: true };
       }
@@ -476,6 +480,57 @@ describe("sync engine", () => {
     engine.put(null, id);
     expect(engine.latest(id)).toEqual({ revision: 2, data: null });
     expect(engine.getState().records.some((r) => r.id === id)).toBe(false);
+  });
+
+  for (const corrected of [true, false]) {
+    test(`offline meal Undo keeps one ${corrected ? "cloud correction after conflict" : "restored entry after sync"}`, async () => {
+      const id = "11111111-1111-4111-8111-111111111111";
+      const logged = meal("Oats");
+      const entry = { id, revision: 3, data: logged, updatedAt: new Date(0).toISOString() };
+      const fitness = fakeFitness([settingsRecord, entry]);
+      const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+      await engine.start();
+      fitness.state.offline = true;
+      if (corrected) fitness.records.set(id, { ...entry, revision: 4, data: { ...logged, calories: 500 } });
+      expect(engine.put(null, id, 3)).toBe(true);
+      expect(restoreMeal(engine, { id, restoreId: "22222222-2222-4222-8222-222222222222", data: logged })).toBe(
+        "restored",
+      );
+      await engine.flush();
+      expect(engine.getState().pending).toBe(2);
+      fitness.state.offline = false;
+      await engine.retry();
+      if (corrected) {
+        expect(engine.getState().conflict?.status).toBe("conflict");
+        await engine.useCloud();
+      }
+      await engine.flush();
+      const meals = [...fitness.records.values()].filter((r) => r.data.kind === "meal");
+      expect(meals.map((r) => r.data)).toEqual([{ ...logged, calories: corrected ? 500 : 400 }]);
+      expect(engine.getState()).toMatchObject({ pending: 0, conflict: null, error: "" });
+    });
+  }
+
+  test("Undo adds a removed meal back once after Fitness saved the removal", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const logged = { ...meal("Oats"), carbs: 60, nutrition: { source: "label" as const } };
+    const fitness = fakeFitness([
+      settingsRecord,
+      { id, revision: 3, data: logged, updatedAt: new Date(0).toISOString() },
+    ]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    expect(engine.put(null, id, 3)).toBe(true);
+    await engine.flush();
+    expect(fitness.records.has(id)).toBe(false);
+
+    const removed = { id, restoreId: "22222222-2222-4222-8222-222222222222", data: logged };
+    expect(restoreMeal(engine, removed)).toBe("restored");
+    expect(restoreMeal(engine, removed)).toBe("restored");
+    await engine.flush();
+    const meals = [...fitness.records.values()].filter((r) => r.data.kind === "meal");
+    expect(meals.map((r) => r.data)).toEqual([logged]);
+    expect(engine.getState()).toMatchObject({ pending: 0, error: "" });
   });
 
   test("a load that a save overtook does not roll back the saved revision", async () => {
