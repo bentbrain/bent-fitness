@@ -1425,6 +1425,13 @@ export function moveSelectedSessions(
   return { settings: next };
 }
 
+function dayChanged(before: Settings, after: Settings, day: string) {
+  return (
+    !sameData(before.dayPlans?.[day], after.dayPlans?.[day]) ||
+    !sameData(before.extraSessions?.[day], after.extraSessions?.[day])
+  );
+}
+
 /** All dated overrides an edit touches, even when its source is off screen. */
 function editedDates(before: Settings, after: Settings) {
   const dates = new Set([
@@ -1433,11 +1440,7 @@ function editedDates(before: Settings, after: Settings) {
     ...Object.keys(before.extraSessions ?? {}),
     ...Object.keys(after.extraSessions ?? {}),
   ]);
-  return [...dates].filter(
-    (day) =>
-      !sameData(before.dayPlans?.[day], after.dayPlans?.[day]) ||
-      !sameData(before.extraSessions?.[day], after.extraSessions?.[day]),
-  );
+  return [...dates].filter((day) => dayChanged(before, after, day));
 }
 
 /** The plan the editor opened. Edits stay in memory until Save. */
@@ -1445,8 +1448,8 @@ export function openWeekDraft(settings: Settings, today: string) {
   return { settings, today };
 }
 
-// A completed workout permits a later addition. It still protects the day
-// from earlier edits, even when another session was added after the sync.
+// Compare each day as it stood just before activity synced with the saved
+// plan. Earlier edits can cancel each other out, and later additions are valid.
 function hasNewlyLockedDay(
   dates: string[],
   edits: WeekEdit[],
@@ -1455,12 +1458,14 @@ function hasNewlyLockedDay(
   records: RecordEntry[],
 ) {
   const active = activityDates(records);
-  return dates.some(
-    (day) =>
-      (day >= opened.today && day < today) ||
-      (active.has(day) &&
-        edits.some((edit) => edit.daysWithoutActivity.includes(day))),
-  );
+  return dates.some((day) => {
+    if (day >= opened.today && day < today) return true;
+    if (!active.has(day)) return false;
+    const last = edits.findLast((edit) =>
+      edit.daysWithoutActivity.includes(day),
+    );
+    return last !== undefined && dayChanged(opened.settings, last.after, day);
+  });
 }
 
 /** Save every edited week in one revision, preserving newer plans and activity. */

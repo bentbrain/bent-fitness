@@ -27,7 +27,7 @@ In **Week**, pick a date to see its sessions. On a small screen, **Full week** s
 - Drag a session to another day in the same week, including a rest day. On the website, you can also focus the handle and use the up and down arrows.
 - To move sessions to another week, select them, use the arrows above the list to switch weeks and choose **Move here** on the destination day.
 - Select sessions to **Duplicate** or **Delete** them. Past days and days with a started or recorded session keep their existing sessions. You can still use **Add session** to add a routine, **Easy run** or **Structured run** for today or a future date.
-- Use **Undo** and **Redo** across weeks. If a workout syncs after you edit that day, undo the changes to the locked day before saving.
+- Use **Undo** and **Redo** across weeks. If **Save** says a day is locked after a workout syncs, undo your edits until that day matches its saved plan. You can then add another session and save.
 
 Choose **Save** to apply your changes across all weeks at once. **Cancel** discards the draft. On the website, Escape also discards the draft unless you're dragging a session. During a drag, Escape cancels just the drag.
 

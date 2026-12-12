@@ -2603,6 +2603,73 @@ describe("editing a week", () => {
     ).toMatchObject({ settings: afterSync });
   });
 
+  test("Save ignores an addition deleted before sync when another run is added afterwards", () => {
+    const opened = openWeekDraft(settings, monday);
+    const id = crypto.randomUUID();
+    const added = saveExtraSession(settings, monday, monday, [], {
+      add: { id, type: "run" },
+    });
+    if ("error" in added) throw Error(added.error);
+    const session = editableDaySessions(
+      added.settings,
+      monday,
+      monday,
+      [],
+    ).find((item) => item.id === id);
+    if (!session) throw Error("Missing added run");
+    const removed = deleteDaySessions(added.settings, [session], monday, []);
+    if ("error" in removed) throw Error(removed.error);
+    const first = recordWeekEdit(
+      emptyWeekEditHistory,
+      settings,
+      added.settings,
+      monday,
+      [],
+    );
+    const cleared = recordWeekEdit(
+      first,
+      added.settings,
+      removed.settings,
+      monday,
+      [],
+    );
+    const active = [record(finishedWorkout(monday))];
+    const next = saveExtraSession(removed.settings, monday, monday, active, {
+      add: { id: crypto.randomUUID(), type: "run" },
+    });
+    if ("error" in next) throw Error(next.error);
+    const history = recordWeekEdit(
+      cleared,
+      removed.settings,
+      next.settings,
+      monday,
+      active,
+    );
+    const undo = undoWeekEdit(history, next.settings);
+    if ("error" in undo) throw Error(undo.error);
+    const redo = redoWeekEdit(
+      undo.history,
+      undo.settings,
+      monday,
+      active,
+      opened,
+    );
+    if ("error" in redo) throw Error(redo.error);
+    const writes: Settings[] = [];
+    const sync = {
+      storedContract: 12,
+      latest: () => ({ data: settings, revision: 3 }),
+      put: (data: Settings) => {
+        writes.push(data);
+        return true;
+      },
+    };
+    expect(
+      saveWeekDraft(opened, redo.history, monday, active, sync),
+    ).toBeNull();
+    expect(writes).toEqual([next.settings]);
+  });
+
   test("Redo restores a run added after today's workout", () => {
     const active = [record(finishedWorkout(monday))];
     const opened = openWeekDraft(settings, monday);
