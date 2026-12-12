@@ -25,7 +25,7 @@ import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { TrendChart } from "./charts";
 import { historySessions, sessionLabel, sessionName } from "./history";
-import { keyLifts, progressWeeks, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
+import { keyLifts, keyLiftsCopy, progressWeeks, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
 import type { KeyLift } from "@bent/fitness-contracts/key-lifts";
 import { runRecords, runRecordsCopy, strengthRecord } from "@bent/fitness-contracts/personal-records";
 import type { RunRecord } from "@bent/fitness-contracts/personal-records";
@@ -322,12 +322,12 @@ function Overview() {
       <Section title={review.heading}>
         <WeeklyReviewCard review={review} />
       </Section>
-      <Section title="Key lifts">
+      <Section title={keyLiftsCopy.title}>
         {lifts.length ? (
           <LiftRows lifts={lifts} testID="progress-key-lifts" />
         ) : (
           <Card>
-            <AppText tone="muted">Finish a workout or a run to see your lifts and pace here.</AppText>
+            <AppText tone="muted">{keyLiftsCopy.empty}</AppText>
           </Card>
         )}
       </Section>
@@ -606,7 +606,7 @@ function Bodyweight() {
 
 /**
  * Progress in four tabs. Overview stacks sessions per week in their session
- * colours, reviews last week, shows key lifts with sparklines and the
+ * colours, reviews last week, shows trends with sparklines and the
  * bodyweight average, and links to History. Strength, Runs and Bodyweight hold the full charts.
  */
 export function ProgressScreen({ route }: StaticScreenProps<{ tab?: ProgressTab; tabRequest?: string } | undefined>) {
