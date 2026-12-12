@@ -2,12 +2,15 @@ import { completedActivity, formatDate, formatShortDate } from "@bent/fitness-co
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import {
+  compactRunTarget,
+  dayAgenda,
   dayCards,
   dayInfo,
   isActiveSession,
   planStateOf,
   sessionFacts,
   sessionFactsText,
+  strengthPlanSummary,
   sessionKindOf,
   recordedText,
   unmatchedRecordedText,
@@ -76,19 +79,21 @@ function CardHeading({
   size: "compact" | "large" | "medium";
   inProgress: boolean;
 }) {
-  const { settings, sync } = useConfiguredAccount();
+  const { settings, sync, today } = useConfiguredAccount();
   const large = useLargeText();
   const rest = card.plan.type !== "strength" && card.plan.type !== "run";
   const kind = sessionKindOf(settings, card.plan);
   const state = rest ? (card.state === "done" ? "done" : "rest") : planStateOf(card.state, inProgress);
   const added = Boolean(card.plan.id);
   const facts = rest ? ({ kind: "none" } as const) : sessionFacts(card, sync.records);
+  const target = compactRunTarget(card.plan.run, size === "medium");
+  const summary = size === "compact" ? null : (strengthPlanSummary(facts) ?? (facts.kind === "plan" ? target : null));
   const name = rest ? weekCopy.rest : card.name;
   return (
     <View
       className="flex-row items-center gap-3"
       accessible
-      accessibilityRole={size === "large" ? "header" : undefined}
+      accessibilityRole={size === "compact" ? undefined : "header"}
       accessibilityLabel={[
         size === "large" ? formatDate(day) : undefined,
         name,
@@ -99,9 +104,7 @@ function CardHeading({
         .filter(Boolean)
         .join(", ")}
     >
-      {size === "medium" ? (
-        <SessionSwatch kind={kind} />
-      ) : rest ? (
+      {rest ? (
         <View className="w-1 self-stretch rounded-full bg-border-strong" />
       ) : (
         <SessionSwatch kind={kind} size="bar" className="h-auto min-h-10 self-stretch" />
@@ -109,25 +112,36 @@ function CardHeading({
       <View className="flex-1 gap-1">
         {size === "large" ? (
           <AppText textRole="footnote" weight="medium" tone="muted" numeric>
+            {day === today ? weekCopy.today + " · " : ""}
             {formatShortDate(day)}
           </AppText>
         ) : null}
         <View className="flex-row items-center gap-2">
           <AppText
             weight={size === "large" ? "heavy" : "bold"}
-            numberOfLines={size === "large" || large ? 2 : 1}
+            numberOfLines={size === "compact" && !large ? 1 : undefined}
             // The titles are already big; they grow less with Larger Text so words stay whole.
             maxFontSizeMultiplier={size === "large" ? 1.5 : 2}
             className={cn(
               "shrink",
-              size === "large" ? "text-[30px] leading-[34px] tracking-tight" : "text-[20px] leading-[25px]",
+              size === "large"
+                ? "text-[30px] leading-[34px] tracking-tight"
+                : size === "medium"
+                  ? "text-[26px] leading-[31px] tracking-tight"
+                  : "text-[20px] leading-[25px]",
             )}
           >
             {name}
           </AppText>
           <StatusCircle state={state} added={added} size={size === "large" ? 24 : 20} hidden />
         </View>
-        <SessionFactsLine facts={facts} kind={kind} />
+        {summary ? (
+          <AppText textRole="footnote" tone="secondary" numeric>
+            {summary}
+          </AppText>
+        ) : (
+          <SessionFactsLine facts={facts} kind={kind} />
+        )}
       </View>
     </View>
   );
@@ -342,18 +356,9 @@ function useDaySwipe({ onUp, onDown }: { onUp: () => void; onDown: () => void })
  * of size plays the selection haptic.
  */
 export function DaySheetScreen() {
-  const { sync, settings, today, date: day } = useConfiguredAccount();
+  const { today, date: day } = useConfiguredAccount();
   const navigation = useWeekNavigation();
   const workout = useStartWorkout();
-  const motion = useMotionAllowed();
-  const openDay = useOpenDay(day, motion);
-  const info = dayInfo(settings, completedActivity(sync.records), day, today);
-  const cards = dayCards(info, day, workout.active?.data);
-  const unmatchedText = unmatchedRecordedText(info, day, today);
-  const unmatchedId = unmatchedResults(info)[0]?.recordId;
-  const activeHere =
-    workout.active?.data.kind === "workout" && workout.active.data.date === day ? workout.active.data : undefined;
-
   useEffect(() => {
     let detent = 0;
     const resized = navigation.addListener("sheetDetentChange", ({ data }) => {
@@ -389,31 +394,67 @@ export function DaySheetScreen() {
       accessibilityLabel={day === today ? `Today, ${formatDate(day)}` : formatDate(day)}
       testID="day-sheet-expanded"
     >
-      <AnimatedView
-        className="gap-5"
-        // eslint-disable-next-line no-restricted-syntax -- the open-day rise and fade are animated values.
-        style={openDay}
-      >
-        {activeHere && workout.active ? <ResumePanel record={workout.active} /> : null}
-        {cards.map((card, index) => (
-          <View key={card.plan.id ?? "day"} className={cn("gap-4", index > 0 && "border-t border-border pt-5")}>
-            <CardHeading
-              day={day}
-              card={card}
-              size={index === 0 ? "large" : "medium"}
-              inProgress={isActiveSession(workout.active?.data, day, card.plan)}
-            />
-            <DayDetail
-              day={day}
-              card={card}
-              recorded={index === 0 ? recordedText(info, day, today) : null}
-              showExercises={info.sessions.length <= 1}
-              workout={workout}
-            />
-          </View>
-        ))}
-        {unmatchedText && unmatchedId ? <RecordedPanel day={day} text={unmatchedText} resultId={unmatchedId} /> : null}
-      </AnimatedView>
+      <DayContents workout={workout} />
     </ScrollView>
+  );
+}
+
+/** The same plan and actions below the compact week and in the full week's sheet. */
+export function DayContents({ workout }: { workout: ReturnType<typeof useStartWorkout> }) {
+  const { sync, settings, today, date: day } = useConfiguredAccount();
+  const motion = useMotionAllowed();
+  const openDay = useOpenDay(day, motion);
+  const info = dayInfo(settings, completedActivity(sync.records), day, today);
+  const { cards, summary, primary } = dayAgenda(info, day, workout.active?.data);
+  const unmatchedText = unmatchedRecordedText(info, day, today);
+  const unmatchedId = unmatchedResults(info)[0]?.recordId;
+  const activeHere =
+    workout.active?.data.kind === "workout" && workout.active.data.date === day ? workout.active.data : undefined;
+
+  return (
+    <AnimatedView
+      className={summary ? "gap-4" : "gap-5"}
+      // eslint-disable-next-line no-restricted-syntax -- the open-day rise and fade are animated values.
+      style={openDay}
+    >
+      {summary ? (
+        <View
+          className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
+          accessible
+          testID="day-summary"
+        >
+          <AppText weight="bold" className="tracking-tight">
+            {day === today ? weekCopy.today + " · " : ""}
+            {formatShortDate(day)}
+          </AppText>
+          <AppText textRole="footnote" weight="medium" tone="muted" numeric>
+            {summary}
+          </AppText>
+        </View>
+      ) : null}
+      {activeHere && workout.active ? <ResumePanel record={workout.active} grouped={Boolean(summary)} /> : null}
+      {cards.map((card, index) => (
+        <View
+          key={card.plan.id ?? "day"}
+          className={cn(summary ? "gap-3" : "gap-4", index > 0 && "border-t border-border pt-4")}
+        >
+          <CardHeading
+            day={day}
+            card={card}
+            size={summary ? "medium" : "large"}
+            inProgress={isActiveSession(workout.active?.data, day, card.plan)}
+          />
+          <DayDetail
+            day={day}
+            card={card}
+            recorded={index === 0 ? recordedText(info, day, today) : null}
+            grouped={Boolean(summary)}
+            secondary={Boolean(summary) && card !== primary}
+            workout={workout}
+          />
+        </View>
+      ))}
+      {unmatchedText && unmatchedId ? <RecordedPanel day={day} text={unmatchedText} resultId={unmatchedId} /> : null}
+    </AnimatedView>
   );
 }

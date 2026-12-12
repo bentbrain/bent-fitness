@@ -1,5 +1,5 @@
 import { runCopy, runningContract, runTimeline } from "@bent/fitness-contracts/running";
-import { sessionName, weekCopy } from "@bent/fitness-contracts/week";
+import { compactRunTarget, sessionName, weekCopy } from "@bent/fitness-contracts/week";
 import type { dayCards } from "@bent/fitness-contracts/week";
 import type { SFSymbol } from "../../ui/Symbol";
 import { View } from "react-native";
@@ -137,13 +137,15 @@ export function DayDetail({
   day,
   card,
   recorded,
-  showExercises,
+  grouped,
+  secondary,
   workout: { start, starting, active },
 }: {
   day: string;
   card: Card;
   recorded: string | null;
-  showExercises: boolean;
+  grouped: boolean;
+  secondary: boolean;
   workout: Workout;
 }) {
   const { sync, today } = useConfiguredAccount();
@@ -153,6 +155,8 @@ export function DayDetail({
   const openResults = useOpenResults(day);
   const runLabel = useRunLabel(day, Boolean(card.plan.run));
   const { plan } = card;
+  const tone = secondary ? "secondary" : "primary";
+  const paired = grouped && day === today && !large;
   const routine = plan.type === "strength" ? plan.routine : undefined;
   const done = card.state === "done";
   const openRun = (date: string, sessionId?: string) => navigation.navigate("Run", { date, sessionId });
@@ -183,7 +187,31 @@ export function DayDetail({
     <View className="gap-4" testID="day-detail">
       {done ? null : routine ? (
         <>
-          {showExercises ? (
+          <View className={cn("gap-2", paired && "flex-row flex-wrap")}>
+            {day === today ? (
+              <Button
+                tone={tone}
+                size={paired ? "compact" : "default"}
+                className={paired ? "min-h-12 grow px-3" : undefined}
+                label={starting ? "Opening workout…" : "Start workout"}
+                icon="play.fill"
+                busy={starting}
+                disabled={Boolean(active)}
+                onPress={() => start(routine, today, linkedId)}
+                testID="start-workout"
+              />
+            ) : null}
+            <Button
+              label="View workout plan"
+              tone={day === today ? "secondary" : tone}
+              size={paired ? "compact" : "default"}
+              className={paired ? "min-h-12 grow px-3" : undefined}
+              onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
+              testID="view-plan"
+            />
+          </View>
+          {day < today ? <Body>Not recorded. Open the plan to log it for this date or do it today.</Body> : null}
+          {!grouped ? (
             <View testID="day-exercises">
               {routine.exercises.map((exercise, index) => (
                 <View
@@ -210,36 +238,21 @@ export function DayDetail({
               ))}
             </View>
           ) : null}
-          <View className={cn("flex-row gap-2", large && "flex-col")}>
-            {day === today ? (
-              <Button
-                label={starting ? "Opening workout…" : "Start workout"}
-                icon="play.fill"
-                busy={starting}
-                disabled={Boolean(active)}
-                onPress={() => start(routine, today, linkedId)}
-                className={large ? undefined : "flex-1"}
-                testID="start-workout"
-              />
-            ) : null}
-            <Button
-              label="View workout plan"
-              tone={day === today ? "secondary" : "primary"}
-              onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
-              className={day === today || large ? undefined : "flex-1"}
-              testID="view-plan"
-            />
-          </View>
-          {day < today ? <Body>Not recorded. Open the plan to log it for this date or do it today.</Body> : null}
         </>
       ) : plan.type === "run" ? (
         <>
-          {plan.run ? (
+          {!plan.run && !grouped ? <Body>{runCopy.easy}</Body> : null}
+          <Button
+            label={runLabel}
+            tone={tone}
+            icon="figure.run"
+            onPress={() => openRun(day, linkedId)}
+            testID="record-run"
+          />
+          {!plan.run && grouped ? <Body>{runCopy.easy}</Body> : null}
+          {plan.run && !compactRunTarget(plan.run, grouped) ? (
             <RunTimelineBar timeline={runTimeline(plan.run)} size="compact" showFormula />
-          ) : (
-            <Body>{runCopy.easy}</Body>
-          )}
-          <Button label={runLabel} icon="figure.run" onPress={() => openRun(day, linkedId)} testID="record-run" />
+          ) : null}
         </>
       ) : (
         <>

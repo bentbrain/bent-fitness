@@ -138,7 +138,12 @@ function DateCard({ screen, date }: { screen: DateScreen; date: string }) {
   return (
     <div
       data-slot="scene-date-card"
-      className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-card"
+      className={cn(
+        "flex items-center gap-1 rounded-lg p-1",
+        screen === "week"
+          ? "bg-muted"
+          : "border border-border bg-card shadow-card",
+      )}
     >
       <Icon name="back" size={18} className="mx-1.5" />
       <span className="grid min-w-0 flex-1 justify-items-center py-0.5">
@@ -663,7 +668,7 @@ function WeekScene({ after }: { after: boolean }) {
               key={day}
               className={cn(
                 "grid grid-cols-[3.5rem_0.625rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-1.5 max-[359px]:gap-x-1.5",
-                today && "bg-volt text-volt-foreground",
+                today && "bg-accent",
               )}
             >
               <span
@@ -683,7 +688,7 @@ function WeekScene({ after }: { after: boolean }) {
                 <span
                   className={cn(
                     "grid size-6 place-items-center rounded-full text-[0.8125rem] font-bold tabular-nums",
-                    today && "bg-volt-foreground text-volt",
+                    today && "bg-emphasis text-emphasis-foreground",
                   )}
                 >
                   {number}
@@ -697,7 +702,6 @@ function WeekScene({ after }: { after: boolean }) {
                   </span>
                   <StatusCircle
                     state={logged ? "done" : session.state}
-                    surface={today ? "volt" : "card"}
                     hidden
                     className={cn(logged && "motion-safe:animate-pop")}
                   />

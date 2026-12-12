@@ -24,6 +24,9 @@ extension ScreenTourTests {
   /// one doesn't open. Returns whether any day opened its run or its plan,
   /// and fails the test when none did.
   func tourWeekDays() -> Bool {
+    // The compact strip updates the plan inline. Exercise the full list's day sheets here.
+    let toggle = element("week-toggle")
+    if toggle.exists && toggle.label == "Full week" { toggle.tap() }
     let days = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "week-day-"))
     var (sawPlan, sawRun) = (false, false)
     for index in 0..<min(days.count, 7) where !(sawPlan && sawRun) {

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import { cn } from "@bent/ui/utils";
+import { Icon } from "../icons";
 import { useMotionAllowed } from "../ui/motion";
 import { SectionHeading, TickList } from "./sections";
 
 type WatchMode = "strength" | "run";
 
 const strengthLede =
-  "Start or resume today's strength workout from your wrist. Adjust the weight and reps, tap Done, and the rest countdown starts.";
+  "Start or resume today's strength workout from your wrist. Tap the set to adjust weight or reps with the minus and plus buttons. Tap Done to start your rest.";
 const strengthPoints = [
   "Start timed holds and follow rest countdowns on your wrist",
   "Heart rate and active energy saved to Apple Health",
@@ -230,25 +231,6 @@ function Watch({ label, children }: { label: string; children: ReactNode }) {
 
 const secondary = "text-watch-secondary";
 
-function WatchHeader() {
-  return (
-    <>
-      {/* The heart rate once the Watch has a reading; until then it says
-          Apple Health in its place. */}
-      <div className="flex items-center gap-[3px] text-[8.5px] whitespace-nowrap">
-        <span className="text-watch-heart">♥</span>
-        <span className="tabular-nums">112 bpm</span>
-        <span className={secondary}>· 38 kcal</span>
-      </div>
-      <div className="flex items-center gap-[5px] text-[11px] font-semibold">
-        <span className="size-2 flex-none rounded-[2.5px] bg-session-a-bright" />
-        Strength A
-        <span className="ml-auto size-[15px] rounded-full border-2 border-watch-panel-border border-t-volt" />
-      </div>
-    </>
-  );
-}
-
 function Adjuster({ value, unit }: { value: string; unit: string }) {
   const button =
     "grid h-[30px] place-items-center rounded-[10px] bg-watch-control text-[16px] font-bold";
@@ -276,6 +258,7 @@ function clock(seconds: number) {
 function StrengthScreens({ playing }: { playing: boolean }) {
   const [round, setRound] = useState(0);
   const [reps, setReps] = useState(10);
+  const [editing, setEditing] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [restEnd, setRestEnd] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -283,16 +266,19 @@ function StrengthScreens({ playing }: { playing: boolean }) {
   useEffect(() => {
     if (!playing) return;
     setReps(9);
+    setEditing(false);
     setPressed(false);
     setRestEnd(null);
     const timers = [
-      setTimeout(() => setReps(10), 900),
-      setTimeout(() => setPressed(true), 1800),
+      setTimeout(() => setEditing(true), 1300),
+      setTimeout(() => setReps(10), 2200),
+      setTimeout(() => setEditing(false), 3100),
+      setTimeout(() => setPressed(true), 4200),
       setTimeout(() => {
         setNow(Date.now());
         setRestEnd(Date.now() + 90_000);
-      }, 2100),
-      setTimeout(() => setRound((count) => count + 1), 9000),
+      }, 4500),
+      setTimeout(() => setRound((count) => count + 1), 10000),
     ];
     return () => timers.forEach(clearTimeout);
   }, [playing, round]);
@@ -309,7 +295,6 @@ function StrengthScreens({ playing }: { playing: boolean }) {
     const left = Math.max(0, Math.ceil((restEnd - now) / 1000));
     return (
       <>
-        <WatchHeader />
         <div className="rounded-xl border border-watch-panel-border bg-watch-panel px-[9px] py-1">
           <span className="block text-[10px] font-semibold text-volt/80">
             Rest
@@ -320,26 +305,48 @@ function StrengthScreens({ playing }: { playing: boolean }) {
         </div>
         <div className="text-[13px] font-semibold">Next: Goblet squat</div>
         <div className={cn("-mt-1 text-[10.5px]", secondary)}>Set 4 of 4</div>
-        <div className="mt-0.5 grid h-[27px] place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel">
+        <div className="mt-0.5 grid h-9 place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel">
           Skip rest
         </div>
       </>
     );
   }
+  if (editing)
+    return (
+      <>
+        <div className="mt-2 text-center text-[14px] font-bold">
+          Goblet squat
+        </div>
+        <Adjuster value="22.5" unit="kg / dumbbell" />
+        <Adjuster value={String(reps)} unit="Reps" />
+        <div className="mt-1 grid h-8 place-items-center rounded-full bg-watch-control font-semibold">
+          Back to set
+        </div>
+      </>
+    );
   return (
     <>
-      <WatchHeader />
-      <div className="mt-px text-[14px] font-bold">Goblet squat</div>
-      <div className={cn("-mt-1 text-[10.5px]", secondary)}>Set 3 of 4</div>
-      <Adjuster value="22.5" unit="kg" />
-      <Adjuster value={String(reps)} unit="Reps" />
+      <div className="mt-1 text-[11px] font-semibold text-volt">Set 3 of 4</div>
+      <div className="text-[15px] font-bold">Goblet squat</div>
+      <div className="my-0.5 flex items-center justify-between rounded-xl bg-watch-control px-2.5 py-1.5">
+        <div className="grid tabular-nums">
+          <span className={cn("text-[11px] font-medium", secondary)}>
+            22.5 kg / dumbbell
+          </span>
+          <b className="text-[18px] leading-tight">{reps} reps</b>
+        </div>
+        <Icon name="pencil" size={14} />
+      </div>
       <div
         className={cn(
-          "grid h-[27px] place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel motion-safe:transition-transform motion-safe:duration-150",
+          "grid h-9 place-items-center rounded-full bg-volt text-[12.5px] font-semibold text-watch-panel motion-safe:transition-transform motion-safe:duration-150",
           pressed && "scale-[0.92]",
         )}
       >
         Done
+      </div>
+      <div className={cn("mt-1 text-center text-[11px]", secondary)}>
+        Skip set
       </div>
     </>
   );

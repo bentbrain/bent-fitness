@@ -2675,6 +2675,31 @@ test("two tabs on one workout keep each other's typed values through reloads", a
   expect(await stored()).toEqual({});
 });
 
+test("the phone week opens on the selected plan and expands to all seven days", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const board = page.getByRole("navigation", { name: "Training week" });
+  const days = board.getByRole("link");
+  await expect(days).toHaveCount(7);
+  await expect(
+    page.getByRole("link", { name: "View workout plan", exact: true }),
+  ).toBeInViewport();
+  const toggle = page.getByRole("button", { name: "Full week", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(board.getByText("Strength B", { exact: true })).toBeVisible();
+  await days.nth(2).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(days.nth(2)).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { name: "Strength B", exact: true }),
+  ).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(toggle).toBeHidden();
+  await expect(board.getByText("Strength B", { exact: true })).toBeVisible();
+});
+
 test("the week board selects days in place, keeps date context and starts today's workout", async ({
   page,
 }) => {

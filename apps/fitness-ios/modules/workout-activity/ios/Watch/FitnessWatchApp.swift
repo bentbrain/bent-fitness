@@ -191,9 +191,6 @@ private struct WorkoutView: View {
   private func today(_ snapshot: WorkoutSnapshot) -> some View {
     TodayHeader(snapshot: snapshot)
     if let plan = snapshot.plan {
-      ForEach(plan.exercises.indices, id: \.self) { index in
-        Text(plan.exercises[index]).font(.footnote).foregroundStyle(.secondary)
-      }
       action("Start workout", .start(plan), from: snapshot)
     }
     if let plan = snapshot.running, plan.isCurrent {
@@ -205,6 +202,11 @@ private struct WorkoutView: View {
       }
       .buttonStyle(.borderedProminent)
       .disabled(run.waitingToStart)
+    }
+    if let plan = snapshot.plan {
+      ForEach(plan.exercises.indices, id: \.self) { index in
+        Text(plan.exercises[index]).font(.footnote).foregroundStyle(.secondary)
+      }
     }
     if let food = snapshot.food {
       FoodToday(food: food)
@@ -222,8 +224,7 @@ private struct WorkoutView: View {
       let now = context.date.timeIntervalSince1970 * 1000
       let resting = (workout.restUntil ?? 0) > now
       VStack(alignment: .leading, spacing: 8) {
-        healthStatusBar
-        WorkoutTitle(snapshot: snapshot)
+        if !strength.recording { healthStatusBar }
         if let hold = workout.hold {
           Text(hold.exercise).font(.headline)
           if let phase = hold.phases.first(where: { $0.endsAt > now }) {
@@ -256,6 +257,8 @@ private struct WorkoutView: View {
           Text("\(workout.completed)/\(workout.total) sets done").font(.footnote)
           action("Finish workout", .workout("finish", workout), from: snapshot)
         }
+        WorkoutTitle(snapshot: snapshot)
+        if strength.recording { healthStatusBar }
         healthControlButton
       }
       .onChange(of: resting) { wasResting, isResting in
@@ -402,6 +405,7 @@ private struct SetEditor: View {
   @State private var value: Double
   @State private var right: Double
   @State private var confirmSkip = false
+  @State private var editing = false
 
   init(
     workout: WorkoutSnapshot.Workout,
@@ -441,9 +445,9 @@ private struct SetEditor: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text(target.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-      Text("Set \(target.setIndex + 1) of \(target.count)").font(.footnote).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Set \(target.setIndex + 1) of \(target.count)").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+      Text(target.name).font(.headline).accessibilityAddTraits(.isHeader)
       if let running, let phase, let endsAt = phase.endsAt {
         holdCountdown(running, phase: phase, endsAt: endsAt)
       } else {
@@ -490,7 +494,7 @@ private struct SetEditor: View {
   }
 
   @ViewBuilder
-  private var editor: some View {
+  private var adjustments: some View {
     let measure = target.timed ? "Seconds" : "Reps"
     let step: ((Double, Bool) -> Double)? = target.timed ? { WatchHold.steppedSeconds($0, up: $1) } : nil
     let increment: Double = target.timed ? 15 : 1
@@ -510,12 +514,33 @@ private struct SetEditor: View {
         maximum: 600, step: step
       )
     }
+  }
+
+  @ViewBuilder
+  private var editor: some View {
     let ready = value > 0 && (!target.side || right > 0)
+    Button {
+      editing = true
+    } label: {
+      SetSummary(target: target, weight: weight, value: value, right: right)
+    }
+    .buttonStyle(.plain)
+    .accessibilityHint("Edit this set with the minus and plus buttons.")
+    .sheet(isPresented: $editing) {
+      ScrollView {
+        VStack(spacing: 10) {
+          Text(target.name).font(.headline)
+          adjustments
+          Button("Back to set") { editing = false }
+            .buttonStyle(.bordered)
+        }
+      }
+    }
     if target.timed {
       Button {
         start()
       } label: {
-        Text("Start hold · \(holdLabel(value))\(target.side ? " each side" : "")").foregroundStyle(watchPrimaryInk)
+        Text("Start hold").foregroundStyle(watchPrimaryInk)
       }
       .buttonStyle(.borderedProminent)
       .frame(maxWidth: .infinity)
@@ -544,13 +569,6 @@ private struct SetEditor: View {
       .confirmationDialog("Skip this set?", isPresented: $confirmSkip) {
         Button("Skip set", role: .destructive) { send(.set("skip", workout, target)) }
       }
-  }
-
-  /// "0:30", or "22.5 s" for decimal seconds, as on iPhone.
-  private func holdLabel(_ seconds: Double) -> String {
-    seconds == seconds.rounded()
-      ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-      : "\(seconds.formatted()) s"
   }
 
   private func start() {
@@ -589,54 +607,5 @@ private struct SetEditor: View {
     command.value = value
     command.right = !target.side ? nil : right
     send(command)
-  }
-}
-
-private struct Adjustment: View {
-  let label: String
-  @Binding var value: Double
-  let increment: Double
-  let minimum: Double
-  let maximum: Double
-  /// The next value up or down, when it isn't `increment` away.
-  var step: ((Double, Bool) -> Double)?
-
-  var body: some View {
-    HStack(spacing: 4) {
-      adjustment("minus", accessibility: "Decrease \(label)", delta: -increment)
-        .disabled(value <= minimum)
-      VStack(spacing: 2) {
-        Text(value, format: .number.precision(.fractionLength(0...2)))
-          .monospacedDigit()
-          .font(.body.weight(.semibold))
-          .minimumScaleFactor(0.65)
-          .lineLimit(1)
-        Text(label)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .minimumScaleFactor(0.8)
-      }
-      .frame(maxWidth: .infinity)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(label)
-      .accessibilityValue(value.formatted())
-      adjustment("plus", accessibility: "Increase \(label)", delta: increment)
-        .disabled(value >= maximum)
-    }
-  }
-
-  private func adjustment(_ symbol: String, accessibility: String, delta: Double) -> some View {
-    Button {
-      value = step?(value, delta > 0) ?? min(maximum, max(minimum, value + delta))
-    } label: {
-      Image(systemName: symbol)
-        .font(.title3.weight(.semibold))
-        .frame(width: 48, height: 48)
-        .background(.secondary.opacity(0.24), in: RoundedRectangle(cornerRadius: 15))
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(accessibility)
   }
 }
