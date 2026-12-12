@@ -131,7 +131,6 @@ export function RunTimelineBar({
   onSelectStep,
   showFormula = false,
   showLegend = false,
-  showInlineReadout = false,
   showBreakdown = false,
 }: {
   timeline: RunTimelineModel;
@@ -142,12 +141,12 @@ export function RunTimelineBar({
   onSelectStep?: (index: number) => void;
   showFormula?: boolean;
   showLegend?: boolean;
-  showInlineReadout?: boolean;
   showBreakdown?: boolean;
 }) {
   const [internalActive, setInternalActive] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [popoverLeft, setPopoverLeft] = useState<number | null>(null);
+  const [popoverBelow, setPopoverBelow] = useState(false);
   const segRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const trackWrapRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -170,8 +169,7 @@ export function RunTimelineBar({
   }, [timeline.segments]);
 
   const activeMid = active !== null ? (midpoints[active] ?? 0.5) : 0.5;
-  const showFloatingPopover =
-    interactive && Boolean(activeSegment) && !showInlineReadout;
+  const showFloatingPopover = interactive && Boolean(activeSegment);
 
   useLayoutEffect(() => {
     if (!showFloatingPopover || active === null) return;
@@ -188,6 +186,18 @@ export function RunTimelineBar({
       const maxLeft = Math.max(0, wrapRect.width - popWidth);
       const clamped = Math.max(0, Math.min(maxLeft, anchorX - popWidth / 2));
       setPopoverLeft(clamped);
+      // Open above the bar unless the app header or the top of the window
+      // would cover it, as when the bar sits just under the header.
+      const gap = 8;
+      const needed = pop.offsetHeight + gap;
+      const header = document.querySelector("[role=banner]");
+      const visibleTop = Math.max(
+        0,
+        header?.getBoundingClientRect().bottom ?? 0,
+      );
+      const roomAbove = wrapRect.top - visibleTop;
+      const roomBelow = window.innerHeight - wrapRect.bottom;
+      setPopoverBelow(roomAbove < needed && roomBelow > roomAbove);
     };
     position();
     const observer =
@@ -199,9 +209,15 @@ export function RunTimelineBar({
       if (popoverRef.current) observer.observe(popoverRef.current);
     }
     window.addEventListener("resize", position);
+    // Capture scrolls inside scrolling panels too.
+    window.addEventListener("scroll", position, {
+      capture: true,
+      passive: true,
+    });
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, { capture: true });
     };
   }, [showFloatingPopover, active, activeMid]);
 
@@ -313,7 +329,8 @@ export function RunTimelineBar({
           <div
             ref={popoverRef}
             data-slot="run-timeline-popover"
-            className="pointer-events-none absolute bottom-[calc(100%+0.5rem)] z-30 grid max-w-[min(16.25rem,100%)] min-w-45 gap-1.5 rounded-md bg-ink px-3 py-2.5 wrap-anywhere text-ink-foreground shadow-lift dark:border dark:border-ink-border"
+            data-side={popoverBelow ? "below" : "above"}
+            className="pointer-events-none absolute bottom-[calc(100%+0.5rem)] z-30 grid max-w-[min(16.25rem,100%)] min-w-45 gap-1.5 rounded-md bg-ink px-3 py-2.5 wrap-anywhere text-ink-foreground shadow-lift data-[side=below]:top-[calc(100%+0.5rem)] data-[side=below]:bottom-auto dark:border dark:border-ink-border"
             // eslint-disable-next-line fitness/no-inline-style -- The popover follows the hovered step, measured at runtime.
             style={{ left: popoverLeft === null ? 0 : `${popoverLeft}px` }}
             role="tooltip"
@@ -363,35 +380,18 @@ export function RunTimelineBar({
         )}
       </div>
 
-      {interactive && (showInlineReadout || pinned) && activeSegment && (
-        <div
-          data-slot="run-timeline-readout"
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-border bg-muted px-2.5 py-2 text-meta in-data-[tone=ink]:border-ink-foreground/15 in-data-[tone=ink]:bg-ink-foreground/10"
+      {/* The popover floats over the page, so screen readers hear the step
+          from this hidden region instead. */}
+      {interactive && (
+        <p
+          data-slot="run-timeline-status"
+          className="sr-only"
           aria-live="polite"
         >
-          <span className="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere">
-            <RunZoneDot zone={activeSegment.zone} />
-            <strong>{activeSegment.step.name}</strong>
-            {activeSegment.repeatLabel && (
-              <span
-                className={cn("text-xs text-muted-foreground", onInk.muted)}
-              >
-                {activeSegment.repeatLabel}
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "font-mono text-meta text-secondary-foreground",
-              onInk.muted,
-            )}
-          >
-            {activeSegment.detail}
-            {segmentWindow(activeSegment)
-              ? ` · ${segmentWindow(activeSegment)}`
-              : ""}
-          </span>
-        </div>
+          {activeSegment
+            ? segmentSpoken(activeSegment, timeline.segments.length)
+            : ""}
+        </p>
       )}
 
       {showFormula && (
@@ -441,7 +441,7 @@ export function RunTimelineBar({
                 "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-transparent px-2.5 py-2 text-left text-sm text-foreground";
               return (
                 <li key={group.index} className="min-w-0">
-                  {/* Without a readout there is no step to pick, so the row is text. */}
+                  {/* Without step details there is no step to pick, so the row is text. */}
                   {interactive ? (
                     <Button
                       type="button"
@@ -505,11 +505,10 @@ export function RunSteps({ run }: { run: StructuredRun }) {
         <p className="m-0 font-mono text-meta text-muted-foreground">{stats}</p>
       )}
       {/* A one-step run's breakdown row already says everything about the
-          step, so the bar shows no readout to pick a step from. */}
+          step, so the bar has no step details to pick from. */}
       <RunTimelineBar
         timeline={timeline}
         interactive={timeline.segments.length > 1}
-        showInlineReadout
         showLegend
         showBreakdown
       />
