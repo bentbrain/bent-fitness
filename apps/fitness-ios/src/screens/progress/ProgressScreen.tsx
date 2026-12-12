@@ -10,6 +10,8 @@ import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runPace } from "@bent/fitness-contracts/running";
 import { placesAmong } from "@bent/fitness-contracts/places";
 import { runSessions } from "@bent/fitness-contracts/week";
+import { weeklyReview, weeklyReviewCopy } from "@bent/fitness-contracts/weekly-review";
+import type { WeeklyReview } from "@bent/fitness-contracts/weekly-review";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Badge, Card, EmptyState } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
@@ -197,6 +199,90 @@ function BodyweightSummary() {
   );
 }
 
+/**
+ * Last week in four rows: training, food, bodyweight and the personal
+ * records set, each read as one sentence.
+ */
+function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
+  const large = useLargeText();
+  if (review.empty)
+    return (
+      <Card testID="progress-weekly-review">
+        <AppText tone="muted">{weeklyReviewCopy.empty}</AppText>
+      </Card>
+    );
+  return (
+    <>
+      <View
+        className="overflow-hidden rounded-card border border-border bg-card border-continuous"
+        testID="progress-weekly-review"
+      >
+        {review.rows.map((row, index) => {
+          const records = row.key === "records" ? review.records : [];
+          return (
+            <View
+              key={row.key}
+              accessible
+              accessibilityLabel={[row.spoken, ...records.map((record) => record.spoken)].join(". ")}
+              className={cn(
+                "gap-x-3 gap-y-0.5 px-3.5 py-3",
+                !large && "flex-row",
+                index > 0 && "border-t border-border",
+              )}
+              testID={`progress-weekly-review-${row.key}`}
+            >
+              <AppText weight="semibold" tone="muted" className={cn("text-xs leading-5", !large && "w-24")}>
+                {row.label}
+              </AppText>
+              <View className="flex-1 gap-0.5">
+                <AppText weight="semibold" className="text-[15px] leading-5">
+                  {row.value}
+                </AppText>
+                {row.notes.length ? (
+                  <View className="flex-row flex-wrap gap-x-2.5 gap-y-0.5">
+                    {row.notes.map((note) => (
+                      <View key={note.text} className="flex-row items-center gap-1">
+                        {note.tone === "done" ? <StatusCircle state="done" size={16} hidden /> : null}
+                        <AppText weight="semibold" tone={note.tone} className="text-xs leading-4">
+                          {note.text}
+                        </AppText>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                {records.map((record) => (
+                  <View
+                    key={record.key}
+                    className={cn("mt-1 gap-x-2", !large && "flex-row items-baseline")}
+                    testID={`progress-weekly-review-record-${record.key}`}
+                  >
+                    <AppText
+                      weight="semibold"
+                      numberOfLines={large ? undefined : 1}
+                      className={cn("text-xs leading-4", !large && "flex-1")}
+                    >
+                      {record.name}
+                    </AppText>
+                    <AppText weight="semibold" numeric className="font-mono text-xs leading-4">
+                      {record.value}
+                    </AppText>
+                    <AppText numeric tone="muted" className="text-xs leading-4">
+                      {record.day}
+                    </AppText>
+                  </View>
+                ))}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+      <AppText textRole="footnote" tone="muted">
+        {weeklyReviewCopy.note}
+      </AppText>
+    </>
+  );
+}
+
 /** One row away from History, with how many sessions it holds. */
 function HistoryLink() {
   const navigation = useTabNavigation<"ProgressTab">();
@@ -227,12 +313,16 @@ function Overview() {
   const { sync, settings, today } = useConfiguredAccount();
   const weeks = weeklyPlan(settings, sync.records, today, progressWeeks);
   const lifts = keyLifts(settings, sync.records, today);
+  const review = weeklyReview(settings, sync.records, today);
   return (
     <>
       <Section title={weekPlanCopy.title}>
         <Card className="p-3">
           {weeks.length ? <SessionsChart weeks={weeks} /> : <AppText tone="muted">{weekPlanCopy.empty}</AppText>}
         </Card>
+      </Section>
+      <Section title={review.heading}>
+        <WeeklyReviewCard review={review} />
       </Section>
       <Section title="Key lifts">
         {lifts.length ? (
@@ -518,8 +608,8 @@ function Bodyweight() {
 
 /**
  * Progress in four tabs. Overview stacks sessions per week in their session
- * colours, shows key lifts with sparklines and the bodyweight average, and
- * links to History. Strength, Runs and Bodyweight hold the full charts.
+ * colours, reviews last week, shows key lifts with sparklines and the
+ * bodyweight average, and links to History. Strength, Runs and Bodyweight hold the full charts.
  */
 export function ProgressScreen({ route }: StaticScreenProps<{ tab?: ProgressTab; tabRequest?: string } | undefined>) {
   const { tab: requestedTab, tabRequest } = route.params ?? {};

@@ -34,6 +34,6 @@ export const appFeatures: { id: AppFeature; name: string; text: string }[] = [
   {
     id: "progress",
     name: "Progress",
-    text: "Compare your lifts and runs over time and follow your bodyweight trend.",
+    text: "Review last week, compare lifts and runs over time and follow your bodyweight trend.",
   },
 ];

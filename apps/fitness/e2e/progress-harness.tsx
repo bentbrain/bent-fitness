@@ -1,9 +1,10 @@
 /**
  * Draws the Progress page in the page that imports this module, with no
  * account: four Strength A workouts, the third corrected to a lighter squat,
- * one Strength B workout, and easy runs across distance ranges beside an
- * interval run and a run under 1 km. It opens on the view named in the
- * page's `view` search parameter.
+ * one Strength B workout, easy runs across distance ranges beside an
+ * interval run and a run under 1 km, meals on four days of last week and
+ * weigh-ins across the last two weeks. The plan starts on 15 December. It
+ * opens on the view named in the page's `view` search parameter.
  */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -81,6 +82,15 @@ const run = (
   more: Partial<Extract<Entity, { kind: "run" }>> = {},
 ) => entry({ kind: "run", date: day, distanceKm, minutes, notes: "", ...more });
 
+const meal = (day: string, name: string, calories: number, protein: number) =>
+  entry({ kind: "meal", date: day, name, calories, protein });
+
+const weighIn = (day: string, kg: number) =>
+  entry({ kind: "weight", date: day, kg });
+
+/** The plan starts three weeks before today. */
+const progressSettings = { ...settings, startDate: "2025-12-15" };
+
 const heavier = entry(
   finished(strengthA, "2025-12-29", {
     squat: { kg: 26, value: 8 },
@@ -152,6 +162,18 @@ const transport = memoryTransport(
     }),
     run("2026-01-02", 0.8, 3 + 20 / 60),
     run("2026-01-03", 6.2, 32 + 14 / 60),
+    meal("2025-12-22", "Oats", 450, 20),
+    meal("2025-12-29", "Oats", 450, 20),
+    meal("2025-12-29", "Chicken and rice", 720, 52),
+    meal("2025-12-30", "Eggs on toast", 520, 30),
+    meal("2026-01-01", "Pasta", 880, 36),
+    meal("2026-01-01", "Yoghurt", 210, 18),
+    meal("2026-01-03", "Burrito", 940, 44),
+    weighIn("2025-12-24", 80.6),
+    weighIn("2025-12-27", 80.4),
+    weighIn("2025-12-29", 80.2),
+    weighIn("2026-01-02", 79.9),
+    weighIn("2026-01-04", 80),
   ],
 );
 
@@ -162,7 +184,14 @@ function Account() {
   if (!sync.ready) return null;
   return (
     <AccountContext.Provider
-      value={{ sync, settings, date, today: date, owner, setInputPending }}
+      value={{
+        sync,
+        settings: progressSettings,
+        date,
+        today: date,
+        owner,
+        setInputPending,
+      }}
     >
       {/* The app's content column on a page with navigation. */}
       <main

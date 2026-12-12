@@ -12,6 +12,7 @@
     "./bodyweight": "./src/bodyweight.ts",
     "./key-lifts": "./src/key-lifts.ts",
     "./personal-records": "./src/personal-records.ts",
+    "./weekly-review": "./src/weekly-review.ts",
     "./search": "./src/search.ts",
     "./guides": "./src/guides.ts",
     "./timing": "./src/timing.ts",
@@ -64,5 +65,5 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1"
   },
-  "description": "Shared Fitness schemas, domain rules, exercise catalogue, custom exercises, plan checks and proposals, progress summaries, key lifts and personal records, search results, exercise guides and API contracts."
+  "description": "Shared Fitness schemas, domain rules, exercise catalogue, custom exercises, plan checks and proposals, progress summaries, key lifts, personal records and the weekly review, search results, exercise guides and API contracts."
 }

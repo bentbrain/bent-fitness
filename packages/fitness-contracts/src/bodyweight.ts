@@ -24,6 +24,14 @@ export function shownWeight(kg: number, units: Units) {
   return `${roundedWeight(kg, units)} ${units}`;
 }
 
+/** A change in weight with its sign, such as "+0.4 kg"; "No change" when it rounds to zero. */
+export function weightChange(kg: number, units: Units) {
+  const shown = Math.round(displayLoad(Math.abs(kg), units) * 10) / 10;
+  return shown
+    ? `${kg > 0 ? "+" : "−"}${shown.toFixed(1)} ${units}`
+    : "No change";
+}
+
 /** The weights the entry form accepts, in the person's units. */
 export function weightLimits(units: Units) {
   return {

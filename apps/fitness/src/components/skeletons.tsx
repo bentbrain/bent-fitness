@@ -300,7 +300,7 @@ export function WorkoutSkeleton() {
 export const foodPageClass =
   "gap-6 wrap-normal lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-8";
 
-/** Progress's overview: sessions and bodyweight, with key lifts beside them from 1024px. */
+/** Progress's overview: sessions, last week and bodyweight, with key lifts beside them from 1024px. */
 export const progressColumnsClass =
   "grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]";
 
@@ -365,7 +365,7 @@ export function FoodSkeleton() {
   );
 }
 
-/** Progress's overview: sessions per week and bodyweight, with key lifts and History beside them. */
+/** Progress's overview: sessions per week, last week and bodyweight, with key lifts and History beside them. */
 export function ProgressSkeleton() {
   return (
     <SkeletonPage className="gap-6">
@@ -378,6 +378,10 @@ export function ProgressSkeleton() {
           <div>
             <EyebrowSkeleton className="w-32" />
             <Skeleton className="h-52 w-full rounded-xl sm:h-64" />
+          </div>
+          <div>
+            <EyebrowSkeleton className="w-40" />
+            <Skeleton className="h-56 w-full rounded-xl" />
           </div>
           <div>
             <EyebrowSkeleton />
