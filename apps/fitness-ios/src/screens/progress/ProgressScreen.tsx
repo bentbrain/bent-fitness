@@ -234,7 +234,7 @@ function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
               <AppText weight="semibold" tone="muted" className={cn("text-xs leading-5", !large && "w-24")}>
                 {row.label}
               </AppText>
-              <View className="flex-1 gap-0.5">
+              <View className={cn("gap-0.5", !large && "flex-1")}>
                 <AppText weight="semibold" className="text-[15px] leading-5">
                   {row.value}
                 </AppText>
@@ -253,22 +253,20 @@ function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
                 {records.map((record) => (
                   <View
                     key={record.key}
-                    className={cn("mt-1 gap-x-2", !large && "flex-row items-baseline")}
+                    className="mt-1 gap-y-0.5"
                     testID={`progress-weekly-review-record-${record.key}`}
                   >
-                    <AppText
-                      weight="semibold"
-                      numberOfLines={large ? undefined : 1}
-                      className={cn("text-xs leading-4", !large && "flex-1")}
-                    >
+                    <AppText weight="semibold" className="text-xs leading-4">
                       {record.name}
                     </AppText>
-                    <AppText weight="semibold" numeric className="font-mono text-xs leading-4">
-                      {record.value}
-                    </AppText>
-                    <AppText numeric tone="muted" className="text-xs leading-4">
-                      {record.day}
-                    </AppText>
+                    <View className={cn("gap-x-2", !large && "flex-row flex-wrap items-baseline")}>
+                      <AppText weight="semibold" numeric className="font-mono text-xs leading-4">
+                        {record.value}
+                      </AppText>
+                      <AppText numeric tone="muted" className="text-xs leading-4">
+                        {record.day}
+                      </AppText>
+                    </View>
                   </View>
                 ))}
               </View>

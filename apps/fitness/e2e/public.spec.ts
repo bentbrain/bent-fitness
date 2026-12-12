@@ -624,6 +624,8 @@ test("Progress reviews last week's training, food, bodyweight and records", asyn
   context,
 }) => {
   hydrateOnNavigation(context);
+  if ((page.viewportSize()?.width ?? 0) < 600)
+    await page.setViewportSize({ width: 375, height: 812 });
   // The real Progress page on Monday 5 Jan, with synthetic sessions, meals
   // and weigh-ins in the weeks before.
   await page.goto("/privacy");
@@ -639,8 +641,15 @@ test("Progress reviews last week's training, food, bodyweight and records", asyn
     "Training: 2 of 5 planned done, 3 not recorded, 3 added",
     "Food: Logged on 4 of 7 days, logged days average 930 kcal and 50 g protein",
     "Bodyweight: 80.0 kg average, 3 weigh-ins, −0.5 kg from the week before",
-    "Records: 1 new record",
+    "Records: 3 new records",
   ]);
+  for (const name of ["Machine chest press", "Machine shoulder press"]) {
+    const label = review.getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    expect(
+      await label.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+  }
   // The corrected squat and the sets that only tie an earlier best set no
   // record; the 6.2 km run beats the 8 km run's pace.
   await expect(review.getByRole("listitem").last()).toHaveText(

@@ -63,9 +63,29 @@ function finished(routine: Routine, day: string, results: Results): Workout {
   };
 }
 
-const [strengthA, strengthB] = settings.routines;
-if (!strengthA || !strengthB)
+const [routineA, strengthB] = settings.routines;
+if (!routineA || !strengthB)
   throw new Error("The starting settings need two routines.");
+
+// Two presses set the same record on the same day. Only the names distinguish them.
+const strengthA = {
+  ...routineA,
+  exercises: routineA.exercises.map((exercise) => {
+    if (exercise.id === "bench")
+      return {
+        ...exercise,
+        id: "machine-chest-press",
+        name: "Machine chest press",
+      };
+    if (exercise.id === "rdl")
+      return {
+        ...exercise,
+        id: "machine-shoulder-press",
+        name: "Machine shoulder press",
+      };
+    return exercise;
+  }),
+};
 
 let counter = 0;
 const entry = (data: Entity): RecordEntry => ({
@@ -94,9 +114,9 @@ const progressSettings = { ...settings, startDate: "2025-12-15" };
 const heavier = entry(
   finished(strengthA, "2025-12-29", {
     squat: { kg: 26, value: 8 },
-    bench: { kg: 16, value: 8 },
+    "machine-chest-press": { kg: 22, value: 8 },
     row: { kg: 14, value: 10 },
-    rdl: { kg: 20, value: 8 },
+    "machine-shoulder-press": { kg: 22, value: 8 },
     raise: { kg: 6, value: 12 },
     plank: { kg: 0, value: 50 },
   }),
@@ -106,9 +126,9 @@ if (heavier.data.kind !== "workout") throw new Error("Expected a workout.");
 const transport = memoryTransport(
   finished(strengthA, date, {
     squat: { kg: 22, value: 10 },
-    bench: { kg: 16, value: 10 },
+    "machine-chest-press": { kg: 16, value: 10 },
     row: { kg: 14, value: 12 },
-    rdl: { kg: 20, value: 10 },
+    "machine-shoulder-press": { kg: 20, value: 10 },
     raise: { kg: 6, value: 14 },
     plank: { kg: 0, value: 45 },
   }),
@@ -116,9 +136,9 @@ const transport = memoryTransport(
     entry(
       finished(strengthA, "2025-12-15", {
         squat: { kg: 20, value: 10 },
-        bench: { kg: 14, value: 10 },
+        "machine-chest-press": { kg: 14, value: 10 },
         row: { kg: 12, value: 12 },
-        rdl: { kg: 18, value: 8 },
+        "machine-shoulder-press": { kg: 18, value: 8 },
         raise: { kg: 5, value: 12 },
         plank: { kg: 0, value: 40 },
       }),
@@ -126,9 +146,9 @@ const transport = memoryTransport(
     entry(
       finished(strengthA, "2025-12-22", {
         squat: { kg: 24, value: 8 },
-        bench: { kg: 16, value: 8 },
+        "machine-chest-press": { kg: 16, value: 8 },
         row: { kg: 14, value: 10 },
-        rdl: { kg: 20, value: 8 },
+        "machine-shoulder-press": { kg: 20, value: 8 },
         raise: { kg: 6, value: 12 },
         plank: { kg: 0, value: 60 },
       }),

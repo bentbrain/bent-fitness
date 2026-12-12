@@ -547,23 +547,23 @@ function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
                   <li
                     key={record.key}
                     data-slot="weekly-review-record"
-                    className="flex items-baseline gap-2 text-xs"
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs"
                   >
                     <span className="sr-only">{record.spoken}</span>
                     <span
-                      className="min-w-0 flex-1 truncate font-semibold"
+                      className="w-full font-semibold wrap-anywhere"
                       aria-hidden="true"
                     >
                       {record.name}
                     </span>
                     <span
-                      className="flex-none font-mono font-semibold tabular-nums"
+                      className="min-w-0 font-mono font-semibold tabular-nums"
                       aria-hidden="true"
                     >
                       {record.value}
                     </span>
                     <span
-                      className="w-18 flex-none text-right text-muted-foreground tabular-nums"
+                      className="text-muted-foreground tabular-nums"
                       aria-hidden="true"
                     >
                       {record.day}
