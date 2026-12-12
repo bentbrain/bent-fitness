@@ -98,7 +98,12 @@ test("keeps the import's legacy 401 for a missing bearer", async ({
 test("serves public pages without a session handshake, even with an expired session", async ({
   request,
 }) => {
-  for (const path of ["/privacy", "/privacy/"])
+  for (const [path, title] of [
+    ["/privacy", "bent Fitness privacy"],
+    ["/privacy/", "bent Fitness privacy"],
+    ["/docs", "Fitness guides"],
+    ["/docs/mcp", "Use Fitness with an assistant"],
+  ])
     for (const headers of [
       browser,
       { "Sec-Fetch-Dest": "document", Accept: "text/html" },
@@ -108,12 +113,12 @@ test("serves public pages without a session handshake, even with an expired sess
       // never answers with a handshake.
       const location = response.headers()["location"];
       if (location !== undefined) {
-        expect(location).toBe("/privacy");
+        expect(location).toBe(path.replace(/\/$/, ""));
         continue;
       }
       expect(response.status()).toBe(200);
       expect(response.headers()["x-clerk-auth-status"]).toBeUndefined();
-      expect(await response.text()).toContain("bent Fitness privacy");
+      expect(await response.text()).toContain(title);
     }
 });
 
@@ -140,6 +145,13 @@ test("visitors can preview features and reach the iPhone beta while signup is by
   ).toBeVisible();
   await expect(page.getByText("Create account")).toHaveCount(0);
   await page.getByRole("button", { name: "Explore Fitness" }).click();
+  await expect(page.getByRole("menuitem", { name: "Guides" })).toHaveAttribute(
+    "href",
+    "/docs",
+  );
+  await expect(
+    page.locator("footer").getByText("Fitness guides"),
+  ).toHaveAttribute("href", "/docs");
   await page.getByRole("menuitem", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
   for (const name of ["Week", "Workouts", "Food", "Progress"]) {

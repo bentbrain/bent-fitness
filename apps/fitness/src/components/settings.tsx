@@ -1629,6 +1629,17 @@ export function SettingsEditor({
                     </SettingsRow>
                   )}
                   <SettingsRow>
+                    <Link to="/docs" className={settingsActionClass}>
+                      <Icon name="layers" size={16} />
+                      <span className="flex-1">Fitness guides</span>
+                      <Icon
+                        name="forward"
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </Link>
+                  </SettingsRow>
+                  <SettingsRow>
                     <Link to="/privacy" className={settingsActionClass}>
                       <Icon name="lock" size={16} />
                       <span className="flex-1">Privacy policy</span>

@@ -1182,3 +1182,37 @@ test("shows the day's weigh-in, edits it, saves only over the version shown and 
   await undo("Mon 29 Dec 2025").click();
   await expect(status).toHaveText("Restored 79.2 kg for Mon 29 Dec 2025.");
 });
+
+test("visitors can browse guides, follow cross-links and find a specific MCP tool", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/docs");
+  const search = page.getByRole("searchbox", { name: "Search guides" });
+  await search.fill("no such guide");
+  await expect(page.getByText("0 results")).toBeVisible();
+  await search.fill("repeat meals");
+  await page.getByRole("link", { name: /^Save and repeat meals/ }).click();
+  await expect(page.locator("#save-and-repeat-meals")).toBeInViewport();
+  await page.goto("/docs/runs");
+  await page.getByRole("link", { name: "check Health sync" }).click();
+  await expect(page.locator("#import-weigh-ins-and-runs")).toBeInViewport();
+  await page.goto("/docs");
+  await search.fill("fitness_search_workouts");
+  await page.getByRole("link", { name: /^fitness_search_workouts/ }).click();
+  await expect(page.locator("#fitness_search_workouts")).toBeInViewport();
+  await expect(page.locator("#fitness_search_workouts")).toContainText("read");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("link", { name: "Endpoints", exact: true }).click();
+  await expect(page.locator("#endpoints")).toBeInViewport();
+  await expect(page.locator("#endpoints")).toContainText("POST /api/mcp");
+  await page.getByRole("link", { name: "setting up your profile" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Choose your first plan",
+  );
+});
