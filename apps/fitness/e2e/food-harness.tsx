@@ -1,8 +1,8 @@
 /**
  * Draws the Food page in the page that imports this module, with no
- * account: two synthetic meals and one saved meal, kept in memory. Browser
- * checks load a public page, import this module through the dev server and
- * add food on the real page.
+ * account: two synthetic meals on the day, three on earlier days and one
+ * saved meal, kept in memory. Browser checks load a public page, import
+ * this module through the dev server and add food on the real page.
  */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -45,6 +45,46 @@ let records: RecordEntry[] = [
       name: "Synthetic wrap",
       calories: 610,
       protein: 42,
+    },
+    updatedAt,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000a4",
+    revision: 1,
+    data: {
+      kind: "meal",
+      date: "2026-01-02",
+      name: "Synthetic oats",
+      calories: 380,
+      protein: 14,
+      carbs: 60,
+      nutrition: { source: "label" },
+    },
+    updatedAt,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000a5",
+    revision: 1,
+    data: {
+      kind: "meal",
+      date: "2026-01-04",
+      name: "Synthetic oats",
+      calories: 380,
+      protein: 14,
+      carbs: 60,
+      nutrition: { source: "label" },
+    },
+    updatedAt,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000a6",
+    revision: 1,
+    data: {
+      kind: "meal",
+      date: "2026-01-04",
+      name: "Synthetic curry",
+      calories: 720,
+      protein: 38,
     },
     updatedAt,
   },
