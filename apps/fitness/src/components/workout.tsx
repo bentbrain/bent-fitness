@@ -59,15 +59,22 @@ import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import {
+  canUndoMark,
   chosenAfterMark,
   currentExercise,
   exerciseState,
   markChange,
+  markUndo,
   samePlace,
   selectedSet,
   setState,
+  undoMark,
+  undoMarkLabel,
 } from "@bent/fitness-contracts/workout-session";
-import type { SetPlace } from "@bent/fitness-contracts/workout-session";
+import type {
+  MarkUndo,
+  SetPlace,
+} from "@bent/fitness-contracts/workout-session";
 import { Icon } from "./icons";
 import { TakeoverBar } from "./takeover";
 import { Card } from "./ui/card";
@@ -242,6 +249,8 @@ export function WorkoutEditor({
       )
     )?.focus();
   });
+  // The last Done or Skip, for Undo. Only the latest is kept.
+  const [lastMark, setLastMark] = useState<MarkUndo | null>(null);
   /**
    * Saves a set action (Controlled, Done or Skip). A person's action saves
    * the set's typed values too; an agent's leaves them on the device for
@@ -255,6 +264,7 @@ export function WorkoutEditor({
     const agent = source === "agent";
     const at = Date.now();
     let started: RestStart | null = null;
+    let marked: MarkUndo | null = null;
     const saved = inputs.commit({
       keys: agent ? [] : setKeys(ei, si),
       dropInvalid: !agent && change.skipped === true,
@@ -266,6 +276,7 @@ export function WorkoutEditor({
           restSeconds: restOverride,
         });
         started = startedRest(current.restUntil, next.restUntil, at);
+        marked = markUndo(current, next, place);
         return next;
       },
     });
@@ -282,6 +293,7 @@ export function WorkoutEditor({
       setRestStart(started);
     }
     if (change.done === undefined && change.skipped === undefined) return;
+    if (marked) setLastMark(marked);
     const nextChosen = agent ? place : chosenAfterMark(chosen, place);
     setChosen(nextChosen);
     // Done and Skip belong to their set, so the pressed one is replaced:
@@ -309,6 +321,50 @@ export function WorkoutEditor({
         next !== undefined && samePlace(next, place),
       ),
     );
+  }
+  /**
+   * Puts back the last Done or Skip: the set's mark, and the rest it
+   * started while nobody has changed that rest. Typed values stay on the
+   * device, and Done and Skip return to the set.
+   */
+  function undo(source?: string) {
+    if (!canUndoMark(workout, lastMark)) return;
+    const { place } = lastMark;
+    const at = Date.now();
+    let undone = false;
+    let restMoved = false;
+    const saved = inputs.commit({
+      keys: [],
+      place: `${place.exerciseIndex}:${place.setIndex}`,
+      change: (current) => {
+        const next = undoMark(current, lastMark);
+        if (!next) return current;
+        undone = true;
+        restMoved = next.restUntil !== current.restUntil;
+        return next;
+      },
+    });
+    const name = `${names[place.exerciseIndex]} set ${place.setIndex + 1}`;
+    if (!saved || !undone) {
+      if (!saved && source === "agent")
+        throw new Error(`${name} didn't change. ${inputs.failure()}`);
+      if (saved) setLastMark(null);
+      return;
+    }
+    setLastMark(null);
+    if (restMoved) {
+      clock.set(at);
+      setRestStart(null);
+    }
+    setChosen(place);
+    // Undo leaves the bar, so focus goes to the set's Done.
+    const pressed = document.activeElement;
+    if (
+      pressed instanceof HTMLElement &&
+      pressed.closest("[data-slot=set-bar]")
+    )
+      refocus.current = "done";
+    setAnnouncement(markAnnouncement(name, lastMark.before, undefined, true));
   }
   const shift = (seconds: number, source?: string) => {
     if (workout.restUntil === null) return;
@@ -503,6 +559,17 @@ export function WorkoutEditor({
               names={names}
               selected={selected}
               act={act}
+              undo={
+                canUndoMark(workout, lastMark)
+                  ? {
+                      label: undoMarkLabel(
+                        `${names[lastMark.place.exerciseIndex]} set ${lastMark.place.setIndex + 1}`,
+                        lastMark,
+                      ),
+                      onUndo: undo,
+                    }
+                  : undefined
+              }
             />
             <p className="sr-only" role="status">
               {announcement}
@@ -2035,23 +2102,45 @@ function SetRow({
 /**
  * Done and Skip for the selected set, the next to handle unless another is
  * chosen. On a set already marked, its button shows the mark and a second
- * press clears it.
+ * press clears it. After a Done or Skip, Undo puts it back.
  */
 function SetBar({
   workout,
   names,
   selected,
   act,
+  undo,
 }: {
   workout: Workout;
   names: string[];
   selected: SetPlace | undefined;
   act: (place: SetPlace, change: Partial<SetEntry>, source?: string) => void;
+  /** Undo for the last Done or Skip, while it still applies. */
+  undo?: { label: string; onUndo: (source?: string) => void };
 }) {
   const set = selected
     ? workout.exercises[selected.exerciseIndex]?.sets[selected.setIndex]
     : undefined;
-  if (!selected || !set) return null;
+  const undoButton = undo && (
+    <Button
+      data-action="undo"
+      appearance="outline"
+      className="min-h-14 rounded-lg border-border px-4 max-lg:shadow-lift"
+      aria-label={undo.label}
+      onClick={(_event, details) => undo.onUndo(details.source)}
+    >
+      <Icon name="undo" size={18} />
+      Undo
+    </Button>
+  );
+  if (!selected || !set)
+    return (
+      undoButton && (
+        <div data-slot="set-bar" className="flex justify-end gap-2">
+          {undoButton}
+        </div>
+      )
+    );
   const name = `${names[selected.exerciseIndex]} set ${selected.setIndex + 1}`;
   return (
     <div data-slot="set-bar" className="flex gap-2">
@@ -2089,6 +2178,7 @@ function SetBar({
       >
         {set.skipped ? "Skipped" : "Skip"}
       </Toggle>
+      {undoButton}
     </div>
   );
 }

@@ -3,13 +3,17 @@ import { createWorkout, defaultSettings } from "../src/domain";
 import type { Workout } from "../src/domain";
 import { applySetChange } from "../src/timing";
 import {
+  canUndoMark,
   chosenAfterMark,
   currentExercise,
   exerciseState,
   markChange,
+  markUndo,
   samePlace,
   selectedSet,
   setState,
+  undoMark,
+  undoMarkLabel,
 } from "../src/workout-session";
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -130,5 +134,107 @@ describe("workout set selection", () => {
       })),
     };
     expect(exerciseState(done, false)).toBe("done");
+  });
+});
+
+describe("Undo for the last Done or Skip", () => {
+  const place = { exerciseIndex: 0, setIndex: 0 };
+  /** Presses Done or Skip on the first set at `now`, as the logger does. */
+  function press(workout: Workout, kind: "done" | "skipped", now: number) {
+    const set = workout.exercises[0]?.sets[0];
+    if (!set) throw new Error("Missing set");
+    const after = applySetChange(workout, 0, 0, markChange(set, kind), {
+      startRest: true,
+      now,
+    });
+    return { after, undo: markUndo(workout, after, place) };
+  }
+  const first = (workout: Workout) => workout.exercises[0]?.sets[0];
+
+  test("Done, then Undo, clears the mark and the rest Done started", () => {
+    const workout = fresh();
+    const { after, undo } = press(workout, "done", 1000);
+    expect(after.restUntil).not.toBeNull();
+    expect(canUndoMark(after, undo)).toBe(true);
+    if (!undo) throw new Error("Missing undo");
+    expect(undoMarkLabel("Squat set 1", undo)).toBe("Undo Squat set 1 done");
+    const undone = undoMark(after, undo);
+    expect(undone).toEqual(workout);
+  });
+
+  test("Skip, then Undo, clears the skip", () => {
+    const workout = fresh();
+    const { after, undo } = press(workout, "skipped", 1000);
+    if (!undo) throw new Error("Missing undo");
+    expect(undoMarkLabel("Squat set 1", undo)).toBe("Undo Squat set 1 skipped");
+    expect(first(undoMark(after, undo) ?? after)).toEqual(first(workout));
+  });
+
+  test("Undo after clearing or changing a mark puts the earlier mark back", () => {
+    const done = press(fresh(), "done", 1000).after;
+    const cleared = press(done, "done", 2000);
+    if (!cleared.undo) throw new Error("Missing undo");
+    expect(undoMarkLabel("Squat set 1", cleared.undo)).toBe(
+      "Undo clearing Squat set 1",
+    );
+    expect(first(undoMark(cleared.after, cleared.undo) ?? fresh())).toEqual(
+      first(done),
+    );
+    const changed = press(done, "skipped", 2000);
+    if (!changed.undo) throw new Error("Missing undo");
+    expect(first(undoMark(changed.after, changed.undo) ?? fresh())).toEqual(
+      first(done),
+    );
+  });
+
+  test("Undo keeps values and other sets changed since", () => {
+    const { after, undo } = press(fresh(), "done", 1000);
+    if (!undo) throw new Error("Missing undo");
+    const edited = mark(
+      mark(after, 0, 0, { value: 11, controlled: true }),
+      1,
+      0,
+      { done: true },
+    );
+    const undone = undoMark(edited, undo);
+    expect(first(undone ?? after)).toMatchObject({
+      value: 11,
+      controlled: true,
+      done: false,
+      skipped: false,
+    });
+    expect(undone?.exercises[1]?.sets[0]?.done).toBe(true);
+  });
+
+  test("a rest changed since stays as it is", () => {
+    const { after, undo } = press(fresh(), "done", 1000);
+    if (!undo || after.restUntil === null) throw new Error("Missing rest");
+    for (const restUntil of [after.restUntil + 15000, null]) {
+      const undone = undoMark({ ...after, restUntil }, undo);
+      expect(undone?.restUntil).toBe(restUntil);
+      expect(first(undone ?? after)?.done).toBe(false);
+    }
+    // A rest that was running before Done comes back.
+    const resting = { ...fresh(), restUntil: 5000 };
+    const again = press(resting, "done", 1000);
+    if (!again.undo) throw new Error("Missing undo");
+    expect(undoMark(again.after, again.undo)?.restUntil).toBe(5000);
+  });
+
+  test("Undo no longer applies once the set is marked differently or the workout is finished", () => {
+    const { after, undo } = press(fresh(), "done", 1000);
+    if (!undo) throw new Error("Missing undo");
+    const skipped = mark(after, 0, 0, { done: false, skipped: true });
+    expect(canUndoMark(skipped, undo)).toBe(false);
+    expect(undoMark(skipped, undo)).toBeNull();
+    const finished = {
+      ...handleEverySet(after),
+      finishedAt: "2026-01-05T10:00:00.000Z",
+    };
+    expect(canUndoMark(finished, undo)).toBe(false);
+    expect(undoMark(finished, undo)).toBeNull();
+    expect(canUndoMark(after, null)).toBe(false);
+    // A press that leaves the mark as it was has nothing to undo.
+    expect(markUndo(after, after, place)).toBeNull();
   });
 });

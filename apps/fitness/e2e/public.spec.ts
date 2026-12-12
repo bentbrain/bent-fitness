@@ -337,6 +337,61 @@ test("lists every catalogue exercise's illustration and thumbnail", async ({
   expect(loaded).toBe(2);
 });
 
+test("Undo puts back the last Done or Skip and the rest Done started", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real workout screen, drawn with a synthetic workout and no account.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/workout-harness.tsx");
+  const exercise = "Goblet squat";
+  await expect(
+    page.getByRole("heading", { name: new RegExp(`^${exercise}, `) }),
+  ).toBeVisible();
+  const bar = page.locator("[data-slot=set-bar]");
+  const rest = page.getByRole("timer", { name: "Rest timer" });
+  const choice = (set: number, state: string) =>
+    page.getByRole("button", { name: `${exercise} set ${set}, ${state}` });
+  const undo = (label: string) =>
+    bar.getByRole("button", { name: `Undo ${exercise} set 1 ${label}` });
+  const done = bar.getByRole("button", { name: `${exercise} set 1 complete` });
+  await expect(bar.getByRole("button", { name: /^Undo / })).toHaveCount(0);
+
+  // Done, then a value typed in the next set, then Undo: the mark and the
+  // rest go back, and the typed value stays.
+  await done.click();
+  await expect(choice(1, "done")).toBeVisible();
+  await expect(rest).not.toContainText("Not running");
+  const reps = page.getByRole("spinbutton", { name: `${exercise} set 2 reps` });
+  await reps.fill("9");
+  await expect(undo("done")).toBeInViewport({ ratio: 1 });
+  await undo("done").click();
+  await expect(choice(1, "in progress")).toBeVisible();
+  await expect(rest).toContainText("Not running");
+  await expect(reps).toHaveValue("9");
+  await expect(done).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "mark cleared" }),
+  ).toHaveText(`${exercise} set 1: mark cleared.`);
+  await expect(bar.getByRole("button", { name: /^Undo / })).toHaveCount(0);
+
+  // A rest changed after Done keeps running once Done is undone.
+  await done.click();
+  await page.getByRole("button", { name: "Lengthen by 15 s" }).click();
+  await undo("done").click();
+  await expect(choice(1, "in progress")).toBeVisible();
+  await expect(rest).not.toContainText("Not running");
+
+  // Skip, then Undo.
+  await bar.getByRole("button", { name: `${exercise} set 1 skip` }).click();
+  await expect(choice(1, "skipped")).toBeVisible();
+  await undo("skipped").click();
+  await expect(choice(1, "in progress")).toBeVisible();
+});
+
 for (const width of [320, 360])
   test(`shows five-character weights in full in a four-field set row at ${width}px`, async ({
     page,

@@ -37,6 +37,7 @@ import {
   currentExercise,
   exerciseState,
   finishChange,
+  markUndo,
   moveRest,
   nextSetText,
   progressText,
@@ -52,6 +53,7 @@ import {
   startedRest,
   suggestedRest,
   trackLabel,
+  undoMark,
 } from "../src/screens/week/workout/session";
 
 const settings = defaultSettings("2026-01-05", "UTC");
@@ -296,6 +298,17 @@ describe("saving typed values", () => {
     expect(plan.done).toEqual(["0:0:value"]);
     expect(plan.workout.exercises[0]?.sets[0]?.skipped).toBe(true);
     expect(plan.workout.restUntil).toBeNull();
+  });
+  test("Undo after Done saves only the mark and rest, and keeps typed values on the iPhone", () => {
+    const workout = fresh();
+    const done = applySetChange(workout, 0, 0, { done: true, skipped: false }, { startRest: true, now: 0 });
+    const undo = markUndo(workout, done, { exerciseIndex: 0, setIndex: 0 });
+    if (!undo) throw new Error("Expected an undo");
+    const buffer = { "0:1:value": { text: "7", base: "0", units: "kg" as const } };
+    const plan = planCommit(done, buffer, "kg", { keys: [], change: (w) => undoMark(w, undo) ?? w });
+    if (plan.status !== "ready") throw new Error("Expected a save");
+    expect(plan.done).toEqual([]);
+    expect(plan.workout).toEqual(workout);
   });
   test("a weight typed in another unit saves in the unit it was typed in", () => {
     const plan = planCommit(fresh(), { "0:0:loadKg": { text: "22.05", base: "0", units: "lb" } }, "kg");

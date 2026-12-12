@@ -10,14 +10,18 @@ export {
 } from "@bent/fitness-contracts/timing";
 export type { RestStart } from "@bent/fitness-contracts/timing";
 export {
+  canUndoMark,
   chosenAfterMark,
   currentExercise,
   exerciseState,
   markChange,
+  markUndo,
   selectedSet,
   setState,
+  undoMark,
+  undoMarkLabel,
 } from "@bent/fitness-contracts/workout-session";
-export type { SetPlace } from "@bent/fitness-contracts/workout-session";
+export type { MarkUndo, SetPlace } from "@bent/fitness-contracts/workout-session";
 
 /*
  * Session rules for the workout logger: set progress, the next set, rest
