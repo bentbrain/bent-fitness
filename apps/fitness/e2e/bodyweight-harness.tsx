@@ -31,6 +31,7 @@ declare global {
     bodyweightHarness?: {
       saveElsewhere: (day: string, kg: number) => Promise<boolean>;
       removeElsewhere: (day: string) => Promise<boolean>;
+      useCloud?: () => Promise<void>;
     };
   }
 }
@@ -89,6 +90,7 @@ function Account() {
   // Reload the in-memory account through the same sync API the page uses.
   useEffect(() => {
     window.bodyweightHarness = {
+      useCloud: sync.conflict ? sync.useCloud : undefined,
       saveElsewhere(day, kg) {
         const current = records.find(
           (record) => record.data.kind === "weight" && record.data.date === day,

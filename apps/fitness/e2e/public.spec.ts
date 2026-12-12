@@ -1092,11 +1092,30 @@ test("shows the day's weigh-in, edits it, saves only over the version shown and 
   });
   await undo("Wed 31 Dec 2025").click();
   await expect(alert).toHaveText(
-    "The weigh-in could not be restored. Check the message above, then try Undo again.",
+    "The weigh-in could not be restored. Try Undo again.",
   );
   await undo("Wed 31 Dec 2025").click();
   await expect(status).toHaveText("Restored 79.2 kg for Wed 31 Dec 2025.");
   await expect(
     page.getByRole("link", { name: "Wed 31 Dec 2025 79.2 kg" }),
   ).toBeFocused();
+
+  // A newer cloud weigh-in wins over both offline changes. Its value and
+  // the message should agree, and the open form keeps its typed value.
+  await weight.fill("82.5");
+  await context.setOffline(true);
+  await removeFromList("Tue 30 Dec 2025");
+  await undo("Tue 30 Dec 2025").click();
+  await expect(status).toHaveText("Restored 79.1 kg for Tue 30 Dec 2025.");
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2025-12-30", 77),
+  );
+  await context.setOffline(false);
+  await page.waitForFunction(() => Boolean(window.bodyweightHarness?.useCloud));
+  await harness(() => window.bodyweightHarness?.useCloud?.());
+  await expect(
+    page.getByRole("link", { name: "Tue 30 Dec 2025 77 kg" }),
+  ).toBeVisible();
+  await expect(status).toHaveCount(0);
+  await expect(weight).toHaveValue("82.5");
 });

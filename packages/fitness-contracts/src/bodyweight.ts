@@ -64,8 +64,7 @@ export const weighInCopy = {
     `Restored ${shownWeight(kg, units)} for ${formatDate(date)}.`,
   restoreExists: (date: string) =>
     `There's already a weigh-in for ${formatDate(date)}, so the removed one wasn't restored.`,
-  restoreFailed:
-    "The weigh-in could not be restored. Check the message above, then try Undo again.",
+  restoreFailed: "The weigh-in could not be restored. Try Undo again.",
   saveFailed: "This weigh-in could not be saved. Check the message above.",
 };
 

@@ -51,8 +51,7 @@ function fitness() {
 }
 
 /** The app's sync engine over a synthetic SQLite database. */
-async function engineOn(server: ReturnType<typeof fitness>) {
-  const sqlite = new SQLite(":memory:");
+async function engineOn(server: ReturnType<typeof fitness>, sqlite = new SQLite(":memory:")) {
   const db: Database = {
     execSync: (source) => void sqlite.exec(source),
     runSync: (source, ...params) => sqlite.query(source).run(...params),
@@ -241,6 +240,26 @@ describe("weigh-in edits and removals", () => {
     expect(weighIns.map((record) => record.data)).toEqual([weight(80.25)]);
   });
 
+  test("a failed Undo provides storage guidance and can be retried on the same screen", async () => {
+    const server = fitness();
+    const sqlite = new SQLite(":memory:");
+    const engine = await engineOn(server, sqlite);
+    const seen = seenWeighIn(records(engine), weighInId);
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(engine, seen)).toBe("saved");
+    await engine.flush();
+
+    sqlite.exec("PRAGMA query_only = ON");
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("failed");
+    expect(engine.getState().error).toContain("Free space and retry.");
+    expect(engine.getState().pending).toBe(0);
+    sqlite.exec("PRAGMA query_only = OFF");
+    expect(restoreWeighIn(engine, records(engine), seen)).toBe("saved");
+    await engine.flush();
+    expect(engine.getState().error).toBe("");
+    expect(records(engine).filter((record) => record.data.kind === "weight")).toHaveLength(1);
+  });
+
   test("choosing the cloud weigh-in also discards Undo queued behind a stale removal", async () => {
     const server = fitness();
     const engine = await engineOn(server);
@@ -250,6 +269,7 @@ describe("weigh-in edits and removals", () => {
 
     expect(removeWeighIn(engine, seen)).toBe("saved");
     expect(restoreWeighIn(engine, records(engine), seen)).toBe("saved");
+    const reset = engine.getState().editorReset;
     expect(engine.getState().pending).toBe(2);
     await engine.flush();
     expect(engine.getState().conflict?.status).toBe("conflict");
@@ -257,7 +277,7 @@ describe("weigh-in edits and removals", () => {
     await engine.flush();
 
     expect(server.saves).toHaveLength(1);
-    expect(engine.getState()).toMatchObject({ pending: 0, conflict: null });
+    expect(engine.getState()).toMatchObject({ pending: 0, conflict: null, editorReset: reset + 1 });
     expect(shownWeight(engine)).toEqual(weight(79));
   });
 

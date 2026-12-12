@@ -53,7 +53,9 @@ export function BodyScreen() {
   const headerHeight = useHeaderHeight();
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
-  const [removal, setRemoval] = useState<Removal>();
+  const [lastRemoval, setRemoval] = useState<Removal & { editorReset: number }>();
+  // Choosing the cloud version discards queued changes, but leaves form input intact.
+  const removal = lastRemoval?.editorReset === sync.editorReset ? lastRemoval : undefined;
   // A new day starts a fresh form and chart range, as the web page does for each date. The
   // screen itself stays, so the date card keeps VoiceOver on the step.
   const [formDay, setFormDay] = useState(date);
@@ -103,7 +105,7 @@ export function BodyScreen() {
   }
   /** Shows what a removal or its Undo did, where Remove was pressed, and reads it out with VoiceOver. */
   function showRemoval(next: Removal) {
-    setRemoval(next);
+    setRemoval({ ...next, editorReset: sync.editorReset });
     AccessibilityInfo.announceForAccessibility(next.message);
   }
   function remove(weigh: Weigh, from: Removal["from"]) {
@@ -177,6 +179,7 @@ export function BodyScreen() {
         }
       >
         {removal.message}
+        {removal.problem && removed && sync.error ? ` ${sync.error}` : null}
       </Notice>
     );
   }

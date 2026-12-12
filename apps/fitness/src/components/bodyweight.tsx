@@ -70,6 +70,7 @@ const cardClass = cn(surfaceClass, "mb-4 p-4.5");
  * weigh-in or All weigh-ins. Undo brings back `undo` once.
  */
 type Removal = {
+  editorReset: number;
   from: "day" | "all";
   message: string;
   problem: boolean;
@@ -93,7 +94,10 @@ export function Bodyweight({
   const [notice, setNotice] = useState("");
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
-  const [removal, setRemoval] = useState<Removal>();
+  const [lastRemoval, setRemoval] = useState<Removal>();
+  // Choosing the cloud version discards queued changes, but leaves form input intact.
+  const removal =
+    lastRemoval?.editorReset === sync.editorReset ? lastRemoval : undefined;
   const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
   const weightInput = useRef<HTMLInputElement>(null);
   const dayHeading = useId();
@@ -165,6 +169,7 @@ export function Bodyweight({
       setNotice("");
       setError("");
       setRemoval({
+        editorReset: sync.editorReset,
         from,
         message: weighInCopy.removed(weigh.date),
         problem: false,
@@ -208,6 +213,7 @@ export function Bodyweight({
             : `[data-weigh-in-date="${day}"]`,
       };
     setRemoval({
+      editorReset: sync.editorReset,
       from: removal.from,
       problem: outcome !== "saved",
       message:
