@@ -1449,6 +1449,22 @@ export function openWeekDraft(
   return { settings, today, active: activityDates(records) };
 }
 
+// Reset can clear past overrides and an active day can take another session.
+// Only dates that became locked since the draft opened block Redo or Save.
+function hasNewlyLockedDay(
+  dates: string[],
+  opened: ReturnType<typeof openWeekDraft>,
+  today: string,
+  records: RecordEntry[],
+) {
+  const active = activityDates(records);
+  return dates.some(
+    (day) =>
+      (day >= opened.today && day < today) ||
+      (active.has(day) && !opened.active.has(day)),
+  );
+}
+
 /** Save every edited week in one revision, preserving newer plans and activity. */
 export function saveWeekDraft(
   opened: ReturnType<typeof openWeekDraft>,
@@ -1465,16 +1481,7 @@ export function saveWeekDraft(
   if (!dates.length) return null;
   const latest = sync.latest(settingsId);
   if (!sameData(latest.data, opened.settings)) return editCopy.stale;
-  const active = activityDates(records);
-  // Reset can clear old overrides. Adding a session to an already active
-  // date is allowed, but a newly started session must keep its plan.
-  if (
-    dates.some(
-      (day) =>
-        (day >= opened.today && day < today) ||
-        (active.has(day) && !opened.active.has(day)),
-    )
-  )
+  if (hasNewlyLockedDay(dates, opened, today, records))
     return editCopy.activityChanged;
   if (requiredContract(draft) > sync.storedContract) return editCopy.newer;
   return sync.put(draft, settingsId, latest.revision)
@@ -1504,8 +1511,6 @@ function stepWeekEdit(
   history: WeekEditHistory,
   direction: "undo" | "redo",
   latest: Settings,
-  today: string,
-  records: RecordEntry[],
 ):
   | { settings: Settings; history: WeekEditHistory; date: string }
   | { error: string } {
@@ -1517,17 +1522,6 @@ function stepWeekEdit(
       ? [edit.after, edit.before]
       : [edit.before, edit.after];
   if (!sameData(latest, current)) return { error: editCopy.changed };
-  if (
-    direction === "redo" &&
-    editedDates(current, target).some(
-      (day) =>
-        !sameData(
-          scheduledSessionsFromStart(current, day),
-          scheduledSessionsFromStart(target, day),
-        ) && lockedDay(day, today, records),
-    )
-  )
-    return { error: editCopy.locked };
   const rest = from.slice(0, -1);
   return {
     date: edit.date,
@@ -1540,20 +1534,30 @@ function stepWeekEdit(
 }
 
 /** Takes back the latest change. */
-export const undoWeekEdit = (
-  history: WeekEditHistory,
-  latest: Settings,
-  today: string,
-  records: RecordEntry[],
-) => stepWeekEdit(history, "undo", latest, today, records);
+export const undoWeekEdit = (history: WeekEditHistory, latest: Settings) =>
+  stepWeekEdit(history, "undo", latest);
 
 /** Makes the latest undone change again. */
-export const redoWeekEdit = (
+export function redoWeekEdit(
   history: WeekEditHistory,
   latest: Settings,
   today: string,
   records: RecordEntry[],
-) => stepWeekEdit(history, "redo", latest, today, records);
+  opened: ReturnType<typeof openWeekDraft>,
+) {
+  const step = stepWeekEdit(history, "redo", latest);
+  if ("error" in step) return step;
+  if (
+    hasNewlyLockedDay(
+      editedDates(latest, step.settings),
+      opened,
+      today,
+      records,
+    )
+  )
+    return { error: editCopy.locked };
+  return step;
+}
 
 /** Words for editing a week. Icon buttons use them as their names. */
 export const editCopy = {

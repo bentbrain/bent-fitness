@@ -630,12 +630,10 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
 
   /** Takes back the latest change, or makes the latest undone one again. */
   function travel(direction: "undo" | "redo") {
-    const result = (direction === "undo" ? undoWeekEdit : redoWeekEdit)(
-      history,
-      settings,
-      today,
-      sync.records,
-    );
+    const result =
+      direction === "undo"
+        ? undoWeekEdit(history, settings)
+        : redoWeekEdit(history, settings, today, sync.records, opened);
     if ("error" in result) {
       setMessage(result.error);
       return;
