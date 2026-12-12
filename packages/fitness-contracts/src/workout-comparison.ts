@@ -6,7 +6,7 @@ import {
   strengthSeries,
   strengthSeriesKey,
 } from "./progress";
-import { formatRunClock } from "./running";
+import { formatRunClock, formatRunDuration } from "./running";
 
 /** A finished workout's length from start to finish, in seconds. */
 export function workoutSeconds(
@@ -69,11 +69,11 @@ function finishedWorkouts(records: RecordEntry[]) {
 const spokenChange = (change: string) =>
   change === "No change" ? "no change" : change;
 
-/** A change in whole minutes with its sign, such as "−4 min". */
-function minutesChange(seconds: number) {
-  const minutes = Math.round(seconds / 60);
-  if (!minutes) return "No change";
-  return `${minutes > 0 ? "+" : "−"}${Math.abs(minutes)} min`;
+/** Compare the whole seconds shown on each workout's clock. */
+function durationChange(before: number, seconds: number) {
+  const delta = Math.round(seconds) - Math.round(before);
+  if (!delta) return "No change";
+  return `${delta > 0 ? "+" : "−"}${formatRunDuration(Math.abs(delta))}`;
 }
 
 /**
@@ -108,7 +108,7 @@ export function workoutComparison(
   const before = workoutSeconds(previous.data);
   if (seconds !== undefined && before !== undefined) {
     const value = formatRunClock(seconds);
-    const change = minutesChange(seconds - before);
+    const change = durationChange(before, seconds);
     rows.push({
       key: "duration",
       label: "Duration",

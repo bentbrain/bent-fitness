@@ -68,7 +68,7 @@ if (!strengthA || !strengthB)
   throw new Error("The starting settings need two routines.");
 
 const transport = memoryTransport(
-  finished(strengthA, date, 46, {
+  finished(strengthA, date, 46.5, {
     squat: { kg: 22, value: 10 },
     bench: { kg: 16, value: 10 },
     row: { kg: 14, value: 12 },

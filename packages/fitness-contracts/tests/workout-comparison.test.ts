@@ -135,6 +135,30 @@ const later = workout("2026-11-06", 46, [
   ],
 ]);
 
+test("duration changes use the seconds shown on both clocks", () => {
+  function duration(previous: string, current: string) {
+    const records = [
+      entry("w1", {
+        ...earlier,
+        finishedAt: earlier.date + "T07:" + previous + "Z",
+      }),
+      entry("w2", {
+        ...later,
+        finishedAt: later.date + "T07:" + current + "Z",
+      }),
+    ];
+    return workoutComparison(records, "w2", units)?.rows[0];
+  }
+  expect(duration("46:00", "46:20")).toMatchObject({
+    value: "46:20",
+    change: "+20 sec",
+  });
+  expect(duration("46:00", "45:30")?.change).toBe("−30 sec");
+  expect(duration("46:00", "47:30")?.change).toBe("+1 min 30 sec");
+  expect(duration("46:00.490", "46:00.510")?.change).toBe("+1 sec");
+  expect(duration("45:59.510", "46:00.490")?.change).toBe("No change");
+});
+
 test("compares a workout with the routine's previous session", () => {
   const records = [
     entry("w1", earlier),

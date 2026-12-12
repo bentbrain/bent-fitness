@@ -483,7 +483,7 @@ test("History compares a finished workout with its routine's previous session", 
   await expect(comparison).toBeVisible();
   const rows = comparison.locator("[data-slot=comparison-row]");
   const expected = [
-    ["Duration", "46:00", "−4 min"],
+    ["Duration", "46:30", "−3 min 30 sec"],
     ["Goblet squat", "22 kg × 10", "+2 kg"],
     ["Flat dumbbell bench press", "16 kg × 10", "+2 reps"],
     ["Supported one-arm row", "14 kg × 12 each side", "No change"],
