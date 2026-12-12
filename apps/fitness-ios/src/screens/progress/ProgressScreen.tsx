@@ -25,6 +25,8 @@ import { TrendChart } from "./charts";
 import { historySessions, sessionLabel, sessionName } from "./history";
 import { keyLifts, progressWeeks, runPaceLift, runPaces } from "@bent/fitness-contracts/key-lifts";
 import type { KeyLift } from "@bent/fitness-contracts/key-lifts";
+import { runRecords, runRecordsCopy, strengthRecord } from "@bent/fitness-contracts/personal-records";
+import type { RunRecord } from "@bent/fitness-contracts/personal-records";
 import { SessionsChart } from "./SessionsChart";
 import { Sparkline } from "./Sparkline";
 import {
@@ -253,6 +255,7 @@ function StrengthCard({ series, units }: { series: StrengthSeries; units: Settin
   const summary = strengthSummary(series, units);
   if (!summary) return null;
   const { first, latest } = summary;
+  const record = strengthRecord(series, units);
   const spread = Math.max(...summary.values) - Math.min(...summary.values);
   return (
     <Card testID={`progress-strength-${series.key}`}>
@@ -289,6 +292,22 @@ function StrengthCard({ series, units }: { series: StrengthSeries; units: Settin
               <AppText weight="semibold">{pointText(latest, series, units)}</AppText>
             </View>
           </View>
+          {record ? (
+            <View className="flex-row gap-4">
+              <View
+                className="flex-1 gap-0.5"
+                accessible
+                accessibilityLabel={record.spoken}
+                testID={`progress-strength-record-${series.key}`}
+              >
+                <AppText textRole="caption" weight="medium" tone="muted">
+                  Record · {record.day}
+                </AppText>
+                <AppText weight="semibold">{record.text}</AppText>
+              </View>
+              <View className="flex-1" />
+            </View>
+          ) : null}
           <AppText textRole="footnote" tone="muted">
             {summary.measure}
           </AppText>
@@ -323,11 +342,54 @@ function Strength() {
   );
 }
 
+/** The fastest easy run in each distance range. */
+function RunRecords({ records }: { records: RunRecord[] }) {
+  const large = useLargeText();
+  return (
+    <Section title={runRecordsCopy.title}>
+      <View
+        className="overflow-hidden rounded-card border border-border bg-card border-continuous"
+        testID="progress-run-records"
+      >
+        {records.map((record, index) => (
+          <View
+            key={record.key}
+            accessible
+            accessibilityLabel={record.spoken}
+            className={cn(
+              "min-h-14 flex-row items-center gap-3 px-3.5 py-3",
+              index > 0 && "border-t border-border",
+              large && "flex-wrap",
+            )}
+            testID={`progress-run-record-${record.key}`}
+          >
+            <View className={cn("gap-0.5", large ? "w-full" : "flex-1")}>
+              <AppText weight="semibold" className="text-[15px] leading-5">
+                {record.range}
+              </AppText>
+              <AppText numeric textRole="footnote" tone="muted">
+                {record.detail}
+              </AppText>
+            </View>
+            <AppText weight="semibold" numeric className="font-mono text-[15px] leading-5">
+              {record.pace}
+            </AppText>
+          </View>
+        ))}
+      </View>
+      <AppText textRole="footnote" tone="muted">
+        {runRecordsCopy.note}
+      </AppText>
+    </Section>
+  );
+}
+
 function Runs() {
   const navigation = useTabNavigation<"ProgressTab">();
   const { sync, settings, today } = useConfiguredAccount();
   const pace = runPaceLift(settings, sync.records, today);
   const paces = runPaces(settings, sync.records, today);
+  const records = runRecords(settings, sync.records);
   const names = runSessions(settings, sync.records);
   const allRuns = historySessions(sync.records).filter((session) => session.data.kind === "run");
   // Runs with the same name on one day show their place among them.
@@ -370,6 +432,7 @@ function Runs() {
           </Card>
         </Section>
       ) : null}
+      {records.length ? <RunRecords records={records} /> : null}
       <ListSection title="Recent runs" testID="progress-runs">
         {runs.map((run, index) => {
           if (run.data.kind !== "run") return null;

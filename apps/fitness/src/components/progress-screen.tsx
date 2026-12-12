@@ -17,6 +17,12 @@ import {
 } from "@bent/fitness-contracts/key-lifts";
 import type { KeyLift } from "@bent/fitness-contracts/key-lifts";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
+import {
+  runRecords,
+  runRecordsCopy,
+  strengthRecord,
+} from "@bent/fitness-contracts/personal-records";
+import type { RunRecord } from "@bent/fitness-contracts/personal-records";
 import { placesAmong } from "@bent/fitness-contracts/places";
 import {
   dailyWeights,
@@ -196,6 +202,7 @@ function StrengthCard({
   const first = series.points[0];
   const latest = series.points.at(-1);
   if (!first || !latest) return null;
+  const record = strengthRecord(series, units);
   const byLoad =
     series.mode === "reps" &&
     series.points.some((point) => point.loadKg !== first.loadKg);
@@ -285,6 +292,12 @@ function StrengthCard({
                 {pointText(latest, series, units)}
               </dd>
             </div>
+            {record && (
+              <div data-slot="strength-record">
+                <dt className={compareTerm}>Record · {record.day}</dt>
+                <dd className={compareValue}>{record.text}</dd>
+              </div>
+            )}
           </dl>
           <MeasureNote className="text-[0.75rem]">{measure}</MeasureNote>
         </>
@@ -551,6 +564,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   // The same lifts, in the same order, as on iPhone and in Search.
   const lifts = keyLifts(settings, sync.records, today);
   const pace = runPaceLift(settings, sync.records, today);
+  const records = runRecords(settings, sync.records);
   return (
     <Page
       className="gap-6 wrap-normal"
@@ -613,15 +627,55 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
             your first and latest completed sets.
           </p>
         ))}
-      {view === "runs" && <RunsView runs={runs} pace={pace} />}
+      {view === "runs" && (
+        <RunsView runs={runs} pace={pace} records={records} />
+      )}
     </Page>
   );
 }
 
-/** Every recorded run, newest first, with the pace trend above. */
+/** The fastest easy run in each distance range. */
+function RunRecords({ records }: { records: RunRecord[] }) {
+  return (
+    <section aria-labelledby="run-records">
+      <Eyebrow id="run-records">{runRecordsCopy.title}</Eyebrow>
+      <ul
+        data-slot="run-records"
+        className={cn(panelClass, "m-0 list-none divide-y divide-border p-0")}
+      >
+        {records.map((record) => (
+          <li key={record.key} className="flex items-center gap-3 px-3.5 py-3">
+            {/* The row reads as one sentence, as on iPhone. */}
+            <span className="sr-only">{record.spoken}</span>
+            <span className="min-w-0 flex-1" aria-hidden="true">
+              <span className="block text-sm font-semibold">
+                {record.range}
+              </span>
+              <span className="block text-xs text-muted-foreground tabular-nums">
+                {record.detail}
+              </span>
+            </span>
+            <span
+              className="flex-none font-mono text-sm font-semibold tabular-nums"
+              aria-hidden="true"
+            >
+              {record.pace}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <MeasureNote className="text-[0.75rem]">
+        {runRecordsCopy.note}
+      </MeasureNote>
+    </section>
+  );
+}
+
+/** Every recorded run, newest first, with the pace trend and run records above. */
 function RunsView({
   runs,
   pace,
+  records,
 }: {
   runs: {
     id: string;
@@ -632,6 +686,7 @@ function RunsView({
     details?: unknown;
   }[];
   pace: KeyLift | null;
+  records: RunRecord[];
 }) {
   if (!runs.length)
     return (
@@ -650,6 +705,7 @@ function RunsView({
   return (
     <div className="grid max-w-3xl gap-6">
       {pace && <KeyLifts lifts={[pace]} />}
+      {records.length > 0 && <RunRecords records={records} />}
       <section aria-label="Runs">
         <ul
           data-slot="run-list"
