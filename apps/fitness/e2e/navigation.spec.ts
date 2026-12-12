@@ -2717,6 +2717,8 @@ test("the phone week opens on the selected plan and expands to all seven days", 
   const board = page.getByRole("navigation", { name: "Training week" });
   const days = board.getByRole("link");
   await expect(days).toHaveCount(7);
+  for (const day of await days.all())
+    await expect(day).toBeInViewport({ ratio: 1 });
   await expect(
     page.getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",
@@ -3320,6 +3322,119 @@ async function storedTypedValues(page: Page, key: string) {
   return fields;
 }
 
+/** Ask the page to reload records through the same event as another tab's save. */
+async function requestReloadFromTab(page: Page, owner: string) {
+  const other = await page.context().newPage();
+  await other.goto("/privacy");
+  // An empty entry fires the storage event and holds no change.
+  await other.evaluate(
+    (key) => {
+      localStorage.setItem(key, "");
+      localStorage.removeItem(key);
+    },
+    pendingPrefix(owner, 2) + "probe",
+  );
+  await other.close();
+}
+
+for (const destination of ["Structured run", "Edit the repeating schedule"]) {
+  test(`Save and continue keeps the draft when activity syncs before opening ${destination}`, async ({
+    page,
+  }) => {
+    const plan = (await records(page)).find((r) => r.data.kind === "settings");
+    if (plan?.data.kind !== "settings") throw Error("Missing settings");
+    const today = localDate(plan.data.timezone);
+    await chooseDate(page, today);
+    const editor = await editWeek(page);
+    const add = async (name: string) => {
+      await editor.getByRole("button", { name: "Add session" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await add("Easy run");
+    if (destination === "Structured run") await add(destination);
+    else await editor.getByRole("button", { name: destination }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+
+    // Another tab's save triggers a reload while the question stays open.
+    await storeHealthRun(page, today);
+    await requestReloadFromTab(page, await ownerId(page));
+    await expect(
+      editor.locator(`[data-day="${today}"] [data-session-locked]`).first(),
+    ).toBeAttached();
+    await answer(page, "Save and continue");
+    await expect(editor.getByRole("alert")).toContainText("now locked");
+    await editor.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor).toBeHidden();
+    expect((await records(page)).find((r) => r.id === plan.id)).toEqual(plan);
+  });
+}
+
+test("week changes stay in one draft until Save, Cancel or Escape", async ({
+  page,
+}) => {
+  const before = exportSchema.parse(await (await accountExport(page)).json());
+  const original = before.records.find((r) => r.data.kind === "settings");
+  if (original?.data.kind !== "settings") throw Error("Missing settings");
+  const monday = addDays(mondayOf(localDate(original.data.timezone)), 7);
+  const destination = addDays(monday, 10);
+  const routine = scheduled(original.data, monday).routine;
+  if (!routine) throw Error("Missing Monday routine");
+  await chooseDate(page, monday);
+  const editor = await editWeek(page);
+  const mondaySessions = editor.locator(
+    `[data-day="${monday}"] [data-session]`,
+  );
+  const target = editor.locator(`[data-day="${destination}"]`);
+  const move = async () => {
+    await mondaySessions.first().click();
+    await editor.getByRole("button", { name: /^Next week/ }).click();
+    await target.getByRole("button", { name: /^Move here/ }).click();
+    await expect(target.locator("[data-session]")).toHaveText([routine.name]);
+    await editor.getByRole("button", { name: /^Previous week/ }).click();
+    await expect(mondaySessions).toHaveCount(0);
+  };
+  await move();
+  await editor.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(target).toContainText("Rest");
+  await editor.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(target.locator("[data-session]")).toHaveText([routine.name]);
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await editWeek(page);
+  await move();
+  // The first Escape cancels only the drag. The second cancels the draft.
+  const rows = editor.getByRole("listitem");
+  const handle = rows.nth(1).locator("[data-drag-handle]").first();
+  const source = await handle.boundingBox();
+  const rest = await rows.nth(3).boundingBox();
+  if (!source || !rest) throw Error("Missing week editor rows");
+  const x = source.x + source.width / 2;
+  await page.mouse.move(x, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, rest.y + rest.height / 2, { steps: 8 });
+  await expect(rows.nth(3)).toHaveAttribute("data-over");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(handle).toBeVisible();
+  await expect(rows.nth(3)).toContainText("Rest");
+  await expect(mondaySessions).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await editWeek(page);
+  await move();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  await page.reload();
+  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
+  const saved = exportSchema
+    .parse(await (await accountExport(page)).json())
+    .records.find((r) => r.data.kind === "settings");
+  if (saved?.data.kind !== "settings") throw Error("Missing saved plan");
+  expect(scheduledSessions(saved.data, monday)).toEqual([]);
+  expect(scheduled(saved.data, destination).routine?.id).toBe(routine.id);
+});
+
 test("editing the week moves, duplicates, deletes and adds sessions", async ({
   page,
   isMobile,
@@ -3336,12 +3451,16 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   await chooseDate(page, monday);
   const editor = await editWeek(page);
   await expect(
-    page.getByRole("button", { name: "Done", exact: true }),
+    editor.getByRole("button", { name: "Save", exact: true }),
   ).toBeFocused();
-  if (isMobile) {
-    await expect(page.locator("[data-slot=week-board]")).toBeHidden();
-    await expect(dateChooser(page)).toBeVisible();
-  }
+  await expect(page.getByRole("dialog", { name: "Edit week" })).toBeVisible();
+  const tabs = page.getByRole("navigation", {
+    name: "Main navigation",
+    includeHidden: true,
+  });
+  expect(
+    await tabs.first().evaluate((node) => Boolean(node.closest("[inert]"))),
+  ).toBe(true);
   const rows = editor.getByRole("listitem");
   const sessions = (day: number) => rows.nth(day).locator("[data-session]");
   const handles = (day: number) => rows.nth(day).locator("[data-drag-handle]");
@@ -3427,11 +3546,6 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
     const run = await handles(6).first().boundingBox();
     const saturday = await rows.nth(5).boundingBox();
     if (!run || !saturday) throw Error("Missing week editor rows");
-    const tabs = await page
-      .getByRole("navigation", { name: "Main navigation" })
-      .boundingBox();
-    if (!tabs) throw Error("Missing mobile navigation");
-    expect(run.y + run.height).toBeLessThanOrEqual(tabs.y);
     const touch = await page.context().newCDPSession(page);
     const x = run.x + run.width / 2;
     const at = (y: number) => [{ x, y }];
@@ -3458,7 +3572,7 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
       "Easy run (2 of 2)",
     ]);
   }
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Edit week", exact: true }),
   ).toBeFocused();
@@ -3487,6 +3601,7 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   );
   await weekAction(page, "Reset week to repeating plan");
   await answer(page, "Reset week");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const reset = exportSchema
     .parse(await (await accountExport(page)).json())
@@ -3532,7 +3647,7 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
     .poll(async () => {
       await send("touchMove", edge);
       const box = await sunday.boundingBox();
-      return box !== null && box.y + box.height / 2 < 480 - 120;
+      return box !== null && box.y + box.height < 480 - 56;
     })
     .toBe(true);
   const target = await sunday.boundingBox();
@@ -3549,6 +3664,7 @@ test("a touch drag in the week editor scrolls to reach days off screen", async (
     .getByRole("button", { name: "Reset week to repeating plan", exact: true })
     .click();
   await answer(page, "Reset week");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
 });
 
@@ -4391,7 +4507,6 @@ test("the load after a save, when it fails for want of a connection, runs once t
 
 test("Retry connection runs the load a failed pass left due once, and again when another tab asks during it", async ({
   page,
-  context,
 }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const owner = await ownerId(page);
@@ -4452,14 +4567,7 @@ test("Retry connection runs the load a failed pass left due once, and again when
         );
     });
   });
-  const other = await context.newPage();
-  await other.goto("/privacy");
-  // An empty entry fires the storage event and holds no change.
-  await other.evaluate((key) => {
-    localStorage.setItem(key, "");
-    localStorage.removeItem(key);
-  }, `fitness:pending:v2:${owner}:probe`);
-  await other.close();
+  await requestReloadFromTab(page, owner);
   await expect(page.locator("body")).toHaveAttribute("data-probes", "2");
   release();
   await expect.poll(() => loadsAfter).toBe(2);

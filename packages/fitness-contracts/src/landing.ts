@@ -19,7 +19,7 @@ export const appFeatures: { id: AppFeature; name: string; text: string }[] = [
   {
     id: "week",
     name: "Week",
-    text: "Plan strength sessions, runs and rest days. Start your next session from your week.",
+    text: "Plan strength sessions, runs and rest days. Move sessions between weeks and save your changes together.",
   },
   {
     id: "workouts",

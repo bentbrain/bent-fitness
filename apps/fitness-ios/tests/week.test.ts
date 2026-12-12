@@ -287,7 +287,13 @@ describe("the week's editor", () => {
 
   test("lists each day's header and its sessions, locking past and recorded ones", () => {
     expect(
-      rows.map((row) => (row.kind === "day" ? row.day.slice(8) : `${row.name}${row.ref ? "" : " (fixed)"}`)),
+      rows.map((row) =>
+        row.kind === "day"
+          ? row.day.slice(8)
+          : row.kind === "rest"
+            ? "Rest"
+            : `${row.name}${row.ref ? "" : " (fixed)"}`,
+      ),
     ).toEqual([
       "23",
       "Strength A (fixed)",
@@ -296,19 +302,26 @@ describe("the week's editor", () => {
       "25",
       "Strength B (fixed)",
       "26",
+      "Rest",
       "27",
       "Strength A",
       "28",
       "Easy run",
       "29",
+      "Rest",
     ]);
-    expect(rows.find((row) => row.key === "day-2026-11-26")).toMatchObject({ rest: true });
   });
 
   test("a drop lands on the day whose header is nearest above it", () => {
     const friday = at(`2026-11-27:${regularSessionId}`);
     // Dropped just below Thursday's header: Thursday.
     expect(editorMove(rows, friday, at("day-2026-11-26") + 1)).toMatchObject({ day: "2026-11-26" });
+    // Dragging from either side of a rest row reaches the same day.
+    const rest = at("rest-2026-11-26");
+    for (const from of [friday, at(`2026-11-24:${regularSessionId}`)]) {
+      for (const to of [rest, rest + 1]) expect(editorMove(rows, from, to)?.day).toBe("2026-11-26");
+    }
+    expect(editorMove(rows, rest, friday)).toBeNull();
     // Dropped at the end of the list: Sunday.
     expect(editorMove(rows, friday, rows.length)).toMatchObject({ day: "2026-11-29" });
     // Dropped back under its own header, or above the first one: nothing moves.

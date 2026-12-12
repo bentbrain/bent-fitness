@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentProps, KeyboardEvent, PointerEvent, Ref } from "react";
-import { Link } from "@tanstack/react-router";
+import type { ComponentProps, KeyboardEvent, PointerEvent } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Menu, MenuGroup, MenuSub, MenuTrigger } from "@ui-sdk/react/menu";
-import { Button, buttonVariants } from "@bent/ui/sdk/button";
+import { Button } from "@bent/ui/sdk/button";
 import { cva } from "class-variance-authority";
 import { cn } from "@bent/ui/utils";
 import { requiredContract } from "@bent/fitness-contracts";
@@ -12,6 +12,7 @@ import {
   formatDate,
   formatShortDate,
   multipleSessionsContract,
+  mondayOf,
   regularSessionId,
   settingsId,
 } from "@bent/fitness-contracts/domain";
@@ -34,18 +35,28 @@ import {
   recordWeekEdit,
   redoWeekEdit,
   sessionKindOf,
-  stillSelected,
+  editorSelection,
+  moveSelectedSessions,
+  openWeekDraft,
+  saveWeekDraft,
+  sessionName,
   undoWeekEdit,
   emptyWeekEditHistory,
   weekCopy,
   weekDays,
 } from "@bent/fitness-contracts/week";
 import type { DaySessionRef } from "@bent/fitness-contracts/week";
+import {
+  dateNav,
+  weekRange as formatWeekRange,
+} from "@bent/fitness-contracts/date-nav";
+import { SheetTitle } from "./ui/sheet";
+import { Alert } from "./ui/alert";
 import { useAccount } from "./account-context";
-import { ConfirmButton, targetedConfirm } from "./confirm";
+import { askPerson, ConfirmButton, targetedConfirm } from "./confirm";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
-import { editStatus, seenTarget } from "./record-edit";
+import { seenTarget } from "./record-edit";
 import {
   MenuContent,
   MenuGroupLabel,
@@ -56,9 +67,6 @@ import {
 } from "./ui/menu";
 import { SessionSwatch } from "./ui/session-swatch";
 import { textLinkVariants } from "./ui/text-link";
-
-/** A message from editing the week: a confirmation or an error. */
-export type WeekMessage = { tone: "status" | "alert"; text: string };
 
 /** How far a pointer moves before a handle press becomes a drag, in pixels. */
 const dragThreshold = 6;
@@ -81,41 +89,6 @@ function scrollParent(element: HTMLElement | null) {
 }
 
 type Result = { settings: Settings } | { error: string };
-
-/**
- * Applies one change to the latest saved plan and queues it, as every edit
- * of the week does. Returns whether the change was queued.
- */
-function useApply(
-  onMessage: (message: WeekMessage | null) => void,
-  onSaved: (before: Settings, after: Settings) => void,
-) {
-  const { sync } = useAccount();
-  return (change: (latest: Settings) => Result) => {
-    const latest = sync.latest(settingsId);
-    const before = latest.data?.kind === "settings" ? latest.data : null;
-    const result: Result = before
-      ? change(before)
-      : { error: sessionCopy.failed };
-    if ("error" in result) {
-      onMessage({ tone: "alert", text: result.error });
-      return false;
-    }
-    if (!before) return false;
-    // Fitness only stores what every device reading it understands.
-    if (requiredContract(result.settings) > sync.storedContract) {
-      onMessage({ tone: "alert", text: editCopy.newer });
-      return false;
-    }
-    if (!sync.put(result.settings, settingsId, latest.revision)) {
-      onMessage({ tone: "alert", text: sessionCopy.failed });
-      return false;
-    }
-    onSaved(before, result.settings);
-    onMessage(null);
-    return true;
-  };
-}
 
 const inkIconVariants = cva(
   "inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-transparent transition-colors select-none disabled:cursor-default disabled:opacity-35 data-disabled:cursor-default data-disabled:opacity-35 sm:size-10 [&_svg]:shrink-0",
@@ -197,12 +170,12 @@ export function EditWeekLink(
 function AddDayItems({
   settings,
   day,
-  today,
+  onStructuredRun,
   onAdd,
 }: {
   settings: Settings;
   day: string;
-  today: string;
+  onStructuredRun: (day: string) => void;
   onAdd: (day: string, routine?: Routine) => void;
 }) {
   if (daySessionLimitReached(settings, day))
@@ -221,17 +194,7 @@ function AddDayItems({
         <SessionSwatch kind="run" />
         {sessionCopy.addRun}
       </MenuItem>
-      <MenuItem
-        render={
-          <Link
-            to="/run"
-            search={{
-              ...dateSearch(day, today),
-              addSession: true,
-            }}
-          />
-        }
-      >
+      <MenuItem onSelect={() => onStructuredRun(day)}>
         <SessionSwatch kind="run" />
         {sessionCopy.addStructuredRun}
       </MenuItem>
@@ -261,29 +224,57 @@ type Press = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
-/**
- * The week as an editor. A sticky ink header holds every edit action (add,
- * duplicate, delete, clear selection, reset and done), and the repeating
- * schedule link sits under the list. Days keep the resting list's vertical
- * layout, with a selection circle on the left and a drag handle on the right
- * of each editable session. Every change saves as it happens.
- */
-export function WeekEditor({
-  monday,
-  doneRef,
-  onDone,
-  onMessage,
-}: {
-  monday: string;
-  doneRef: Ref<HTMLButtonElement>;
-  onDone: () => void;
-  onMessage: (message: WeekMessage | null) => void;
-}) {
-  const { sync, settings, today, date } = useAccount();
+/** One draft stays open across weeks until the person saves or cancels. */
+export function WeekEditor({ onClose }: { onClose: () => void }) {
+  const { sync, settings: saved, today, date: initialDate } = useAccount();
+  const navigate = useNavigate();
+  const [date, setDate] = useState(initialDate);
+  const monday = mondayOf(date);
+  const nav = dateNav("week", date, today);
+  const [opened] = useState(() => openWeekDraft(saved, today));
   const [history, setHistory] = useState(emptyWeekEditHistory);
-  const apply = useApply(onMessage, (before, after) =>
-    setHistory((current) => recordWeekEdit(current, before, after)),
-  );
+  const settings = history.done.at(-1)?.after ?? opened.settings;
+  const [message, setMessage] = useState("");
+  function apply(change: (current: Settings) => Result) {
+    const result = change(settings);
+    if ("error" in result) {
+      setMessage(result.error);
+      return false;
+    }
+    if (requiredContract(result.settings) > sync.storedContract) {
+      setMessage(editCopy.newer);
+      return false;
+    }
+    setHistory(
+      recordWeekEdit(history, settings, result.settings, date, sync.records),
+    );
+    setMessage("");
+    return true;
+  }
+  function save() {
+    const error = saveWeekDraft(opened, history, today, sync.records, sync);
+    if (error) {
+      setMessage(error);
+      return false;
+    }
+    onClose();
+    return true;
+  }
+  async function openStructuredRun(day: string) {
+    if (
+      history.done.length &&
+      !(await askPerson({
+        title: editCopy.saveFirst,
+        confirm: editCopy.continue,
+      }))
+    )
+      return;
+    if (current.current.save())
+      void navigate({
+        to: "/run",
+        search: { ...dateSearch(day, today), addSession: true },
+      });
+  }
   const [selected, setSelected] = useState<DaySessionRef[]>([]);
   const [drag, setDrag] = useState<{ key: string; over?: string }>();
   const [announcement, setAnnouncementState] = useState({ text: "", count: 0 });
@@ -293,7 +284,7 @@ export function WeekEditor({
     setAnnouncementState((current) => ({ text, count: current.count + 1 }));
   const rowsRef = useRef(new Map<string, HTMLDivElement>());
   const handles = useRef(new Map<string, HTMLButtonElement>());
-  const doneButton = useRef<HTMLButtonElement | null>(null);
+  const saveButton = useRef<HTMLButtonElement | null>(null);
   const focusKey = useRef("");
   const press = useRef<Press>(undefined);
   const list = useRef<HTMLOListElement>(null);
@@ -329,14 +320,9 @@ export function WeekEditor({
       edit ? [{ ...session, edit }] : [],
     ),
   );
-  // Sessions replaced since they were chosen drop out of the selection.
-  const live = stillSelected(
-    selected,
-    editable.map(({ edit }) => edit),
-  );
-  if (live.length !== selected.length) setSelected(live);
-  const kept = live.map(daySessionKey);
-  const chosen = editable.filter(({ key }) => kept.includes(key));
+  const chosen = editorSelection(settings, selected, today, sync.records);
+  if (chosen.length !== selected.length) setSelected(chosen);
+  const kept = chosen.map(daySessionKey);
   const settingsRevision =
     sync.records.find((record) => record.id === settingsId)?.revision ?? 0;
   // The plan the person sees, which a reset must still match.
@@ -345,29 +331,25 @@ export function WeekEditor({
     revision: settingsRevision,
     data: settings,
   };
-  const weekRange = `${formatShortDate(days[0] ?? monday)} – ${formatShortDate(days.at(-1) ?? monday)}`;
-  // Read by the window's pointer listeners between renders.
+  const weekRange = formatWeekRange(monday, today);
+  // A workout can sync while a drag or a save confirmation is in progress.
   const current = useRef<{
     rows: typeof rows;
     move: typeof move;
+    save: typeof save;
     lift?: (active: Press) => void;
-  }>({ rows, move });
-  current.current.rows = rows;
-  current.current.move = move;
+  }>({ rows, move, save });
 
   useLayoutEffect(() => {
+    current.current.rows = rows;
+    current.current.move = move;
+    current.current.save = save;
     if (!focusKey.current) return;
     const handle = handles.current.get(focusKey.current);
     handle?.focus({ preventScroll: true });
     handle?.scrollIntoView({ block: "nearest" });
     focusKey.current = "";
   });
-
-  function setDoneNode(node: HTMLButtonElement | null) {
-    doneButton.current = node;
-    if (typeof doneRef === "function") doneRef(node);
-    else if (doneRef && "current" in doneRef) doneRef.current = node;
-  }
 
   function keepFocusInEditor() {
     requestAnimationFrame(() => {
@@ -377,7 +359,7 @@ export function WeekEditor({
         active === document.body ||
         (active instanceof HTMLButtonElement && active.disabled)
       )
-        doneButton.current?.focus();
+        saveButton.current?.focus();
     });
   }
 
@@ -513,8 +495,13 @@ export function WeekEditor({
     const pointerCancel = (event: globalThis.PointerEvent) => {
       if (press.current?.pointer === event.pointerId) end();
     };
+    // Catch Escape before the dialog treats it as Cancel.
     const keyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && press.current?.dragging) end();
+      if (event.key === "Escape" && press.current?.dragging) {
+        event.preventDefault();
+        event.stopPropagation();
+        end();
+      }
     };
     // A touch drag on a handle moves the session instead of scrolling the page.
     const touchMove = (event: TouchEvent) => {
@@ -523,14 +510,14 @@ export function WeekEditor({
     window.addEventListener("pointermove", pointerMove);
     window.addEventListener("pointerup", pointerUp);
     window.addEventListener("pointercancel", pointerCancel);
-    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keydown", keyDown, true);
     window.addEventListener("touchmove", touchMove, { passive: false });
     return () => {
       end();
       window.removeEventListener("pointermove", pointerMove);
       window.removeEventListener("pointerup", pointerUp);
       window.removeEventListener("pointercancel", pointerCancel);
-      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keydown", keyDown, true);
       window.removeEventListener("touchmove", touchMove);
     };
   }, []);
@@ -606,12 +593,8 @@ export function WeekEditor({
   function duplicate() {
     if (
       apply((latest) =>
-        duplicateDaySessions(
-          latest,
-          chosen.map(({ edit }) => edit),
-          today,
-          sync.records,
-          () => crypto.randomUUID(),
+        duplicateDaySessions(latest, chosen, today, sync.records, () =>
+          crypto.randomUUID(),
         ),
       )
     ) {
@@ -622,75 +605,45 @@ export function WeekEditor({
 
   function remove() {
     if (
-      apply((latest) =>
-        deleteDaySessions(
-          latest,
-          chosen.map(({ edit }) => edit),
-          today,
-          sync.records,
-        ),
-      )
+      apply((latest) => deleteDaySessions(latest, chosen, today, sync.records))
     ) {
       setSelected([]);
       keepFocusInEditor();
     }
   }
 
-  function reset(source: string | undefined) {
-    const after = resetWeek(settings, days, sync.records);
+  function reset() {
     if (
-      editStatus(seenPlan, sync.latest(settingsId)) === "current" &&
-      sync.put(after, settingsId, settingsRevision)
-    ) {
-      setHistory((current) => recordWeekEdit(current, settings, after));
-      setSelected([]);
-      onMessage({
-        tone: "status",
-        text: "Week reset. Check the saving status above for cloud confirmation.",
-      });
-      keepFocusInEditor();
-    } else if (source === "agent") {
-      throw new Error(
-        "The week wasn't reset. The save status at the top of the page shows why.",
-      );
-    }
+      apply((current) => ({ settings: resetWeek(current, days, sync.records) }))
+    )
+      clearSelection();
   }
 
-  // An assistant's Undo or Redo can remove sessions, so the person approves
-  // it, bound to the week, the plan they see and the step in its history.
-  const historyConfirm = (direction: "undo" | "redo", words: string) =>
-    (direction === "undo" ? history.done : history.undone).length
-      ? targetedConfirm(
-          `${monday}:${direction}:${history.done.length}:${history.undone.length}:${seenTarget(seenPlan)}`,
-          words,
-        )
-      : undefined;
+  // Approval follows the actual step, which may affect another week.
+  function historyConfirm(direction: "undo" | "redo") {
+    const step = (direction === "undo" ? history.done : history.undone).at(-1);
+    if (!step) return undefined;
+    const action = direction === "undo" ? "Undoes" : "Redoes";
+    return targetedConfirm(
+      JSON.stringify([direction, step]),
+      `${action} the change made while editing ${formatWeekRange(mondayOf(step.date), today)}`,
+    );
+  }
 
   /** Takes back the latest change, or makes the latest undone one again. */
   function travel(direction: "undo" | "redo") {
-    const latest = sync.latest(settingsId);
-    if (latest.data?.kind !== "settings") {
-      onMessage({ tone: "alert", text: sessionCopy.failed });
-      return;
-    }
-    const result = (direction === "undo" ? undoWeekEdit : redoWeekEdit)(
-      history,
-      latest.data,
-      days,
-      today,
-      sync.records,
-    );
+    const result =
+      direction === "undo"
+        ? undoWeekEdit(history, settings)
+        : redoWeekEdit(history, settings, today, sync.records, opened);
     if ("error" in result) {
-      onMessage({ tone: "alert", text: result.error });
+      setMessage(result.error);
       return;
     }
-    if (!sync.put(result.settings, settingsId, latest.revision)) {
-      onMessage({ tone: "alert", text: sessionCopy.failed });
-      return;
-    }
+    setDate(result.date);
     setHistory(result.history);
     setSelected([]);
-    onMessage(null);
+    setMessage("");
     setAnnouncement(direction === "undo" ? editCopy.undone : editCopy.redone);
     keepFocusInEditor();
   }
@@ -700,169 +653,218 @@ export function WeekEditor({
     <section
       data-slot="week-editor"
       aria-label={editCopy.edit}
-      aria-describedby="week-editor-help"
-      className="grid"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && chosen.length) clearSelection();
-      }}
+      className="grid min-w-0 pb-[env(safe-area-inset-bottom)]"
     >
       <div
         ref={header}
         data-slot="week-editor-header"
-        className="sticky top-[calc(var(--header)+env(safe-area-inset-top))] z-20 flex min-h-14 items-center gap-1 border-y border-ink-border bg-ink px-gutter py-1.5 text-ink-foreground"
+        className="sticky top-0 z-40 bg-card pt-[env(safe-area-inset-top)]"
       >
-        <div
-          data-slot="week-selection"
-          role="toolbar"
-          aria-label={
-            chosen.length ? editCopy.selected(chosen.length) : editCopy.edit
-          }
-          className="flex items-center gap-1"
-        >
-          <Menu>
-            <MenuTrigger
-              aria-label={sessionCopy.add}
-              title={sessionCopy.add}
-              disabled={!defaultDay}
-              className={inkIconVariants({ tone: "accent" })}
-            >
-              <Icon name="plus" size={19} />
-            </MenuTrigger>
-            {defaultDay && (
-              <MenuContent
-                align="start"
-                // The menu renders outside the screen, so it carries its own privacy marks.
-                data-feedback-private
-                data-feedback-redact
-              >
-                <MenuGroup>
-                  <MenuGroupLabel>{formatShortDate(defaultDay)}</MenuGroupLabel>
-                  <AddDayItems
-                    settings={settings}
-                    day={defaultDay}
-                    today={today}
-                    onAdd={add}
-                  />
-                </MenuGroup>
-                {otherDays.length > 0 && (
-                  <>
-                    <MenuSeparator />
-                    <MenuGroup>
-                      <MenuGroupLabel>{editCopy.otherDays}</MenuGroupLabel>
-                      {otherDays.map((day) => (
-                        <MenuSub key={day}>
-                          <MenuSubTrigger
-                            aria-label={editCopy.add(formatDate(day))}
-                          >
-                            <span className="truncate">
-                              {formatShortDate(day)}
-                            </span>
-                            <Icon
-                              name="forward"
-                              size={14}
-                              className="ml-auto text-muted-foreground"
-                            />
-                          </MenuSubTrigger>
-                          <MenuSubContent
-                            data-feedback-private
-                            data-feedback-redact
-                          >
-                            <MenuGroup>
-                              <MenuGroupLabel>
-                                {formatShortDate(day)}
-                              </MenuGroupLabel>
-                              <AddDayItems
-                                settings={settings}
-                                day={day}
-                                today={today}
-                                onAdd={add}
-                              />
-                            </MenuGroup>
-                          </MenuSubContent>
-                        </MenuSub>
-                      ))}
-                    </MenuGroup>
-                  </>
-                )}
-              </MenuContent>
-            )}
-          </Menu>
-          <HeaderIconButton
-            label={editCopy.duplicate}
-            icon="copy"
-            disabled={chosen.length === 0}
-            onClick={duplicate}
-          />
-          <HeaderIconButton
-            label={editCopy.delete}
-            icon="trash"
-            tone="danger"
-            disabled={chosen.length === 0}
-            // Names exactly the sessions chosen, so an approval for one
-            // selection can't delete another.
+        <div className="flex items-center justify-between gap-2 px-gutter py-2">
+          <Button
+            appearance="outline"
+            size="sm"
+            onClick={onClose}
             data-agent-confirm={
-              chosen.length
+              history.done.length
                 ? targetedConfirm(
-                    JSON.stringify(chosen.map(({ edit }) => edit)),
-                    `Deletes ${chosen.map(({ name, edit }) => `${name} on ${formatDate(edit.day)}`).join(", ")} from the plan`,
+                    seenTarget(seenPlan),
+                    "Discards all unsaved changes to the training plan",
                   )
                 : undefined
             }
-            onClick={remove}
-          />
-          {chosen.length > 0 && (
-            <Button
-              aria-label={editCopy.clear}
-              title={editCopy.clear}
-              className="ml-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-volt px-2.5 text-xs font-bold text-volt-foreground tabular-nums transition-colors hover:bg-primary-hover"
-              onClick={clearSelection}
-            >
-              <span aria-hidden="true">{chosen.length}</span>
-              <Icon name="close" size={14} />
-            </Button>
-          )}
-          <span className="sr-only" aria-live="polite">
-            {chosen.length ? editCopy.selected(chosen.length) : ""}
+          >
+            {editCopy.cancel}
+          </Button>
+          <SheetTitle>{editCopy.edit}</SheetTitle>
+          <Button
+            ref={saveButton}
+            data-week-save
+            appearance="primary"
+            size="sm"
+            data-agent-confirm={
+              history.done.length
+                ? targetedConfirm(
+                    seenTarget(seenPlan),
+                    "Saves all changes to the training plan",
+                  )
+                : undefined
+            }
+            onClick={save}
+          >
+            {editCopy.save}
+          </Button>
+        </div>
+        <div className="flex items-center justify-between px-gutter pb-2">
+          <Button
+            appearance="outline"
+            size="icon"
+            aria-label={`${nav.previous.label}, week editor`}
+            disabled={!nav.previous.date}
+            onClick={() => nav.previous.date && setDate(nav.previous.date)}
+          >
+            <Icon name="back" size={18} />
+          </Button>
+          <span className="text-base font-semibold" aria-live="polite">
+            {weekRange}
           </span>
+          <Button
+            appearance="outline"
+            size="icon"
+            aria-label={`${nav.next.label}, week editor`}
+            disabled={!nav.next.date}
+            onClick={() => nav.next.date && setDate(nav.next.date)}
+          >
+            <Icon name="forward" size={18} />
+          </Button>
         </div>
-        <span className="flex-1" />
-        <span
-          aria-hidden="true"
-          className="mx-0.5 h-5 w-px flex-none bg-ink-muted/30"
-        />
-        <div data-slot="week-edit-actions" className="flex items-center gap-1">
-          <HeaderIconButton
-            label={editCopy.undo}
-            icon="undo"
-            disabled={history.done.length === 0}
-            data-agent-confirm={historyConfirm(
-              "undo",
-              `Undoes the latest change to ${weekRange}`,
+        <div className="flex min-h-14 items-center gap-1 border-y border-ink-border bg-ink px-gutter py-1.5 text-ink-foreground">
+          <div
+            data-slot="week-selection"
+            role="toolbar"
+            aria-label={
+              chosen.length ? editCopy.selected(chosen.length) : editCopy.edit
+            }
+            className="flex items-center gap-1"
+          >
+            <Menu>
+              <MenuTrigger
+                aria-label={sessionCopy.add}
+                title={sessionCopy.add}
+                disabled={!defaultDay}
+                className={inkIconVariants({ tone: "accent" })}
+              >
+                <Icon name="plus" size={19} />
+              </MenuTrigger>
+              {defaultDay && (
+                <MenuContent
+                  align="start"
+                  // The menu renders outside the screen, so it carries its own privacy marks.
+                  data-feedback-private
+                  data-feedback-redact
+                >
+                  <MenuGroup>
+                    <MenuGroupLabel>
+                      {formatShortDate(defaultDay)}
+                    </MenuGroupLabel>
+                    <AddDayItems
+                      settings={settings}
+                      day={defaultDay}
+                      onStructuredRun={openStructuredRun}
+                      onAdd={add}
+                    />
+                  </MenuGroup>
+                  {otherDays.length > 0 && (
+                    <>
+                      <MenuSeparator />
+                      <MenuGroup>
+                        <MenuGroupLabel>{editCopy.otherDays}</MenuGroupLabel>
+                        {otherDays.map((day) => (
+                          <MenuSub key={day}>
+                            <MenuSubTrigger
+                              aria-label={editCopy.add(formatDate(day))}
+                            >
+                              <span className="truncate">
+                                {formatShortDate(day)}
+                              </span>
+                              <Icon
+                                name="forward"
+                                size={14}
+                                className="ml-auto text-muted-foreground"
+                              />
+                            </MenuSubTrigger>
+                            <MenuSubContent
+                              data-feedback-private
+                              data-feedback-redact
+                            >
+                              <MenuGroup>
+                                <MenuGroupLabel>
+                                  {formatShortDate(day)}
+                                </MenuGroupLabel>
+                                <AddDayItems
+                                  settings={settings}
+                                  day={day}
+                                  onStructuredRun={openStructuredRun}
+                                  onAdd={add}
+                                />
+                              </MenuGroup>
+                            </MenuSubContent>
+                          </MenuSub>
+                        ))}
+                      </MenuGroup>
+                    </>
+                  )}
+                </MenuContent>
+              )}
+            </Menu>
+            <HeaderIconButton
+              label={editCopy.duplicate}
+              icon="copy"
+              disabled={chosen.length === 0}
+              onClick={duplicate}
+            />
+            <HeaderIconButton
+              label={editCopy.delete}
+              icon="trash"
+              tone="danger"
+              disabled={chosen.length === 0}
+              // Names exactly the sessions chosen, so an approval for one
+              // selection can't delete another.
+              data-agent-confirm={
+                chosen.length
+                  ? targetedConfirm(
+                      JSON.stringify(chosen),
+                      `Deletes ${chosen.map(({ plan, day }) => `${sessionName(plan)} on ${formatDate(day)}`).join(", ")} from the plan`,
+                    )
+                  : undefined
+              }
+              onClick={remove}
+            />
+            {chosen.length > 0 && (
+              <Button
+                aria-label={editCopy.clear}
+                title={editCopy.clear}
+                className="ml-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-volt px-2.5 text-xs font-bold text-volt-foreground tabular-nums transition-colors hover:bg-primary-hover"
+                onClick={clearSelection}
+              >
+                <span aria-hidden="true">{chosen.length}</span>
+                <Icon name="close" size={14} />
+              </Button>
             )}
-            onClick={() => travel("undo")}
+            <span className="sr-only" aria-live="polite">
+              {chosen.length ? editCopy.selected(chosen.length) : ""}
+            </span>
+          </div>
+          <span className="flex-1" />
+          <span
+            aria-hidden="true"
+            className="mx-0.5 h-5 w-px flex-none bg-ink-muted/30"
           />
-          <HeaderIconButton
-            label={editCopy.redo}
-            icon="redo"
-            disabled={history.undone.length === 0}
-            data-agent-confirm={historyConfirm(
-              "redo",
-              `Redoes the latest undone change to ${weekRange}`,
-            )}
-            onClick={() => travel("redo")}
-          />
-          <HeaderIconButton
-            ref={setDoneNode}
-            label={editCopy.done}
-            icon="check"
-            tone="primary"
-            className={cn(
-              buttonVariants({ appearance: "primary", size: "icon" }),
-              "size-9 sm:size-10",
-            )}
-            onClick={onDone}
-          />
+          <div
+            data-slot="week-edit-actions"
+            className="flex items-center gap-1"
+          >
+            <HeaderIconButton
+              label={editCopy.undo}
+              icon="undo"
+              disabled={history.done.length === 0}
+              data-agent-confirm={historyConfirm("undo")}
+              onClick={() => travel("undo")}
+            />
+            <HeaderIconButton
+              label={editCopy.redo}
+              icon="redo"
+              disabled={history.undone.length === 0}
+              data-agent-confirm={historyConfirm("redo")}
+              onClick={() => travel("redo")}
+            />
+          </div>
         </div>
+        {message && (
+          <Alert role="alert" variant="missed">
+            {message}
+          </Alert>
+        )}
       </div>
       <ol
         ref={list}
@@ -885,10 +887,9 @@ export function WeekEditor({
                 "data-drop:bg-muted/25 data-over:bg-accent data-over:shadow-[inset_3px_0_0_0_var(--color-emphasis),inset_0_0_0_1.5px_var(--color-emphasis)]",
               )}
             >
-              <Link
-                to="/"
-                search={dateSearch(day, today)}
-                aria-label={formatDate(day)}
+              <Button
+                onClick={() => setDate(day)}
+                aria-label={`Select ${formatDate(day)}`}
                 aria-current={day === date ? "date" : undefined}
                 className="flex min-h-10 w-16.5 flex-none items-center gap-1.5 rounded-sm text-foreground no-underline"
               >
@@ -910,8 +911,33 @@ export function WeekEditor({
                 >
                   {number}
                 </span>
-              </Link>
+              </Button>
               <div className="grid min-w-0 flex-1 gap-1">
+                {open && chosen.some((ref) => ref.day !== day) && (
+                  <Button
+                    appearance="outline"
+                    size="sm"
+                    className="justify-self-start"
+                    aria-label={editCopy.moveTo(formatDate(day))}
+                    onClick={() => {
+                      if (
+                        apply((current) =>
+                          moveSelectedSessions(
+                            current,
+                            chosen,
+                            day,
+                            today,
+                            sync.records,
+                            () => crypto.randomUUID(),
+                          ),
+                        )
+                      )
+                        clearSelection();
+                    }}
+                  >
+                    {editCopy.moveHere}
+                  </Button>
+                )}
                 {sessions.length === 0 ? (
                   <div className="flex min-h-10 items-center gap-2.5 px-1.5">
                     <span className="size-5 flex-none" aria-hidden="true" />
@@ -994,6 +1020,7 @@ export function WeekEditor({
                             else handles.current.delete(session.key);
                           }}
                           data-drag-handle
+                          aria-keyshortcuts="ArrowUp ArrowDown"
                           aria-label={editCopy.move(
                             session.name,
                             formatDate(day),
@@ -1001,7 +1028,7 @@ export function WeekEditor({
                           title={editCopy.move(session.name, formatDate(day))}
                           className={cn(
                             "grid size-10 flex-none cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground active:cursor-grabbing",
-                            "scroll-mt-[calc(var(--header)+env(safe-area-inset-top)+4rem)] scroll-mb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)]",
+                            "scroll-mt-[calc(11rem+env(safe-area-inset-top))] scroll-mb-3",
                             isSelected &&
                               "text-accent-foreground hover:bg-accent-border/40",
                           )}
@@ -1023,15 +1050,9 @@ export function WeekEditor({
           );
         })}
       </ol>
-      <p
-        id="week-editor-help"
-        className="m-0 px-gutter py-3 text-meta text-muted-foreground"
-      >
-        {editCopy.help}
-      </p>
       <div
         data-slot="week-edit-links"
-        className="flex flex-wrap justify-center gap-x-5 px-gutter pb-3"
+        className="flex flex-wrap justify-center gap-x-5 px-gutter py-4"
       >
         <ConfirmButton
           className={linkClass}
@@ -1050,12 +1071,27 @@ export function WeekEditor({
         >
           {weekCopy.reset}
         </ConfirmButton>
-        <Button
-          className={linkClass}
-          render={<Link to="/schedule" search={{}} />}
-        >
-          {weekCopy.schedule}
-        </Button>
+        {history.done.length ? (
+          <ConfirmButton
+            className={linkClass}
+            question={{ title: editCopy.saveFirst, confirm: editCopy.continue }}
+            target={seenTarget(seenPlan)}
+            agentConfirm="Saves all changes and opens the repeating schedule"
+            onConfirm={() => {
+              if (current.current.save())
+                void navigate({ to: "/schedule", search: {} });
+            }}
+          >
+            {weekCopy.schedule}
+          </ConfirmButton>
+        ) : (
+          <Button
+            className={linkClass}
+            render={<Link to="/schedule" search={{}} />}
+          >
+            {weekCopy.schedule}
+          </Button>
+        )}
       </div>
       <p
         data-slot="week-editor-announcement"
