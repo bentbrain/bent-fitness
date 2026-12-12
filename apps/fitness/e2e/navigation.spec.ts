@@ -1234,9 +1234,9 @@ test("a one-step run plan lists its step once", async ({ page }) => {
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Easy");
   // With one step there is nothing to pick, so neither the bar nor the row
-  // is a button and no step readout appears.
+  // is a button and no step popover appears.
   await expect(steps.getByRole("button")).toHaveCount(0);
-  await expect(steps.locator("[data-slot=run-timeline-readout]")).toHaveCount(
+  await expect(steps.locator("[data-slot=run-timeline-popover]")).toHaveCount(
     0,
   );
 });
@@ -5204,7 +5204,7 @@ test("a running proposal separates dated blocks from ongoing weekly runs and ren
   await expect(page.locator("[data-slot=proposal-changes]")).not.toContainText(
     "Every Tuesday",
   );
-  // Clicking a segment in the horizontal run timeline reveals step readout details.
+  // Clicking a segment in the horizontal run timeline pins its step details.
   const firstSegment = page
     .locator(
       "[data-slot=proposal-week-stack] [data-slot=run-timeline-bar] button",
@@ -5213,7 +5213,7 @@ test("a running proposal separates dated blocks from ongoing weekly runs and ren
   await firstSegment.click();
   await expect(
     page.locator(
-      "[data-slot=proposal-week-stack] [data-slot=run-timeline-readout]",
+      "[data-slot=proposal-week-stack] [data-slot=run-timeline-popover]",
     ),
   ).toContainText("4:10–4:20 /km");
   // Switching to the desktop Calendar view renders the matrix and inline inspector.
@@ -5237,6 +5237,26 @@ test("a running proposal separates dated blocks from ongoing weekly runs and ren
   await expect(page.locator("[data-slot=run-group-list]")).toContainText(
     "2 × Fast 400 m (Jog recovery 90 sec between)",
   );
+  // A step's details float over the page, so pointing at it or tapping it
+  // leaves the legend and step list where they were.
+  const runSteps = page.locator("[data-slot=run-steps-block]");
+  const groupList = runSteps.locator("[data-slot=run-group-list]");
+  const listBefore = await groupList.boundingBox();
+  const step = runSteps.locator("[data-slot=run-timeline-bar] button").nth(1);
+  await step.hover();
+  await expect(
+    runSteps.locator("[data-slot=run-timeline-popover]"),
+  ).toBeVisible();
+  expect(await groupList.boundingBox()).toEqual(listBefore);
+  await step.click();
+  await expect(step).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    runSteps.locator("[data-slot=run-timeline-popover]"),
+  ).toBeVisible();
+  await expect(runSteps.locator("[data-slot=run-timeline-status]")).toHaveText(
+    /^Step 2 of /,
+  );
+  expect(await groupList.boundingBox()).toEqual(listBefore);
 });
 
 test("a question about a record closes when another tab changes it", async ({

@@ -131,7 +131,6 @@ export function RunTimelineBar({
   onSelectStep,
   showFormula = false,
   showLegend = false,
-  showInlineReadout = false,
   showBreakdown = false,
 }: {
   timeline: RunTimelineModel;
@@ -142,7 +141,6 @@ export function RunTimelineBar({
   onSelectStep?: (index: number) => void;
   showFormula?: boolean;
   showLegend?: boolean;
-  showInlineReadout?: boolean;
   showBreakdown?: boolean;
 }) {
   const [internalActive, setInternalActive] = useState<number | null>(null);
@@ -170,8 +168,7 @@ export function RunTimelineBar({
   }, [timeline.segments]);
 
   const activeMid = active !== null ? (midpoints[active] ?? 0.5) : 0.5;
-  const showFloatingPopover =
-    interactive && Boolean(activeSegment) && !showInlineReadout;
+  const showFloatingPopover = interactive && Boolean(activeSegment);
 
   useLayoutEffect(() => {
     if (!showFloatingPopover || active === null) return;
@@ -363,35 +360,18 @@ export function RunTimelineBar({
         )}
       </div>
 
-      {interactive && (showInlineReadout || pinned) && activeSegment && (
-        <div
-          data-slot="run-timeline-readout"
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-border bg-muted px-2.5 py-2 text-meta in-data-[tone=ink]:border-ink-foreground/15 in-data-[tone=ink]:bg-ink-foreground/10"
+      {/* The popover floats over the page, so screen readers hear the step
+          from this hidden region instead. */}
+      {interactive && (
+        <p
+          data-slot="run-timeline-status"
+          className="sr-only"
           aria-live="polite"
         >
-          <span className="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere">
-            <RunZoneDot zone={activeSegment.zone} />
-            <strong>{activeSegment.step.name}</strong>
-            {activeSegment.repeatLabel && (
-              <span
-                className={cn("text-xs text-muted-foreground", onInk.muted)}
-              >
-                {activeSegment.repeatLabel}
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "font-mono text-meta text-secondary-foreground",
-              onInk.muted,
-            )}
-          >
-            {activeSegment.detail}
-            {segmentWindow(activeSegment)
-              ? ` · ${segmentWindow(activeSegment)}`
-              : ""}
-          </span>
-        </div>
+          {activeSegment
+            ? segmentSpoken(activeSegment, timeline.segments.length)
+            : ""}
+        </p>
       )}
 
       {showFormula && (
@@ -441,7 +421,7 @@ export function RunTimelineBar({
                 "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-sm border border-transparent px-2.5 py-2 text-left text-sm text-foreground";
               return (
                 <li key={group.index} className="min-w-0">
-                  {/* Without a readout there is no step to pick, so the row is text. */}
+                  {/* Without step details there is no step to pick, so the row is text. */}
                   {interactive ? (
                     <Button
                       type="button"
@@ -505,11 +485,10 @@ export function RunSteps({ run }: { run: StructuredRun }) {
         <p className="m-0 font-mono text-meta text-muted-foreground">{stats}</p>
       )}
       {/* A one-step run's breakdown row already says everything about the
-          step, so the bar shows no readout to pick a step from. */}
+          step, so the bar has no step details to pick from. */}
       <RunTimelineBar
         timeline={timeline}
         interactive={timeline.segments.length > 1}
-        showInlineReadout
         showLegend
         showBreakdown
       />
