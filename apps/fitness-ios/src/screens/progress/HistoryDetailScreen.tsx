@@ -31,6 +31,7 @@ import {
 import type { RunEntry, WorkoutEntry } from "./history";
 import { historyNotice } from "./notice";
 import { RunActions } from "./RunActions";
+import { WorkoutComparison } from "./WorkoutComparison";
 
 const edge = cva("-mx-4 h-1", {
   variants: {
@@ -187,6 +188,7 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
         </View>
       </View>
       <View className={edge({ kind })} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      <WorkoutComparison workoutId={workout.id} />
       <View>
         {data.exercises.map((exercise, index) => (
           <View

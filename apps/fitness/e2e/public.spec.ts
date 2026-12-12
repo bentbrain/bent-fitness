@@ -468,6 +468,56 @@ test("an open exercise lists its recent sessions without moving typing", async (
   ).toHaveCount(0);
 });
 
+test("History compares a finished workout with its routine's previous session", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real History page, as Finish opens it, with two synthetic Strength A
+  // workouts and one Strength B.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/comparison-harness.tsx");
+  const comparison = page.getByRole("region", { name: "Since Thu 1 Jan" });
+  await expect(comparison).toBeVisible();
+  const rows = comparison.locator("[data-slot=comparison-row]");
+  const expected = [
+    ["Duration", "46:30", "−3 min 30 sec"],
+    ["Goblet squat", "22 kg × 10", "+2 kg"],
+    ["Flat dumbbell bench press", "16 kg × 10", "+2 reps"],
+    ["Supported one-arm row", "14 kg × 12 each side", "No change"],
+    ["Dumbbell Romanian deadlift", "18 kg × 8", "−2 kg"],
+    ["Lateral raise", "6 kg × 14", "+2 reps"],
+    ["Forearm plank", "45 s", "+5 s"],
+  ];
+  await expect(rows).toHaveCount(expected.length);
+  for (const [index, [label, value, change]] of expected.entries()) {
+    const row = rows.nth(index);
+    await expect(row.getByRole("term")).toHaveText(label ?? "");
+    await expect(row.getByRole("definition")).toHaveText([
+      value ?? "",
+      change ?? "",
+    ]);
+  }
+  // Each change stays on one line, and the page doesn't scroll sideways.
+  for (const change of await rows.getByRole("definition").all()) {
+    const box = await change.boundingBox();
+    expect(box?.height ?? 0).toBeLessThan(24);
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  // The routine's first session has nothing to compare with yet.
+  await page.getByRole("button", { name: /Strength B, done/ }).click();
+  await expect(
+    page.getByText(
+      "First Strength B in History. Your next one will show what changed.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Since / })).toHaveCount(0);
+});
+
 for (const width of [320, 360])
   test(`shows five-character weights in full in History's set editor at ${width}px`, async ({
     page,

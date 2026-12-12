@@ -37,6 +37,7 @@
     "./saved-meals": "./src/saved-meals.ts",
     "./landing": "./src/landing.ts",
     "./workout-session": "./src/workout-session.ts",
+    "./workout-comparison": "./src/workout-comparison.ts",
     "./share": "./src/share.ts",
     "./share-card": "./src/share-card.ts"
   },

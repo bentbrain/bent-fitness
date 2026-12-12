@@ -32,6 +32,7 @@ import {
 } from "./history";
 import type { CorrectionEntry, SessionEntry } from "./history";
 import { historyNotice } from "./notice";
+import { WorkoutComparison } from "./WorkoutComparison";
 
 /** The weekday and date, as the Week list shows them. */
 function DateCell({ date, onVolt }: { date: string; onVolt: boolean }) {
@@ -253,15 +254,17 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
   const groups = groupByMonth(sessions, today);
   const activity = completedActivity(sync.records);
   const completedWorkout = notice?.workoutId;
-  const visibleNotice =
-    completedWorkout === undefined ||
-    sessions.some((session) => session.data.kind === "workout" && session.id === completedWorkout);
-  // A result chosen elsewhere, or a day other than today, scrolls into view and shows as selected.
+  const completedSession = completedWorkout
+    ? sessions.find((session) => session.data.kind === "workout" && session.id === completedWorkout)
+    : undefined;
+  const shownNotice = completedWorkout && !completedSession ? null : notice;
+  // Finish selects the workout date. Keep its row highlighted, but leave
+  // the comparison in view unless a specific result was requested.
   const chosen =
     sessions.find(({ id }) => id === recordId) ??
     (date === today ? undefined : sessions.find((session) => session.data.date <= date));
-  const key = chosen ? (focusRequest ?? `${chosen.id}:${date}`) : undefined;
-  const shownNotice = notice && visibleNotice ? notice : null;
+  const showCompletion = !recordId && completedSession?.data.date === date;
+  const key = chosen && !showCompletion ? (focusRequest ?? `${chosen.id}:${date}`) : undefined;
   const noticeShown = useRef(shownNotice);
   // A History reused from further down keeps its scroll position, so a new
   // notice at the top scrolls back into view. A chosen result still waiting
@@ -334,6 +337,7 @@ export function HistoryScreen({ route }: StaticScreenProps<{ recordId?: string; 
           {shownNotice.message}
         </Notice>
       ) : null}
+      {shownNotice && completedWorkout ? <WorkoutComparison workoutId={completedWorkout} /> : null}
       {!groups.length && !removed ? (
         <EmptyState
           icon="list.bullet.rectangle"
