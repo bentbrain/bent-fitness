@@ -43,6 +43,7 @@ import { TextField } from "./fields";
 import { Icon } from "./icons";
 import { FoodRings, FoodTotal } from "./food-totals";
 import { savedMealLabels } from "./meal-names";
+import { RepeatMeals } from "./repeat-meals";
 import {
   EditConflict,
   editStatus,
@@ -470,9 +471,17 @@ export function Nutrition({
           )}
         </form>
         <section aria-labelledby={`${described}-logged`}>
-          <h2 id={`${described}-logged`} className={eyebrowClass}>
-            {date === today ? "Today" : formatDate(date)}
-          </h2>
+          <div className="mb-2 flex min-h-9 items-end justify-between gap-3">
+            <h2 id={`${described}-logged`} className={cn(eyebrowClass, "mb-0")}>
+              {date === today ? "Today" : formatDate(date)}
+            </h2>
+            <RepeatMeals
+              sync={sync}
+              date={date}
+              tracked={tracked}
+              onAdded={(text) => setNotice({ text })}
+            />
+          </div>
           {meals.length ? (
             <ul
               data-slot="entries"

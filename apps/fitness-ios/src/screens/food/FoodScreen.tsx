@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
 import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { loggedMealNames } from "@bent/fitness-contracts/places";
+import { repeatCopy } from "@bent/fitness-contracts/repeat-meals";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
 import { Notice } from "../../ui/Layout";
@@ -61,6 +62,7 @@ export function FoodScreen(): JSX.Element {
   const tracked = trackedNutrients(settings);
   const meals = mealsOn(sync.records, date);
   const saved = regulars(sync.records);
+  const logged = sync.records.some((record) => record.data.kind === "meal");
   const week = lastSevenDays(sync.records, date, settings.calories);
 
   const mealNames = loggedMealNames(meals.map((meal) => meal.data.name));
@@ -193,9 +195,24 @@ export function FoodScreen(): JSX.Element {
       ) : null}
 
       <View className="gap-2" testID="food-meals">
-        <Eyebrow accessibilityRole="header" className="px-1">
-          {date === today ? "Today" : formatShortDate(date)}
-        </Eyebrow>
+        <View className="min-h-5 flex-row items-end justify-between gap-3 px-1">
+          <Eyebrow accessibilityRole="header">{date === today ? "Today" : formatShortDate(date)}</Eyebrow>
+          {logged ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={repeatCopy.open}
+              hitSlop={10}
+              onPress={() => navigation.navigate("FoodRepeat", { date })}
+              className="flex-row items-center gap-1 active:opacity-60"
+              testID="food-repeat"
+            >
+              <Symbol name="repeat" size={12} weight="semibold" tintColorClassName="accent-foreground" />
+              <AppText textRole="footnote" weight="semibold" className="underline">
+                {repeatCopy.open}
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
         <View className="overflow-hidden rounded-group border border-border bg-grouped-card border-continuous">
           {meals.length ? (
             meals.map((meal, index) => (

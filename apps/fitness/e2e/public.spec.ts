@@ -657,3 +657,74 @@ test("adds food to Saved meals once, and offers to try again when that save fail
   await expect(entries.filter({ hasText: "Synthetic soup" })).toHaveCount(1);
   await expect(savedMeals).toHaveCount(3);
 });
+
+test("repeats earlier meals with portions, and adds only the rest after a failed save", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real Food page, drawn with synthetic meals and no account.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Food" }),
+  ).toBeVisible();
+  const entries = page.locator("[data-slot=list-row]");
+  await expect(entries).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Repeat meals" }).click();
+  const sheet = page.getByRole("dialog", { name: "Repeat meals" });
+  await expect(sheet).toContainText("Adds to Mon 5 Jan 2026");
+  // Oats logged on two days shows once among recent meals.
+  const rows = sheet.locator("[data-slot=repeat-row]");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
+  await sheet.getByRole("checkbox", { name: /Synthetic oats/ }).check();
+
+  // By date opens on the day before, and keeps the meals already chosen.
+  await sheet.getByText("By date", { exact: true }).click();
+  await expect(sheet.getByLabel("Logged on")).toHaveValue("2026-01-04");
+  await expect(rows).toHaveCount(2);
+  await expect(
+    sheet.getByRole("checkbox", { name: /Synthetic oats/ }),
+  ).toBeChecked();
+  await sheet.getByRole("checkbox", { name: /Synthetic curry/ }).check();
+  await sheet
+    .getByRole("button", { name: "Larger portion of Synthetic curry" })
+    .click();
+  await expect(sheet.locator("[data-slot=portion] output").last()).toHaveText(
+    /×1\.5/,
+  );
+
+  // Device storage refuses the curry once, as when it is full.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    let refused = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused && value.includes('"name":"Synthetic curry"')) {
+        refused = true;
+        throw new DOMException("Storage is full.", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await sheet.getByRole("button", { name: "Add 2 meals" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "Added Synthetic oats for Mon 5 Jan 2026. Synthetic curry wasn't added. Try again to add it.",
+  );
+  await expect(entries).toHaveCount(3);
+
+  // Trying again adds only the curry, at its chosen portion.
+  await sheet.getByRole("button", { name: "Add 1 meal" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText(
+    "Added Synthetic curry for Mon 5 Jan 2026.",
+  );
+  await expect(entries).toHaveCount(4);
+  await expect(entries.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
+  await expect(entries.filter({ hasText: "Synthetic curry" })).toContainText(
+    "1080",
+  );
+});
