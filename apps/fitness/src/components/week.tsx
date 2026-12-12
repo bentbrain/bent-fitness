@@ -756,9 +756,8 @@ function DayPanel({
         { plan, state: info.state, resultId: info.resultId },
         sync.records,
       );
-  const target = compactRunTarget(plan.run, grouped);
-  const summary =
-    strengthPlanSummary(facts) ?? (facts.kind === "plan" ? target : null);
+  const target = compactRunTarget(plan.run, grouped, info.state);
+  const summary = strengthPlanSummary(facts) ?? target;
   const action = buttonVariants({
     appearance: secondary ? "outline" : "primary",
   });

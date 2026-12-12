@@ -1674,11 +1674,14 @@ export function dayActivitySummary({ sessions }: ReturnType<typeof dayInfo>) {
 }
 
 /** In a shared day, a single unpaced step fits under the run title.
+ * Missed runs keep their target until a result takes its place.
  * Paced runs and intervals keep their interactive timeline. */
 export function compactRunTarget(
   run: StructuredRun | undefined,
   grouped: boolean,
+  state: DayState,
 ) {
+  if (state !== "planned" && state !== "missed") return null;
   const step = run?.steps[0];
   return grouped && run?.steps.length === 1 && step && !step.pace
     ? runStepTarget(step)

@@ -86,8 +86,8 @@ function CardHeading({
   const state = rest ? (card.state === "done" ? "done" : "rest") : planStateOf(card.state, inProgress);
   const added = Boolean(card.plan.id);
   const facts = rest ? ({ kind: "none" } as const) : sessionFacts(card, sync.records);
-  const target = compactRunTarget(card.plan.run, size === "medium");
-  const summary = size === "compact" ? null : (strengthPlanSummary(facts) ?? (facts.kind === "plan" ? target : null));
+  const target = compactRunTarget(card.plan.run, size === "medium", card.state);
+  const summary = size === "compact" ? null : (strengthPlanSummary(facts) ?? target);
   const name = rest ? weekCopy.rest : card.name;
   return (
     <View
@@ -99,7 +99,7 @@ function CardHeading({
         name,
         // A rest day with a result says what was recorded.
         rest && card.state === "done" ? card.status.toLowerCase() : planStateLabel(state, added).toLowerCase(),
-        sessionFactsText(facts),
+        target ?? sessionFactsText(facts),
       ]
         .filter(Boolean)
         .join(", ")}

@@ -153,13 +153,18 @@ describe("additional sessions on a date", () => {
   test("only a one-step run without pace replaces its timeline with an exact target on a shared day", () => {
     const step: RunStep = { name: "Run", metric: "time", target: 1800 };
     const run = { name: "Easy run", steps: [step] };
-    expect(compactRunTarget(run, true)).toBe("30 min");
-    expect(compactRunTarget(run, false)).toBeNull();
-    expect(compactRunTarget({ ...run, steps: [step, step] }, true)).toBeNull();
+    expect(compactRunTarget(run, true, "planned")).toBe("30 min");
+    expect(compactRunTarget(run, true, "missed")).toBe("30 min");
+    expect(compactRunTarget(run, true, "done")).toBeNull();
+    expect(compactRunTarget(run, false, "planned")).toBeNull();
+    expect(
+      compactRunTarget({ ...run, steps: [step, step] }, true, "planned"),
+    ).toBeNull();
     expect(
       compactRunTarget(
         { ...run, steps: [{ ...step, pace: { fast: 290, slow: 320 } }] },
         true,
+        "planned",
       ),
     ).toBeNull();
   });

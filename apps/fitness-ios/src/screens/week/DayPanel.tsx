@@ -250,7 +250,7 @@ export function DayDetail({
             testID="record-run"
           />
           {!plan.run && grouped ? <Body>{runCopy.easy}</Body> : null}
-          {plan.run && !compactRunTarget(plan.run, grouped) ? (
+          {plan.run && !compactRunTarget(plan.run, grouped, card.state) ? (
             <RunTimelineBar timeline={runTimeline(plan.run)} size="compact" showFormula />
           ) : null}
         </>
