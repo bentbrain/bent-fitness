@@ -3322,6 +3322,21 @@ async function storedTypedValues(page: Page, key: string) {
   return fields;
 }
 
+/** Ask the page to reload records through the same event as another tab's save. */
+async function requestReloadFromTab(page: Page, owner: string) {
+  const other = await page.context().newPage();
+  await other.goto("/privacy");
+  // An empty entry fires the storage event and holds no change.
+  await other.evaluate(
+    (key) => {
+      localStorage.setItem(key, "");
+      localStorage.removeItem(key);
+    },
+    pendingPrefix(owner, 2) + "probe",
+  );
+  await other.close();
+}
+
 for (const destination of ["Structured run", "Edit the repeating schedule"]) {
   test(`Save and continue keeps the draft when activity syncs before opening ${destination}`, async ({
     page,
@@ -3342,10 +3357,7 @@ for (const destination of ["Structured run", "Edit the repeating schedule"]) {
 
     // Another tab's save triggers a reload while the question stays open.
     await storeHealthRun(page, today);
-    await page.evaluate(
-      (key) => window.dispatchEvent(new StorageEvent("storage", { key })),
-      pendingPrefix(await ownerId(page), 2) + "probe",
-    );
+    await requestReloadFromTab(page, await ownerId(page));
     await expect(
       editor.locator(`[data-day="${today}"] [data-session-locked]`).first(),
     ).toBeAttached();
@@ -4495,7 +4507,6 @@ test("the load after a save, when it fails for want of a connection, runs once t
 
 test("Retry connection runs the load a failed pass left due once, and again when another tab asks during it", async ({
   page,
-  context,
 }) => {
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   const owner = await ownerId(page);
@@ -4556,14 +4567,7 @@ test("Retry connection runs the load a failed pass left due once, and again when
         );
     });
   });
-  const other = await context.newPage();
-  await other.goto("/privacy");
-  // An empty entry fires the storage event and holds no change.
-  await other.evaluate((key) => {
-    localStorage.setItem(key, "");
-    localStorage.removeItem(key);
-  }, `fitness:pending:v2:${owner}:probe`);
-  await other.close();
+  await requestReloadFromTab(page, owner);
   await expect(page.locator("body")).toHaveAttribute("data-probes", "2");
   release();
   await expect.poll(() => loadsAfter).toBe(2);
