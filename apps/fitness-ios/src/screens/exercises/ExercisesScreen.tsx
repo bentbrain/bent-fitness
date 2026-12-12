@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { Exercise, Settings } from "@bent/fitness-contracts/domain";
-import { customExerciseFor, exerciseTileNames } from "@bent/fitness-contracts/custom";
+import { matchesExerciseName, customExerciseFor, exerciseTileNames } from "@bent/fitness-contracts/custom";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { useAccount } from "../../account/AccountProvider";
 import { haptic } from "../../ui/haptics";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { TabScreen } from "../../ui/TabScreen";
-import { AppText } from "../../ui/Text";
+import { AppText, AppTextInput } from "../../ui/Text";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { ExerciseThumb, guideFor, writtenLabel } from "../shared/exercise";
@@ -30,6 +30,7 @@ export function ExercisesScreen() {
   const { settings } = useAccount();
   const routines = settings?.routines ?? [];
   const library = libraryOrder(settings);
+  const [query, setQuery] = useState("");
   const [chosen, setFilter] = useState<CatalogueFilter>({ kind: "all" });
   const unplanned = library.some((exercise) => !routinesWith(routines, exercise.id).length);
   const filters: { key: string; label: string; name?: string; filter: CatalogueFilter; kind?: SessionKind }[] = [
@@ -50,7 +51,7 @@ export function ExercisesScreen() {
   // A filter whose routine or exercises are gone falls back to All, for the chips and the list alike.
   const active = filters.find((item) => sameFilter(item.filter, chosen)) ?? filters[0];
   const filter: CatalogueFilter = active?.filter ?? { kind: "all" };
-  const shown = filterCatalogue(library, routines, filter);
+  const shown = filterCatalogue(library, routines, filter).filter((ex) => matchesExerciseName(ex.name, query));
   const routineId = filter.kind === "routine" ? filter.id : undefined;
   const rows = shown.map((exercise) => rowOf(settings, exercise, routineId));
   // Each row's name holds no other row's whole name, as on the website.
@@ -101,6 +102,19 @@ export function ExercisesScreen() {
       }
     >
       <View className="gap-3">
+        <AppTextInput
+          accessibilityLabel="Search exercises"
+          placeholder="Search exercises"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          value={query}
+          onChangeText={setQuery}
+        />
+        {!rows.length ? (
+          <AppText textRole="footnote" tone="secondary">
+            No exercises match this search and filter.
+          </AppText>
+        ) : null}
         <View className="gap-2" testID="exercises-list">
           {rows.map((row, index) => (
             <ExerciseRow key={row.exercise.id} row={row} name={names[index] ?? row.exercise.name} />

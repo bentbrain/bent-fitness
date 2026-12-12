@@ -138,12 +138,7 @@ function DateCard({ screen, date }: { screen: DateScreen; date: string }) {
   return (
     <div
       data-slot="scene-date-card"
-      className={cn(
-        "flex items-center gap-1 rounded-lg p-1",
-        screen === "week"
-          ? "bg-muted"
-          : "border border-border bg-card shadow-card",
-      )}
+      className="flex items-center gap-1 rounded-xl bg-muted p-1"
     >
       <Icon name="back" size={18} className="mx-1.5" />
       <span className="grid min-w-0 flex-1 justify-items-center py-0.5">
@@ -658,7 +653,7 @@ function WeekScene({ after }: { after: boolean }) {
           <FoodArc calories={1640} target={2400} size={40} stroke={4} />
         </Ring>
       </div>
-      <Panel className="divide-y divide-border">
+      <Panel className="grid gap-1 rounded-2xl p-1.5">
         {week.map(({ day, session }) => {
           const today = day === weekToday;
           const [weekday = "", number = ""] = formatShortDate(day).split(" ");
@@ -668,7 +663,8 @@ function WeekScene({ after }: { after: boolean }) {
               key={day}
               className={cn(
                 "grid grid-cols-[3.5rem_0.625rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-1.5 max-[359px]:gap-x-1.5",
-                today && "bg-accent",
+                today &&
+                  "rounded-xl bg-muted shadow-[inset_3px_0_0_var(--volt)] ring-1 ring-border",
               )}
             >
               <span

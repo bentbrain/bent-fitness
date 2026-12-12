@@ -41,7 +41,7 @@ import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
-import { DateNav, focusDateCard } from "./date-nav";
+import { focusDateCard } from "./date-nav";
 import { TextField } from "./fields";
 import { Icon } from "./icons";
 import { WeightAverage, WeightChartMarks, weightChart } from "./weight-chart";
@@ -50,9 +50,8 @@ import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { seenTarget } from "./record-edit";
 import { cn } from "@bent/ui/utils";
-import { Page } from "./ui/page";
+import { Dashboard } from "./dashboard";
 import {
-  ScreenHead,
   SectionLabel,
   emptyClass,
   mutedTextClass,
@@ -300,14 +299,8 @@ export function Bodyweight({
     );
   };
   return (
-    <Page
-      className="block gap-0 wrap-normal"
-      data-feedback-redact
-      data-feedback-private
-    >
-      <ScreenHead>Bodyweight</ScreenHead>
-      <ProgressTabs />
-      <DateNav path="/body" screen="body" className="mb-4" />
+    <Dashboard title="Bodyweight">
+      <ProgressTabs className="w-full [&>*]:flex-1" />
       <div className={cardClass}>
         <WeightAverage
           value={average !== null ? roundedWeight(average, units) : null}
@@ -512,6 +505,6 @@ export function Bodyweight({
         Carbohydrate changes and starting creatine shift water weight; let them
         settle before adjusting calories.
       </p>
-    </Page>
+    </Dashboard>
   );
 }

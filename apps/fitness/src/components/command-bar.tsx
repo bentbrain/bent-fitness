@@ -174,7 +174,7 @@ function useOpen(close: () => void) {
       }
       case "plan":
         void navigate({
-          to: "/plan",
+          to: "/",
           search: {
             date: target.date,
             routineId: target.routineId,
@@ -297,10 +297,10 @@ export function CommandBar() {
       <DialogTrigger
         shortcut="mod+k"
         aria-label="Search, start or go to"
-        className="group inline-flex min-h-10 min-w-10 items-center justify-center gap-2.5 rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:w-[min(22rem,30vw)] lg:justify-start lg:border lg:border-border lg:bg-background lg:px-3 lg:hover:bg-muted"
+        className="group inline-flex min-h-10 min-w-10 items-center justify-center gap-2.5 rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:w-[clamp(13rem,calc(50vw-20rem),19rem)] lg:justify-start lg:border lg:border-border lg:bg-card lg:px-3 lg:hover:bg-muted"
       >
         <Icon name="search" size={18} />
-        <span className="hidden flex-1 text-left text-sm lg:block">
+        <span className="hidden flex-1 truncate text-left text-sm lg:block">
           Search or start…
         </span>
         <DialogShortcut className="hidden h-5 min-w-5 place-items-center rounded-[5px] border border-border-strong bg-card px-1 font-mono text-[0.6875rem] font-semibold text-secondary-foreground lg:inline-grid" />

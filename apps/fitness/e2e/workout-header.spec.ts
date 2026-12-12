@@ -80,9 +80,6 @@ async function startWorkout(page: Page) {
   await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
   await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await page
     .getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",
       exact: true,

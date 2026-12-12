@@ -451,7 +451,7 @@ test("an agent reaches every control by its name, or its region and name", async
           .evaluateAll((links) =>
             links.map((link) => link.getAttribute("href")),
           )
-      ).filter((href): href is string => !!href?.startsWith("/plan")),
+      ).filter((href): href is string => !!href?.includes("routineId=")),
     );
   }
   expect(
@@ -473,12 +473,12 @@ test("an agent reaches every control by its name, or its region and name", async
   await check("week editor");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await settled(plans[0] ?? "/plan");
-  await expect(page).toHaveURL(/\/plan\?/);
+  await expect(page).toHaveURL(/\/\?date=.*routineId=/);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(
     page.getByRole("button", { name: /^How to do / }).first(),
   ).toBeVisible();
-  await expect(dateChooser(page)).toHaveCount(0);
+  await expect(dateChooser(page)).toBeVisible();
   await check("plan");
   await page
     .getByRole("button", { name: /^How to do / })
@@ -1357,10 +1357,6 @@ async function startPastWorkout(page: Page) {
     .click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto("/?date=2026-01-05");
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page
     .getByRole("button", {

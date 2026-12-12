@@ -1,10 +1,10 @@
 import { runCopy, runningContract, runTimeline } from "@bent/fitness-contracts/running";
-import { compactRunTarget, sessionName, weekCopy } from "@bent/fitness-contracts/week";
+import { compactRunTarget, planAction, workoutSessionLink, sessionName, weekCopy } from "@bent/fitness-contracts/week";
 import type { dayCards } from "@bent/fitness-contracts/week";
 import type { SFSymbol } from "../../ui/Symbol";
 import { View } from "react-native";
 import {
-  effectivePrescription,
+  trainingRecords,
   formatDate,
   multipleSessionsContract,
   nextSession,
@@ -16,9 +16,9 @@ import { AppText } from "../../ui/Text";
 import { useLargeText } from "../../ui/textSize";
 import { cn } from "../../ui/utils";
 import { historyResultParams, runWithDetails } from "../progress/history";
-import { prescriptionText } from "../shared/exercise";
+import { WorkoutList, LoggedList } from "./WorkoutList";
 import { useWeekNavigation } from "./navigation";
-import { ExerciseHelp } from "./parts";
+
 import { RunTimelineBar } from "./RunTimeline";
 import type { useStartWorkout } from "./useStartWorkout";
 import { openInProgress } from "../../navigation/progress";
@@ -148,7 +148,7 @@ export function DayDetail({
   secondary: boolean;
   workout: Workout;
 }) {
-  const { sync, today } = useConfiguredAccount();
+  const { sync, settings, today } = useConfiguredAccount();
   const large = useLargeText();
   const navigation = useWeekNavigation();
   const { linkedId, upcoming, following, followingId } = useLinks(day, card.plan.id);
@@ -159,6 +159,20 @@ export function DayDetail({
   const paired = grouped && day === today && !large;
   const routine = plan.type === "strength" ? plan.routine : undefined;
   const done = card.state === "done";
+  const action = routine && planAction(settings, routine, day, today, plan.intro);
+  const result =
+    done && card.resultId
+      ? trainingRecords(sync.records).find((record) => record.id === card.resultId)?.data
+      : undefined;
+  const begin = (date: string) => {
+    if (routine)
+      start(
+        routine,
+        date,
+        workoutSessionLink(settings, day, date, routine.id, linkedId, sync.records, sync.storedContract),
+      );
+  };
+
   const openRun = (date: string, sessionId?: string) => navigation.navigate("Run", { date, sessionId });
 
   const next = following ? (
@@ -185,59 +199,32 @@ export function DayDetail({
 
   return (
     <View className="gap-4" testID="day-detail">
-      {done ? null : routine ? (
+      {done ? null : routine && action ? (
         <>
           <View className={cn("gap-2", paired && "flex-row flex-wrap")}>
-            {day === today ? (
+            <Button
+              tone={tone}
+              label={starting ? "Opening workout…" : action.label}
+              icon="play.fill"
+              busy={starting}
+              disabled={Boolean(active)}
+              onPress={() => begin(action.workoutDate)}
+              testID="start-workout"
+            />
+            {day < today ? (
               <Button
-                tone={tone}
-                size={paired ? "compact" : "default"}
-                className={paired ? "min-h-12 grow px-3" : undefined}
-                label={starting ? "Opening workout…" : "Start workout"}
-                icon="play.fill"
-                busy={starting}
-                disabled={Boolean(active)}
-                onPress={() => start(routine, today, linkedId)}
-                testID="start-workout"
+                label="Do this workout today"
+                tone="secondary"
+                disabled={Boolean(active) || starting}
+                onPress={() => begin(today)}
+                testID="plan-start-today"
               />
             ) : null}
-            <Button
-              label="View workout plan"
-              tone={day === today ? "secondary" : tone}
-              size={paired ? "compact" : "default"}
-              className={paired ? "min-h-12 grow px-3" : undefined}
-              onPress={() => navigation.navigate("Plan", { date: day, routineId: routine.id, sessionId: linkedId })}
-              testID="view-plan"
-            />
           </View>
-          {day < today ? <Body>Not recorded. Open the plan to log it for this date or do it today.</Body> : null}
-          {!grouped ? (
-            <View testID="day-exercises">
-              {routine.exercises.map((exercise, index) => (
-                <View
-                  key={`${exercise.id}:${index}`}
-                  className={cn(
-                    "flex-row items-center gap-3 py-2.5",
-                    large && "flex-col items-start gap-2",
-                    index > 0 && "border-t border-border",
-                  )}
-                >
-                  <AppText tone="muted" numeric className={cn("font-mono text-[13px] leading-4", !large && "w-6")}>
-                    {String(index + 1).padStart(2, "0")}
-                  </AppText>
-                  <View className={cn(!large && "flex-1")}>
-                    <AppText weight="semibold" className="text-[15px] leading-5">
-                      {exercise.name}
-                    </AppText>
-                    <AppText textRole="label" tone="muted">
-                      {prescriptionText(effectivePrescription(exercise, plan.intro))}
-                    </AppText>
-                  </View>
-                  <ExerciseHelp id={exercise.id} prescription={effectivePrescription(exercise, plan.intro)} />
-                </View>
-              ))}
-            </View>
-          ) : null}
+          {action.note ? <Body>{action.note}</Body> : null}
+          <View testID="day-exercises">
+            <WorkoutList key={routine.id} routine={routine} intro={plan.intro} />
+          </View>
         </>
       ) : plan.type === "run" ? (
         <>
@@ -301,6 +288,7 @@ export function DayDetail({
             testID="view-results"
           />
           {done ? next : null}
+          {result?.kind === "workout" ? <LoggedList workout={result} /> : null}
         </>
       ) : null}
     </View>

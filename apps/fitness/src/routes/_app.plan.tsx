@@ -1,26 +1,23 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { DetailSkeleton } from "../components/skeletons";
+import { regularSessionId } from "@bent/fitness-contracts/domain";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { PlanScreen } from "../components/activity-pages";
+
+// Saved workout links open the chosen session in Week, including on a cold load.
 export const Route = createFileRoute("/_app/plan")({
-  head: () => ({ meta: [{ title: "Workout plan · Fitness · bent.build" }] }),
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { routineId: string; sessionId?: string } => ({
+  validateSearch: (search: Record<string, unknown>) => ({
+    routineId: z.uuid().optional().catch(undefined).parse(search.routineId),
     sessionId: z.uuid().optional().catch(undefined).parse(search.sessionId),
-    routineId: z.string().uuid().catch("").parse(search.routineId),
   }),
-  pendingComponent: DetailSkeleton,
-  component: Screen,
+  beforeLoad: ({ search: { date, routineId, sessionId } }) => {
+    throw redirect({
+      to: "/",
+      replace: true,
+      // A date-only plan link targets the regular session, even after completion.
+      search: {
+        date,
+        routineId,
+        sessionId: sessionId ?? (routineId ? undefined : regularSessionId),
+      },
+    });
+  },
 });
-function Screen() {
-  const { date, routineId, sessionId } = Route.useSearch();
-  return (
-    <PlanScreen
-      key={`${date}:${routineId}:${sessionId}`}
-      date={date ?? ""}
-      routineId={routineId}
-      sessionId={sessionId}
-    />
-  );
-}

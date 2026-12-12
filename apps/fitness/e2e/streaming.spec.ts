@@ -197,6 +197,7 @@ test("the skeleton gives way to the page without moving it", async ({
   expect(loads).toEqual([]);
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   const visit = async () => {
+    const origin = await page.locator("h1").boundingBox();
     for (const [name, title] of [
       ["Food", "Food"],
       ["Progress", "Progress"],
@@ -206,6 +207,11 @@ test("the skeleton gives way to the page without moving it", async ({
       await navigation.getByRole("link", { name, exact: true }).click();
       await expect(
         page.getByRole("heading", { level: 1, name: title }),
+      ).toBeVisible();
+      const heading = await page.locator("h1").boundingBox();
+      expect([heading?.x, heading?.y], name).toEqual([origin?.x, origin?.y]);
+      await expect(
+        page.getByRole("button", { name: "Search, start or go to" }),
       ).toBeVisible();
     }
   };
@@ -553,6 +559,7 @@ for (const [width, height] of [
       await page
         .getByRole("button", { name: "Full week", exact: true })
         .click();
+      await expect(notice).toBeInViewport({ ratio: 0.99 });
     }
     // A control under the notice, which the browser sees as on screen, moves
     // clear of it once it has focus.
@@ -597,7 +604,7 @@ for (const [width, height] of [
       const pane = document
         .querySelector("[data-slot=week-list-pane]")
         ?.getBoundingClientRect();
-      return box && pane ? pane.right <= box.left : false;
+      return box && pane ? box.right <= pane.left : false;
     });
     expect(list).toBe(true);
     const rows = page.locator("[data-slot=week-board] li a");
@@ -815,10 +822,6 @@ test("every page hydrates without a mismatch", async ({ page }) => {
   await page.goto("/?date=2026-01-05");
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await page
     .getByRole("button", { name: "Log workout for Mon 5 Jan 2026" })
     .click();
   await page
@@ -859,9 +862,6 @@ test("History hydrates the state a finished workout leaves and a link to its res
     .click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await page.goto("/?date=2026-01-05");
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   await page
     .getByRole("button", { name: "Log workout for Mon 5 Jan 2026" })
     .click();

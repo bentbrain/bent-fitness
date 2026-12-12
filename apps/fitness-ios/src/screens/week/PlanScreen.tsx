@@ -1,27 +1,17 @@
 import { View } from "react-native";
 import type { StaticScreenProps } from "@react-navigation/native";
-import {
-  displayLoad,
-  effectivePrescription,
-  formatDate,
-  lastExercise,
-  loadNote,
-  loadWording,
-  progression,
-  sessionMinutes,
-  setResult,
-} from "@bent/fitness-contracts/domain";
+import { formatDate, sessionMinutes } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
 import { Card, Notice, Screen, Stack } from "../../ui/Layout";
-import { ListSection } from "../../ui/List";
+import { WorkoutList } from "./WorkoutList";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { historyResultParams } from "../progress/history";
-import { ExerciseThumb, prescriptionText } from "../shared/exercise";
+
 import { planRoutine, workoutPlanResultId, workoutSessionLink } from "@bent/fitness-contracts/week";
 import { planAction } from "./logic";
 import { useWeekNavigation } from "./navigation";
-import { ExerciseHelp, Unavailable } from "./parts";
+import { Unavailable } from "./parts";
 import { useStartWorkout } from "./useStartWorkout";
 import { openInProgress } from "../../navigation/progress";
 
@@ -56,10 +46,6 @@ export function PlanScreen({ route }: StaticScreenProps<{ date: string; routineI
       </View>
 
       <Stack>
-        <Notice>
-          Warm up for 5 minutes, then do light practice sets. Keep 2–3 reps in reserve.{" "}
-          {loadNote(routine.exercises, settings.units)}
-        </Notice>
         {recordedId ? (
           <Notice
             tone="success"
@@ -121,51 +107,7 @@ export function PlanScreen({ route }: StaticScreenProps<{ date: string; routineI
         </Card>
       </Stack>
 
-      <ListSection title="Exercises" testID="plan-exercises">
-        {routine.exercises.map((prescription, index) => {
-          const exercise = effectivePrescription(prescription, intro);
-          const previous = lastExercise(sync.records, exercise.id, settings.exerciseLinks, exercise);
-          const advice = progression(exercise, previous, settings);
-          const last = previous
-            ? previous.sets.map((set) => setResult(set, previous.prescription, settings.units)).join(" · ")
-            : "Your first recorded session";
-          const wording = loadWording(exercise, settings.units);
-          const load =
-            wording.weighed && advice.loadKg !== null
-              ? ` Suggested load: ${displayLoad(advice.loadKg, settings.units)} ${wording.unit}.`
-              : "";
-          return (
-            <View key={`${exercise.id}:${index}`} className="gap-3 px-4 py-3.5" testID={`plan-exercise-${index}`}>
-              <View className="flex-row items-start gap-3">
-                <ExerciseThumb id={exercise.id} width={88} />
-                <View className="min-w-0 flex-1 gap-1">
-                  <AppText textRole="body" weight="semibold" accessibilityRole="header">
-                    <AppText textRole="body" weight="bold" tone="muted" numeric>
-                      {String(index + 1).padStart(2, "0")}
-                    </AppText>{" "}
-                    {exercise.name}
-                  </AppText>
-                  <AppText textRole="footnote" tone="secondary">
-                    {prescriptionText(exercise)}
-                  </AppText>
-                </View>
-              </View>
-              <View className="gap-1">
-                <AppText textRole="footnote" tone="muted">
-                  Last time: {last}
-                </AppText>
-                <AppText textRole="footnote" weight="medium">
-                  {advice.text}
-                  {load}
-                </AppText>
-              </View>
-              <View className="flex-row">
-                <ExerciseHelp id={exercise.id} prescription={exercise} />
-              </View>
-            </View>
-          );
-        })}
-      </ListSection>
+      <WorkoutList routine={routine} intro={intro} />
     </Screen>
   );
 }

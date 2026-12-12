@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Button, Toggle } from "@bent/ui/sdk/button";
 import {
+  dateSearch,
   lastExercise,
   loadTag,
   loadWording,
@@ -14,6 +15,7 @@ import type {
 } from "@bent/fitness-contracts/domain";
 import {
   catalogueFacts,
+  matchesExerciseName,
   customExerciseFor,
   demonstrationSearchUrl,
   guideExerciseId,
@@ -34,7 +36,8 @@ import { Icon } from "./icons";
 import { Dialog } from "@ui-sdk/react/dialog";
 import { cn } from "@bent/ui/utils";
 import { IllustrationReport } from "./illustration-report";
-import { Page, PageHeader, PageTitle } from "./ui/page";
+import { Dashboard } from "./dashboard";
+import { Input } from "@bent/ui/sdk/field";
 import { SessionSwatch } from "@/components/ui/session-swatch";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { useWide } from "./use-wide";
@@ -445,13 +448,15 @@ function ExerciseDetail({
  */
 export function ExerciseHelp({
   id: requested,
+  compact,
   prescription,
 }: {
   id: string;
   /** The prescription being planned or logged, for exercises without a guide. */
+  compact?: boolean;
   prescription?: Exercise;
 }) {
-  const { settings } = useAccount();
+  const { settings, date, today } = useAccount();
   // A custom exercise switched to the catalogue opens the catalogue guide.
   const id = guideExerciseId(settings, requested);
   const [open, setOpen] = useState(false);
@@ -464,13 +469,17 @@ export function ExerciseHelp({
     <>
       <Button
         ref={opener}
-        className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-meta font-semibold whitespace-nowrap text-accent-foreground transition-colors hover:bg-accent-border"
+        className={cn(
+          "inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-meta font-semibold whitespace-nowrap text-accent-foreground transition-colors hover:bg-accent-border",
+          compact &&
+            "relative min-h-8 gap-1 rounded-lg bg-transparent px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground max-sm:-my-1 max-sm:min-w-8 max-sm:justify-center",
+        )}
         aria-label={`How to do ${name}`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         <Icon name="info" size={16} />
-        How to
+        <span className={cn(compact && "max-sm:sr-only")}>How to</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <SheetBackdrop />
@@ -505,7 +514,7 @@ export function ExerciseHelp({
                 render={
                   <Link
                     to="/guides"
-                    search={{ exercise: id }}
+                    search={{ ...dateSearch(date, today), exercise: id }}
                     onClick={() => setOpen(false)}
                   />
                 }
@@ -535,7 +544,7 @@ function HowToPanel({
   /** The routine the catalogue is filtered to, whose prescription shows. */
   routineId?: string;
 }) {
-  const { settings } = useAccount();
+  const { settings, date, today } = useAccount();
   const routines = settings.routines.filter((item) =>
     item.exercises.some((exercise) => exercise.id === id),
   );
@@ -577,7 +586,13 @@ function HowToPanel({
         <Button
           className={sheetCloseClass}
           aria-label="Close guide"
-          render={<Link to="/guides" search={{}} resetScroll={false} />}
+          render={
+            <Link
+              to="/guides"
+              search={dateSearch(date, today)}
+              resetScroll={false}
+            />
+          }
         >
           <Icon name="close" size={16} />
         </Button>
@@ -601,7 +616,8 @@ export function ExercisesScreen({
 }: {
   exercise?: string;
 }) {
-  const { settings } = useAccount();
+  const { settings, date, today } = useAccount();
+  const [query, setQuery] = useState("");
   const wide = useWide();
   const tileIds = useId();
   const [filter, setFilter] = useState<Filter>("all");
@@ -634,7 +650,7 @@ export function ExercisesScreen({
   });
   const tiles = shown.flatMap((id) => {
     const base = library.find((item) => item.id === id);
-    if (!base) return [];
+    if (!base || !matchesExerciseName(base.name, query)) return [];
     const written = !guideFor(id) && Boolean(customExerciseFor(settings, id));
     const routines = settings.routines.filter((routine) =>
       routine.exercises.some((e) => e.id === id),
@@ -682,8 +698,8 @@ export function ExercisesScreen({
     return () => cancelAnimationFrame(frame);
   }, [openId, tileIds]);
   // A tile opening a guide moves focus to its title below 1024px, where the
-  // guide takes the catalogue's place. From 1024px the catalogue narrows
-  // beside the guide, so the opened tile scrolls back into view. Only the
+  // guide takes the catalogue's place. From 1024px the guide opens
+  // beside the catalogue and the selected tile stays in view. Only the
   // entry a tile pushes in this tab does this, once: Back, Forward and a
   // reload keep the position the browser restores.
   const router = useRouter();
@@ -722,20 +738,31 @@ export function ExercisesScreen({
     ? { "data-feedback-private": true, "data-feedback-redact": true }
     : {};
   return (
-    <Page
-      className={cn(
-        "gap-6",
-        wide &&
-          openId &&
-          "lg:grid-cols-[minmax(0,1fr)_minmax(0,27.5rem)] lg:items-start",
-      )}
-      data-feedback-private
-      data-feedback-redact
+    <Dashboard
+      title="Exercises"
+      aside={
+        panel &&
+        wide && (
+          <aside
+            aria-label="How to"
+            className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in lg:col-start-2 lg:row-start-1 [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
+            {...own}
+          >
+            {panel}
+          </aside>
+        )
+      }
     >
-      <div className="grid min-w-0 content-start gap-6">
-        <PageHeader>
-          <PageTitle ket="default">Exercises</PageTitle>
-        </PageHeader>
+      <div className="grid min-w-0 content-start gap-4">
+        {(!panel || wide) && (
+          <Input
+            aria-label="Search exercises"
+            type="search"
+            placeholder="Search exercises"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        )}
         <div
           hidden={Boolean(panel && !wide)}
           role="group"
@@ -778,13 +805,15 @@ export function ExercisesScreen({
             Not in your routines
           </Toggle>
         </div>
+        {!tiles.length && (!panel || wide) && (
+          <p role="status" className="text-muted-foreground">
+            No exercises match this search and filter.
+          </p>
+        )}
         <ul
           hidden={Boolean(panel && !wide)}
           data-slot="exercise-grid"
-          className={cn(
-            exerciseGridClass,
-            !(wide && openId) && "xl:grid-cols-3",
-          )}
+          className={exerciseGridClass}
         >
           {tiles.map(({ id, base, written, routines, facts }, index) => {
             const isOpen = id === openId;
@@ -800,7 +829,7 @@ export function ExercisesScreen({
                   render={
                     <Link
                       to="/guides"
-                      search={{ exercise: id }}
+                      search={{ ...dateSearch(date, today), exercise: id }}
                       // The open tile keeps its entry, so clicking it again
                       // adds no history.
                       state={isOpen ? true : { fitnessGuideFromTile: true }}
@@ -873,15 +902,6 @@ export function ExercisesScreen({
           </section>
         )}
       </div>
-      {panel && wide && (
-        <aside
-          aria-label="How to"
-          className="sticky top-[calc(var(--header)+1rem)] max-h-[calc(100dvh-var(--header)-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-lift motion-safe:animate-open motion-reduce:animate-fade-in [&_[data-slot=exercise-illustration]_img]:max-h-[min(26rem,45dvh)] [&_[data-slot=exercise-illustration]_img]:object-contain"
-          {...own}
-        >
-          {panel}
-        </aside>
-      )}
-    </Page>
+    </Dashboard>
   );
 }

@@ -1,3 +1,4 @@
+import { matchesExerciseName } from "../src/custom";
 import { describe, expect, test } from "bun:test";
 import { catalogue } from "../src/catalogue";
 import {
@@ -882,4 +883,9 @@ describe("exercise tile names", () => {
       "How to do Squat, Reps, Written by your assistant",
     ]);
   });
+});
+
+test("exercise search ignores surrounding spaces, case and equivalent accents", () => {
+  expect(matchesExerciseName("Développé couché", "  DE\u0301V ")).toBe(true);
+  expect(matchesExerciseName("Bench press", "squat")).toBe(false);
 });

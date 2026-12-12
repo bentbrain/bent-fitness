@@ -326,3 +326,11 @@ export function demandExerciseName(name: string) {
   const normalised = normaliseExerciseName(name);
   return demandLabels.has(normalised) ? normalised : "other";
 }
+
+/** Match a catalogue or custom exercise within the selected routine filter. */
+export function matchesExerciseName(name: string, query: string) {
+  return name
+    .normalize()
+    .toLowerCase()
+    .includes(query.trim().normalize().toLowerCase());
+}

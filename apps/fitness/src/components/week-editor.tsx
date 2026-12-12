@@ -181,12 +181,13 @@ function HeaderIconButton({
   );
 }
 
-/** The link under the week list that starts editing it. */
+/** Opens editing for the selected week. */
 export function EditWeekLink(
   props: Omit<ComponentProps<typeof Button>, "children" | "className">,
 ) {
   return (
-    <Button className={linkClass} {...props}>
+    <Button appearance="outline" size="sm" {...props}>
+      <Icon name="pencil" size={15} />
       {editCopy.edit}
     </Button>
   );
@@ -356,7 +357,9 @@ export function WeekEditor({
 
   useLayoutEffect(() => {
     if (!focusKey.current) return;
-    handles.current.get(focusKey.current)?.focus();
+    const handle = handles.current.get(focusKey.current);
+    handle?.focus({ preventScroll: true });
+    handle?.scrollIntoView({ block: "nearest" });
     focusKey.current = "";
   });
 
@@ -586,17 +589,18 @@ export function WeekEditor({
   }
 
   function add(day: string, routine?: Routine) {
-    apply((latest) => {
+    const id = crypto.randomUUID();
+    const added = apply((latest) => {
       const currentRoutine =
         routine && latest.routines.find(({ id }) => id === routine.id);
       if (routine && !currentRoutine) return { error: sessionCopy.unavailable };
-      const id = crypto.randomUUID();
       return saveExtraSession(latest, day, today, sync.records, {
         add: currentRoutine
           ? { id, type: "strength", routine: currentRoutine }
           : { id, type: "run" },
       });
     });
+    if (added) focusKey.current = daySessionKey({ day, id });
   }
 
   function duplicate() {
@@ -705,7 +709,7 @@ export function WeekEditor({
       <div
         ref={header}
         data-slot="week-editor-header"
-        className="sticky top-[calc(var(--header)+env(safe-area-inset-top))] z-20 flex min-h-14 items-center gap-1 border-y border-ink-border bg-ink px-gutter py-1.5 text-ink-foreground lg:top-0"
+        className="sticky top-[calc(var(--header)+env(safe-area-inset-top))] z-20 flex min-h-14 items-center gap-1 border-y border-ink-border bg-ink px-gutter py-1.5 text-ink-foreground"
       >
         <div
           data-slot="week-selection"
@@ -997,6 +1001,7 @@ export function WeekEditor({
                           title={editCopy.move(session.name, formatDate(day))}
                           className={cn(
                             "grid size-10 flex-none cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground active:cursor-grabbing",
+                            "scroll-mt-[calc(var(--header)+env(safe-area-inset-top)+4rem)] scroll-mb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)]",
                             isSelected &&
                               "text-accent-foreground hover:bg-accent-border/40",
                           )}

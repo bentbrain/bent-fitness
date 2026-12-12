@@ -126,9 +126,6 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     fullPage: true,
   });
   await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await page
     .getByRole("button", { name: "Log workout for Mon 5 Jan 2026" })
     .click();
   await expect(
