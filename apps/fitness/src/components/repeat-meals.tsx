@@ -3,7 +3,7 @@ import { Dialog } from "@ui-sdk/react/dialog";
 import { Button } from "@bent/ui/sdk/button";
 import { Checkbox } from "@bent/ui/sdk/field";
 import { cn } from "@bent/ui/utils";
-import { foodSummary } from "@bent/fitness-contracts/domain";
+import { foodSummary, formatDate } from "@bent/fitness-contracts/domain";
 import type { Nutrient } from "@bent/fitness-contracts/domain";
 import {
   addMealsLabel,
@@ -84,14 +84,18 @@ function RepeatSheet({
   onClose,
 }: Props & { onClose: () => void }) {
   const [source, setSource] = useState<"recent" | "date">("recent");
-  const [from, setFrom] = useState(() => repeatFromDate(date));
+  const latest = repeatFromDate(date);
+  const [from, setFrom] = useState(latest);
   // Chosen meals by source record, kept when the list changes.
   const [chosen, setChosen] = useState<ReadonlyMap<string, RepeatPick>>(
     new Map(),
   );
   const [message, setMessage] = useState("");
-  const meals =
-    source === "recent"
+  const invalidDate =
+    source === "date" && (from.length !== latest.length || from > latest);
+  const meals = invalidDate
+    ? []
+    : source === "recent"
       ? recentMeals(sync.records)
       : mealsLoggedOn(sync.records, from);
 
@@ -155,14 +159,17 @@ function RepeatSheet({
             label={repeatCopy.loggedOn}
             type="date"
             value={from}
-            max={repeatFromDate(date)}
+            max={latest}
             required
-            onValueChange={(next) => {
-              if (next) setFrom(next);
-            }}
+            aria-invalid={invalidDate}
+            onValueChange={setFrom}
           />
         )}
-        {meals.length ? (
+        {invalidDate ? (
+          <p role="alert" className="m-0 text-sm text-missed-soft-foreground">
+            Choose a date before {formatDate(date)}.
+          </p>
+        ) : meals.length ? (
           <ul
             data-slot="repeat-list"
             className="m-0 grid list-none divide-y divide-border rounded-xl border border-border p-0"
@@ -185,12 +192,13 @@ function RepeatSheet({
         {message && (
           <p role="alert" className="m-0 text-sm text-missed-soft-foreground">
             {message}
+            {sync.error && <span className="block">{sync.error}</span>}
           </p>
         )}
         <Button
           appearance="primary"
           className="rounded-xl font-bold"
-          disabled={chosen.size === 0}
+          disabled={invalidDate || chosen.size === 0}
           onClick={add}
         >
           <Icon name="plus" size={16} />

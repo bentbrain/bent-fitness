@@ -685,7 +685,17 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
 
   // By date opens on the day before, and keeps the meals already chosen.
   await sheet.getByText("By date", { exact: true }).click();
-  await expect(sheet.getByLabel("Logged on")).toHaveValue("2026-01-04");
+  const loggedOn = sheet.getByLabel("Logged on");
+  await expect(loggedOn).toHaveValue("2026-01-04");
+
+  // A date typed directly can exceed the picker's maximum.
+  await loggedOn.fill("2026-01-05");
+  await expect(rows).toHaveCount(0);
+  await expect(sheet).toContainText("Choose a date before Mon 5 Jan 2026.");
+  await expect(
+    sheet.getByRole("button", { name: "Add 1 meal" }),
+  ).toBeDisabled();
+  await loggedOn.fill("2026-01-04");
   await expect(rows).toHaveCount(2);
   await expect(
     sheet.getByRole("checkbox", { name: /Synthetic oats/ }),
@@ -698,22 +708,27 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
     /×1\.5/,
   );
 
-  // Device storage refuses the curry once, as when it is full.
+  // Device storage refuses the curry twice, as when it is full.
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
-    let refused = false;
+    let refused = 0;
     Storage.prototype.setItem = function (key: string, value: string) {
-      if (!refused && value.includes('"name":"Synthetic curry"')) {
-        refused = true;
+      if (refused < 2 && value.includes('"name":"Synthetic curry"')) {
+        refused++;
         throw new DOMException("Storage is full.", "QuotaExceededError");
       }
       setItem.call(this, key, value);
     };
   });
   await sheet.getByRole("button", { name: "Add 2 meals" }).click();
-  await expect(sheet.getByRole("alert")).toHaveText(
+  await expect(sheet.getByRole("alert")).toContainText(
     "Added Synthetic oats for Mon 5 Jan 2026. Synthetic curry wasn't added. Try again to add it.",
   );
+  await expect(entries).toHaveCount(3);
+
+  // The sheet still explains how to recover if storage remains full.
+  await sheet.getByRole("button", { name: "Add 1 meal" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Free space and retry.");
   await expect(entries).toHaveCount(3);
 
   // Trying again adds only the curry, at its chosen portion.
