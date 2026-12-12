@@ -1,6 +1,12 @@
 import { z } from "zod";
 import {
   completedActivity,
+  displayLoad,
+  effectivePrescription,
+  lastExercise,
+  loadWording,
+  progression,
+  setResult,
   formatDate,
   formatShortDate,
   localDate,
@@ -38,6 +44,8 @@ import type { StructuredRun } from "./running";
 import { settingsSchema } from "./domain";
 import type {
   DayActivity,
+  Exercise,
+  Workout,
   Entity,
   ExtraSession,
   RecordEntry,
@@ -370,6 +378,92 @@ export function workoutPlanResultId(
   return recordedWorkout(records, date, routineId)?.id;
 }
 
+/** The plan page's main action and the note under it. */
+export function planAction(
+  settings: Settings,
+  routine: Routine,
+  date: string,
+  today: string,
+  intro: boolean,
+) {
+  // A future plan is done today, so it uses today's introduction setting.
+  const workoutDate = date > today ? today : date;
+  const workoutIntro = scheduled(settings, workoutDate).intro;
+  const label =
+    date > today
+      ? "Do this workout today"
+      : date < today
+        ? `Log workout for ${formatDate(date)}`
+        : "Start workout";
+  const note =
+    date > today
+      ? `This starts ${routine.name} now and records it for today, ${formatDate(today)}.${
+          workoutIntro === intro
+            ? ""
+            : workoutIntro
+              ? " Today is in your introduction weeks, so each exercise has up to 2 sets."
+              : " Today uses full sets."
+        }`
+      : date < today
+        ? `Log workout opens a workout dated ${formatDate(date)} for results you have already done. Do this workout today records it for ${formatDate(today)}.`
+        : null;
+  return { workoutDate, label, note };
+}
+
+type Previous = Workout["exercises"][number];
+/** Combine adjacent identical sets without changing their order. */
+export function setSummary(previous: Previous, units: Settings["units"]) {
+  const groups: { text: string; count: number }[] = [];
+  for (const set of previous.sets) {
+    const text = setResult(set, previous.prescription, units);
+    const last = groups.at(-1);
+    if (last?.text === text) last.count++;
+    else groups.push({ text, count: 1 });
+  }
+  return groups.map(({ count, text }) =>
+    count === 1 ? text : count + " sets · " + text,
+  );
+}
+function repRange(ex: Exercise) {
+  return (
+    ex.sets +
+    " × " +
+    (ex.min === ex.max ? ex.min : ex.min + "–" + ex.max) +
+    (ex.mode === "seconds" ? " seconds" : " reps") +
+    (ex.side ? " each side" : "")
+  );
+}
+export function workoutPreview(
+  prescription: Exercise,
+  intro: boolean,
+  settings: Settings,
+  records: RecordEntry[],
+) {
+  const ex = effectivePrescription(prescription, intro);
+  const previous = lastExercise(records, ex.id, settings.exerciseLinks, ex);
+  const wording = loadWording(ex, settings.units);
+  const advice = progression(ex, previous, settings);
+  const load =
+    wording.weighed && advice.loadKg !== null
+      ? displayLoad(advice.loadKg, settings.units)
+      : null;
+  return {
+    ex,
+    wording,
+    advice,
+    load,
+    range: repRange(ex),
+    suggestion:
+      load === null
+        ? wording.weighed
+          ? "Start light"
+          : "–"
+        : load + " " + settings.units,
+    last: previous
+      ? setSummary(previous, settings.units)
+      : ["No previous sets recorded."],
+  };
+}
 /**
  * The routine a workout plan page shows and whether it is an introduction
  * session. A chosen session shows its own routine. Otherwise the page shows

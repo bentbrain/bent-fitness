@@ -126,7 +126,7 @@ test.beforeEach(async ({ page, context }) => {
   await chooseDate(page, "2026-01-05");
   await expect(page).toHaveURL(/date=2026-01-05/);
 });
-test("plan preview is read-only and browser back returns to Today", async ({
+test("Week shows a read-only plan inline and honours saved workout links", async ({
   page,
 }, info) => {
   await mkdir("private/screenshots", { recursive: true });
@@ -136,10 +136,17 @@ test("plan preview is read-only and browser back returns to Today", async ({
     fullPage: true,
   });
   const before = exportSchema.parse(await (await accountExport(page)).json());
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
+  await expect(
+    page.getByRole("link", { name: "View workout plan" }),
+  ).toHaveCount(0);
+  const preview = page.locator("[data-slot=plan-exercise]").first();
+  await preview
+    .getByRole("button", { name: "Goblet squat", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/plan\?date=2026-01-05&routineId=/);
+  await expect(preview.locator("[data-slot=plan-details]")).toContainText(
+    "Last time",
+  );
+  await expect(page).toHaveURL(/\/\?date=2026-01-05$/);
   await expect(
     page.getByRole("heading", { name: "Strength A", exact: true }),
   ).toBeVisible();
@@ -161,8 +168,10 @@ test("plan preview is read-only and browser back returns to Today", async ({
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page).toHaveTitle("Workout plan · Fitness · bent.build");
-  await expect(page.locator("h1")).toBeFocused();
+  await expect(page).toHaveTitle("Week · Fitness · bent.build");
+  await expect(
+    preview.getByRole("button", { name: "Goblet squat", exact: true }),
+  ).toBeFocused();
   await page.screenshot({
     path: `private/screenshots/workout-plan-${info.project.name}.png`,
     fullPage: true,
@@ -173,6 +182,10 @@ test("plan preview is read-only and browser back returns to Today", async ({
   await expect(
     page.getByRole("heading", { name: "Strength A", exact: true }),
   ).toBeVisible();
+  await page.goto(
+    "/plan?date=2026-01-05&routineId=00000000-0000-4000-8000-00000000000a",
+  );
+  await expect(page).toHaveURL(/\/\?date=2026-01-05&routineId=/);
   await page.goBack();
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
@@ -190,29 +203,29 @@ test("plan preview is read-only and browser back returns to Today", async ({
   const final = exportSchema.parse(await (await accountExport(page)).json());
   expect(final.records).toEqual(before.records);
 });
-test("main navigation returns to today and the date picker adds browser history entries", async ({
+test("main navigation preserves the selected day and the date picker adds browser history entries", async ({
   page,
 }) => {
   await expect(page).toHaveURL(/\/\?date=2026-01-05$/);
   await expect(page.locator("[data-slot=date-label]")).toContainText(
     "Mon 5 Jan",
   );
+  await expect(page.locator("[data-slot=page-title] h1")).toHaveText("Week");
   await expect(
-    page.locator("[data-slot=page-title]:has([data-ket-live]) h1"),
-  ).toHaveText("Week");
-  await expect(page.locator("[data-slot=now-panel] [data-ket]")).toHaveCount(0);
+    page.locator("[data-slot=now-panel] [data-ket-live]"),
+  ).toHaveCount(1);
   await page.getByRole("link", { name: "Food", exact: true }).click();
-  await expect(page).toHaveURL(/\/food$/);
+  await expect(page).toHaveURL(/\/food\?date=2026-01-05$/);
   await expect(page.getByRole("link", { name: /^Back to today/ })).toHaveCount(
-    0,
+    1,
   );
   await expect(
-    page.getByRole("navigation").locator("[aria-current=page]"),
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .locator("[aria-current=page]"),
   ).toHaveText("Food");
   await expect(page).toHaveTitle("Food · Fitness · bent.build");
-  await expect(
-    page.locator("[data-slot=page-title]:has([data-ket-live=default]) h1"),
-  ).toHaveText("Food");
+  await expect(page.locator("[data-slot=page-title] h1")).toHaveText("Food");
   await expect(page.locator("h1")).toBeFocused();
   await page.reload();
   await expect(page.getByLabel("Meal or snack")).toBeVisible();
@@ -226,8 +239,10 @@ test("main navigation returns to today and the date picker adds browser history 
     page.getByRole("heading", { name: "Tue 6 Jan 2026", exact: true }),
   ).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/food$/);
-  await expect(page.locator("[data-slot=date-label]")).toContainText("Today");
+  await expect(page).toHaveURL(/\/food\?date=2026-01-05$/);
+  await expect(page.locator("[data-slot=date-label]")).toContainText(
+    "Mon 5 Jan",
+  );
   await page.goBack();
   await expect(
     page.getByRole("heading", { level: 1, name: "Week" }),
@@ -248,7 +263,9 @@ test("main navigation returns to today and the date picker adds browser history 
   await expect(page).toHaveURL(/\/guides/);
   await expect(dateChooser(page)).toHaveCount(0);
   await expect(
-    page.getByRole("navigation").locator("[aria-current=page]"),
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .locator("[aria-current=page]"),
   ).toHaveText("Exercises");
   await page.goBack();
   await expect(
@@ -260,9 +277,6 @@ test("main navigation returns to today and the date picker adds browser history 
 test("starting a workout runs elapsed time and preserves timers and draft across navigation", async ({
   page,
 }, info) => {
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   await page
     .getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",
@@ -339,14 +353,14 @@ test("starting a workout runs elapsed time and preserves timers and draft across
   ).toBeVisible();
   // While a workout is active, Today shows only the resume card.
   await expect(
-    page.getByRole("link", { name: "View workout plan", exact: true }),
+    page.getByRole("heading", { name: "In this workout", exact: true }),
   ).toHaveCount(0);
   // The open workout stays in progress on its own day.
   await page
     .getByRole("link", { name: "Mon 5 Jan 2026, Strength A, in progress" })
     .click();
   await expect(
-    page.getByRole("link", { name: "View workout plan", exact: true }),
+    page.getByRole("heading", { name: "In this workout", exact: true }),
   ).toHaveCount(0);
   await page.goto(planPath);
   await expect(
@@ -392,9 +406,6 @@ test("starting a workout runs elapsed time and preserves timers and draft across
 test("finishing a workout opens history and browser Back keeps it completed", async ({
   page,
 }) => {
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   await page
     .getByRole("button", {
       name: "Log workout for Mon 5 Jan 2026",
@@ -445,10 +456,13 @@ test("finishing a workout opens history and browser Back keeps it completed", as
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
   await expect(completion).toHaveCount(0);
   await page.goBack();
-  await expect(page).toHaveURL(/\/plan\?date=2026-01-05/);
-  await expect(page.locator("[data-slot=plan-summary]")).toContainText(
-    "You recorded Strength A for Mon 5 Jan 2026.",
-  );
+  await expect(page).toHaveURL(/\/\?date=2026-01-05/);
+  await expect(
+    page.getByRole("heading", { name: "Recorded sets" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "View results for Strength A" }),
+  ).toBeVisible();
   await page.goto(workoutUrl);
   await expect(
     page.getByRole("heading", { name: "Workout completed", exact: true }),
@@ -496,9 +510,9 @@ test("toolbar configure, navigation and selection redact private activity URL pa
       body: `<pre id="messages">[]</pre><script>const messages=[];addEventListener('message',event=>{messages.push(event.data);document.querySelector('#messages').textContent=JSON.stringify(messages)});parent.postMessage({type:'feedback:ready'},'${appOrigin()}');</script>`,
     }),
   );
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
+  await page.goto(
+    "/?date=2026-01-05&routineId=00000000-0000-4000-8000-00000000000a",
+  );
   const plan = new URL(page.url());
   const routineId = plan.searchParams.get("routineId");
   if (!routineId) throw Error("Missing synthetic routine ID");
@@ -511,7 +525,7 @@ test("toolbar configure, navigation and selection redact private activity URL pa
   if (!panel) throw Error("Toolbar panel did not load");
   const payloads = panel.locator("#messages");
   await expect(payloads).toContainText("feedback:configure");
-  await expect(payloads).toContainText(`"url":"${appOrigin()}/plan"`);
+  await expect(payloads).toContainText(`"url":"${appOrigin()}/"`);
   await panel.evaluate(
     (origin) => window.parent.postMessage({ type: "feedback:select" }, origin),
     appOrigin(),
@@ -594,9 +608,6 @@ async function records(page: Page) {
   return exportSchema.parse(await (await accountExport(page)).json()).records;
 }
 async function startPastWorkout(page: Page) {
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   // The page is interactive once the browser has opened the account.
   await expect(page.locator("[data-slot=sync-state]")).not.toHaveText(
     "Loading…",
@@ -716,17 +727,15 @@ test("week days link to each day, and future plans start today", async ({
       name: "Wed 7 Jan 2026, Strength B, not recorded",
     }),
   ).toHaveAttribute("aria-current", "page");
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/plan\?date=2026-01-07&routineId=/);
+  await expect(
+    page.getByRole("heading", { name: "In this workout" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Strength B", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Do this workout today", exact: true }),
   ).toBeVisible();
-  await page.goBack();
   await week
     .getByRole("link", { name: "Tue 6 Jan 2026, Easy run, not recorded" })
     .click();
@@ -752,9 +761,6 @@ test("week days link to each day, and future plans start today", async ({
     .getByRole("link", {
       name: /^Wed 9 Jan 2030, Strength [AB], planned(, |$)/,
     })
-    .click();
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Do this workout today", exact: true })
@@ -783,11 +789,11 @@ test("week days link to each day, and future plans start today", async ({
   await expect(
     page.getByRole("link", { name: "Resume workout", exact: true }),
   ).toBeVisible();
-  // Today's own strength sessions stay planned with their plan links, so
+  // Today's own strength sessions stay planned with inline details, so
   // the count depends on the weekday. The workout's date comes from the
   // same app clock as Week's today.
   await expect(
-    page.getByRole("link", { name: "View workout plan", exact: true }),
+    page.getByRole("heading", { name: "In this workout", exact: true }),
   ).toHaveCount(
     scheduledSessions(settings, started.date).filter(
       ({ type }) => type === "strength",
@@ -1050,9 +1056,6 @@ test("after a reload, a workout kept only on this device opens", async ({
   page,
 }) => {
   const status = page.locator("[data-slot=sync-state]");
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   await expect(status).not.toHaveText("Loading…");
   // Fitness can't be reached, so the new workout waits on this device.
   await page.route("**/_serverFn/**", (route) => route.abort());
@@ -2683,7 +2686,10 @@ test("the phone week opens on the selected plan and expands to all seven days", 
   const days = board.getByRole("link");
   await expect(days).toHaveCount(7);
   await expect(
-    page.getByRole("link", { name: "View workout plan", exact: true }),
+    page.getByRole("button", {
+      name: "Log workout for Mon 5 Jan 2026",
+      exact: true,
+    }),
   ).toBeInViewport();
   const toggle = page.getByRole("button", { name: "Full week", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -2769,9 +2775,6 @@ test("the week board selects days in place, keeps date context and starts today'
 test("plan actions stay in reach and exercise guides keep session values", async ({
   page,
 }, info) => {
-  await page
-    .getByRole("link", { name: "View workout plan", exact: true })
-    .click();
   const log = page.getByRole("button", {
     name: "Log workout for Mon 5 Jan 2026",
     exact: true,
@@ -2808,7 +2811,7 @@ test("plan actions stay in reach and exercise guides keep session values", async
     // header, and closing it returns focus to the tile.
     await rowTile.focus();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=row$/);
     await expect(
       page.getByRole("group", { name: "Supported one-arm row" }),
     ).toBeVisible();
@@ -2831,7 +2834,7 @@ test("plan actions stay in reach and exercise guides keep session values", async
     const focused = page.locator(":focus");
     await expect(focused).toHaveAccessibleName("Close guide");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/guides$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
     await expect(rowTile).toBeFocused();
     // A tile opened in another tab leaves this one as it was, and Back to
     // the earlier guide leaves focus where it is.
@@ -2842,30 +2845,29 @@ test("plan actions stay in reach and exercise guides keep session values", async
         .click({ modifiers: ["ControlOrMeta"] }),
     ]);
     await other.close();
-    await expect(page).toHaveURL(/\/guides$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=row$/);
     await expect(guideTitle).toBeVisible();
     await expect(guideTitle).not.toBeFocused();
     await page.goForward();
-    await expect(page).toHaveURL(/\/guides$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
   } else {
     // Clicking the tile of a guide that's already open, such as one opened
     // from a link, adds no history entry.
-    await page.goto("/guides?exercise=row");
+    await page.goto("/guides?date=2026-01-05&exercise=row");
     const entries = await page.evaluate(() => history.length);
     await rowTile.click();
     await expect(rowTile).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(entries);
     await page.getByRole("link", { name: "Close guide" }).click();
-    await expect(page).toHaveURL(/\/guides$/);
-    // From 1024px the catalogue narrows to two columns beside a guide, and
-    // the opened tile scrolls back into view.
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
+    // The guide takes the planner’s place and the selected tile stays in view.
     const tiles = page.locator("[data-slot=exercise-tile] a");
     const low = tiles.nth(Math.floor(catalogue.length / 2) + 2);
     await low.evaluate((tile) => tile.scrollIntoView({ block: "end" }));
     await low.click();
-    await expect(page).toHaveURL(/\/guides\?exercise=/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=/);
     await expect(low).toBeInViewport({ ratio: 1 });
     await expect(low).toBeFocused();
     // Clicking the open tile again, then narrowing the window, leaves
@@ -2878,10 +2880,10 @@ test("plan actions stay in reach and exercise guides keep session values", async
     await expect(guideTitle).not.toBeFocused();
     await page.setViewportSize(viewport);
     await page.getByRole("link", { name: "Close guide" }).click();
-    await expect(page).toHaveURL(/\/guides$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
   }
   await rowTile.click();
-  await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+  await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=row$/);
   if (phone) {
     // Back to a guide keeps the reading position the router restores and
     // leaves focus where it is.
@@ -2894,19 +2896,19 @@ test("plan actions stay in reach and exercise guides keep session values", async
       .click();
     await expect(page).not.toHaveURL(/\/guides/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=row$/);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
     await expect(guideTitle).not.toBeFocused();
     // So does Forward to it after a reload.
     await page.goBack();
-    await expect(page).toHaveURL(/\/guides$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05$/);
     await page.reload();
     // The catalogue finishes opening first, so the router restores the
     // position against the full list rather than its placeholder.
     await expect(rowTile).toBeVisible();
     await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
     await page.goForward();
-    await expect(page).toHaveURL(/\/guides\?exercise=row$/);
+    await expect(page).toHaveURL(/\/guides\?date=2026-01-05&exercise=row$/);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
     await expect(guideTitle).not.toBeFocused();
   }
@@ -3723,9 +3725,6 @@ test("an illustration takes one problem report per sheet, from its page or a gui
 
     // Reporting the same sheet from a guide sheet replaces the reason and note.
     await page.goto("/?date=2026-01-05");
-    await page
-      .getByRole("link", { name: "View workout plan", exact: true })
-      .click();
     await page
       .getByRole("button", { name: "How to do Goblet squat", exact: true })
       .first()

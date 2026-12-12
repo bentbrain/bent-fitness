@@ -19,10 +19,7 @@ extension ScreenTourTests {
     return false
   }
 
-  /// Taps the week's days until it has captured a run day and a strength day.
-  /// Counts the run or the plan only once its screen appears, and stops when
-  /// one doesn't open. Returns whether any day opened its run or its plan,
-  /// and fails the test when none did.
+  /// Captures the run form and the exercise details in a strength day's sheet.
   func tourWeekDays() -> Bool {
     // The compact strip updates the plan inline. Exercise the full list's day sheets here.
     let toggle = element("week-toggle")
@@ -53,26 +50,32 @@ extension ScreenTourTests {
         app.swipeUp()
         capture("week-06-run-form")
         back()
-      } else if !sawPlan, sheet.descendants(matching: .any)["start-workout"].exists == false,
-        let plan = sheetAction("view-plan", in: sheet)
-      {
-        capture("week-07-strength-day")
-        plan.tap()
-        guard opened("plan-exercises", "the workout plan", from: name) else { return false }
-        sawPlan = true
-        sleep(1)
-        capture("week-08-plan")
-        app.swipeUp()
-        capture("week-09-plan-exercises")
-        back()
       } else {
-        // Nothing here opens a page, so the sheet closes before the next day.
-        sheet.swipeDown(velocity: .fast)
-        sleep(1)
+        if !sawPlan, sheet.descendants(matching: .any)["day-exercises"].exists {
+          capture("week-07-strength-day")
+          guard let exercise = sheetAction("plan-toggle-0", in: sheet) else {
+            XCTFail("No exercise in \(name)'s workout plan.")
+            return false
+          }
+          capture("week-08-plan")
+          exercise.tap()
+          let details = sheet.descendants(matching: .any)["plan-details-0"].firstMatch
+          guard details.waitForExistence(timeout: 5) else {
+            XCTFail("Tapping \(name)'s first exercise didn't show its details.")
+            return false
+          }
+          sawPlan = true
+          sheet.swipeUp()
+          capture("week-09-plan-exercises")
+        }
+        for _ in 0..<4 where sheet.exists {
+          sheet.swipeDown(velocity: .fast)
+          if sheet.waitForNonExistence(timeout: 1) { break }
+        }
       }
     }
     if !(sawRun || sawPlan) {
-      XCTFail("No Week day opened Record run or View workout plan for week-04 to week-09.")
+      XCTFail("No Week day showed a run or workout plan for week-04 to week-09.")
     }
     return sawRun || sawPlan
   }

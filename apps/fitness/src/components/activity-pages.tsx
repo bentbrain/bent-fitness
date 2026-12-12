@@ -12,24 +12,16 @@ import { Button, buttonVariants } from "@bent/ui/sdk/button";
 import { z } from "zod";
 import {
   dateSearch,
-  displayLoad,
-  effectivePrescription,
   formatDate,
-  lastExercise,
-  loadNote,
-  loadWording,
-  progression,
   plannedSessionFromStart,
   runSchema,
-  scheduled,
   scheduledFromStart,
   regularSessionId,
   multipleSessionsContract,
   sessionMinutes,
-  setResult,
 } from "@bent/fitness-contracts/domain";
 import { useAccount } from "./account-context";
-import { ExerciseHelp, ExerciseThumb, prescriptionText } from "./exercises";
+import { WorkoutList } from "./workout-list";
 import { Icon } from "./icons";
 import type { RunResultsFrom } from "./run-results";
 import { useStartWorkout } from "./start-workout";
@@ -41,6 +33,7 @@ import {
   extraSessionLocked,
   lockedDay,
   planRoutine,
+  planAction,
   runSessionLink,
   withPlannedRun,
   sessionCopy,
@@ -74,9 +67,13 @@ export function PlanScreen({
   const plan = planRoutine(settings, date, routineId, sessionId);
   if (!plan) return <Unavailable title="Plan unavailable" />;
   const { routine, intro } = plan;
-  // A future plan is done today, so it uses today's introduction setting.
-  const workoutDate = date > today ? today : date;
-  const workoutIntro = scheduled(settings, workoutDate).intro;
+  const { workoutDate, label, note } = planAction(
+    settings,
+    routine,
+    date,
+    today,
+    intro,
+  );
   const recordedId = workoutPlanResultId(
     settings,
     date,
@@ -94,12 +91,6 @@ export function PlanScreen({
       sync.records,
       sync.storedContract,
     );
-  const label =
-    date > today
-      ? "Do this workout today"
-      : date < today
-        ? `Log workout for ${formatDate(date)}`
-        : "Start workout";
   return (
     <Page data-feedback-private data-feedback-redact>
       <PageHeader>
@@ -113,88 +104,24 @@ export function PlanScreen({
           </PageTitle>
         </div>
       </PageHeader>
-      <Card
-        tone="accent"
-        data-slot="plan-summary"
-        className="gap-2 text-[0.9375rem]"
-      >
+      {recordedId && (
         <p className="m-0">
-          Warm up for 5 minutes, then do light practice sets. Keep 2–3 reps in
-          reserve. {loadNote(routine.exercises, settings.units)}
+          You recorded {routine.name} for {formatDate(date)}.{" "}
+          <Button
+            className={textLinkVariants()}
+            render={
+              <Link
+                to="/history"
+                search={dateSearch(date, today)}
+                hash={`result-${recordedId}`}
+              />
+            }
+          >
+            View results
+          </Button>
         </p>
-        {recordedId && (
-          <p className="m-0">
-            You recorded {routine.name} for {formatDate(date)}.{" "}
-            <Button
-              className={textLinkVariants()}
-              render={
-                <Link
-                  to="/history"
-                  search={dateSearch(date, today)}
-                  hash={`result-${recordedId}`}
-                />
-              }
-            >
-              View results
-            </Button>
-          </p>
-        )}
-      </Card>
-      <div className="grid gap-3">
-        {routine.exercises.map((prescription, index) => {
-          const exercise = effectivePrescription(prescription, intro);
-          const previous = lastExercise(
-            sync.records,
-            exercise.id,
-            settings.exerciseLinks,
-            exercise,
-          );
-          const advice = progression(exercise, previous, settings);
-          return (
-            <Card
-              as="article"
-              data-slot="plan-exercise"
-              className="grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-x-3.5 gap-y-3 lg:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-4"
-              key={`${exercise.id}:${index}`}
-            >
-              <div className="[&>*]:w-16 lg:[&>*]:w-24">
-                <ExerciseThumb id={exercise.id} />
-              </div>
-              <div className="grid content-start justify-items-start gap-1.5">
-                <h2 className="m-0 flex items-baseline gap-2 text-card-title">
-                  <span className="inline-grid h-7 min-w-7 flex-none place-items-center rounded-full bg-muted px-1.5 text-meta font-bold text-secondary-foreground tabular-nums">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>{" "}
-                  {exercise.name}
-                </h2>
-                <p className="m-0 text-sm text-muted-foreground tabular-nums">
-                  {prescriptionText(exercise)}
-                </p>
-                <ExerciseHelp id={exercise.id} prescription={exercise} />
-              </div>
-              <div className="col-span-full grid gap-1 rounded-md bg-muted px-3 py-2.5 text-sm lg:col-auto">
-                <p className="m-0 text-secondary-foreground">
-                  Last time:{" "}
-                  {previous
-                    ? previous.sets
-                        .map((set) =>
-                          setResult(set, previous.prescription, settings.units),
-                        )
-                        .join(" · ")
-                    : "Your first recorded session"}
-                </p>
-                <p className="m-0 font-semibold text-done-soft-foreground">
-                  {advice.text}
-                  {loadWording(exercise, settings.units).weighed &&
-                  advice.loadKg !== null
-                    ? ` Suggested load: ${displayLoad(advice.loadKg, settings.units)} ${loadWording(exercise, settings.units).unit}.`
-                    : ""}
-                </p>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+      )}
+      <WorkoutList routine={routine} intro={intro} />
       <div
         data-slot="plan-actions"
         data-tone="ink"
@@ -231,11 +158,9 @@ export function PlanScreen({
                 Do this workout today
               </Button>
             )}
-            {date !== today && (
+            {note && (
               <p data-slot="action-note" className={actionNote}>
-                {date > today
-                  ? `This starts ${routine.name} now and records it for today, ${formatDate(today)}.${workoutIntro === intro ? "" : workoutIntro ? " Today is in your introduction weeks, so each exercise has up to 2 sets." : " Today uses full sets."}`
-                  : `Log workout opens a workout dated ${formatDate(date)} for results you have already done. Do this workout today records it for ${formatDate(today)}.`}
+                {note}
               </p>
             )}
           </>

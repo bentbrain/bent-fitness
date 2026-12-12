@@ -8,10 +8,9 @@ import {
   regularSessionId,
   runSchema,
   sameEditedData,
-  scheduled,
   sessionMinutes,
 } from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Routine, Settings, Workout } from "@bent/fitness-contracts/domain";
+import type { Entity, RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import {
   dayInfo as weekDayInfo,
@@ -30,7 +29,7 @@ import { runText } from "../../logic/format";
  * `@bent/fitness-contracts/week`.
  */
 
-export { dayInfo, planRoutine, plannedRunStatus } from "@bent/fitness-contracts/week";
+export { dayInfo, planAction, planRoutine, plannedRunStatus } from "@bent/fitness-contracts/week";
 
 /** Whether a value is a calendar day such as 2026-11-27. */
 export function isDay(value: string | undefined): value is string {
@@ -98,30 +97,6 @@ export function saveStatus(sync: { online: boolean; saving: boolean; error: stri
   if (sync.error) return "Needs attention";
   if (sync.pending) return `${sync.pending} pending`;
   return sync.ready ? "Saved" : "Loading…";
-}
-
-// The workout plan page
-
-/** The plan page's main action and the note under it. */
-export function planAction(settings: Settings, routine: Routine, date: string, today: string, intro: boolean) {
-  // A future plan is done today, so it uses today's introduction setting.
-  const workoutDate = date > today ? today : date;
-  const workoutIntro = scheduled(settings, workoutDate).intro;
-  const label =
-    date > today ? "Do this workout today" : date < today ? `Log workout for ${formatDate(date)}` : "Start workout";
-  const note =
-    date > today
-      ? `This starts ${routine.name} now and records it for today, ${formatDate(today)}.${
-          workoutIntro === intro
-            ? ""
-            : workoutIntro
-              ? " Today is in your introduction weeks, so each exercise has up to 2 sets."
-              : " Today uses full sets."
-        }`
-      : date < today
-        ? `Log workout opens a workout dated ${formatDate(date)} for results you have already done. Do this workout today records it for ${formatDate(today)}.`
-        : null;
-  return { workoutDate, label, note };
 }
 
 // Recording a run

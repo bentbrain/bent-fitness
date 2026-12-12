@@ -181,12 +181,13 @@ function HeaderIconButton({
   );
 }
 
-/** The link under the week list that starts editing it. */
+/** Opens editing for the selected week. */
 export function EditWeekLink(
   props: Omit<ComponentProps<typeof Button>, "children" | "className">,
 ) {
   return (
-    <Button className={linkClass} {...props}>
+    <Button appearance="outline" size="sm" {...props}>
+      <Icon name="pencil" size={15} />
       {editCopy.edit}
     </Button>
   );

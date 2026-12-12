@@ -47,8 +47,8 @@ import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
 import { ChartCard, spokenDetail, useDismiss } from "./chart-popover";
-import { DateNav } from "./date-nav";
-import { foodPageClass } from "./skeletons";
+import { Dashboard } from "./dashboard";
+
 import { Checkbox } from "@bent/ui/sdk/field";
 import { TextField } from "./fields";
 import { Icon } from "./icons";
@@ -65,7 +65,7 @@ import type { Opened } from "./record-edit";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
-import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
+
 import {
   emptyClass,
   mutedTextClass,
@@ -116,7 +116,7 @@ export function Nutrition({
   const form = useRef<HTMLFormElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!editing?.id) return;
+    if (!editing?.id && window.location.hash !== "#meal-form") return;
     nameInput.current?.scrollIntoView({ block: "center" });
     nameInput.current?.focus({ preventScroll: true });
   }, [editing?.id, formVersion]);
@@ -234,25 +234,32 @@ export function Nutrition({
     ...recentDays.map((day) => totals(sync.records, day).calories),
   );
   return (
-    <Page
-      // From 1024px the last 7 days and saved meals sit beside the day.
-      className={foodPageClass}
-      data-feedback-redact
-      data-feedback-private
+    <Dashboard
+      title="Food"
+      actions={
+        !editing && (
+          <Button
+            appearance="primary"
+            size="sm"
+            onClick={() => {
+              nameInput.current?.focus({ preventScroll: true });
+              nameInput.current?.scrollIntoView({ block: "center" });
+            }}
+          >
+            <Icon name="plus" size={16} />
+            Add meal
+          </Button>
+        )
+      }
     >
-      <PageHeader className="lg:col-span-full">
-        <PageTitle ket="default">Food</PageTitle>
-        <PageActions className="sm:justify-end">
-          <DateNav path="/food" screen="food" className="w-full sm:w-88" />
-        </PageActions>
-      </PageHeader>
       <div className="grid min-w-0 gap-6">
         <div
           data-slot="food-totals"
-          className="flex flex-wrap items-center gap-x-6 gap-y-4"
+          className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-2xl border border-border bg-card p-5"
           aria-label={`Totals for ${formatDate(date)}`}
         >
           <FoodRings
+            className="size-28 lg:size-32"
             calorieStatus={dayStatus.calories}
             proteinStatus={dayStatus.protein}
           />
@@ -403,10 +410,11 @@ export function Nutrition({
           </div>
         </div>
         <form
+          id="meal-form"
           ref={form}
           data-slot="food-form"
           className={cn(
-            "grid grid-cols-2 gap-3 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-[minmax(0,1fr)_8rem_8rem]",
+            "grid scroll-mt-24 grid-cols-2 gap-3 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-[minmax(0,1fr)_8rem_8rem]",
             editing && "border-emphasis shadow-none ring-3 ring-accent",
           )}
           key={`${editing?.id ?? "new"}:${formVersion}`}
@@ -616,10 +624,7 @@ export function Nutrition({
           )}
         </section>
       </div>
-      <aside
-        data-slot="food-side"
-        className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-[calc(var(--header)+1.5rem)]"
-      >
+      <aside data-slot="food-side" className="flex min-w-0 flex-col gap-6">
         <section aria-labelledby={`${described}-saved`}>
           <h2 id={`${described}-saved`} className={eyebrowClass}>
             Saved meals
@@ -722,7 +727,7 @@ export function Nutrition({
           </Button>
         </section>
       </aside>
-    </Page>
+    </Dashboard>
   );
 }
 

@@ -52,7 +52,7 @@ import type { ChartDetail } from "./chart-popover";
 import { progressColumnsClass } from "./skeletons";
 import { cn } from "@bent/ui/utils";
 import { clockText, clockWords, sessionText } from "./session-colours";
-import { Page, PageActions, PageHeader, PageTitle } from "./ui/page";
+import { Dashboard } from "./dashboard";
 import { MeasureNote, emptyClass, mutedTextClass } from "./ui/screen-parts";
 import { SessionSwatch } from "@/components/ui/session-swatch";
 import { SessionsPerWeek } from "./sessions-per-week";
@@ -72,6 +72,7 @@ const sections = [
 export function ProgressTabs({ className }: { className?: string }) {
   const location = useLocation();
   const view = new URLSearchParams(location.searchStr).get("view");
+  const date = location.search.date;
   return (
     // Named without "Progress", so it doesn't share words with that link.
     <PageRegion
@@ -91,14 +92,14 @@ export function ProgressTabs({ className }: { className?: string }) {
         return (
           <Button
             key={section.name}
-            className="grid min-h-9 place-items-center rounded-md px-3 text-muted-foreground no-underline transition-colors hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground max-sm:flex-1"
+            className="grid min-h-9 place-items-center rounded-md px-1 text-muted-foreground no-underline transition-colors hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground max-sm:flex-1 sm:px-3"
             render={
               <Link
                 to={section.to}
                 search={
                   section.view && section.view !== "overview"
-                    ? { view: section.view }
-                    : {}
+                    ? { view: section.view, date }
+                    : { date }
                 }
                 // The tab is current by its view, so the Link's own
                 // match, which ignores extra search, mustn't mark it too.
@@ -666,17 +667,8 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const records = runRecords(settings, sync.records);
   const review = weeklyReview(settings, sync.records, today);
   return (
-    <Page
-      className="gap-6 wrap-normal"
-      data-feedback-private
-      data-feedback-redact
-    >
-      <PageHeader className="sm:items-center">
-        <PageTitle ket="default">Progress</PageTitle>
-        <PageActions>
-          <ProgressTabs />
-        </PageActions>
-      </PageHeader>
+    <Dashboard title="Progress">
+      <ProgressTabs className="w-full [&>*]:flex-1" />
       {view === "overview" && (
         <div className={progressColumnsClass}>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
@@ -734,7 +726,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
       {view === "runs" && (
         <RunsView runs={runs} pace={pace} records={records} />
       )}
-    </Page>
+    </Dashboard>
   );
 }
 

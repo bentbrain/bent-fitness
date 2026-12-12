@@ -54,6 +54,9 @@ import {
   lockedDay,
   movableDays,
   planProgress,
+  planAction,
+  workoutPreview,
+  setSummary,
   planRoutine,
   planWeek,
   movedWeekDays,
@@ -3141,5 +3144,40 @@ describe("starting a planned run on Apple Watch", () => {
       },
     };
     expect(plannedRunStatus(settings, dated, tuesday)).toBe("changed");
+  });
+});
+
+describe("workout details in Week", () => {
+  test("preserves the selected date for logging and uses today for a future session", () => {
+    expect(
+      planAction(settings, routineA, monday, addDays(monday, 2), true)
+        .workoutDate,
+    ).toBe(monday);
+    expect(
+      planAction(settings, routineA, addDays(monday, 2), monday, true),
+    ).toMatchObject({ workoutDate: monday, label: "Do this workout today" });
+    expect(planAction(settings, routineA, monday, monday, true)).toMatchObject({
+      label: "Start workout",
+      note: null,
+    });
+  });
+  test("uses the intro prescription and groups only consecutive matching sets", () => {
+    const [exercise] = routineA.exercises;
+    if (!exercise) throw new Error("Expected a planned exercise");
+    const first = workoutPreview(exercise, true, settings, []);
+    expect(first.ex.sets).toBe(2);
+    expect(first.last).toEqual(["No previous sets recorded."]);
+    const completed = finishedWorkout(monday);
+    const [logged] = completed.exercises;
+    const set = logged?.sets[0];
+    if (!logged || !set) throw new Error("Expected a logged set");
+    const changed = { ...set, value: set.value === 8 ? 9 : 8 };
+    logged.sets = [set, set, changed, set];
+    const lines = setSummary(logged, settings.units);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe("2 sets · " + lines[2]);
+    expect(
+      workoutPreview(exercise, false, settings, [record(completed)]).last,
+    ).toEqual(lines);
   });
 });

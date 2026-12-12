@@ -30,16 +30,15 @@ import {
 } from "./ui/sheet";
 
 type DatePath = "/" | "/food" | "/body";
-
-const stepClass = cn(
-  buttonVariants({ appearance: "ghost", size: "icon" }),
-  "text-foreground",
-);
 const outlineClass = cn(
   buttonVariants({ appearance: "outline" }),
   "w-full border-border-strong",
 );
 
+const stepClass = cn(
+  buttonVariants({ appearance: "ghost", size: "icon" }),
+  "text-foreground",
+);
 /** Where focus was in a card as it left: a part of it, or the open calendar. */
 type Part = "previous" | "next" | "chooser" | "sheet";
 
@@ -60,8 +59,7 @@ let left: { path: DatePath; date: string; part: Part | null } | null = null;
  * other day Back to today returns to the current date. Each
  * change adds a browser history entry and is announced.
  *
- * Week keeps Back to today beside the steps. Other screens reserve a row
- * below them. The date stays centred when the action is hidden.
+ * Back to today sits beside the steps on every dashboard.
  */
 export function DateNav({
   path,
@@ -74,7 +72,7 @@ export function DateNav({
 }) {
   const { date, today } = useAccount();
   const nav = dateNav(screen, date, today);
-  const week = screen === "week";
+
   const root = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
@@ -132,29 +130,15 @@ export function DateNav({
     <div
       ref={root}
       data-slot="date-nav"
-      className={cn(
-        week
-          ? "flex items-center rounded-xl bg-muted px-1"
-          : "grid grid-cols-1 gap-1.5 rounded-lg border border-border bg-card p-1.5 shadow-card",
-        className,
-      )}
+      className={cn("flex items-center rounded-xl bg-muted px-1", className)}
       data-feedback-private
       data-feedback-redact
     >
-      <div
-        className={cn(
-          "flex min-w-0 items-center gap-1 motion-safe:transition-transform",
-          week && "flex-1 gap-0",
-          !week && !nav.away && "translate-y-[1.5625rem]",
-        )}
-      >
+      <div className="flex min-w-0 flex-1 items-center">
         <Step path={path} part="previous" step={nav.previous} />
         <Button
           data-date-part="chooser"
-          className={cn(
-            "@container grid min-h-11 min-w-0 flex-1 content-center rounded-md px-2 py-1 text-center transition-colors hover:bg-muted",
-            week && "min-h-18 px-0 hover:bg-card",
-          )}
+          className="@container grid min-h-16 min-w-0 flex-1 content-center rounded-md py-1 text-center transition-colors hover:bg-card"
           aria-haspopup="dialog"
           aria-label={nav.chooseLabel}
           onClick={() => {
@@ -195,12 +179,7 @@ export function DateNav({
       </div>
       {nav.back ? (
         <Button
-          className={cn(
-            week
-              ? "grid min-h-11 min-w-11 justify-items-center rounded-lg px-1 text-xs font-semibold text-foreground no-underline hover:bg-card"
-              : outlineClass,
-            "motion-safe:animate-fade-in",
-          )}
+          className="grid min-h-11 min-w-11 justify-items-center rounded-lg px-1 text-xs font-semibold text-foreground no-underline hover:bg-card"
           render={
             <Link
               to={path}
@@ -226,13 +205,9 @@ export function DateNav({
           }
         >
           <Icon name="return" size={18} />
-          <span className="truncate">
-            {week ? weekCopy.today : nav.back.text}
-          </span>
+          <span className="truncate">{weekCopy.today}</span>
         </Button>
-      ) : week ? null : (
-        <span aria-hidden="true" className="invisible min-h-11" />
-      )}
+      ) : null}
       <p ref={live} className="sr-only" aria-live="polite" />
       <Dialog open={open} onOpenChange={show}>
         <SheetBackdrop />
