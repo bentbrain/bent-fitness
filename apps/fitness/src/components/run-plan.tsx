@@ -146,6 +146,7 @@ export function RunTimelineBar({
   const [internalActive, setInternalActive] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [popoverLeft, setPopoverLeft] = useState<number | null>(null);
+  const [popoverBelow, setPopoverBelow] = useState(false);
   const segRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const trackWrapRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -185,6 +186,18 @@ export function RunTimelineBar({
       const maxLeft = Math.max(0, wrapRect.width - popWidth);
       const clamped = Math.max(0, Math.min(maxLeft, anchorX - popWidth / 2));
       setPopoverLeft(clamped);
+      // Open above the bar unless the app header or the top of the window
+      // would cover it, as when the bar sits just under the header.
+      const gap = 8;
+      const needed = pop.offsetHeight + gap;
+      const header = document.querySelector("[role=banner]");
+      const visibleTop = Math.max(
+        0,
+        header?.getBoundingClientRect().bottom ?? 0,
+      );
+      const roomAbove = wrapRect.top - visibleTop;
+      const roomBelow = window.innerHeight - wrapRect.bottom;
+      setPopoverBelow(roomAbove < needed && roomBelow > roomAbove);
     };
     position();
     const observer =
@@ -196,9 +209,15 @@ export function RunTimelineBar({
       if (popoverRef.current) observer.observe(popoverRef.current);
     }
     window.addEventListener("resize", position);
+    // Capture scrolls inside scrolling panels too.
+    window.addEventListener("scroll", position, {
+      capture: true,
+      passive: true,
+    });
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, { capture: true });
     };
   }, [showFloatingPopover, active, activeMid]);
 
@@ -310,7 +329,8 @@ export function RunTimelineBar({
           <div
             ref={popoverRef}
             data-slot="run-timeline-popover"
-            className="pointer-events-none absolute bottom-[calc(100%+0.5rem)] z-30 grid max-w-[min(16.25rem,100%)] min-w-45 gap-1.5 rounded-md bg-ink px-3 py-2.5 wrap-anywhere text-ink-foreground shadow-lift dark:border dark:border-ink-border"
+            data-side={popoverBelow ? "below" : "above"}
+            className="pointer-events-none absolute bottom-[calc(100%+0.5rem)] z-30 grid max-w-[min(16.25rem,100%)] min-w-45 gap-1.5 rounded-md bg-ink px-3 py-2.5 wrap-anywhere text-ink-foreground shadow-lift data-[side=below]:top-[calc(100%+0.5rem)] data-[side=below]:bottom-auto dark:border dark:border-ink-border"
             // eslint-disable-next-line fitness/no-inline-style -- The popover follows the hovered step, measured at runtime.
             style={{ left: popoverLeft === null ? 0 : `${popoverLeft}px` }}
             role="tooltip"

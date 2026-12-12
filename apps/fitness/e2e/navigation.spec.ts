@@ -5088,6 +5088,7 @@ test("a proposal shows the exercises an assistant wrote and accepting saves them
 
 test("a running proposal separates dated blocks from ongoing weekly runs and renders interactive run timelines", async ({
   page,
+  isMobile,
 }) => {
   await page.setViewportSize({ width: 1120, height: 900 });
   const owner = await ownerId(page);
@@ -5257,6 +5258,32 @@ test("a running proposal separates dated blocks from ongoing weekly runs and ren
     /^Step 2 of /,
   );
   expect(await groupList.boundingBox()).toEqual(listBefore);
+  // On a phone with the bar scrolled to just under the app header, a tapped
+  // step's details open below the bar, inside the window and clear of the
+  // header.
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 480 });
+  const header = page.getByRole("banner", { name: "App header" });
+  const bar = runSteps.locator("[data-slot=run-timeline-bar]");
+  const headerBottom = await header.evaluate(
+    (element) => element.getBoundingClientRect().bottom,
+  );
+  await bar.evaluate((element, top) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - top - 4);
+  }, headerBottom);
+  const barBox = await bar.boundingBox();
+  if (!barBox) throw Error("Missing run timeline");
+  expect(barBox.y - headerBottom).toBeLessThan(40);
+  if (isMobile) await step.tap();
+  else await step.click();
+  const popover = runSteps.locator("[data-slot=run-timeline-popover]");
+  await expect(popover).toHaveAttribute("data-side", "below");
+  const box = await popover.boundingBox();
+  if (!box) throw Error("Missing step details");
+  expect(box.y).toBeGreaterThanOrEqual(headerBottom);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(480);
 });
 
 test("a question about a record closes when another tab changes it", async ({
