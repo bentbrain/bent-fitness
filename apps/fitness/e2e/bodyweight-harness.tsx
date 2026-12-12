@@ -6,7 +6,7 @@
  * Browser checks load a public page, import this module through the dev
  * server and use the real page.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createMemoryHistory,
@@ -21,7 +21,6 @@ import type { RecordEntry } from "@bent/fitness-contracts/domain";
 import { AccountContext } from "../src/components/account-context";
 import { Bodyweight } from "../src/components/bodyweight";
 import { ConfirmDialog } from "../src/components/confirm";
-import { pendingPrefix } from "../src/storage-keys";
 import { useSync } from "../src/sync";
 import type { Transport } from "../src/sync";
 import { date, harnessContainer, owner, settings } from "./synthetic-workout";
@@ -30,8 +29,8 @@ declare global {
   interface Window {
     /** Saves or removes a weigh-in as another device would. */
     bodyweightHarness?: {
-      saveElsewhere: (day: string, kg: number) => void;
-      removeElsewhere: (day: string) => void;
+      saveElsewhere: (day: string, kg: number) => Promise<boolean>;
+      removeElsewhere: (day: string) => Promise<boolean>;
     };
   }
 }
@@ -85,36 +84,36 @@ const transport: Transport = {
   },
 };
 
-/** Asks the page to load the account again, as another tab's change does. */
-const reload = () =>
-  window.dispatchEvent(
-    new StorageEvent("storage", { key: `${pendingPrefix(owner, 2)}elsewhere` }),
-  );
-
-window.bodyweightHarness = {
-  saveElsewhere(day, kg) {
-    const current = records.find(
-      (record) => record.data.kind === "weight" && record.data.date === day,
-    );
-    const record = {
-      id: current?.id ?? crypto.randomUUID(),
-      revision: (current?.revision ?? 0) + 1,
-      data: { kind: "weight" as const, date: day, kg },
-      updatedAt: new Date().toISOString(),
-    };
-    records = [...records.filter(({ id }) => id !== record.id), record];
-    reload();
-  },
-  removeElsewhere(day) {
-    records = records.filter(
-      (record) => !(record.data.kind === "weight" && record.data.date === day),
-    );
-    reload();
-  },
-};
-
 function Account() {
   const sync = useSync(owner, transport);
+  // Reload the in-memory account through the same sync API the page uses.
+  useEffect(() => {
+    window.bodyweightHarness = {
+      saveElsewhere(day, kg) {
+        const current = records.find(
+          (record) => record.data.kind === "weight" && record.data.date === day,
+        );
+        const record = {
+          id: current?.id ?? crypto.randomUUID(),
+          revision: (current?.revision ?? 0) + 1,
+          data: { kind: "weight" as const, date: day, kg },
+          updatedAt: new Date().toISOString(),
+        };
+        records = [...records.filter(({ id }) => id !== record.id), record];
+        return sync.retry();
+      },
+      removeElsewhere(day) {
+        records = records.filter(
+          (record) =>
+            !(record.data.kind === "weight" && record.data.date === day),
+        );
+        return sync.retry();
+      },
+    };
+    return () => {
+      delete window.bodyweightHarness;
+    };
+  }, [sync]);
   const [setInputPending] = useState(() => () => undefined);
   // The day the page shows, from its address as on the real page.
   const shown = useRouterState({
