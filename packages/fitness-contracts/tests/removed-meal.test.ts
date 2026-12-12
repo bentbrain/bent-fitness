@@ -5,6 +5,7 @@ import {
   removedMealMessage,
   restoreMeal,
   restoredMealMessage,
+  withMealRemoval,
 } from "../src/removed-meal";
 import type { RemovedMeal } from "../src/removed-meal";
 
@@ -54,14 +55,17 @@ describe("restoreMeal", () => {
   test("adds the removed meal back with its date, amounts, nutrients and source", () => {
     const sync = device({ [removed.id]: { revision: 2, data: null } });
     expect(restoreMeal(sync, removed)).toBe("restored");
-    expect(sync.puts).toEqual([{ data: oats, id: removed.restoreId }]);
+    expect(sync.puts).toEqual([{ data: oats, id: removed.id }]);
+    expect(sync.records[removed.id]?.revision).toBe(3);
+    expect(restoreMeal(sync, removed)).toBe("present");
+    expect(sync.puts).toHaveLength(1);
   });
 
   test("adds it back once however often Undo is pressed", () => {
     const sync = device();
     expect(restoreMeal(sync, removed)).toBe("restored");
     expect(restoreMeal(sync, removed)).toBe("restored");
-    expect(sync.puts).toHaveLength(1);
+    expect(sync.puts).toEqual([{ data: oats, id: removed.restoreId }]);
   });
 
   test("leaves an entry that is on its day again", () => {
@@ -88,6 +92,22 @@ describe("restoreMeal", () => {
     expect(restoreMeal(working, removed)).toBe("restored");
     expect(restoreMeal(working, removed)).toBe("restored");
     expect(working.puts).toHaveLength(1);
+  });
+});
+
+test("removal and Undo keep a pending Saved meals retry with its message", () => {
+  const retry = {
+    message: "Soup wasn't added to Saved meals.",
+    unsaved: { ...oats, name: "Soup" },
+  };
+  const removal = { message: removedMealMessage(oats), removed };
+  const notice = withMealRemoval(retry, removal);
+  expect(notice).toEqual({ ...retry, removal });
+  const done = { message: restoredMealMessage(oats, "restored") };
+  expect(withMealRemoval(notice, done)).toEqual({ ...retry, removal: done });
+  expect(withMealRemoval({ message: "Previous success" }, removal)).toEqual({
+    message: "",
+    removal,
   });
 });
 

@@ -56,6 +56,7 @@ function memoryStorage() {
 /** A synthetic Fitness: records by ID with revisions, and an optional outage. */
 function fakeFitness(initial: RecordEntry[] = []) {
   const records = new Map(initial.map((r) => [r.id, r]));
+  const deleted = new Map<string, number>();
   const saves: Mutation[] = [];
   const state = { offline: false, saves };
   const transport = {
@@ -67,8 +68,10 @@ function fakeFitness(initial: RecordEntry[] = []) {
       if (state.offline) throw new OfflineError();
       state.saves.push(request);
       const current = records.get(request.id) ?? null;
-      if ((current?.revision ?? 0) !== request.revision) return { status: "conflict", current };
+      if ((current?.revision ?? deleted.get(request.id) ?? 0) !== request.revision)
+        return { status: "conflict", current };
       if (!request.data) {
+        deleted.set(request.id, request.revision + 1);
         records.delete(request.id);
         return { status: "saved", record: null, first: true };
       }
@@ -478,6 +481,35 @@ describe("sync engine", () => {
     expect(engine.latest(id)).toEqual({ revision: 2, data: null });
     expect(engine.getState().records.some((r) => r.id === id)).toBe(false);
   });
+
+  for (const corrected of [true, false]) {
+    test(`offline meal Undo keeps one ${corrected ? "cloud correction after conflict" : "restored entry after sync"}`, async () => {
+      const id = "11111111-1111-4111-8111-111111111111";
+      const logged = meal("Oats");
+      const entry = { id, revision: 3, data: logged, updatedAt: new Date(0).toISOString() };
+      const fitness = fakeFitness([settingsRecord, entry]);
+      const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+      await engine.start();
+      fitness.state.offline = true;
+      if (corrected) fitness.records.set(id, { ...entry, revision: 4, data: { ...logged, calories: 500 } });
+      expect(engine.put(null, id, 3)).toBe(true);
+      expect(restoreMeal(engine, { id, restoreId: "22222222-2222-4222-8222-222222222222", data: logged })).toBe(
+        "restored",
+      );
+      await engine.flush();
+      expect(engine.getState().pending).toBe(2);
+      fitness.state.offline = false;
+      await engine.retry();
+      if (corrected) {
+        expect(engine.getState().conflict?.status).toBe("conflict");
+        await engine.useCloud();
+      }
+      await engine.flush();
+      const meals = [...fitness.records.values()].filter((r) => r.data.kind === "meal");
+      expect(meals.map((r) => r.data)).toEqual([{ ...logged, calories: corrected ? 500 : 400 }]);
+      expect(engine.getState()).toMatchObject({ pending: 0, conflict: null, error: "" });
+    });
+  }
 
   test("Undo adds a removed meal back once after Fitness saved the removal", async () => {
     const id = "11111111-1111-4111-8111-111111111111";

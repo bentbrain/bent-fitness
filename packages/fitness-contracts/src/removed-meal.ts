@@ -4,11 +4,24 @@ import type { Entity } from "./domain";
 type Meal = Extract<Entity, { kind: "meal" }>;
 
 /**
- * A logged meal the person just removed. Undo logs it again as a new record
- * with the ID `restoreId`, chosen when it was removed, so pressing Undo more
- * than once adds it back once.
+ * A logged meal the person just removed. After the removal syncs, Undo uses
+ * a fixed new ID so pressing it twice adds the meal back once.
  */
 export type RemovedMeal = { id: string; restoreId: string; data: Meal };
+
+/** Saved meals retries and removal notices can be active together. */
+export type FoodNotice = {
+  message: string;
+  unsaved?: Meal;
+  removal?: { message: string; removed?: RemovedMeal; warning?: boolean };
+};
+
+export function withMealRemoval(
+  notice: FoodNotice,
+  removal: NonNullable<FoodNotice["removal"]>,
+): FoodNotice {
+  return { ...(notice.unsaved ? notice : { message: "" }), removal };
+}
 
 /** The wording both apps use for taking back a removal. */
 export const removedMealCopy = { undo: "Undo" } as const;
@@ -27,20 +40,22 @@ export type RestoredMeal = "restored" | "present" | "notRestored";
 
 /**
  * Adds a removed meal back to its day with the same date, amounts,
- * nutrients and nutrition source. It writes only a record that doesn't
- * exist yet, so it never replaces a newer change, and it skips a meal that
- * is already back.
+ * nutrients and nutrition source. A queued removal still has a revision.
+ * Queue Undo against that revision so keeping a conflicting cloud version
+ * discards both changes. After sync, the deleted record leaves the device.
  */
 export function restoreMeal(
   sync: {
-    latest: (id: string) => { data: Entity | null };
+    latest: (id: string) => { revision: number; data: Entity | null };
     put: (data: Meal, id: string, expectedRevision: number) => boolean;
   },
   removed: RemovedMeal,
 ): RestoredMeal {
-  if (sync.latest(removed.id).data) return "present";
+  const original = sync.latest(removed.id);
+  if (original.data) return "present";
   if (sync.latest(removed.restoreId).data) return "restored";
-  return sync.put(removed.data, removed.restoreId, 0)
+  const id = original.revision ? removed.id : removed.restoreId;
+  return sync.put(removed.data, id, original.revision)
     ? "restored"
     : "notRestored";
 }

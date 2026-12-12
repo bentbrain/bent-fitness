@@ -37,8 +37,12 @@ import {
   removedMealMessage,
   restoreMeal,
   restoredMealMessage,
+  withMealRemoval,
 } from "@bent/fitness-contracts/removed-meal";
-import type { RemovedMeal } from "@bent/fitness-contracts/removed-meal";
+import type {
+  FoodNotice,
+  RemovedMeal,
+} from "@bent/fitness-contracts/removed-meal";
 import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
@@ -95,16 +99,10 @@ export function Nutrition({
     if (fields.length > shownFields.length) setShownFields(fields);
   }, [fieldKey]);
   const eaten = nutrientTotals(sync.records, date);
-  // The latest status message, and the food it names when that food was
-  // logged but wasn't added to Saved meals, so the person can try again, or
-  // was just removed, so the person can undo it. `warning` marks a failed
-  // undo.
-  const [notice, setNotice] = useState<{
-    text: string;
-    unsaved?: Meal;
-    removed?: RemovedMeal;
-    warning?: boolean;
-  }>({ text: "" });
+  const [notice, setNotice] = useState<FoodNotice>({ message: "" });
+  function showRemoval(removal: NonNullable<FoodNotice["removal"]>) {
+    setNotice((current) => withMealRemoval(current, removal));
+  }
   // The meal version the form opened with. Saving checks it is still current.
   const [editing, setEditing] = useState<Opened<Meal>>();
   const opened = useRef<Opened<Meal>>(undefined);
@@ -190,7 +188,7 @@ export function Nutrition({
       ? keepMeal(sync.records, result.data, (meal) => sync.put(meal))
       : undefined;
     setNotice({
-      text: mealSavedMessage(result.data, Boolean(target), kept),
+      message: mealSavedMessage(result.data, Boolean(target), kept),
       unsaved: kept === "notSaved" ? result.data : undefined,
     });
     open(undefined);
@@ -201,21 +199,22 @@ export function Nutrition({
   function keepUnsaved(meal: Meal) {
     const kept = keepMeal(sync.records, meal, (saved) => sync.put(saved));
     setNotice({
-      text: keptMealMessage(meal, kept),
+      removal: notice.removal?.removed ? notice.removal : undefined,
+      message: keptMealMessage(meal, kept),
       unsaved: kept === "notSaved" ? meal : undefined,
     });
   }
   /** Adds the food just removed back to its day. */
   function undoRemoval(removed: RemovedMeal) {
     const restored = restoreMeal(sync, removed);
-    setNotice({
-      text: restoredMealMessage(removed.data, restored),
+    showRemoval({
+      message: restoredMealMessage(removed.data, restored),
       removed: restored === "notRestored" ? removed : undefined,
       warning: restored === "notRestored",
     });
   }
-  const { unsaved, removed } = notice;
-  const warning = Boolean(unsaved) || notice.warning;
+  const { unsaved, removal } = notice;
+  const removed = removal?.removed;
   const shown = editing?.data;
   const saved = live?.data.kind === "meal" ? live.data : undefined;
   const regulars = sync.records.flatMap((record) =>
@@ -350,7 +349,7 @@ export function Nutrition({
         <div
           data-slot="food-notice"
           className={cn(
-            unsaved || removed
+            unsaved
               ? "flex flex-wrap items-center gap-x-3 gap-y-2"
               : "contents",
           )}
@@ -359,10 +358,10 @@ export function Nutrition({
             role="status"
             className={cn(
               "m-0 text-sm text-done-soft-foreground empty:sr-only",
-              warning && "text-missed-soft-foreground",
+              unsaved && "text-missed-soft-foreground",
             )}
           >
-            {notice.text}
+            {notice.message}
           </p>
           {unsaved && (
             <Button
@@ -374,16 +373,34 @@ export function Nutrition({
               Add to Saved meals
             </Button>
           )}
-          {removed && (
-            <Button
-              appearance="outline"
-              size="sm"
-              onClick={() => undoRemoval(removed)}
+          <div
+            className={
+              removed
+                ? "flex w-full flex-wrap items-center gap-x-3 gap-y-2"
+                : "contents"
+            }
+          >
+            <p
+              data-slot="food-removal-notice"
+              aria-live="polite"
+              className={cn(
+                "m-0 text-sm text-done-soft-foreground empty:sr-only",
+                removal?.warning && "text-missed-soft-foreground",
+              )}
             >
-              <Icon name="undo" size={14} />
-              {removedMealCopy.undo}
-            </Button>
-          )}
+              {removal?.message}
+            </p>
+            {removed && (
+              <Button
+                appearance="outline"
+                size="sm"
+                onClick={() => undoRemoval(removed)}
+              >
+                <Icon name="undo" size={14} />
+                {removedMealCopy.undo}
+              </Button>
+            )}
+          </div>
         </div>
         <form
           ref={form}
@@ -511,7 +528,7 @@ export function Nutrition({
               sync={sync}
               date={date}
               tracked={tracked}
-              onAdded={(text) => setNotice({ text })}
+              onAdded={(text) => setNotice({ message: text })}
             />
           </div>
           {meals.length ? (
@@ -572,8 +589,8 @@ export function Nutrition({
                         onConfirm={(source) => {
                           if (removeSeen(sync, r)) {
                             if (r.data.kind === "meal")
-                              setNotice({
-                                text: removedMealMessage(r.data),
+                              showRemoval({
+                                message: removedMealMessage(r.data),
                                 removed: {
                                   id: r.id,
                                   restoreId: crypto.randomUUID(),
@@ -618,7 +635,7 @@ export function Nutrition({
                     onClick={() => {
                       if (sync.put(mealFromSaved(r.data, date)))
                         setNotice({
-                          text: `Added ${r.data.name} for ${formatDate(date)}.`,
+                          message: `Added ${r.data.name} for ${formatDate(date)}.`,
                         });
                     }}
                   >
