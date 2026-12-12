@@ -19,8 +19,18 @@ import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
 import { RestControls, SessionTimer } from "./SessionTimer";
-import { applySetChange, chosenAfterMark, finishChange, selectedSet, sessionProgress, startedRest } from "./session";
-import type { RestStart, SetEntry, SetPlace } from "./session";
+import {
+  applySetChange,
+  canUndoMark,
+  chosenAfterMark,
+  finishChange,
+  selectedSet,
+  sessionProgress,
+  startedRest,
+  undoMark,
+  undoMarkLabel,
+} from "./session";
+import type { MarkUndo, RestStart, SetEntry, SetPlace } from "./session";
 import { SetBar } from "./SetBar";
 import { SetTrack } from "./SetTrack";
 import { useWorkoutHeader } from "./WorkoutHeader";
@@ -236,12 +246,60 @@ export function WorkoutEditor({
   const large = useLargeText();
   useWorkoutHeader({ name: workout.name, kind, canFinish, onFinish: finish });
   const selected = selectedSet(workout, chosen);
-  const setAction = useSetAction({ inputs, restOverride, hold, onRestStarted: setRestStart });
+  // The last Done or Skip, for Undo. Only the latest is kept.
+  const [lastMark, setLastMark] = useState<MarkUndo | null>(null);
+  const setAction = useSetAction({
+    inputs,
+    restOverride,
+    restStart,
+    hold,
+    onRestStarted: setRestStart,
+    onMarked: setLastMark,
+  });
   function act(place: SetPlace, change: Partial<SetEntry>) {
     const saved = setAction(place, change);
     if (saved && (change.done !== undefined || change.skipped !== undefined)) releaseChosen(place);
     return saved;
   }
+
+  /**
+   * Puts back the last Done or Skip: the set's mark, and the rest it started
+   * while nobody has changed that rest. Typed values stay on this iPhone, and
+   * the bar returns to the set.
+   */
+  function undo() {
+    if (!canUndoMark(workout, lastMark)) return false;
+    const at = Date.now();
+    let undone = false;
+    let restMoved = false;
+    const saved = inputs.commit({
+      keys: [],
+      place: `${lastMark.place.exerciseIndex}:${lastMark.place.setIndex}`,
+      change: (current) => {
+        const next = undoMark(current, lastMark);
+        if (!next) return current;
+        undone = true;
+        restMoved = next.restUntil !== current.restUntil;
+        return next;
+      },
+    });
+    if (!saved) return false;
+    setLastMark(null);
+    if (!undone) return false;
+    if (restMoved) {
+      // The rest Done started ends early, and its alert with it.
+      if (lastMark.restBefore !== null) noteRestReplaced(lastMark.restAfter, at);
+      setRestStart(lastMark.restStartBefore);
+    }
+    setChosen(lastMark.place);
+    return true;
+  }
+  const undoLabel = canUndoMark(workout, lastMark)
+    ? undoMarkLabel(
+        `${workout.exercises[lastMark.place.exerciseIndex]?.prescription.name ?? ""} set ${lastMark.place.setIndex + 1}`,
+        lastMark,
+      )
+    : undefined;
 
   return (
     <View className="flex-1 bg-screen">
@@ -308,7 +366,14 @@ export function WorkoutEditor({
           />
         </View>
       </Screen>
-      <SetBar workout={workout} selected={selected} act={act} canFinish={canFinish} onFinish={finish} />
+      <SetBar
+        workout={workout}
+        selected={selected}
+        act={act}
+        undo={undoLabel === undefined ? undefined : { label: undoLabel, onUndo: undo }}
+        canFinish={canFinish}
+        onFinish={finish}
+      />
     </View>
   );
 }

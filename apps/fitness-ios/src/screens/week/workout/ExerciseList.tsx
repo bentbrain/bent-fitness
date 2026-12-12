@@ -22,8 +22,8 @@ import { targetLabel, targetSeconds } from "./hold";
 import { fieldKey, inputPairs, pairsSetInputs, setInputs, setKeys } from "./inputs";
 import type { SetInput } from "./inputs";
 import { noteRestReplaced } from "./activity";
-import { applySetChange, currentExercise, exerciseState, setState, startedRest } from "./session";
-import type { RestStart, SetEntry, SetPlace } from "./session";
+import { applySetChange, currentExercise, exerciseState, markUndo, setState, startedRest } from "./session";
+import type { MarkUndo, RestStart, SetEntry, SetPlace } from "./session";
 import type { WorkoutInputs } from "./useWorkoutInputs";
 
 /**
@@ -77,19 +77,26 @@ function useSetFocus() {
 export function useSetAction({
   inputs,
   restOverride,
+  restStart,
   hold,
   onRestStarted,
+  onMarked,
 }: {
   inputs: WorkoutInputs;
   restOverride?: number | null;
+  restStart: RestStart | null;
   hold?: HoldTimer;
   /** Called with the rest a saved set action started, for its full length. */
   onRestStarted?: (rest: RestStart) => void;
+  /** Called with the Undo for a saved action that changed its set's mark. */
+  onMarked?: (undo: MarkUndo) => void;
 }) {
-  return ({ exerciseIndex: ei, setIndex: si }: SetPlace, change: Partial<SetEntry>) => {
+  return (place: SetPlace, change: Partial<SetEntry>) => {
+    const { exerciseIndex: ei, setIndex: si } = place;
     const at = Date.now();
     let replaced: number | null = null;
     let started: RestStart | null = null;
+    let marked: MarkUndo | null = null;
     const saved = inputs.commit({
       keys: setKeys(ei, si),
       dropInvalid: change.skipped === true,
@@ -98,12 +105,14 @@ export function useSetAction({
         const next = applySetChange(value, ei, si, change, { startRest: true, now: at, restSeconds: restOverride });
         replaced = next.restUntil !== value.restUntil ? value.restUntil : null;
         started = startedRest(value.restUntil, next.restUntil, at);
+        marked = markUndo(value, next, place, restStart);
         return next;
       },
     });
     if (saved) {
       noteRestReplaced(replaced, at);
       if (started) onRestStarted?.(started);
+      if (marked) onMarked?.(marked);
       if (hold?.hold?.exerciseIndex === ei && hold.hold.setIndex === si && (change.done || change.skipped))
         hold.end(at);
     }

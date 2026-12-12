@@ -26,18 +26,21 @@ function usePress() {
  * The bar under the workout: Done and Skip for the selected set, the next
  * to handle unless another is chosen. On a set already marked, its button
  * shows the mark and a second tap clears it. Once every set is handled, the
- * bar finishes the workout.
+ * bar finishes the workout. After a Done or Skip, Undo puts it back.
  */
 export function SetBar({
   workout,
   selected,
   act,
+  undo,
   canFinish,
   onFinish,
 }: {
   workout: Workout;
   selected: SetPlace | undefined;
   act: (place: SetPlace, change: Partial<SetEntry>) => boolean;
+  /** Undo for the last Done or Skip, while it still applies. */
+  undo?: { label: string; onUndo: () => boolean };
   canFinish: boolean;
   onFinish: () => void;
 }) {
@@ -45,6 +48,20 @@ export function SetBar({
   const press = usePress();
   const exercise = selected ? workout.exercises[selected.exerciseIndex] : undefined;
   const set = selected ? exercise?.sets[selected.setIndex] : undefined;
+  const undoButton = undo ? (
+    <Pressable
+      testID="workout-undo"
+      accessibilityRole="button"
+      accessibilityLabel={undo.label}
+      onPress={() => haptic(undo.onUndo() ? "selection" : "error")}
+      className="min-h-14 flex-row items-center justify-center gap-1.5 rounded-card border border-border bg-card px-4 border-continuous active:opacity-70"
+    >
+      <Symbol name="arrow.uturn.backward" size={15} weight="semibold" tintColorClassName="accent-foreground" />
+      <AppText weight="semibold" maxFontSizeMultiplier={1.6}>
+        Undo
+      </AppText>
+    </Pressable>
+  ) : null;
   return (
     <View
       className="flex-row gap-2 border-t border-separator bg-screen px-4 pt-3"
@@ -106,17 +123,21 @@ export function SetBar({
               {set.skipped ? "Skipped" : "Skip"}
             </AppText>
           </Pressable>
+          {undoButton}
         </>
       ) : (
-        <Button
-          label="Finish workout"
-          icon="flag.checkered"
-          fullWidth
-          className="flex-1"
-          disabled={!canFinish}
-          testID="finish-workout-bar"
-          onPress={onFinish}
-        />
+        <>
+          <Button
+            label="Finish workout"
+            icon="flag.checkered"
+            fullWidth
+            className="flex-1"
+            disabled={!canFinish}
+            testID="finish-workout-bar"
+            onPress={onFinish}
+          />
+          {undoButton}
+        </>
       )}
     </View>
   );

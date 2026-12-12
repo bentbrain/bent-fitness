@@ -201,6 +201,25 @@ test("the rest panel shows the length of the rest a set started, not the next ex
   expect(caption()).toBe(
     `of ${formatDuration(exercise.prescription.rest + 15)}`,
   );
+  // Completing another set replaces the rest. Undo brings back the
+  // previous countdown with its adjusted length and progress bar.
+  await act(async () => {
+    document
+      .querySelector<HTMLElement>("[data-slot=set-bar] [data-action=done]")
+      ?.click();
+    await settle();
+  });
+  expect(caption()).toBe(`of ${formatDuration(next.prescription.rest)}`);
+  await act(async () => {
+    document
+      .querySelector<HTMLElement>("[data-slot=set-bar] [data-action=undo]")
+      ?.click();
+    await settle();
+  });
+  expect(caption()).toBe(
+    `of ${formatDuration(exercise.prescription.rest + 15)}`,
+  );
+  expect(bar()).not.toBeNull();
   await close();
 });
 
