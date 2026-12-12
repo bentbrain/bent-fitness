@@ -19,12 +19,39 @@ extension ScreenTourTests {
     return false
   }
 
+  /// The compact week fits on screen and editing covers the tabs until Cancel.
+  private func checkWeekEditor(_ days: XCUIElementQuery) -> Bool {
+    XCTAssertEqual(days.count, 7)
+    for day in days.allElementsBoundByIndex {
+      XCTAssertTrue(day.isHittable, "The strip should show \(day.identifier).")
+      XCTAssertLessThanOrEqual(day.frame.maxX, app.frame.maxX)
+    }
+    element("week-edit").tap()
+    let cancel = element("week-edit-cancel")
+    guard cancel.waitForExistence(timeout: 5) else {
+      XCTFail("Edit week did not open.")
+      return false
+    }
+    XCTAssertFalse(app.tabBars.firstMatch.isHittable)
+    element("week-edit-next").tap()
+    capture("week-editor")
+    cancel.tap()
+    guard cancel.waitForNonExistence(timeout: 5) else {
+      XCTFail("Cancel did not close the week editor.")
+      return false
+    }
+    return true
+  }
+
   /// Captures the run form and the exercise details in a strength day's sheet.
   func tourWeekDays() -> Bool {
     // The compact strip updates the plan inline. Exercise the full list's day sheets here.
     let toggle = element("week-toggle")
-    if toggle.exists && toggle.label == "Full week" { toggle.tap() }
     let days = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "week-day-"))
+    if toggle.exists && toggle.label == "Full week" {
+      guard checkWeekEditor(days) else { return false }
+      toggle.tap()
+    }
     var (sawPlan, sawRun) = (false, false)
     for index in 0..<min(days.count, 7) where !(sawPlan && sawRun) {
       let day = days.element(boundBy: index)

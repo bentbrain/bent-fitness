@@ -222,7 +222,8 @@ export function chooseWeekDay(
  * session has none and stays where it is.
  */
 export type EditorRow =
-  | { kind: "day"; key: string; day: string; rest: boolean }
+  | { kind: "day"; key: string; day: string }
+  | { kind: "rest"; key: string; day: string }
   | {
       kind: "session";
       key: string;
@@ -239,7 +240,9 @@ export function weekEditorRows(settings: Settings, days: string[], today: string
     const editable = new Map(editableDaySessions(settings, day, today, records).map((ref) => [ref.id, ref]));
     const sessions = weekDayInfo(settings, activity, day, today).sessions;
     return [
-      { kind: "day", key: `day-${day}`, day, rest: sessions.length === 0 },
+      { kind: "day", key: `day-${day}`, day },
+      // A real row between headers lets SwiftUI insert on either side of Rest.
+      ...(sessions.length ? [] : [{ kind: "rest" as const, key: `rest-${day}`, day }]),
       ...sessions.map(({ plan, name }): EditorRow => {
         const id = plan.id ?? regularSessionId;
         return {

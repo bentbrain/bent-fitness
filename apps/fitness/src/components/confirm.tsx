@@ -30,7 +30,7 @@ const ask = createConfirm<Question>();
 
 const waiting = new Set<() => void>();
 
-async function askPerson(question: Question) {
+export async function askPerson(question: Question) {
   const end = startPersonQuestion();
   let refuse = (): void => undefined;
   try {

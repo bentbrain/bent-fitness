@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
-import { AccessibilityInfo, Alert, Pressable, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { dateNav, weekRange } from "@bent/fitness-contracts/date-nav";
+import { AccessibilityInfo, Alert, Modal, Pressable, View } from "react-native";
 import {
   Button as SwiftButton,
   HStack,
@@ -30,7 +31,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useCSSVariable } from "uniwind";
 import { requiredContract } from "@bent/fitness-contracts";
-import { formatDate, formatShortDate, multipleSessionsContract, settingsId } from "@bent/fitness-contracts/domain";
+import { formatDate, formatShortDate, multipleSessionsContract, mondayOf } from "@bent/fitness-contracts/domain";
 import type { Routine, Settings } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import {
@@ -48,26 +49,27 @@ import {
   resetWeek,
   saveExtraSession,
   sessionCopy,
-  stillSelected,
+  editorSelection,
+  lockedDay,
+  moveSelectedSessions,
+  openWeekDraft,
+  saveWeekDraft,
   undoWeekEdit,
   weekCopy,
   weekDays,
 } from "@bent/fitness-contracts/week";
-import type { DaySessionRef, WeekEditHistory } from "@bent/fitness-contracts/week";
+import type { DaySessionRef } from "@bent/fitness-contracts/week";
 import { useConfiguredAccount } from "../../account/AccountProvider";
-import { IconButton } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
 import { haptic } from "../../ui/haptics";
 import { StyledHost } from "../../ui/host";
-import { Card } from "../../ui/Layout";
+import { Card, Notice } from "../../ui/Layout";
 import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 import { TextLink } from "../../ui/TextLink";
 import { editorMove, weekEditorRows } from "./logic";
 import type { EditorRow } from "./logic";
 import { useWeekNavigation } from "./navigation";
-
-/** A message from editing the week, for the screen to show. */
-export type WeekMessage = { tone: "success" | "danger"; text: string; date: string };
 
 type Change = { settings: Settings } | { error: string };
 
@@ -80,36 +82,6 @@ function useColour(name: string) {
 /** A foreground colour modifier, left out until the token resolves. */
 function tinted(colour: string | undefined) {
   return colour ? [foregroundStyle(colour)] : [];
-}
-
-/**
- * Applies one change to the latest plan and saves it at once, then passes
- * the plan before and after to `onSaved`. A failure becomes a danger
- * message for the date shown.
- */
-function useApply(
-  onMessage: (message: WeekMessage | null) => void,
-  onSaved: (before: Settings, after: Settings) => void,
-) {
-  const { sync, date } = useConfiguredAccount();
-  return (change: (settings: Settings) => Change) => {
-    const fail = (text: string) => {
-      haptic("error");
-      onMessage({ tone: "danger", text, date });
-      return false;
-    };
-    const latest = sync.latest(settingsId);
-    if (latest?.data?.kind !== "settings") return fail(sessionCopy.failed);
-    const result = change(latest.data);
-    if ("error" in result) return fail(result.error);
-    // Fitness only stores what every device reading it understands.
-    if (requiredContract(result.settings) > sync.storedContract) return fail(editCopy.newer);
-    if (!sync.put(result.settings, settingsId, latest.revision)) return fail(sessionCopy.failed);
-    haptic("success");
-    onSaved(latest.data, result.settings);
-    onMessage(null);
-    return true;
-  };
 }
 
 /** SwiftUI menu items for adding a routine, an easy run or a structured run to `day`. */
@@ -137,50 +109,52 @@ function AddDayItems({
   );
 }
 
-/** Points per editor row at the standard text size, before Dynamic Type. */
-const rowHeight = 46;
-/** Points for the help footer and the list's own padding at the standard text size. */
-const footerHeight = 110;
-
-/**
- * The shown week as a native list in edit mode, with links to reset the
- * week and to edit the repeating schedule under it, and an ink bar holding
- * the edit actions (add, duplicate, delete, clear selection, undo, redo and
- * done) for the screen to pin above the tab bar. Native edit mode puts
- * selection circles on the left and drag handles on the right of each
- * editable session; day headers have neither. Past days and days with a
- * started or recorded session show a lock and stay as they are. Every
- * change saves at once, and Undo and Redo step through the changes made to
- * the shown week since editing began.
- */
-export function useWeekEditor({
-  monday,
-  onDone,
-  onMessage,
-}: {
-  monday: string;
-  onDone: () => void;
-  onMessage: (message: WeekMessage | null) => void;
-}): { list: ReactNode; bar: ReactNode } {
-  const { sync, settings, date, today } = useConfiguredAccount();
+/** A full-screen draft. The tab bar and the saved week stay behind it. */
+export function WeekEditor({ onClose }: { onClose: () => void }) {
+  const { sync, settings: saved, date: initialDate, today } = useConfiguredAccount();
   const navigation = useWeekNavigation();
-  const { fontScale } = useWindowDimensions();
-  // The sessions chosen in the shown week, as they were when chosen.
-  const [selection, setSelection] = useState<{ monday: string; refs: DaySessionRef[] }>({ monday, refs: [] });
-  // The changes made to the shown week since editing began, for Undo and Redo.
-  const [edits, setEdits] = useState<{ monday: string; history: WeekEditHistory }>({
-    monday,
-    history: emptyWeekEditHistory,
-  });
-  // Another week starts with no history, as the website's editor does.
-  if (edits.monday !== monday) setEdits({ monday, history: emptyWeekEditHistory });
-  const history = edits.monday === monday ? edits.history : emptyWeekEditHistory;
-  const record = (before: Settings, after: Settings) =>
-    setEdits((current) => ({
-      monday,
-      history: recordWeekEdit(current.monday === monday ? current.history : emptyWeekEditHistory, before, after),
-    }));
-  const apply = useApply(onMessage, record);
+  const [date, setDate] = useState(initialDate);
+  const monday = mondayOf(date);
+  const nav = dateNav("week", date, today);
+  const [opened] = useState(() => openWeekDraft(saved, today));
+  const [history, setHistory] = useState(emptyWeekEditHistory);
+  const settings = history.done.at(-1)?.after ?? opened.settings;
+  const [message, setMessage] = useState("");
+  const [selection, select] = useState<DaySessionRef[]>([]);
+
+  function fail(text: string) {
+    haptic("error");
+    setMessage(text);
+    return false;
+  }
+  function apply(change: (current: Settings) => Change) {
+    const result = change(settings);
+    if ("error" in result) return fail(result.error);
+    if (requiredContract(result.settings) > sync.storedContract) return fail(editCopy.newer);
+    setHistory(recordWeekEdit(history, settings, result.settings, date, sync.getRecords()));
+    setMessage("");
+    haptic("selection");
+    return true;
+  }
+  function save(next?: () => void) {
+    const error = saveWeekDraft(opened, history, today, sync.getRecords(), sync);
+    if (error) return fail(error);
+    haptic("success");
+    onClose();
+    next?.();
+  }
+  function leave(next: () => void) {
+    if (!history.done.length) {
+      onClose();
+      next();
+      return;
+    }
+    Alert.alert(editCopy.saveFirst, undefined, [
+      { text: editCopy.cancel, style: "cancel" },
+      { text: editCopy.continue, onPress: () => save(next) },
+    ]);
+  }
+
   // A refused drag remounts the list, so the row goes back where it was.
   const [version, setVersion] = useState(0);
   const days = weekDays(monday);
@@ -191,11 +165,9 @@ export function useWeekEditor({
       : { defaultDay: undefined, otherDays: [] };
   const rows = weekEditorRows(settings, days, today, sync.records);
   const editable = new Map(rows.flatMap((row) => (row.kind === "session" && row.ref ? [[row.key, row.ref]] : [])));
-  // A session replaced since it was chosen drops out of the selection.
-  const stored = selection.monday === monday ? selection.refs : [];
-  const selected = stillSelected(stored, [...editable.values()]);
-  if (selected.length !== stored.length) setSelection({ monday, refs: selected });
-  const select = (refs: DaySessionRef[]) => setSelection({ monday, refs });
+  const selected = editorSelection(settings, selection, today, sync.records);
+  if (selected.length !== selection.length) select(selected);
+  const elsewhere = selected.filter(({ day }) => !days.includes(day));
   const row = useColour("--color-grouped-card");
   const text = useColour("--color-foreground");
   const muted = useColour("--color-foreground-muted");
@@ -250,19 +222,7 @@ export function useWeekEditor({
           text: "Reset week",
           style: "destructive",
           onPress: () => {
-            const latest = sync.latest(settingsId);
-            if (latest.data?.kind !== "settings") return;
-            const after = resetWeek(latest.data, days, sync.getRecords());
-            if (sync.put(after, settingsId, latest.revision)) {
-              haptic("success");
-              record(latest.data, after);
-              select([]);
-              onMessage({ tone: "success", text: "Week reset.", date });
-            } else {
-              haptic("error");
-              onMessage(null);
-              Alert.alert("The week wasn't reset", sync.error || "Resolve the sync message and try again.");
-            }
+            if (apply((current) => ({ settings: resetWeek(current, days, sync.getRecords()) }))) select([]);
           },
         },
       ],
@@ -271,42 +231,55 @@ export function useWeekEditor({
 
   /** Takes back the latest change, or makes the latest undone one again. */
   function travel(direction: "undo" | "redo") {
-    const fail = (text: string) => {
-      haptic("error");
-      onMessage({ tone: "danger", text, date });
-    };
-    const latest = sync.latest(settingsId);
-    if (latest.data?.kind !== "settings") return fail(sessionCopy.failed);
-    const result = (direction === "undo" ? undoWeekEdit : redoWeekEdit)(
-      history,
-      latest.data,
-      days,
-      today,
-      sync.getRecords(),
-    );
+    const result =
+      direction === "undo"
+        ? undoWeekEdit(history, settings)
+        : redoWeekEdit(history, settings, today, sync.getRecords(), opened);
     if ("error" in result) return fail(result.error);
-    if (!sync.put(result.settings, settingsId, latest.revision)) return fail(sessionCopy.failed);
-    haptic("success");
-    setEdits({ monday, history: result.history });
+    haptic("selection");
+    setDate(result.date);
+    setHistory(result.history);
     select([]);
-    onMessage(null);
+    setMessage("");
     AccessibilityInfo.announceForAccessibility(direction === "undo" ? editCopy.undone : editCopy.redone);
   }
 
   function renderRow(item: EditorRow) {
     const background = row ? [listRowBackground(row)] : [];
+    if (item.kind === "rest") {
+      return (
+        <HStack key={item.key} modifiers={[moveDisabled(true), ...background]}>
+          <SwiftText modifiers={[font({ textStyle: "body" }), ...tinted(muted)]}>{weekCopy.rest}</SwiftText>
+          <Spacer />
+        </HStack>
+      );
+    }
     if (item.kind === "day") {
-      const past = item.day < today;
+      const locked = lockedDay(item.day, today, sync.records);
       return (
         <HStack key={item.key} spacing={12} modifiers={[moveDisabled(true), ...background]}>
-          <SwiftText modifiers={[font({ textStyle: "subheadline", weight: "bold" }), ...tinted(past ? muted : text)]}>
+          <SwiftText modifiers={[font({ textStyle: "subheadline", weight: "bold" }), ...tinted(locked ? muted : text)]}>
             {formatShortDate(item.day).split(" ").slice(0, 2).join(" ")}
           </SwiftText>
-          {item.rest ? (
-            <SwiftText modifiers={[font({ textStyle: "subheadline" }), ...tinted(muted)]}>{weekCopy.rest}</SwiftText>
-          ) : null}
           <Spacer />
-          {past ? <Image systemName="lock.fill" size={13} color={icon} /> : null}
+          {locked ? (
+            <Image systemName="lock.fill" size={13} color={icon} />
+          ) : selected.some((ref) => ref.day !== item.day) ? (
+            <SwiftButton
+              label={editCopy.moveHere}
+              modifiers={[buttonStyle("borderless"), accessibilityLabel(editCopy.moveTo(formatDate(item.day)))]}
+              onPress={() => {
+                if (
+                  apply((current) =>
+                    moveSelectedSessions(current, selected, item.day, today, sync.getRecords(), () =>
+                      crypto.randomUUID(),
+                    ),
+                  )
+                )
+                  select([]);
+              }}
+            />
+          ) : null}
         </HStack>
       );
     }
@@ -331,19 +304,7 @@ export function useWeekEditor({
     );
   }
 
-  /** Ends editing, with its selection and history. */
-  function finish() {
-    select([]);
-    setEdits({ monday, history: emptyWeekEditHistory });
-    onDone();
-  }
-
-  // The run form saves on its own, so opening it ends editing, as leaving
-  // the website's editor for it does.
-  const openStructuredRun = (day: string) => {
-    finish();
-    navigation.navigate("Run", { date: day, addSession: true });
-  };
+  const openStructuredRun = (day: string) => leave(() => navigation.navigate("Run", { date: day, addSession: true }));
 
   const bar = (
     <View className="flex-row items-center gap-1 px-3 py-2" testID="week-editor-header">
@@ -446,64 +407,87 @@ export function useWeekEditor({
           onPress={() => travel("redo")}
           testID="week-redo"
         />
-        <IconButton
-          icon="checkmark"
-          label={editCopy.done}
-          tone="primary"
-          size="md"
-          onPress={finish}
-          testID="week-edit-done"
-        />
       </View>
     </View>
   );
 
-  const list = (
-    <Card className="gap-0 overflow-hidden p-0">
-      <StyledHost
-        key={`${monday}-${version}`}
-        testID="week-editor"
-        // eslint-disable-next-line no-restricted-syntax -- the list's height follows its rows and the text size at runtime.
-        style={{ height: (rows.length * rowHeight + footerHeight) * Math.min(fontScale, 2.5) }}
-      >
-        <List
-          selection={selected.map(daySessionKey)}
-          onSelectionChange={(next) => {
-            haptic("selection");
-            const refs = next.flatMap((key) => editable.get(String(key)) ?? []);
-            // A session replaced since the list drew it can't be chosen;
-            // remounting clears the mark the list gave it.
-            if (refs.length !== next.length) setVersion(version + 1);
-            select(refs);
-          }}
-          modifiers={[
-            listStyle("plain"),
-            scrollContentBackground("hidden"),
-            environment("editMode", "active"),
-            ...(primary ? [tint(primary)] : []),
-          ]}
-        >
-          <Section
-            footer={
-              <SwiftText modifiers={[font({ textStyle: "footnote" }), ...tinted(muted)]}>{editCopy.help}</SwiftText>
-            }
-          >
-            {/* Rows passed as elements carry only their own tags, so day headers can't be chosen. */}
-            <List.ForEach onMove={move}>{rows.map(renderRow)}</List.ForEach>
-          </Section>
-        </List>
-      </StyledHost>
-      <View className="flex-row flex-wrap justify-center gap-x-5 px-4 pb-1" testID="week-edit-links">
-        <TextLink
-          label={weekCopy.reset}
-          disabled={!canResetWeek(settings, days, sync.records)}
-          onPress={reset}
-          testID="week-reset"
-        />
-        <TextLink label={weekCopy.schedule} onPress={() => navigation.navigate("Schedule")} testID="week-schedule" />
-      </View>
-    </Card>
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <SafeAreaView className="flex-1 bg-screen" onAccessibilityEscape={onClose} testID="week-edit-modal">
+        <View className="flex-row items-center justify-between px-3 py-2">
+          <Button label={editCopy.cancel} size="compact" tone="bare" onPress={onClose} testID="week-edit-cancel" />
+          <AppText accessibilityRole="header" textRole="headline" weight="bold" className="shrink">
+            {editCopy.edit}
+          </AppText>
+          <Button label={editCopy.save} size="compact" onPress={() => save()} testID="week-edit-done" />
+        </View>
+        <View className="flex-row items-center justify-between px-4 pb-2">
+          <IconButton
+            icon="chevron.left"
+            tone="bare"
+            label={nav.previous.label}
+            disabled={!nav.previous.date}
+            onPress={() => nav.previous.date && setDate(nav.previous.date)}
+            testID="week-edit-previous"
+          />
+          <AppText textRole="headline" weight="semibold" className="shrink">
+            {weekRange(monday, today)}
+          </AppText>
+          <IconButton
+            icon="chevron.right"
+            tone="bare"
+            label={nav.next.label}
+            disabled={!nav.next.date}
+            onPress={() => nav.next.date && setDate(nav.next.date)}
+            testID="week-edit-next"
+          />
+        </View>
+        {message ? (
+          <Notice tone="danger" testID="week-message">
+            {message}
+          </Notice>
+        ) : null}
+        <Card className="mx-3 flex-1 gap-0 overflow-hidden p-0">
+          <StyledHost key={`${monday}-${version}`} className="flex-1" testID="week-editor">
+            <List
+              selection={selected.map(daySessionKey).filter((key) => editable.has(key))}
+              onSelectionChange={(next) => {
+                haptic("selection");
+                const refs = next.flatMap((key) => editable.get(String(key)) ?? []);
+                // A session replaced since the list drew it can't be chosen;
+                // remounting clears the mark the list gave it.
+                if (refs.length !== next.length) setVersion(version + 1);
+                select([...elsewhere, ...refs]);
+              }}
+              modifiers={[
+                listStyle("plain"),
+                scrollContentBackground("hidden"),
+                environment("editMode", "active"),
+                ...(primary ? [tint(primary)] : []),
+              ]}
+            >
+              {/* Rows passed as elements carry only their own tags, so day headers can't be chosen. */}
+              <List.ForEach onMove={move}>{rows.map(renderRow)}</List.ForEach>
+            </List>
+          </StyledHost>
+          <View className="flex-row flex-wrap justify-center gap-x-5 px-4 pb-1" testID="week-edit-links">
+            <TextLink
+              label={weekCopy.reset}
+              disabled={!canResetWeek(settings, days, sync.records)}
+              onPress={reset}
+              testID="week-reset"
+            />
+            <TextLink
+              label={weekCopy.schedule}
+              onPress={() => leave(() => navigation.navigate("Schedule"))}
+              testID="week-schedule"
+            />
+          </View>
+        </Card>
+        <View className="mt-2 rounded-t-[24px] bg-ink border-continuous" testID="week-editor-bar">
+          {bar}
+        </View>
+      </SafeAreaView>
+    </Modal>
   );
-
-  return { list, bar };
 }
