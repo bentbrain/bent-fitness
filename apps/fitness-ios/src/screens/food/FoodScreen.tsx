@@ -3,6 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
 import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { loggedMealNames } from "@bent/fitness-contracts/places";
+import {
+  removedMealCopy,
+  removedMealMessage,
+  restoreMeal,
+  restoredMealMessage,
+} from "@bent/fitness-contracts/removed-meal";
+import type { RemovedMeal } from "@bent/fitness-contracts/removed-meal";
 import { repeatCopy } from "@bent/fitness-contracts/repeat-meals";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
@@ -38,7 +45,7 @@ import { setFoodNotice, useFoodNotice } from "./notice";
 export function FoodScreen(): JSX.Element {
   const { sync, settings, date, today } = useConfiguredAccount();
   const navigation = useFoodNavigation();
-  const { message: notice, unsaved } = useFoodNotice();
+  const { message: notice, unsaved, removed, warning } = useFoodNotice();
   const large = useLargeText();
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -76,8 +83,19 @@ export function FoodScreen(): JSX.Element {
   /** Adds logged food to Saved meals again, without logging it twice. */
   function keepUnsaved(meal: Meal) {
     const kept = keepMeal(sync.records, meal, (saved) => sync.put(saved));
-    setFoodNotice(keptMealMessage(meal, kept), kept === "notSaved" ? meal : undefined);
+    setFoodNotice(keptMealMessage(meal, kept), { unsaved: kept === "notSaved" ? meal : undefined });
     haptic(kept === "notSaved" ? "error" : "success");
+  }
+
+  /** Adds the food just removed back to its day. */
+  function undoRemoval(meal: RemovedMeal) {
+    const restored = restoreMeal(sync, meal);
+    const failedAgain = restored === "notRestored";
+    setFoodNotice(restoredMealMessage(meal.data, restored), {
+      removed: failedAgain ? meal : undefined,
+      warning: failedAgain,
+    });
+    if (attempt(!failedAgain)) haptic("success");
   }
 
   function addFood() {
@@ -97,7 +115,11 @@ export function FoodScreen(): JSX.Element {
         text: "Remove",
         style: "destructive",
         onPress: () => {
-          if (attempt(sync.put(null, meal.id, meal.revision))) haptic("success");
+          if (!attempt(sync.put(null, meal.id, meal.revision))) return;
+          setFoodNotice(removedMealMessage(meal.data), {
+            removed: { id: meal.id, restoreId: crypto.randomUUID(), data: meal.data },
+          });
+          haptic("success");
         },
       },
     ]);
@@ -170,7 +192,7 @@ export function FoodScreen(): JSX.Element {
 
       {notice ? (
         <Notice
-          tone={unsaved ? "warning" : "success"}
+          tone={unsaved || warning ? "warning" : "success"}
           testID="food-notice"
           action={
             unsaved ? (
@@ -181,6 +203,15 @@ export function FoodScreen(): JSX.Element {
                 size="compact"
                 onPress={() => keepUnsaved(unsaved)}
                 testID="food-notice-save-meal"
+              />
+            ) : removed ? (
+              <Button
+                label={removedMealCopy.undo}
+                icon="arrow.uturn.backward"
+                tone="secondary"
+                size="compact"
+                onPress={() => undoRemoval(removed)}
+                testID="food-notice-undo"
               />
             ) : null
           }

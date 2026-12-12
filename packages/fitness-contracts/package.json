@@ -38,6 +38,7 @@
     "./places": "./src/places.ts",
     "./saved-meals": "./src/saved-meals.ts",
     "./repeat-meals": "./src/repeat-meals.ts",
+    "./removed-meal": "./src/removed-meal.ts",
     "./landing": "./src/landing.ts",
     "./workout-session": "./src/workout-session.ts",
     "./workout-comparison": "./src/workout-comparison.ts",

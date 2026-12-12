@@ -32,6 +32,13 @@ import {
   keptMealMessage,
   mealSavedMessage,
 } from "@bent/fitness-contracts/saved-meals";
+import {
+  removedMealCopy,
+  removedMealMessage,
+  restoreMeal,
+  restoredMealMessage,
+} from "@bent/fitness-contracts/removed-meal";
+import type { RemovedMeal } from "@bent/fitness-contracts/removed-meal";
 import type { Sync } from "../sync";
 import { useAccount } from "./account-context";
 import { foodDayDetail } from "./chart-details";
@@ -89,10 +96,15 @@ export function Nutrition({
   }, [fieldKey]);
   const eaten = nutrientTotals(sync.records, date);
   // The latest status message, and the food it names when that food was
-  // logged but wasn't added to Saved meals, so the person can try again.
-  const [notice, setNotice] = useState<{ text: string; unsaved?: Meal }>({
-    text: "",
-  });
+  // logged but wasn't added to Saved meals, so the person can try again, or
+  // was just removed, so the person can undo it. `warning` marks a failed
+  // undo.
+  const [notice, setNotice] = useState<{
+    text: string;
+    unsaved?: Meal;
+    removed?: RemovedMeal;
+    warning?: boolean;
+  }>({ text: "" });
   // The meal version the form opened with. Saving checks it is still current.
   const [editing, setEditing] = useState<Opened<Meal>>();
   const opened = useRef<Opened<Meal>>(undefined);
@@ -193,7 +205,17 @@ export function Nutrition({
       unsaved: kept === "notSaved" ? meal : undefined,
     });
   }
-  const { unsaved } = notice;
+  /** Adds the food just removed back to its day. */
+  function undoRemoval(removed: RemovedMeal) {
+    const restored = restoreMeal(sync, removed);
+    setNotice({
+      text: restoredMealMessage(removed.data, restored),
+      removed: restored === "notRestored" ? removed : undefined,
+      warning: restored === "notRestored",
+    });
+  }
+  const { unsaved, removed } = notice;
+  const warning = Boolean(unsaved) || notice.warning;
   const shown = editing?.data;
   const saved = live?.data.kind === "meal" ? live.data : undefined;
   const regulars = sync.records.flatMap((record) =>
@@ -328,7 +350,7 @@ export function Nutrition({
         <div
           data-slot="food-notice"
           className={cn(
-            unsaved
+            unsaved || removed
               ? "flex flex-wrap items-center gap-x-3 gap-y-2"
               : "contents",
           )}
@@ -337,7 +359,7 @@ export function Nutrition({
             role="status"
             className={cn(
               "m-0 text-sm text-done-soft-foreground empty:sr-only",
-              unsaved && "text-missed-soft-foreground",
+              warning && "text-missed-soft-foreground",
             )}
           >
             {notice.text}
@@ -350,6 +372,16 @@ export function Nutrition({
             >
               <Icon name="plus" size={14} />
               Add to Saved meals
+            </Button>
+          )}
+          {removed && (
+            <Button
+              appearance="outline"
+              size="sm"
+              onClick={() => undoRemoval(removed)}
+            >
+              <Icon name="undo" size={14} />
+              {removedMealCopy.undo}
             </Button>
           )}
         </div>
@@ -538,7 +570,17 @@ export function Nutrition({
                         agentConfirm={`Removes ${entryWords(meals, index)} from ${formatDate(date)}`}
                         target={seenTarget(r)}
                         onConfirm={(source) => {
-                          if (!removeSeen(sync, r) && source === "agent")
+                          if (removeSeen(sync, r)) {
+                            if (r.data.kind === "meal")
+                              setNotice({
+                                text: removedMealMessage(r.data),
+                                removed: {
+                                  id: r.id,
+                                  restoreId: crypto.randomUUID(),
+                                  data: r.data,
+                                },
+                              });
+                          } else if (source === "agent")
                             throw new Error(
                               "The entry wasn't removed. The save status at the top of the page shows why.",
                             );

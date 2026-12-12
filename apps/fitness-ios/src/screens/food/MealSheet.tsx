@@ -109,7 +109,9 @@ export function FoodMealScreen({ route }: StaticScreenProps<FoodMealParams>): JS
       return;
     }
     const kept = keep ? keepMeal(sync.records, result.meal, (meal) => sync.put(meal)) : undefined;
-    setFoodNotice(mealSavedMessage(result.meal, Boolean(target), kept), kept === "notSaved" ? result.meal : undefined);
+    setFoodNotice(mealSavedMessage(result.meal, Boolean(target), kept), {
+      unsaved: kept === "notSaved" ? result.meal : undefined,
+    });
     haptic(kept === "notSaved" ? "warning" : "success");
     navigation.goBack();
   }

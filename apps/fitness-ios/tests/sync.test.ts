@@ -6,6 +6,7 @@ import { requiredContract } from "@bent/fitness-contracts";
 import { defaultSettings, settingsId } from "@bent/fitness-contracts/domain";
 import { addRunBlock, parseRunBlocksPlan, runPlanDraft } from "@bent/fitness-contracts/run-blocks";
 import { saveRunPlan } from "@bent/fitness-contracts/week";
+import { restoreMeal } from "@bent/fitness-contracts/removed-meal";
 import type { Mutation, RecordEntry, SaveResult } from "@bent/fitness-contracts/domain";
 import { OfflineError, RejectedChange, SyncEngine } from "../src/data/sync-engine";
 import type { Pending, SyncStorage, Transport } from "../src/data/sync-engine";
@@ -476,6 +477,28 @@ describe("sync engine", () => {
     engine.put(null, id);
     expect(engine.latest(id)).toEqual({ revision: 2, data: null });
     expect(engine.getState().records.some((r) => r.id === id)).toBe(false);
+  });
+
+  test("Undo adds a removed meal back once after Fitness saved the removal", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const logged = { ...meal("Oats"), carbs: 60, nutrition: { source: "label" as const } };
+    const fitness = fakeFitness([
+      settingsRecord,
+      { id, revision: 3, data: logged, updatedAt: new Date(0).toISOString() },
+    ]);
+    const engine = new SyncEngine({ owner, transport: fitness.transport, storage: memoryStorage().storage });
+    await engine.start();
+    expect(engine.put(null, id, 3)).toBe(true);
+    await engine.flush();
+    expect(fitness.records.has(id)).toBe(false);
+
+    const removed = { id, restoreId: "22222222-2222-4222-8222-222222222222", data: logged };
+    expect(restoreMeal(engine, removed)).toBe("restored");
+    expect(restoreMeal(engine, removed)).toBe("restored");
+    await engine.flush();
+    const meals = [...fitness.records.values()].filter((r) => r.data.kind === "meal");
+    expect(meals.map((r) => r.data)).toEqual([logged]);
+    expect(engine.getState()).toMatchObject({ pending: 0, error: "" });
   });
 
   test("a load that a save overtook does not roll back the saved revision", async () => {
