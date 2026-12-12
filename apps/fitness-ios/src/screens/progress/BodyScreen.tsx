@@ -3,10 +3,11 @@ import { useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { displayLoad, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
-import { dailyWeights } from "@bent/fitness-contracts/progress";
+import { dailyWeights, defaultWeightChartRange, weightChartRanges } from "@bent/fitness-contracts/progress";
+import type { WeightChartRange } from "@bent/fitness-contracts/progress";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
-import { DateField, NumberField } from "../../ui/Form";
+import { DateField, NumberField, Segmented } from "../../ui/Form";
 import { Card, Notice, Screen } from "../../ui/Layout";
 import type { ScrollHandle } from "../../ui/Layout";
 import { ListRow, ListSection } from "../../ui/List";
@@ -39,12 +40,13 @@ export function BodyScreen() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
   const [refreshing, setRefreshing] = useState(false);
   const scroll = useRef<ScrollHandle>(null);
   const headerHeight = useHeaderHeight();
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
-  // A new day starts a fresh form, as the web page does for each date. The
+  // A new day starts a fresh form and chart range, as the web page does for each date. The
   // screen itself stays, so the date card keeps VoiceOver on the step.
   const [formDay, setFormDay] = useState(date);
   if (formDay !== date) {
@@ -54,11 +56,12 @@ export function BodyScreen() {
     setError("");
     setSaved("");
     setShowAll(false);
+    setRange(defaultWeightChartRange);
     setEditing(undefined);
   }
 
   const daily = dailyWeights(sync.records);
-  const chart = bodyChart(daily);
+  const chart = bodyChart(daily, range);
   const onDay = weighInOn(sync.records, date);
   const limits = weightLimits(units);
 
@@ -161,6 +164,15 @@ export function BodyScreen() {
           </AppText>
           <AppText tone="muted">{units}</AppText>
         </View>
+        {chart.points.length > 0 ? (
+          <Segmented
+            label="Chart range"
+            options={[...weightChartRanges]}
+            value={range}
+            onChange={setRange}
+            testID="body-range"
+          />
+        ) : null}
         {chart.points.length > 0 && chart.lowest !== null && chart.highest !== null ? (
           <BodyChart
             points={chart.points}
@@ -301,7 +313,7 @@ function BodyChart({
   units,
 }: {
   points: Weigh[];
-  trend: { date: string; kg: number }[];
+  trend: { date: string; kg: number; count: number }[];
   lowest: number;
   highest: number;
   units: Settings["units"];
@@ -319,11 +331,7 @@ function BodyChart({
         label={`Bodyweight across ${points.length} recorded dates, from ${shownWeight(lowest, units)} to ${shownWeight(highest, units)}. All weigh-ins are listed below.`}
         points={points.map((point) => ({ x: x(point.date), y: point.kg }))}
         average={trend.map((point) => ({ x: x(point.date), y: point.kg }))}
-        labels={weighInLabels(
-          points,
-          units,
-          trend.map((point) => point.kg),
-        )}
+        labels={weighInLabels(points, units, trend)}
         guides={lowest === highest ? [highest] : [highest, lowest]}
       />
       <View

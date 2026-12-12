@@ -98,6 +98,8 @@ struct ChartBody: View {
         LineMark(x: .value("X", point.x), y: .value("Y", point.y), series: .value("Series", "average"))
           .foregroundStyle(color(colors.average, .primary))
           .lineStyle(StrokeStyle(lineWidth: 2.5, dash: [8, 5]))
+          .symbol(.circle)
+          .symbolSize(spec.average.count == 1 && point.y != spec.points.first?.y ? 28 : 0)
       }
       if let point = selectedPoint {
         PointMark(x: .value("X", point.x), y: .value("Y", point.y))
