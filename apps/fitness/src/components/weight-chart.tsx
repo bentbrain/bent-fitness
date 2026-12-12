@@ -2,34 +2,30 @@ import { formatShortDate } from "@bent/fitness-contracts/domain";
 
 /**
  * Bodyweight's card: the average of the latest weigh-ins and the chart of
- * every weigh-in. Bodyweight and the landing page's Weigh-in story both draw
+ * the weigh-ins in its range. Bodyweight and the landing page's Weigh-in story both draw
  * them from here.
  */
 
-/** One weigh-in a day, oldest first. */
-type WeighIn = { date: string; kg: number };
+/**
+ * One weigh-in a day, oldest first, with the average of up to 7 weigh-ins
+ * ending on its date from `weightAverages`.
+ */
+type WeighIn = { date: string; kg: number; average: number };
 
 /** The chart's date, high and low labels, sized by `labelSize`. */
 const chartText = "fill-muted-foreground font-sans font-semibold";
 
-/** The average of the latest 7 weigh-ins, or null before the first. */
-export function latestAverage(daily: readonly WeighIn[]) {
-  const recent = daily.slice(-7);
-  return recent.length
-    ? recent.reduce((sum, weighIn) => sum + weighIn.kg, 0) / recent.length
-    : null;
-}
-
 /**
- * Where the chart draws each weigh-in in its 600 by 250 box, with room for
- * the High and Low labels, and the average of up to 7 weigh-ins ending on
- * each date.
+ * Where the chart draws each weigh-in and its average in its 600 by 250
+ * box, with room for the High and Low labels.
  */
 export function weightChart(points: readonly WeighIn[]) {
   const lowest = Math.min(...points.map((w) => w.kg)),
     highest = Math.max(...points.map((w) => w.kg));
-  const min = lowest - 0.5,
-    max = highest + 0.5;
+  // An average carried in from weigh-ins before the chart can sit outside
+  // the charted weigh-ins, so the scale takes it in too.
+  const min = Math.min(lowest, ...points.map((w) => w.average)) - 0.5,
+    max = Math.max(highest, ...points.map((w) => w.average)) + 0.5;
   const first = points[0],
     last = points.at(-1);
   const x = (date: string) =>
@@ -40,13 +36,10 @@ export function weightChart(points: readonly WeighIn[]) {
           540
       : 300;
   const y = (kg: number) => 175 - ((kg - min) / (max - min)) * 125;
-  const trend = points.map((point, index) => {
-    const window = points.slice(Math.max(0, index - 6), index + 1);
-    return {
-      date: point.date,
-      kg: window.reduce((sum, item) => sum + item.kg, 0) / window.length,
-    };
-  });
+  const trend = points.map((point) => ({
+    date: point.date,
+    kg: point.average,
+  }));
   return { lowest, highest, first, last, x, y, trend };
 }
 
@@ -149,15 +142,26 @@ export function WeightChartMarks({
           fill="var(--chart-1)"
         />
       ))}
-      <polyline
-        points={trend
-          .map((point) => `${x(point.date)},${y(point.kg)}`)
-          .join(" ")}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeDasharray="8 5"
-      />
+      {points.length === 1 && first ? (
+        first.average !== first.kg && (
+          <circle
+            cx={x(first.date)}
+            cy={y(first.average)}
+            r="4"
+            fill="currentColor"
+          />
+        )
+      ) : (
+        <polyline
+          points={trend
+            .map((point) => `${x(point.date)},${y(point.kg)}`)
+            .join(" ")}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeDasharray="8 5"
+        />
+      )}
       <text className={chartText} fontSize={labelSize} x="30" y="240">
         {first ? formatShortDate(first.date) : ""}
       </text>

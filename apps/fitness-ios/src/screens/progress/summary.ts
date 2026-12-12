@@ -1,7 +1,13 @@
 import { displayLoad, formatShortDate, loadTypeWording, toKg, weightSchema } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
-import { pointText, strengthChange } from "@bent/fitness-contracts/progress";
-import type { StrengthSeries } from "@bent/fitness-contracts/progress";
+import {
+  defaultWeightChartRange,
+  pointText,
+  strengthChange,
+  weightChartPoints,
+  weightTrend,
+} from "@bent/fitness-contracts/progress";
+import type { StrengthSeries, WeightChartRange } from "@bent/fitness-contracts/progress";
 import { editStatus } from "../food/meals";
 import type { Opened } from "../food/meals";
 import type { PointLabel } from "../../ui/chartSelection";
@@ -44,15 +50,19 @@ export function strengthLabels(series: StrengthSeries, units: Units): PointLabel
 
 /**
  * The popover for each weigh-in: its value, the average of up to 7
- * weigh-ins ending on that date when `averages` are given, and the change
- * since the weigh-in before.
+ * weigh-ins ending on that date and how many it took in when `averages`
+ * are given, and the change since the weigh-in before.
  */
-export function weighInLabels(points: { date: string; kg: number }[], units: Units, averages?: number[]): PointLabel[] {
+export function weighInLabels(
+  points: { date: string; kg: number }[],
+  units: Units,
+  averages?: { kg: number; count: number }[],
+): PointLabel[] {
   return points.map((point, index) => {
     const previous = points[index - 1];
     const average = averages?.[index];
     const lines = [shownWeight(point.kg, units)];
-    if (average !== undefined) lines.push(`Average of ${Math.min(index + 1, 7)}: ${shownWeight(average, units)}`);
+    if (average) lines.push(`Average of ${average.count}: ${shownWeight(average.kg, units)}`);
     if (previous) lines.push(`${weightChange(point.kg - previous.kg, units)} since ${formatShortDate(previous.date)}`);
     return { title: formatShortDate(point.date), detail: lines.join("\n") };
   });
@@ -118,22 +128,18 @@ export type Weigh = { id: string; date: string; kg: number };
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /**
- * The bodyweight chart: the latest weigh-in for each of the last 60 dates
- * and the average of up to 7 weigh-ins ending on each of them.
+ * The bodyweight chart: the latest weigh-in for each date in `range`, the
+ * average of up to 7 weigh-ins ending on each of them from the whole
+ * history, and the average of the latest 7.
  */
-export function bodyChart(daily: Weigh[]) {
-  const points = daily.slice(-60);
-  const trend = points.map((point, index) => {
-    const window = points.slice(Math.max(0, index - 6), index + 1);
-    return { date: point.date, kg: window.reduce((sum, item) => sum + item.kg, 0) / window.length };
-  });
-  const recent = daily.slice(-7);
+export function bodyChart(daily: Weigh[], range: WeightChartRange = defaultWeightChartRange) {
+  const points = weightChartPoints(daily, range);
   return {
     points,
-    trend,
+    trend: points.map((point) => ({ date: point.date, kg: point.average, count: point.count })),
     lowest: points.length ? Math.min(...points.map((w) => w.kg)) : null,
     highest: points.length ? Math.max(...points.map((w) => w.kg)) : null,
-    average: recent.length ? recent.reduce((n, w) => n + w.kg, 0) / recent.length : null,
+    average: weightTrend(daily).average,
   };
 }
 

@@ -663,6 +663,71 @@ export function dailyWeights(records: RecordEntry[]) {
 const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
+/** How many weigh-ins the dashed average line takes in at most. */
+const averageSpan = 7;
+
+/**
+ * Each weigh-in with the average of up to 7 weigh-ins ending on its date
+ * and how many it took in. Takes every daily weigh-in, oldest first, so the
+ * first one a chart shows still counts the weigh-ins before it.
+ */
+export function weightAverages<T extends { date: string; kg: number }>(
+  daily: readonly T[],
+) {
+  return daily.map((weighIn, index) => {
+    const window = daily.slice(Math.max(0, index - averageSpan + 1), index + 1);
+    return {
+      ...weighIn,
+      average: mean(window.map((w) => w.kg)),
+      count: window.length,
+    };
+  });
+}
+
+/** The spans the Bodyweight chart can show, with their button labels. */
+export const weightChartRanges = [
+  { value: "latest", label: "Last 60" },
+  { value: "4w", label: "4 weeks" },
+  { value: "3m", label: "3 months" },
+  { value: "6m", label: "6 months" },
+  { value: "all", label: "All time" },
+] as const;
+export type WeightChartRange = (typeof weightChartRanges)[number]["value"];
+
+/** The span the Bodyweight chart opens on. */
+export const defaultWeightChartRange: WeightChartRange = "latest";
+
+/** The same calendar day `months` earlier, or the month's last day if shorter. */
+function monthsBefore(date: string, months: number) {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  const index = year * 12 + month - 1 - months;
+  const y = Math.floor(index / 12);
+  const m = index - y * 12;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return `${String(y).padStart(4, "0")}-${String(m + 1).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/**
+ * The weigh-ins the Bodyweight chart shows for a range, each with its
+ * average from the whole history. Last 60 shows the 60 newest weigh-ins.
+ * The others run back from the newest weigh-in: 4 weeks is its 28 days, and
+ * 3 or 6 months start the day after the same date that many months earlier.
+ */
+export function weightChartPoints<T extends { date: string; kg: number }>(
+  daily: readonly T[],
+  range: WeightChartRange,
+) {
+  const averaged = weightAverages(daily);
+  const last = daily.at(-1);
+  if (range === "all" || !last) return averaged;
+  if (range === "latest") return averaged.slice(-60);
+  const start =
+    range === "4w"
+      ? addDays(last.date, -28)
+      : monthsBefore(last.date, range === "3m" ? 3 : 6);
+  return averaged.filter((weighIn) => weighIn.date > start);
+}
+
 /**
  * The average of the latest seven weigh-ins and, once there are more than
  * seven, the change from the average of the seven before them.
