@@ -115,6 +115,7 @@ export function WeekScreen() {
   return (
     <Dashboard
       title="Week"
+      dock={<ProposalNotice />}
       actions={
         !editing && <EditWeekLink ref={edit} onClick={() => toggle(true)} />
       }
@@ -181,8 +182,6 @@ export function WeekScreen() {
           <UnmatchedPanel day={date} />
         </div>
       )}
-      {/* Last, so nothing on the week moves when it appears. */}
-      <ProposalNotice />
     </Dashboard>
   );
 }

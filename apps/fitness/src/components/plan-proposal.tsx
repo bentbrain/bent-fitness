@@ -1222,7 +1222,7 @@ export function ProposalNotice() {
     <div
       ref={dock}
       data-slot="proposal-dock"
-      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4"
+      className="sticky bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto w-full max-w-xl lg:bottom-4 lg:col-start-1"
     >
       <Card
         tone="ink"

@@ -40,11 +40,13 @@ export function Dashboard({
   title,
   actions,
   aside,
+  dock,
   children,
 }: {
   title: "Week" | "Exercises" | "Food" | "Progress" | "Bodyweight";
   actions?: ReactNode;
   aside?: ReactNode;
+  dock?: ReactNode;
   children: ReactNode;
 }) {
   const { sync, date, today } = useAccount();
@@ -142,6 +144,8 @@ export function Dashboard({
         >
           {children}
         </div>
+        {/* The dock can stick across the planner and the day when they stack. */}
+        {dock}
       </div>
     </Page>
   );

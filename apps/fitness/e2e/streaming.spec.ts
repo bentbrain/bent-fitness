@@ -559,6 +559,7 @@ for (const [width, height] of [
       await page
         .getByRole("button", { name: "Full week", exact: true })
         .click();
+      await expect(notice).toBeInViewport({ ratio: 0.99 });
     }
     // A control under the notice, which the browser sees as on screen, moves
     // clear of it once it has focus.
