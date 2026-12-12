@@ -6,7 +6,7 @@ Plan strength sessions and runs, log workouts with a rest timer, and track food 
 
 ## What it does
 
-Ket, the blue kettlebell, changes expression as you work out.
+Ket, the little kettlebell, changes expression as you work out. Tap an animated Ket to see a hop and heart-shaped eyes. With Reduce Motion on, Ket holds each pose.
 
 - **Week.** A repeating week of strength sessions, runs and rest days. Your week stays empty until you choose a plan: start from a template that fits your experience, days and equipment, including bodyweight templates that need no equipment, build your own week, or accept a plan an assistant proposes. Drag sessions to other days, or reset the week to the repeating plan. Days with a started or recorded session stay as they are.
 - **Workouts.** Log each set with weight, reps or seconds and reps in reserve. Rest and session timers keep running across reloads. Once every set reaches the top of its range on each side, at the same load, with control and two or more reps in reserve, Fitness suggests the next step: the next dumbbell or kettlebell size you have, a set increment on a barbell, machine or cable, a stronger band, or a harder variation for timed exercises. Suggestions and Last time prefer the latest session that recorded the exercise the same way: reps or seconds, each side or not, and the same load type.

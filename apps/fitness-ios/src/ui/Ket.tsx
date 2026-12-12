@@ -2,11 +2,11 @@ import { GLView as ExpoGLView } from "expo-gl";
 import type { ExpoWebGLRenderingContext } from "expo-gl";
 import { NavigationContext } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, useColorScheme, View } from "react-native";
+import { AccessibilityInfo, AppState, View } from "react-native";
 import { withUniwind } from "uniwind";
 import type { ReactNode } from "react";
 import { createKetRenderer } from "@bent/fitness-contracts/ket-live";
-import type { KetAppearance } from "@bent/fitness-contracts/ket-live";
+import type { KetTouch } from "@bent/fitness-contracts/ket-live";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import { Image } from "./Image";
 import { cn } from "./utils";
@@ -17,13 +17,6 @@ import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
 import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
 import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
 import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
-import neutralDark from "@bent/fitness-contracts/ket-assets/ket-default-dark.png";
-import nudgeDark from "@bent/fitness-contracts/ket-assets/ket-nudge-dark.png";
-import focusDark from "@bent/fitness-contracts/ket-assets/ket-focus-dark.png";
-import restDark from "@bent/fitness-contracts/ket-assets/ket-rest-dark.png";
-import winkDark from "@bent/fitness-contracts/ket-assets/ket-wink-dark.png";
-import celebrateDark from "@bent/fitness-contracts/ket-assets/ket-celebrate-dark.png";
-
 const GLView = withUniwind(ExpoGLView);
 
 /** Ket's sizes in points, each with its size class. */
@@ -41,17 +34,7 @@ const sizes = {
 } as const;
 export type KetSize = keyof typeof sizes;
 
-const assets: Record<KetAppearance, Record<KetExpression, number>> = {
-  light: { default: neutral, nudge, focus, rest, wink, celebrate },
-  dark: {
-    default: neutralDark,
-    nudge: nudgeDark,
-    focus: focusDark,
-    rest: restDark,
-    wink: winkDark,
-    celebrate: celebrateDark,
-  },
-};
+const assets: Record<KetExpression, number> = { default: neutral, nudge, focus, rest, wink, celebrate };
 
 /** Decorative artwork. The surrounding labels carry the state and action. */
 export function Ket({
@@ -59,17 +42,12 @@ export function Ket({
   size = 28,
   motion = false,
   continuous = false,
-  onInk = false,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
   continuous?: boolean;
-  /** Ket sits on an ink panel, so the dark artwork shows in both appearances. */
-  onInk?: boolean;
 }) {
-  const scheme = useColorScheme();
-  const appearance: KetAppearance = onInk || scheme === "dark" ? "dark" : "light";
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
     if (!motion) return;
@@ -93,7 +71,7 @@ export function Ket({
 
   const image = (
     <Image
-      source={assets[appearance][expression]}
+      source={assets[expression]}
       className={cn("shrink-0", sizes[size])}
       accessible={false}
       contentFit="contain"
@@ -101,7 +79,7 @@ export function Ket({
     />
   );
   return motion && allowed ? (
-    <LiveKet expression={expression} size={size} continuous={continuous} appearance={appearance}>
+    <LiveKet expression={expression} size={size} continuous={continuous}>
       {image}
     </LiveKet>
   ) : (
@@ -113,18 +91,20 @@ function LiveKet({
   expression,
   size,
   continuous,
-  appearance,
   children,
 }: {
   expression: KetExpression;
   size: KetSize;
   continuous: boolean;
-  appearance: KetAppearance;
   children: ReactNode;
 }) {
   const navigation = useContext(NavigationContext);
   const surface = useRef<ExpoGLView>(null);
-  const look = useRef({ x: 0, y: 0 });
+  const look = useRef<KetTouch>({ x: 0, y: 0 });
+  function resetGaze() {
+    look.current.x = 0;
+    look.current.y = 0;
+  }
   const [context, setContext] = useState<ExpoWebGLRenderingContext>();
   const [ready, setReady] = useState(false);
 
@@ -133,7 +113,7 @@ function LiveKet({
     const gl = context;
     let renderer: ReturnType<typeof createKetRenderer>;
     try {
-      renderer = createKetRenderer(gl, expression, { exclusiveContext: true, continuous, appearance });
+      renderer = createKetRenderer(gl, expression, { exclusiveContext: true, continuous });
     } catch {
       setReady(false);
       return;
@@ -184,22 +164,21 @@ function LiveKet({
       // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the surface as it is when the effect ends.
       if (surface.current) renderer.dispose();
     };
-  }, [context, expression, continuous, appearance, navigation]);
+  }, [context, expression, continuous, navigation]);
 
   return (
     <View
       className={cn("shrink-0", sizes[size])}
       accessible={false}
+      onTouchStart={() => {
+        look.current.patAt = performance.now();
+      }}
       onTouchMove={(event) => {
         const { locationX, locationY } = event.nativeEvent;
-        look.current = { x: (2 * locationX) / size - 1, y: (2 * locationY) / size - 1 };
+        look.current = { ...look.current, x: (2 * locationX) / size - 1, y: (2 * locationY) / size - 1 };
       }}
-      onTouchEnd={() => {
-        look.current = { x: 0, y: 0 };
-      }}
-      onTouchCancel={() => {
-        look.current = { x: 0, y: 0 };
-      }}
+      onTouchEnd={resetGaze}
+      onTouchCancel={resetGaze}
     >
       <GLView
         ref={surface}

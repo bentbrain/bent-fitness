@@ -68,21 +68,25 @@ test("fails closed without provider configuration and serves installation assets
     if (!context) return null;
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    let voltFacePixels = 0;
-    for (let index = 0; index < data.length; index += 4) {
-      if (
-        Math.abs((data[index] ?? 0) - 200) <= 2 &&
-        Math.abs((data[index + 1] ?? 0) - 245) <= 2 &&
-        Math.abs((data[index + 2] ?? 0) - 59) <= 2 &&
-        data[index + 3] === 255
-      ) {
-        voltFacePixels++;
-      }
-    }
-    return { cornerAlpha: data[3], voltFacePixels };
+    const pixel = (x: number, y: number) => {
+      const i = 4 * (y * canvas.width + x);
+      return [...data.slice(i, i + 4)];
+    };
+    return {
+      corner: pixel(0, 0),
+      handle: pixel(64, 14),
+      opening: pixel(64, 36),
+      eye: pixel(34, 78),
+      smile: pixel(64, 94),
+    };
   });
-  expect(artwork?.cornerAlpha).toBe(0);
-  expect(artwork?.voltFacePixels).toBeGreaterThan(0);
+  expect(artwork).toEqual({
+    corner: [0, 0, 0, 0],
+    handle: [200, 245, 59, 255],
+    opening: [0, 0, 0, 0],
+    eye: [20, 22, 18, 255],
+    smile: [20, 22, 18, 255],
+  });
   const liveKet = page.locator("canvas[data-ket-live=default]");
   await expect(liveKet).toBeHidden();
   await page.emulateMedia({ reducedMotion: "no-preference" });

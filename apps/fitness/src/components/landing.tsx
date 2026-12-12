@@ -25,10 +25,10 @@ const outlineClass =
   "border-ink-foreground/35 bg-graphite/40 text-ink-foreground hover:border-ink-foreground hover:bg-ink-foreground/10";
 const actionClass = "min-h-13 px-6 text-base max-sm:w-full";
 
-function Brand() {
+function Brand({ motion = false }: { motion?: boolean }) {
   return (
     <Wordmark
-      before={<Ket size={40} appearance="dark" className="mr-2" />}
+      before={<Ket motion={motion} size={40} className="mr-2" />}
       className="text-lg text-ink-foreground sm:text-xl [&>span]:text-volt"
     />
   );
@@ -127,7 +127,7 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
     >
       <header className="border-b border-ink-foreground/10">
         <div className="mx-auto flex h-17 max-w-landing items-center justify-between gap-2 px-gutter md:h-20">
-          <Brand />
+          <Brand motion />
           <nav
             aria-label="Explore Fitness"
             className="hidden items-center gap-8 text-[0.9375rem] font-medium text-ink-foreground/80 lg:flex"
