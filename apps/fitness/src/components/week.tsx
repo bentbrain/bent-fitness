@@ -298,7 +298,7 @@ function WeekList({
               >
                 <span
                   className={cn(
-                    "flex w-15 flex-none items-center gap-1.5",
+                    "flex w-16.5 flex-none items-center gap-1.5",
                     !full && "max-lg:w-full max-lg:flex-col max-lg:gap-0.5",
                   )}
                 >
@@ -307,7 +307,7 @@ function WeekList({
                   </span>
                   <span
                     className={cn(
-                      "grid size-7 place-items-center rounded-full text-[0.9375rem] font-bold tabular-nums",
+                      "grid size-7 flex-none place-items-center rounded-full text-[0.9375rem] font-bold tabular-nums",
                       isToday && "bg-emphasis text-emphasis-foreground",
                     )}
                   >

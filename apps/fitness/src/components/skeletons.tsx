@@ -194,7 +194,7 @@ export function WeekSkeleton() {
                 <Skeleton className="size-4 rounded-full" />
               </div>
               <div className="hidden min-h-14 items-center gap-3 px-gutter lg:flex">
-                <Skeleton className="h-4 w-15" />
+                <Skeleton className="h-4 w-16.5" />
                 <Skeleton className="h-4 flex-1" />
                 <Skeleton className="size-4 rounded-full" />
               </div>
