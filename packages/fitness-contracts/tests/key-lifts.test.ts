@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { appContract } from "../src/app";
 import { defaultSettings } from "../src/domain";
 import type { Entity, RecordEntry, Workout } from "../src/domain";
-import { keyLifts } from "../src/key-lifts";
+import { keyLifts, keyLiftsCopy } from "../src/key-lifts";
 import { searchGroups } from "../src/search";
 
 // Synthetic plan from Monday 5 Oct 2026, with Strength A's exercises.
@@ -75,6 +75,12 @@ describe("key lifts", () => {
       ...sameDay,
       "Easy run pace",
     ]);
+  });
+
+  test("the heading names trends, since the list holds any exercise and the run pace", () => {
+    expect(keyLiftsCopy.title).toBe("Trends · 8 weeks");
+    expect(keyLiftsCopy.title).not.toMatch(/lift/i);
+    expect(keyLiftsCopy.empty).not.toMatch(/lift/i);
   });
 
   test("Search's Progress group shows the overview's key lifts in the same order", () => {

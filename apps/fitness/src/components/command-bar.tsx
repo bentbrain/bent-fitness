@@ -286,7 +286,7 @@ function Keys({
 
 /**
  * The ⌘K command bar: one field that starts or resumes today's workout,
- * opens a plan, records a run, finds this week's sessions and key lifts,
+ * opens a plan, records a run, finds this week's sessions and Progress trends,
  * opens a page or an exercise's guide. It drops in with
  * the spring and leaves in 120 ms; with reduced motion it fades.
  */
