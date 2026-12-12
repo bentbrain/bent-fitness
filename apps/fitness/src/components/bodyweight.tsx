@@ -1,35 +1,61 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import {
   displayLoad,
   formatDate,
-  toKg,
-  weightSchema,
+  dateSearch,
 } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import {
+  dailyWeights,
   defaultWeightChartRange,
   weightChartPoints,
   weightChartRanges,
   weightTrend,
 } from "@bent/fitness-contracts/progress";
 import type { WeightChartRange } from "@bent/fitness-contracts/progress";
+import {
+  parseWeighIn,
+  removeWeighIn,
+  roundedWeight,
+  saveWeighIn,
+  seenWeighIn,
+  shownWeight,
+  weighInCopy,
+  weighInEdit,
+  weighInMovedOn,
+  weighInOn,
+  weighInRefusal,
+  weighInValue,
+  weightLimits,
+} from "@bent/fitness-contracts/bodyweight";
+import type {
+  SeenWeighIn,
+  Weigh,
+  WeighInEdit,
+} from "@bent/fitness-contracts/bodyweight";
 import type { Sync } from "../sync";
+import { useAccount } from "./account-context";
 import { ChartPopover } from "./chart-popover";
 import { weighInDetail } from "./chart-details";
-import { DateNav } from "./date-nav";
+import { DateNav, focusDateCard } from "./date-nav";
 import { TextField } from "./fields";
+import { Icon } from "./icons";
 import { WeightAverage, WeightChartMarks, weightChart } from "./weight-chart";
 import { ProgressTabs } from "./progress-screen";
 import { ConfirmButton } from "./confirm";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
-import { removeSeen, seenTarget } from "./record-edit";
+import { seenTarget } from "./record-edit";
 import { cn } from "@bent/ui/utils";
 import { Page } from "./ui/page";
 import {
   ScreenHead,
+  SectionLabel,
+  emptyClass,
   mutedTextClass,
   recordButtonClass,
+  recordListClass,
   recordRowClass,
   recordTextClass,
   surfaceClass,
@@ -47,25 +73,109 @@ export function Bodyweight({
   date: string;
   settings: Settings;
 }) {
+  const { units } = settings;
+  const { today } = useAccount();
+  const [formDate, setFormDate] = useState(date);
+  const [weight, setWeight] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  // The version of the weigh-in Edit opened; saving checks it's still current.
+  const [editing, setEditing] = useState<WeighInEdit>();
   const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
-  const weights = sync.records
-    .flatMap((r) =>
-      r.data.kind === "weight"
-        ? [{ ...r.data, id: r.id, revision: r.revision, record: r }]
-        : [],
-    )
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const daily = weights.filter(
-    (w, i) => weights.findLastIndex((v) => v.date === w.date) === i,
-  );
+  const weightInput = useRef<HTMLInputElement>(null);
+  const dayHeading = useId();
+  const daily = dailyWeights(sync.records);
+  const onDay = weighInOn(sync.records, date);
   const points = weightChartPoints(daily, range);
   const chart = weightChart(points);
   const { lowest, highest, x, y } = chart;
-  const rounded = (kg: number) =>
-    (Math.round(displayLoad(kg, settings.units) * 10) / 10).toFixed(1);
-  const shown = (kg: number) => `${rounded(kg)} ${settings.units}`;
+  const shown = (kg: number) => shownWeight(kg, units);
   const { average } = weightTrend(daily);
+  const limits = weightLimits(units);
+
+  function save() {
+    const result = parseWeighIn(formDate, weight, units);
+    if ("error" in result) {
+      setError(result.error);
+      setNotice("");
+      return;
+    }
+    const outcome = saveWeighIn(sync, sync.records, result.data, editing);
+    if (outcome.result === "saved") {
+      setEditing(undefined);
+      setNotice(weighInCopy.saved(result.data.kg, units, result.data.date));
+      setFormDate(date);
+      setWeight("");
+      setError("");
+    } else if ("edit" in outcome) {
+      // A second Save replaces only the version now shown for the form's date.
+      setEditing(outcome.edit);
+      setNotice("");
+      setError(weighInRefusal(outcome.result, result.data.date));
+    } else {
+      // The save status at the top of the page says why; the form keeps
+      // what was typed.
+      setNotice("");
+      setError(weighInCopy.saveFailed);
+    }
+  }
+  /** Fills the form with a weigh-in, to save over the version shown. */
+  function edit(weigh: Weigh) {
+    setEditing(weighInEdit(sync.records, weigh.date));
+    setFormDate(weigh.date);
+    setWeight(weighInValue(weigh.kg, units));
+    setNotice("");
+    setError("");
+    weightInput.current?.focus();
+  }
+  /** Removes the weigh-in the person confirmed, only while it's still the version they saw. */
+  function remove(
+    weigh: Weigh,
+    seen: SeenWeighIn | undefined,
+    source: string | undefined,
+  ) {
+    const outcome = removeWeighIn(sync, seen);
+    if (outcome === "saved") {
+      setNotice(weighInCopy.removed(weigh.date));
+      setError("");
+      return;
+    }
+    setNotice("");
+    const message =
+      outcome === "changed"
+        ? weighInMovedOn.removeChanged
+        : outcome === "removed"
+          ? weighInMovedOn.removeRemoved
+          : undefined;
+    if (message) setError(message);
+    if (source === "agent")
+      throw new Error(
+        message ??
+          "The weigh-in wasn't removed. The save status at the top of the page shows why.",
+      );
+  }
+  /** The Remove button for a weigh-in, named `label`, which asks first. */
+  const removeButton = (weigh: Weigh, label: string) => {
+    const seen = seenWeighIn(sync.records, weigh.id);
+    return (
+      <ConfirmButton
+        appearance="ghost"
+        className={recordButtonClass}
+        aria-label={label}
+        question={{
+          title: weighInCopy.removeTitle,
+          description: weighInCopy.removeQuestion(weigh.date),
+          confirm: "Remove",
+        }}
+        agentConfirm={`Removes the weigh-in for ${formatDate(weigh.date)}`}
+        // Acts on the weigh-in the person saw, not a newer one.
+        target={seen && seenTarget(seen)}
+        onConfirm={(source) => remove(weigh, seen, source)}
+      >
+        Remove
+      </ConfirmButton>
+    );
+  };
   return (
     <Page
       className="block gap-0 wrap-normal"
@@ -77,8 +187,8 @@ export function Bodyweight({
       <DateNav path="/body" screen="body" className="mb-4" />
       <div className={cardClass}>
         <WeightAverage
-          value={average !== null ? rounded(average) : null}
-          units={settings.units}
+          value={average !== null ? roundedWeight(average, units) : null}
+          units={units}
         />
         {points.length > 0 && (
           <div
@@ -114,7 +224,7 @@ export function Bodyweight({
               y: y(w.kg),
             }))}
             detail={(index) =>
-              weighInDetail(points, index, settings.units, {
+              weighInDetail(points, index, units, {
                 kg: points[index]?.average ?? 0,
                 count: points[index]?.count ?? 0,
               })
@@ -136,59 +246,91 @@ export function Bodyweight({
           keys, to see each date's weigh-in, average and change.
         </p>
       )}
-      <form
-        className={cn(
-          cardClass,
-          "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5",
+      <section aria-labelledby={dayHeading} className="mb-4">
+        <SectionLabel id={dayHeading}>{weighInCopy.day(date)}</SectionLabel>
+        {onDay ? (
+          <div className={recordListClass}>
+            <div data-slot="list-row" className={recordRowClass}>
+              <span className={recordTextClass}>
+                <strong className="tabular-nums">{shown(onDay.kg)}</strong>
+                <p>{formatDate(onDay.date)}</p>
+              </span>
+              {/* Named apart from All weigh-ins' Remove for this date, so a
+                  browser agent's step finds one of them. */}
+              <Button
+                appearance="outline"
+                className={recordButtonClass}
+                aria-label="Edit this weigh-in"
+                onClick={() => edit(onDay)}
+              >
+                Edit
+              </Button>
+              {removeButton(onDay, "Remove this weigh-in")}
+            </div>
+          </div>
+        ) : (
+          <p className={cn(emptyClass, "mb-0")}>{weighInCopy.none}</p>
         )}
+      </section>
+      <form
+        className={cn(cardClass, "grid items-start gap-3.5 sm:grid-cols-2")}
         onSubmit={(e) => {
           e.preventDefault();
-          const f = e.currentTarget;
-          const data = new FormData(f);
-          const result = weightSchema.safeParse({
-            kind: "weight",
-            date: data.get("date"),
-            kg: toKg(Number(data.get("weight")), settings.units),
-          });
-          if (!result.success) {
-            setError("Enter a valid date and weight.");
-            return;
-          }
-          const existing = sync.records.find(
-            (r) => r.data.kind === "weight" && r.data.date === result.data.date,
-          );
-          if (sync.put(result.data, existing?.id)) {
-            f.reset();
-            setError("");
-          }
+          save();
         }}
       >
+        <h2 className="col-span-full m-0 text-card-title">
+          {weighInCopy.form}
+        </h2>
         <TextField
           label="Date"
           // Apart from the date card's "Choose date".
           context="weigh-in"
           name="date"
           type="date"
-          defaultValue={date}
+          value={formDate}
+          onValueChange={(next) => {
+            setFormDate(next);
+            setError("");
+          }}
           required
         />
         <TextField
-          label={`Weight · ${settings.units}`}
+          ref={weightInput}
+          label={`Weight · ${units}`}
           name="weight"
           type="number"
           inputMode="decimal"
-          min={Math.ceil(displayLoad(20, settings.units) * 10) / 10}
-          max={Math.floor(displayLoad(500, settings.units) * 10) / 10}
+          min={limits.min}
+          max={limits.max}
           step="0.01"
+          value={weight}
+          onValueChange={(next) => {
+            setWeight(next);
+            setError("");
+          }}
+          description={weighInCopy.hint(units)}
           required
         />
-        <Button type="submit" appearance="primary">
-          Save weigh-in
+        <Button
+          type="submit"
+          appearance="primary"
+          className="col-span-full sm:min-w-48 sm:justify-self-start"
+        >
+          {weighInCopy.save}
         </Button>
+        {/* Visually hidden while empty rather than removed, so screen
+            readers read the notice it gets. */}
+        <p
+          role="status"
+          className="col-span-full m-0 text-sm text-done-soft-foreground empty:sr-only"
+        >
+          {notice}
+        </p>
         {error && (
           <p
             role="alert"
-            className="col-span-full mt-0 mb-4 text-missed-soft-foreground"
+            className="col-span-full m-0 text-missed-soft-foreground"
           >
             {error}
           </p>
@@ -197,31 +339,44 @@ export function Bodyweight({
       <Disclosure className="mb-3" summary="All weigh-ins">
         {[...daily].reverse().map((w) => (
           <div data-slot="list-row" className={recordRowClass} key={w.id}>
-            <span className={recordTextClass}>{formatDate(w.date)}</span>
-            <strong className="font-[650]">
-              {displayLoad(w.kg, settings.units)} {settings.units}
-            </strong>
-            <ConfirmButton
-              appearance="ghost"
-              className={recordButtonClass}
-              aria-label={`Remove weigh-in ${formatDate(w.date)}`}
-              question={{
-                title: "Remove weigh-in?",
-                description: `Remove weigh-in for ${formatDate(w.date)}?`,
-                confirm: "Remove",
-              }}
-              agentConfirm={`Removes the weigh-in for ${formatDate(w.date)}`}
-              // Acts on the weigh-in the person saw, not a newer one.
-              target={seenTarget(w.record)}
-              onConfirm={(source) => {
-                if (!removeSeen(sync, w.record) && source === "agent")
-                  throw new Error(
-                    "The weigh-in wasn't removed. The save status at the top of the page shows why.",
-                  );
-              }}
+            <Button
+              className="-ml-2 flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-start transition-colors hover:bg-muted"
+              aria-current={w.date === date ? "date" : undefined}
+              render={
+                <Link
+                  to="/body"
+                  search={dateSearch(w.date, today)}
+                  // The day shows from the date card at the top, which
+                  // takes focus and announces it. A modified or middle
+                  // click opens a new tab and leaves this one as it is.
+                  onClick={(event) => {
+                    if (
+                      event.button === 0 &&
+                      !(
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                    )
+                      focusDateCard();
+                  }}
+                />
+              }
             >
-              Remove
-            </ConfirmButton>
+              <span className={recordTextClass}>{formatDate(w.date)}</span>
+              <strong className="font-[650] tabular-nums">
+                {displayLoad(w.kg, units)} {units}
+              </strong>
+              {/* The day the page shows, as aria-current tells screen
+                  readers. Every row keeps its space, so weights line up. */}
+              <Icon
+                name="check"
+                size={16}
+                className={cn("text-emphasis", w.date !== date && "invisible")}
+              />
+            </Button>
+            {removeButton(w, weighInCopy.remove(w.date))}
           </div>
         ))}
       </Disclosure>

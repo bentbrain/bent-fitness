@@ -1,5 +1,7 @@
-import { displayLoad, formatShortDate, loadTypeWording, toKg, weightSchema } from "@bent/fitness-contracts/domain";
-import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import { shownWeight } from "@bent/fitness-contracts/bodyweight";
+import type { Weigh } from "@bent/fitness-contracts/bodyweight";
+import { displayLoad, formatShortDate, loadTypeWording } from "@bent/fitness-contracts/domain";
+import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   defaultWeightChartRange,
   pointText,
@@ -8,21 +10,25 @@ import {
   weightTrend,
 } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries, WeightChartRange } from "@bent/fitness-contracts/progress";
-import { editStatus } from "../food/meals";
-import type { Opened } from "../food/meals";
 import type { PointLabel } from "../../ui/chartSelection";
 
 type Units = Settings["units"];
 
-/** A weight rounded to one decimal place, such as "80.4". */
-export function roundedWeight(kg: number, units: Units) {
-  return (Math.round(displayLoad(kg, units) * 10) / 10).toFixed(1);
-}
-
-/** A weight with its unit, such as "80.4 kg". */
-export function shownWeight(kg: number, units: Units) {
-  return `${roundedWeight(kg, units)} ${units}`;
-}
+// Weigh-in rules and wording shared with the website.
+export {
+  parseWeighIn,
+  removeWeighIn,
+  replacedWeighIn,
+  roundedWeight,
+  saveWeighIn,
+  seenWeighIn,
+  shownWeight,
+  weighInEdit,
+  weighInMovedOn,
+  weighInOn,
+  weightLimits,
+} from "@bent/fitness-contracts/bodyweight";
+export type { Weigh, WeighInEdit } from "@bent/fitness-contracts/bodyweight";
 
 /** A change in weight with its sign, such as "+0.4 kg"; "No change" when it rounds to zero. */
 export function weightChange(kg: number, units: Units) {
@@ -122,8 +128,6 @@ export function chartScale(values: number[], pad: number) {
   return { base, low, high, top: high - base + pad, shift: (value: number) => value - base };
 }
 
-export type Weigh = { id: string; date: string; kg: number };
-
 /** Whole days from one date to another. */
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
@@ -141,118 +145,4 @@ export function bodyChart(daily: Weigh[], range: WeightChartRange = defaultWeigh
     highest: points.length ? Math.max(...points.map((w) => w.kg)) : null,
     average: weightTrend(daily).average,
   };
-}
-
-/** The weights the entry form accepts, in the person's units. */
-export function weightLimits(units: Units) {
-  return {
-    min: Math.ceil(displayLoad(20, units) * 10) / 10,
-    max: Math.floor(displayLoad(500, units) * 10) / 10,
-  };
-}
-
-/** Checks a typed weigh-in. Returns the record to save or a message. */
-export function parseWeighIn(
-  date: string,
-  text: string,
-  units: Units,
-): { error: string } | { data: Extract<RecordEntry["data"], { kind: "weight" }> } {
-  const trimmed = text.trim().replace(",", ".");
-  const value = Number(trimmed);
-  const limits = weightLimits(units);
-  if (!trimmed || !Number.isFinite(value)) return { error: "Enter a valid date and weight." };
-  if (value < limits.min || value > limits.max)
-    return { error: `Enter a weight from ${limits.min} to ${limits.max} ${units}.` };
-  const result = weightSchema.safeParse({ kind: "weight", date, kg: toKg(value, units) });
-  return result.success ? { data: result.data } : { error: "Enter a valid date and weight." };
-}
-
-/** The latest weigh-in saved for a date, which a new weigh-in replaces. */
-export function weighInOn(records: RecordEntry[], date: string) {
-  let found: Weigh | undefined;
-  for (const record of records)
-    if (record.data.kind === "weight" && record.data.date === date) found = { id: record.id, date, kg: record.data.kg };
-  return found;
-}
-
-/** The record a new weigh-in for this date replaces, as the web app finds it. */
-export function replacedWeighIn(records: RecordEntry[], date: string) {
-  return records.find((r) => r.data.kind === "weight" && r.data.date === date)?.id;
-}
-
-type Weight = Extract<Entity, { kind: "weight" }>;
-
-/** The version of a weigh-in's record shown on screen, which Edit and Remove act on. */
-export function seenWeighIn(records: RecordEntry[], id: string): Opened<Weight> | undefined {
-  const record = records.find((r) => r.id === id);
-  return record?.data.kind === "weight" ? { id: record.id, revision: record.revision, data: record.data } : undefined;
-}
-
-type WeighInSync = {
-  latest(id: string): { revision: number; data: Entity | null };
-  put(data: Entity | null, id?: string, expectedRevision?: number): boolean;
-};
-
-/**
- * What became of a weigh-in removal: "changed" or "removed" when the record
- * moved on since the person saw it, so nothing was queued.
- */
-type WeighInResult = "saved" | "changed" | "removed" | "failed";
-
-/** Shown when an edit or removal was refused because the weigh-in moved on. */
-export const weighInMovedOn = {
-  saveChanged:
-    "This weigh-in changed since you opened it, so your edit wasn't saved. Check the weigh-in for this date, then save again to replace it.",
-  saveRemoved: "This weigh-in was removed since you opened it, so your edit wasn't saved. Save again to add it.",
-  removeChanged: "This weigh-in changed since you opened it, so it wasn't removed. Check it and try again.",
-  removeRemoved: "This weigh-in was already removed.",
-  saveExists: (date: string) => `There's already a weigh-in for ${date}. Save again to replace it.`,
-};
-
-/**
- * What an edit saves over: the version of a date's weigh-in the person saw,
- * or `seen: null` when they saw none for that date.
- */
-export type WeighInEdit = { date: string; seen: Opened<Weight> | null };
-
-/** The weigh-in shown for `date` as an edit's target. */
-export function weighInEdit(records: RecordEntry[], date: string): WeighInEdit {
-  const shown = weighInOn(records, date);
-  return { date, seen: (shown && seenWeighIn(records, shown.id)) ?? null };
-}
-
-/**
- * Saves a weigh-in. An edit saves only over the version of its date's
- * weigh-in the person saw: theirs at its revision and contents, or none.
- * When that weigh-in moved on, nothing is saved and `edit` is the version
- * now shown, which a second Save replaces only while it stays that version.
- * An edit moved to a date that has a weigh-in is refused as "exists" the
- * same way, so a second Save confirms replacing it. A new weigh-in
- * replaces the one saved for its date.
- */
-export function saveWeighIn(
-  sync: WeighInSync,
-  records: RecordEntry[],
-  data: Weight,
-  editing?: WeighInEdit,
-): { result: "saved" | "failed" } | { result: "changed" | "removed" | "exists"; edit: WeighInEdit } {
-  if (!editing) return { result: sync.put(data, replacedWeighIn(records, data.date)) ? "saved" : "failed" };
-  const edit = weighInEdit(records, data.date);
-  if (editing.date !== data.date) {
-    if (edit.seen) return { result: "exists", edit };
-    return { result: sync.put(data) ? "saved" : "failed" };
-  }
-  const { seen } = editing;
-  const current = seen ? editStatus(seen, sync.latest(seen.id)) : "current";
-  if (current !== "current" || (!seen && edit.seen)) return { result: edit.seen ? "changed" : "removed", edit };
-  if (!seen) return { result: sync.put(data) ? "saved" : "failed" };
-  return { result: sync.put(data, seen.id, seen.revision) ? "saved" : "failed" };
-}
-
-/** Removes the weigh-in the person saw, only while it's still that version. */
-export function removeWeighIn(sync: WeighInSync, seen: Opened<Weight> | undefined): WeighInResult {
-  if (!seen) return "removed";
-  const status = editStatus(seen, sync.latest(seen.id));
-  if (status !== "current") return status;
-  return sync.put(null, seen.id, seen.revision) ? "saved" : "failed";
 }

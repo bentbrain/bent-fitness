@@ -9,6 +9,7 @@
     "./appearance": "./src/appearance.ts",
     "./domain": "./src/domain.ts",
     "./progress": "./src/progress.ts",
+    "./bodyweight": "./src/bodyweight.ts",
     "./key-lifts": "./src/key-lifts.ts",
     "./search": "./src/search.ts",
     "./guides": "./src/guides.ts",

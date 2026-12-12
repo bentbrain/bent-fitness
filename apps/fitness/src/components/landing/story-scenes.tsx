@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { weighInCopy } from "@bent/fitness-contracts/bodyweight";
 import { dateNav } from "@bent/fitness-contracts/date-nav";
 import type { DateScreen } from "@bent/fitness-contracts/date-nav";
 import {
@@ -423,7 +424,7 @@ const weighIns = [
 }));
 
 /** How many weigh-ins the open All weigh-ins list shows. */
-const listed = 4;
+const listed = 2;
 
 /**
  * A size for the chart's labels in its 600-unit box that draws them at
@@ -452,8 +453,9 @@ function useChartLabelSize() {
 
 /**
  * Bodyweight, as the page shows it: the tabs, the date card, the card with
- * the latest 7 weigh-ins' average over the chart, and the newest weigh-ins
- * under All weigh-ins, opened.
+ * the latest 7 weigh-ins' average over the chart, the day's weigh-in with
+ * Edit and Remove, and the newest weigh-ins under All weigh-ins, opened,
+ * with a check on the day shown.
  */
 function BodyweightScene({ after }: { after: boolean }) {
   const points = weightAverages(after ? weighIns : weighIns.slice(0, -1));
@@ -502,6 +504,27 @@ function BodyweightScene({ after }: { after: boolean }) {
           )}
         </svg>
       </Panel>
+      <div className="grid gap-1.5">
+        <span className="px-0.5 font-bold">{weighInCopy.day(storyDay)}</span>
+        {today ? (
+          <Panel className={cn("flex items-center gap-2 px-3 py-2", arrived)}>
+            <span className="grid min-w-0 flex-1">
+              <strong className="font-[650] tabular-nums">{today.kg} kg</strong>
+              <span className="truncate text-[0.625rem] text-muted-foreground">
+                {formatDate(today.date)}
+              </span>
+            </span>
+            <span className="rounded-full border border-border-strong px-2.5 py-1 font-semibold">
+              Edit
+            </span>
+            <span className="font-semibold">Remove</span>
+          </Panel>
+        ) : (
+          <Panel className="border-dashed border-border-strong px-3 py-3 text-muted-foreground">
+            {weighInCopy.none}
+          </Panel>
+        )}
+      </div>
       <div className="grid px-0.5">
         <span className="flex items-center gap-2 py-1 font-semibold before:flex-none before:rotate-90 before:border-y-[5px] before:border-l-8 before:border-y-transparent before:border-l-current before:content-['']">
           All weigh-ins
@@ -513,16 +536,15 @@ function BodyweightScene({ after }: { after: boolean }) {
             .map((weighIn) => (
               <div
                 key={weighIn.date}
-                className={cn(
-                  "-mx-0.5 flex items-center gap-2 px-0.5 py-2",
-                  weighIn === today && arrived,
-                )}
+                className="-mx-0.5 flex items-center gap-2 px-0.5 py-2"
               >
                 <span className="flex-1">{formatDate(weighIn.date)}</span>
-                {weighIn === today && <Badge variant="volt">New</Badge>}
                 <strong className="font-[650] tabular-nums">
                   {weighIn.kg} kg
                 </strong>
+                {weighIn.date === storyDay && (
+                  <Icon name="check" size={14} className="text-emphasis" />
+                )}
               </div>
             ))}
         </div>

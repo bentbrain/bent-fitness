@@ -1,4 +1,11 @@
-import { Field, FieldLabel, Input, Segments, Select } from "@bent/ui/sdk/field";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+  Segments,
+  Select,
+} from "@bent/ui/sdk/field";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@bent/ui/utils";
 import { useAgentCheck } from "./agent-hooks";
@@ -98,11 +105,14 @@ export function TextField({
   id,
   value,
   defaultValue,
+  description,
   layout = "stack",
   ...props
 }: Omit<ComponentProps<typeof Input>, "onChange" | "value" | "defaultValue"> & {
   label: string;
   context?: string;
+  /** Guidance under the field, which also describes it. */
+  description?: string;
   keepFilled?: boolean;
   /** `row` puts the label and value side by side, as in a settings list. */
   layout?: "stack" | "row";
@@ -140,6 +150,11 @@ export function TextField({
           defaultValue === undefined ? undefined : String(defaultValue)
         }
       />
+      {description && (
+        <FieldDescription className="m-0 text-meta text-muted-foreground">
+          {description}
+        </FieldDescription>
+      )}
     </Field>
   );
 }
