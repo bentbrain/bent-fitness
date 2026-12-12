@@ -16,7 +16,7 @@ const strengthPoints = [
 ];
 const strengthNote = "Keep your paired iPhone within reach so each set saves.";
 const runLede =
-  "Plan runs in segments like warm-up, tempo, recovery and cool-down.";
+  "Plan a run in steps, then start it on Apple Watch even when iPhone is out of reach. Pause halfway tracking for a detour and resume it when you rejoin your route.";
 /**
  * What the Watch says aloud, word for word, from RunPlan.Step.instruction,
  * RunSplits and the pace feedback in the Watch app.

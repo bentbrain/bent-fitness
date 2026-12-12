@@ -7,10 +7,6 @@ import WatchKit
 final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
   @Published private(set) var plan: RunPlan?
   @Published private(set) var starting = false
-  /// True while iPhone loads today's plan before a run starts.
-  @Published private(set) var checking = false
-  /// A run Fitness couldn't check, waiting for the runner to start it anyway or cancel.
-  @Published var uncheckedStart: RunPlan?
   @Published private(set) var waitingToStart = false
   @Published private(set) var paused = false
   @Published private(set) var saving = false
@@ -54,9 +50,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   private var pendingStartTimer: Task<Void, Never>?
   private var watchForeground = false
   private var startedAt: Date?
-  private let halfwayLegKey = "build.bent.fitness.halfwayLeg"
   private let stepIndexKey = "build.bent.fitness.runStep.index"
-  private var halfwayLegRequested = false
   private var pauseRequested = false
   private var clock: Task<Void, Never>?
   private var collecting = false
@@ -64,7 +58,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   /// Identifies the run that sent a cue. A new run ignores answers about earlier cues.
   private(set) var cueRun = UUID()
   var splits = RunSplits()
-  private let halfwayCue = "Halfway. Turn around here if you're retracing your route."
 
   private struct Checkpoint: Codable {
     let startedAt: Date
@@ -114,9 +107,9 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  func start(_ run: RunPlan) async {
-    guard !starting, session == nil, !saving, run.isCurrent else { return }
-    guard readyToStart(run) else { return }
+  func start(_ chosen: RunPlan) async {
+    guard !starting, session == nil, !saving, chosen.isCurrent,
+      let run = readyToStart(chosen) else { return }
     guard coordinator.begin(.run) else {
       queuePendingStart(run, waitingForSession: true)
       return
@@ -137,10 +130,10 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         message = "Allow Fitness to save workouts in Apple Health, then try again."
         return
       }
-      guard session == nil, readyToStart(run) else { return }
+      guard session == nil, readyToStart(run) != nil else { return }
       prepareRoute()
       await route?.requestPermissionBeforeStart()
-      guard session == nil, readyToStart(run) else {
+      guard session == nil, let run = readyToStart(run) else {
         route = nil
         return
       }
@@ -160,7 +153,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       progress = RunProgress()
       progress.beginRecording(at: start)
       countdown = RunStepCountdown()
-      halfway = run.distanceGoalMetres.map { HalfwayTracking(goalMetres: $0, start: start) }
+      halfway = run.distanceGoalMetres.map { HalfwayTracking(goalMetres: $0) }
       seconds = 0
       lastInstructionSeconds = 0
       metres = 0
@@ -329,11 +322,13 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
 
   func toggleHalfwayTracking() {
     guard collecting, !saving, !paused, !pauseRequested, session?.state == .running,
-      halfway?.announced == false, halfway?.pendingLeg == nil else { return }
-    halfway?.togglePause(at: .now)
+      halfway?.announced == false, let builder else { return }
+    metres = max(metres, recordedDistance(builder))
+    halfway?.togglePause(at: metres)
     saveCheckpoint()
-    if let builder { updateHalfway(builder, workoutMetres: recordedDistance(builder)) }
     WKInterfaceDevice.current().play(.click)
+    // A long detour can put the runner past the adjusted turnaround.
+    updateProgress()
   }
 
   func finish() {
@@ -350,45 +345,20 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  private func updateHalfway(_ builder: HKLiveWorkoutBuilder, workoutMetres: Double) {
-    guard let session, session.state == .running, !pauseRequested,
-      let tracking = halfway, !tracking.announced else { return }
-
-    let current = builder.currentWorkoutActivity
-    let currentNumber = current?.metadata?[halfwayLegKey] as? Int
-    if let pending = tracking.pendingLeg {
-      if currentNumber == pending.number {
-        _ = halfway?.confirmLeg(pending.number)
-        halfwayLegRequested = false
-        saveCheckpoint()
-      } else if !halfwayLegRequested, session.currentActivity.metadata?[halfwayLegKey] as? Int != pending.number {
-        halfwayLegRequested = true
-        session.beginNewActivity(configuration: session.workoutConfiguration, date: pending.date,
-          metadata: [halfwayLegKey: pending.number])
-      }
-      return
-    }
-    guard workoutMetres >= tracking.goalMetres / 2, current != nil else { return }
-    let legs = halfwayLegs(builder)
-    if tracking.hasReachedTurnaround(workoutMetres: workoutMetres, legs: legs), session.state == .running {
-      halfway?.markAnnounced()
-      saveCheckpoint()
-      instruction(halfwayCue)
-    }
-  }
-
   private func recordedDistance(_ builder: HKLiveWorkoutBuilder) -> Double {
     builder.statistics(for: distance)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
   }
 
   private func updateProgress() {
     guard collecting, !paused, !saving, let builder else { return }
-    let workoutMetres = recordedDistance(builder)
-    metres = max(metres, workoutMetres)
+    metres = max(metres, recordedDistance(builder))
     let date = Date()
     let elapsed = builder.elapsedTime(at: date)
     seconds = max(seconds, elapsed)
-    updateHalfway(builder, workoutMetres: workoutMetres)
+    if !pauseRequested, session?.state == .running, let cue = halfway?.takeCue(at: metres) {
+      saveCheckpoint()
+      instruction(cue)
+    }
     weather?.update(near: route?.firstLocation)
     keepPhoneReady()
     if let step, progress.remaining(step, seconds: seconds, metres: metres) <= 0 {
@@ -404,7 +374,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         saveCheckpoint()
       }
     }
-    updateSplits(legs: halfway.map { $0.announced ? [] : halfwayLegs(builder) } ?? [])
+    updateSplits()
   }
 
   private func saveSegments(_ builder: HKLiveWorkoutBuilder) async -> Bool {
@@ -490,7 +460,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     plan = nil
     paceFeedback = nil
     halfway = nil
-    halfwayLegRequested = false
     pauseRequested = false
     paused = false
     saving = false
@@ -518,7 +487,6 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
         }
       case .running:
         paused = workoutSession.state == .paused
-        if fromState == .paused { halfwayLegRequested = false }
         if !paused {
           route?.resume(at: date)
           altimeter?.resume()
@@ -563,38 +531,6 @@ extension RunWorkout {
   func report(_ text: String) {
     message = text
   }
-
-  /// Starts the run the Watch shows once iPhone has loaded today's plan from Fitness and it
-  /// still has this run, unchanged. A run the plan no longer has never starts. When iPhone
-  /// can't load the plan, the runner chooses whether to start it anyway.
-  func startChecked(_ chosen: RunPlan, phone: WatchConnection = .shared) async {
-    guard !checking, !starting, session == nil, !saving else { return }
-    checking = true
-    message = nil
-    uncheckedStart = nil
-    // A reply to a request made before the tap could predate a change, so ask again.
-    let answer = await phone.requestSnapshot(afterNow: true)
-    checking = false
-    // Without iPhone's reply, the Watch's copy may predate a run iPhone just sent. A reply
-    // from an iPhone that couldn't reach Fitness still shows a change iPhone knows about.
-    guard answer.answered else {
-      uncheckedStart = chosen
-      return
-    }
-    let confirmed = answer.fresh && phone.snapshotFreshness == .confirmed
-    let decision = RunStartCheck.decide(chosen: chosen, latest: phone.snapshot, confirmed: confirmed)
-    switch decision {
-    case .start(let latest): await start(latest)
-    case .unconfirmed(let latest): uncheckedStart = latest
-    default: message = decision.refusal
-    }
-  }
-
-  /// Starts the run Fitness couldn't check, after the runner chose Start anyway.
-  func startUnchecked(_ run: RunPlan) async {
-    uncheckedStart = nil
-    await start(run)
-  }
 }
 
 private extension RunWorkout {
@@ -624,23 +560,26 @@ private extension RunWorkout {
     waitingToStart = false
   }
 
-  func readyToStart(_ run: RunPlan) -> Bool {
-    if let snapshot = WatchConnection.shared.snapshot, snapshot.scope != run.scope {
-      message = "Open Fitness on iPhone to load today's run."
-      return false
-    }
-    // iPhone may have sent a newer plan while the run waited to start.
-    if let refusal = RunStartCheck.refusal(of: run, latest: WatchConnection.shared.snapshot) {
+  /// Use the plan already on the Watch, including any updates received during permissions.
+  func readyToStart(_ chosen: RunPlan) -> RunPlan? {
+    let latest = WatchConnection.shared.snapshot
+    let decision = RunStartCheck.decide(chosen: chosen, latest: latest)
+    guard case .start(let run) = decision else {
       clearPendingStart()
-      message = refusal
-      return false
+      message = decision.refusal
+      return nil
+    }
+    if let latest, latest.scope != run.scope {
+      clearPendingStart()
+      message = "Open Fitness on iPhone to load today's run."
+      return nil
     }
     guard watchForeground else {
       queuePendingStart(run, waitingForSession: false)
-      return false
+      return nil
     }
     clearPendingStart()
-    return true
+    return run
   }
 
   func startPendingRun() {
@@ -666,20 +605,6 @@ private extension RunWorkout {
     }
     let run = pendingStart.plan
     clearPendingStart()
-    // The plan may have changed while the run waited, so check it again.
-    Task { await startChecked(run) }
-  }
-}
-
-extension RunWorkout {
-  /// The distance of each halfway leg so far, from the workout's activities.
-  fileprivate func halfwayLegs(_ builder: HKLiveWorkoutBuilder) -> [HalfwayTracking.LegDistance] {
-    let current = builder.currentWorkoutActivity
-    let ended = builder.workoutActivities.filter { $0.endDate != nil && $0.uuid != current?.uuid }
-    return (ended + [current].compactMap { $0 }).compactMap { activity in
-      guard let number = activity.metadata?[halfwayLegKey] as? Int else { return nil }
-      let metres = activity.statistics(for: distance)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
-      return .init(number: number, metres: metres)
-    }
+    Task { await start(run) }
   }
 }

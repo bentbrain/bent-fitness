@@ -95,9 +95,9 @@ extension RunWorkout {
 
   /// Announces a kilometre split that no planned cue will carry. Splits wait through
   /// a step's final seconds.
-  func updateSplits(legs: [HalfwayTracking.LegDistance]) {
+  func updateSplits() {
     let plannedCueIn = splits.plannedCueIn(
-      stepCueIn: stepCueIn(), halfway: halfway, legs: legs, seconds: seconds, metres: metres)
+      stepCueIn: stepCueIn(), halfway: halfway, seconds: seconds, metres: metres)
     guard let split = splits.update(
       seconds: seconds, metres: metres, plannedCueIn: plannedCueIn, holding: holdsCuesForStepChange) else { return }
     announce(split.announcement)

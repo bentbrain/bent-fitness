@@ -44,12 +44,12 @@ final class RunStartCheckTests: XCTestCase {
     return try JSONDecoder().decode(WorkoutSnapshot.self, from: JSONSerialization.data(withJSONObject: fields))
   }
 
-  func testAConfirmedPlanStartsItsLatestCopy() throws {
+  func testStartUsesTheLatestMatchingCopyOnTheWatch() throws {
     let chosen = try plan(run(added))
     // iPhone reopened since, so the latest copy belongs to a new sign-in scope.
     let latest = try snapshot(running: run(added, scope: "second"), scope: "second")
     XCTAssertEqual(
-      RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true),
+      RunStartCheck.decide(chosen: chosen, latest: latest),
       .start(try plan(run(added, scope: "second")))
     )
   }
@@ -58,110 +58,103 @@ final class RunStartCheckTests: XCTestCase {
     let chosen = try plan(run(added))
     let replaced = try snapshot(running: run(other, name: "Easy with strides"))
     let restDay = try snapshot(running: nil)
-    for confirmed in [true, false] {
-      // A copy iPhone sent after the Watch showed the run outranks the one it showed,
-      // even when iPhone couldn't reach Fitness.
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: replaced, confirmed: confirmed), .removed)
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay, confirmed: confirmed), .removed)
-    }
+    // A copy iPhone sent after the Watch showed the run outranks the one it showed,
+    // even when iPhone couldn't reach Fitness.
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: replaced), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay), .removed)
     let nextDay = try snapshot(running: run(added, day: "2026-12-09"))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nextDay, confirmed: true), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nextDay), .removed)
   }
 
   func testAChangedRunWaitsForTheRunnerToCheckIt() throws {
     let chosen = try plan(run(added))
     let shorter = try snapshot(running: run(added, metres: 6000))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter, confirmed: true), .changed)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter, confirmed: false), .changed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter), .changed)
   }
 
-  func testAPlanFitnessCouldNotCheckAsksFirst() throws {
+  func testStartUsesTheRunOnTheWatchWithoutAPhoneReply() throws {
     let chosen = try plan(run(added))
     let cached = try snapshot(running: run(added))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: cached, confirmed: false), .unconfirmed(chosen))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nil, confirmed: false), .unconfirmed(chosen))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: cached), .start(chosen))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: nil), .start(chosen))
     // iPhone sends a placeholder before it loads the plan. It doesn't say the run was removed.
     let loading = try snapshot(running: nil, runsDay: nil)
-    for confirmed in [true, false] {
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: loading, confirmed: confirmed), .unconfirmed(chosen))
-    }
-    XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: loading))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: loading), .start(chosen))
+    XCTAssertNil(RunStartCheck.decide(chosen: chosen, latest: loading).refusal)
     // Without a voice scope, a new sign-in scope can't tell an iPhone restart from another account.
     let unscoped = try plan(run(added, voice: nil))
     let reopened = try snapshot(running: run(added, scope: "second", voice: nil), scope: "second")
-    XCTAssertEqual(RunStartCheck.decide(chosen: unscoped, latest: reopened, confirmed: true), .unconfirmed(unscoped))
+    XCTAssertEqual(RunStartCheck.decide(chosen: unscoped, latest: reopened), .start(unscoped))
   }
 
   func testAnotherAccountsMatchingRunNeverStarts() throws {
     let chosen = try plan(run(added))
     let otherAccount = try snapshot(running: run(added, scope: "second", voice: "someone"), scope: "second")
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: otherAccount, confirmed: true), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: otherAccount), .removed)
   }
 
   func testALaterRunOfTheDayStartsWhileTheSnapshotNamesIt() throws {
     let chosen = try plan(run(other, name: "Tempo"))
     let listed = try snapshot(running: run(added), ids: [added, other.uppercased()])
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: listed, confirmed: true), .start(chosen))
-    XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: listed))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: listed), .start(chosen))
+    XCTAssertNil(RunStartCheck.decide(chosen: chosen, latest: listed).refusal)
     let removed = try snapshot(running: run(added))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed, confirmed: true), .removed)
-    XCTAssertEqual(RunStartCheck.refusal(of: chosen, latest: removed), "This run isn't in today's plan any more.")
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed).refusal, "This run isn't in today's plan any more.")
     // An older iPhone build sends only the first run, which says nothing about the others.
     let legacy = try snapshot(running: run(added), runsDay: nil)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: legacy, confirmed: true), .unconfirmed(chosen))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: legacy), .start(chosen))
   }
 
   func testALaterRunOfTheDayIsCheckedByItsSteps() throws {
     let chosen = try plan(run(other, name: "Tempo"))
     let first = run(added)
     let same = try snapshot(running: first, ids: [added, other], options: [first, run(other, name: "Tempo")])
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same, confirmed: true), .start(chosen))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same), .start(chosen))
     // Another device changed the later run after iPhone sent it.
     let shorter = try snapshot(
       running: first, ids: [added, other], options: [first, run(other, name: "Tempo", metres: 6000)]
     )
-    for confirmed in [true, false] {
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter, confirmed: confirmed), .changed)
-    }
-    XCTAssertEqual(RunStartCheck.refusal(of: chosen, latest: shorter), "Today's run changed. Check it, then start again.")
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter), .changed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: shorter).refusal, "Today's run changed. Check it, then start again.")
     // iPhone reopened since, so the later run's latest copy carries the new sign-in.
     let reopened = try snapshot(
       running: run(added, scope: "second"), scope: "second", ids: [added, other],
       options: [run(added, scope: "second"), run(other, name: "Tempo", scope: "second")]
     )
     XCTAssertEqual(
-      RunStartCheck.decide(chosen: chosen, latest: reopened, confirmed: true),
+      RunStartCheck.decide(chosen: chosen, latest: reopened),
       .start(try plan(run(other, name: "Tempo", scope: "second")))
     )
     let removed = try snapshot(running: first, ids: [added], options: [first, run("9a1c0b6e-2f4d-4e8a-b1c3-5d6e7f809a1b")])
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed, confirmed: true), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed), .removed)
   }
 
   func testARunFitnessChangedBehindAPlanChangeIsCalledChanged() throws {
     let chosen = try plan(run(added))
-    let unsent = [WorkoutSnapshot.settingsId]
+    let unsent = ["00000000-0000-4000-8000-000000000001"]
     // iPhone's copy leaves the run out, because Fitness has it with other steps.
     let onlyRun = try snapshot(running: nil, pending: unsent, changed: [added.uppercased()], voice: "runner")
     let laterRun = try snapshot(running: run(other), ids: [other], pending: unsent, changed: [added], voice: "runner")
     for latest in [onlyRun, laterRun] {
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true), .changed)
+      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest), .changed)
     }
     // The regular run, which an older plan leaves without an id.
     let regular = "00000000-0000-4000-8000-000000000070"
     let changedRegular = try snapshot(running: nil, pending: unsent, changed: [regular], voice: "runner")
-    XCTAssertEqual(RunStartCheck.decide(chosen: try plan(run(nil)), latest: changedRegular, confirmed: true), .changed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: try plan(run(nil)), latest: changedRegular), .changed)
     // Another account's changed session, or a run Fitness removed, still counts as removed.
     let someoneElse = try snapshot(running: nil, scope: "second", pending: unsent, changed: [added], voice: "someone")
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: someoneElse, confirmed: true), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: someoneElse), .removed)
     let removed = try snapshot(running: nil, pending: unsent, changed: [other], voice: "runner")
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed, confirmed: true), .removed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: removed), .removed)
   }
 
   func testTheRegularRunMatchesOnceFitnessGivesItAnId() throws {
     let regular = "00000000-0000-4000-8000-000000000070"
     let chosen = try plan(run(nil))
     let latest = try snapshot(running: run(regular))
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true), .start(try plan(run(regular))))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest), .start(try plan(run(regular))))
   }
 
   func testSessionsMatchByIdWhateverTheCase() throws {
@@ -171,7 +164,7 @@ final class RunStartCheckTests: XCTestCase {
     // Before sessions had ids, a day had one session, so a renamed run is the same session.
     XCTAssertTrue(try plan(run(nil)).sameSession(as: try plan(run(nil, name: "Tempo"))))
     let renamed = try snapshot(running: run(nil, name: "Tempo"), runsDay: nil)
-    XCTAssertEqual(RunStartCheck.decide(chosen: try plan(run(nil)), latest: renamed, confirmed: true), .changed)
+    XCTAssertEqual(RunStartCheck.decide(chosen: try plan(run(nil)), latest: renamed), .changed)
   }
 
   func testOnlyTheRunItselfDecidesWhetherItChanged() throws {
@@ -180,39 +173,36 @@ final class RunStartCheckTests: XCTestCase {
     var numbered = run(added)
     numbered["label"] = "Easy 8 km (1 of 2)"
     let latest = try snapshot(running: numbered, ids: [added, other])
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest, confirmed: true), .start(try plan(numbered)))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: latest), .start(try plan(numbered)))
   }
 
   func testAnotherDayOrAWorkoutInProgressStopsTheRun() throws {
     let chosen = try plan(run(added))
     // A time zone change can make it another day for the account before the run expires.
     let movedDay = try snapshot(running: nil, runsDay: "2026-12-09")
-    for confirmed in [true, false] {
-      XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: movedDay, confirmed: confirmed), .removed)
-    }
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: movedDay), .removed)
     let busy = try snapshot(running: nil, runsDay: nil, workout: true)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: busy, confirmed: false), .workoutInProgress)
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: busy), .workoutInProgress)
     XCTAssertEqual(
-      RunStartCheck.refusal(of: chosen, latest: busy), "Finish the workout in progress on iPhone, then start the run."
+      RunStartCheck.decide(chosen: chosen, latest: busy).refusal, "Finish the workout in progress on iPhone, then start the run."
     )
   }
 
-  func testAPlanChangeFitnessHasNotSavedAsksFirst() throws {
+  func testPendingChangesDoNotRequireConfirmation() throws {
     let chosen = try plan(run(added))
     let unsent = ["00000000-0000-4000-8000-000000000001".uppercased()]
     let same = try snapshot(running: run(added), pending: unsent)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same, confirmed: true), .unconfirmed(chosen))
-    // Start anyway still goes ahead, and a run iPhone's copy left out still never starts.
-    XCTAssertNil(RunStartCheck.refusal(of: chosen, latest: same))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: same), .start(chosen))
+    // A run removed from the plan still cannot start.
+    XCTAssertNil(RunStartCheck.decide(chosen: chosen, latest: same).refusal)
     let restDay = try snapshot(running: nil, pending: unsent)
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay, confirmed: true), .removed)
-    // After iPhone reopens, Start anyway starts iPhone's copy, which carries the new sign-in.
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: restDay), .removed)
+    // Use the current sign-in after iPhone reopens.
     let reopened = try snapshot(running: run(added, scope: "second"), scope: "second", pending: unsent)
     XCTAssertEqual(
-      RunStartCheck.decide(chosen: chosen, latest: reopened, confirmed: true), .unconfirmed(try plan(run(added, scope: "second")))
+      RunStartCheck.decide(chosen: chosen, latest: reopened), .start(try plan(run(added, scope: "second")))
     )
-    // Another record waiting to send leaves the plan confirmed.
     let workout = try snapshot(running: run(added), pending: [other])
-    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: workout, confirmed: true), .start(try plan(run(added))))
+    XCTAssertEqual(RunStartCheck.decide(chosen: chosen, latest: workout), .start(try plan(run(added))))
   }
 }

@@ -75,8 +75,6 @@ export type Sync = SyncState & {
   latest: SyncEngine["latest"];
   getRecords: () => SyncState["records"];
   getCloudSettings: () => SyncState["cloudSettings"];
-  /** Whether a settings change on this iPhone hasn't reached Fitness yet. */
-  getProfilePending: () => boolean;
   retry: () => Promise<boolean>;
   refresh: () => Promise<boolean>;
   useCloud: () => Promise<void>;
@@ -222,7 +220,6 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       latest: (id) => engine.latest(id),
       getRecords: () => engine.getState().records,
       getCloudSettings: () => engine.getState().cloudSettings,
-      getProfilePending: () => engine.getState().profilePending,
       retry: () => engine.retry(),
       refresh: () => engine.refresh(),
       useCloud: () => engine.useCloud(),

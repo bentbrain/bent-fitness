@@ -125,16 +125,13 @@ struct RunSplits: Codable {
 
 extension RunSplits {
   /// Seconds until the next planned cue: `stepCueIn` from the step countdown, or the
-  /// halfway cue when the current pace can estimate it. `legs` are the halfway legs
-  /// so far, so the turnaround allows for detours.
+  /// halfway cue when the current pace can estimate it.
   func plannedCueIn(
-    stepCueIn: Double?, halfway: HalfwayTracking?, legs: [HalfwayTracking.LegDistance] = [],
-    seconds: Double, metres: Double
+    stepCueIn: Double?, halfway: HalfwayTracking?, seconds: Double, metres: Double
   ) -> Double? {
     var estimates: [Double?] = [stepCueIn]
     if let halfway, !halfway.announced, !halfway.paused {
-      // A turnaround reached but not yet confirmed by HealthKit's leg totals is due now.
-      let turnaround = halfway.turnaroundMetres(legs: legs)
+      let turnaround = halfway.turnaroundMetres
       estimates.append(turnaround > metres ? secondsToCover(turnaround - metres, seconds: seconds, metres: metres) : 0)
     }
     return estimates.compactMap { $0 }.min()
