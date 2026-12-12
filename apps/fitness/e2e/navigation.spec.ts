@@ -3155,7 +3155,9 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
     .click();
   await expect(page).toHaveTitle("Progress · Fitness · bent.build");
   await expect(
-    page.getByText("Finish a workout or an easy run with a distance to see your trends here."),
+    page.getByText(
+      "Finish a workout or an easy run with a distance to see your trends here.",
+    ),
   ).toBeVisible();
   await expect(
     page.getByText("No weigh-ins yet.", { exact: false }),
