@@ -697,7 +697,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
           <Button
             appearance="outline"
             size="icon"
-            aria-label={nav.previous.label}
+            aria-label={`${nav.previous.label}, week editor`}
             disabled={!nav.previous.date}
             onClick={() => nav.previous.date && setDate(nav.previous.date)}
           >
@@ -709,7 +709,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
           <Button
             appearance="outline"
             size="icon"
-            aria-label={nav.next.label}
+            aria-label={`${nav.next.label}, week editor`}
             disabled={!nav.next.date}
             onClick={() => nav.next.date && setDate(nav.next.date)}
           >
@@ -887,7 +887,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
             >
               <Button
                 onClick={() => setDate(day)}
-                aria-label={formatDate(day)}
+                aria-label={`Select ${formatDate(day)}`}
                 aria-current={day === date ? "date" : undefined}
                 className="flex min-h-10 w-16.5 flex-none items-center gap-1.5 rounded-sm text-foreground no-underline"
               >
