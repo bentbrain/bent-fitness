@@ -267,7 +267,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
       }))
     )
       return;
-    if (save())
+    if (current.current.save())
       void navigate({
         to: "/run",
         search: { ...dateSearch(day, today), addSession: true },
@@ -330,16 +330,18 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
     data: settings,
   };
   const weekRange = formatWeekRange(monday, today);
-  // Read by the window's pointer listeners between renders.
+  // A workout can sync while a drag or a save confirmation is in progress.
   const current = useRef<{
     rows: typeof rows;
     move: typeof move;
+    save: typeof save;
     lift?: (active: Press) => void;
-  }>({ rows, move });
-  current.current.rows = rows;
-  current.current.move = move;
+  }>({ rows, move, save });
 
   useLayoutEffect(() => {
+    current.current.rows = rows;
+    current.current.move = move;
+    current.current.save = save;
     if (!focusKey.current) return;
     const handle = handles.current.get(focusKey.current);
     handle?.focus({ preventScroll: true });
@@ -1076,7 +1078,8 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
             target={seenTarget(seenPlan)}
             agentConfirm="Saves all changes and opens the repeating schedule"
             onConfirm={() => {
-              if (save()) void navigate({ to: "/schedule", search: {} });
+              if (current.current.save())
+                void navigate({ to: "/schedule", search: {} });
             }}
           >
             {weekCopy.schedule}

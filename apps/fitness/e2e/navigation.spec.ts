@@ -3322,6 +3322,43 @@ async function storedTypedValues(page: Page, key: string) {
   return fields;
 }
 
+for (const destination of ["Structured run", "Edit the repeating schedule"]) {
+  test(`Save and continue keeps the draft when activity syncs before opening ${destination}`, async ({
+    page,
+  }) => {
+    const plan = (await records(page)).find((r) => r.data.kind === "settings");
+    if (plan?.data.kind !== "settings") throw Error("Missing settings");
+    const today = localDate(plan.data.timezone);
+    await chooseDate(page, today);
+    const editor = await editWeek(page);
+    const add = async (name: string) => {
+      await editor.getByRole("button", { name: "Add session" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await add("Easy run");
+    if (destination === "Structured run") await add(destination);
+    else await editor.getByRole("button", { name: destination }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+
+    // Another tab's save triggers a reload while the question stays open.
+    await storeHealthRun(page, today);
+    await page.evaluate(
+      (key) => window.dispatchEvent(new StorageEvent("storage", { key })),
+      pendingPrefix(await ownerId(page), 2) + "probe",
+    );
+    await expect(
+      editor.locator(`[data-day="${today}"] [data-session-locked]`).first(),
+    ).toBeAttached();
+    await answer(page, "Save and continue");
+    await expect(editor.getByRole("alert")).toContainText("now locked");
+    await editor.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor).toBeHidden();
+    expect((await records(page)).find((r) => r.id === plan.id)).toEqual(plan);
+  });
+}
+
 test("week changes stay in one draft until Save, Cancel or Escape", async ({
   page,
 }) => {
