@@ -3,6 +3,7 @@ import {
   parseWeighIn,
   removeWeighIn,
   replacedWeighIn,
+  restoreWeighIn,
   saveWeighIn,
   seenWeighIn,
   shownWeight,
@@ -10,6 +11,7 @@ import {
   weighInEdit,
   weighInOn,
   weighInRefusal,
+  weighInRemovalVisible,
   weighInValue,
   weightLimits,
 } from "../src/bodyweight";
@@ -77,8 +79,9 @@ function account(...entries: [number, Entity, number?][]) {
           updatedAt: "2026-11-20T00:00:00.000Z",
         });
     },
-    refuseSaves() {
-      refuse = true;
+    /** Makes each app's save fail, or work again with `false`. */
+    refuseSaves(value = true) {
+      refuse = value;
     },
   };
 }
@@ -297,5 +300,103 @@ describe("weigh-in saves and removals", () => {
     expect(removeWeighIn(fitness.sync, first)).toBe("removed");
     expect(removeWeighIn(fitness.sync, undefined)).toBe("removed");
     expect(fitness.saves).toEqual([{ id: id(1), expected: 1 }]);
+  });
+});
+
+describe("Undo after removing a weigh-in", () => {
+  test("a conflict on another day keeps Undo until the removed record or day is filled", () => {
+    const fitness = account([1, weight(day, 80)], [2, weight(nextDay, 79)]);
+    const undo = seenWeighIn(fitness.records(), id(1));
+    if (!undo) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, undo)).toBe("saved");
+    const visible = () =>
+      weighInRemovalVisible(
+        { editorReset: 0, undo },
+        { editorReset: 1, records: fitness.records() },
+      );
+    fitness.elsewhere(2, weight(nextDay, 77));
+    expect(visible()).toBe(true);
+    fitness.elsewhere(1, weight(day, 78));
+    expect(visible()).toBe(false);
+    fitness.elsewhere(1, null);
+    fitness.elsewhere(3, weight(day, 81));
+    expect(visible()).toBe(false);
+  });
+
+  test("brings back the exact weigh-in on its date, once", () => {
+    const fitness = account([1, weight(day, 80.25)], [2, weight(nextDay, 76)]);
+    const seen = seenWeighIn(fitness.records(), id(1));
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, seen)).toBe("saved");
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe("saved");
+    expect(weighInOn(fitness.records(), day)).toEqual({
+      id: id(99),
+      date: day,
+      kg: 80.25,
+    });
+    // A second Undo finds the restored weigh-in and adds no other.
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe(
+      "exists",
+    );
+    expect(
+      fitness.records().filter((r) => r.data.kind === "weight"),
+    ).toHaveLength(2);
+    expect(fitness.saves).toEqual([
+      { id: id(1), expected: 1 },
+      { id: undefined, expected: undefined },
+    ]);
+  });
+
+  test("keeps a weigh-in saved for the date since the removal", () => {
+    const fitness = account([1, weight(day, 80)]);
+    const seen = seenWeighIn(fitness.records(), id(1));
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, seen)).toBe("saved");
+    // Another device records a new weigh-in for the same date.
+    fitness.elsewhere(2, weight(day, 79));
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe(
+      "exists",
+    );
+    expect(weighInOn(fitness.records(), day)?.kg).toBe(79);
+    expect(fitness.saves).toEqual([{ id: id(1), expected: 1 }]);
+  });
+
+  test("leaves a removed weigh-in that came back as it is", () => {
+    const fitness = account([1, weight(day, 80)]);
+    const seen = seenWeighIn(fitness.records(), id(1));
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, seen)).toBe("saved");
+    fitness.elsewhere(1, weight(nextDay, 81));
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe(
+      "exists",
+    );
+    expect(weighInOn(fitness.records(), day)).toBeUndefined();
+  });
+
+  test("a failed Undo can be tried again", () => {
+    const fitness = account([1, weight(day, 80)]);
+    const seen = seenWeighIn(fitness.records(), id(1));
+    if (!seen) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, seen)).toBe("saved");
+    fitness.refuseSaves();
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe(
+      "failed",
+    );
+    expect(weighInOn(fitness.records(), day)).toBeUndefined();
+    fitness.refuseSaves(false);
+    expect(restoreWeighIn(fitness.sync, fitness.records(), seen)).toBe("saved");
+    expect(weighInOn(fitness.records(), day)?.kg).toBe(80);
+  });
+
+  test("names the weigh-in it restored or why it didn't", () => {
+    expect(weighInCopy.undoLabel(day)).toBe(
+      "Undo removing the weigh-in for Fri 20 Nov 2026",
+    );
+    expect(weighInCopy.restored(80.25, "kg", day)).toBe(
+      "Restored 80.3 kg for Fri 20 Nov 2026.",
+    );
+    expect(weighInCopy.restoreExists(day)).toBe(
+      "There's already a weigh-in for Fri 20 Nov 2026, so the removed one wasn't restored.",
+    );
   });
 });

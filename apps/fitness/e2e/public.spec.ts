@@ -920,7 +920,7 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
   );
 });
 
-test("shows the day's weigh-in, edits it and saves only over the version shown", async ({
+test("shows the day's weigh-in, edits it, saves only over the version shown and undoes a removal", async ({
   page,
   context,
 }) => {
@@ -1038,4 +1038,102 @@ test("shows the day's weigh-in, edits it and saves only over the version shown",
     .click();
   await expect(status).toHaveText("Removed the weigh-in for Fri 2 Jan 2026.");
   await expect(day).toContainText("No weigh-in recorded for this day.");
+
+  // Undo brings it back once, and focus moves to it.
+  const undo = (date: string) =>
+    page.getByRole("button", {
+      name: `Undo removing the weigh-in for ${date}`,
+    });
+  await undo("Fri 2 Jan 2026").click();
+  await expect(status).toHaveText("Restored 78.8 kg for Fri 2 Jan 2026.");
+  await expect(day).toContainText("78.8 kg");
+  await expect(undo("Fri 2 Jan 2026")).toHaveCount(0);
+  await expect(
+    day.getByRole("button", { name: "Edit this weigh-in" }),
+  ).toBeFocused();
+
+  // Removing from All weigh-ins shows Undo there. A weigh-in saved for the
+  // date since stays.
+  const all = page.getByRole("button", { name: "All weigh-ins" });
+  if ((await all.getAttribute("aria-expanded")) !== "true") await all.click();
+  const removeFromList = async (date: string) => {
+    await page.getByRole("button", { name: `Remove weigh-in ${date}` }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Remove", exact: true })
+      .click();
+    await expect(status).toHaveText(`Removed the weigh-in for ${date}.`);
+  };
+  await removeFromList("Thu 1 Jan 2026");
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2026-01-01", 78.7),
+  );
+  await undo("Thu 1 Jan 2026").click();
+  await expect(alert).toHaveText(
+    "There's already a weigh-in for Thu 1 Jan 2026, so the removed one wasn't restored.",
+  );
+  await expect(undo("Thu 1 Jan 2026")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Thu 1 Jan 2026 78.7 kg" }),
+  ).toBeVisible();
+
+  // A failed Undo keeps Undo to try again.
+  await removeFromList("Wed 31 Dec 2025");
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    let refused = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused && value.includes('"kind":"weight"')) {
+        refused = true;
+        throw new DOMException("Storage is full.", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await undo("Wed 31 Dec 2025").click();
+  await expect(alert).toHaveText(
+    "The weigh-in could not be restored. Try Undo again.",
+  );
+  await undo("Wed 31 Dec 2025").click();
+  await expect(status).toHaveText("Restored 79.2 kg for Wed 31 Dec 2025.");
+  await expect(
+    page.getByRole("link", { name: "Wed 31 Dec 2025 79.2 kg" }),
+  ).toBeFocused();
+
+  // A newer cloud weigh-in wins over both offline changes. Its value and
+  // the message should agree, and the open form keeps its typed value.
+  await weight.fill("82.5");
+  await context.setOffline(true);
+  await removeFromList("Tue 30 Dec 2025");
+  await undo("Tue 30 Dec 2025").click();
+  await expect(status).toHaveText("Restored 79.1 kg for Tue 30 Dec 2025.");
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2025-12-30", 77),
+  );
+  await context.setOffline(false);
+  await page.waitForFunction(() => Boolean(window.bodyweightHarness?.useCloud));
+  await harness(() => window.bodyweightHarness?.useCloud?.());
+  await expect(
+    page.getByRole("link", { name: "Tue 30 Dec 2025 77 kg" }),
+  ).toBeVisible();
+  await expect(status).toHaveCount(0);
+  await expect(weight).toHaveValue("82.5");
+
+  // Keeping a cloud edit for one day leaves another day's Undo available.
+  await context.setOffline(true);
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await weight.fill("81.5");
+  await save.click();
+  await expect(day).toContainText("81.5 kg");
+  await removeFromList("Mon 29 Dec 2025");
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2026-01-02", 76),
+  );
+  await context.setOffline(false);
+  await page.waitForFunction(() => Boolean(window.bodyweightHarness?.useCloud));
+  await harness(() => window.bodyweightHarness?.useCloud?.());
+  await expect(day).toContainText("76.0 kg");
+  await expect(undo("Mon 29 Dec 2025")).toBeVisible();
+  await undo("Mon 29 Dec 2025").click();
+  await expect(status).toHaveText("Restored 79.2 kg for Mon 29 Dec 2025.");
 });

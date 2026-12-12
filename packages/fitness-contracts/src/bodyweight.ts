@@ -56,6 +56,15 @@ export const weighInCopy = {
   saved: (kg: number, units: Units, date: string) =>
     `Saved ${shownWeight(kg, units)} for ${formatDate(date)}.`,
   removed: (date: string) => `Removed the weigh-in for ${formatDate(date)}.`,
+  undo: "Undo",
+  /** Undo's name for screen readers and browser agents. */
+  undoLabel: (date: string) =>
+    `Undo removing the weigh-in for ${formatDate(date)}`,
+  restored: (kg: number, units: Units, date: string) =>
+    `Restored ${shownWeight(kg, units)} for ${formatDate(date)}.`,
+  restoreExists: (date: string) =>
+    `There's already a weigh-in for ${formatDate(date)}, so the removed one wasn't restored.`,
+  restoreFailed: "The weigh-in could not be restored. Try Undo again.",
   saveFailed: "This weigh-in could not be saved. Check the message above.",
 };
 
@@ -101,6 +110,23 @@ export function replacedWeighIn(records: RecordEntry[], date: string) {
 
 /** The version of a weigh-in's record a person saw, which Edit and Remove act on. */
 export type SeenWeighIn = { id: string; revision: number; data: Weight };
+
+/**
+ * A sync reset can discard changes to a different record. Keep an open
+ * Undo while both the removed record and its day's weigh-in are absent.
+ */
+export function weighInRemovalVisible(
+  notice: { editorReset: number; undo?: SeenWeighIn },
+  sync: { editorReset: number; records: RecordEntry[] },
+) {
+  if (notice.editorReset === sync.editorReset) return true;
+  const { undo } = notice;
+  return Boolean(
+    undo &&
+    !seenWeighIn(sync.records, undo.id) &&
+    !weighInOn(sync.records, undo.data.date),
+  );
+}
 
 /** The version of a weigh-in's record shown on screen. */
 export function seenWeighIn(
@@ -215,4 +241,22 @@ export function removeWeighIn(
   const status = seenStatus(seen, sync.latest(seen.id));
   if (status !== "current") return status;
   return sync.put(null, seen.id, seen.revision) ? "saved" : "failed";
+}
+
+/**
+ * Restores the exact value while the date is still free. Keep Undo on the
+ * queued removal's record so choosing the cloud version discards both.
+ * After the removal syncs, the device has no revision and adds a new record.
+ */
+export function restoreWeighIn(
+  sync: WeighInSync,
+  records: RecordEntry[],
+  removed: SeenWeighIn,
+): "saved" | "exists" | "failed" {
+  const original = sync.latest(removed.id);
+  if (original.data || weighInOn(records, removed.data.date)) return "exists";
+  const saved = original.revision
+    ? sync.put(removed.data, removed.id, original.revision)
+    : sync.put(removed.data);
+  return saved ? "saved" : "failed";
 }

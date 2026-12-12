@@ -1,7 +1,7 @@
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useRef, useState } from "react";
-import { Alert, View } from "react-native";
-import { weighInCopy, weighInRefusal, weighInValue } from "@bent/fitness-contracts/bodyweight";
+import { AccessibilityInfo, Alert, View } from "react-native";
+import { weighInCopy, weighInRefusal, weighInRemovalVisible, weighInValue } from "@bent/fitness-contracts/bodyweight";
 import { displayLoad, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, defaultWeightChartRange, weightChartRanges } from "@bent/fitness-contracts/progress";
@@ -21,6 +21,7 @@ import {
   daysBetween,
   parseWeighIn,
   removeWeighIn,
+  restoreWeighIn,
   roundedWeight,
   saveWeighIn,
   seenWeighIn,
@@ -30,7 +31,13 @@ import {
   weighInMovedOn,
   weighInOn,
 } from "./summary";
-import type { Weigh, WeighInEdit } from "./summary";
+import type { SeenWeighIn, Weigh, WeighInEdit } from "./summary";
+
+/**
+ * The last removal on this screen, shown where Remove was pressed: the
+ * day's weigh-in or All weigh-ins. Undo brings back `undo` once.
+ */
+type Removal = { from: "day" | "all"; message: string; problem: boolean; undo?: SeenWeighIn };
 
 export function BodyScreen() {
   const { sync, settings, date, setDate } = useConfiguredAccount();
@@ -46,6 +53,8 @@ export function BodyScreen() {
   const headerHeight = useHeaderHeight();
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
+  const [lastRemoval, setRemoval] = useState<Removal & { editorReset: number }>();
+  const removal = lastRemoval && weighInRemovalVisible(lastRemoval, sync) ? lastRemoval : undefined;
   // A new day starts a fresh form and chart range, as the web page does for each date. The
   // screen itself stays, so the date card keeps VoiceOver on the step.
   const [formDay, setFormDay] = useState(date);
@@ -58,6 +67,7 @@ export function BodyScreen() {
     setShowAll(false);
     setRange(defaultWeightChartRange);
     setEditing(undefined);
+    setRemoval(undefined);
   }
 
   const daily = dailyWeights(sync.records);
@@ -75,6 +85,7 @@ export function BodyScreen() {
     const outcome = saveWeighIn(sync, sync.getRecords(), result.data, editing);
     if (outcome.result === "saved") {
       setEditing(undefined);
+      setRemoval(undefined);
       haptic("success");
       setSaved(weighInCopy.saved(result.data.kg, units, result.data.date));
       setFormDate(date);
@@ -91,7 +102,12 @@ export function BodyScreen() {
       setError(weighInCopy.saveFailed);
     }
   }
-  function remove(weigh: Weigh) {
+  /** Shows what a removal or its Undo did, where Remove was pressed, and reads it out with VoiceOver. */
+  function showRemoval(next: Removal) {
+    setRemoval({ ...next, editorReset: sync.editorReset });
+    AccessibilityInfo.announceForAccessibility(next.message);
+  }
+  function remove(weigh: Weigh, from: Removal["from"]) {
     const seen = seenWeighIn(sync.records, weigh.id);
     haptic("warning");
     Alert.alert(weighInCopy.removeTitle, weighInCopy.removeQuestion(weigh.date), [
@@ -103,8 +119,12 @@ export function BodyScreen() {
           const outcome = removeWeighIn(sync, seen);
           if (outcome === "saved") {
             haptic("success");
-            setSaved(weighInCopy.removed(weigh.date));
-          } else if (outcome !== "failed") {
+            setSaved("");
+            setError("");
+            showRemoval({ from, message: weighInCopy.removed(weigh.date), problem: false, undo: seen });
+          } else {
+            setRemoval(undefined);
+            if (outcome === "failed") return;
             haptic("error");
             setSaved("");
             setError(outcome === "changed" ? weighInMovedOn.removeChanged : weighInMovedOn.removeRemoved);
@@ -113,8 +133,58 @@ export function BodyScreen() {
       },
     ]);
   }
+  /**
+   * Brings back the removed weigh-in once. When a weigh-in for its date
+   * arrived since, that one stays; when saving fails, Undo stays to try
+   * again.
+   */
+  function undo(from: Removal["from"], removed: SeenWeighIn) {
+    const outcome = restoreWeighIn(sync, sync.getRecords(), removed);
+    const { date: day, kg } = removed.data;
+    haptic(outcome === "saved" ? "success" : "error");
+    showRemoval({
+      from,
+      problem: outcome !== "saved",
+      message:
+        outcome === "saved"
+          ? weighInCopy.restored(kg, units, day)
+          : outcome === "exists"
+            ? weighInCopy.restoreExists(day)
+            : weighInCopy.restoreFailed,
+      undo: outcome === "failed" ? removed : undefined,
+    });
+  }
+  /** What the last removal from `from` did, as a row of its list, with Undo while it can be undone. */
+  function removalNotice(from: Removal["from"]) {
+    if (removal?.from !== from) return null;
+    const removed = removal.undo;
+    return (
+      <Notice
+        tone={removal.problem ? "warning" : "success"}
+        className="rounded-none border-0"
+        testID={`body-removal-${from}`}
+        action={
+          removed ? (
+            <Button
+              label={weighInCopy.undo}
+              icon="arrow.uturn.backward"
+              tone="tinted"
+              size="compact"
+              accessibilityLabel={weighInCopy.undoLabel(removed.data.date)}
+              onPress={() => undo(from, removed)}
+              testID={`body-undo-${from}`}
+            />
+          ) : undefined
+        }
+      >
+        {removal.message}
+        {removal.problem && removed && sync.error ? ` ${sync.error}` : null}
+      </Notice>
+    );
+  }
   function edit(weigh: Weigh) {
     setEditing(weighInEdit(sync.records, weigh.date));
+    setRemoval(undefined);
     setFormDate(weigh.date);
     setWeight(weighInValue(weigh.kg, units));
     setSaved("");
@@ -205,7 +275,7 @@ export function BodyScreen() {
                   tone="plain"
                   size="compact"
                   accessibilityLabel={weighInCopy.remove(onDay.date)}
-                  onPress={() => remove(onDay)}
+                  onPress={() => remove(onDay, "day")}
                 />
               </View>
             }
@@ -214,6 +284,7 @@ export function BodyScreen() {
         ) : (
           <ListRow label={weighInCopy.none} testID="body-day-empty" />
         )}
+        {removalNotice("day")}
       </ListSection>
 
       <Card testID="body-form">
@@ -262,6 +333,7 @@ export function BodyScreen() {
           ) : undefined
         }
       >
+        {removalNotice("all")}
         {!daily.length ? <ListRow label="Your weigh-ins will appear here." /> : null}
         {showAll
           ? [...daily].reverse().map((weigh) => (
@@ -281,7 +353,7 @@ export function BodyScreen() {
                       tone="plain"
                       size="compact"
                       accessibilityLabel={weighInCopy.remove(weigh.date)}
-                      onPress={() => remove(weigh)}
+                      onPress={() => remove(weigh, "all")}
                     />
                   </View>
                 }
