@@ -1,3 +1,4 @@
+import { regularSessionId } from "@bent/fitness-contracts/domain";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -11,7 +12,12 @@ export const Route = createFileRoute("/_app/plan")({
     throw redirect({
       to: "/",
       replace: true,
-      search: { date, routineId, sessionId },
+      // A date-only plan link targets the regular session, even after completion.
+      search: {
+        date,
+        routineId,
+        sessionId: sessionId ?? (routineId ? undefined : regularSessionId),
+      },
     });
   },
 });

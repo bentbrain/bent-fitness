@@ -77,10 +77,11 @@ export function WeekScreen() {
   );
   const { routineId, sessionId } = useSearch({ strict: false });
   const requested =
-    routineId &&
+    (routineId || sessionId) &&
     cards.find(
       ({ plan }) =>
-        plan.routine?.id === routineId &&
+        plan.type === "strength" &&
+        (!routineId || plan.routine?.id === routineId) &&
         (plan.id ?? regularSessionId) === (sessionId ?? regularSessionId),
     );
   const ordered = requested
@@ -170,6 +171,7 @@ export function WeekScreen() {
               key={card.plan.id ?? "day"}
               day={date}
               info={card}
+              planRequested={card === requested}
               recorded={index === 0 ? recordedText(info, date, today) : null}
               grouped={Boolean(summary)}
               secondary={Boolean(summary) && card !== (requested || primary)}
@@ -415,6 +417,7 @@ function ViewResults({
 function DayPanel({
   day,
   info,
+  planRequested,
   recorded,
   grouped,
   secondary,
@@ -422,6 +425,7 @@ function DayPanel({
 }: {
   day: string;
   info: ReturnType<typeof dayCards>[number];
+  planRequested: boolean;
   recorded: string | null;
   grouped: boolean;
   secondary: boolean;
@@ -443,6 +447,8 @@ function DayPanel({
       : undefined);
   const routine = plan.type === "strength" ? plan.routine : undefined;
   const done = info.state === "done";
+  // A saved plan can be repeated. Opening the day normally shows the result.
+  const showPlan = !done || planRequested;
   const rest = plan.type !== "strength" && plan.type !== "run";
 
   const inProgress = isActiveSession(active?.data, day, plan);
@@ -456,7 +462,7 @@ function DayPanel({
     : sessionFacts(
         {
           plan,
-          state: routine && !done ? "planned" : info.state,
+          state: routine && showPlan ? "planned" : info.state,
           resultId: info.resultId,
         },
         sync.records,
@@ -574,7 +580,7 @@ function DayPanel({
         }
         description={summary || sessionFactsText(facts)}
       >
-        {done ? null : routine && prescription ? (
+        {!showPlan ? null : routine && prescription ? (
           <>
             <div className={actionsClass}>
               <Button
@@ -681,8 +687,11 @@ function DayPanel({
           <RunTimelineBar timeline={timeline} size="compact" showFormula />
         </div>
       )}
-      {routine && !done && <WorkoutList routine={routine} intro={plan.intro} />}
-      {result?.kind === "workout" && <LoggedList workout={result} />}
+      {routine && showPlan ? (
+        <WorkoutList routine={routine} intro={plan.intro} />
+      ) : result?.kind === "workout" ? (
+        <LoggedList workout={result} />
+      ) : null}
     </article>
   );
 }

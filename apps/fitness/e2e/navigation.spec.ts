@@ -23,6 +23,7 @@ import {
   scheduled,
   scheduledSessions,
   recordSchema,
+  regularSessionId,
   unplannedWorkoutSessionId,
   runSchema,
   settingsId,
@@ -478,6 +479,36 @@ test("finishing a workout opens history and browser Back keeps it completed", as
   await expect(
     page.getByRole("heading", { name: "Workout completed", exact: true }),
   ).toBeVisible();
+
+  // A saved plan can still be repeated without replacing its recorded result.
+  const originalId = new URL(workoutUrl).searchParams.get("workoutId");
+  if (!originalId) throw Error("Missing completed workout ID");
+  const original = await workoutData(page, originalId);
+  const plan = "/plan?date=2026-01-05";
+  for (const link of [
+    plan,
+    `${plan}&routineId=${original.routineId}`,
+    `${plan}&routineId=${original.routineId}&sessionId=${regularSessionId}`,
+  ]) {
+    await page.goto(link);
+    await expect(
+      page.getByRole("heading", { name: "In this workout" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "View results for Strength A" }),
+    ).toHaveAttribute("href", `/history?date=2026-01-05#result-${originalId}`);
+    await expect(
+      page.getByRole("button", { name: "Do this workout today" }),
+    ).toBeVisible();
+  }
+  const repeat = await startPastWorkout(page);
+  expect(repeat).not.toBe(originalId);
+  expect(await workoutData(page, repeat)).toMatchObject({
+    date: original.date,
+    routineId: original.routineId,
+    planSessionId: unplannedWorkoutSessionId,
+  });
+  expect(await workoutData(page, originalId)).toEqual(original);
 });
 
 test("toolbar configure, navigation and selection redact private activity URL parameters", async ({
