@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { WorkoutWatch } from "../../../modules/workout-activity";
@@ -86,28 +86,21 @@ export function RunScreen({
     setOpeningWatch(true);
     setWatchStatus(undefined);
     try {
-      // Load today's plan from Fitness first, so a run removed or changed
-      // on another device never starts.
-      const shown = settings;
-      const check = () => {
-        const latest = sync.getRecords().find((record) => record.id === settingsId)?.data;
-        // Fitness's plan, when it has a newer one than a queued change or turned the change down.
-        const cloud = sync.getCloudSettings();
-        const plans = [
-          latest?.kind === "settings" ? latest : undefined,
-          ...(cloud !== undefined ? [cloud ?? undefined] : []),
-        ];
-        const status = plans
-          .map((plan) => plannedRunStatus(shown, plan, day, sessionId, Date.now()))
-          .find((result) => result !== "current");
-        if (status) setWatchStatus(status);
-        return !status;
-      };
-      // A plan change Fitness hasn't saved yet leaves the run unconfirmed.
-      const confirmed = (await sync.refresh()) && !sync.getProfilePending();
-      if (!check()) return;
-      // The plan can sync while the question is open, so compare it again after.
-      if (!confirmed && (!(await startWithoutCheck()) || !check())) return;
+      // Compare with changes already on iPhone before sending the selected run.
+      const latest = sync.getRecords().find((record) => record.id === settingsId)?.data;
+      const cloud = sync.getCloudSettings();
+      const plans = [
+        latest?.kind === "settings" ? latest : undefined,
+        ...(cloud !== undefined ? [cloud ?? undefined] : []),
+      ];
+      const now = Date.now();
+      const change = plans
+        .map((plan) => plannedRunStatus(settings, plan, day, sessionId, now))
+        .find((result) => result !== "current");
+      if (change) {
+        setWatchStatus(change);
+        return;
+      }
       const delivered = await WorkoutWatch.startRun(day, runLink.planSessionId);
       setWatchStatus(delivered ? "delivered" : "failed");
     } catch {
@@ -365,20 +358,5 @@ export function RunScreen({
         </Card>
       ) : null}
     </Screen>
-  );
-}
-
-/** Asks whether to start a run Fitness couldn't check against today's plan. */
-function startWithoutCheck() {
-  return new Promise<boolean>((resolve) =>
-    Alert.alert(
-      "Start without checking?",
-      "Fitness couldn't check that this run is still in today's plan.",
-      [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Start anyway", onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    ),
   );
 }

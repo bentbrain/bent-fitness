@@ -171,73 +171,35 @@ struct RunProgress: Codable {
 
 /// Splits the remaining run distance between the outbound route and its return.
 struct HalfwayTracking: Codable {
-  struct LegChange: Codable {
-    let number: Int
-    let date: Date
-  }
-
-  struct LegDistance {
-    let number: Int
-    let metres: Double
-  }
-
   let goalMetres: Double
   private(set) var announced = false
-  private(set) var pendingLeg: LegChange?
-  private var confirmedLeg: Int?
+  private var detourStart: Double?
+  // Checkpoints from before distance-based tracking have no detour total.
+  private var detourMetres: Double?
 
-  var paused: Bool {
-    !(pendingLeg?.number ?? confirmedLeg ?? 0).isMultiple(of: 2)
-  }
-
-  init(goalMetres: Int, start: Date) {
+  init(goalMetres: Int) {
     self.goalMetres = Double(goalMetres)
-    pendingLeg = LegChange(number: 0, date: start)
   }
 
-  mutating func togglePause(at date: Date) {
-    guard pendingLeg == nil, let confirmedLeg, !announced else { return }
-    pendingLeg = LegChange(number: confirmedLeg + 1, date: date)
-  }
+  var paused: Bool { detourStart != nil }
 
-  mutating func confirmLeg(_ number: Int) -> Bool {
-    guard pendingLeg?.number == number else { return false }
-    confirmedLeg = number
-    pendingLeg = nil
-    return true
-  }
+  /// Count each detour once, then split the rest evenly between out and back.
+  var turnaroundMetres: Double { (goalMetres + (detourMetres ?? 0)) / 2 }
 
-  func hasReachedTurnaround(workoutMetres: Double, legs: [LegDistance]) -> Bool {
-    guard !paused, !announced, pendingLeg == nil, let confirmedLeg,
-      workoutMetres >= goalMetres / 2 else { return false }
-    let distances = Dictionary(grouping: legs, by: \.number)
-    guard distances.count == confirmedLeg + 1 else { return false }
-    var routeMetres = 0.0
-    var detourMetres = 0.0
-    for number in 0...confirmedLeg {
-      guard let parts = distances[number] else { return false }
-      let metres = parts.reduce(0) { $0 + $1.metres }
-      if number.isMultiple(of: 2) {
-        routeMetres += metres
-      } else {
-        detourMetres += metres
-      }
+  mutating func togglePause(at metres: Double) {
+    guard !announced else { return }
+    if let detourStart {
+      detourMetres = (detourMetres ?? 0) + max(0, metres - detourStart)
+      self.detourStart = nil
+    } else {
+      detourStart = metres
     }
-    // HealthKit publishes the activity and workout statistics separately. Wait
-    // until all workout distance is attributed before committing the cue.
-    guard abs(routeMetres + detourMetres - workoutMetres) <= 1 else { return false }
-    // HealthKit estimates the split for samples that span an activity boundary.
-    return routeMetres >= max(0, (goalMetres - detourMetres) / 2)
   }
 
-  /// The workout distance at which the runner reaches the turnaround: half the
-  /// planned route, plus every detour so far.
-  func turnaroundMetres(legs: [LegDistance]) -> Double {
-    let detourMetres = legs.filter { !$0.number.isMultiple(of: 2) }.reduce(0) { $0 + $1.metres }
-    return (goalMetres + detourMetres) / 2
-  }
-
-  mutating func markAnnounced() {
+  /// Use the same cumulative distance as the Watch display, including on resume.
+  mutating func takeCue(at metres: Double) -> String? {
+    guard !announced, !paused, metres >= turnaroundMetres else { return nil }
     announced = true
+    return "Halfway. Turn around here if you're retracing your route."
   }
 }
