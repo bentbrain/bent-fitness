@@ -34,6 +34,14 @@ import {
 } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
 import { runSessions } from "@bent/fitness-contracts/week";
+import {
+  weeklyReview,
+  weeklyReviewCopy,
+} from "@bent/fitness-contracts/weekly-review";
+import type {
+  WeeklyReview,
+  WeeklyReviewTone,
+} from "@bent/fitness-contracts/weekly-review";
 import { useAccount } from "./account-context";
 import { pointText, strengthDetail, weighInDetail } from "./chart-details";
 import { ChartPopover } from "./chart-popover";
@@ -480,6 +488,100 @@ function BodyweightCard() {
   );
 }
 
+const reviewTones: Record<WeeklyReviewTone, string> = {
+  done: "text-done-soft-foreground",
+  missed: "text-missed-soft-foreground",
+  muted: "text-muted-foreground",
+};
+
+/**
+ * Last week in four rows: training, food, bodyweight and the personal
+ * records set, each read as one sentence.
+ */
+function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
+  if (review.empty)
+    return <p className={cn(emptyClass, "mb-0")}>{weeklyReviewCopy.empty}</p>;
+  return (
+    <>
+      <ul
+        data-slot="weekly-review"
+        className={cn(panelClass, "m-0 list-none divide-y divide-border p-0")}
+      >
+        {review.rows.map((row) => (
+          <li
+            key={row.key}
+            data-slot="weekly-review-row"
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 px-3.5 py-3 sm:grid-cols-[6.5rem_minmax(0,1fr)]"
+          >
+            <span className="sr-only">{row.spoken}</span>
+            <span
+              className="pt-px text-xs font-semibold text-muted-foreground"
+              aria-hidden="true"
+            >
+              {row.label}
+            </span>
+            <span className="min-w-0" aria-hidden="true">
+              <span className="block text-sm font-semibold">{row.value}</span>
+              {row.notes.length > 0 && (
+                <span className="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs font-semibold">
+                  {row.notes.map((note) => (
+                    <span
+                      key={note.text}
+                      className={cn(
+                        "flex items-center gap-1",
+                        reviewTones[note.tone],
+                      )}
+                    >
+                      {note.tone === "done" && (
+                        <StatusCircle state="done" size={14} hidden />
+                      )}
+                      {note.text}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+            {row.key === "records" && review.records.length > 0 && (
+              <ul className="col-start-2 m-0 mt-1.5 grid list-none gap-1 p-0">
+                {review.records.map((record) => (
+                  <li
+                    key={record.key}
+                    data-slot="weekly-review-record"
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs"
+                  >
+                    <span className="sr-only">{record.spoken}</span>
+                    <span
+                      className="w-full font-semibold wrap-anywhere"
+                      aria-hidden="true"
+                    >
+                      {record.name}
+                    </span>
+                    <span
+                      className="min-w-0 font-mono font-semibold tabular-nums"
+                      aria-hidden="true"
+                    >
+                      {record.value}
+                    </span>
+                    <span
+                      className="text-muted-foreground tabular-nums"
+                      aria-hidden="true"
+                    >
+                      {record.day}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+      <MeasureNote className="text-[0.75rem]">
+        {weeklyReviewCopy.note}
+      </MeasureNote>
+    </>
+  );
+}
+
 /** The link to History, with how many sessions it holds. */
 function HistoryLink({ count }: { count: number }) {
   // The count describes the link, so its name stays "History" for agents.
@@ -565,6 +667,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const lifts = keyLifts(settings, sync.records, today);
   const pace = runPaceLift(settings, sync.records, today);
   const records = runRecords(settings, sync.records);
+  const review = weeklyReview(settings, sync.records, today);
   return (
     <Page
       className="gap-6 wrap-normal"
@@ -589,6 +692,10 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
                   {weekPlanCopy.empty}
                 </p>
               )}
+            </section>
+            <section aria-labelledby="weekly-review">
+              <Eyebrow id="weekly-review">{review.heading}</Eyebrow>
+              <WeeklyReviewCard review={review} />
             </section>
             <section aria-labelledby="bodyweight">
               <Eyebrow id="bodyweight">Bodyweight</Eyebrow>

@@ -1,9 +1,10 @@
 /**
  * Draws the Progress page in the page that imports this module, with no
  * account: four Strength A workouts, the third corrected to a lighter squat,
- * one Strength B workout, and easy runs across distance ranges beside an
- * interval run and a run under 1 km. It opens on the view named in the
- * page's `view` search parameter.
+ * one Strength B workout, easy runs across distance ranges beside an
+ * interval run and a run under 1 km, meals on four days of last week and
+ * weigh-ins across the last two weeks. The plan starts on 15 December. It
+ * opens on the view named in the page's `view` search parameter.
  */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -62,9 +63,29 @@ function finished(routine: Routine, day: string, results: Results): Workout {
   };
 }
 
-const [strengthA, strengthB] = settings.routines;
-if (!strengthA || !strengthB)
+const [routineA, strengthB] = settings.routines;
+if (!routineA || !strengthB)
   throw new Error("The starting settings need two routines.");
+
+// Two presses set the same record on the same day. Only the names distinguish them.
+const strengthA = {
+  ...routineA,
+  exercises: routineA.exercises.map((exercise) => {
+    if (exercise.id === "bench")
+      return {
+        ...exercise,
+        id: "machine-chest-press",
+        name: "Machine chest press",
+      };
+    if (exercise.id === "rdl")
+      return {
+        ...exercise,
+        id: "machine-shoulder-press",
+        name: "Machine shoulder press",
+      };
+    return exercise;
+  }),
+};
 
 let counter = 0;
 const entry = (data: Entity): RecordEntry => ({
@@ -81,12 +102,21 @@ const run = (
   more: Partial<Extract<Entity, { kind: "run" }>> = {},
 ) => entry({ kind: "run", date: day, distanceKm, minutes, notes: "", ...more });
 
+const meal = (day: string, name: string, calories: number, protein: number) =>
+  entry({ kind: "meal", date: day, name, calories, protein });
+
+const weighIn = (day: string, kg: number) =>
+  entry({ kind: "weight", date: day, kg });
+
+/** The plan starts three weeks before today. */
+const progressSettings = { ...settings, startDate: "2025-12-15" };
+
 const heavier = entry(
   finished(strengthA, "2025-12-29", {
     squat: { kg: 26, value: 8 },
-    bench: { kg: 16, value: 8 },
+    "machine-chest-press": { kg: 22, value: 8 },
     row: { kg: 14, value: 10 },
-    rdl: { kg: 20, value: 8 },
+    "machine-shoulder-press": { kg: 22, value: 8 },
     raise: { kg: 6, value: 12 },
     plank: { kg: 0, value: 50 },
   }),
@@ -96,9 +126,9 @@ if (heavier.data.kind !== "workout") throw new Error("Expected a workout.");
 const transport = memoryTransport(
   finished(strengthA, date, {
     squat: { kg: 22, value: 10 },
-    bench: { kg: 16, value: 10 },
+    "machine-chest-press": { kg: 16, value: 10 },
     row: { kg: 14, value: 12 },
-    rdl: { kg: 20, value: 10 },
+    "machine-shoulder-press": { kg: 20, value: 10 },
     raise: { kg: 6, value: 14 },
     plank: { kg: 0, value: 45 },
   }),
@@ -106,9 +136,9 @@ const transport = memoryTransport(
     entry(
       finished(strengthA, "2025-12-15", {
         squat: { kg: 20, value: 10 },
-        bench: { kg: 14, value: 10 },
+        "machine-chest-press": { kg: 14, value: 10 },
         row: { kg: 12, value: 12 },
-        rdl: { kg: 18, value: 8 },
+        "machine-shoulder-press": { kg: 18, value: 8 },
         raise: { kg: 5, value: 12 },
         plank: { kg: 0, value: 40 },
       }),
@@ -116,9 +146,9 @@ const transport = memoryTransport(
     entry(
       finished(strengthA, "2025-12-22", {
         squat: { kg: 24, value: 8 },
-        bench: { kg: 16, value: 8 },
+        "machine-chest-press": { kg: 16, value: 8 },
         row: { kg: 14, value: 10 },
-        rdl: { kg: 20, value: 8 },
+        "machine-shoulder-press": { kg: 20, value: 8 },
         raise: { kg: 6, value: 12 },
         plank: { kg: 0, value: 60 },
       }),
@@ -152,6 +182,18 @@ const transport = memoryTransport(
     }),
     run("2026-01-02", 0.8, 3 + 20 / 60),
     run("2026-01-03", 6.2, 32 + 14 / 60),
+    meal("2025-12-22", "Oats", 450, 20),
+    meal("2025-12-29", "Oats", 450, 20),
+    meal("2025-12-29", "Chicken and rice", 720, 52),
+    meal("2025-12-30", "Eggs on toast", 520, 30),
+    meal("2026-01-01", "Pasta", 880, 36),
+    meal("2026-01-01", "Yoghurt", 210, 18),
+    meal("2026-01-03", "Burrito", 940, 44),
+    weighIn("2025-12-24", 80.6),
+    weighIn("2025-12-27", 80.4),
+    weighIn("2025-12-29", 80.2),
+    weighIn("2026-01-02", 79.9),
+    weighIn("2026-01-04", 80),
   ],
 );
 
@@ -162,7 +204,14 @@ function Account() {
   if (!sync.ready) return null;
   return (
     <AccountContext.Provider
-      value={{ sync, settings, date, today: date, owner, setInputPending }}
+      value={{
+        sync,
+        settings: progressSettings,
+        date,
+        today: date,
+        owner,
+        setInputPending,
+      }}
     >
       {/* The app's content column on a page with navigation. */}
       <main

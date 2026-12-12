@@ -1,4 +1,4 @@
-import { shownWeight } from "@bent/fitness-contracts/bodyweight";
+import { shownWeight, weightChange } from "@bent/fitness-contracts/bodyweight";
 import type { Weigh } from "@bent/fitness-contracts/bodyweight";
 import { displayLoad, formatShortDate, loadTypeWording } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
@@ -27,15 +27,10 @@ export {
   weighInEdit,
   weighInMovedOn,
   weighInOn,
+  weightChange,
   weightLimits,
 } from "@bent/fitness-contracts/bodyweight";
 export type { SeenWeighIn, Weigh, WeighInEdit } from "@bent/fitness-contracts/bodyweight";
-
-/** A change in weight with its sign, such as "+0.4 kg"; "No change" when it rounds to zero. */
-export function weightChange(kg: number, units: Units) {
-  const shown = Math.round(displayLoad(Math.abs(kg), units) * 10) / 10;
-  return shown ? `${kg > 0 ? "+" : "−"}${shown.toFixed(1)} ${units}` : "No change";
-}
 
 export { pointText, strengthChange };
 
