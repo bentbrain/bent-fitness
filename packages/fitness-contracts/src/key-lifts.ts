@@ -23,7 +23,7 @@ export const progressWeeks = 8;
  */
 export const keyLiftsCopy = {
   title: `Trends · ${progressWeeks} weeks`,
-  empty: "Finish a workout or a run to see your trends here.",
+  empty: "Finish a workout or an easy run to see your trends here.",
 } as const;
 
 /** A lift or the run pace, with its latest value, its change and a sparkline. */
