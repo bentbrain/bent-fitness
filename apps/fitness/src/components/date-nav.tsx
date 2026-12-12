@@ -303,6 +303,17 @@ const chooserOf = (root: HTMLElement | null) =>
   root?.querySelector<HTMLElement>("[data-date-part=chooser]") ?? null;
 
 /**
+ * Moves focus to the date on the page's date card before a link elsewhere
+ * on the page changes the day, so the next card takes focus back and
+ * announces the day it shows.
+ */
+export function focusDateCard() {
+  chooserOf(
+    document.querySelector<HTMLElement>("[data-slot=date-nav]"),
+  )?.focus();
+}
+
+/**
  * The calendar sheet: shortcuts, a month that pages by month or jumps by
  * month and year, a date field for typing a date and Back to today.
  */

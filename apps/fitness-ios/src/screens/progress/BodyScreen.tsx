@@ -1,6 +1,7 @@
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useRef, useState } from "react";
 import { Alert, View } from "react-native";
+import { weighInCopy, weighInRefusal, weighInValue } from "@bent/fitness-contracts/bodyweight";
 import { displayLoad, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, defaultWeightChartRange, weightChartRanges } from "@bent/fitness-contracts/progress";
@@ -28,7 +29,6 @@ import {
   weighInEdit,
   weighInMovedOn,
   weighInOn,
-  weightLimits,
 } from "./summary";
 import type { Weigh, WeighInEdit } from "./summary";
 
@@ -63,7 +63,6 @@ export function BodyScreen() {
   const daily = dailyWeights(sync.records);
   const chart = bodyChart(daily, range);
   const onDay = weighInOn(sync.records, date);
-  const limits = weightLimits(units);
 
   function save() {
     const result = parseWeighIn(formDate, weight, units);
@@ -77,7 +76,7 @@ export function BodyScreen() {
     if (outcome.result === "saved") {
       setEditing(undefined);
       haptic("success");
-      setSaved(`Saved ${shownWeight(result.data.kg, units)} for ${formatDate(result.data.date)}.`);
+      setSaved(weighInCopy.saved(result.data.kg, units, result.data.date));
       setFormDate(date);
       setWeight("");
       setError("");
@@ -86,22 +85,16 @@ export function BodyScreen() {
       setEditing(outcome.edit);
       haptic("error");
       setSaved("");
-      setError(
-        outcome.result === "exists"
-          ? weighInMovedOn.saveExists(formatDate(result.data.date))
-          : outcome.result === "changed"
-            ? weighInMovedOn.saveChanged
-            : weighInMovedOn.saveRemoved,
-      );
+      setError(weighInRefusal(outcome.result, result.data.date));
     } else {
       haptic("error");
-      setError("This weigh-in could not be saved. Check the message above.");
+      setError(weighInCopy.saveFailed);
     }
   }
   function remove(weigh: Weigh) {
     const seen = seenWeighIn(sync.records, weigh.id);
     haptic("warning");
-    Alert.alert("Remove weigh-in?", `Remove weigh-in for ${formatDate(weigh.date)}?`, [
+    Alert.alert(weighInCopy.removeTitle, weighInCopy.removeQuestion(weigh.date), [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -110,7 +103,7 @@ export function BodyScreen() {
           const outcome = removeWeighIn(sync, seen);
           if (outcome === "saved") {
             haptic("success");
-            setSaved(`Removed the weigh-in for ${formatDate(weigh.date)}.`);
+            setSaved(weighInCopy.removed(weigh.date));
           } else if (outcome !== "failed") {
             haptic("error");
             setSaved("");
@@ -123,7 +116,7 @@ export function BodyScreen() {
   function edit(weigh: Weigh) {
     setEditing(weighInEdit(sync.records, weigh.date));
     setFormDate(weigh.date);
-    setWeight(String(displayLoad(weigh.kg, units)));
+    setWeight(weighInValue(weigh.kg, units));
     setSaved("");
     setError("");
   }
@@ -192,7 +185,7 @@ export function BodyScreen() {
         </AppText>
       ) : null}
 
-      <ListSection title={`Weigh-in · ${formatShortDate(date)}`}>
+      <ListSection title={weighInCopy.day(date)}>
         {onDay ? (
           <ListRow
             label={shownWeight(onDay.kg, units)}
@@ -204,14 +197,14 @@ export function BodyScreen() {
                   label="Edit"
                   tone="tinted"
                   size="compact"
-                  accessibilityLabel={`Edit weigh-in ${formatDate(onDay.date)}`}
+                  accessibilityLabel={weighInCopy.edit(onDay.date)}
                   onPress={() => edit(onDay)}
                 />
                 <Button
                   label="Remove"
                   tone="plain"
                   size="compact"
-                  accessibilityLabel={`Remove weigh-in ${formatDate(onDay.date)}`}
+                  accessibilityLabel={weighInCopy.remove(onDay.date)}
                   onPress={() => remove(onDay)}
                 />
               </View>
@@ -219,13 +212,13 @@ export function BodyScreen() {
             testID="body-day-entry"
           />
         ) : (
-          <ListRow label="No weigh-in recorded for this day." testID="body-day-empty" />
+          <ListRow label={weighInCopy.none} testID="body-day-empty" />
         )}
       </ListSection>
 
       <Card testID="body-form">
         <AppText textRole="headline" weight="semibold" accessibilityRole="header">
-          Record a weigh-in
+          {weighInCopy.form}
         </AppText>
         <DateField label="Date" value={formDate} onChange={setFormDate} testID="body-form-date" />
         <NumberField
@@ -236,11 +229,11 @@ export function BodyScreen() {
             setWeight(text);
             setError("");
           }}
-          hint={`From ${limits.min} to ${limits.max} ${units}. A new weigh-in replaces the one saved for that date.`}
+          hint={weighInCopy.hint(units)}
           error={error || null}
           testID="body-weight"
         />
-        <Button label="Save weigh-in" icon="checkmark" onPress={save} fullWidth testID="body-save" />
+        <Button label={weighInCopy.save} icon="checkmark" onPress={save} fullWidth testID="body-save" />
         {saved ? (
           <Notice tone="success" testID="body-saved">
             {saved}
@@ -287,7 +280,7 @@ export function BodyScreen() {
                       label="Remove"
                       tone="plain"
                       size="compact"
-                      accessibilityLabel={`Remove weigh-in ${formatDate(weigh.date)}`}
+                      accessibilityLabel={weighInCopy.remove(weigh.date)}
                       onPress={() => remove(weigh)}
                     />
                   </View>

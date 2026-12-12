@@ -798,3 +798,123 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
     "1080",
   );
 });
+
+test("shows the day's weigh-in, edits it and saves only over the version shown", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real Bodyweight page, drawn with synthetic weigh-ins and no account.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/bodyweight-harness.tsx");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Bodyweight" }),
+  ).toBeVisible();
+  const day = page.getByRole("region", { name: /^Weigh-in · / });
+  const date = page.getByLabel("Date (weigh-in)", { exact: true });
+  const weight = page.getByLabel("Weight · kg", { exact: true });
+  const save = page.getByRole("button", { name: "Save weigh-in" });
+  const status = page.getByRole("status").filter({ hasText: /\S/ });
+  const alert = page.getByRole("alert");
+  const harness = page.evaluate.bind(page);
+
+  // The day's weigh-in, and what saving another does.
+  await expect(day).toHaveAccessibleName("Weigh-in · Mon 5 Jan");
+  await expect(day).toContainText("78.4 kg");
+  await expect(weight).toHaveAccessibleDescription(
+    "From 20 to 500 kg. A new weigh-in replaces the one saved for that date.",
+  );
+
+  // Edit fills the form, and a two-decimal weight saves over it.
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await expect(date).toHaveValue("2026-01-05");
+  await expect(weight).toHaveValue("78.4");
+  await expect(weight).toBeFocused();
+  await weight.fill("78.25");
+  await save.click();
+  await expect(status).toHaveText("Saved 78.3 kg for Mon 5 Jan 2026.");
+  await expect(day).toContainText("78.3 kg");
+  await expect(weight).toHaveValue("");
+
+  // Another device changes it while the edit is open: Save keeps the typed
+  // weight and asks, and a second Save replaces the version now shown.
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2026-01-05", 77),
+  );
+  await expect(day).toContainText("77.0 kg");
+  await weight.fill("78");
+  await save.click();
+  await expect(alert).toHaveText(
+    "This weigh-in changed since you opened it, so your edit wasn't saved. Check the weigh-in for this date, then save again to replace it.",
+  );
+  await expect(weight).toHaveValue("78");
+  await save.click();
+  await expect(status).toHaveText("Saved 78.0 kg for Mon 5 Jan 2026.");
+  await expect(day).toContainText("78.0 kg");
+
+  // Removed elsewhere: Save says so, and a second Save adds it again.
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await harness(() => window.bodyweightHarness?.removeElsewhere("2026-01-05"));
+  await expect(day).toContainText("No weigh-in recorded for this day.");
+  await save.click();
+  await expect(alert).toHaveText(
+    "This weigh-in was removed since you opened it, so your edit wasn't saved. Save again to add it.",
+  );
+  await save.click();
+  await expect(status).toHaveText("Saved 78.0 kg for Mon 5 Jan 2026.");
+
+  // An edit moved to a date with a weigh-in asks before replacing it, and
+  // the confirmation names the date it saved.
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await date.fill("2026-01-04");
+  await weight.fill("78.5");
+  await save.click();
+  await expect(alert).toHaveText(
+    "There's already a weigh-in for Sun 4 Jan 2026. Save again to replace it.",
+  );
+  await save.click();
+  await expect(status).toHaveText("Saved 78.5 kg for Sun 4 Jan 2026.");
+  await expect(day).toContainText("78.0 kg");
+  await expect(date).toHaveValue("2026-01-05");
+
+  // A failed save keeps what was typed.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    let refused = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused && value.includes('"kind":"weight"')) {
+        refused = true;
+        throw new DOMException("Storage is full.", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await weight.fill("79.75");
+  await save.click();
+  await expect(alert).toHaveText(
+    "This weigh-in could not be saved. Check the message above.",
+  );
+  await expect(weight).toHaveValue("79.75");
+  await expect(date).toHaveValue("2026-01-05");
+
+  // All weigh-ins shows another day from the date card at the top.
+  await page.getByRole("button", { name: "All weigh-ins" }).click();
+  await page.getByRole("link", { name: "Fri 2 Jan 2026 78.8 kg" }).click();
+  await expect(day).toHaveAccessibleName("Weigh-in · Fri 2 Jan");
+  await expect(day).toContainText("78.8 kg");
+  await expect(date).toHaveValue("2026-01-02");
+  await expect(weight).toHaveValue("");
+  await expect(page.locator("[data-date-part=chooser]")).toBeFocused();
+
+  // Remove asks first, then says what it removed.
+  await day.getByRole("button", { name: "Remove this weigh-in" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(status).toHaveText("Removed the weigh-in for Fri 2 Jan 2026.");
+  await expect(day).toContainText("No weigh-in recorded for this day.");
+});
