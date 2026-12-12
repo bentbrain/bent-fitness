@@ -19,6 +19,7 @@ import type {
   RingSegment,
   SessionKind,
 } from "@bent/fitness-contracts/logbook";
+import { repeatCopy } from "@bent/fitness-contracts/repeat-meals";
 import type { RunEffortZone } from "@bent/fitness-contracts/running";
 import type { SessionFacts } from "@bent/fitness-contracts/week";
 import { weekCopy } from "@bent/fitness-contracts/week";
@@ -222,6 +223,15 @@ function FoodScene({ after }: { after: boolean }) {
             />
           </div>
         </div>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-eyebrow text-muted-foreground uppercase">
+          Today
+        </span>
+        <span className="flex items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 py-1 text-xs font-semibold">
+          <Icon name="repeat" size={12} />
+          {repeatCopy.open}
+        </span>
       </div>
       <Panel className="divide-y divide-border">
         {shown.map((meal) => (
