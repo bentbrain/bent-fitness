@@ -11,7 +11,7 @@ import {
   formatShortDate,
   localDate,
   maximumExtraSessions,
-  mondayOf,
+  settingsId,
   multipleSessionsContract,
   plannedSession,
   plannedSessionFromStart,
@@ -27,6 +27,7 @@ import {
   trainingRecords,
   unplannedWorkoutSessionId,
 } from "./domain";
+import { requiredContract } from "./app";
 import { weekDates } from "./date-nav";
 import { distinctNames } from "./places";
 import { planStateLabel } from "./logbook";
@@ -1267,7 +1268,7 @@ function placeSession(
 }
 
 /**
- * Moves one session to another day of the week, and says which id it
+ * Moves one session to another date, and says which id it
  * landed under. Both days must be open: today or later, with nothing
  * recorded or started, so a result never loses the plan it completed. A
  * moved added session keeps its id unless the day already uses it; a moved
@@ -1282,8 +1283,6 @@ export function moveDaySession(
   id: string,
 ): { settings: Settings; id: string } | { error: string } {
   if (session.day === to) return { settings, id: session.id };
-  if (mondayOf(session.day) !== mondayOf(to))
-    return { error: "Choose a day in the same week." };
   if (lockedDay(session.day, today, records) || lockedDay(to, today, records))
     return { error: editCopy.locked };
   const removed = removeDaySession(
@@ -1392,21 +1391,109 @@ export function editorAddDays(
   };
 }
 
-/** One saved change in the week's editor: the plan before and after it. */
-export type WeekEdit = { before: Settings; after: Settings };
+/** A selection can include sessions on dates outside the visible week. */
+export function editorSelection(
+  settings: Settings,
+  selected: DaySessionRef[],
+  today: string,
+  records: RecordEntry[],
+) {
+  const days = new Set(selected.map(({ day }) => day));
+  return stillSelected(
+    selected,
+    [...days].flatMap((day) =>
+      editableDaySessions(settings, day, today, records),
+    ),
+  );
+}
 
-/** The changes made since the editor opened, and those undone since. */
+/** Move the selection as one change, including across week boundaries. */
+export function moveSelectedSessions(
+  settings: Settings,
+  selected: DaySessionRef[],
+  to: string,
+  today: string,
+  records: RecordEntry[],
+  newId: () => string,
+) {
+  let next = settings;
+  for (const session of selected) {
+    const result = moveDaySession(next, session, to, today, records, newId());
+    if ("error" in result) return result;
+    next = result.settings;
+  }
+  return { settings: next };
+}
+
+/** All dated overrides an edit touches, even when its source is off screen. */
+function editedDates(before: Settings, after: Settings) {
+  const dates = new Set([
+    ...Object.keys(before.dayPlans ?? {}),
+    ...Object.keys(after.dayPlans ?? {}),
+    ...Object.keys(before.extraSessions ?? {}),
+    ...Object.keys(after.extraSessions ?? {}),
+  ]);
+  return [...dates].filter(
+    (day) =>
+      !sameData(before.dayPlans?.[day], after.dayPlans?.[day]) ||
+      !sameData(before.extraSessions?.[day], after.extraSessions?.[day]),
+  );
+}
+
+/** The plan the editor opened. Edits stay in memory until Save. */
+export function openWeekDraft(
+  settings: Settings,
+  today: string,
+  records: RecordEntry[],
+) {
+  return { settings, today, active: activityDates(records) };
+}
+
+/** Save every edited week in one revision, preserving newer plans and activity. */
+export function saveWeekDraft(
+  opened: ReturnType<typeof openWeekDraft>,
+  draft: Settings,
+  today: string,
+  records: RecordEntry[],
+  sync: {
+    storedContract: number;
+    latest: (id: string) => { data: Entity | null; revision: number };
+    put: (settings: Settings, id: string, revision: number) => boolean;
+  },
+): string | null {
+  const dates = editedDates(opened.settings, draft);
+  if (!dates.length) return null;
+  const latest = sync.latest(settingsId);
+  if (!sameData(latest.data, opened.settings)) return editCopy.stale;
+  const active = activityDates(records);
+  // Reset can clear old overrides. Adding a session to an already active
+  // date is allowed, but a newly started session must keep its plan.
+  if (
+    dates.some(
+      (day) =>
+        (day >= opened.today && day < today) ||
+        (active.has(day) && !opened.active.has(day)),
+    )
+  )
+    return editCopy.stale;
+  if (requiredContract(draft) > sync.storedContract) return editCopy.newer;
+  return sync.put(draft, settingsId, latest.revision)
+    ? null
+    : sessionCopy.failed;
+}
+
+/** Each step remembers the date shown when it was made. */
+export type WeekEdit = { before: Settings; after: Settings; date: string };
 export type WeekEditHistory = { done: WeekEdit[]; undone: WeekEdit[] };
-
 export const emptyWeekEditHistory: WeekEditHistory = { done: [], undone: [] };
 
-/** Adds a saved change to the history. A new change can't be redone over. */
 export function recordWeekEdit(
   history: WeekEditHistory,
   before: Settings,
   after: Settings,
+  date: string,
 ): WeekEditHistory {
-  return { done: [...history.done, { before, after }], undone: [] };
+  return { done: [...history.done, { before, after, date }], undone: [] };
 }
 
 /**
@@ -1418,10 +1505,11 @@ function stepWeekEdit(
   history: WeekEditHistory,
   direction: "undo" | "redo",
   latest: Settings,
-  days: readonly string[],
   today: string,
   records: RecordEntry[],
-): { settings: Settings; history: WeekEditHistory } | { error: string } {
+):
+  | { settings: Settings; history: WeekEditHistory; date: string }
+  | { error: string } {
   const from = direction === "undo" ? history.done : history.undone;
   const edit = from.at(-1);
   if (!edit) return { error: editCopy.nothing };
@@ -1431,7 +1519,7 @@ function stepWeekEdit(
       : [edit.before, edit.after];
   if (!sameData(latest, current)) return { error: editCopy.changed };
   if (
-    days.some(
+    editedDates(current, target).some(
       (day) =>
         !sameData(
           scheduledSessionsFromStart(current, day),
@@ -1442,6 +1530,7 @@ function stepWeekEdit(
     return { error: editCopy.locked };
   const rest = from.slice(0, -1);
   return {
+    date: edit.date,
     settings: target,
     history:
       direction === "undo"
@@ -1450,28 +1539,33 @@ function stepWeekEdit(
   };
 }
 
-/** Takes back the latest change in `days`. */
+/** Takes back the latest change. */
 export const undoWeekEdit = (
   history: WeekEditHistory,
   latest: Settings,
-  days: readonly string[],
   today: string,
   records: RecordEntry[],
-) => stepWeekEdit(history, "undo", latest, days, today, records);
+) => stepWeekEdit(history, "undo", latest, today, records);
 
 /** Makes the latest undone change again. */
 export const redoWeekEdit = (
   history: WeekEditHistory,
   latest: Settings,
-  days: readonly string[],
   today: string,
   records: RecordEntry[],
-) => stepWeekEdit(history, "redo", latest, days, today, records);
+) => stepWeekEdit(history, "redo", latest, today, records);
 
 /** Words for editing a week. Icon buttons use them as their names. */
 export const editCopy = {
   edit: "Edit week",
-  done: "Done",
+  save: "Save",
+  cancel: "Cancel",
+  saveFirst: "Save your changes before leaving the editor?",
+  continue: "Save and continue",
+  stale:
+    "Your plan or activity changed. Cancel and reopen the editor to see the latest version.",
+  moveHere: "Move here",
+  moveTo: (day: string) => `Move here, ${day}`,
   undo: "Undo",
   redo: "Redo",
   undone: "Change undone.",
@@ -1492,7 +1586,6 @@ export const editCopy = {
     "Past days and days with a recorded or started session stay as they are.",
   newer:
     "This change needs a newer version of bent Fitness. Try again after it updates.",
-  help: "Select sessions to duplicate or delete them. Drag a handle to move a session to another day, or focus a handle and use the up and down arrow keys.",
 };
 
 export function extraSessionLocked(

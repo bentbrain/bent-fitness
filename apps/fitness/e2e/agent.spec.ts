@@ -467,11 +467,11 @@ test("an agent reaches every control by its name, or its region and name", async
   await settled("/");
   await page.getByRole("link", { name: "Next week" }).click();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
-  await editWeek(page);
-  await page.locator("[data-session]").first().click();
+  const weekEditor = await editWeek(page);
+  await weekEditor.locator("[data-session]").first().click();
   await expect(page.getByRole("toolbar")).toBeVisible();
   await check("week editor");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await weekEditor.getByRole("button", { name: "Save", exact: true }).click();
   await settled(plans[0] ?? "/plan");
   await expect(page).toHaveURL(/\/\?date=.*routineId=/);
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");

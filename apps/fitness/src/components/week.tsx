@@ -6,7 +6,7 @@ import {
 import { dayKet } from "@bent/fitness-contracts/ket";
 import { planStateLabel } from "@bent/fitness-contracts/logbook";
 import type { PlanState } from "@bent/fitness-contracts/logbook";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@bent/ui/sdk/button";
@@ -17,7 +17,6 @@ import {
   formatDate,
   formatShortDate,
   multipleSessionsContract,
-  mondayOf,
   nextSession,
   regularSessionId,
 } from "@bent/fitness-contracts/domain";
@@ -53,7 +52,8 @@ import { Icon } from "./icons";
 import { Ket } from "./ket";
 import { useStartWorkout } from "./start-workout";
 import { EditWeekLink, WeekEditor } from "./week-editor";
-import type { WeekMessage } from "./week-editor";
+import { Dialog } from "@ui-sdk/react/dialog";
+import { SheetBackdrop, SheetContent } from "./ui/sheet";
 
 import { cn } from "@bent/ui/utils";
 import { Card } from "./ui/card";
@@ -67,7 +67,6 @@ import { textLinkVariants } from "./ui/text-link";
  */
 export function WeekScreen() {
   const { sync, date, settings, today } = useAccount();
-  const monday = mondayOf(date);
   const workout = useStartWorkout();
   const info = dayInfo(settings, completedActivity(sync.records), date, today);
   const { cards, summary, primary } = dayAgenda(
@@ -92,97 +91,67 @@ export function WeekScreen() {
   const [shown, setShown] = useState({ date, chosen: false });
   if (shown.date !== date) setShown({ date, chosen: true });
   const [editing, setEditing] = useState(false);
-  // A message belongs to the week it came from.
-  const [message, setMessage] = useState<
-    (WeekMessage & { monday: string }) | null
-  >(null);
-  const shownMessage = message?.monday === monday ? message : null;
-  const showMessage = (next: WeekMessage | null) =>
-    setMessage(next && { ...next, monday });
-  // Focus follows the switch between Edit week and Done.
-  const edit = useRef<HTMLButtonElement>(null);
-  const done = useRef<HTMLButtonElement>(null);
-  const switched = useRef(false);
-  useEffect(() => {
-    if (!switched.current) return;
-    (editing ? done : edit).current?.focus();
-  }, [editing]);
-  const toggle = (next: boolean) => {
-    switched.current = true;
-    setMessage(null);
-    setEditing(next);
-  };
   return (
     <Dashboard
       title="Week"
-      editingWeek={editing}
       dock={<ProposalNotice />}
       actions={
-        !editing && <EditWeekLink ref={edit} onClick={() => toggle(true)} />
+        <EditWeekLink data-week-trigger onClick={() => setEditing(true)} />
       }
     >
-      {shownMessage && (
-        <p
-          role={shownMessage.tone}
-          className={cn(
-            "m-0 basis-full pb-2 text-meta",
-            shownMessage.tone === "alert"
-              ? "font-semibold text-missed-soft-foreground"
-              : "text-done-soft-foreground",
-          )}
+      <Dialog
+        open={editing}
+        onOpenChange={setEditing}
+        closeOnOutsidePress={false}
+      >
+        <SheetBackdrop />
+        <SheetContent
+          data-feedback-private
+          data-feedback-redact
+          className="max-sm:inset-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none"
+          initialFocus="[data-week-save]"
+          finalFocus="[data-week-trigger]"
         >
-          {shownMessage.text}
-        </p>
-      )}
-      {editing ? (
-        <Card className="gap-0 rounded-2xl px-0 shadow-none sm:px-0">
-          <WeekEditor
-            key={monday}
-            monday={monday}
-            doneRef={done}
-            onDone={() => toggle(false)}
-            onMessage={showMessage}
+          {editing && <WeekEditor onClose={() => setEditing(false)} />}
+        </SheetContent>
+      </Dialog>
+      <div
+        key={date}
+        className={cn(
+          "grid min-w-0 content-start gap-4 lg:gap-6",
+          shown.chosen &&
+            "motion-safe:animate-open motion-reduce:animate-fade-in",
+        )}
+      >
+        {summary && (
+          <div
+            data-slot="day-summary"
+            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
+          >
+            <p className="m-0 font-bold tracking-tight lg:text-xl">
+              {date === today ? weekCopy.today + " · " : ""}
+              {formatShortDate(date)}
+            </p>
+            <p className="m-0 text-sm font-medium text-muted-foreground tabular-nums">
+              {summary}
+            </p>
+          </div>
+        )}
+        {workout.active && <ResumePanel record={workout.active} />}
+        {ordered.map((card, index) => (
+          <DayPanel
+            key={card.plan.id ?? "day"}
+            day={date}
+            info={card}
+            planRequested={card === requested}
+            recorded={index === 0 ? recordedText(info, date, today) : null}
+            grouped={Boolean(summary)}
+            secondary={Boolean(summary) && card !== (requested || primary)}
+            workout={workout}
           />
-        </Card>
-      ) : (
-        <div
-          key={date}
-          className={cn(
-            "grid min-w-0 content-start gap-4 lg:gap-6",
-            shown.chosen &&
-              "motion-safe:animate-open motion-reduce:animate-fade-in",
-          )}
-        >
-          {summary && (
-            <div
-              data-slot="day-summary"
-              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
-            >
-              <p className="m-0 font-bold tracking-tight lg:text-xl">
-                {date === today ? weekCopy.today + " · " : ""}
-                {formatShortDate(date)}
-              </p>
-              <p className="m-0 text-sm font-medium text-muted-foreground tabular-nums">
-                {summary}
-              </p>
-            </div>
-          )}
-          {workout.active && <ResumePanel record={workout.active} />}
-          {ordered.map((card, index) => (
-            <DayPanel
-              key={card.plan.id ?? "day"}
-              day={date}
-              info={card}
-              planRequested={card === requested}
-              recorded={index === 0 ? recordedText(info, date, today) : null}
-              grouped={Boolean(summary)}
-              secondary={Boolean(summary) && card !== (requested || primary)}
-              workout={workout}
-            />
-          ))}
-          <UnmatchedPanel day={date} />
-        </div>
-      )}
+        ))}
+        <UnmatchedPanel day={date} />
+      </div>
     </Dashboard>
   );
 }

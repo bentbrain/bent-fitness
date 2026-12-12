@@ -31,7 +31,7 @@ export function WeekList({
   const active = activeWorkout(sync.records)?.data;
   const large = useLargeText();
   return (
-    <View accessibilityLabel="Training week" testID="week-list" className={cn(compact && "flex-row p-1")}>
+    <View accessibilityLabel="Training week" testID="week-list" className={cn(compact && "w-full flex-row p-1")}>
       {weekDays(monday).map((day, index) => {
         const info = dayInfo(settings, activity, day, today);
         const selected = day === date;
@@ -48,10 +48,12 @@ export function WeekList({
             onPress={() => onChoose(day)}
             className={cn(
               "items-center active:opacity-70",
-              compact ? "flex-1 gap-1 rounded-control py-2" : "min-h-16 flex-row gap-3 px-4 py-3",
+              compact
+                ? "w-0 min-w-0 grow basis-0 gap-1 rounded-control border border-transparent py-2"
+                : "min-h-16 flex-row gap-3 px-4 py-3",
               !compact && index > 0 && "border-t border-border",
               selected && "bg-primary-soft",
-              compact && selected && "border border-primary-line",
+              compact && selected && "border-primary-line",
               large && "flex-col items-stretch",
             )}
           >
@@ -60,6 +62,8 @@ export function WeekList({
             >
               <AppText
                 weight="semibold"
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 tone="muted"
                 className={cn("text-[12px] leading-4 tracking-[0.6px] uppercase", !large && !compact && "w-8")}
               >

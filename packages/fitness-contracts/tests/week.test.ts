@@ -39,6 +39,10 @@ import {
   editableDaySessions,
   editorAddDays,
   moveDaySession,
+  editorSelection,
+  moveSelectedSessions,
+  openWeekDraft,
+  saveWeekDraft,
   recordWeekEdit,
   redoWeekEdit,
   stillSelected,
@@ -2484,6 +2488,66 @@ describe("editing a week", () => {
       ),
     );
 
+  test("a draft moves sessions across weeks, keeps undo and writes once on Save", () => {
+    const source = "2026-11-27";
+    const to = "2026-12-03";
+    const opened = openWeekDraft(settings, today, []);
+    const selected = editorSelection(settings, [ref(source)], today, []);
+    const moved = moveSelectedSessions(settings, selected, to, today, [], () =>
+      crypto.randomUUID(),
+    );
+    if ("error" in moved) throw Error(moved.error);
+    expect(scheduledSessions(moved.settings, to)[0]?.routine).toEqual(routineA);
+    expect(scheduledSessions(moved.settings, source)).toEqual([]);
+    expect(editorSelection(moved.settings, selected, today, [])).toEqual([]);
+    const history = recordWeekEdit(
+      emptyWeekEditHistory,
+      settings,
+      moved.settings,
+      to,
+    );
+    const undo = undoWeekEdit(history, moved.settings, today, []);
+    if ("error" in undo) throw Error(undo.error);
+    expect(undo).toMatchObject({ date: to, settings });
+    expect(redoWeekEdit(undo.history, undo.settings, today, [])).toMatchObject({
+      date: to,
+      settings: moved.settings,
+    });
+    const writes: Settings[] = [];
+    const sync = {
+      storedContract: 12,
+      latest: () => ({ data: settings, revision: 3 }),
+      put: (data: Settings) => {
+        writes.push(data);
+        return true;
+      },
+    };
+    expect(saveWeekDraft(opened, undo.settings, today, [], sync)).toBeNull();
+    const active = [record(finishedWorkout(source))];
+    expect(undoWeekEdit(history, moved.settings, today, active)).toEqual({
+      error: editCopy.locked,
+    });
+    expect(saveWeekDraft(opened, moved.settings, today, active, sync)).toBe(
+      editCopy.stale,
+    );
+    expect(
+      saveWeekDraft(opened, moved.settings, today, [], {
+        ...sync,
+        latest: () => ({ data: moved.settings, revision: 3 }),
+      }),
+    ).toBe(editCopy.stale);
+    expect(
+      saveWeekDraft(opened, moved.settings, today, [], {
+        ...sync,
+        put: () => false,
+      }),
+    ).toBe(sessionCopy.failed);
+    expect(writes).toEqual([]);
+    expect(saveWeekDraft(opened, moved.settings, today, [], sync)).toBeNull();
+    expect(writes).toEqual([moved.settings]);
+    expect(opened.settings).toBe(settings);
+  });
+
   test("a session moved to a rest day becomes that day's plan", () => {
     const moved = moveDaySession(
       settings,
@@ -2663,30 +2727,25 @@ describe("editing a week", () => {
     );
     if ("error" in deleted) throw Error(deleted.error);
     let history = recordWeekEdit(
-      recordWeekEdit(emptyWeekEditHistory, settings, moved.settings),
+      recordWeekEdit(emptyWeekEditHistory, settings, moved.settings, today),
       moved.settings,
       deleted.settings,
+      today,
     );
-    const undone = undoWeekEdit(history, deleted.settings, days, today, []);
+    const undone = undoWeekEdit(history, deleted.settings, today, []);
     if ("error" in undone) throw Error(undone.error);
     expect(undone.settings).toEqual(moved.settings);
-    const first = undoWeekEdit(
-      undone.history,
-      undone.settings,
-      days,
-      today,
-      [],
-    );
+    const first = undoWeekEdit(undone.history, undone.settings, today, []);
     if ("error" in first) throw Error(first.error);
     expect(first.settings).toEqual(settings);
-    expect(undoWeekEdit(first.history, settings, days, today, [])).toEqual({
+    expect(undoWeekEdit(first.history, settings, today, [])).toEqual({
       error: editCopy.nothing,
     });
-    const redone = redoWeekEdit(first.history, settings, days, today, []);
+    const redone = redoWeekEdit(first.history, settings, today, []);
     if ("error" in redone) throw Error(redone.error);
     expect(redone.settings).toEqual(moved.settings);
     // A new change clears what could be redone.
-    history = recordWeekEdit(redone.history, moved.settings, settings);
+    history = recordWeekEdit(redone.history, moved.settings, settings, today);
     expect(history.undone).toEqual([]);
   });
 
@@ -2704,14 +2763,15 @@ describe("editing a week", () => {
       emptyWeekEditHistory,
       settings,
       moved.settings,
+      today,
     );
     // Another device changed the plan since.
-    expect(undoWeekEdit(history, settings, days, today, [])).toEqual({
+    expect(undoWeekEdit(history, settings, today, [])).toEqual({
       error: editCopy.changed,
     });
     // A session was recorded on a day the undo would change.
     expect(
-      undoWeekEdit(history, moved.settings, days, today, [
+      undoWeekEdit(history, moved.settings, today, [
         record(finishedWorkout("2026-11-26", routineA)),
       ]),
     ).toEqual({ error: editCopy.locked });
@@ -2929,8 +2989,9 @@ describe("the plan's start date", () => {
       emptyWeekEditHistory,
       started,
       moved.settings,
+      mon,
     );
-    expect(undoWeekEdit(history, moved.settings, days, mon, done)).toEqual({
+    expect(undoWeekEdit(history, moved.settings, mon, done)).toEqual({
       error: editCopy.locked,
     });
   });
