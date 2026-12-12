@@ -62,8 +62,7 @@ final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
           run.startFailed()
           return
         }
-        // iPhone checked the plan, and the Watch checks it again just before recording.
-        await run.startChecked(plan)
+        await run.start(plan)
       }
     } else if workoutConfiguration.activityType == .traditionalStrengthTraining {
       Task {
@@ -130,27 +129,6 @@ private struct WorkoutView: View {
   }
 
   private var home: some View {
-    homeContent
-      // On the screen rather than the Start button, which goes when a new snapshot drops the run.
-      .confirmationDialog(
-        "Start without checking?",
-        isPresented: Binding(
-          get: { run.uncheckedStart != nil },
-          set: { shown in if !shown { run.uncheckedStart = nil } }
-        ),
-        titleVisibility: .visible
-      ) {
-        Button("Start anyway") {
-          // Dismissing the dialog clears uncheckedStart, so take the run now.
-          if let unchecked = run.uncheckedStart { Task { await run.startUnchecked(unchecked) } }
-        }
-        Button("Cancel", role: .cancel) { run.uncheckedStart = nil }
-      } message: {
-        Text("Fitness couldn't check that this run is still in today's plan.")
-      }
-  }
-
-  private var homeContent: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         if let message = phoneMessage {
@@ -221,12 +199,12 @@ private struct WorkoutView: View {
     if let plan = snapshot.running, plan.isCurrent {
       Button {
         strength.dismissMessage()
-        Task { await run.startChecked(plan) }
+        Task { await run.start(plan) }
       } label: {
         Text(startLabel(plan)).foregroundStyle(watchPrimaryInk)
       }
       .buttonStyle(.borderedProminent)
-      .disabled(run.waitingToStart || run.checking)
+      .disabled(run.waitingToStart)
     }
     if let food = snapshot.food {
       FoodToday(food: food)
@@ -235,7 +213,6 @@ private struct WorkoutView: View {
   }
 
   private func startLabel(_ plan: RunPlan) -> String {
-    if run.checking { return "Checking today's run…" }
     if run.waitingToStart { return "Waiting for previous workout…" }
     return "Start \(plan.label ?? plan.run.name)"
   }

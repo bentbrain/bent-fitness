@@ -243,7 +243,7 @@ private struct RunControls: View {
               ink: halfway.paused ? watchPrimaryInk : watchControlInk,
               scale: scale
             ) { run.toggleHalfwayTracking() }
-              .disabled(run.paused || halfway.pendingLeg != nil)
+              .disabled(run.paused)
               .accessibilityLabel(halfway.paused ? "Resume halfway tracking" : "Pause halfway tracking")
               .accessibilityHint("Changes the turnaround count while your workout keeps recording.")
           } else {

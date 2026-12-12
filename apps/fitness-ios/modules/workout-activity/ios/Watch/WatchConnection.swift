@@ -122,7 +122,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   private var refreshing = false
   private var refreshingEpoch = 0
   private var refreshingWorkoutId: String?
-  private var refreshWaiters: [(SnapshotAnswer) -> Void] = []
+  private var refreshWaiters: [(Bool) -> Void] = []
   private let disconnected = "Open Fitness on iPhone and try again."
 
   override init() {
@@ -383,30 +383,10 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     Task { _ = await fetchFreshSnapshot() }
   }
 
-  /// Requests the latest snapshot from iPhone and returns true if iPhone replied.
+  /// Requests the latest snapshot from iPhone and returns whether it was fresh.
   func fetchFreshSnapshot(workoutId: String? = nil) async -> Bool {
-    await requestSnapshot(workoutId: workoutId).fresh
-  }
-
-  /// How iPhone answered one snapshot request: whether it answered at all, and whether its
-  /// answer was fresh.
-  struct SnapshotAnswer {
-    let fresh: Bool
-    let answered: Bool
-    static let unanswered = SnapshotAnswer(fresh: false, answered: false)
-  }
-
-  /// Requests the latest snapshot from iPhone. With `afterNow`, a request already in flight
-  /// doesn't count: this waits for it, then asks again.
-  func requestSnapshot(workoutId: String? = nil, afterNow: Bool = false) async -> SnapshotAnswer {
     let session = WCSession.default
-    guard reachable, !sending else { return .unanswered }
-    if refreshing && afterNow {
-      _ = await withCheckedContinuation { continuation in
-        refreshWaiters.append { continuation.resume(returning: $0) }
-      }
-      return await requestSnapshot(workoutId: workoutId)
-    }
+    guard reachable, !sending else { return false }
     if refreshing {
       let matchesRequest =
         refreshingEpoch == freshnessEpoch && (workoutId == nil || refreshingWorkoutId == workoutId)
@@ -414,8 +394,8 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
         refreshWaiters.append { continuation.resume(returning: $0) }
       }
       if matchesRequest { return result }
-      guard reachable, !sending else { return .unanswered }
-      return await requestSnapshot(workoutId: workoutId)
+      guard reachable, !sending else { return false }
+      return await fetchFreshSnapshot(workoutId: workoutId)
     }
     refreshing = true
     let watchToken = UUID().uuidString
@@ -448,8 +428,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             }
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            let answer = SnapshotAnswer(fresh: freshness != .cached, answered: true)
-            for waiter in waiters { waiter(answer) }
+            for waiter in waiters { waiter(freshness != .cached) }
           }
         },
         errorHandler: { [weak self] _ in
@@ -460,7 +439,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
             self.refreshTracker.completeDirectReply(token: watchToken, keepForLatePush: false)
             let waiters = self.refreshWaiters
             self.refreshWaiters.removeAll()
-            for waiter in waiters { waiter(.unanswered) }
+            for waiter in waiters { waiter(false) }
           }
         }
       )
