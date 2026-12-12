@@ -1,7 +1,7 @@
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useRef, useState } from "react";
 import { AccessibilityInfo, Alert, View } from "react-native";
-import { weighInCopy, weighInRefusal, weighInValue } from "@bent/fitness-contracts/bodyweight";
+import { weighInCopy, weighInRefusal, weighInRemovalVisible, weighInValue } from "@bent/fitness-contracts/bodyweight";
 import { displayLoad, formatDate, formatShortDate } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, defaultWeightChartRange, weightChartRanges } from "@bent/fitness-contracts/progress";
@@ -54,8 +54,7 @@ export function BodyScreen() {
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
   const [lastRemoval, setRemoval] = useState<Removal & { editorReset: number }>();
-  // Choosing the cloud version discards queued changes, but leaves form input intact.
-  const removal = lastRemoval?.editorReset === sync.editorReset ? lastRemoval : undefined;
+  const removal = lastRemoval && weighInRemovalVisible(lastRemoval, sync) ? lastRemoval : undefined;
   // A new day starts a fresh form and chart range, as the web page does for each date. The
   // screen itself stays, so the date card keeps VoiceOver on the step.
   const [formDay, setFormDay] = useState(date);

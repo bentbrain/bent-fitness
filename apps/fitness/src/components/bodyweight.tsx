@@ -28,6 +28,7 @@ import {
   weighInMovedOn,
   weighInOn,
   weighInRefusal,
+  weighInRemovalVisible,
   weighInValue,
   weightLimits,
 } from "@bent/fitness-contracts/bodyweight";
@@ -95,9 +96,10 @@ export function Bodyweight({
   // The version of the weigh-in Edit opened; saving checks it's still current.
   const [editing, setEditing] = useState<WeighInEdit>();
   const [lastRemoval, setRemoval] = useState<Removal>();
-  // Choosing the cloud version discards queued changes, but leaves form input intact.
   const removal =
-    lastRemoval?.editorReset === sync.editorReset ? lastRemoval : undefined;
+    lastRemoval && weighInRemovalVisible(lastRemoval, sync)
+      ? lastRemoval
+      : undefined;
   const [range, setRange] = useState<WeightChartRange>(defaultWeightChartRange);
   const weightInput = useRef<HTMLInputElement>(null);
   const dayHeading = useId();

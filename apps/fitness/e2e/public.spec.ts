@@ -1118,4 +1118,22 @@ test("shows the day's weigh-in, edits it, saves only over the version shown and 
   ).toBeVisible();
   await expect(status).toHaveCount(0);
   await expect(weight).toHaveValue("82.5");
+
+  // Keeping a cloud edit for one day leaves another day's Undo available.
+  await context.setOffline(true);
+  await day.getByRole("button", { name: "Edit this weigh-in" }).click();
+  await weight.fill("81.5");
+  await save.click();
+  await expect(day).toContainText("81.5 kg");
+  await removeFromList("Mon 29 Dec 2025");
+  await harness(() =>
+    window.bodyweightHarness?.saveElsewhere("2026-01-02", 76),
+  );
+  await context.setOffline(false);
+  await page.waitForFunction(() => Boolean(window.bodyweightHarness?.useCloud));
+  await harness(() => window.bodyweightHarness?.useCloud?.());
+  await expect(day).toContainText("76.0 kg");
+  await expect(undo("Mon 29 Dec 2025")).toBeVisible();
+  await undo("Mon 29 Dec 2025").click();
+  await expect(status).toHaveText("Restored 79.2 kg for Mon 29 Dec 2025.");
 });

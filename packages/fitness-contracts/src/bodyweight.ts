@@ -111,6 +111,23 @@ export function replacedWeighIn(records: RecordEntry[], date: string) {
 /** The version of a weigh-in's record a person saw, which Edit and Remove act on. */
 export type SeenWeighIn = { id: string; revision: number; data: Weight };
 
+/**
+ * A sync reset can discard changes to a different record. Keep an open
+ * Undo while both the removed record and its day's weigh-in are absent.
+ */
+export function weighInRemovalVisible(
+  notice: { editorReset: number; undo?: SeenWeighIn },
+  sync: { editorReset: number; records: RecordEntry[] },
+) {
+  if (notice.editorReset === sync.editorReset) return true;
+  const { undo } = notice;
+  return Boolean(
+    undo &&
+    !seenWeighIn(sync.records, undo.id) &&
+    !weighInOn(sync.records, undo.data.date),
+  );
+}
+
 /** The version of a weigh-in's record shown on screen. */
 export function seenWeighIn(
   records: RecordEntry[],

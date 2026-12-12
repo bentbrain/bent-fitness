@@ -11,6 +11,7 @@ import {
   weighInEdit,
   weighInOn,
   weighInRefusal,
+  weighInRemovalVisible,
   weighInValue,
   weightLimits,
 } from "../src/bodyweight";
@@ -303,6 +304,25 @@ describe("weigh-in saves and removals", () => {
 });
 
 describe("Undo after removing a weigh-in", () => {
+  test("a conflict on another day keeps Undo until the removed record or day is filled", () => {
+    const fitness = account([1, weight(day, 80)], [2, weight(nextDay, 79)]);
+    const undo = seenWeighIn(fitness.records(), id(1));
+    if (!undo) throw new Error("The weigh-in should be shown.");
+    expect(removeWeighIn(fitness.sync, undo)).toBe("saved");
+    const visible = () =>
+      weighInRemovalVisible(
+        { editorReset: 0, undo },
+        { editorReset: 1, records: fitness.records() },
+      );
+    fitness.elsewhere(2, weight(nextDay, 77));
+    expect(visible()).toBe(true);
+    fitness.elsewhere(1, weight(day, 78));
+    expect(visible()).toBe(false);
+    fitness.elsewhere(1, null);
+    fitness.elsewhere(3, weight(day, 81));
+    expect(visible()).toBe(false);
+  });
+
   test("brings back the exact weigh-in on its date, once", () => {
     const fitness = account([1, weight(day, 80.25)], [2, weight(nextDay, 76)]);
     const seen = seenWeighIn(fitness.records(), id(1));
