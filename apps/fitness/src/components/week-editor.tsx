@@ -886,14 +886,14 @@ export function WeekEditor({
                 search={dateSearch(day, today)}
                 aria-label={formatDate(day)}
                 aria-current={day === date ? "date" : undefined}
-                className="flex min-h-10 w-15 flex-none items-center gap-1.5 rounded-sm text-foreground no-underline"
+                className="flex min-h-10 w-16.5 flex-none items-center gap-1.5 rounded-sm text-foreground no-underline"
               >
                 <span className="w-8 text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
                   {weekday}
                 </span>
                 <span
                   className={cn(
-                    "grid size-7 place-items-center rounded-full text-[0.9375rem] font-bold tabular-nums",
+                    "grid size-7 flex-none place-items-center rounded-full text-[0.9375rem] font-bold tabular-nums",
                     day === today && "bg-emphasis text-emphasis-foreground",
                     day === date &&
                       day !== today &&
