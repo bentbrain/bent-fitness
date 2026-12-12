@@ -12,6 +12,7 @@ import {
 import type { Settings } from "@bent/fitness-contracts/domain";
 import {
   keyLifts,
+  keyLiftsCopy,
   progressWeeks,
   runPaceLift,
 } from "@bent/fitness-contracts/key-lifts";
@@ -382,11 +383,7 @@ function MiniSpark({
 
 function KeyLifts({ lifts }: { lifts: KeyLift[] }) {
   if (!lifts.length)
-    return (
-      <p className={cn(emptyClass, "mb-0")}>
-        Finish a workout to start tracking each exercise.
-      </p>
-    );
+    return <p className={cn(emptyClass, "mb-0")}>{keyLiftsCopy.empty}</p>;
   return (
     <ul
       data-slot="key-lifts"
@@ -663,7 +660,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
         a.recorded.localeCompare(b.recorded) ||
         a.id.localeCompare(b.id),
     );
-  // The same lifts, in the same order, as on iPhone and in Search.
+  // The same trends, in the same order, as on iPhone and in Search.
   const lifts = keyLifts(settings, sync.records, today);
   const pace = runPaceLift(settings, sync.records, today);
   const records = runRecords(settings, sync.records);
@@ -704,7 +701,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
           </div>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="key-lifts">
-              <Eyebrow id="key-lifts">{`Key lifts · ${progressWeeks} weeks`}</Eyebrow>
+              <Eyebrow id="key-lifts">{keyLiftsCopy.title}</Eyebrow>
               <KeyLifts lifts={lifts} />
             </section>
             <HistoryLink count={results.length} />

@@ -17,6 +17,16 @@ type Units = Settings["units"];
 /** The weeks Progress looks back over. */
 export const progressWeeks = 8;
 
+/**
+ * Words the overview's trends list shares. It holds recent exercises of any
+ * kind and the easy run pace, so its heading doesn't call them lifts.
+ */
+export const keyLiftsCopy = {
+  title: `Trends · ${progressWeeks} weeks`,
+  empty:
+    "Finish a workout or an easy run with a distance to see your trends here.",
+} as const;
+
 /** A lift or the run pace, with its latest value, its change and a sparkline. */
 export type KeyLift = {
   key: string;
@@ -226,7 +236,7 @@ export function runPaceLift(
   };
 }
 
-/** The key lifts on the overview: the three most recent exercises and the run pace. */
+/** The overview's trends: the three most recent exercises and the easy run pace. */
 export function keyLifts(
   settings: Settings,
   records: RecordEntry[],

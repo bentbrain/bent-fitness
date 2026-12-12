@@ -129,7 +129,7 @@ const pages: [string, SearchPage, SearchIcon][] = [
  *   workouts, view the next plan of each routine and the next run still to
  *   come this week, record a run, add a weigh-in and add food.
  * - **This week**: every session this week, opening its day in Week.
- * - **Progress**: the key lifts and the easy run pace.
+ * - **Progress**: the overview's trends, the recent exercises and the easy run pace.
  * - **Go to**: each page.
  * - **Exercises**: the How to guide of each exercise in the routines.
  *
