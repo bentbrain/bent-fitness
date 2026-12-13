@@ -119,7 +119,7 @@ For a structured run, check the plan on the Watch and tap **Start**. Or open tod
 2. Tap **Choose Health access**. Allow Weight for weigh-ins and Workouts and Walking + Running Distance for runs. Other permissions can add details such as heart rate. The GPS route stays on the device.
 3. Check **Readable history**, tap **Start the first sync** and keep Fitness open until it finishes. Later imports run in the background and when you open the app.
 
-An assistant you connect with read access can see imported weigh-ins and each run's date, distance and duration. The connector excludes heart rate, routes and other run details from Apple Health. See [Choose what to share](mcp.md#choose-what-to-share).
+An assistant you connect with read access can see imported weigh-ins and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health. See [Choose what to share](mcp.md#choose-what-to-share).
 
 If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → bent Fitness** on iPhone. Sending a run without distance records 0 km.
 

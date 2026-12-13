@@ -148,9 +148,9 @@ function Privacy() {
         When you connect Apple Health in the app's Settings, the app uses your
         sign-in, which includes approval for iPhone sync, to get a device key
         from Fitness. The request includes a random ID the app made for this
-        installation and your iPhone's name, which Fitness uses to name the key.
-        That key can import weigh-ins, runs and run details into your account
-        and do nothing else:
+        installation and the generic device name iOS provides, such as "iPhone".
+        Fitness uses that name in the key's label. That key can import
+        weigh-ins, runs and run details into your account and do nothing else:
       </p>
       <ul className={list}>
         <li>
@@ -187,8 +187,9 @@ function Privacy() {
           Permission to read your entries includes weigh-ins and runs imported
           from Apple Health. The assistant can read each weigh-in's date and
           weight, each run's date, duration, distance and notes, and totals and
-          averages worked out from them. A run imported from Apple Health has
-          the note "Apple Health".
+          averages worked out from them. When an import creates a run, Fitness
+          adds the note "Apple Health". If it matches a run you already logged,
+          Fitness keeps your original note and the assistant can read it.
         </li>
         <li>
           Plan access adds your goal, routines, equipment and any limitations
@@ -266,8 +267,10 @@ function Privacy() {
           Fitness under Manage account → API keys.
         </li>
         <li>
-          You can also revoke the key in Fitness under Manage account → API
-          keys. Its name is "iPhone sync:" followed by your iPhone's name.
+          You can also revoke a key under Manage account → API keys. Sync key
+          names start with "iPhone sync:". Several iPhones can have the same key
+          name. If you have the iPhone you want to disconnect, use Settings →
+          Apple Health → Disconnect on that iPhone.
         </li>
         <li>
           To stop the app reading Health data, open the Health app, tap your

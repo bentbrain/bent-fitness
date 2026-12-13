@@ -193,6 +193,14 @@ test("serves the privacy policy without provider configuration", async ({
     page.getByRole("heading", { name: "Disconnect or delete" }),
   ).toBeVisible();
   await expect(page).toHaveTitle("Privacy · bent Fitness · bent.build");
+  await expect(
+    page.getByText("Several iPhones can have the same key name"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Fitness keeps your original note and the assistant can read it",
+    ),
+  ).toBeVisible();
   // Only Settings' sign-out deletes the iPhone's copy, as the app says.
   await expect(
     page.getByText("Signing out from the app's Settings deletes"),
