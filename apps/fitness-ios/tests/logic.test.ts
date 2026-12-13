@@ -285,7 +285,9 @@ describe("copy", () => {
   });
 
   test("the consent copy states the promise and the destination", () => {
-    expect(copy.consent.destination(fitnessHost("https://fitness.bent.build"))).toContain("fitness.bent.build");
+    expect(copy.consent.destination(fitnessHost("https://fitness.bent.build"))).toBe(
+      "Fitness sends weigh-ins and runs to the account below at fitness.bent.build.",
+    );
     expect(copy.consent.promise.join(" ")).toContain("background");
     expect(copy.consent.disconnect).toContain("revokes");
     expect(copy.consent.types).toContain("each run's start and end time, duration and distance");

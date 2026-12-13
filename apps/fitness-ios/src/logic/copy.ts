@@ -23,7 +23,7 @@ export const copy = {
     types:
       "Weigh-ins and runs from Apple Health: each weigh-in's time and weight, and each run's start and end time, duration and distance. Runs can include a summary of the details you share in Health, such as heart rate, splits, cadence and elevation. Route locations stay on this iPhone.",
     assistants: assistantHealthAccess,
-    destination: (host: string) => `They go to ${host}, into the account below.`,
+    destination: (host: string) => `Fitness sends weigh-ins and runs to the account below at ${host}.`,
     promise: [
       "The first sync sends your history while the app is open.",
       "New weigh-ins and runs sync in the background whenever iOS wakes the app. iOS decides when that happens.",
