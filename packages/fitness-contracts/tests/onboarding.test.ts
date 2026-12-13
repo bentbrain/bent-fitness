@@ -359,7 +359,13 @@ test("connect explains what each permission shares before the connector URL", ()
   const { access } = assistantSetupCopy.connect;
   expect(access).toContain("Plan access");
   expect(access).toContain(
-    "each weigh-in's date and weight, and each run's date, distance and duration",
+    "read access can see your entries, including Apple Health imports",
+  );
+  expect(access).toContain(
+    "each weigh-in's date and weight and each run's date, distance, duration and notes",
+  );
+  expect(access).toContain(
+    "If an import matches a run you already logged, the assistant can read your original note.",
   );
   expect(access).toContain(
     "The connector excludes heart rate, routes and other run details from Apple Health.",

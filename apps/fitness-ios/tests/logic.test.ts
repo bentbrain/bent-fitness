@@ -291,8 +291,12 @@ describe("copy", () => {
     expect(copy.consent.types).toContain("each run's start and end time, duration and distance");
     expect(copy.consent.types).toContain("heart rate");
     expect(copy.consent.types).toContain("Route locations stay on this iPhone.");
+    expect(copy.consent.assistants).toContain("read access can see your entries, including Apple Health imports");
     expect(copy.consent.assistants).toContain(
-      "read access can see these weigh-ins and each run's date, distance and duration",
+      "each weigh-in's date and weight and each run's date, distance, duration and notes",
+    );
+    expect(copy.consent.assistants).toContain(
+      "If an import matches a run you already logged, the assistant can read your original note.",
     );
     expect(copy.consent.assistants).toContain("connector excludes heart rate, routes");
     expect(copy.status.withoutDistance(1)).toContain("1 run was");
