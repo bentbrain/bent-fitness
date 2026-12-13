@@ -49,7 +49,7 @@ final class SyncFlowTests: XCTestCase {
   /// Simulator, Health Seed already has write access and replaces the samples
   /// at once.
   private func seed() throws {
-    let seeder = XCUIApplication()
+    let seeder = HealthSheet.seeder()
     try launch(seeder)
     HealthSheet.seed(seeder)
     try wait(for: seeder.staticTexts["status"], label: "Seeded", timeout: 10)

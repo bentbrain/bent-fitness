@@ -21,13 +21,25 @@ enum HealthSheet {
     case past30Days = "Past 30 Days and Future Data"
   }
 
+  /// Health Seed, launched by its bundle identifier. XCTest launches the
+  /// test target's own app, `XCUIApplication()`, through xcodebuild, which
+  /// on a busy iOS 27.2 Simulator can take most of a minute or never report
+  /// the app's process ID; an app named by its identifier is launched by
+  /// the Simulator's test manager, as bent Fitness is.
+  static func seeder() -> XCUIApplication {
+    XCUIApplication(bundleIdentifier: "build.bent.fitness.healthseed")
+  }
+
   /// Taps Seed in Health Seed and allows write access. Each wait is for the
-  /// sheet or Health Seed's answer, whichever comes first. When HealthKit's
-  /// request times out before its sheet appears, as it can on a newly booted
-  /// Simulator, Health Seed shows Failed and Seed is tapped again. When the
-  /// request instead waits `stall` seconds with neither, as it can on the
-  /// iOS 27.2 Simulator, Health Seed is relaunched and asks again.
-  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240, stall: TimeInterval = 60) {
+  /// sheet or Health Seed's answer, whichever comes first. On the iOS 27.2
+  /// Simulator the sheet can take a minute to appear. When HealthKit's
+  /// request times out before its sheet appears, Health Seed shows Failed and
+  /// Seed is tapped again, which then shows the sheet within seconds. When
+  /// the request waits `stall` seconds with neither, Health Seed is relaunched
+  /// and asks again. Quitting Health Seed while its request waits holds up
+  /// Health's next requests for minutes, so `stall` is well past the time
+  /// the sheet takes.
+  static func seed(_ app: XCUIApplication, timeout: TimeInterval = 240, stall: TimeInterval = 150) {
     let status = app.staticTexts["status"]
     let sheet = app.cells[selectAll]
     let next = app.descendants(matching: .any).matching(

@@ -91,8 +91,8 @@ const stopMs = 30_000;
 // cleanup.
 const attemptMs = 480_000;
 // The seeding attempt's limit. Health on a newly booted iOS 27.2 Simulator
-// answers a first request for access only 11 to 15 minutes after boot, so
-// Health Seed waits up to 9 minutes for it, after Search.
+// can be slow to answer a first request for access, so Health Seed waits up
+// to 9 minutes for it, after Search.
 const seedMs = 720_000;
 // With a budget, a Simulator that boots or installs slowly ends early.
 const bootMs = 240_000;

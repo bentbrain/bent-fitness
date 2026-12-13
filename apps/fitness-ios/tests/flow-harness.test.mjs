@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { post, resetHarness } from "../scripts/flow-harness.mjs";
@@ -119,5 +119,39 @@ describe("the Simulator flows' harness reset", () => {
     expect(attempt.indexOf("    } catch (error) {\n")).toBeGreaterThan(reset);
     expect(flows.match(/resetHarness\(/g)).toHaveLength(1);
     expect(flows).not.toContain("/__reset");
+  });
+});
+
+describe("the Simulator flows' Health Seed", () => {
+  const flows = new URL("../tools/health-seed/SimulatorFlows/", import.meta.url);
+  const sources = readdirSync(flows)
+    .filter((name) => name.endsWith(".swift"))
+    .map((name) => ({ name, text: readFileSync(new URL(name, flows), "utf8") }));
+  /** A source's code, without its comments. */
+  const code = (text) => text.replace(/\/\/.*$/gm, "");
+
+  test("is launched by its bundle identifier, never through xcodebuild as the test target's app", () => {
+    for (const { name, text } of sources)
+      expect({ name, launches: code(text).includes("XCUIApplication()") }).toEqual({ name, launches: false });
+    const sheet = sources.find(({ name }) => name === "HealthSheet.swift").text;
+    expect(sheet).toContain('XCUIApplication(bundleIdentifier: "build.bent.fitness.healthseed")');
+    const seeders = sources.filter(({ text }) => text.includes("HealthSheet.seed(")).map(({ name }) => name);
+    expect(seeders.sort()).toEqual(["SeedTests.swift", "SyncFlowTests.swift"]);
+    for (const name of seeders)
+      expect(sources.find((source) => source.name === name).text).toContain("HealthSheet.seeder()");
+  });
+
+  test("asks again only after waiting well past the minute the access sheet can take", () => {
+    const sheet = sources.find(({ name }) => name === "HealthSheet.swift").text;
+    const stall = Number(sheet.match(/static func seed\([^)]*stall: TimeInterval = (\d+)\)/)?.[1]);
+    expect(stall).toBeGreaterThanOrEqual(120);
+    // Every caller keeps the default, and the seeding step still has time for more than one request.
+    expect(sources.some(({ text }) => /HealthSheet\.seed\([^)]*stall:/.test(text))).toBe(false);
+    const seedTimeout = Number(
+      sources
+        .find(({ name }) => name === "SeedTests.swift")
+        .text.match(/HealthSheet\.seed\(app, timeout: (\d+)\)/)?.[1],
+    );
+    expect(seedTimeout).toBeGreaterThan(2 * stall);
   });
 });
