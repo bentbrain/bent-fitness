@@ -1,6 +1,6 @@
 /**
  * Render the Watch animation or the web and iPhone stills from the live renderer.
- * From the repository root: bun assets/fitness/ket/render-watch.mjs [--stills]
+ * From the repository root: bun assets/fitness/ket/render-watch.mjs [--stills | --web-wink]
  * Requires Playwright Chromium.
  */
 import { chromium } from "@playwright/test";
@@ -11,6 +11,7 @@ const meshDirectory = new URL(
   "../../../packages/fitness-contracts/",
   import.meta.url,
 );
+const webWink = process.argv.includes("--web-wink");
 const bundle = await Bun.build({
   entrypoints: [fileURLToPath(new URL("src/ket-live.ts", meshDirectory))],
   target: "browser",
@@ -30,7 +31,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage();
   const images = await page.evaluate(
-    async ({ moduleSource, stills }) => {
+    async ({ moduleSource, stills, webWink }) => {
       const url = URL.createObjectURL(
         new Blob([moduleSource], { type: "text/javascript" }),
       );
@@ -41,7 +42,8 @@ try {
       const columns = 8;
       const rows = 4;
       const framesPerSecond = 16;
-      const size = stills ? 128 : 104;
+      // The guides header displays Ket at 148 CSS pixels, up to 4× density.
+      const size = webWink ? 148 * 4 : stills ? 128 : 104;
       const frame = Object.assign(document.createElement("canvas"), {
         width: size,
         height: size,
@@ -66,6 +68,7 @@ try {
         "wink",
         "celebrate",
       ]) {
+        if (webWink && expression !== "wink") continue;
         const model = createKetRenderer(gl, expression, {
           random: () => 0.3,
         });
@@ -90,7 +93,7 @@ try {
             expression + suffix,
             (stills ? frame : sheet).toDataURL("image/png").split(",")[1],
           ]);
-          if (stills) {
+          if (stills && !webWink) {
             // Monochrome templates use transparent holes for the face.
             const mask = canvas.createImageData(size, size);
             canvas.clearRect(0, 0, size, size);
@@ -117,13 +120,19 @@ try {
     },
     {
       moduleSource: await bundle.outputs[0].text(),
-      stills: process.argv.includes("--stills"),
+      stills: webWink || process.argv.includes("--stills"),
+      webWink,
     },
   );
 
   for (const [expression, png] of images) {
     await writeFile(
-      new URL(`assets/ket/ket-${expression}.png`, meshDirectory),
+      webWink
+        ? new URL(
+            "../../../apps/fitness/src/components/ket-wink.png",
+            import.meta.url,
+          )
+        : new URL(`assets/ket/ket-${expression}.png`, meshDirectory),
       Buffer.from(png, "base64"),
     );
   }

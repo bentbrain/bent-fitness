@@ -9,8 +9,8 @@ import neutral from "@bent/fitness-contracts/ket-assets/ket-default.png";
 import nudge from "@bent/fitness-contracts/ket-assets/ket-nudge.png";
 import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
 import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
-import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
 import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
+import wink from "./ket-wink.png";
 /** Ket's sizes in pixels, each with its Tailwind size class. */
 const sizes = {
   28: "size-7",

@@ -1183,6 +1183,27 @@ test("shows the day's weigh-in, edits it, saves only over the version shown and 
   await expect(status).toHaveText("Restored 79.2 kg for Mon 29 Dec 2025.");
 });
 
+test("the guides header uses a high-resolution portrait of Ket", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/docs");
+  const portrait = page.locator("img[data-ket=wink]");
+  if (testInfo.project.name === "mobile") {
+    await expect(portrait).toBeHidden();
+    return;
+  }
+  await expect(portrait).toBeVisible();
+  await expect
+    .poll(() =>
+      portrait.evaluate(
+        (image) =>
+          image instanceof HTMLImageElement &&
+          image.naturalWidth >= 2 * image.clientWidth,
+      ),
+    )
+    .toBe(true);
+});
+
 test("visitors can browse guides, follow cross-links and find a specific MCP tool", async ({
   page,
   context,

@@ -41,14 +41,13 @@ export function GuidesHome() {
     <div className="min-h-dvh bg-background">
       <Header />
       <main>
-        <div className="overflow-hidden bg-graphite text-ink-foreground">
-          <div className="relative isolate mx-auto max-w-page px-gutter py-9 sm:py-14">
-            <div
-              aria-hidden
-              className="absolute top-1/2 right-16 -z-10 hidden size-58 -translate-y-1/2 place-items-center rounded-full border border-volt/30 ring-32 ring-volt/5 md:grid"
-            >
-              <Ket expression="wink" size={148} className="rotate-12" />
-            </div>
+        <div className="bg-graphite text-ink-foreground">
+          <div className="relative mx-auto max-w-page px-gutter py-9 sm:py-14">
+            <Ket
+              expression="wink"
+              size={148}
+              className="absolute top-1/2 right-[17%] hidden translate-x-1/2 -translate-y-1/2 md:block"
+            />
             <h1 className="m-0 text-4xl font-extrabold tracking-tight sm:text-5xl">
               Fitness guides
             </h1>
