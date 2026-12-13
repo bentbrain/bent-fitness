@@ -212,6 +212,57 @@ test("serves the privacy policy without provider configuration", async ({
   ).toHaveCount(0);
 });
 
+test("serves the support page without provider configuration", async ({
+  page,
+}) => {
+  const response = await page.goto("/support");
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveTitle("Support · bent Fitness · bent.build");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Fitness support" }),
+  ).toBeVisible();
+  for (const name of ["Contact support", "Guides", "Privacy and your account"])
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Email support" }),
+  ).toHaveAttribute(
+    "href",
+    "mailto:liam@bent.build?subject=bent%20Fitness%20support",
+  );
+  await expect(
+    page.getByRole("link", { name: "liam@bent.build" }),
+  ).toHaveAttribute("href", /^mailto:liam@bent\.build/);
+  await expect(
+    page.getByText("Leave out passwords, sign-in codes, API keys"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Privacy policy" }),
+  ).toHaveAttribute("href", "/privacy");
+  await expect(
+    page.getByRole("link", { name: "Delete account" }),
+  ).toHaveAttribute("href", "/delete-account");
+  await expect(
+    page.getByRole("link", { name: /^Manage your data/ }),
+  ).toHaveAttribute("href", "/docs/account");
+  await expect(
+    page.getByRole("link", { name: "All Fitness guides" }),
+  ).toHaveAttribute("href", "/docs");
+  await expect(
+    page.getByRole("heading", { name: "Account services need setup." }),
+  ).toHaveCount(0);
+  // The page fits a phone without scrolling sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("link", { name: "Privacy policy" }).click();
+  await expect(
+    page.getByRole("heading", { name: "bent Fitness privacy" }),
+  ).toBeVisible();
+});
+
 test("renders the light or dark appearance on the server from the Appearance cookie", async ({
   browser,
   baseURL,

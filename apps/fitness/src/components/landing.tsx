@@ -259,7 +259,10 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
       </main>
       <footer className="mx-auto flex max-w-landing flex-wrap items-center justify-between gap-4 px-gutter py-8">
         <Brand />
-        <div className="flex gap-5 text-meta text-ink-muted">
+        <nav
+          aria-label="Help"
+          className="flex flex-wrap gap-x-5 gap-y-2 text-meta text-ink-muted"
+        >
           <a href="/docs" className="hover:text-volt">
             Fitness guides
           </a>
@@ -269,7 +272,13 @@ export function Welcome({ afterSignIn }: { afterSignIn: string }) {
           >
             Privacy policy
           </Link>
-        </div>
+          <Link
+            to="/support"
+            className="text-meta text-ink-muted hover:text-volt"
+          >
+            Support
+          </Link>
+        </nav>
       </footer>
     </div>
   );

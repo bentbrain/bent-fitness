@@ -8,6 +8,7 @@ import { docTopics } from "./doc-topics";
  */
 const publicPages = new Set([
   "/privacy",
+  "/support",
   "/docs",
   ...docTopics.map(({ slug }) => `/docs/${slug}`),
   "/llms.txt",

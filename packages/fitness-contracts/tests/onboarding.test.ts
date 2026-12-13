@@ -355,6 +355,18 @@ test("offers each assistant with its connector help page, ending with any MCP cl
   );
 });
 
+test("connect explains what each permission shares before the connector URL", () => {
+  const { access } = assistantSetupCopy.connect;
+  expect(access).toContain("Plan access");
+  expect(access).toContain(
+    "each weigh-in's date and weight, and each run's date, distance and duration",
+  );
+  expect(access).toContain(
+    "The connector excludes heart rate, routes and other run details from Apple Health.",
+  );
+  expect(access).toContain("its own privacy policy");
+});
+
 test("the setup prompt asks the assistant to read the profile and send a proposal to review", () => {
   const { prompt } = assistantSetupCopy.conversation;
   expect(prompt).toStartWith("Help me set up my training in Fitness.");

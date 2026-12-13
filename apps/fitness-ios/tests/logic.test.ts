@@ -288,6 +288,13 @@ describe("copy", () => {
     expect(copy.consent.destination(fitnessHost("https://fitness.bent.build"))).toContain("fitness.bent.build");
     expect(copy.consent.promise.join(" ")).toContain("background");
     expect(copy.consent.disconnect).toContain("revokes");
+    expect(copy.consent.types).toContain("each run's start and end time, duration and distance");
+    expect(copy.consent.types).toContain("heart rate");
+    expect(copy.consent.types).toContain("Route locations stay on this iPhone.");
+    expect(copy.consent.assistants).toContain(
+      "read access can see these weigh-ins and each run's date, distance and duration",
+    );
+    expect(copy.consent.assistants).toContain("connector excludes heart rate, routes");
     expect(copy.status.withoutDistance(1)).toContain("1 run was");
     expect(copy.status.distanceAccess(2)).toContain("2 runs are waiting for distance access");
     expect(copy.status.sendWithoutDistance(1)).toBe("Send 1 run without distance");

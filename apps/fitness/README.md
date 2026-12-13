@@ -95,6 +95,7 @@ Or send the assistant to `https://fitness.bent.build/llms.txt`, which explains h
 - [docs/apple-health.md](docs/apple-health.md): Health import, device keys, enrolling iPhones and the Apple Shortcut.
 - [guide-sources/README.md](guide-sources/README.md): adding a catalogue exercise's guide, illustration and source record. Give its entry in `packages/fitness-contracts/src/catalogue.ts` the `aliases` it goes by, so an assistant searching with `fitness_list_exercises` finds it under any of those names.
 - `/privacy` is the iPhone app's privacy policy and works without signing in.
+- `/support` links to the guides and privacy policy and gives the support email address. It works without signing in.
 
 ## Checks and release
 

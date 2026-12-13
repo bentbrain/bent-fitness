@@ -747,3 +747,84 @@ test.skipIf(!servesDetails)(
     expect(await detailsRows()).toBe(1);
   },
 );
+
+/** Every key in `value`, at any depth. */
+function keysOf(value: unknown, keys = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) for (const item of value) keysOf(item, keys);
+  else if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value)) {
+      keys.add(key);
+      keysOf(item, keys);
+    }
+  return keys;
+}
+
+test.skipIf(!servesDetails)(
+  "assistants read a Health run's date, time, distance and notes, and none of its details",
+  async () => {
+    // The privacy policy lists what an assistant receives from Apple Health
+    // runs. The record carries a details summary with heart rate, and the
+    // details table holds the rest; neither reaches an assistant.
+    await storeContractForTests(appContract);
+    await sync([{ ref: ref(), details }]);
+    const run = await onlyRun();
+    expect(run.data.details?.averageHeartRate).toBe(152);
+    const { Client } =
+      await import("@modelcontextprotocol/sdk/client/index.js");
+    const { InMemoryTransport } =
+      await import("@modelcontextprotocol/sdk/inMemory.js");
+    const { createFitnessMcpServer } = await import("../src/server/mcp");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "privacy", version: "1" });
+    const server = createFitnessMcpServer(owner, {
+      connectionId: "test:privacy",
+      read: true,
+      write: true,
+      targets: true,
+      plan: true,
+    });
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    try {
+      const date = run.data.date;
+      const calls: [string, Record<string, unknown>][] = [
+        ["fitness_get_day", { date }],
+        ["fitness_get_day", { date, sections: ["runs", "plan"] }],
+        ["fitness_get_history", { from: date, to: date }],
+        ["fitness_get_trends", { to: date, weeks: 2 }],
+        ["fitness_get_weekly_training", { date }],
+        ["fitness_review_runs", { date }],
+        ["fitness_list_schedule", { from: date, to: date }],
+      ];
+      const replies = [];
+      for (const [name, args] of calls) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError).toBeFalsy();
+        replies.push(result.structuredContent);
+      }
+      expect(replies[1]).toMatchObject({
+        runs: [
+          {
+            id: run.id,
+            minutes: run.data.minutes,
+            distanceKm: 5.4,
+            notes: "Apple Health",
+          },
+        ],
+      });
+      const keys = keysOf(replies);
+      for (const detail of [
+        "details",
+        "averageHeartRate",
+        "heartRate",
+        "movingSeconds",
+        "ascentMetres",
+        "recordedAt",
+        "series",
+        "splits",
+      ])
+        expect(keys.has(detail)).toBeFalse();
+    } finally {
+      await Promise.all([client.close(), server.close()]);
+    }
+  },
+);

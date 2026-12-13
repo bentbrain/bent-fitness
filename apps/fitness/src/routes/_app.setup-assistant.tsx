@@ -73,6 +73,9 @@ function AssistantSetup() {
                   </a>
                 </p>
               )}
+              <p className="mb-4 text-[0.875rem] text-muted-foreground">
+                {connect.access}
+              </p>
               <p className="mb-4 wrap-anywhere">
                 <code>{assistantEndpoint}</code>
               </p>
@@ -82,9 +85,6 @@ function AssistantSetup() {
               >
                 {connect.copy}
               </Button>
-              <p className="mb-3.5 text-[0.875rem] text-muted-foreground">
-                {connect.access}
-              </p>
             </li>
             <li>
               <h2 className="m-0">{conversation.title}</h2>

@@ -198,7 +198,7 @@ export const assistantSetupCopy = {
     instructions: (client: string) => `Connector instructions for ${client}`,
     copy: "Copy connector URL",
     access:
-      "Plan access lets the assistant read your planning profile, including any limitation notes you have shared with Fitness, and propose a plan.",
+      "Plan access lets the assistant read your planning profile, including any limitation notes you have shared with Fitness, and propose a plan. Read access lets it read your entries, including weigh-ins and runs imported from Apple Health: each weigh-in's date and weight, and each run's date, distance and duration. The connector excludes heart rate, routes and other run details from Apple Health. The company that runs the assistant handles what it reads under its own privacy policy.",
   },
   conversation: {
     title: "Start the conversation",

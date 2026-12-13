@@ -1,4 +1,4 @@
-import { PublicPage } from "../components/ui/public-page";
+import { HelpLinks, PublicPage } from "../components/ui/public-page";
 import { createFileRoute } from "@tanstack/react-router";
 import { SignIn } from "@clerk/tanstack-react-start";
 export const Route = createFileRoute("/sign-in/$")({
@@ -10,6 +10,7 @@ export const Route = createFileRoute("/sign-in/$")({
         signUpUrl="/sign-up"
         forceRedirectUrl="/"
       />
+      <HelpLinks />
     </PublicPage>
   ),
 });

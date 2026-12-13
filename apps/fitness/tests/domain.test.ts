@@ -1090,9 +1090,11 @@ describe("manual day reorganisation", () => {
 });
 
 describe("public pages", () => {
-  test("render /privacy outside account services, with or without trailing slashes", () => {
+  test("render /privacy and /support outside account services, with or without trailing slashes", () => {
     expect(isPublicPage("/privacy")).toBe(true);
     expect(isPublicPage("/privacy/")).toBe(true);
+    expect(isPublicPage("/support")).toBe(true);
+    expect(isPublicPage("/support/")).toBe(true);
     expect(isPublicPage("/llms.txt")).toBe(true);
     expect(isPublicPage("/")).toBe(false);
     expect(isPublicPage("/privacy-policy")).toBe(false);

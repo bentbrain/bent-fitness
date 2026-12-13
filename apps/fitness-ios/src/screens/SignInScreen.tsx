@@ -17,6 +17,7 @@ import { Notice } from "../ui/Layout";
 import { Symbol } from "../ui/Symbol";
 import type { SFSymbol } from "../ui/Symbol";
 import { AppText } from "../ui/Text";
+import { TextLink } from "../ui/TextLink";
 import { useLargeText } from "../ui/textSize";
 import { cn } from "../ui/utils";
 
@@ -49,6 +50,12 @@ export function SignInScreen({ message }: { message?: string }) {
     } finally {
       setBusy(false);
     }
+  }
+  function openPage(path: string) {
+    setError(null);
+    void openBrowserAsync(`${fitnessOrigin}${path}`).catch(() =>
+      setError("Fitness could not open the website. Try again."),
+    );
   }
   return (
     <SafeAreaView className="flex-1 bg-screen" testID="screen-sign-in">
@@ -128,17 +135,16 @@ export function SignInScreen({ message }: { message?: string }) {
               tone="secondary"
               disabled={busy}
               fullWidth
-              onPress={() => {
-                setError(null);
-                void openBrowserAsync(`${fitnessOrigin}/sign-up`).catch(() =>
-                  setError("Fitness could not open the website. Try again."),
-                );
-              }}
+              onPress={() => openPage("/sign-up")}
             />
           ) : null}
           <AppText textRole="footnote" tone="muted" className="text-center">
             Your training and nutrition stay private.
           </AppText>
+          <View className="flex-row flex-wrap justify-center gap-x-6">
+            <TextLink label="Privacy policy" onPress={() => openPage("/privacy")} testID="sign-in-privacy" />
+            <TextLink label="Support" onPress={() => openPage("/support")} testID="sign-in-support" />
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -89,6 +89,14 @@ export function SettingsScreen() {
   const { assistantEndpoint } = useSetupAvailability();
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
+  /** Opens a page of the Fitness website in the in-app browser. */
+  function openPage(path: string) {
+    setPageError("");
+    void openBrowserAsync(`${fitnessOrigin}${path}`).catch(() =>
+      setPageError("Fitness could not open the website. Try again."),
+    );
+  }
 
   async function exportAccount() {
     setExporting(true);
@@ -368,7 +376,20 @@ export function SettingsScreen() {
           onPress={() => navigation.navigate("About")}
           testID="open-about"
         />
+        <ListRow label="Fitness guides" icon="book" onPress={() => openPage("/docs")} testID="open-guides" />
+        <ListRow label="Privacy policy" icon="lock" onPress={() => openPage("/privacy")} testID="open-privacy" />
+        <ListRow
+          label="Support"
+          icon="questionmark.circle"
+          onPress={() => openPage("/support")}
+          testID="open-support"
+        />
       </ListSection>
+      {pageError ? (
+        <Notice tone="danger" testID="page-error">
+          {pageError}
+        </Notice>
+      ) : null}
     </TabScreen>
   );
 }

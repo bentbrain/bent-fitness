@@ -36,6 +36,43 @@ test("every guide has a unique public page and an entry in the topic directory",
   expect(isPublicPage("/docs/unknown")).toBe(false);
 });
 
+test("Get support matches the support page and the Settings links", () => {
+  const section = guide.split("### Get support\n")[1]?.split("\n## ")[0];
+  if (!section) throw new Error("Expected a Get support section");
+  const page = readFileSync(
+    new URL("../src/routes/support.tsx", import.meta.url),
+    "utf8",
+  );
+  const email = /const supportEmail = "([^"]+)"/.exec(page)?.[1];
+  if (!email) throw new Error("Expected the support page's email address");
+  expect(section).toContain(`[${email}](mailto:${email})`);
+  expect(section).toContain("(https://fitness.bent.build/support)");
+  expect(section).toContain("(https://fitness.bent.build/privacy)");
+  expect(isPublicPage("/support")).toBe(true);
+  expect(isPublicPage("/privacy")).toBe(true);
+  const web = readFileSync(
+    new URL("../src/components/settings.tsx", import.meta.url),
+    "utf8",
+  );
+  const iphone = readFileSync(
+    new URL(
+      "../../fitness-ios/src/screens/settings/SettingsScreen.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const signIn = readFileSync(
+    new URL("../../fitness-ios/src/screens/SignInScreen.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const label of ["Privacy policy", "Support"]) {
+    expect(section).toContain(`**${label}**`);
+    expect(web).toContain(`>${label}</span>`);
+    expect(iphone).toContain(`label="${label}"`);
+    expect(signIn).toContain(`label="${label}"`);
+  }
+});
+
 test("the user guide covers shared pages, setup choices and recording controls", () => {
   const today = "2026-01-05";
   const pages = searchGroups({

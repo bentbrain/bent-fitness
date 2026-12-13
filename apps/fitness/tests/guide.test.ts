@@ -25,6 +25,15 @@ test("with plan access the guide walks an assistant through setting up training"
     expect(guide).toContain(`\`${tool}\``);
 });
 
+test("the guide says read access includes Apple Health weigh-ins and runs", () => {
+  for (const planning of [true, false]) {
+    const read = assistantGuide({ resource, planning })
+      .split("\n")
+      .find((line) => line.startsWith("- `fitness:read`"));
+    expect(read).toContain("imported from Apple Health");
+  }
+});
+
 test("without plan access the guide covers connecting only", () => {
   const guide = assistantGuide({ resource, planning: false });
   expect(guide).toContain(`\`${resource}\``);

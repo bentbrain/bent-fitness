@@ -98,6 +98,9 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
             {selected?.instructions ? (
               <ExternalLink url={selected.instructions} label={connect.instructions(selected.label)} />
             ) : null}
+            <AppText textRole="footnote" tone="muted" testID="assistant-access">
+              {connect.access}
+            </AppText>
             <AppText selectable className="font-mono text-[15px] leading-5" testID="connector-url">
               {endpoint}
             </AppText>
@@ -110,9 +113,6 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
               testID="copy-connector"
             />
             {copyStatus("connector")}
-            <AppText textRole="footnote" tone="muted">
-              {connect.access}
-            </AppText>
           </Step>
 
           <Step number={2} title={conversation.title}>

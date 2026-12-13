@@ -19,7 +19,10 @@ export const copy = {
   },
   consent: {
     title: "Confirm what syncs",
-    types: "Weigh-ins (body mass) and running workouts, including their distance.",
+    types:
+      "Weigh-ins and runs from Apple Health: each weigh-in's time and weight, and each run's start and end time, duration and distance. Runs can include a summary of the details you share in Health, such as heart rate, splits, cadence and elevation. Route locations stay on this iPhone.",
+    assistants:
+      "An AI assistant you connect to Fitness with read access can see these weigh-ins and each run's date, distance and duration. The connector excludes heart rate, routes and other run details from Apple Health.",
     destination: (host: string) => `They go to ${host}, into the account below.`,
     promise: [
       "The first sync sends your history while the app is open.",
