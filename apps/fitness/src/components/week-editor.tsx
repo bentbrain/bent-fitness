@@ -912,7 +912,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
                   {number}
                 </span>
               </Button>
-              <div className="grid min-w-0 flex-1 gap-1">
+              <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
                 {open && chosen.some((ref) => ref.day !== day) && (
                   <Button
                     appearance="outline"
@@ -966,7 +966,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
                             kind={session.kind}
                             className="opacity-65"
                           />
-                          <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold">
+                          <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold wrap-anywhere">
                             {session.name}
                           </span>
                           <span className="sr-only">, fixed</span>
@@ -1009,7 +1009,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
                             {isSelected && <Icon name="check" size={12} />}
                           </span>
                           <SessionSwatch kind={session.kind} />
-                          <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold">
+                          <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold wrap-anywhere">
                             {session.name}
                           </span>
                         </Button>

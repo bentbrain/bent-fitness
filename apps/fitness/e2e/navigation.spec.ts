@@ -3611,6 +3611,61 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   expect(reset.data.extraSessions).toBeUndefined();
 });
 
+test("long fixed and editable session names fit the phone week editor", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Checks the phone layout.");
+  const name = "Hill repeats with a steady warmup and an easy cooldown";
+  const owner = await ownerId(page);
+  const past = await withDatabase(async (sql, t) => {
+    const [row] =
+      await sql`SELECT data FROM ${t.records} WHERE owner_id=${owner} AND id=${settingsId}`;
+    const settings = settingsSchema.parse(row?.data);
+    const monday = mondayOf(localDate(settings.timezone));
+    const plan = {
+      type: "run",
+      routine: null,
+      run: { name, steps: [{ name: "Climb", metric: "time", target: 120 }] },
+    };
+    const previous = addDays(monday, -7);
+    const next = settingsSchema.parse({
+      ...settings,
+      dayPlans: {
+        ...settings.dayPlans,
+        [previous]: plan,
+        [addDays(monday, 7)]: plan,
+      },
+    });
+    await sql`UPDATE ${t.records} SET data=${sql.json(next)}, revision=revision+1, updated_at=now() WHERE owner_id=${owner} AND id=${settingsId}`;
+    return previous;
+  });
+  await page.setViewportSize({ width: 375, height: 690 });
+  await page.goto(`/?date=${past}`);
+  await expect(page.locator("[data-slot=now-panel]")).toContainText(name);
+  const editor = await editWeek(page);
+  const dialog = page.getByRole("dialog", { name: "Edit week" });
+  const nextWeek = editor.getByRole("button", { name: /^Next week/ });
+  const checkWidth = async () => {
+    const label = editor.getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    for (const element of [dialog, label]) {
+      expect(
+        await element.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBe(0);
+    }
+    await expect(editor.locator("[data-week-save]")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(nextWeek).toBeInViewport({ ratio: 1 });
+  };
+  await checkWidth();
+  await nextWeek.click();
+  await nextWeek.click();
+  await editor.getByText(name, { exact: true }).click();
+  await checkWidth();
+});
+
 test("a touch drag in the week editor scrolls to reach days off screen", async ({
   page,
   isMobile,
