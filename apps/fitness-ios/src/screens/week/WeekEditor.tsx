@@ -29,7 +29,7 @@ import {
   tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { useCSSVariable } from "uniwind";
+import { useCSSVariable, withUniwind } from "uniwind";
 import { requiredContract } from "@bent/fitness-contracts";
 import { formatDate, formatShortDate, multipleSessionsContract, mondayOf } from "@bent/fitness-contracts/domain";
 import type { Routine, Settings } from "@bent/fitness-contracts/domain";
@@ -72,6 +72,9 @@ import type { EditorRow } from "./logic";
 import { useWeekNavigation } from "./navigation";
 
 type Change = { settings: Settings } | { error: string };
+
+// The safe-area library needs Uniwind to pass flex-1 through to the native view.
+const StyledSafeAreaView = withUniwind(SafeAreaView);
 
 /** A colour token for SwiftUI, which takes plain colour values. */
 function useColour(name: string) {
@@ -413,7 +416,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <SafeAreaView className="flex-1 bg-screen" onAccessibilityEscape={onClose} testID="week-edit-modal">
+      <StyledSafeAreaView className="flex-1 bg-screen" onAccessibilityEscape={onClose} testID="week-edit-modal">
         <View className="flex-row items-center justify-between px-3 py-2">
           <Button label={editCopy.cancel} size="compact" tone="bare" onPress={onClose} testID="week-edit-cancel" />
           <AppText accessibilityRole="header" textRole="headline" weight="bold" className="shrink">
@@ -487,7 +490,7 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
         <View className="mt-2 rounded-t-[24px] bg-ink border-continuous" testID="week-editor-bar">
           {bar}
         </View>
-      </SafeAreaView>
+      </StyledSafeAreaView>
     </Modal>
   );
 }

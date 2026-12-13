@@ -230,23 +230,20 @@ try {
   if (!simulator.booted) run("xcrun", ["simctl", "boot", udid], { timeout: until(bootEnd) });
   run("xcrun", ["simctl", "bootstatus", udid, "-b"], { timeout: until(bootEnd) });
 
-  const search = "testSearchRunActionsKeepTheOpenRunForm";
+  const standalone = ["testSearchRunActionsKeepTheOpenRunForm", "testWeekEditorShowsSelectableSessions"];
   const health = [
     "testDeniedHealthAccessSendsNothing",
     "testPartialHealthAccessHoldsRunsWithoutDistance",
     "testAllowedHealthAccessSyncsTheSeededHistory",
   ];
-  const chosen = only ? [only] : [search, ...health];
-  // Search needs no Health samples, so it runs first, while Health starts up
-  // on the new Simulator. Health Seed then writes the samples once, waiting
-  // for Health to answer, before the first Apple Health flow; each of those flows seeds again on its own,
-  // which then finds the samples and Health Seed's access already there.
+  // Search and Week can run while Health starts up on the new Simulator.
+  // Seed Health once before the first flow that needs it.
+  const chosen = only ? [only] : [...standalone, ...health];
+  const needsHealth = chosen.filter((flow) => !standalone.includes(flow));
   const steps = [
-    ...chosen.filter((flow) => flow === search).map((flow) => ({ name: flow, app: true })),
-    ...(chosen.some((flow) => flow !== search)
-      ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }]
-      : []),
-    ...chosen.filter((flow) => flow !== search).map((flow) => ({ name: flow, app: true })),
+    ...chosen.filter((flow) => standalone.includes(flow)).map((flow) => ({ name: flow, app: true })),
+    ...(needsHealth.length ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }] : []),
+    ...needsHealth.map((flow) => ({ name: flow, app: true })),
   ];
   let installed = false;
   const attempt = async (step, number) => {
