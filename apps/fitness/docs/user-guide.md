@@ -10,11 +10,11 @@ Open [Fitness](https://fitness.bent.build) to plan your week, record a session o
 2. Under **About you**, enter your goal, experience, training days per week including runs, equipment and display units. Choose **Continue**.
 3. Choose how to set up your week.
 
-| Choice                     | What to do                                                                                                                                                                                      |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Start from a template**  | Review the suggested days and exercises. Choose **Show all templates** to compare plans or **Use this plan** to start.                                                                          |
-| **Build it myself**        | Set at least one strength day, add a routine and choose its exercises. Choose **Save my plan**.                                                                                                 |
-| **Plan with an assistant** | When available, this saves your details with an empty week. [Connect your assistant](mcp.md#connect-an-assistant), ask for a plan and review it in Fitness. Your week fills in when you accept. |
+| Choice                     | What to do                                                                                                                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start from a template**  | Review the suggested days and exercises. Choose **Show all templates** to compare plans or **Use this plan** to start.                                                                                                             |
+| **Build it myself**        | Set at least one strength day, add a routine and choose its exercises. Choose **Save my plan**.                                                                                                                                    |
+| **Plan with an assistant** | When available, this saves your details with an empty week. [Connect your assistant](mcp.md#connect-an-assistant), check what each permission shares, ask for a plan and review it in Fitness. Your week fills in when you accept. |
 
 Use **Search or start…** on the website or **Search** on iPhone to find a session, an exercise in your routines or an action like adding a weigh-in.
 
@@ -117,9 +117,11 @@ For a structured run, check the plan on the Watch and tap **Start**. Or open tod
 
 ### Import weigh-ins and runs
 
-1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. Check the account and how much history to send. Select **Confirm and continue**.
+1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. **Confirm what syncs** lists what Fitness receives: each weigh-in's time and weight, each run's times, duration and distance, and a summary of the run details you share, such as heart rate. Route locations stay on the iPhone. Check the account and how much history to send, then select **Confirm and continue**.
 2. Tap **Choose Health access**. Allow Weight for weigh-ins and Workouts and Walking + Running Distance for runs. Other permissions can add details such as heart rate. The GPS route stays on the device.
 3. Check **Readable history**, tap **Start the first sync** and keep Fitness open until it finishes. Later imports run in the background and when you open the app.
+
+An assistant you connect with read access can see imported weigh-ins and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health. See [Choose what to share](mcp.md#choose-what-to-share).
 
 If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → bent Fitness** on iPhone. Sending a run without distance records 0 km.
 
@@ -141,3 +143,9 @@ Export anything you want to keep first. Deletion permanently removes your Fitnes
 2. Type `DELETE` and choose **Permanently delete account**.
 3. If you started in the iPhone app, wait for confirmation in the browser and choose **Return to bent Fitness and clear this iPhone**. Closing the browser before returning can leave the offline copy on your phone.
 4. To remove other offline copies, sign out on any iPhone that still has a copy and clear Fitness site data in other browsers.
+
+### Get support
+
+The [support page](https://fitness.bent.build/support) links to these guides and the [privacy policy](https://fitness.bent.build/privacy), and shows how to contact support. Both pages open without signing in. In Fitness, open **Settings** and choose **Privacy policy** or **Support** at the end of the list. Before you sign in, find them under the **Sign in** button on iPhone and at the bottom of the website's home page.
+
+To contact support, email [liam@bent.build](mailto:liam@bent.build). Say whether you use the website, iPhone or Apple Watch, what you did and what happened. On iPhone, include the version shown next to **About** in Settings. Leave out passwords, sign-in codes, API keys, account exports and health details, and crop personal details out of screenshots.

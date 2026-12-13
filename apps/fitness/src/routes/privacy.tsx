@@ -10,7 +10,7 @@ export const Route = createFileRoute("/privacy")({
       {
         name: "description",
         content:
-          "What the bent Fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data and how to disconnect, sign out or delete it.",
+          "What the bent Fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data, what AI assistants you connect can read and how to disconnect, sign out or delete it.",
       },
     ],
   }),
@@ -41,8 +41,10 @@ function Privacy() {
         When you sign in, you approve the app to read and change your Fitness
         account: workouts, runs, meals, saved meals, weigh-ins, settings and
         equipment photos. Everything you enter in the app is saved to your
-        account at fitness.bent.build. The app keeps its sign-in in the Keychain
-        on that iPhone only.
+        account at fitness.bent.build. Clerk manages sign-in and stores your
+        account ID, email address and any first or last name you provide. If you
+        enter your age in Fitness, the app uses it to estimate your heart-rate
+        zones. The app keeps its sign-in in the Keychain on that iPhone only.
       </p>
       <p className={text}>
         So the app opens without a connection, it keeps a copy of your account
@@ -114,7 +116,8 @@ function Privacy() {
         it. A card or video that shows the route shows where you ran. Flyover
         requests 3D map and satellite imagery of the area from Apple Maps. To
         save a card or video to Photos, the iPhone asks for permission to add to
-        your library, and the app never reads your photos.
+        your library. For equipment photos, Fitness reads only the images you
+        select.
       </p>
       <p className={text}>
         During a strength workout, Fitness on Apple Watch records the workout in
@@ -142,17 +145,12 @@ function Privacy() {
         entries.
       </p>
       <p className={text}>
-        If you connect an AI assistant on the Fitness website, the assistant can
-        access the data covered by the permissions you approve. Plan access can
-        include your goal, routines, equipment and any limitations you recorded.
-        Review the permissions and the assistant provider's privacy policy
-        before connecting.
-      </p>
-      <p className={text}>
         When you connect Apple Health in the app's Settings, the app uses your
         sign-in, which includes approval for iPhone sync, to get a device key
-        from Fitness. That key can import weigh-ins, runs and run details into
-        your account and do nothing else:
+        from Fitness. The request includes a random ID the app made for this
+        installation and the generic device name iOS provides, such as "iPhone".
+        Fitness uses that name in the key's label. That key can import
+        weigh-ins, runs and run details into your account and do nothing else:
       </p>
       <ul className={list}>
         <li>
@@ -175,6 +173,51 @@ function Privacy() {
         </li>
       </ul>
 
+      <h2 className={heading}>AI assistants</h2>
+      <p className={text}>
+        Fitness shares your data with an AI assistant only after you connect it.
+        You add the Fitness connector in the assistant, sign in to Fitness and
+        approve the permissions Fitness asks for. The company that runs the
+        assistant then receives what the assistant reads from Fitness and
+        handles it under its own privacy policy. Review the permissions and that
+        policy before you approve.
+      </p>
+      <ul className={list}>
+        <li>
+          Permission to read your entries includes weigh-ins and runs imported
+          from Apple Health. The assistant can read each weigh-in's date and
+          weight, each run's date, duration, distance and notes, and totals and
+          averages worked out from them. When an import creates a run, Fitness
+          adds the note "Apple Health". If it matches a run you already logged,
+          Fitness keeps your original note and the assistant can read it.
+        </li>
+        <li>
+          Plan access adds your goal, routines, equipment and any limitations
+          you recorded. With read access as well, the assistant can compare your
+          runs with their planned pace.
+        </li>
+        <li>
+          Assistant connections never receive run details from Apple Health,
+          such as heart rate, cadence, power, elevation or weather, or any
+          route.
+        </li>
+        <li>
+          An API key from Manage account → API keys gives whoever holds it the
+          access it was made with. A key made without scopes has all four
+          permissions. Keep keys out of chats.
+        </li>
+        <li>
+          To stop sharing, remove the Fitness connection in the assistant or
+          revoke the key under Manage account → API keys. Data an assistant has
+          already read stays with its provider under that provider's policy.
+        </li>
+        <li>
+          An AI agent built into your browser can read the Fitness page you have
+          open, including any run details it shows, and Fitness pages let it use
+          their controls.
+        </li>
+      </ul>
+
       <h2 className={heading}>How it is kept</h2>
       <p className={text}>
         Fitness stores your entries in a private database for your account. For
@@ -185,7 +228,9 @@ function Privacy() {
         app connects, Fitness records a digest of the one-time sign-in token so
         the token cannot be used again. Once a record is more than two days old
         and its device key can no longer import, Fitness deletes it the next
-        time any iPhone connects.
+        time any iPhone connects. Fitness keeps each installation ID with your
+        account until you delete the account, so a new connection from the same
+        iPhone replaces its earlier key.
       </p>
       <p className={text}>
         Fitness keeps equipment photos in private Cloudflare R2 storage that
@@ -222,8 +267,10 @@ function Privacy() {
           Fitness under Manage account → API keys.
         </li>
         <li>
-          You can also revoke the key in Fitness under Manage account → API
-          keys. Its name starts with "iPhone sync".
+          You can also revoke a key under Manage account → API keys. Sync key
+          names start with "iPhone sync:". Several iPhones can have the same key
+          name. If you have the iPhone you want to disconnect, use Settings →
+          Apple Health → Disconnect on that iPhone.
         </li>
         <li>
           To stop the app reading Health data, open the Health app, tap your

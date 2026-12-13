@@ -55,10 +55,46 @@ function Profile({ owner }: { owner: string }) {
   }, [owner, pathname]);
   return (
     <>
+      {pathname.startsWith("/account/api-keys") && <ApiKeyAccess />}
       <UserProfile routing="path" path="/account" />
       <Button className={plainLinkClass} render={<Link to="/delete-account" />}>
         Delete account
       </Button>
     </>
+  );
+}
+
+/**
+ * What a key made on the API keys page can do, shown before the owner
+ * creates one. A key without scopes allows every assistant permission.
+ */
+function ApiKeyAccess() {
+  return (
+    <section
+      aria-labelledby="api-key-access"
+      className="grid max-w-[65ch] gap-2 text-secondary-foreground"
+    >
+      <h2
+        id="api-key-access"
+        className="m-0 text-section-title text-foreground"
+      >
+        What an API key can do
+      </h2>
+      <p className="m-0">
+        A key without scopes grants all four Fitness assistant permissions.
+        Anyone with the key can read and change entries, change food targets,
+        read and propose plans, and turn Apple Watch run cues on or off.
+      </p>
+      <p className="m-0">
+        Read access includes weigh-ins and runs imported from Apple Health. It
+        covers dates, weights, distances, durations and notes. The connector
+        excludes heart rate, routes and other run details from Apple Health.
+      </p>
+      <p className="m-0">
+        Share keys only with apps you trust. Keep them out of chats and revoke
+        them here when you finish. The iPhone app creates a separate key to
+        import Apple Health data only.
+      </p>
+    </section>
   );
 }

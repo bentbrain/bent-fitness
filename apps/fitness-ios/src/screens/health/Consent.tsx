@@ -43,6 +43,9 @@ export function Consent({ status, onChange }: { status: SyncStatus; onChange: ()
         </AppText>
         <AppText>{copy.consent.types}</AppText>
         <AppText tone="muted">{copy.consent.destination(fitnessHost(status.origin))}</AppText>
+        <AppText tone="muted" testID="consent-assistants">
+          {copy.consent.assistants}
+        </AppText>
       </View>
       {changed ? (
         <Notice tone="warning" testID="consent-changed">

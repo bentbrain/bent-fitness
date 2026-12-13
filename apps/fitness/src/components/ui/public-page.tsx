@@ -1,7 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
+import { Link } from "@tanstack/react-router";
 import { cn } from "@bent/ui/utils";
 import { Ket } from "../ket";
+import { textLinkVariants } from "./text-link";
 
 /**
  * A signed-out page, such as the landing page or account deletion: a top
@@ -107,6 +109,26 @@ export function Wordmark({
       {slash ? <span className="px-0.5 text-emphasis">/</span> : "/"}
       fitness
     </div>
+  );
+}
+
+/** Links to the privacy policy and support, under a sign-in or sign-up form. */
+export function HelpLinks({ className, ...props }: ComponentProps<"nav">) {
+  const link = textLinkVariants({ kind: "standalone" });
+  return (
+    <nav
+      data-slot="help-links"
+      aria-label="Help"
+      className={cn("flex flex-wrap justify-center gap-x-6", className)}
+      {...props}
+    >
+      <Link to="/privacy" className={link}>
+        Privacy policy
+      </Link>
+      <Link to="/support" className={link}>
+        Support
+      </Link>
+    </nav>
   );
 }
 

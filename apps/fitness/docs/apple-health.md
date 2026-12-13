@@ -37,7 +37,7 @@ Send up to 4 MB and 2000 samples per request. An entry that doesn't fit this sha
 
 ## Matching
 
-Fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. Fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. Imported runs have the note "Apple Health". Your edits and removals in Fitness stay put on later syncs.
+Fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. Fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, Fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in Fitness stay put on later syncs.
 
 ## Replies
 
@@ -52,7 +52,9 @@ With `fitness:read`, the reply lists each weigh-in date and run as `added` or `k
 
 ## Device keys
 
-The iPhone app enrolls for a device key that can only import (`fitness:health:import`). The MCP endpoint refuses it, and it shows under Manage account → API keys as "iPhone sync: " and the device name. Each installation has one current key. Any older key fails with `401 key_invalid` and Fitness asks Clerk to revoke it.
+The iPhone app enrolls for a device key that can only import (`fitness:health:import`). The MCP endpoint refuses it. Each installation has one current key. Any older key fails with `401 key_invalid` and Fitness asks Clerk to revoke it.
+
+Under **Manage account → API keys**, sync key names start with "iPhone sync:". Several iPhones can have the same key name because iOS supplies a generic device name. To stop sync on a particular iPhone, open Fitness on that iPhone and choose **Settings → Apple Health → Disconnect**.
 
 Device requests use the same format with stricter rules:
 

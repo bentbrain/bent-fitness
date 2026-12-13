@@ -101,6 +101,7 @@ test("serves public pages without a session handshake, even with an expired sess
   for (const [path, title] of [
     ["/privacy", "bent Fitness privacy"],
     ["/privacy/", "bent Fitness privacy"],
+    ["/support", "Fitness support"],
     ["/docs", "Fitness guides"],
     ["/docs/mcp", "Use Fitness with an assistant"],
   ])
@@ -152,6 +153,13 @@ test("visitors can preview features and reach the iPhone beta while signup is by
   await expect(
     page.locator("footer").getByText("Fitness guides"),
   ).toHaveAttribute("href", "/docs");
+  for (const [name, href] of [
+    ["Privacy policy", "/privacy"],
+    ["Support", "/support"],
+  ])
+    await expect(
+      page.locator("footer").getByRole("link", { name, exact: true }),
+    ).toHaveAttribute("href", href);
   await page.getByRole("menuitem", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
   for (const name of ["Week", "Workouts", "Food", "Progress"]) {

@@ -189,6 +189,10 @@ export const assistantClients: {
   { value: "other", label: "Other MCP client", instructions: null },
 ];
 
+/** Shown before connecting an assistant or confirming Apple Health sync. */
+export const assistantHealthAccess =
+  "An AI assistant you connect with read access can see your entries, including Apple Health imports. It can read each weigh-in's date and weight and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health.";
+
 /** The wording of assistant setup's steps, shared by the website and the iPhone app. */
 export const assistantSetupCopy = {
   client: "AI assistant",
@@ -197,8 +201,7 @@ export const assistantSetupCopy = {
     body: "Add the Fitness URL as a remote MCP connector. Sign in with your Fitness account and review the access requested before you approve it.",
     instructions: (client: string) => `Connector instructions for ${client}`,
     copy: "Copy connector URL",
-    access:
-      "Plan access lets the assistant read your planning profile, including any limitation notes you have shared with Fitness, and propose a plan.",
+    access: `Plan access lets the assistant read your planning profile, including any limitation notes you have shared with Fitness, and propose a plan. ${assistantHealthAccess} The company that runs the assistant handles what it reads under its own privacy policy.`,
   },
   conversation: {
     title: "Start the conversation",

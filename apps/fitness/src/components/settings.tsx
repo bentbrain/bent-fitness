@@ -1650,6 +1650,17 @@ export function SettingsEditor({
                       />
                     </Link>
                   </SettingsRow>
+                  <SettingsRow>
+                    <Link to="/support" className={settingsActionClass}>
+                      <Icon name="help" size={16} />
+                      <span className="flex-1">Support</span>
+                      <Icon
+                        name="forward"
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </Link>
+                  </SettingsRow>
                 </SettingsCard>
               </SettingsGroup>
             </div>
