@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { expectRigMotion } from "./bounce";
 import { hydrateOnNavigation } from "./hydration";
 
 // This server has synthetic Clerk keys and reaches no Clerk service. The
@@ -123,7 +124,7 @@ test("serves public pages without a session handshake, even with an expired sess
     }
 });
 
-test("the homepage runner alternates feet and arms and stops for reduced motion", async ({
+test("Bounce runs and jumps on the homepage and stops for reduced motion", async ({
   context,
   page,
   request,
@@ -163,8 +164,45 @@ test("the homepage runner alternates feet and arms and stops for reduced motion"
   expect(poses.end.feet).toBeCloseTo(poses.start.feet, 0);
   expect(poses.end.arms).toBeCloseTo(poses.start.arms, 0);
 
+  const jump = page.locator('[data-pose="celebrate"]');
+  await jump.scrollIntoViewIfNeeded();
+  await expectRigMotion(page);
+  await expect
+    .poll(() => jump.evaluate((svg: SVGSVGElement) => svg.getCurrentTime()))
+    .toBeGreaterThan(0);
+  const celebration = await jump.evaluate((svg: SVGSVGElement) => {
+    svg.pauseAnimations();
+    function sample(t: number) {
+      svg.setCurrentTime(t);
+      function bounds(name: string) {
+        const part = svg.querySelector(`[data-bone="${name}"] > path`);
+        if (!part) throw new Error(`Missing celebration joint ${name}`);
+        return part.getBoundingClientRect();
+      }
+      const head = bounds("head");
+      return {
+        foot: bounds("shoe.L").bottom,
+        reach: bounds("fore.L").top - head.top,
+        height: bounds("shoe.R").bottom - head.top,
+      };
+    }
+    return {
+      ready: sample(0),
+      crouch: sample(8 / 30),
+      leap: sample(17 / 30),
+      landed: sample(38 / 30),
+    };
+  });
+  expect(celebration.crouch.foot).toBeCloseTo(celebration.ready.foot, 0);
+  expect(celebration.crouch.height).toBeLessThan(celebration.ready.height);
+  expect(celebration.leap.foot).toBeLessThan(celebration.ready.foot);
+  expect(celebration.leap.reach).toBeLessThan(celebration.crouch.reach);
+  expect(celebration.landed.foot).toBeCloseTo(celebration.ready.foot, 0);
+
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(panel.locator("animate, animateTransform")).toHaveCount(0);
+  await expect(jump.locator("animate, animateTransform")).toHaveCount(0);
+  await expect(jump.locator("path").first()).toBeVisible();
   await expect(panel.locator("svg > g > path").first()).toBeVisible();
 });
 

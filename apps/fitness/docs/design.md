@@ -10,11 +10,13 @@ Use the running silhouette in `apps/fitness/public/icon.svg` for the app icon. K
 
 Use the running pose by default, including missed days. In Week, Bounce waves on planned days, leans forward during an active workout, reclines on rest days and celebrates completed sessions. Use the celebration in History with the workout completion notice. The guides header on larger screens uses the winking pose.
 
+Animate Bounce with the ink rig or frames exported from it. Keep the character's outline and proportions consistent as the joints move. A still illustration stays still. This rule also applies to wrappers around the artwork. Use the still pose whenever Reduce Motion is on.
+
 Play the transition on each visit to a page with Bounce. When two pages share a pose, Bounce plants both feet and returns to that pose. Keep the current pose when the iPhone title changes size during a scroll.
 
 Place Bounce directly on the surface with a transparent background. Use graphite with cyan eyes on light surfaces and cyan with graphite eyes on dark surfaces, including the Week card in both themes. Reserve the cyan square for the app icon. In Week, a tap or click makes an animated Bounce jump and return to the current pose. With reduced motion, show the still pose.
 
-On the signed-out homepage, use the two-step run beside the pace display. Keep the track moving at the speed of the planted foot. The arms swing opposite the legs, with the far limbs in lighter ink. Run `python3 -B assets/fitness/ket/Source/stride.py` from the repository root to regenerate the joint rotations and ink outlines.
+On the signed-out homepage, use the two-step run beside the pace display. Keep the track moving at the speed of the planted foot. The arms swing opposite the legs, with the far limbs in lighter ink. In **Plan your first week**, use the celebration from the same rig. Bounce bends both knees with feet planted, pushes off, raises both arms and lands with bent knees. Run `python3 -B assets/fitness/ket/Source/stride.py` from the repository root to regenerate the joint rotations and ink outlines.
 
 ## Palette
 

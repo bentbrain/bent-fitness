@@ -6,6 +6,8 @@
  * paths.
  */
 import { cn } from "@bent/ui/utils";
+import { BounceRig } from "./bounce-rig";
+import { useMotionAllowed } from "../ui/motion";
 
 export type BouncePose = "run" | "wave" | "celebrate";
 
@@ -33,50 +35,49 @@ export const bouncePoses: Record<
   },
 };
 
-/**
- * The eyes match the surface beneath Bounce. Use onInk for a cyan
- * silhouette on graphite.
- * With `hop`, Bounce springs up every couple of seconds; pass it only while
- * motion is welcome.
- */
+/** The header mark and waving illustration are stills. */
 export function Bounce({
   pose,
   onInk = false,
-  hop = false,
   className,
 }: {
-  pose: BouncePose;
+  pose: "run" | "wave";
   onInk?: boolean;
-  hop?: boolean;
   className?: string;
 }) {
   const art = bouncePoses[pose];
-  // Room above the drawing for the hop, kept either way so the page
-  // doesn't shift when motion turns on after the first paint.
-  const lift = Math.round(art.height * 0.08);
+  const padding = Math.round(art.height * 0.08);
   return (
     <svg
       data-slot="bounce"
       data-pose={pose}
       aria-hidden="true"
-      viewBox={`0 ${-lift} ${art.width} ${art.height + lift}`}
+      viewBox={`0 ${-padding} ${art.width} ${art.height + padding}`}
       className={cn("block h-auto", className)}
     >
-      <g>
-        {hop && (
-          <animateTransform
-            attributeName="transform"
-            type="translate"
-            values={`0 0;0 0;0 ${-lift};0 0;0 0`}
-            keyTimes="0;0.6;0.75;0.9;1"
-            calcMode="spline"
-            keySplines="0 0 1 1;0.2 0.6 0.4 1;0.6 0 0.8 0.4;0 0 1 1"
-            dur="2.4s"
-            repeatCount="indefinite"
-          />
-        )}
-        <BounceShapes pose={pose} onInk={onInk} />
-      </g>
+      <BounceShapes pose={pose} onInk={onInk} />
+    </svg>
+  );
+}
+
+/** The same framing for the jump and its reduced-motion still. */
+export function CelebratingBounce({ className }: { className?: string }) {
+  const motion = useMotionAllowed();
+  return (
+    <svg
+      data-slot="bounce"
+      data-pose="celebrate"
+      aria-hidden="true"
+      viewBox="0 0 462 476"
+      className={cn("block h-auto", className)}
+    >
+      {motion ? (
+        <BounceRig action="jump" />
+      ) : (
+        <g transform="translate(0 35)">
+          <BounceShapes pose="celebrate" />
+        </g>
+      )}
     </svg>
   );
 }
