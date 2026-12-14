@@ -3,10 +3,13 @@ import XCTest
 /// Search's run actions open a new Run form in the Week tab, above a Run
 /// form already open there, and leave that form's changes as they were.
 extension SyncFlowTests {
-  /// Resets the harness to an account with a run planned for today, so
-  /// today's day in Week records it and Search offers View run plan on any
-  /// day of the week.
+  /// Gives the flow an account with a run planned for today, so today's day
+  /// in Week records it and Search offers View run plan on any day of the
+  /// week. `scripts/flows.mjs` prepares that account before each attempt and
+  /// sets `FITNESS_SIM_ACCOUNT` to `today=run`; run on its own, the flow
+  /// resets the harness itself.
   private func planRunToday() async throws {
+    if ProcessInfo.processInfo.environment["FITNESS_SIM_ACCOUNT"] == "today=run" { return }
     let url = origin.appending(path: "__reset").appending(queryItems: [URLQueryItem(name: "today", value: "run")])
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
@@ -21,6 +24,47 @@ extension SyncFlowTests {
     try require(minutes.waitForExistence(timeout: 10), "No Run form opened.\n\(app.debugDescription)")
     for _ in 0..<3 where !minutes.isHittable { app.swipeUp() }
     return minutes
+  }
+
+  /// Waits until `predicate` holds for `object`, and ends the flow with
+  /// `message` when it doesn't within `timeout`.
+  private func waitUntil(
+    _ predicate: NSPredicate, _ object: Any, timeout: TimeInterval, _ message: @autoclosure () -> String,
+    file: StaticString = #filePath, line: UInt = #line
+  ) throws {
+    let expectation = XCTNSPredicateExpectation(predicate: predicate, object: object)
+    try require(XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed, message(), file: file, line: line)
+  }
+
+  /// Enters `digits` into `field` on its number pad, as a person does. Once
+  /// the field has keyboard focus and the number pad shows each digit's key
+  /// and the app's Done bar, each key is tapped in turn, and the field must
+  /// then read exactly `digits`.
+  ///
+  /// The keys are tapped rather than sent with `typeText`, which sends
+  /// hardware key events about 20 ms apart. On the iOS 27.2 Simulator the
+  /// first key of a new input session syncs the keyboard's state, and a key
+  /// that arrives before that sync answers is undone when it does, so "47"
+  /// can read "4". XCTest waits for the app to settle between taps, as a
+  /// person's taps on the number pad are spaced.
+  private func enter(_ digits: String, in field: XCUIElement, of app: XCUIApplication) throws {
+    field.tap()
+    try waitUntil(
+      NSPredicate(format: "hasKeyboardFocus == true"), field, timeout: 10,
+      "Tapping Duration didn't focus it.\n\(app.debugDescription)")
+    let keys = digits.map { app.keyboards.keys[String($0)] }
+    for (digit, key) in zip(digits, keys) {
+      try waitUntil(
+        NSPredicate(format: "hittable == true"), key, timeout: 10,
+        "The number pad has no \(digit) key.\n\(app.debugDescription)")
+    }
+    try waitUntil(
+      NSPredicate(format: "hittable == true"), app.buttons["Close keyboard"], timeout: 10,
+      "The number pad has no Done bar.\n\(app.debugDescription)")
+    for key in keys { key.tap() }
+    try waitUntil(
+      NSPredicate(format: "value == %@", digits), field, timeout: 5,
+      "The duration reads \(field.value as? String ?? "nothing") after entering \(digits).")
   }
 
   /// Opens the Search tab and taps the result whose test ID starts with `id`.
@@ -73,12 +117,15 @@ extension SyncFlowTests {
     record.tap()
 
     let minutes = try runMinutes(app)
-    minutes.tap()
-    minutes.typeText("47")
-    let close = app.buttons["Close keyboard"]
-    if close.waitForExistence(timeout: 5) { close.tap() }
-    let duration = minutes.value as? String ?? ""
-    try require(duration.contains("47"), "The duration reads \(duration) after typing 47.")
+    let duration = "47"
+    try enter(duration, in: minutes, of: app)
+    app.buttons["Close keyboard"].tap()
+    try waitUntil(
+      NSPredicate(format: "exists == false"), app.keyboards.firstMatch, timeout: 5,
+      "Done didn't close the number pad.\n\(app.debugDescription)")
+    try require(
+      minutes.value as? String == duration,
+      "After closing the number pad, the duration reads \(minutes.value as? String ?? "nothing").")
 
     try openFromSearch(app, "search-run-plan-")
     try checkNewForm(app, from: "View run plan", keeping: duration)

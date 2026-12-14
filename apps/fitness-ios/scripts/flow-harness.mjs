@@ -29,16 +29,17 @@ export async function post(url, end) {
 }
 
 /**
- * Gives the harness an empty account and zero request counts. The reset has
- * `resetMs` to answer, ending sooner at `deadline` when one is given, and
- * throws when it doesn't answer in time or answers with an error, so the
- * attempt fails.
+ * Gives the harness a fresh account and zero request counts: an empty
+ * account, or the one `account` names in the reset's query form, such as
+ * `today=run`. The reset has `resetMs` to answer, ending sooner at `deadline`
+ * when one is given, and throws when it doesn't answer in time or answers
+ * with an error, so the attempt fails.
  */
-export async function resetHarness(origin, deadline = null) {
+export async function resetHarness(origin, deadline = null, account = "") {
   const end = Math.min(Date.now() + resetMs, deadline ?? Infinity);
   let response;
   try {
-    response = await post(`${origin}/__reset`, end);
+    response = await post(`${origin}/__reset${account ? `?${account}` : ""}`, end);
   } catch (error) {
     throw new Error(`The harness reset failed: ${error.message}`, { cause: error });
   }

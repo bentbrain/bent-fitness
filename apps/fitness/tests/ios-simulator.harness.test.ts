@@ -16,7 +16,9 @@ import { applySchema } from "./apply-schema";
  * the next flow from an empty account and zero counts, and
  * `POST /__reset?settings=none` from one without settings, which opens on
  * onboarding. `POST /__reset?today=run` plans a run for today, so Week and
- * Search offer a run on any day of the week. Resets run one at a time: a
+ * Search offer a run on any day of the week. The harness starts with the
+ * account `FITNESS_IOS_SIM_ACCOUNT` names in the same form, such as
+ * `today=run`, and with an empty account without it. Resets run one at a time: a
  * reset starts after the one before it finishes, including one whose client
  * stopped waiting. A reset that fails answers 500 and the harness keeps
  * serving. `POST /__seed`
@@ -201,8 +203,17 @@ async function prepare(withSettings = true, runToday = false) {
   });
 }
 
+/** Prepares the account a reset's query names. */
+const prepareAccount = (query: URLSearchParams) =>
+  // `settings=none` leaves the account without settings, so the app opens on onboarding.
+  // `today=run` plans a run for today.
+  prepare(query.get("settings") !== "none", query.get("today") === "run");
+
 beforeAll(async () => {
-  if (configured) await prepare();
+  if (configured)
+    await prepareAccount(
+      new URLSearchParams(process.env.FITNESS_IOS_SIM_ACCOUNT ?? ""),
+    );
 });
 afterAll(async () => {
   if (configured) await isolated.drop();
@@ -412,12 +423,7 @@ test.skipIf(!configured)(
         if (request.method === "POST" && path === "/__reset") {
           const reset = resets.then(async () => {
             await isolated.drop();
-            // `?settings=none` leaves the account without settings, so the app opens on onboarding.
-            // `?today=run` plans a run for today.
-            await prepare(
-              url.searchParams.get("settings") !== "none",
-              url.searchParams.get("today") === "run",
-            );
+            await prepareAccount(url.searchParams);
             grants.clear();
             refreshTokens.clear();
             for (const key of Object.keys(requests)) delete requests[key];
