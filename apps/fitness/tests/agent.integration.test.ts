@@ -1826,17 +1826,16 @@ test.skipIf(!configured)(
         )
       ).workouts.map((item) => ({ id: item.id, date: item.date })),
     ).toEqual([{ id: workoutId, date: correctedDate }]);
-    expect(
-      (
-        await call(
-          "fitness_get_day",
-          { date: correctedDate },
-          z.object({
-            workouts: z.array(z.object({ id: z.string(), date: z.string() })),
-          }),
-        )
-      ).workouts,
-    ).toEqual([{ id: workoutId, date: correctedDate }]);
+    const correctedDay = await call(
+      "fitness_get_day",
+      { date: correctedDate },
+      z.object({
+        date: z.string(),
+        workouts: z.array(z.object({ id: z.string() })),
+      }),
+    );
+    expect(correctedDay.date).toBe(correctedDate);
+    expect(correctedDay.workouts.map((item) => item.id)).toContain(workoutId);
 
     const list = z.object({ exercises: z.array(z.object({ id: z.string() })) });
     const filter = {

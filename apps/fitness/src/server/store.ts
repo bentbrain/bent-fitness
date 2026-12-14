@@ -202,7 +202,7 @@ export async function loadAccountRecords(
       );
       return settingsRecord ? [settingsRecord, ...extra] : extra;
     },
-    { mode: "read only" },
+    { mode: "isolation level repeatable read read only" },
   );
 }
 
@@ -231,7 +231,7 @@ export async function loadTrainingPlanState(owner: string) {
         contract,
       };
     },
-    { mode: "read only" },
+    { mode: "isolation level repeatable read read only" },
   );
 }
 

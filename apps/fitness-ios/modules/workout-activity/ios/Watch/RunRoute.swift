@@ -107,7 +107,7 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
   }
 
   func startLocationUpdates() {
-    guard (isForeground() || isRunning()), !updatingLocation, locationAuthorized,
+    guard isForeground() || isRunning(), !updatingLocation, locationAuthorized,
       manager.accuracyAuthorization == .fullAccuracy
     else { return }
     updatingLocation = true

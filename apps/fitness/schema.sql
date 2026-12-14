@@ -146,8 +146,18 @@ CREATE INDEX IF NOT EXISTS fitness_operations_undo_markers ON {{schema}}.fitness
 CREATE UNIQUE INDEX IF NOT EXISTS fitness_weight_date ON {{schema}}.fitness_records(owner_id, (data->>'date')) WHERE deleted=false AND data->>'kind'='weight';
 CREATE UNIQUE INDEX IF NOT EXISTS fitness_active_workout ON {{schema}}.fitness_records(owner_id) WHERE deleted=false AND data->>'kind'='workout' AND data->>'finishedAt' IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS fitness_workout_correction ON {{schema}}.fitness_records(owner_id, (data->>'workoutId')) WHERE deleted=false AND data->>'kind'='workoutCorrection';
-CREATE INDEX IF NOT EXISTS fitness_records_owner_live ON {{schema}}.fitness_records(owner_id, updated_at DESC) WHERE deleted=false;
 CREATE INDEX IF NOT EXISTS fitness_records_owner_kind_date ON {{schema}}.fitness_records(owner_id, (data->>'kind'), (data->>'date')) WHERE deleted=false;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid = '{{schema}}.fitness_records'::regclass
+      AND attname = 'updated_at'
+      AND NOT attisdropped
+  ) THEN
+    CREATE INDEX IF NOT EXISTS fitness_records_owner_live ON {{schema}}.fitness_records(owner_id, updated_at DESC) WHERE deleted=false;
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS {{schema}}.fitness_plan_proposals (
   owner_id text NOT NULL REFERENCES {{schema}}.fitness_accounts(owner_id),
   id uuid NOT NULL,

@@ -677,4 +677,20 @@ describe("a server function a page calls", () => {
     expect(await eligibleEmail(user)).toBe(syntheticOwner.email);
     expect(fake.userLookups).toBe(1);
   });
+
+  test("eligibleEmail evicts a stalled lookup after its deadline so the next call recovers", async () => {
+    fake.reset();
+    clearEligibleEmailCacheForTests();
+    const user = "user_synthetic_stalled_email";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.usersStall = new Promise(() => undefined);
+    await expect(eligibleEmail(user, { timeoutMs: 20 })).rejects.toThrow(
+      "timed out",
+    );
+    fake.usersStall = null;
+    expect(await eligibleEmail(user, { timeoutMs: 200 })).toBe(
+      syntheticOwner.email,
+    );
+    expect(fake.userLookups).toBe(2);
+  });
 });

@@ -67,8 +67,12 @@ export function grantConnection(clientId: string, access: AgentAccess) {
 
 const verifiedEmailTtlMs = 60_000;
 const verifiedEmailMaxEntries = 2_000;
+const verifiedEmailTimeoutMs = 10_000;
 const verifiedEmails = new Map<string, { email: string; at: number }>();
-const verifiedEmailInflight = new Map<string, Promise<string | null>>();
+const verifiedEmailInflight = new Map<
+  string,
+  { promise: Promise<string | null>; deadline: number }
+>();
 
 /** Clears the short-lived verified-email cache, for tests that mutate fake Clerk users. */
 export function clearEligibleEmailCacheForTests() {
@@ -76,15 +80,40 @@ export function clearEligibleEmailCacheForTests() {
   verifiedEmailInflight.clear();
 }
 
-async function verifiedPrimaryEmail(userId: string): Promise<string | null> {
+async function verifiedPrimaryEmail(
+  userId: string,
+  timeoutMs = verifiedEmailTimeoutMs,
+): Promise<string | null> {
   const now = Date.now();
   const cached = verifiedEmails.get(userId);
   if (cached && now - cached.at < verifiedEmailTtlMs) return cached.email;
   if (cached) verifiedEmails.delete(userId);
+  const effectiveTimeout = Math.max(
+    1,
+    Math.min(timeoutMs, verifiedEmailTimeoutMs),
+  );
   const inflight = verifiedEmailInflight.get(userId);
-  if (inflight) return inflight;
+  if (inflight) {
+    if (inflight.deadline > now) return inflight.promise;
+    verifiedEmailInflight.delete(userId);
+  }
   const startedAt = now;
-  const lookup = whileLimited(() => clerkClient().users.getUser(userId))
+  const entry: { promise: Promise<string | null>; deadline: number } = {
+    promise: Promise.resolve(null),
+    deadline: now + effectiveTimeout,
+  };
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      if (verifiedEmailInflight.get(userId) === entry)
+        verifiedEmailInflight.delete(userId);
+      reject(new Error("Clerk user lookup timed out."));
+    }, effectiveTimeout);
+    timer.unref?.();
+  });
+  const fetchEmail = whileLimited(() => clerkClient().users.getUser(userId))
     .then((user) => {
       const email =
         user.emailAddresses
@@ -94,7 +123,7 @@ async function verifiedPrimaryEmail(userId: string): Promise<string | null> {
               e.verification?.status === "verified",
           )
           ?.emailAddress.toLowerCase() ?? null;
-      if (email) {
+      if (!timedOut && email) {
         if (verifiedEmails.size >= verifiedEmailMaxEntries) {
           const oldest = verifiedEmails.keys().next().value;
           if (oldest !== undefined) verifiedEmails.delete(oldest);
@@ -104,10 +133,14 @@ async function verifiedPrimaryEmail(userId: string): Promise<string | null> {
       return email;
     })
     .finally(() => {
-      if (verifiedEmailInflight.get(userId) === lookup)
+      if (timer !== undefined) clearTimeout(timer);
+      if (verifiedEmailInflight.get(userId) === entry)
         verifiedEmailInflight.delete(userId);
     });
-  verifiedEmailInflight.set(userId, lookup);
+  fetchEmail.catch(() => undefined);
+  const lookup = Promise.race([fetchEmail, timeout]);
+  entry.promise = lookup;
+  verifiedEmailInflight.set(userId, entry);
   return lookup;
 }
 
@@ -117,8 +150,11 @@ async function verifiedPrimaryEmail(userId: string): Promise<string | null> {
  * deduplication so bursts of MCP, app and photo requests don't exhaust Clerk's
  * Backend API limit; allowlist checks still run live against the cached email.
  */
-export async function eligibleEmail(userId: string) {
-  const email = await verifiedPrimaryEmail(userId);
+export async function eligibleEmail(
+  userId: string,
+  options?: { timeoutMs?: number },
+) {
+  const email = await verifiedPrimaryEmail(userId, options?.timeoutMs);
   return email && (publicSignupEnabled() || allowedEmails().has(email))
     ? email
     : null;

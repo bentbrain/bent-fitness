@@ -181,7 +181,8 @@ async function authenticateApp(
   let email: string | null;
   try {
     const userId = bearer.userId;
-    email = await until(() => eligibleEmail(userId), deadline);
+    const timeoutMs = Math.max(1, Math.ceil(deadline - performance.now()));
+    email = await until(() => eligibleEmail(userId, { timeoutMs }), deadline);
   } catch {
     return refuse(unavailable());
   }
