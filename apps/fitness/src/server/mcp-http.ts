@@ -21,6 +21,13 @@ const clientOrigins = new Set([
   "https://claude.ai",
 ]);
 const noStore = { "Cache-Control": "no-store" };
+const publicMetadataCache = {
+  "Cache-Control":
+    "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+};
+const authMetadataTtlMs = 5 * 60 * 1000;
+const authMetadataCache = new Map<string, { value: unknown; at: number }>();
+const authMetadataInflight = new Map<string, Promise<unknown>>();
 
 function json(value: unknown, status = 200, headers: HeadersInit = {}) {
   return Response.json(value, {
@@ -54,8 +61,31 @@ export function resourceMetadata() {
       scopes_supported: advertisedScopes(),
     },
     200,
-    { "Access-Control-Allow-Origin": "*" },
+    { ...publicMetadataCache, "Access-Control-Allow-Origin": "*" },
   );
+}
+
+async function fetchAuthorizationMetadata(issuer: string) {
+  const now = Date.now();
+  const cached = authMetadataCache.get(issuer);
+  if (cached && now - cached.at < authMetadataTtlMs) return cached.value;
+  const inflight = authMetadataInflight.get(issuer);
+  if (inflight) return inflight;
+  const load = fetch(issuer + "/.well-known/oauth-authorization-server", {
+    headers: { Accept: "application/json" },
+  })
+    .then(async (upstream) => {
+      if (!upstream.ok) return null;
+      const body: unknown = await upstream.json();
+      authMetadataCache.set(issuer, { value: body, at: Date.now() });
+      return body;
+    })
+    .finally(() => {
+      if (authMetadataInflight.get(issuer) === load)
+        authMetadataInflight.delete(issuer);
+    });
+  authMetadataInflight.set(issuer, load);
+  return load;
 }
 
 /** Mirrors the Clerk authorization server metadata for clients that read it from the resource origin. */
@@ -63,13 +93,11 @@ export async function authorizationMetadata() {
   const issuer = authorizationServer();
   if (!issuer)
     return json({ error: "Account services need configuration." }, 503);
-  const upstream = await fetch(
-    issuer + "/.well-known/oauth-authorization-server",
-    { headers: { Accept: "application/json" } },
-  );
-  if (!upstream.ok)
+  const metadata = await fetchAuthorizationMetadata(issuer);
+  if (!metadata)
     return json({ error: "The sign-in service is unavailable." }, 502);
-  return json(await upstream.json(), 200, {
+  return json(metadata, 200, {
+    ...publicMetadataCache,
     "Access-Control-Allow-Origin": "*",
   });
 }

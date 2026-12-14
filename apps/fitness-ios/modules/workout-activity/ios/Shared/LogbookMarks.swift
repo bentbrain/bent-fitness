@@ -11,6 +11,9 @@ import SwiftUI
 struct StatusCircle: View {
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  #if os(watchOS)
+  @Environment(\.isLuminanceReduced) private var luminanceReduced
+  #endif
   let state: PlanState
   var added = false
   var size: CGFloat = 20
@@ -63,7 +66,13 @@ struct StatusCircle: View {
     .accessibilityHidden(hidden)
   }
 
-  private var spinning: Bool { turning && state == .inProgress && !reduceMotion }
+  private var spinning: Bool {
+    #if os(watchOS)
+    turning && state == .inProgress && !reduceMotion && !luminanceReduced
+    #else
+    turning && state == .inProgress && !reduceMotion
+    #endif
+  }
 
   private func line(_ width: CGFloat) -> StrokeStyle {
     StrokeStyle(lineWidth: width, lineCap: .round)

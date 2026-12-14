@@ -11,13 +11,19 @@ import { sessionKindOf } from "@bent/fitness-contracts/week";
  */
 export function libraryOrder(settings: Pick<Settings, "routines" | "customExercises"> | undefined): Exercise[] {
   const library = libraryExercises(settings);
+  const byId = new Map<string, Exercise[]>();
+  for (const item of library) {
+    const group = byId.get(item.id);
+    if (group) group.push(item);
+    else byId.set(item.id, [item]);
+  }
   const ids = [
     ...new Set([
       ...(settings?.routines ?? []).flatMap((routine) => routine.exercises.map((item) => item.id)),
       ...library.map((item) => item.id),
     ]),
   ];
-  return ids.flatMap((id) => library.filter((item) => item.id === id));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /** The names of the routines that include an exercise. */

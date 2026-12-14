@@ -226,14 +226,19 @@ describe.skipIf(!configured)("app API", () => {
         api.handleRecordSave(bearer(token(), json(page), path));
       expect(await body(await write())).toEqual({ changed: true });
       expect(await body(await write())).toEqual({ changed: false });
-      const snapshot = AppRecords.parse(
-        await body(await api.handleRecordsLoad(bearer(token(), {}, path))),
+      const normal = await api.handleRecordsLoad(bearer(token()));
+      const etag = normal.headers.get("etag");
+      if (!etag) throw new Error("Expected a normal account ETag.");
+      const response = await api.handleRecordsLoad(
+        bearer(token(), { headers: { "If-None-Match": etag } }, path),
       );
+      expect(response.status).toBe(200);
+      const snapshot = AppRecords.parse(await body(response));
       expect(snapshot.healthLinkedIds).toEqual([]);
       expect(snapshot.records).toContainEqual(
         expect.objectContaining(page.added[0]),
       );
-      const ordinary = await body(await api.handleRecordsLoad(bearer(token())));
+      const ordinary = await body(normal);
       expect(ordinary.healthLinkedIds).toBeUndefined();
     } finally {
       await storeContractForTests(4);
@@ -248,6 +253,75 @@ describe.skipIf(!configured)("app API", () => {
       ),
     );
     expect(response.status).toBe(200);
+  });
+
+  test("conditional records refresh returns 304 on match and serializes across a committing contract raise", async () => {
+    const initial = await api.handleRecordsLoad(
+      bearer(token(), {}, "/api/app/records"),
+    );
+    expect(initial.status).toBe(200);
+    const etag = initial.headers.get("etag");
+    expect(etag).toMatch(/^"4:[0-9a-f]{32}"$/);
+    if (!etag) throw new Error("Expected ETag header.");
+
+    const unchanged = await api.handleRecordsLoad(
+      bearer(
+        token(),
+        { headers: { "If-None-Match": etag } },
+        "/api/app/records",
+      ),
+    );
+    expect(unchanged.status).toBe(304);
+    expect(unchanged.headers.get("etag")).toBe(etag);
+
+    const sql = database();
+    async function overlapRaise(
+      nextContract: number,
+      requestHeaders: Record<string, string>,
+    ) {
+      let held = () => {};
+      let release = () => {};
+      const atLock = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      const waitCommit = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const raise = sql.begin(async (tx) => {
+        await tx`UPDATE fitness_records_contract SET contract = ${nextContract} WHERE singleton`;
+        held();
+        await waitCommit;
+      });
+      try {
+        await atLock;
+        const refresh = api.handleRecordsLoad(
+          bearer(token(), { headers: requestHeaders }, "/api/app/records"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        release();
+        await raise;
+        return await refresh;
+      } finally {
+        release();
+        await raise.catch(() => undefined);
+      }
+    }
+
+    try {
+      const currentRes = await overlapRaise(5, { "If-None-Match": etag });
+      expect(currentRes.status).toBe(200);
+      const nextEtag = currentRes.headers.get("etag");
+      expect(nextEtag).toMatch(/^"5:[0-9a-f]{32}"$/);
+      if (!nextEtag) throw new Error("Expected updated ETag header.");
+
+      const outdatedRes = await overlapRaise(6, {
+        "X-Fitness-Contract": "5",
+        "If-None-Match": nextEtag,
+      });
+      expect(outdatedRes.status).toBe(426);
+    } finally {
+      await storeContractForTests(4);
+    }
   });
 
   test("loads the account's records with a read token from the app", async () => {
@@ -610,6 +684,9 @@ describe.skipIf(!configured)("app API", () => {
     expect((await body(uninvited)).code).toBe("not_invited");
 
     fake.usersDown = true;
+    const { clearEligibleEmailCacheForTests } =
+      await import("../src/server/auth");
+    clearEligibleEmailCacheForTests();
     const down = await load(token());
     expect(down.status).toBe(503);
     expect((await body(down)).code).toBe("auth_unavailable");
@@ -620,6 +697,7 @@ describe.skipIf(!configured)("app API", () => {
 
     // A user lookup that never answers ends at the authentication deadline.
     api.setAppTimingForTests({ authMs: 200 });
+    clearEligibleEmailCacheForTests();
     fake.usersStall = new Promise(() => undefined);
     try {
       const stalled = await load(token());

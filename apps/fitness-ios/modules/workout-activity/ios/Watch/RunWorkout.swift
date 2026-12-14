@@ -37,10 +37,11 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     }
   }
 
-  private let health = HKHealthStore()
+  private let health: HKHealthStore
   private let coordinator: WatchSessionCoordinator
   private let distance = HKQuantityType(.distanceWalkingRunning)
   private let routeType = HKSeriesType.workoutRoute()
+  private static let ioQueue = DispatchQueue(label: "build.bent.fitness.watch.runCheckpoint", qos: .utility)
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
   private var route: RunRoute?
@@ -79,27 +80,34 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   }
 
   func saveCheckpoint() {
-    guard let startedAt, let plan, var url = checkpointURL else { return }
+    guard let startedAt, let plan, let url = checkpointURL else { return }
     let value = Checkpoint(startedAt: startedAt, plan: plan, progress: progress, halfway: halfway,
       routeHasLocations: route?.hasLocations, splits: splits, elevation: altimeter?.gain,
       weather: weather?.state)
-    guard let data = try? JSONEncoder().encode(value) else { return }
-    do {
-      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try data.write(to: url, options: .atomic)
-      var resourceValues = URLResourceValues()
-      resourceValues.isExcludedFromBackup = true
-      try url.setResourceValues(resourceValues)
-    } catch {
-      // The in-progress workout can continue if the Watch cannot write a checkpoint.
+    Self.ioQueue.async {
+      guard let data = try? JSONEncoder().encode(value) else { return }
+      do {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        var target = url
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try target.setResourceValues(resourceValues)
+      } catch {
+        // The in-progress workout can continue if the Watch cannot write a checkpoint.
+      }
     }
   }
 
   private func clearCheckpoint() {
-    if let checkpointURL { try? FileManager.default.removeItem(at: checkpointURL) }
+    guard let checkpointURL else { return }
+    Self.ioQueue.async {
+      try? FileManager.default.removeItem(at: checkpointURL)
+    }
   }
 
-  init(coordinator: WatchSessionCoordinator) {
+  init(coordinator: WatchSessionCoordinator, health: HKHealthStore = HKHealthStore()) {
+    self.health = health
     self.coordinator = coordinator
     super.init()
     coordinator.onIdle { [weak self] in
@@ -108,17 +116,18 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   }
 
   func start(_ chosen: RunPlan) async {
-    guard !starting, session == nil, !saving, chosen.isCurrent,
-      let run = readyToStart(chosen) else { return }
-    guard coordinator.begin(.run) else {
-      queuePendingStart(run, waitingForSession: true)
-      return
-    }
+    guard !starting, session == nil, !saving, chosen.isCurrent else { return }
     starting = true
-    message = nil
+    defer { starting = false }
+    guard let run = await prepareRunStart(chosen) else { return }
     defer {
-      starting = false
       if session == nil { coordinator.end(.run) }
+    }
+    message = nil
+    // Wake iPhone early so AVAudioSession and voice selection are ready before step 1 announces.
+    if voice, let scope = run.voiceScope {
+      lastPhoneWake = ProcessInfo.processInfo.systemUptime
+      WatchConnection.shared.wakeForCues(scope: scope)
     }
     guard HKHealthStore.isHealthDataAvailable() else {
       message = "Apple Health is unavailable on this Watch."
@@ -173,6 +182,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       collecting = true
       route?.resume(at: start)
       altimeter?.resume()
+      keepPhoneReady(force: true)
       announceStep()
       startClock()
     } catch {
@@ -351,10 +361,11 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
 
   private func updateProgress() {
     guard collecting, !paused, !saving, let builder else { return }
-    metres = max(metres, recordedDistance(builder))
+    let nextMetres = max(metres, recordedDistance(builder))
+    if nextMetres != metres { metres = nextMetres }
     let date = Date()
-    let elapsed = builder.elapsedTime(at: date)
-    seconds = max(seconds, elapsed)
+    let elapsed = max(seconds, builder.elapsedTime(at: date))
+    if elapsed != seconds { seconds = elapsed }
     if !pauseRequested, session?.state == .running, let cue = halfway?.takeCue(at: metres) {
       saveCheckpoint()
       instruction(cue)
@@ -520,7 +531,14 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   nonisolated func workoutBuilder(
     _ workoutBuilder: HKLiveWorkoutBuilder,
     didCollectDataOf collectedTypes: Set<HKSampleType>
-  ) {}
+  ) {
+    guard collectedTypes.contains(distance) else { return }
+    Task { @MainActor in
+      guard collecting, !paused, !saving, let builder = self.builder else { return }
+      let nextMetres = max(self.metres, self.recordedDistance(builder))
+      if nextMetres != self.metres { self.metres = nextMetres }
+    }
+  }
 }
 
 extension RunWorkout {
@@ -534,6 +552,19 @@ extension RunWorkout {
 }
 
 private extension RunWorkout {
+  func prepareRunStart(_ chosen: RunPlan) async -> RunPlan? {
+    // Pull any run edits made moments ago on iPhone before validating the plan.
+    if WatchConnection.shared.reachable, WatchConnection.shared.snapshotFreshness == .cached {
+      _ = await WatchConnection.shared.fetchFreshSnapshot()
+    }
+    guard let run = readyToStart(chosen) else { return nil }
+    guard coordinator.begin(.run) else {
+      queuePendingStart(run, waitingForSession: true)
+      return nil
+    }
+    return run
+  }
+
   func queuePendingStart(_ run: RunPlan, waitingForSession: Bool, expiresAt: Date? = nil) {
     pendingStartTimer?.cancel()
     let deadline = expiresAt ?? .now.addingTimeInterval(45)

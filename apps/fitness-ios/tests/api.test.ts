@@ -219,4 +219,31 @@ describe("app API client", () => {
     expect(reportFailure(errors[0])).toBe(reportCopy.signInChanged);
     expect(reportFailure(errors[1])).toBe(reportCopy.signInChanged);
   });
+
+  test("loadRecords reuses the cached payload on 304 Not Modified and clears it on save", async () => {
+    const { source } = session();
+    const seenIfNoneMatch: (string | null)[] = [];
+    const api = createApi("https://fitness.example", source, async (_url, init) => {
+      if (init?.method === "POST") {
+        return Response.json({ status: "saved", record: null, contract: 5 });
+      }
+      const headers = new Headers(init?.headers);
+      const etag = headers.get("if-none-match");
+      seenIfNoneMatch.push(etag);
+      if (etag === '"5:abc"') return new Response(null, { status: 304, headers: { ETag: '"5:abc"' } });
+      return Response.json({ owner: "user_1", records: [], contract: 5 }, { headers: { ETag: '"5:abc"' } });
+    });
+    const first = await api.loadRecords();
+    const second = await api.loadRecords();
+    expect(second).toBe(first);
+    expect(seenIfNoneMatch).toEqual([null, '"5:abc"']);
+    await api.saveRecord({
+      operationId: "11111111-1111-4111-8111-111111111111",
+      id: "22222222-2222-4222-8222-222222222222",
+      revision: 0,
+      data: null,
+    });
+    await api.loadRecords();
+    expect(seenIfNoneMatch).toEqual([null, '"5:abc"', null]);
+  });
 });

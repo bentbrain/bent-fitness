@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import {
@@ -21,7 +21,6 @@ import {
   restoreWeighIn,
   roundedWeight,
   saveWeighIn,
-  seenWeighIn,
   shownWeight,
   weighInCopy,
   weighInEdit,
@@ -112,13 +111,28 @@ export function Bodyweight({
     focusRestored.current = undefined;
     element.focus();
   });
-  const daily = dailyWeights(sync.records);
-  const onDay = weighInOn(sync.records, date);
-  const points = weightChartPoints(daily, range);
-  const chart = weightChart(points);
+  const daily = useMemo(() => dailyWeights(sync.records), [sync.records]);
+  const onDay = useMemo(
+    () => weighInOn(sync.records, date),
+    [sync.records, date],
+  );
+  const seenById = useMemo(() => {
+    const map = new Map<string, SeenWeighIn>();
+    for (const record of sync.records) {
+      if (record.data.kind === "weight")
+        map.set(record.id, {
+          id: record.id,
+          revision: record.revision,
+          data: record.data,
+        });
+    }
+    return map;
+  }, [sync.records]);
+  const points = useMemo(() => weightChartPoints(daily, range), [daily, range]);
+  const chart = useMemo(() => weightChart(points), [points]);
   const { lowest, highest, x, y } = chart;
   const shown = (kg: number) => shownWeight(kg, units);
-  const { average } = weightTrend(daily);
+  const { average } = useMemo(() => weightTrend(daily), [daily]);
   const limits = weightLimits(units);
 
   function save() {
@@ -278,7 +292,7 @@ export function Bodyweight({
   };
   /** The Remove button for a weigh-in, named `label`, which asks first. */
   const removeButton = (weigh: Weigh, label: string, from: Removal["from"]) => {
-    const seen = seenWeighIn(sync.records, weigh.id);
+    const seen = seenById.get(weigh.id);
     return (
       <ConfirmButton
         appearance="ghost"

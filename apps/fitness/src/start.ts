@@ -22,8 +22,16 @@ import {
   Unreachable,
   untilLocked,
 } from "./account-guard";
-const privateHeaders = createMiddleware().server(async ({ next }) => {
-  setResponseHeader("Cache-Control", "private, no-store");
+const publicMetadataPaths = new Set([
+  "/llms.txt",
+  "/api/setup",
+  "/.well-known/oauth-protected-resource/api/mcp",
+  "/.well-known/oauth-authorization-server",
+]);
+const privateHeaders = createMiddleware().server(async ({ request, next }) => {
+  const path = routePath(new URL(request.url).pathname);
+  if (!publicMetadataPaths.has(path))
+    setResponseHeader("Cache-Control", "private, no-store");
   setResponseHeader("X-Content-Type-Options", "nosniff");
   return next();
 });

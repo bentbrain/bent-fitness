@@ -20,6 +20,7 @@ const { handleMcp } = await import("../src/server/mcp-http");
 
 beforeEach(() => {
   fake.reset();
+  auth.clearEligibleEmailCacheForTests();
   Object.assign(process.env, environment);
   devices.setEnrollmentBudget(1000, 1000);
   devices.forgetEnrollmentReadiness();

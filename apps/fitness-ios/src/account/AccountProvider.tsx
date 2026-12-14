@@ -190,8 +190,15 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
       session.watchVoiceScope(),
     );
     void engine.start();
+    let lastForegroundRefresh = Date.now();
     const appState = AppState.addEventListener("change", (next) => {
-      if (next === "active") void engine.refresh();
+      if (next === "active") {
+        const nowMs = Date.now();
+        if (nowMs - lastForegroundRefresh >= 5_000) {
+          lastForegroundRefresh = nowMs;
+          void engine.refresh();
+        }
+      }
     });
     // Queued changes are sent again every 30 seconds until Fitness takes them.
     const timer = setInterval(() => {
@@ -206,12 +213,17 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     };
   }, [engine, owner]);
 
-  const [now, setNow] = useState(() => Date.now());
+  const timezone = state.settings?.timezone ?? deviceTimezone();
+  const [today, setToday] = useState(() => localDate(timezone));
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    const syncToday = () => {
+      const current = localDate(timezone);
+      setToday((prev) => (prev === current ? prev : current));
+    };
+    syncToday();
+    const timer = setInterval(syncToday, 30_000);
     return () => clearInterval(timer);
-  }, []);
-  const today = localDate(state.settings?.timezone ?? deviceTimezone(), new Date(now));
+  }, [timezone]);
   const [selected, setSelected] = useState<string | null>(null);
   const [inputPending, setInputPending] = useState(false);
   const date = selected ?? today;

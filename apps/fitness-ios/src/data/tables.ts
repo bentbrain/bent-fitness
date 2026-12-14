@@ -102,6 +102,7 @@ const legacyTriggerName = /^forget_(records|mirror)_[a-z0-9_]+$/;
 export function openTables(db: Database) {
   db.execSync(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
     CREATE TABLE IF NOT EXISTS health_cursors (owner TEXT PRIMARY KEY NOT NULL, scope TEXT NOT NULL, cursors TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS snapshots_v9 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pending_v9 (

@@ -89,6 +89,7 @@ export function createApi(
       session.invalidate(token);
       return send(path, init, generation, true);
     }
+    if (response.status === 304) return response;
     if (!response.ok) {
       let body: unknown = null;
       try {
@@ -137,10 +138,31 @@ export function createApi(
     body: JSON.stringify(body),
   });
 
+  let cachedRecords: {
+    generation: number;
+    etag: string;
+    value: ReturnType<typeof AppRecords.parse>;
+  } | null = null;
+  const cachedRunDetails = new Map<string, { generation: number; etag: string; value: StoredRunDetails }>();
+
   return {
     /** The account's records. With `generation`, only under that sign-in. */
     async loadRecords(generation?: number) {
-      return read("/api/app/records", {}, async (response) => AppRecords.parse(await response.json()), generation);
+      const gen = generation ?? session.generation();
+      const cached = cachedRecords?.generation === gen ? cachedRecords : null;
+      return read(
+        "/api/app/records",
+        cached ? { headers: { "If-None-Match": cached.etag } } : {},
+        async (response) => {
+          if (response.status === 304 && cached) return cached.value;
+          const value = AppRecords.parse(await response.json());
+          const etag = response.headers.get("etag");
+          if (etag) cachedRecords = { generation: gen, etag, value };
+          else if (cachedRecords?.generation === gen) cachedRecords = null;
+          return value;
+        },
+        gen,
+      );
     },
     async healthSnapshot(generation: number) {
       return read(
@@ -160,6 +182,7 @@ export function createApi(
     },
     /** Saves a change. With `generation`, only under that sign-in. */
     async saveRecord(mutation: Mutation, generation?: number): Promise<SaveResult> {
+      cachedRecords = null;
       return read(
         "/api/app/records",
         json(mutation),
@@ -169,12 +192,33 @@ export function createApi(
     },
     /** One run's details from Apple Health, or null when Fitness stores none. */
     async loadRunDetails(runId: string): Promise<StoredRunDetails | null> {
+      const gen = session.generation();
+      const existing = cachedRunDetails.get(runId);
+      const cached = existing?.generation === gen ? existing : null;
       try {
-        return await read(`/api/app/run-details/${encodeURIComponent(runId)}`, {}, async (response) =>
-          storedRunDetailsSchema.parse(await response.json()),
+        return await read(
+          `/api/app/run-details/${encodeURIComponent(runId)}`,
+          cached ? { headers: { "If-None-Match": cached.etag } } : {},
+          async (response) => {
+            if (response.status === 304 && cached) return cached.value;
+            const value = storedRunDetailsSchema.parse(await response.json());
+            const etag = response.headers.get("etag");
+            if (etag) {
+              if (cachedRunDetails.size >= 20) {
+                const oldest = cachedRunDetails.keys().next().value;
+                if (oldest !== undefined) cachedRunDetails.delete(oldest);
+              }
+              cachedRunDetails.set(runId, { generation: gen, etag, value });
+            }
+            return value;
+          },
+          gen,
         );
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
+        if (error instanceof ApiError && error.status === 404) {
+          cachedRunDetails.delete(runId);
+          return null;
+        }
         throw error;
       }
     },

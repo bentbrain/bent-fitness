@@ -128,6 +128,7 @@ export function watchSnapshot(
   hold: Hold | null,
   now: number,
   voiceScope: string | null = null,
+  planForToday?: ReturnType<typeof todayPlan>,
 ) {
   const settings = state.settings;
   const base = {
@@ -149,7 +150,7 @@ export function watchSnapshot(
   if (!settings) return { ...readyBase, title: "Open byo.fitness on iPhone" };
   const record = activeWorkout(state.records);
   if (record?.data.kind !== "workout") {
-    const plan = todayPlan(state, now);
+    const plan = planForToday === undefined ? todayPlan(state, now) : planForToday;
     if (!plan) return { ...readyBase, title: "Open byo.fitness on iPhone" };
     const cloud = state.cloudSettings;
     // Runs Fitness has with other steps, which the Watch refuses as changed rather than removed.
@@ -254,7 +255,8 @@ export function createWatchSnapshot(scope: string, uuid = () => crypto.randomUUI
   let last = "";
   let identity = "";
   return (state: SyncState, hold: Hold | null, now: number) => {
-    const snapshot = watchSnapshot(state, scope, hold, now, voiceScope);
+    const planToday = state.ready && state.settings && !activeWorkout(state.records) ? todayPlan(state, now) : null;
+    const snapshot = watchSnapshot(state, scope, hold, now, voiceScope, planToday);
     const shownPlan = "plan" in snapshot ? snapshot.plan : undefined;
     const visible = Object.fromEntries(
       Object.entries(snapshot).filter(
@@ -278,7 +280,7 @@ export function createWatchSnapshot(scope: string, uuid = () => crypto.randomUUI
       shownPlan && settings
         ? {
             day: shownPlan.day,
-            session: todayPlan(state, now)?.strength,
+            session: planToday?.strength,
             timezone: settings.timezone,
             units: settings.units,
             exerciseLinks: settings.exerciseLinks,

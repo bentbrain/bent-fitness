@@ -1,6 +1,8 @@
 import ExpoModulesCore
 import Foundation
 import HealthKit
+import OSLog
+import UIKit
 import WatchConnectivity
 
 public final class WorkoutWatchModule: Module {
@@ -39,7 +41,7 @@ public final class WorkoutWatchModule: Module {
 
 /// Delivers wrist actions to the signed-in iPhone app and sends back its latest workout.
 /// All mutable bridge state is accessed on queue.
-final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
+final class WorkoutWatchBridge: NSObject, @unchecked Sendable {
   static let shared = WorkoutWatchBridge()
 
   private let queue = DispatchQueue(label: "build.bent.fitness.watch")
@@ -54,11 +56,23 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let watchToken: String?
     let expiresAt: Date
   }
+  private struct ColdRefresh {
+    let checkedWorkoutId: String?
+    let watchToken: String?
+    let expiresAt: Date
+  }
   private var pending: [String: PendingReply] = [:]
   private var expiredRefreshes: [String: ExpiredRefresh] = [:]
+  private var pendingColdRefresh: ColdRefresh?
   private var packet: [String: Any] = [:]
   private var snapshot = ""
+  private var publishedVoiceScope: String?
+  private var hasPublishedSnapshot = false
   private var version = 0.0
+  private var contextDeliveredSequence = 0.0
+  private var lastPushedSequence = 0.0
+  @MainActor private var refreshBackgroundTask = UIBackgroundTaskIdentifier.invalid
+  private let log = Logger(subsystem: "build.bent.fitness", category: "watchBridge")
   private let health = HKHealthStore()
   private static let voiceKey = "watchRunVoiceScope"
   private var voiceScope = UserDefaults.standard.string(forKey: voiceKey)
@@ -95,28 +109,53 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     guard WCSession.isSupported() else { return }
     WCSession.default.delegate = self
     WCSession.default.activate()
+    RunVoice.prepareCategory()
   }
 
   func listen(_ listener: ((String, String?) -> Void)?) {
-    queue.sync { self.listener = listener }
+    queue.async {
+      self.listener = listener
+      guard let listener, let cold = self.pendingColdRefresh else { return }
+      self.pendingColdRefresh = nil
+      guard cold.expiresAt > Date() else {
+        self.updateRefreshBackgroundTask()
+        return
+      }
+      let token = UUID().uuidString
+      self.expiredRefreshes[token] = ExpiredRefresh(
+        checkedWorkoutId: cold.checkedWorkoutId,
+        watchToken: cold.watchToken,
+        expiresAt: Date().addingTimeInterval(60)
+      )
+      self.scheduleRefreshExpiry(after: 60)
+      self.updateRefreshBackgroundTask()
+      listener(token, nil)
+    }
   }
 
   func setRunVoiceScope(_ scope: String?) {
-    queue.sync {
-      guard voiceScope != scope else { return }
-      voiceScope = scope
+    queue.async {
+      guard self.voiceScope != scope else { return }
+      self.voiceScope = scope
       UserDefaults.standard.set(scope, forKey: Self.voiceKey)
-      DispatchQueue.main.async { RunVoice.shared.cancel() }
+      RunVoice.shared.cancel()
     }
   }
 
   func publish(_ json: String) {
-    queue.sync {
-      guard snapshot != json else { return }
-      snapshot = json
-      version = max(Date().timeIntervalSince1970 * 1000, version + 1)
+    queue.async {
+      if self.snapshot == json {
+        if !self.packet.isEmpty && (self.contextDeliveredSequence < self.version || self.lastPushedSequence < self.version) {
+          self.sendContext(pushLive: true)
+        }
+        return
+      }
+      self.snapshot = json
+      self.hasPublishedSnapshot = true
+      self.version = max(Date().timeIntervalSince1970 * 1000, self.version + 1)
       var outgoing = json
-      if var fields = snapshotFields(json) {
+      if var fields = self.snapshotFields(json) {
+        self.publishedVoiceScope = fields["voiceScope"] as? String
         let strippedHistory = fields.removeValue(forKey: "allFinishedWorkoutIds") != nil
         let strippedTimes = fields.removeValue(forKey: "allFinishedWorkoutTimes") != nil
         if strippedHistory || strippedTimes,
@@ -132,9 +171,11 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
           let message = String(data: data, encoding: .utf8) {
           outgoing = message
         }
+      } else {
+        self.publishedVoiceScope = nil
       }
-      packet = ["snapshot": outgoing, "sequence": version]
-      sendContext()
+      self.packet = ["snapshot": outgoing, "sequence": self.version]
+      self.sendContext(pushLive: true)
     }
   }
 
@@ -239,9 +280,46 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
   }
 
   private func refreshFallbackReply() -> [String: Any] {
-    var response = packet
+    var response = packet.isEmpty && WCSession.isSupported() ? WCSession.default.applicationContext : packet
     response["fresh"] = !snapshot.isEmpty && snapshotFields(snapshot)?["scope"] == nil
     return response
+  }
+
+  private func scheduleRefreshExpiry(after seconds: TimeInterval) {
+    queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+      guard let self else { return }
+      let now = Date()
+      self.expiredRefreshes = self.expiredRefreshes.filter { $0.value.expiresAt > now }
+      if let cold = self.pendingColdRefresh, cold.expiresAt <= now {
+        self.pendingColdRefresh = nil
+      }
+      self.updateRefreshBackgroundTask()
+    }
+  }
+
+  private func updateRefreshBackgroundTask() {
+    let needsTask = !pending.isEmpty || !expiredRefreshes.isEmpty || pendingColdRefresh != nil
+    DispatchQueue.main.async {
+      MainActor.assumeIsolated {
+        if needsTask {
+          if self.refreshBackgroundTask == .invalid {
+            self.refreshBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Watch sync") { [weak self] in
+              MainActor.assumeIsolated { self?.endRefreshBackgroundTask() }
+            }
+          }
+        } else {
+          self.endRefreshBackgroundTask()
+        }
+      }
+    }
+  }
+
+  @MainActor
+  private func endRefreshBackgroundTask() {
+    guard refreshBackgroundTask != .invalid else { return }
+    let taskId = refreshBackgroundTask
+    refreshBackgroundTask = .invalid
+    UIApplication.shared.endBackgroundTask(taskId)
   }
 
   private func failRunStart(_ id: UUID) {
@@ -314,40 +392,72 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
             watchToken: entry.watchToken,
             expiresAt: now.addingTimeInterval(60)
           )
+          scheduleRefreshExpiry(after: 60)
         }
       }
       if let message { response["error"] = message }
       entry.reply(response)
+      updateRefreshBackgroundTask()
       return
     }
     guard fresh, message == nil, let expired = expiredRefreshes.removeValue(forKey: token),
       WCSession.isSupported()
-    else { return }
+    else {
+      updateRefreshBackgroundTask()
+      return
+    }
+    updateRefreshBackgroundTask()
     let session = WCSession.default
     guard session.activationState == .activated, session.isReachable else { return }
     let response = confirmedPayload(checkedWorkoutId: expired.checkedWorkoutId, watchToken: expired.watchToken)
+    lastPushedSequence = version
     session.sendMessage(response, replyHandler: nil, errorHandler: nil)
   }
 
-  private func sendContext() {
+  private func sendContext(pushLive: Bool = false) {
     guard WCSession.isSupported() else { return }
     let session = WCSession.default
     guard session.activationState == .activated, session.isWatchAppInstalled, !packet.isEmpty else { return }
-    try? session.updateApplicationContext(packet)
+    if contextDeliveredSequence < version {
+      do {
+        try session.updateApplicationContext(packet)
+        contextDeliveredSequence = version
+      } catch {
+        log.error("Couldn't update Watch application context: \(error.localizedDescription, privacy: .public)")
+      }
+    }
+    if pushLive, session.isReachable, lastPushedSequence < version {
+      let currentVersion = version
+      lastPushedSequence = currentVersion
+      session.sendMessage(packet, replyHandler: nil) { [weak self] error in
+        self?.queue.async {
+          guard let self, self.lastPushedSequence == currentVersion else { return }
+          self.lastPushedSequence = 0
+          self.log.notice("Live Watch push failed: \(error.localizedDescription, privacy: .public)")
+        }
+      }
+    }
   }
+}
 
+extension WorkoutWatchBridge: WCSessionDelegate {
   func session(
     _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?
   ) {
-    queue.async { self.sendContext() }
+    queue.async { self.sendContext(pushLive: session.isReachable) }
   }
 
   func sessionWatchStateDidChange(_ session: WCSession) {
-    queue.async { self.sendContext() }
+    queue.async { self.sendContext(pushLive: session.isReachable) }
+  }
+
+  func sessionReachabilityDidChange(_ session: WCSession) {
+    guard session.isReachable else { return }
+    queue.async { self.sendContext(pushLive: true) }
   }
 
   func sessionDidBecomeInactive(_ session: WCSession) {
-    DispatchQueue.main.async { RunVoice.shared.cancel() }
+    RunVoice.shared.cancel()
   }
 
   func sessionDidDeactivate(_ session: WCSession) {
@@ -373,15 +483,26 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     let status = message["runCueStatus"] as? String
     let wake = message["runCueWake"] as? Bool == true
     guard offer != nil || cue != nil || grant != nil || status != nil || wake else { return false }
-    // A locked iPhone can wake in a fresh process. Use the last snapshot
-    // sent to this paired Watch until the account publishes an update.
-    let json = snapshot.isEmpty ? (session.applicationContext["snapshot"] as? String ?? "") : snapshot
-    let scoped = voiceScope.map { scope in
-      snapshotFields(json)?["voiceScope"] as? String == scope && message["scope"] as? String == scope
+    // A locked iPhone can wake in a fresh process. Use the cached voiceScope from
+    // `publish(_:)`, or the persisted UserDefaults voiceScope (verified against
+    // `applicationContext` if already hydrated) before JS mounts.
+    let scoped: Bool = voiceScope.map { scope in
+      guard message["scope"] as? String == scope else { return false }
+      if hasPublishedSnapshot {
+        return publishedVoiceScope == scope
+      }
+      if let contextJson = session.applicationContext["snapshot"] as? String, !contextJson.isEmpty {
+        let contextVoiceScope = snapshotFields(contextJson)?["voiceScope"] as? String
+        publishedVoiceScope = contextVoiceScope
+        hasPublishedSnapshot = true
+        return contextVoiceScope == scope
+      }
+      return true
     } ?? false
     if wake {
-      reply([:])
-      if scoped { DispatchQueue.main.async { RunVoice.shared.stayReady() } }
+      let headphones = scoped && RunVoice.headphonesConnected()
+      reply(["headphones": headphones])
+      if scoped { RunVoice.shared.stayReady() }
       return true
     }
     if let status {
@@ -389,9 +510,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
         reply([:])
         return true
       }
-      DispatchQueue.main.async {
-        RunVoice.shared.status(id: status) { spoken in reply(spoken.map { ["spoken": $0] } ?? [:]) }
-      }
+      RunVoice.shared.status(id: status) { spoken in reply(spoken.map { ["spoken": $0] } ?? [:]) }
       return true
     }
     if let grant {
@@ -399,9 +518,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
         reply(["spoken": false])
         return true
       }
-      DispatchQueue.main.async {
-        RunVoice.shared.handOver(id: grant) { spoken in reply(["spoken": spoken]) }
-      }
+      RunVoice.shared.handOver(id: grant) { spoken in reply(["spoken": spoken]) }
       return true
     }
     let now = Date().timeIntervalSince1970
@@ -410,12 +527,10 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       // An earlier Watch release ignores this reply.
       reply([:])
       guard scoped, at >= now - 8, at <= now + 2, cue.utf8.count <= 512 else { return true }
-      DispatchQueue.main.async {
-        if cue.isEmpty {
-          RunVoice.shared.cancel()
-        } else {
-          RunVoice.shared.speakForEarlierWatch(text: cue, at: at, halfway: message["halfway"] as? Bool == true)
-        }
+      if cue.isEmpty {
+        RunVoice.shared.cancel()
+      } else {
+        RunVoice.shared.speakForEarlierWatch(text: cue, at: at, halfway: message["halfway"] as? Bool == true)
       }
       return true
     }
@@ -427,15 +542,12 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     }
     let announcement = message["announcement"] as? Bool == true
     let anyOutput = message["anyOutput"] as? Bool == true
-    // The answer doesn't wait for the main thread, which can be busy while iOS
-    // launches the app in the background. The offer reaches RunVoice before any
-    // hand-over, which also runs on the main thread. If it can't play there after
-    // all, the hand-over and any status request answer false and the Watch speaks the cue.
+    // Cue registration and playback run on RunVoice's own high-priority serial queue,
+    // never waiting on the main thread while React Native launches in the background.
+    // The offer is enqueued strictly before any subsequent hand-over.
     let accept = anyOutput || RunVoice.headphonesConnected()
     if accept {
-      DispatchQueue.main.async {
-        RunVoice.shared.offerAccepted(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
-      }
+      RunVoice.shared.offerAccepted(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
     }
     // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.
     reply(["accept": accept])
@@ -478,22 +590,40 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
       let refresh = message["refresh"] as? Bool == true
       let request = message["request"] as? String
       let validCommand = request.map { !$0.isEmpty && $0.utf8.count <= 2048 } ?? false
-      guard refresh || validCommand,
-        let listener = self.listener, self.pending.count < 8
-      else {
-        replyHandler(refresh ? self.refreshFallbackReply() : ["error": self.unavailable])
-        return
-      }
-      let token = UUID().uuidString
       let checkedWorkoutId = refresh
         ? (message["workoutId"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 128 ? $0 : nil }
         : nil
       let watchToken = refresh
         ? (message["watchToken"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 128 ? $0 : nil }
         : nil
+      guard refresh || validCommand, self.pending.count < 8 else {
+        replyHandler(refresh ? self.refreshFallbackReply() : ["error": self.unavailable])
+        return
+      }
+      guard let listener = self.listener else {
+        if refresh {
+          // Cold background launch: remember the refresh so JS runs it as soon as it mounts
+          // and pushes the fresh snapshot back via sendMessage.
+          self.pendingColdRefresh = ColdRefresh(
+            checkedWorkoutId: checkedWorkoutId,
+            watchToken: watchToken,
+            expiresAt: Date().addingTimeInterval(15)
+          )
+          self.scheduleRefreshExpiry(after: 15)
+          self.updateRefreshBackgroundTask()
+          var fallback = self.refreshFallbackReply()
+          fallback["timedOut"] = true
+          replyHandler(fallback)
+        } else {
+          replyHandler(["error": self.unavailable])
+        }
+        return
+      }
+      let token = UUID().uuidString
       self.pending[token] = PendingReply(
         reply: replyHandler, checkedWorkoutId: checkedWorkoutId, watchToken: watchToken
       )
+      self.updateRefreshBackgroundTask()
       listener(token, refresh ? nil : request)
       self.queue.asyncAfter(deadline: .now() + (refresh ? 3.5 : 4)) {
         self.complete(token, message: refresh ? nil : self.unavailable, timedOut: refresh)

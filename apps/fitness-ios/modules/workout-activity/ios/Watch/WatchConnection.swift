@@ -263,11 +263,21 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
 
   /// Wakes iPhone during a run with Voice on, so it is running and answers the
   /// next cue at once instead of first launching or resuming in the background.
-  /// iPhone keeps itself ready for a short while after each wake.
+  /// iPhone keeps itself ready for a short while after each wake and reports
+  /// whether headphones are connected so even the first cue gets the full window.
   func wakeForCues(scope: String) {
     let session = WCSession.default
     guard session.activationState == .activated, session.isReachable else { return }
-    session.sendMessage(["runCueWake": true, "scope": scope], replyHandler: { _ in }, errorHandler: nil)
+    session.sendMessage(
+      ["runCueWake": true, "scope": scope],
+      replyHandler: { fields in
+        guard fields["headphones"] as? Bool == true else { return }
+        Task { @MainActor in
+          WatchConnection.shared.phoneAcceptedAt = Date()
+        }
+      },
+      errorHandler: nil
+    )
   }
 
   /// Stops any cue iPhone is speaking or holding for this run. Offers still waiting

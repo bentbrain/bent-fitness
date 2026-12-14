@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { bearer, configure, installClerkFake } from "./clerk-fake";
 
 const fake = installClerkFake();
-const { requireAgentOwner, requireOwner } = await import("../src/server/auth");
+const { clearEligibleEmailCacheForTests, requireAgentOwner, requireOwner } =
+  await import("../src/server/auth");
 const { testFlightInvite } = await import("../src/server/config");
 const { joinBeta } = await import("../src/server/beta");
 const env = { ...process.env };
@@ -13,6 +14,7 @@ const appleInvite = "https://testflight.apple.com/join/Synthetic123";
 beforeEach(() => {
   configure("postgresql://test:test@127.0.0.1:9/fitness_unit");
   fake.reset();
+  clearEligibleEmailCacheForTests();
   fake.users.set(newcomer, { email, verified: true });
 });
 
@@ -39,6 +41,7 @@ test("public signup grants fitness access only to accounts with a verified prima
   });
 
   fake.users.set(newcomer, { email, verified: false });
+  clearEligibleEmailCacheForTests();
   await expect(requireOwner()).rejects.toThrow("Verify your primary email");
   await expect(requireAgentOwner(bearer(key.secret))).rejects.toThrow(
     "Verify your primary email",
@@ -76,6 +79,7 @@ test("an outage while checking the account answers 503, not ineligible", async (
   expect(unreachable.status).toBe(503);
   expect(unreachable.headers.get("location")).toBeNull();
   fake.usersDown = true;
+  clearEligibleEmailCacheForTests();
   const clerkDown = await joinBeta();
   expect(clerkDown.status).toBe(503);
   expect(clerkDown.headers.get("location")).toBeNull();

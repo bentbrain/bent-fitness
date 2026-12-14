@@ -71,10 +71,14 @@ export function useWorkoutInputs({
 
   // The typed values as this iPhone last kept them.
   const stored = useRef<InputBuffer>(storage?.buffer ?? {});
-  const write = useCallback(
+  const pendingPersist = useRef<{ buffer: InputBuffer; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  const persistNow = useCallback(
     (next: InputBuffer, replace = false) => {
-      latest.current = { ...latest.current, buffer: next };
-      setBuffer(next);
+      if (pendingPersist.current) {
+        clearTimeout(pendingPersist.current.timer);
+        pendingPersist.current = null;
+      }
       if (!persistent) return;
       try {
         if (!storage) throw Error("Device storage is unavailable");
@@ -87,6 +91,34 @@ export function useWorkoutInputs({
       }
     },
     [storage, persistent],
+  );
+
+  const flushPendingWrite = useCallback(() => {
+    const pending = pendingPersist.current;
+    if (pending) persistNow(pending.buffer, false);
+  }, [persistNow]);
+
+  useEffect(() => () => flushPendingWrite(), [flushPendingWrite]);
+
+  const write = useCallback(
+    (next: InputBuffer, replace = false, immediate = true) => {
+      latest.current = { ...latest.current, buffer: next };
+      setBuffer(next);
+      if (!persistent) return;
+      if (immediate || replace) {
+        persistNow(next, replace);
+        return;
+      }
+      if (pendingPersist.current) clearTimeout(pendingPersist.current.timer);
+      pendingPersist.current = {
+        buffer: next,
+        timer: setTimeout(() => {
+          pendingPersist.current = null;
+          persistNow(next, false);
+        }, 250),
+      };
+    },
+    [persistent, persistNow],
   );
 
   const commit = useCallback(
@@ -112,14 +144,16 @@ export function useWorkoutInputs({
       setHeld((value) => value.filter((key) => !done.includes(key)));
       if (done.length)
         write(Object.fromEntries(Object.entries(latest.current.buffer).filter(([key]) => !done.includes(key))));
+      else flushPendingWrite();
       return true;
     },
-    [write],
+    [write, flushPendingWrite],
   );
 
   const flush = useCallback(() => {
+    flushPendingWrite();
     if (Object.keys(latest.current.buffer).length) commit({ background: true });
-  }, [commit]);
+  }, [commit, flushPendingWrite]);
 
   /**
    * Saves valid typed values before the screen closes. Returns whether any
@@ -153,7 +187,7 @@ export function useWorkoutInputs({
   function setText(key: string, value: string) {
     const previous = latest.current.buffer[key];
     const base = previous ? previous.base : (savedBase(latest.current.workout, key) ?? "");
-    write({ ...latest.current.buffer, [key]: { text: value, base, units: latest.current.units } });
+    write({ ...latest.current.buffer, [key]: { text: value, base, units: latest.current.units } }, false, false);
     setErrors((current) => Object.fromEntries(Object.entries(current).filter(([k]) => k !== key)));
   }
   /** Removes every typed value for this workout from this iPhone. */
