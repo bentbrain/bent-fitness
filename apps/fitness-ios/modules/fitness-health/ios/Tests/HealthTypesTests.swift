@@ -19,7 +19,18 @@ final class HealthTypesTests: XCTestCase {
     }
     XCTAssertTrue(HealthTypes.Check.access.types.contains(HKSeriesType.workoutRoute()))
     XCTAssertTrue(HealthTypes.Check.accessAsked.types.contains(HKSeriesType.workoutRoute()))
-    XCTAssertEqual(HealthTypes.Check.accessAsked.types, HealthTypes.Check.access.types)
+    XCTAssertEqual(HealthTypes.Check.accessAsked.types, HealthTypes.Check.readRun.types)
+  }
+
+  func testNutritionAndWorkoutPermissionsAreIndependent() {
+    let nutrition = Set(HealthTypes.nutrition.values.map { $0 as HKSampleType })
+    XCTAssertEqual(nutrition.count, 5)
+    XCTAssertEqual(HealthTypes.Check.writeFood.writes, nutrition)
+    XCTAssertTrue(HealthTypes.Check.writeFood.types.isEmpty)
+    XCTAssertTrue(HealthTypes.Check.readFood.writes.isEmpty)
+    XCTAssertEqual(HealthTypes.Check.writeStrength.writes, [HealthTypes.workouts])
+    XCTAssertEqual(HealthTypes.Check.writeRun.writes, [HealthTypes.workouts, HealthTypes.distance])
+    XCTAssertFalse(HealthTypes.Check.readRun.types.contains(HealthTypes.bodyMass))
   }
 
   /// The run detail types on their own, as the status check once named
@@ -37,7 +48,7 @@ final class HealthTypesTests: XCTestCase {
   ]
   /// A set from `HealthTypes.Check`, named in the call or passed in as a
   /// `HealthTypes.Check` parameter.
-  private static let checkedPattern = #"^(toShare: \[\], read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
+  private static let checkedPattern = #"^(toShare: (?:\[\]|check\.writes), read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
 
   /// The calls in this source that ask HealthKit about a set of types, and
   /// whether each uses a checked set. Photos' own `requestAuthorization`, for

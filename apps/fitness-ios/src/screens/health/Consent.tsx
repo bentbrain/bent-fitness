@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { View } from "react-native";
-import type { SyncStatus } from "../../../modules/fitness-health";
+import type { HealthDirection, SyncStatus } from "../../../modules/fitness-health";
 import { FitnessHealth } from "../../../modules/fitness-health";
 import { copy, fitnessHost } from "../../logic/copy";
 import { backfillChoices, cutoffFor } from "../../logic/cutoff";
 import type { BackfillChoice } from "../../logic/cutoff";
 import { Button } from "../../ui/Button";
 import { Notice, Screen } from "../../ui/Layout";
-import { ListRow, ListSection } from "../../ui/List";
+import { ListToggleRow, ListRow, ListSection } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { ValueRow } from "./parts";
 
 export function Consent({ status, onChange }: { status: SyncStatus; onChange: () => void }) {
   const [choice, setChoice] = useState<BackfillChoice>("1y");
+  const [choices, setChoices] = useState<HealthDirection[]>(["readWeight", "readRun"]);
   const [busy, setBusy] = useState(false);
   const [changed, setChanged] = useState(false);
   // Consent and decline name the enrollment this screen shows, so they never
@@ -32,7 +33,7 @@ export function Consent({ status, onChange }: { status: SyncStatus; onChange: ()
     }
   }
 
-  const confirm = () => act(() => FitnessHealth.confirmConsent(cutoffFor(choice, Date.now()), enrollmentId));
+  const confirm = () => act(() => FitnessHealth.confirmConsent(cutoffFor(choice, Date.now()), enrollmentId, choices));
   const decline = () => act(() => FitnessHealth.declineConsent(enrollmentId));
 
   return (
@@ -54,6 +55,20 @@ export function Consent({ status, onChange }: { status: SyncStatus; onChange: ()
       ) : null}
       <ListSection>
         <ValueRow label="Account" value={status.email ?? ""} testID="consent-email" />
+      </ListSection>
+      <ListSection
+        title="Import in the background"
+        footer="Turn both off to connect only for food or saving to Health. Choose those options after setup."
+      >
+        {(["readWeight", "readRun"] as const).map((key) => (
+          <ListToggleRow
+            key={key}
+            label={key === "readWeight" ? "Weigh-ins" : "Runs"}
+            value={choices.includes(key)}
+            disabled={busy}
+            onValueChange={(enabled) => setChoices((old) => (enabled ? [...old, key] : old.filter((k) => k !== key)))}
+          />
+        ))}
       </ListSection>
       <ListSection title="When it syncs" footer={copy.consent.disconnect}>
         {copy.consent.promise.map((line) => (

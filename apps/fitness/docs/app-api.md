@@ -66,3 +66,9 @@ A request without the header counts as version 1. An older build gets `426` aski
 | `426`                    | The app is older than byo.fitness serves. Update it; queued changes stay on the phone                                                                     |
 | `503 server_error`       | Photo storage isn't available for an upload or export; `error` is safe to show                                                                            |
 | `503 auth_unavailable`   | Clerk didn't answer within 10 seconds, or account services aren't configured. Try again shortly                                                           |
+
+## Apple Health on the signed-in iPhone
+
+`GET /api/app/records?health` returns the account snapshot and `healthLinkedIds` for matching weigh-ins and runs. The iPhone skips these entries when saving to Health. A missing list stops export.
+
+From records contract 20, `POST /api/app/records?health` accepts a `HealthPage` with the owner, account timezone, up to 200 added nutrient quantities or unplanned strength summaries and up to 200 removed nutrition IDs. It needs the app's OAuth token with read and write access. The iPhone derives IDs from the account and Health sample. Repeated additions preserve earlier records and removals. The reply reports `changed`. Advance the Health query position only after success.

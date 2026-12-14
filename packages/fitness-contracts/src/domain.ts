@@ -474,13 +474,25 @@ export const workoutSchema = z
           })
           .strict(),
       )
-      .min(1)
       .max(15),
+    healthDuration: finite.positive().optional(),
     notes: z.string().max(2000),
     restUntil: z.number().int().nonnegative().nullable(),
   })
   .strict()
   .superRefine((w, ctx) => {
+    if (
+      w.healthDuration !== undefined
+        ? w.exercises.length !== 0 ||
+          !w.finishedAt ||
+          w.planSessionId !== unplannedWorkoutSessionId ||
+          Date.parse(w.finishedAt) <= Date.parse(w.startedAt)
+        : !w.exercises.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Only completed Apple Health summaries can omit exercises.",
+      });
     for (const e of w.exercises) {
       if (e.sets.length !== e.prescription.sets)
         ctx.addIssue({
@@ -530,6 +542,59 @@ export const nutritionProvenanceSchema = z.strictObject({
 });
 export type NutritionProvenance = z.infer<typeof nutritionProvenanceSchema>;
 export const servingGramsSchema = z.number().positive();
+export const healthExchangeContract = 20;
+/** One measured quantity. A source may share just one nutrient. */
+export const healthFoodSchema = z
+  .strictObject({
+    kind: z.literal("healthFood"),
+    date: daySchema,
+    group: identifier,
+    name: label.optional(),
+    calories: finite.max(10000).optional(),
+    protein: finite.max(500).optional(),
+    ...mealNutrients,
+  })
+  .refine(
+    (food) => foodKeys.filter((key) => food[key] !== undefined).length === 1,
+  );
+const foodKeys = ["calories", "protein", ...nutrients] as const;
+export function healthFoods(records: RecordEntry[], date: string) {
+  const groups = new Map<
+    string,
+    {
+      name?: string;
+      amounts: Partial<Record<(typeof foodKeys)[number], number>>;
+      records: RecordEntry[];
+    }
+  >();
+  for (const record of records) {
+    const food = record.data;
+    if (food.kind !== "healthFood" || food.date !== date) continue;
+    const group = groups.get(food.group) ?? { amounts: {}, records: [] };
+    groups.set(food.group, group);
+    group.records.push(record);
+    if (food.name) group.name = food.name;
+    for (const key of foodKeys) {
+      const value = food[key];
+      if (value !== undefined)
+        group.amounts[key] = (group.amounts[key] ?? 0) + value;
+    }
+  }
+  return Array.from(groups, ([id, { name, amounts, records }]) => ({
+    id,
+    name: name ?? "Apple Health",
+    amounts,
+    records,
+    summary: foodKeys
+      .flatMap((key) => {
+        const value = amounts[key];
+        if (value === undefined) return [];
+        const number = Math.round(value * 100) / 100;
+        return [key === "calories" ? number + " kcal" : number + " g " + key];
+      })
+      .join(" · "),
+  }));
+}
 export const mealSchema = z
   .object({
     kind: z.literal("meal"),
@@ -614,6 +679,7 @@ const entitySchema = z.discriminatedUnion("kind", [
   settingsSchema,
   workoutSchema,
   mealSchema,
+  healthFoodSchema,
   regularSchema,
   weightSchema,
   runSchema,
@@ -1809,10 +1875,11 @@ export function toKg(value: number, units: Settings["units"]) {
 export function totals(records: RecordEntry[], date: string) {
   return records.reduce(
     (a, r) =>
-      r.data.kind === "meal" && r.data.date === date
+      (r.data.kind === "meal" || r.data.kind === "healthFood") &&
+      r.data.date === date
         ? {
-            calories: a.calories + r.data.calories,
-            protein: a.protein + r.data.protein,
+            calories: a.calories + (r.data.calories ?? 0),
+            protein: a.protein + (r.data.protein ?? 0),
           }
         : a,
     { calories: 0, protein: 0 },
@@ -1922,9 +1989,12 @@ export type NutrientTotal = {
 };
 /** Each nutrient's grams on `date`, and how many of the day's meals recorded it. */
 export function nutrientTotals(records: RecordEntry[], date: string) {
-  const meals = records.flatMap((r) =>
-    r.data.kind === "meal" && r.data.date === date ? [r.data] : [],
-  );
+  const meals = [
+    ...records.flatMap((r) =>
+      r.data.kind === "meal" && r.data.date === date ? [r.data] : [],
+    ),
+    ...healthFoods(records, date).map((food) => food.amounts),
+  ];
   const total = (nutrient: Nutrient): NutrientTotal => {
     let grams = 0;
     let recorded = 0;
@@ -2186,6 +2256,7 @@ export function correctionProblem(original: Workout, replacement: Workout) {
     replacement.routineId === original.routineId &&
     replacement.planSessionId === original.planSessionId &&
     replacement.name === original.name &&
+    replacement.healthDuration === original.healthDuration &&
     replacement.startedAt === original.startedAt &&
     replacement.finishedAt === original.finishedAt &&
     replacement.restUntil === null &&

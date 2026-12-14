@@ -1,4 +1,5 @@
 import {
+  HealthPage,
   appContractHeader,
   fitnessScopes,
   madeInHeader,
@@ -45,6 +46,7 @@ import {
   StoreRuleError,
   loadRunDetails,
   loadServed,
+  saveHealthPage,
   saveRecord,
 } from "./store";
 
@@ -288,7 +290,11 @@ export async function handleRecordsLoad(request: Request) {
   return guarded(async () => {
     if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
     // The records and the contract they're served under are read together.
-    const served = await loadServed(auth.owner, auth.reader);
+    const served = await loadServed(
+      auth.owner,
+      auth.reader,
+      new URL(request.url).searchParams.has("health"),
+    );
     return json({ owner: auth.owner, ...served });
   });
 }
@@ -301,6 +307,14 @@ export async function handleRecordsLoad(request: Request) {
 export async function handleRecordSave(request: Request) {
   const auth = await authenticateApp(request, ["read", "write"]);
   if (!auth.ok) return auth.response;
+  if (new URL(request.url).searchParams.has("health")) {
+    const page = await readJson(request, 256 * 1024, HealthPage);
+    if (!page.ok) return page.response;
+    return guarded(async () => {
+      if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
+      return json(await saveHealthPage(auth.owner, auth.reader, page.value));
+    });
+  }
   const body = await readJson(request, limits.record, mutationSchema);
   if (!body.ok) return body.response;
   return guarded(async () => {

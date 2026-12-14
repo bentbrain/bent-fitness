@@ -27,13 +27,29 @@ enum HealthTypes {
     return types
   }
 
-  /// The types the app reads. It never writes to Health.
+  static let nutrition: [String: HKQuantityType] = [
+    "calories": HKQuantityType(.dietaryEnergyConsumed), "protein": HKQuantityType(.dietaryProtein),
+    "carbs": HKQuantityType(.dietaryCarbohydrates), "fat": HKQuantityType(.dietaryFatTotal),
+    "fibre": HKQuantityType(.dietaryFiber),
+  ]
+  /// Types read by the background device connection.
   static var readTypes: Set<HKObjectType> { Set([bodyMass, workouts, distance]).union(runDetailTypes) }
 
   /// The sets of types the app asks Health about.
   enum Check: CaseIterable {
     /// Asking for read access.
     case access
+    case readWeight, readRun, readStrength, readFood, writeWeight, writeRun, writeStrength, writeFood
+
+    var writes: Set<HKSampleType> {
+      switch self {
+      case .writeWeight: [HealthTypes.bodyMass]
+      case .writeStrength: [HealthTypes.workouts]
+      case .writeRun: [HealthTypes.workouts, HealthTypes.distance]
+      case .writeFood: Set(HealthTypes.nutrition.values)
+      default: []
+      }
+    }
     /// Whether Health has asked for every type the app reads.
     case accessAsked
     /// The limited-history start for weigh-ins and runs.
@@ -43,7 +59,13 @@ enum HealthTypes {
 
     var types: Set<HKObjectType> {
       switch self {
-      case .access, .accessAsked: HealthTypes.readTypes
+      case .readWeight: [HealthTypes.bodyMass]
+      case .readRun, .accessAsked: HealthTypes.readTypes.subtracting([HealthTypes.bodyMass])
+      case .readStrength, .writeStrength: [HealthTypes.workouts]
+      case .writeRun: [HealthTypes.workouts, HealthTypes.distance]
+      case .readFood: Set(HealthTypes.nutrition.values)
+      case .writeWeight, .writeFood: []
+      case .access: HealthTypes.readTypes
       case .history: [HealthTypes.bodyMass, HealthTypes.workouts]
       case .distanceHistory: [HealthTypes.distance]
       }

@@ -279,13 +279,16 @@ public actor DeviceLifecycle {
   /// Confirms consent for the enrollment the consent screen showed: its key
   /// becomes active with the chosen cutoff. The first sync waits for the
   /// Health step (`startFirstSync`).
-  public func confirm(cutoff: Date, enrollmentId: String) throws -> DeviceCredential {
+  public func confirm(
+    cutoff: Date, enrollmentId: String, directions: Set<HealthDirection> = HealthDirection.original
+  ) throws -> DeviceCredential {
     var document = try credentials.load()
     guard var active = document.active, active.state == .consentPending, active.enrollmentId == enrollmentId
     else { throw LifecycleError.enrollmentChanged }
     active.state = .active
     let storage = states.storage(for: active)
     var state = SyncState(cutoff: cutoff, accountTimezone: active.accountTimezone)
+    state.directions = directions.intersection(HealthDirection.original)
     state.awaitingHealthStep = true
     try storage.save(state)
     document.active = active
@@ -413,8 +416,23 @@ public actor DeviceLifecycle {
     try rebuild(storage, from: state, cutoff: cutoff)
   }
 
+  public func setDirections(_ choices: Set<HealthDirection>, enrollmentId: String) throws {
+    guard let active = try credentials.load().active, active.enrollmentId == enrollmentId,
+          let storage = storage(), var state = try storage.load(), !state.awaitingHealthStep
+    else { throw LifecycleError.enrollmentChanged }
+    let before = state.imports
+    state.directions = choices
+    if state.imports != before {
+      try rebuild(storage, from: state, cutoff: state.cutoff)
+    } else {
+      try storage.save(state)
+      generation += 1
+    }
+  }
+
   private func rebuild(_ storage: StateStorage, from old: SyncState, cutoff: Date) throws {
     var state = SyncState(cutoff: cutoff, accountTimezone: old.accountTimezone)
+    state.directions = old.directions
     state.earliestCutoff = min(old.earliestCutoff, cutoff)
     state.history = old.history
     state.lastSyncAt = old.lastSyncAt

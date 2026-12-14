@@ -1,7 +1,8 @@
 /** How much Health history the first sync sends. */
-export type BackfillChoice = "30d" | "1y" | "all";
+export type BackfillChoice = "today" | "30d" | "1y" | "all";
 
 export const backfillChoices: { value: BackfillChoice; label: string }[] = [
+  { value: "today", label: "From today" },
   { value: "30d", label: "Last 30 days" },
   { value: "1y", label: "Last 12 months" },
   { value: "all", label: "All of Health" },
@@ -16,6 +17,8 @@ export function cutoffFor(choice: BackfillChoice, now: number): number {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   switch (choice) {
+    case "today":
+      return start.getTime();
     case "30d":
       return start.getTime() - 30 * day;
     case "1y": {

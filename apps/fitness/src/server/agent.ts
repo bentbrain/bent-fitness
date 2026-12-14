@@ -16,6 +16,7 @@ import {
   loadTypeOf,
   loadWording,
   localDate,
+  healthFoods,
   matchesSavedMeal,
   mealNutrientValues,
   mealSchema,
@@ -166,7 +167,14 @@ function food(account: Account, date: string) {
     .filter((r) => r.data.kind === "meal" && r.data.date === date)
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
     .map(mealView);
-  return { meals, ...foodTotals(account, date) };
+  const imported = healthFoods(account.records, date).map(
+    ({ name, amounts }) => ({ name, ...amounts }),
+  );
+  return {
+    meals,
+    ...(imported.length ? { appleHealth: imported } : {}),
+    ...foodTotals(account, date),
+  };
 }
 
 function foodTotals(account: Account, date: string) {
@@ -219,6 +227,9 @@ function training(account: Account, date: string) {
           {
             id: r.id,
             name: r.data.name,
+            ...(r.data.healthDuration
+              ? { durationSeconds: r.data.healthDuration }
+              : {}),
             status: r.data.finishedAt ? "completed" : "in progress",
             exercises: r.data.exercises.map((e) => ({
               name: e.prescription.name,
@@ -440,7 +451,7 @@ export async function getHistory(
       plan: plan(a, date, false)?.type ?? null,
       ...eaten.totals,
       recordedIn: eaten.recordedIn,
-      meals: eaten.meals.length,
+      meals: eaten.meals.length + (eaten.appleHealth?.length ?? 0),
       weight: weightOn(a, date)?.display ?? null,
       workouts: workouts.map((w) => `${w.name} (${w.status})`),
       runs: runs.map((r) => `${r.distanceKm} km in ${r.minutes} min`),
@@ -458,7 +469,12 @@ export async function getProteinSummary(
   const days = historySpan(input.from, to);
   const proteinByDay = new Map<string, number>();
   for (const { data } of a.records) {
-    if (data.kind === "meal" && data.date >= input.from && data.date <= to)
+    if (
+      (data.kind === "meal" || data.kind === "healthFood") &&
+      data.protein !== undefined &&
+      data.date >= input.from &&
+      data.date <= to
+    )
       proteinByDay.set(
         data.date,
         (proteinByDay.get(data.date) ?? 0) + data.protein,
@@ -558,11 +574,18 @@ export async function getTrends(
       distanceKm = 0,
       minutes = 0;
     const foodDays = new Set<string>();
+    const calorieDays = new Set<string>();
+    const proteinDays = new Set<string>();
     for (const { data } of records) {
-      if (data.kind === "meal" && includes(data.date)) {
+      if (
+        (data.kind === "meal" || data.kind === "healthFood") &&
+        includes(data.date)
+      ) {
         foodDays.add(data.date);
-        calories += data.calories;
-        protein += data.protein;
+        if (data.calories !== undefined) calorieDays.add(data.date);
+        if (data.protein !== undefined) proteinDays.add(data.date);
+        calories += data.calories ?? 0;
+        protein += data.protein ?? 0;
       }
       if (data.kind === "workout" && data.finishedAt && includes(data.date)) {
         workouts++;
@@ -587,9 +610,11 @@ export async function getTrends(
           )
         : null,
       weighIns: samples.length,
-      averageCalories: foodDays.size ? round(calories / foodDays.size) : null,
-      averageProteinGrams: foodDays.size
-        ? round(protein / foodDays.size)
+      averageCalories: calorieDays.size
+        ? round(calories / calorieDays.size)
+        : null,
+      averageProteinGrams: proteinDays.size
+        ? round(protein / proteinDays.size)
         : null,
       daysWithMeals: foodDays.size,
       training: {
@@ -913,6 +938,9 @@ export async function searchWorkouts(
           date: data.date,
           id,
           name: data.name,
+          ...(data.healthDuration
+            ? { durationSeconds: data.healthDuration }
+            : {}),
           ...(hasExercise ? { exercises } : {}),
         },
       },

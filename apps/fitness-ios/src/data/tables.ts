@@ -102,6 +102,7 @@ const legacyTriggerName = /^forget_(records|mirror)_[a-z0-9_]+$/;
 export function openTables(db: Database) {
   db.execSync(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS health_cursors (owner TEXT PRIMARY KEY NOT NULL, scope TEXT NOT NULL, cursors TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS snapshots_v9 (owner TEXT PRIMARY KEY NOT NULL, records TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pending_v9 (
       operation_id TEXT PRIMARY KEY NOT NULL,
@@ -408,7 +409,7 @@ export function tableDrafts(db: () => Database) {
   return drafts;
 }
 
-const accountTables = ["snapshots_v9", "pending_v9", "drafts", "contracts_v9"] as const;
+const accountTables = ["health_cursors", "snapshots_v9", "pending_v9", "drafts", "contracts_v9"] as const;
 
 /**
  * Deletes everything `db` keeps for the account. `also` runs in the same

@@ -177,17 +177,31 @@ export function weeklyReview(
       : row("training", "No sessions planned or recorded");
 
   const meals = records.flatMap((record) =>
-    record.data.kind === "meal" && inWeek(record.data.date)
-      ? [record.data]
+    (record.data.kind === "meal" || record.data.kind === "healthFood") &&
+    inWeek(record.data.date)
+      ? [
+          {
+            date: record.data.date,
+            calories: record.data.calories,
+            protein: record.data.protein,
+          },
+        ]
       : [],
   );
   const days = new Set(meals.map(({ date }) => date)).size;
-  const sum = (key: "calories" | "protein") =>
-    meals.reduce((total, meal) => total + meal[key], 0);
+  const average = (key: "calories" | "protein") => {
+    const logged = meals.filter((meal) => meal[key] !== undefined);
+    const count = new Set(logged.map((meal) => meal.date)).size;
+    return count
+      ? groupedNumber(
+          logged.reduce((total, meal) => total + (meal[key] ?? 0), 0) / count,
+        )
+      : "–";
+  };
   const food = days
     ? row("food", `Logged on ${days} of 7 days`, [
         {
-          text: `Logged days average ${groupedNumber(sum("calories") / days)} kcal and ${Math.round(sum("protein") / days)} g protein`,
+          text: `Logged days average ${average("calories")} kcal and ${average("protein")} g protein`,
           tone: "muted",
         },
       ])

@@ -103,6 +103,23 @@ let records: RecordEntry[] = [
   },
 ];
 
+if (new URL(import.meta.url).searchParams.has("health")) {
+  const group = crypto.randomUUID();
+  for (const amount of [{ protein: 13 }, { fibre: 2 }])
+    records.push({
+      id: crypto.randomUUID(),
+      revision: 1,
+      updatedAt,
+      data: {
+        kind: "healthFood",
+        date,
+        group,
+        name: "Synthetic berries",
+        ...amount,
+      },
+    });
+}
+
 /** Keeps the account's records in memory, applying each save. */
 const transport: Transport = {
   load: () => Promise.resolve({ owner, records, contract: appContract }),

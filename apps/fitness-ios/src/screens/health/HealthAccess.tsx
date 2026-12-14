@@ -35,6 +35,9 @@ export function HealthAccess({ status, onStarted }: { status: SyncStatus; onStar
     onStarted(next);
   }
 
+  const background = status.directions?.length !== 0;
+  const weight = status.directions?.includes("readWeight") ?? true;
+  const runs = status.directions?.includes("readRun") ?? true;
   const readable = history && (history.weight || history.run);
   return (
     <Screen testID="screen-health">
@@ -42,7 +45,13 @@ export function HealthAccess({ status, onStarted }: { status: SyncStatus; onStar
         <AppText textRole="title" weight="bold" accessibilityRole="header">
           {copy.health.title}
         </AppText>
-        <AppText>{copy.health.body}</AppText>
+        <AppText>
+          {weight && runs
+            ? copy.health.body
+            : background
+              ? "Allow access in Health to the background imports you selected."
+              : "Continue to choose what to sync with Apple Health."}
+        </AppText>
       </View>
       {status.healthAvailable ? null : <Notice tone="warning">Health data is unavailable on this device.</Notice>}
       {failed ? (
@@ -50,32 +59,45 @@ export function HealthAccess({ status, onStarted }: { status: SyncStatus; onStar
           {failed}
         </Notice>
       ) : null}
-      <Button label={copy.health.allow} icon="heart.fill" onPress={allow} busy={busy} fullWidth testID="health-allow" />
+      <Button
+        label={background ? copy.health.allow : "Continue"}
+        icon="heart.fill"
+        onPress={allow}
+        busy={busy}
+        fullWidth
+        testID="health-allow"
+      />
       {history ? (
         <>
-          <ListSection title={copy.health.readable}>
-            <ValueRow
-              label="Weigh-ins from"
-              value={formatDay(history.weight) ?? copy.health.none}
-              testID="readable-weight"
-            />
-            <ValueRow label="Runs from" value={formatDay(history.run) ?? copy.health.none} testID="readable-run" />
-            {history.weightAllowedFrom ? (
-              <ValueRow
-                label={`${copy.health.allowedFrom} (weigh-ins)`}
-                value={formatDay(history.weightAllowedFrom) ?? ""}
-                testID="allowed-weight"
-              />
-            ) : null}
-            {history.runAllowedFrom ? (
-              <ValueRow
-                label={`${copy.health.allowedFrom} (runs)`}
-                value={formatDay(history.runAllowedFrom) ?? ""}
-                testID="allowed-run"
-              />
-            ) : null}
-          </ListSection>
-          {readable ? null : (
+          {background ? (
+            <ListSection title={copy.health.readable}>
+              {weight ? (
+                <ValueRow
+                  label="Weigh-ins from"
+                  value={formatDay(history.weight) ?? copy.health.none}
+                  testID="readable-weight"
+                />
+              ) : null}
+              {runs ? (
+                <ValueRow label="Runs from" value={formatDay(history.run) ?? copy.health.none} testID="readable-run" />
+              ) : null}
+              {weight && history.weightAllowedFrom ? (
+                <ValueRow
+                  label={`${copy.health.allowedFrom} (weigh-ins)`}
+                  value={formatDay(history.weightAllowedFrom) ?? ""}
+                  testID="allowed-weight"
+                />
+              ) : null}
+              {runs && history.runAllowedFrom ? (
+                <ValueRow
+                  label={`${copy.health.allowedFrom} (runs)`}
+                  value={formatDay(history.runAllowedFrom) ?? ""}
+                  testID="allowed-run"
+                />
+              ) : null}
+            </ListSection>
+          ) : null}
+          {readable || !background ? null : (
             <Notice tone="warning" testID="readable-none">
               {copy.health.noneHint}
             </Notice>

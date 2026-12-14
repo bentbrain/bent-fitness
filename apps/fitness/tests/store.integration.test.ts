@@ -4,6 +4,8 @@ import { database, Pool, setDatabaseForTests } from "../src/server/db";
 import {
   loadRecords,
   loadServedWithVersion,
+  loadServed,
+  saveHealthPage,
   saveRecord,
   servedVersion,
 } from "../src/server/store";
@@ -1324,5 +1326,80 @@ test.skipIf(!configured)(
     });
     expect(await now()).not.toBe(refreshed.version);
     expect((await read()).records).toEqual([]);
+  },
+);
+
+test.skipIf(!configured)(
+  "Health pages require contract 20, keep removals and isolate owners",
+  async () => {
+    const normal = database();
+    const isolated = isolatedSchema("fitness_health_exchange", {
+      database: true,
+    });
+    await isolated.create();
+    try {
+      await applySchema(database());
+      const pool = new Pool(isolated.pool(), isolated.schema);
+      await raiseStored(pool, 19, null);
+      const owner = "integration:" + crypto.randomUUID();
+      const date = localDate("UTC");
+      const group = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      const page = {
+        owner,
+        timezone: "UTC",
+        added: [
+          {
+            id,
+            data: { kind: "healthFood" as const, date, group, protein: 18 },
+          },
+        ],
+        removed: [],
+      };
+      await expect(saveHealthPage(owner, 20, page)).rejects.toThrow("Refresh");
+      await raiseStored(pool, 20, null);
+      await expect(saveHealthPage(owner, 19, page)).rejects.toThrow();
+      await expect(
+        saveHealthPage(owner, 20, { ...page, owner: "other" }),
+      ).rejects.toThrow("Refresh");
+      await expect(
+        saveHealthPage(owner, 20, { ...page, timezone: "Australia/Brisbane" }),
+      ).rejects.toThrow("Refresh");
+      expect(await saveHealthPage(owner, 20, page)).toEqual({ changed: true });
+      expect(await saveHealthPage(owner, 20, page)).toEqual({ changed: false });
+      expect(await loadServed(owner, 20, true)).toMatchObject({
+        records: page.added,
+        healthLinkedIds: [],
+      });
+      const meal = crypto.randomUUID();
+      await saveRecord(
+        owner,
+        {
+          id: meal,
+          revision: 0,
+          operationId: crypto.randomUUID(),
+          data: {
+            kind: "meal",
+            date,
+            name: "Breakfast",
+            calories: 320,
+            protein: 20,
+          },
+        },
+        20,
+      );
+      expect(
+        await saveHealthPage(owner, 20, {
+          ...page,
+          added: [],
+          removed: [id, meal],
+        }),
+      ).toEqual({ changed: true });
+      expect(await saveHealthPage(owner, 20, page)).toEqual({ changed: false });
+      expect(await loadRecords(owner)).toMatchObject([{ id: meal }]);
+    } finally {
+      await isolated.drop();
+      setDatabaseForTests(normal);
+    }
   },
 );

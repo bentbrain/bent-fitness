@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActionSheetIOS, Alert, Pressable, View } from "react-native";
-import { formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
+import { healthFoods, formatDate, formatShortDate, trackedNutrients } from "@bent/fitness-contracts/domain";
 import { loggedMealNames } from "@bent/fitness-contracts/places";
 import {
   removedMealCopy,
@@ -71,6 +71,7 @@ export function FoodScreen(): JSX.Element {
 
   const summary = daySummary(sync.records, date, settings);
   const tracked = trackedNutrients(settings);
+  const imported = healthFoods(sync.records, date);
   const meals = mealsOn(sync.records, date);
   const saved = regulars(sync.records);
   const logged = sync.records.some((record) => record.data.kind === "meal");
@@ -265,6 +266,39 @@ export function FoodScreen(): JSX.Element {
           ) : null}
         </View>
         <View className="overflow-hidden rounded-group border border-border bg-grouped-card border-continuous">
+          {imported.map((food) => (
+            <View key={food.id} className="flex-row items-center gap-3 border-b border-separator px-4 py-3">
+              <View className="flex-1">
+                <AppText weight="semibold">{food.name}</AppText>
+                <AppText textRole="footnote" tone="muted">
+                  {food.name === "Apple Health" ? "" : "Apple Health · "}
+                  {food.summary}
+                </AppText>
+              </View>
+              <IconButton
+                icon="xmark"
+                label={`Remove ${food.name}`}
+                size="sm"
+                tone="secondary"
+                onPress={() =>
+                  Alert.alert(
+                    "Remove imported nutrition?",
+                    "This removes the entry from byo.fitness. It stays in Apple Health.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Remove",
+                        style: "destructive",
+                        onPress: () => {
+                          for (const record of food.records) sync.put(null, record.id, record.revision);
+                        },
+                      },
+                    ],
+                  )
+                }
+              />
+            </View>
+          ))}
           {meals.length ? (
             meals.map((meal, index) => (
               <View key={meal.id}>
@@ -283,7 +317,7 @@ export function FoodScreen(): JSX.Element {
                 />
               </View>
             ))
-          ) : (
+          ) : imported.length ? null : (
             <View className="gap-0.5 px-4 py-3.5" accessible>
               <AppText weight="medium">No food recorded for this date</AppText>
               <AppText textRole="footnote" tone="muted">

@@ -3,14 +3,10 @@
 
 /** Shown when the app asks to read Health data. */
 const shareDescription =
-  "byo.fitness reads your weigh-ins and running workouts, including heart rate, steps, running form, effort and route altitude, and sends them to your account. Route locations stay on your iPhone.";
+  "byo.fitness sends the nutrition, weigh-ins, strength sessions and runs you choose to your account. Run details can include heart rate, steps, running form, effort and altitude. Route locations stay on your iPhone.";
 
-/**
- * Apple requires this string for any app that calls HealthKit's
- * requestAuthorization(toShare:read:), even when it asks to write nothing.
- * The app passes no types to write, so iOS never shows it.
- */
+/** Shown when you turn on saving to Apple Health. */
 const updateDescription =
-  "byo.fitness doesn't save anything to Apple Health. It only reads your weigh-ins and running workouts with their details.";
+  "byo.fitness saves the nutrition, weigh-ins, runs and strength workouts you choose from your account, including entries you log on the web or with an assistant.";
 
 module.exports = { shareDescription, updateDescription };

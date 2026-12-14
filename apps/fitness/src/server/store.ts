@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { requiredContract } from "@bent/fitness-contracts";
+import { requiredContract, type HealthPage } from "@bent/fitness-contracts";
 import { requireReader, storedContract } from "./contract";
 import { relation, relationName, schemaIn, transaction, type Pool } from "./db";
 import {
+  healthExchangeContract,
   mutationSchema,
   recordSchema,
   resultSchema,
@@ -106,11 +107,24 @@ export async function loadRecords(
  * transaction for a reader built for contract `reader`. Throws
  * `ReaderOutdated` when the reader is older than the minimum.
  */
-export async function loadServed(owner: string, reader: number) {
+export async function loadServed(
+  owner: string,
+  reader: number,
+  health = false,
+) {
   return transaction(async (sql) => {
+    if (health) await lockAccount(sql, owner);
     const contract = (await storedContract(sql)).minimum;
     requireReader(reader, contract);
-    return { records: await loadRecords(owner, sql), contract };
+    const records = await loadRecords(owner, sql);
+    if (!health) return { records, contract };
+    const linked =
+      await sql`SELECT DISTINCT record_id FROM ${relation(sql, "fitness_health_samples")} WHERE owner_id=${owner}`;
+    return {
+      records,
+      contract,
+      healthLinkedIds: linked.map((row) => z.uuid().parse(row.record_id)),
+    };
   });
 }
 /**
@@ -2133,3 +2147,55 @@ export async function loadRunDetails(
   });
 }
 const receiptStatus = z.object({ status: z.enum(["saved", "conflict"]) });
+
+/** Health quantities are immutable. An edit in Health deletes the original
+ * and adds a new sample. Tombstones keep retries and other phones idempotent. */
+export async function saveHealthPage(
+  owner: string,
+  reader: number,
+  page: HealthPage,
+) {
+  return transaction(async (sql) => {
+    await lockAccount(sql, owner);
+    const { minimum } = await storedContract(sql);
+    requireReader(reader, minimum);
+    if (
+      owner !== page.owner ||
+      minimum < healthExchangeContract ||
+      (await accountTimezone(owner, sql)) !== page.timezone
+    )
+      throw new StoreRuleError(
+        "Refresh your account and Apple Health settings, then sync again.",
+      );
+    const t = await tablesIn(sql);
+    const today = localDate(page.timezone);
+    const rows = page.added.map(({ id, data }) => {
+      if (
+        id === settingsId ||
+        data.date > today ||
+        requiredContract(data) > minimum
+      )
+        throw new StoreRuleError(
+          "Check the date and data for this Health entry.",
+        );
+      return {
+        owner_id: owner,
+        id,
+        revision: 1,
+        data: sql.json(data),
+        deleted: false,
+      };
+    });
+    const added = rows.length
+      ? await sql`INSERT INTO ${t.records} ${sql(rows, "owner_id", "id", "revision", "data", "deleted")}
+      ON CONFLICT(owner_id,id) DO NOTHING RETURNING id`
+      : [];
+    const removed = page.removed.length
+      ? await sql`UPDATE ${t.records}
+      SET deleted=true, data=NULL, revision=revision+1, updated_at=now()
+      WHERE owner_id=${owner} AND NOT deleted AND data->>'kind'='healthFood'
+      AND id IN ${sql(page.removed)} RETURNING id`
+      : [];
+    return { changed: !!(added.length || removed.length) };
+  });
+}

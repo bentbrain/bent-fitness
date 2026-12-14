@@ -6,6 +6,7 @@ import { Meter } from "@ui-sdk/react/meter";
 import {
   addDays,
   dateSearch,
+  healthFoods,
   foodSummary,
   formNutrients,
   formatDate,
@@ -120,6 +121,7 @@ export function Nutrition({
     nameInput.current?.scrollIntoView({ block: "center" });
     nameInput.current?.focus({ preventScroll: true });
   }, [editing?.id, formVersion]);
+  const imported = healthFoods(sync.records, date);
   const meals = sync.records.filter(
     (record) => record.data.kind === "meal" && record.data.date === date,
   );
@@ -539,6 +541,38 @@ export function Nutrition({
               onAdded={(text) => setNotice({ message: text })}
             />
           </div>
+          {imported.map((food) => (
+            <div
+              key={food.id}
+              className="mb-2 flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2"
+            >
+              <div className="grid min-w-0 flex-1">
+                <strong className="truncate text-sm">{food.name}</strong>
+                <small className="text-xs text-muted-foreground">
+                  {food.name === "Apple Health" ? "" : "Apple Health · "}
+                  {food.summary}
+                </small>
+              </div>
+              <ConfirmButton
+                appearance="ghost"
+                size="icon"
+                aria-label={`Remove ${food.name}`}
+                question={{
+                  title: "Remove imported nutrition?",
+                  description:
+                    "This removes the entry from byo.fitness. It stays in Apple Health.",
+                  confirm: "Remove",
+                }}
+                agentConfirm={`Remove ${food.name} · ${food.summary} from ${formatDate(date)}`}
+                target={food.records.map(seenTarget).join(",")}
+                onConfirm={() => {
+                  for (const record of food.records) removeSeen(sync, record);
+                }}
+              >
+                <Icon name="close" size={16} />
+              </ConfirmButton>
+            </div>
+          ))}
           {meals.length ? (
             <ul
               data-slot="entries"
@@ -617,7 +651,7 @@ export function Nutrition({
                   ),
               )}
             </ul>
-          ) : (
+          ) : imported.length ? null : (
             <p className={cn(emptyClass, "mb-0")}>
               No food recorded for this date. Add a meal or choose a saved meal.
             </p>

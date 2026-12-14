@@ -28,7 +28,7 @@ struct HealthSeedApp: App {
 @MainActor
 @Observable
 final class SeedModel {
-  enum Action: String { case seed, clear }
+  enum Action: String { case seed, clear, check }
 
   private(set) var status = "Ready"
   private let seeder = Seeder()
@@ -50,6 +50,9 @@ final class SeedModel {
         case .seed:
           let count = try await seeder.seed(now: Date())
           status = "Seeded \(count) samples"
+        case .check:
+          let count = try await seeder.exportedMeals()
+          status = "Exported meals \(count)"
         case .clear:
           try await seeder.clear()
           status = "Removed synthetic samples"

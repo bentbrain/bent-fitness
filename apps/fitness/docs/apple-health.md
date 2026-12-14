@@ -1,5 +1,9 @@
 # Apple Health
 
+[Choose what to sync on iPhone](user-guide.md#sync-nutrition-and-workouts). The signed-in iPhone can save nutrition, weigh-ins, manual runs and strength sessions to Health. It imports nutrients and strength summaries through the [app API](app-api.md). The background device key handles weigh-ins and runs.
+
+## Background imports
+
 byo.fitness imports weigh-ins and runs at `https://fitness.bent.build/api/health/import`. The iPhone app sends both with its own device key. A script can send both with an API key from Manage account → API keys. An Apple Shortcut can only read weigh-ins, so it sends those. The key needs `fitness:write`, which a key without scopes has. Send it as `Authorization: Bearer <key>` or just `Authorization: <key>`. Browser cookies don't work here.
 
 ## Import format

@@ -13,7 +13,7 @@ export const copy = {
   appName: "byo.fitness",
   signIn: {
     title: "Sync Apple Health to byo.fitness",
-    body: "byo.fitness sends your weigh-ins and runs from Apple Health to your account, in the background as Health records them.",
+    body: "Choose what to sync between your account and Apple Health. Weigh-ins and runs can import in the background. You can also sync nutrition and strength workouts while signed in.",
     button: "Connect Apple Health",
     unconfigured: "Sign-in is not set up in this build.",
     tryLater: (seconds: number) => `byo.fitness asked to wait ${seconds} seconds. Try connecting again after that.`,
@@ -23,10 +23,10 @@ export const copy = {
     types:
       "Weigh-ins and runs from Apple Health: each weigh-in's time and weight, and each run's start and end time, duration and distance. Runs can include a summary of the details you share in Health, such as heart rate, splits, cadence and elevation. Route locations stay on this iPhone.",
     assistants: assistantHealthAccess,
-    destination: (host: string) => `byo.fitness sends weigh-ins and runs to the account below at ${host}.`,
+    destination: (host: string) => `byo.fitness sends your selected imports to the account below at ${host}.`,
     promise: [
       "The first sync sends your history while the app is open.",
-      "New weigh-ins and runs sync in the background whenever iOS wakes the app. iOS decides when that happens.",
+      "Selected weigh-ins and runs sync in the background whenever iOS wakes the app. iOS decides when that happens.",
       "Each time you open the app, it catches up.",
     ],
     disconnect:

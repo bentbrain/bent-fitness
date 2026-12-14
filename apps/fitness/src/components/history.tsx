@@ -137,6 +137,13 @@ function sessionFactsOf(data: Session["data"]) {
       seconds: data.minutes * 60,
     };
   }
+  if (data.healthDuration)
+    return {
+      sets: undefined,
+      text: clockText(data.healthDuration),
+      words: clockWords(data.healthDuration),
+      seconds: data.healthDuration,
+    };
   const sets = setCounts(data);
   return {
     sets,
@@ -621,7 +628,10 @@ function HistoryRow({
           selected ? "opacity-70" : "text-muted-foreground",
         )}
       >
-        {facts.seconds === undefined ? "" : clockText(facts.seconds)}
+        {facts.seconds === undefined ||
+        (data.kind === "workout" && data.healthDuration)
+          ? ""
+          : clockText(facts.seconds)}
       </span>
       <StatusCircle
         state="done"
@@ -806,7 +816,7 @@ function SessionDetail({
             </>
           ) : (
             <>
-              {original && (
+              {original && !data.healthDuration && (
                 <Button
                   appearance="outline"
                   className={actionClass}
@@ -831,11 +841,13 @@ function SessionDetail({
                   Restore original
                 </ConfirmButton>
               )}
-              <ShareWorkoutButton
-                workout={data}
-                label={label}
-                className={actionClass}
-              />
+              {!data.healthDuration && (
+                <ShareWorkoutButton
+                  workout={data}
+                  label={label}
+                  className={actionClass}
+                />
+              )}
               {original && (
                 <ConfirmButton
                   appearance="outline"
@@ -854,7 +866,7 @@ function SessionDetail({
         </div>
       </header>
       <div className="px-4 py-4 lg:px-8 lg:py-5">
-        {data.kind === "workout" && (
+        {data.kind === "workout" && !data.healthDuration && (
           <WorkoutComparison workoutId={record.id} className="mb-2" />
         )}
         {data.kind === "workout" && (

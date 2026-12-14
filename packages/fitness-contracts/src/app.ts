@@ -13,6 +13,9 @@ import type { StructuredRun } from "./running";
 import { runDetailsContract } from "./run-details";
 import {
   daysPerWeekContract,
+  healthExchangeContract,
+  healthFoodSchema,
+  workoutSchema,
   mealDetailsContract,
   multipleSessionsContract,
   nutrients,
@@ -68,12 +71,14 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   through (`routines` in `planHistory`), so earlier strength days keep
  *   their routine when the routines change.
  *
+ * - 20: individual Apple Health nutrient samples and strength summaries.
+ *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 19;
+export const appContract = 20;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -231,6 +236,13 @@ function settingsRuns(settings: Extract<Entity, { kind: "settings" }>) {
 }
 /** The oldest contract that reads every field `data` uses. */
 function dataContract(data: Entity): number {
+  if (
+    data.kind === "healthFood" ||
+    (data.kind === "workout" && data.healthDuration !== undefined) ||
+    (data.kind === "workoutCorrection" &&
+      data.replacement?.healthDuration !== undefined)
+  )
+    return healthExchangeContract;
   if (data.kind === "settings") {
     if (data.planHistory?.some((week) => week.routines !== undefined))
       return routineHistoryContract;
@@ -348,6 +360,7 @@ export const PhotoList = z.object({ photos: z.array(PhotoSummary) });
 export const AppRecords = z.object({
   owner: z.string(),
   records: z.array(recordSchema),
+  healthLinkedIds: z.array(z.uuid()).optional(),
   /**
    * The newest records contract Fitness stores, so a build offers only
    * fields Fitness can save. Fitness releases before contract 2 leave it
@@ -356,3 +369,25 @@ export const AppRecords = z.object({
   contract: z.number().int().positive().optional(),
 });
 export type AppRecords = z.infer<typeof AppRecords>;
+
+/** A page of changes read on the signed-in phone. IDs are account-scoped hashes. */
+export const HealthPage = z.strictObject({
+  owner: z.string().min(1),
+  timezone: z.string().min(1),
+  added: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        data: z.union([
+          healthFoodSchema,
+          workoutSchema.refine(
+            (workout) => workout.healthDuration !== undefined,
+          ),
+        ]),
+      }),
+    )
+    .max(200),
+  removed: z.array(z.uuid()).max(200),
+});
+export type HealthPage = z.infer<typeof HealthPage>;
+export const HealthPageResult = z.object({ changed: z.boolean() });

@@ -8,6 +8,23 @@ private let cutoff = date("2026-11-10T00:00:00+10:00")
 final class SyncEngineTests: XCTestCase {
   private func harness() -> Harness { Harness(now: noon, cutoff: cutoff) }
 
+  func testOnlySelectedBackgroundTypesAreSent() async throws {
+    for choices: Set<HealthDirection> in [[.writeFood], [.readWeight], [.readRun]] {
+      let h = harness()
+      var state = h.state
+      state.directions = choices
+      try h.storage.save(state)
+      h.health.add(Sample.weight(1, noon), Sample.run(1, noon))
+      try await h.engine().run(mode: .foreground, force: true)
+      let expected = choices.contains(.readWeight) ? [Sample.weight(1, noon).ref]
+        : choices.contains(.readRun) ? [Sample.run(1, noon).ref] : []
+      XCTAssertEqual(h.fitness.sentRefs, expected)
+      h.health.add(Sample.weight(2, noon), Sample.run(2, noon))
+      try await h.engine().run(mode: .background)
+      XCTAssertEqual(h.fitness.sentRefs.count, 2 * expected.count)
+    }
+  }
+
   // MARK: Backfill
 
   func testBackfillSendsWholeDaysInOrderThenInstallsTheBaseline() async throws {

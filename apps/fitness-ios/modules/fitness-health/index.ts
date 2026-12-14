@@ -6,7 +6,10 @@ import type { EventSubscription } from "expo";
 type KeyState = "signedOut" | "consentPending" | "active" | "invalid" | "locked";
 
 /** What the native sync service reports. Dates are milliseconds since 1970. */
+export type HealthDirection = `${"read" | "write"}${"Weight" | "Run" | "Food" | "Strength"}`;
 export type SyncStatus = {
+  owner?: string;
+  directions?: HealthDirection[];
   state: KeyState;
   healthAvailable: boolean;
   origin: string;
@@ -79,7 +82,10 @@ type FitnessHealthNative = {
   /** Starts a sign-in's enrollment attempt; each of its requests passes it to `enroll`. */
   beginEnrollment(): Promise<number>;
   enroll(token: string, revokeLater: boolean, attempt: number): Promise<EnrollOutcome>;
-  confirmConsent(cutoffMs: number, enrollmentId: string): Promise<void>;
+  confirmConsent(cutoffMs: number, enrollmentId: string, choices: HealthDirection[]): Promise<void>;
+  configureHealth(enrollmentId: string, choices: HealthDirection[]): Promise<void>;
+  healthChanges(input: string): Promise<string>;
+  saveToHealth(input: string): Promise<string[]>;
   declineConsent(enrollmentId: string): Promise<number>;
   startFirstSync(): Promise<SyncStatus>;
   /** Sends exactly the runs the status screen showed, for the enrollment it showed. */

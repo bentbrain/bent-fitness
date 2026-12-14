@@ -246,3 +246,19 @@ test("the MCP examples fit the advertised schemas without running the tools", as
     if (!result.valid) throw new Error(`${call.name}: ${result.errorMessage}`);
   }
 });
+
+test("the Apple Health guide covers opt-in directions and partial meals", () => {
+  for (const label of [
+    "Import from Apple Health",
+    "Save to Apple Health",
+    "Nutrition",
+    "Strength workouts",
+    "From today",
+    "Sync now",
+  ])
+    expect(guide).toContain("**" + label + "**");
+  expect(guide).toContain("Calories and protein are enough");
+  expect(mcp).toContain(
+    "imported food names, nutrients and strength summaries",
+  );
+});

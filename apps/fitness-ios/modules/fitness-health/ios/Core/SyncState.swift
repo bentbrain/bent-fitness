@@ -86,7 +86,17 @@ public struct RunDetailsProgress: Codable, Sendable, Equatable {
   public init() {}
 }
 
+public enum HealthDirection: String, Codable, Sendable, CaseIterable {
+  case readWeight, readRun, readFood, readStrength, writeWeight, writeRun, writeFood, writeStrength
+  public static let original: Set<Self> = [.readWeight, .readRun]
+}
+
 public struct SyncState: Codable, Sendable, Equatable {
+  public var directions: Set<HealthDirection>?
+  public var selected: Set<HealthDirection> { directions ?? HealthDirection.original }
+  public var imports: [SampleKind] {
+    SampleKind.allCases.filter { selected.contains($0 == .run ? .readRun : .readWeight) }
+  }
   public var version = 1
   /// The selected cutoff: samples starting before it are not sent.
   public var cutoff: Date

@@ -85,6 +85,8 @@ After the run, open its day and the run you completed. Enter minutes, kilometres
 2. Enter a name, calories in kcal and protein in grams. To reuse this serving, tick **Add to Saved meals**. Choose **Add food** and check the day's totals.
 3. Choose **Change targets** to set daily calories and protein or track carbs, fat and fibre. Save your settings.
 
+Calories and protein are enough to log a meal. Leave carbs, fat or fibre empty if you don’t know the amount. A zero means you recorded none. [Apple Health sync](#sync-nutrition-and-workouts) shares only the values you log.
+
 ### Save and repeat meals
 
 Tap a meal under **Saved meals** to log it once. Use **Manage saved meals** on the website or **Manage** on iPhone to remove a shortcut. Previous entries stay in your log.
@@ -121,7 +123,7 @@ For a structured run, check the plan on the Watch and tap **Start**. Or open tod
 
 ### Import weigh-ins and runs
 
-1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. **Confirm what syncs** lists what byo.fitness receives: each weigh-in's time and weight, each run's times, duration and distance, and a summary of the run details you share, such as heart rate. Route locations stay on the iPhone. Check the account and how much history to send, then select **Confirm and continue**.
+1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. **Confirm what syncs** lists what byo.fitness receives: each weigh-in's time and weight, each run's times, duration and distance, and a summary of the run details you share, such as heart rate. Route locations stay on the iPhone. Check the account and choose which background imports to keep. Both start on. Choose **From today**, **Last 30 days**, **Last 12 months** (the default) or **All of Health** (since 2000), then select **Confirm and continue**.
 2. Tap **Choose Health access**. Allow Weight for weigh-ins and Workouts and Walking + Running Distance for runs. Other permissions can add details such as heart rate. The GPS route stays on the device.
 3. Check **Readable history**, tap **Start the first sync** and keep byo.fitness open until it finishes. Later imports run in the background and when you open the app.
 
@@ -129,7 +131,21 @@ An assistant you connect with read access can see imported weigh-ins and each ru
 
 If a run is missing, open **Apple Health** in byo.fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → byo.fitness** on iPhone. Sending a run without distance records 0 km.
 
-**Signing out leaves Apple Health sync connected.** Choose **Disconnect** in the Apple Health settings in byo.fitness to stop future imports. Entries already in byo.fitness stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
+### Sync nutrition and workouts
+
+On iPhone, connect as above. To use only nutrition or saving to Health, turn both background imports off, tap **Continue**, then **Start the first sync**. Existing connections keep their previous imports. All new switches start off.
+
+1. In **Settings → Apple Health**, check **History** first. Its start applies in both directions, including entries you already logged.
+2. Under **Import from Apple Health** and **Save to Apple Health**, switch on **Nutrition**, **Weigh-ins**, **Runs** or **Strength workouts** separately. Allow the corresponding permissions in Health. For calories and protein alone, allow Dietary Energy and Protein.
+3. Open or refresh the signed-in account on iPhone, or tap **Sync now**. Keep the app open for the first sync. This picks up meals from the website and connected assistants too.
+
+**Food** includes imported nutrients in your totals. Entries show the food name when available or **Apple Health**. A source can share just one nutrient. Remove an imported entry in Food to exclude it from your account. It stays in Health. Edits and removals of meals you logged in byo.fitness update its Health copies while saving is on. Avoid logging the same meal in two apps.
+
+**History** shows imported strength sessions with their duration. Sets, reps and loads stay in byo.fitness. A live session on iPhone can save to Health. A workout logged for an earlier date has no measured duration and stays in byo.fitness. Give access to Workouts so the iPhone can recognise Watch recordings. Date-only meals and weigh-ins use the log time or midday for earlier dates. Manual runs use the logged duration ending at the log time, or start at midday for earlier dates.
+
+Nutrition and strength imports need records contract 20. If you see a message about a newer account data version, try **Sync now** after the account update. Assistants with read access can see imported nutrition and strength summaries in your account.
+
+**Signing out leaves Apple Health sync connected.** Only the background imports you chose continue while signed out. Choose **Disconnect** in the Apple Health settings in byo.fitness to stop sync in both directions. Entries already in either app stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
 
 ## Manage your data
 

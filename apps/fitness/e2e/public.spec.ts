@@ -1253,3 +1253,39 @@ test("visitors can browse guides, follow cross-links and find a specific MCP too
     "Choose your first plan",
   );
 });
+
+test("Apple Health nutrition appears together and can be removed without changing logged meals", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx?health");
+  await expect(
+    page.getByText("Apple Health · 13 g protein · 2 g fibre"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove Synthetic berries" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(page.getByText("Synthetic berries")).toHaveCount(0);
+  await expect(
+    page.getByText("Synthetic porridge", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/docs/food");
+  await page
+    .getByRole("link", { name: "Apple Health sync", exact: true })
+    .click();
+  await expect(page.locator("#sync-nutrition-and-workouts")).toBeInViewport();
+  await expect(
+    page.getByText("Save to Apple Health", { exact: true }).first(),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

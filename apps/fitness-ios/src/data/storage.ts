@@ -91,3 +91,24 @@ export const deletionHandoffs = {
 export function forgetAccount(owner: string, also?: () => void) {
   forgetAccountIn(database(), owner, also);
 }
+
+export const healthCursors = {
+  load(owner: string, scope: string) {
+    return database().getFirstSync<{ cursors: string }>(
+      "SELECT cursors FROM health_cursors WHERE owner=? AND scope=?",
+      owner,
+      scope,
+    )?.cursors;
+  },
+  save(owner: string, scope: string, cursors: string) {
+    database().runSync(
+      "INSERT OR REPLACE INTO health_cursors(owner,scope,cursors) VALUES(?,?,?)",
+      owner,
+      scope,
+      cursors,
+    );
+  },
+  clear(owner: string) {
+    database().runSync("DELETE FROM health_cursors WHERE owner=?", owner);
+  },
+};

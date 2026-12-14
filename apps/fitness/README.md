@@ -237,9 +237,11 @@ Until byo.fitness stores 18, it stores run details without `distanceMetres`, and
 
 Earlier strength days keep their routine from records contract 19. When the routines change, because one is edited, added, removed or reordered, settings keep the repeating week in force until then in `planHistory` with its `routines`, so Week and Progress show each earlier strength day with the routine it had. A change to the routines applies from the day it's made, as a change to the repeating week does, and later changes that day replace only the current routines. A week kept before the raise has no `routines` and takes those of the next later week in `planHistory` that lists them, or the current routines. A change to the routines on the day the current week took effect gives the latest week kept before the raise the routines it replaces. byo.fitness keeps them on every save, whatever the website, iPhone app or assistant sends. Contract 19 adds no tables or columns, so it needs no migration. To release it:
 
-1. Run or resume **Deploy Vercel** for byo.fitness. Production's `/api/contract` then reports `highest` 19 and keeps its current `minimum`.
-2. Send the iPhone build that declares 19 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
-3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 19. The build that declares 19 counts for each of those raises.
+Records contract 20 adds imported Apple Health nutrient quantities and completed strength summaries with duration and no exercise sets. The signed-in iPhone can save existing account entries to Health once the server supports the matching list on the [app API](docs/app-api.md). Nutrition and strength imports wait until the stored contract reaches 20.
+
+1. Run or resume **Deploy Vercel** for byo.fitness. Production's `/api/contract` then reports `highest` 20 and keeps its current `minimum`.
+2. Send the iPhone build that declares 20 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
+3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 20. The build that declares 20 counts for each of those raises.
 
 Until byo.fitness stores 19, saves keep no `routines` in `planHistory`, a change to the routines alone keeps no earlier week, and Week and Progress show earlier strength days with the current routines, as before. Once it stores 19, the routines in force at that point count as the ones every earlier date had, so earlier strength days keep the routine they show at the raise.
 

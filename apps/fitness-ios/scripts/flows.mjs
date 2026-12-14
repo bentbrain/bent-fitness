@@ -44,6 +44,7 @@ const SIMULATOR_DEVICE = "iPhone 17";
 const buildDir = resolve(process.env.NATIVE_BUILD_DIR || join(homedir(), "Library/Caches/fitness-ios-build"));
 const port = Number(process.env.FITNESS_IOS_SIM_PORT || 39125);
 const origin = `http://127.0.0.1:${port}`;
+const harnessID = crypto.randomUUID();
 const args = process.argv.slice(2);
 const modes = {
   "--build-only": "build",
@@ -104,8 +105,12 @@ const appId = "build.bent.fitness.dev";
 async function waitForHarness() {
   const end = Date.now() + 60_000;
   while (Date.now() < end) {
+    if (harness.exitCode !== null) throw new Error("The test harness exited before it was ready.");
     try {
-      if ((await fetch(`${origin}/__state`, { signal: AbortSignal.timeout(Math.max(1, end - Date.now())) })).ok) return;
+      const response = await fetch(`${origin}/__instance`, {
+        signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
+      });
+      if (response.ok && (await response.text()) === harnessID) return;
     } catch {
       // Not listening yet, or too slow to answer.
     }
@@ -211,6 +216,7 @@ const harness = spawn("bun", ["test", "tests/ios-simulator.harness.test.ts", "--
   env: {
     ...process.env,
     FITNESS_IOS_SIM_PORT: String(port),
+    FITNESS_IOS_SIM_INSTANCE: harnessID,
     FITNESS_IOS_SIM_TIMEZONE: timezone,
     FITNESS_TEST_DEADLINE_MS: harnessLimitMs,
   },
@@ -218,8 +224,10 @@ const harness = spawn("bun", ["test", "tests/ios-simulator.harness.test.ts", "--
 const harnessExited = new Promise((resolve) => harness.once("exit", resolve));
 let failed = false;
 let simulator;
+let ownsHarness = false;
 try {
   await waitForHarness();
+  ownsHarness = true;
   mkdirSync(buildDir, { recursive: true });
   // The time left before the cleanup.
   const deadline = budgetEnd === null ? null : budgetEnd - stopMs - cleanupMs;
@@ -235,6 +243,7 @@ try {
     "testDeniedHealthAccessSendsNothing",
     "testPartialHealthAccessHoldsRunsWithoutDistance",
     "testAllowedHealthAccessSyncsTheSeededHistory",
+    "testNutritionBothWays",
   ];
   // Search and Week can run while Health starts up on the new Simulator.
   // Seed Health once before the first flow that needs it.
@@ -336,9 +345,10 @@ try {
   console.error(error.message);
   failed = true;
 } finally {
+  if (!ownsHarness) harness.kill();
   let timer;
   const stopped = await Promise.race([
-    post(`${origin}/__stop`).then(
+    (ownsHarness && harness.exitCode === null ? post(`${origin}/__stop`) : Promise.resolve()).then(
       () => harnessExited.then(() => true),
       () => {
         harness.kill();

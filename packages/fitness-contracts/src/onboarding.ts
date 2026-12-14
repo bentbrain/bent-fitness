@@ -191,7 +191,7 @@ export const assistantClients: {
 
 /** Shown before connecting an assistant or confirming Apple Health sync. */
 export const assistantHealthAccess =
-  "An AI assistant you connect with read access can see your entries, including Apple Health imports. It can read each weigh-in's date and weight and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health.";
+  "An AI assistant you connect with read access can see your entries, including Apple Health imports. It can read imported food names, nutrients and strength summaries. It can read each weigh-in's date and weight and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health.";
 
 /** The wording of assistant setup's steps, shared by the website and the iPhone app. */
 export const assistantSetupCopy = {

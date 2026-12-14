@@ -6,6 +6,8 @@ See [Use byo.fitness with an assistant](mcp.md) for connection instructions, per
 
 The [tool and prompt reference](mcp.md#tools-and-prompt) lists the access and inputs each call needs. Use `tools/list` on the connected client for its current schemas.
 
+The iPhone handles Apple Health access. With read access, `fitness_get_day` includes grouped imported nutrients in `food.appleHealth` when present. They already count towards the totals. Imported strength workouts include `durationSeconds` and have no exercise sets. Leave unknown optional nutrients out of food submissions. The iPhone can save logged meals to Health when the owner enables nutrition exports.
+
 Dates use the account timezone. Single-day tools default to today. Strength workouts are read-only in MCP. Record and correct them in byo.fitness.
 
 `fitness_get_day` and `fitness_list_saved_meals` return each meal, saved meal, run and weigh-in with its ID and revision; `fitness_get_history` returns daily summaries only. Updates and deletions send the revision they read and fail if the entry changed since.

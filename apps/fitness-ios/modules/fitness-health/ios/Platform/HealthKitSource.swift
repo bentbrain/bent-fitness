@@ -137,7 +137,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
   private func convert(_ samples: [HKSample]) async throws -> [HealthSample] {
     var converted: [HealthSample] = []
-    for sample in samples {
+    for sample in samples where !Self.isExport(sample) {
       if let quantity = sample as? HKQuantitySample, quantity.quantityType == HealthTypes.bodyMass {
         converted.append(
           .weight(

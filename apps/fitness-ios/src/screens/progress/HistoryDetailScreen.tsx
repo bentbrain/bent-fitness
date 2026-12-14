@@ -136,36 +136,42 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
               label={`Duration ${Math.round(seconds / 60)} minutes`}
             />
           ) : null}
-          <Fact
-            icon="square.3.layers.3d"
-            text={`${done}/${sets.length}`}
-            label={`${done} of ${sets.length} sets done`}
-          />
+          {!data.healthDuration && (
+            <Fact
+              icon="square.3.layers.3d"
+              text={`${done}/${sets.length}`}
+              label={`${done} of ${sets.length} sets done`}
+            />
+          )}
         </View>
         <View className="flex-row flex-wrap gap-2 pt-1">
-          <Button
-            label={shareCopy.share}
-            tone="secondary"
-            size="compact"
-            icon="square.and.arrow.up"
-            accessibilityLabel={`${shareCopy.share} ${label}`}
-            testID={`history-share-${workout.id}`}
-            onPress={() => navigation.navigate("Share", { recordId: workout.id })}
-          />
+          {!data.healthDuration && (
+            <Button
+              label={shareCopy.share}
+              tone="secondary"
+              size="compact"
+              icon="square.and.arrow.up"
+              accessibilityLabel={`${shareCopy.share} ${label}`}
+              testID={`history-share-${workout.id}`}
+              onPress={() => navigation.navigate("Share", { recordId: workout.id })}
+            />
+          )}
           {original ? (
             <>
-              <Button
-                label="Correct workout"
-                tone="secondary"
-                size="compact"
-                icon="pencil"
-                accessibilityLabel={`Correct ${label}`}
-                testID={`history-correct-${workout.id}`}
-                onPress={() => {
-                  historyNotice.set("");
-                  navigation.navigate("HistoryCorrection", { workoutId: workout.id });
-                }}
-              />
+              {!data.healthDuration && (
+                <Button
+                  label="Correct workout"
+                  tone="secondary"
+                  size="compact"
+                  icon="pencil"
+                  accessibilityLabel={`Correct ${label}`}
+                  testID={`history-correct-${workout.id}`}
+                  onPress={() => {
+                    historyNotice.set("");
+                    navigation.navigate("HistoryCorrection", { workoutId: workout.id });
+                  }}
+                />
+              )}
               {correction ? (
                 <Button
                   label="Restore original"
@@ -188,7 +194,7 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
         </View>
       </View>
       <View className={edge({ kind })} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-      <WorkoutComparison workoutId={workout.id} />
+      {!data.healthDuration && <WorkoutComparison workoutId={workout.id} />}
       <View>
         {data.exercises.map((exercise, index) => (
           <View

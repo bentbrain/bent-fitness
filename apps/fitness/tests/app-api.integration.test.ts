@@ -198,6 +198,47 @@ test("app routes ask builds older than the minimum contract to update", async ()
 });
 
 describe.skipIf(!configured)("app API", () => {
+  test("Health pages require write access and return linked IDs only on request", async () => {
+    const path = "/api/app/records?health";
+    const page = {
+      owner,
+      timezone,
+      added: [
+        {
+          id: crypto.randomUUID(),
+          data: {
+            kind: "healthFood",
+            date: "2026-01-02",
+            group: crypto.randomUUID(),
+            protein: 18,
+          },
+        },
+      ],
+      removed: [],
+    };
+    const readOnly = token({ scopes: ["openid", "fitness:read"] });
+    expect(
+      (await api.handleRecordSave(bearer(readOnly, json(page), path))).status,
+    ).toBe(403);
+    await storeContractForTests(20);
+    try {
+      const write = () =>
+        api.handleRecordSave(bearer(token(), json(page), path));
+      expect(await body(await write())).toEqual({ changed: true });
+      expect(await body(await write())).toEqual({ changed: false });
+      const snapshot = AppRecords.parse(
+        await body(await api.handleRecordsLoad(bearer(token(), {}, path))),
+      );
+      expect(snapshot.healthLinkedIds).toEqual([]);
+      expect(snapshot.records).toContainEqual(
+        expect.objectContaining(page.added[0]),
+      );
+      const ordinary = await body(await api.handleRecordsLoad(bearer(token())));
+      expect(ordinary.healthLinkedIds).toBeUndefined();
+    } finally {
+      await storeContractForTests(4);
+    }
+  });
   test("loads the account's records with the current contract", async () => {
     const response = await api.handleRecordsLoad(
       bearer(
