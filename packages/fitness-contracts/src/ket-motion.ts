@@ -24,20 +24,27 @@ const longestStepMs = 70;
 // Rounding in frame times must not hold a frame for an extra tick.
 const epsilon = 1e-6;
 
+export type KetPosition = {
+  from: KetExpression;
+  move?: { entering: boolean; elapsed: number };
+};
+
 export function createKetPlayer<Frame>(
   actions: KetActions<Frame>,
   expression: KetExpression,
   {
     from = expression,
+    move,
+    replay = false,
     random = Math.random,
-  }: { from?: KetExpression; random?: () => number } = {},
+  }: Partial<KetPosition> & { replay?: boolean; random?: () => number } = {},
 ) {
   let here = from;
   let wanted = expression;
   let detour: KetExpression | undefined;
   let action: readonly Frame[] | undefined;
-  let entering = false;
-  let elapsed = 0;
+  let entering = move?.entering ?? false;
+  let elapsed = move?.elapsed ?? 0;
   let hold = 0;
   let last: number | undefined;
   let blinkAt: number | undefined;
@@ -54,7 +61,10 @@ export function createKetPlayer<Frame>(
     entering = false;
     elapsed = 0;
   }
-  if (here !== wanted) depart();
+  // Two different pages can share a pose. Take a step through the planted
+  // stance on arrival without restarting on ordinary updates to this page.
+  if (move) action = entering ? actions.enter[here] : actions.exit[here];
+  else if (here !== wanted || replay) depart();
 
   function settle() {
     action = undefined;
@@ -136,6 +146,11 @@ export function createKetPlayer<Frame>(
     shut,
     /** The pose Bounce is in, or is leaving. */
     pose: () => here,
+    /** A new heading continues the current movement with its own destination and clock. */
+    position: (): KetPosition => ({
+      from: here,
+      move: action ? { entering, elapsed } : undefined,
+    }),
     /** Milliseconds until the drawing next changes by itself. */
     idle(now: number) {
       if (action || hold > 0) return 0;

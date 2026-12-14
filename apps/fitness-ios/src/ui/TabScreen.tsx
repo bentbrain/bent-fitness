@@ -1,11 +1,11 @@
 import { Capsule } from "@expo/ui/swift-ui";
 import { foregroundStyle, glassEffect } from "@expo/ui/swift-ui/modifiers";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { ParamListBase } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Pressable, View } from "react-native";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
@@ -29,7 +29,7 @@ function PageTitle({
   title,
   expression,
   compact = false,
-  motion = true,
+  visit,
   onLayout,
   onPress,
   accessory,
@@ -37,7 +37,7 @@ function PageTitle({
   title: string;
   expression?: KetExpression;
   compact?: boolean;
-  motion?: boolean;
+  visit?: symbol;
   onLayout?: (event: LayoutChangeEvent) => void;
   onPress?: () => void;
   /** A control at the end of the scrolling title, such as a screen's edit button. */
@@ -70,7 +70,7 @@ function PageTitle({
             />
           </StyledHost>
         ) : null}
-        <Ket expression={expression} motion={motion} continuous size={24} />
+        <Ket expression={expression} motion={Boolean(visit)} visit={visit} size={24} />
         <Pressable
           accessible
           accessibilityRole="button"
@@ -97,7 +97,7 @@ function PageTitle({
       testID={compact ? "compact-page-title" : "page-title"}
       onLayout={onLayout}
     >
-      <Ket expression={expression} motion={motion} continuous size={compact ? 24 : 48} />
+      <Ket expression={expression} motion={Boolean(visit)} visit={visit} size={compact ? 24 : 48} />
       <AppText
         textRole={compact ? "headline" : "largeTitle"}
         weight={compact ? "bold" : "heavy"}
@@ -139,6 +139,10 @@ export function TabScreen({
   accessory?: ReactNode;
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  // Native tabs stay mounted. Each return starts a new visit, shared by
+  // both title sizes so scrolling alone never starts a second transition.
+  const focused = useIsFocused();
+  const visit = useMemo(() => (focused ? Symbol() : undefined), [focused]);
   const headerHeight = useHeaderHeight();
   const scroll = useRef<ScrollHandle>(null);
   const attachedRef = useRef<{ ref: Ref<ScrollHandle> | undefined; cleanup?: () => void } | null>(null);
@@ -198,10 +202,10 @@ export function TabScreen({
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: compact
-        ? () => <PageTitle title={title} expression={expression} compact onPress={scrollToTop} />
+        ? () => <PageTitle title={title} expression={expression} visit={visit} compact onPress={scrollToTop} />
         : "",
     });
-  }, [navigation, compact, title, expression, scrollToTop]);
+  }, [navigation, compact, title, expression, visit, scrollToTop]);
 
   function recordScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
     offset.current = nativeEvent.contentOffset.y;
@@ -236,7 +240,7 @@ export function TabScreen({
           <PageTitle
             title={title}
             expression={expression}
-            motion={!compact}
+            visit={compact ? undefined : visit}
             accessory={accessory}
             onLayout={({ nativeEvent: { layout } }) => {
               titleBottom.current = layout.y + layout.height;
