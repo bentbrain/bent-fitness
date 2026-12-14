@@ -8,7 +8,7 @@ Plan strength sessions and runs, log workouts with a rest timer, and track food 
 
 ## What it does
 
-Bounce, the runner, changes pose as you work out. With Reduce Motion on, Bounce holds each pose.
+Bounce, the runner, changes pose in Week to match the day’s workout status. With Reduce Motion on, Bounce holds each pose.
 
 - **Week.** A repeating week of strength sessions, runs and rest days. Your week stays empty until you choose a plan: start from a template that fits your experience, days and equipment, including bodyweight templates that need no equipment, build your own week, or accept a plan an assistant proposes. In **Edit week**, drag a session to another day or select it, switch weeks and choose **Move here**. **Save** applies all your edits. **Cancel** or Escape discards them. You can also reset a week to the repeating plan. Days with a started or recorded session stay as they are.
 - **Workouts.** Log each set with weight, reps or seconds and reps in reserve. Rest and session timers keep running across reloads. Once every set reaches the top of its range on each side, at the same load, with control and two or more reps in reserve, byo.fitness suggests the next step: the next dumbbell or kettlebell size you have, a set increment on a barbell, machine or cable, a stronger band, or a harder variation for timed exercises. Suggestions and Last time prefer the latest session that recorded the exercise the same way: reps or seconds, each side or not, and the same load type.

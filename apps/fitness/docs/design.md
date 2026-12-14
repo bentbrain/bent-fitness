@@ -8,7 +8,9 @@ Set the wordmark in Space Grotesk Bold with tracking of −0.052em. Use graphite
 
 Use the running silhouette in `apps/fitness/public/icon.svg` for the app icon. Keep the irregular edges and both eye openings clear. The square masters for Apple platforms fill the tile edge to edge. Run `bun assets/fitness/render-brand.mjs` at the repository root to export the icons and social preview.
 
-Bounce runs by default, waves on a planned day, leans forward during a session, reclines at rest, winks when a timer finishes and celebrates a completed workout. Keep the silhouette legible beside the relevant label. With reduced motion, show the pose as a still.
+Use the running pose by default, including missed days. In Week, Bounce waves on planned days, leans forward during an active workout, reclines on rest days and celebrates completed sessions. Use the celebration in History with the workout completion notice. The guides header on larger screens uses the winking pose.
+
+Keep Bounce on a cyan tile in both themes. A tap or click makes an animated Bounce jump and return to the current pose. With reduced motion, show the still pose.
 
 ## Palette
 
@@ -116,9 +118,9 @@ The iPhone uses platform-specific greys for placeholder text, chevrons and separ
 
 The website follows the device's light or dark setting. Settings → Appearance → Theme offers System, Light and Dark. The choice is saved in the `fitness-theme` cookie for a year, and the server reads it to render `<html class="dark">` or `<html class="light">`, so the first paint already has the right colours. Without the cookie the page uses `prefers-color-scheme`. The browser bar colour comes from two `theme-color` meta tags, one for each scheme.
 
-Write dark styles with the `dark:` variant, which covers both the class and the system setting. Prefer tokens, which change on their own, over `dark:` overrides. Bounce's artwork and animation follow the active appearance.
+Write dark styles with the `dark:` variant, which covers both the class and the system setting. Prefer tokens, which change on their own, over `dark:` overrides.
 
-The iPhone app offers the same choice under Settings → Appearance → Theme, with the same wording from `@bent/fitness-contracts/appearance`. The iPhone keeps the choice for every account and applies it before the first screen renders, so native headers, tab bars, sheets, controls, the status bar and Bounce's artwork match the screens. The launch image iOS shows before the app starts, widgets, the Live Activity and the Apple Watch app follow the device's setting.
+The iPhone app offers the same choice under Settings → Appearance → Theme, with the same wording from `@bent/fitness-contracts/appearance`. The iPhone keeps the choice for every account and applies it before the first screen renders, so native headers, tab bars, sheets, controls, and the status bar match the screens. The launch image iOS shows before the app starts, widgets, the Live Activity and the Apple Watch app follow the device's setting.
 
 ## Type
 

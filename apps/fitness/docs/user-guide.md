@@ -4,8 +4,6 @@ Open [byo.fitness](https://fitness.bent.build) to plan your week, record a sessi
 
 [First plan](#choose-your-first-plan) · [Week](#change-your-week) · [Exercises](#find-an-exercise) · [Strength](#record-a-strength-workout) · [Runs](#plan-and-record-a-run) · [Food](#log-food) · [Progress and bodyweight](#check-progress-and-correct-a-result) · [iPhone and Apple Watch](#use-iphone-and-apple-watch) · [Sync and privacy](#manage-your-data) · [Assistants and MCP](mcp.md)
 
-Bounce is the runner beside your workout. The pose changes when you start a session, rest between sets or finish. Tap Bounce to see a jump. Turn on Reduce Motion in your device settings to show a still pose.
-
 ## Choose your first plan
 
 1. Select **Create account** or **Sign in** and verify your primary email. If access is by invitation, use the invited address. For iPhone, open the [beta page](https://fitness.bent.build/beta) when enrolment is open and follow the TestFlight invitation.
@@ -23,6 +21,10 @@ Use **Search or start…** on the website or **Search** on iPhone to find a sess
 ## Change your week
 
 In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. byo.fitness uses your account timezone.
+
+Bounce is the runner in **Week**. Bounce waves on a planned day, leans forward during an active workout, lies back on a rest day and celebrates a completed session. You’ll also see the celebration when you finish a workout and open **History**.
+
+Tap or click an animated Bounce to see a jump. Turn on Reduce Motion in your device settings to show a still pose.
 
 ### Move or add a session
 
