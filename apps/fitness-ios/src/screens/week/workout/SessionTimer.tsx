@@ -346,7 +346,7 @@ export function SessionTimer({
               weight="heavy"
               tone="done"
               maxFontSizeMultiplier={1.5}
-              className="shrink text-[28px] leading-[34px] tracking-tight"
+              className="shrink text-[28px] leading-[34px] tracking-heading"
             >
               Rest done
             </AppText>

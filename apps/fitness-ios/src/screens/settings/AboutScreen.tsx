@@ -114,7 +114,7 @@ export function AboutScreen() {
 
       {version ? (
         <AppText textRole="footnote" tone="muted" className="text-center" testID="app-version">
-          {`bent Fitness ${version}`}
+          {`byo.fitness ${version}`}
         </AppText>
       ) : null}
     </Screen>

@@ -2,6 +2,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { openingBar } from "./skeletons";
 import type { ReactNode } from "react";
 import { Button } from "@bent/ui/sdk/button";
+import { Wordmark } from "./ui/public-page";
 import { Icon } from "./icons";
 import { PageRegion } from "./page-region";
 import { TakeoverContext, useTakeoverSlot } from "./takeover";
@@ -94,7 +95,7 @@ export function AccountFrame({
           {!takeover && (
             <>
               <Button
-                className="-mx-2 inline-flex min-h-11 flex-none items-center gap-2 rounded-md px-2 text-xl font-extrabold tracking-[-0.055em] text-foreground no-underline lg:text-[1.375rem]"
+                className="-mx-2 inline-flex min-h-11 flex-none items-center gap-2 rounded-md px-2 text-foreground no-underline"
                 render={
                   <Link
                     to="/"
@@ -103,9 +104,7 @@ export function AccountFrame({
                   />
                 }
               >
-                <span data-slot="app-brand">
-                  bent<span className="text-emphasis">/</span>fitness
-                </span>
+                <Wordmark data-slot="app-brand" className="lg:text-2xl" />
               </Button>
               {navigation && (
                 <PageRegion

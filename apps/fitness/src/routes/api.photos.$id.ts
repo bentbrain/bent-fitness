@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/photos/$id")({
         } catch (error) {
           return await signedOut(
             error,
-            "Sign in with your Fitness account to view this photo.",
+            "Sign in with your byo.fitness account to view this photo.",
           );
         }
         try {
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/photos/$id")({
           return response;
         } catch {
           return new Response(
-            "Sign in with your Fitness account to view this photo.",
+            "Sign in with your byo.fitness account to view this photo.",
             { status: 403, headers: { "Cache-Control": "no-store" } },
           );
         }

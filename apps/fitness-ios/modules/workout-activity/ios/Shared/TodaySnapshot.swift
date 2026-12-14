@@ -84,7 +84,7 @@ public struct TodaySnapshot: Codable, Equatable {
     /// "planned", "done", "inProgress", "rest" or "missed".
     public var state: String
     public var status: String
-    /// Ket's expression, stored under the original key in version 1 snapshots.
+    /// Bounce's pose, stored under the original key in version 1 snapshots.
     public var pebble: String?
     /// The session's colour, "a", "b", "c", "run" or "other". Snapshots from
     /// older builds leave it out; see `sessionKind`.

@@ -11,7 +11,7 @@ import { removeDuePhotoObjects, removeOwnerPhotoObjects } from "./photo-store";
 
 /** What the deletion page shows when a newer Fitness release stores the records. */
 const deletionOutdatedMessage =
-  "Fitness has been updated. Reload this page, then delete your account again.";
+  "byo.fitness has been updated. Reload this page, then delete your account again.";
 
 async function eraseFitnessData(owner: string, state?: string) {
   await transaction(async (sql) => {
@@ -61,7 +61,7 @@ export async function deleteFitnessAccount(owner: string, state?: string) {
     throw error;
   }
   if (!signedIn || signedIn.userId !== owner || signedIn.actor)
-    return { error: "Sign in as the Fitness account you want to delete." };
+    return { error: "Sign in as the byo.fitness account you want to delete." };
   const { userId, has } = signedIn;
   if (!has?.({ reverification: "strict" }))
     return reverificationError("strict");
@@ -78,7 +78,8 @@ export async function deleteFitnessAccount(owner: string, state?: string) {
       name: error instanceof Error ? error.name : typeof error,
     });
     return {
-      error: "Fitness could not confirm that your data was deleted. Try again.",
+      error:
+        "byo.fitness could not confirm that your data was deleted. Try again.",
     };
   }
 

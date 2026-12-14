@@ -4,11 +4,11 @@ import { GuidesHome } from "../components/docs";
 export const Route = createFileRoute("/docs/")({
   head: () => ({
     meta: [
-      { title: "Fitness guides · bent Fitness" },
+      { title: "Guides · byo.fitness" },
       {
         name: "description",
         content:
-          "Learn how to plan training, record workouts and meals, use Apple Watch and connect an assistant to bent Fitness.",
+          "Learn how to plan training, record workouts and meals, use Apple Watch and connect an assistant to byo.fitness.",
       },
     ],
   }),

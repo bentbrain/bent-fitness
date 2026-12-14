@@ -1534,7 +1534,7 @@ export async function logRun(
         (await change.contract()) < multipleSessionsContract
       )
         throw new AgentError(
-          "Linking a run to a planned session is available when Fitness stores records contract 7. Log the run without planSessionId.",
+          "Linking a run to a planned session is available when byo.fitness stores records contract 7. Log the run without planSessionId.",
         );
       const a =
         !input.date || input.planSessionId
@@ -1777,7 +1777,7 @@ export function updateFoodTargets(
     const record = a.records.find((r) => r.id === settingsId);
     if (!a.settings || !record)
       throw new AgentError(
-        "Set up Fitness in the app before changing food targets.",
+        "Set up byo.fitness in the app before changing food targets.",
       );
     let next: Settings = {
       ...a.settings,
@@ -1830,13 +1830,13 @@ export function updateRunCues(
   return once(owner, access, "update_run_cues", input, async (change) => {
     if ((await change.contract()) < watchSpeechContract)
       throw new AgentError(
-        "Fitness can't save this choice yet. Change it after the next bent Fitness update.",
+        "byo.fitness can't save this choice yet. Change it after the next byo.fitness update.",
       );
     const a = account(await change.records());
     const record = a.records.find((r) => r.id === settingsId);
     if (!a.settings || !record)
       throw new AgentError(
-        "Set up Fitness in the app before changing run cues.",
+        "Set up byo.fitness in the app before changing run cues.",
       );
     const data = parsed(settingsSchema, {
       ...a.settings,
@@ -2014,29 +2014,31 @@ function checkProposal(
   stored = false,
 ) {
   if (!a.settings)
-    throw new AgentError("Set up Fitness in the app before proposing a plan.");
+    throw new AgentError(
+      "Set up byo.fitness in the app before proposing a plan.",
+    );
   if (!stored && plan.profile && !planningProfileSaved())
     throw new AgentError(
-      "Fitness can't save the planning profile yet. Propose the plan without profile.",
+      "byo.fitness can't save the planning profile yet. Propose the plan without profile.",
     );
   if (!stored && plan.customExercises && !customExercisesSaved())
     throw new AgentError(
-      "Fitness can't save custom exercises yet. Propose the plan with catalogue exercises only.",
+      "byo.fitness can't save custom exercises yet. Propose the plan with catalogue exercises only.",
     );
   if (
     (plan.additionalSessions || plan.sessionChanges) &&
     contract < multipleSessionsContract
   )
     throw new AgentError(
-      "Additional sessions and session changes are available when Fitness stores records contract 7.",
+      "Additional sessions and session changes are available when byo.fitness stores records contract 7.",
     );
   if ((plan.weeklyRuns || plan.datedRuns) && contract < runningContract)
     throw new AgentError(
-      "Structured runs are available when Fitness stores records contract 6.",
+      "Structured runs are available when byo.fitness stores records contract 6.",
     );
   if (plan.profile?.daysPerWeek !== undefined && contract < daysPerWeekContract)
     throw new AgentError(
-      `Days a week is available when Fitness stores records contract ${daysPerWeekContract}. Propose the plan without profile.daysPerWeek.`,
+      `Days a week is available when byo.fitness stores records contract ${daysPerWeekContract}. Propose the plan without profile.daysPerWeek.`,
     );
   // Equipment a newer contract added, which Fitness can't save yet.
   const [unsaved] = [
@@ -2045,7 +2047,7 @@ function checkProposal(
   ].filter((item) => equipmentContract(item) > contract);
   if (unsaved)
     throw new AgentError(
-      `${equipmentNames[unsaved]} is available when Fitness stores records contract ${equipmentContract(unsaved)}. Propose the plan without it.`,
+      `${equipmentNames[unsaved]} is available when byo.fitness stores records contract ${equipmentContract(unsaved)}. Propose the plan without it.`,
     );
   const check = reviewPlan(
     a.settings,
@@ -2056,7 +2058,7 @@ function checkProposal(
   );
   if (check.ok && requiredContract(check.settings) > contract)
     throw new AgentError(
-      "This plan uses fields Fitness can't save yet. Remove them and try again.",
+      "This plan uses fields byo.fitness can't save yet. Remove them and try again.",
     );
   return { settings: a.settings, today: a.today, check };
 }

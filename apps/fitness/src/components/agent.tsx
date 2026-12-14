@@ -75,7 +75,7 @@ declare global {
 const stayedMessage =
   "The person chose to keep their unsaved changes, so the page didn't change.";
 const closed =
-  "This Fitness account is no longer open. Ask the person to open it again.";
+  "This byo.fitness account is no longer open. Ask the person to open it again.";
 const actInput = z.strictObject({
   steps: z.array(
     z.strictObject({
@@ -449,7 +449,7 @@ function registerBrowserTools(bridge: Bridge, signal: AbortSignal) {
       };
     } else if (tool.name === "act") {
       definition.description =
-        "Runs Fitness controls in order and stops when a step fails. " +
+        "Runs byo.fitness controls in order and stops when a step fails. " +
         "Use a label, a row's text, a component kind, or a region and label as ref. " +
         "Actions include press, setValue, setChecked and expect. Expect reads a value without changing it. " +
         "A step that needs a person waits for approval. " +

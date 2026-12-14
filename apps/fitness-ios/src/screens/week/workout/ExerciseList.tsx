@@ -328,7 +328,7 @@ function ExerciseCard({
           accessibilityRole="header"
           accessibilityLabel={spoken}
           maxFontSizeMultiplier={current ? 1.6 : 2}
-          className={cn(current ? "text-[24px] leading-[29px] tracking-tight" : "text-[17px] leading-[22px]")}
+          className={cn(current ? "text-[24px] leading-[29px] tracking-heading" : "text-[17px] leading-[22px]")}
         >
           {p.name}
         </AppText>

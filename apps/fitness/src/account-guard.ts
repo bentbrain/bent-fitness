@@ -140,7 +140,7 @@ export class AccountSwitched extends Error {
 export class Unreachable extends TypeError {}
 /** What a request refused while nobody is signed in fails with. */
 export const signedOutMessage =
-  "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
+  "byo.fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
 /** Thrown for a request the server refused because nobody is signed in. */
 export class SignedOut extends Error {
   constructor() {
@@ -288,7 +288,7 @@ export async function fetchForAccount<T>(
       // A failure that names no account, such as a server error, holds no
       // account data: it fails like any other request.
       if (answeredFor === null && !response.ok)
-        throw new Error(`Fitness answered ${response.status}.`);
+        throw new Error(`byo.fitness answered ${response.status}.`);
       checkAnswer(owner, answeredFor);
     } catch (error) {
       discard(response);

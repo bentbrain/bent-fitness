@@ -41,7 +41,7 @@ describe("manual revocations", () => {
     // Signed out after a disconnect: the sign-in screen shows it.
     expect(screenFor({ ...base, manualRevocations: 1 })).toBe("signIn");
     expect(manualRevocationNotice({ ...base, manualRevocations: 1, manualRevocationsRevision: 1 })).toEqual({
-      text: "1 earlier key could not be revoked from this iPhone. Revoke it under Manage account → API keys in Fitness.",
+      text: "1 earlier key could not be revoked from this iPhone. Revoke it under Manage account → API keys in byo.fitness.",
       revision: 1,
     });
     expect(manualRevocationNotice({ ...base, state: "invalid", manualRevocations: 2 })?.text).toContain(
@@ -286,7 +286,7 @@ describe("copy", () => {
 
   test("the consent copy states the promise and the destination", () => {
     expect(copy.consent.destination(fitnessHost("https://fitness.bent.build"))).toBe(
-      "Fitness sends weigh-ins and runs to the account below at fitness.bent.build.",
+      "byo.fitness sends weigh-ins and runs to the account below at fitness.bent.build.",
     );
     expect(copy.consent.promise.join(" ")).toContain("background");
     expect(copy.consent.disconnect).toContain("revokes");

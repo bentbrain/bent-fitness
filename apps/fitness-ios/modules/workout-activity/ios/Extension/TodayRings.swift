@@ -233,10 +233,26 @@ struct FoodBar: View {
   }
 }
 
-/// The Home Screen widget's colours: the app's ink card with volt for the day
-/// and finished work, and the dark theme's session and Food ring colours,
-/// which read on ink. Where iOS tints the widget, as on a tinted Home Screen,
-/// text and marks take the system's colours instead.
+/// The product name set like the wordmark: lowercase and heavy, with its dot
+/// in cyan on the ink card.
+struct BrandName: View {
+  let ink: TodayInk
+
+  var body: some View {
+    Text("byo\(Text(".").foregroundColor(ink.volt))fitness")
+      .foregroundStyle(ink.text)
+      .font(.subheadline.weight(.heavy))
+      .tracking(-0.3)
+      .lineLimit(1).minimumScaleFactor(0.8)
+      .widgetAccentable()
+      .accessibilityLabel("byo.fitness")
+  }
+}
+
+/// The Home Screen widget's colours: the app's graphite ink card with cyan
+/// (volt) for the day and finished work, and the dark theme's session and Food
+/// ring colours, which read on ink. Where iOS tints the widget, as on a tinted
+/// Home Screen, text and marks take the system's colours instead.
 struct TodayInk {
   let fullColor: Bool
 

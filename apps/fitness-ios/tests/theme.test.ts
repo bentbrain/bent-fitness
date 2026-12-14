@@ -103,16 +103,16 @@ type Variant = "light" | "dark";
 const variants: readonly Variant[] = ["light", "dark"];
 
 describe("theme", () => {
-  test("light and dark use the Chalk & Volt Fitness palette", () => {
-    expect(token("light", "primary")).toBe("#141612");
-    expect(token("light", "primary-foreground")).toBe("#c8f53b");
-    expect(token("light", "screen")).toBe("#f4f4f0");
-    expect(token("light", "volt")).toBe("#c8f53b");
-    expect(token("light", "ink")).toBe("#141612");
-    expect(token("dark", "primary")).toBe("#c8f53b");
-    expect(token("dark", "primary-foreground")).toBe("#141612");
-    expect(token("dark", "screen")).toBe("#0b0c09");
-    expect(token("dark", "volt")).toBe("#c8f53b");
+  test("light and dark use the byo.fitness Telemetry palette: cyan on graphite", () => {
+    expect(token("light", "primary")).toBe("#10151a");
+    expect(token("light", "primary-foreground")).toBe("#50e7f5");
+    expect(token("light", "screen")).toBe("#f4f9fa");
+    expect(token("light", "volt")).toBe("#50e7f5");
+    expect(token("light", "ink")).toBe("#10151a");
+    expect(token("dark", "primary")).toBe("#50e7f5");
+    expect(token("dark", "primary-foreground")).toBe("#10151a");
+    expect(token("dark", "screen")).toBe("#10151a");
+    expect(token("dark", "volt")).toBe("#50e7f5");
   });
 
   for (const variant of variants)

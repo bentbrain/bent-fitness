@@ -15,7 +15,7 @@ import {
 import { textLinkVariants } from "../components/ui/text-link";
 
 export const Route = createFileRoute("/beta")({
-  head: () => ({ meta: [{ title: "iPhone beta · bent Fitness" }] }),
+  head: () => ({ meta: [{ title: "iPhone beta · byo.fitness" }] }),
   component: Beta,
 });
 
@@ -28,9 +28,9 @@ function Beta() {
       {betaOpen ? (
         <>
           <PublicText>
-            Use your Fitness account to join in Apple TestFlight. Open the
-            invitation on your iPhone to install bent Fitness, then sign in with
-            the same account.
+            Join the iPhone beta in Apple TestFlight. Open the invitation on
+            your iPhone to install byo.fitness, then sign in with the same
+            account.
           </PublicText>
           {isLoaded ? (
             <ActionRow>
@@ -69,7 +69,7 @@ function Beta() {
         </Link>
       </PublicText>
       <Button className={plainLinkClass} render={<Link to="/" search={{}} />}>
-        {userId ? "Open Fitness" : "Back to Fitness"}
+        {userId ? "Open byo.fitness" : "Back to byo.fitness"}
       </Button>
     </PublicPage>
   );

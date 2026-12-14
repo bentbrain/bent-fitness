@@ -60,18 +60,37 @@ export const Route = createRootRoute({
         name: "viewport",
         content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
-      { title: "Fitness · bent.build" },
+      { title: "byo.fitness" },
       {
         name: "description",
         content:
-          "Plan workouts and track runs, meals and bodyweight in a private log on the web and iPhone. Record workouts on Apple Watch.",
+          "Plan workouts, record runs and log meals on the web and iPhone. Connect your own AI assistant to log food or propose a training plan.",
       },
+      { name: "application-name", content: "byo.fitness" },
+      { name: "apple-mobile-web-app-title", content: "byo.fitness" },
+      { property: "og:site_name", content: "byo.fitness" },
+      { property: "og:title", content: "byo.fitness" },
+      {
+        property: "og:description",
+        content:
+          "Plan workouts, track runs and log meals. Bring your own AI assistant.",
+      },
+      {
+        property: "og:image",
+        content: "https://fitness.bent.build/byo-fitness.png",
+      },
+      {
+        property: "og:image:alt",
+        content: "Bounce running beside the byo.fitness wordmark",
+      },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
     ],
     links: [
       { rel: "stylesheet", href: css },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
       {
         rel: "icon",
         type: "image/png",
@@ -93,7 +112,7 @@ export const Route = createRootRoute({
         rel: "alternate",
         type: "text/plain",
         href: "/llms.txt",
-        title: "Fitness for AI assistants",
+        title: "byo.fitness for AI assistants",
       },
     ],
   }),

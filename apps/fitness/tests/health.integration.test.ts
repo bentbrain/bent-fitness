@@ -127,7 +127,7 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
-  "keeps entries recorded or removed in Fitness",
+  "keeps entries recorded or removed in byo.fitness",
   async () => {
     await save({ kind: "weight", date: day(-5), kg: 79 });
     await save({
@@ -182,7 +182,7 @@ test.skipIf(!configured)(
         { status: "kept" },
         {
           status: "kept",
-          reason: "Removed in Fitness after an earlier sync.",
+          reason: "Removed in byo.fitness after an earlier sync.",
         },
       ],
     });
@@ -243,7 +243,7 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
-  "matches each run entered in Fitness with one Health run",
+  "matches each run entered in byo.fitness with one Health run",
   async () => {
     await save({
       kind: "run",
@@ -321,7 +321,10 @@ test.skipIf(!configured)(
     expect(await importHealth(owner, both, morning)).toMatchObject({
       added: { runs: 0 },
       runs: [
-        { status: "kept", reason: "Removed in Fitness after an earlier sync." },
+        {
+          status: "kept",
+          reason: "Removed in byo.fitness after an earlier sync.",
+        },
       ],
     });
     const runs = (await loadRecords(owner)).filter(
@@ -473,7 +476,10 @@ test.skipIf(!configured)(
     expect(await importHealth(owner, both, body)).toMatchObject({
       added: { runs: 0 },
       runs: [
-        { status: "kept", reason: "Removed in Fitness after an earlier sync." },
+        {
+          status: "kept",
+          reason: "Removed in byo.fitness after an earlier sync.",
+        },
       ],
     });
   },
@@ -540,7 +546,10 @@ test.skipIf(!configured)(
     expect(await importHealth(owner, both, exportOf([late]))).toMatchObject({
       added: { weights: 0 },
       weights: [
-        { status: "kept", reason: "Removed in Fitness after an earlier sync." },
+        {
+          status: "kept",
+          reason: "Removed in byo.fitness after an earlier sync.",
+        },
       ],
     });
     const weighIns = (await loadRecords(owner)).filter(
@@ -606,7 +615,10 @@ test.skipIf(!configured)(
     });
     expect(await importHealth(owner, both, exportOf([late]))).toMatchObject({
       weights: [
-        { status: "kept", reason: "Removed in Fitness after an earlier sync." },
+        {
+          status: "kept",
+          reason: "Removed in byo.fitness after an earlier sync.",
+        },
       ],
     });
   },
@@ -668,7 +680,10 @@ test.skipIf(!configured)(
     });
     expect(await importHealth(owner, both, exportOf([first]))).toMatchObject({
       weights: [
-        { status: "kept", reason: "Removed in Fitness after an earlier sync." },
+        {
+          status: "kept",
+          reason: "Removed in byo.fitness after an earlier sync.",
+        },
       ],
     });
   },

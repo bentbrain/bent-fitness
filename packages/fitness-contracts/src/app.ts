@@ -1,5 +1,5 @@
 /**
- * The Fitness app API under `/api/app`, used by the bent Fitness iPhone app
+ * The Fitness app API under `/api/app`, used by the byo.fitness iPhone app
  * with OAuth access tokens issued to its own client.
  */
 import { z } from "zod";

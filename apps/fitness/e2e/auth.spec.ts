@@ -990,7 +990,7 @@ test("the proposal opened from the iPhone app shows for its account and asks ano
   await expect(page.getByText("Upper and lower sessions.")).toBeVisible();
   await page.goto("/proposal?owner=user_synthetic_other");
   await expect(
-    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+    page.getByRole("heading", { name: "Switch byo.fitness accounts" }),
   ).toBeVisible();
   await expect(page.getByText("Upper and lower sessions.")).toHaveCount(0);
 });
@@ -1222,7 +1222,7 @@ test("the deletion page shows none of an account's deletion until Clerk in the b
       sql`INSERT INTO ${t.pendingDeletions}(owner_id) VALUES(${owner})`,
   );
   const deleted =
-    "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day.";
+    "Your byo.fitness records were deleted. byo.fitness will retry deleting the rest of your account each day.";
   // A opens the deletion page from the week, once Clerk confirms A here.
   await page.goto("/");
   await expect(page).toHaveURL(/\/delete-account$/);
@@ -1302,11 +1302,11 @@ test("a deletion link from the iPhone shows its deletion signed out, and the ser
     await setupClerkTestingToken({ page: handoff });
     await handoff.goto(link);
     await expect(handoff.getByRole("status")).toHaveText(
-      "Your Fitness account and stored data were deleted.",
+      "Your byo.fitness account and stored data were deleted.",
     );
     await expect(
       handoff.getByRole("link", {
-        name: "Return to bent Fitness and clear this iPhone",
+        name: "Return to byo.fitness and clear this iPhone",
       }),
     ).toHaveAttribute(
       "href",
@@ -1330,7 +1330,7 @@ test("a deletion's result shows only to its own account, even when another signs
       sql`INSERT INTO ${t.deletionReceipts}(state_digest, owner_digest) VALUES(sha256(convert_to(${state}, 'UTF8')), sha256(convert_to(${owner}, 'UTF8')))`,
   );
   const link = `/delete-account?${new URLSearchParams({ owner, scheme: "build.bent.fitness", state })}`;
-  const deleted = "Your Fitness account and stored data were deleted.";
+  const deleted = "Your byo.fitness account and stored data were deleted.";
   await page.goto(link);
   await expect(page.getByRole("status")).toHaveText(deleted);
   // Signed out, the link's deletion still shows.
@@ -1351,7 +1351,7 @@ test("a deletion's result shows only to its own account, even when another signs
   });
   await clerk.signIn({ page, emailAddress: emailB });
   await expect(
-    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+    page.getByRole("heading", { name: "Switch byo.fitness accounts" }),
   ).toBeVisible();
   await expect(page.getByText("were deleted")).toHaveCount(0);
   // Asked with the link while B is signed in, Fitness answers nothing of
@@ -1397,7 +1397,7 @@ test("a deletion's result shows only to its own account, even when another signs
   }
   await opening;
   await expect(
-    page.getByRole("heading", { name: "Switch Fitness accounts" }),
+    page.getByRole("heading", { name: "Switch byo.fitness accounts" }),
   ).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__deletion"))).toEqual({
     shown: false,
@@ -1447,7 +1447,7 @@ test("a deletion page signed out and back in shows no earlier answer while it ch
     release();
   }
   await expect(page.getByRole("status")).toHaveText(
-    "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day.",
+    "Your byo.fitness records were deleted. byo.fitness will retry deleting the rest of your account each day.",
   );
   await expect(page.getByLabel("Type DELETE to confirm")).toHaveCount(0);
 });
@@ -1615,7 +1615,7 @@ test("a deletion check that fails offers another try, not a sign-in or the delet
   await page.route("**/_serverFn/**", failChecks);
   await page.goto("/delete-account");
   await expect(page.getByRole("alert")).toHaveText(
-    "Fitness couldn't check your account. Check your connection and try again.",
+    "byo.fitness couldn't check your account. Check your connection and try again.",
   );
   await expect(page.getByText("Signed in as")).toHaveCount(0);
   failing = false;
@@ -1635,7 +1635,7 @@ test("a deletion check that fails offers another try, not a sign-in or the delet
     await handoff.route("**/_serverFn/**", failChecks);
     await handoff.goto(link);
     await expect(handoff.getByRole("alert")).toHaveText(
-      "Fitness couldn't check this deletion. Check your connection and try again.",
+      "byo.fitness couldn't check this deletion. Check your connection and try again.",
     );
     await expect(handoff.getByRole("button", { name: "Sign in" })).toHaveCount(
       0,
@@ -1643,7 +1643,7 @@ test("a deletion check that fails offers another try, not a sign-in or the delet
     failing = false;
     await handoff.getByRole("button", { name: "Try again" }).click();
     await expect(handoff.getByRole("status")).toHaveText(
-      "Your Fitness account and stored data were deleted.",
+      "Your byo.fitness account and stored data were deleted.",
     );
   } finally {
     await signedOut.close();
@@ -2564,7 +2564,8 @@ test("a page from an earlier release loads, reads, decides and saves nothing for
         await (await fetch(url, { method, headers, body })).text(),
       request,
     );
-  const reload = "Fitness has been updated. Reload this page to keep syncing.";
+  const reload =
+    "byo.fitness has been updated. Reload this page to keep syncing.";
 
   // Each check reports on its own.
   // The earlier page reads no proposal of B's.
@@ -2714,7 +2715,7 @@ test("a page whose account signs out in another tab stays open, hands out nothin
     downloads.push(download.suggestedFilename()),
   );
   const signedOut =
-    "Fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
+    "byo.fitness couldn't confirm you're signed in. Changes stay on this device. Try again, or sign in again if this keeps happening.";
   const locked = page.getByText(
     "You're signed in as a different account in another tab. Reload to continue.",
   );
@@ -2879,7 +2880,7 @@ test("a locked page shows no private page again, even one browser history return
   await expect(page).toHaveURL(/\/delete-account$/);
   // The deletion page names A's account.
   await expect(page.getByText(email, { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Back to Fitness" }).click();
+  await page.getByRole("link", { name: "Back to byo.fitness" }).click();
   await expect(page.getByRole("status").first()).toHaveText("Saved");
 
   await signInFromAnotherTab(page);

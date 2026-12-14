@@ -13,16 +13,16 @@ import { textLinkVariants } from "../components/ui/text-link";
 
 /** The support address, as published on bent.build. */
 const supportEmail = "liam@bent.build";
-const supportHref = `mailto:${supportEmail}?subject=${encodeURIComponent("bent Fitness support")}`;
+const supportHref = `mailto:${supportEmail}?subject=${encodeURIComponent("byo.fitness support")}`;
 
 export const Route = createFileRoute("/support")({
   head: () => ({
     meta: [
-      { title: "Support · bent Fitness · bent.build" },
+      { title: "Support · byo.fitness" },
       {
         name: "description",
         content:
-          "Get help with bent Fitness on the website, iPhone and Apple Watch: guides, privacy, exporting or deleting your account, and how to email support.",
+          "Get help with byo.fitness on the website, iPhone and Apple Watch: guides, privacy, exporting or deleting your account, and how to email support.",
       },
     ],
   }),
@@ -43,7 +43,7 @@ function Support() {
     <PublicPage className="content-start gap-10 pt-10 pb-16">
       <div className="grid gap-3.5">
         <PublicTitle ket="default" className="mb-2">
-          Fitness support
+          byo.fitness support
         </PublicTitle>
         <PublicText>
           Find answers in the guides, or email support about your account, the
@@ -107,7 +107,7 @@ function Support() {
           ))}
         </div>
         <a href="/docs" className={textLinkVariants({ kind: "standalone" })}>
-          All Fitness guides
+          All byo.fitness guides
           <Icon name="forward" size={16} />
         </a>
       </section>
@@ -122,8 +122,8 @@ function Support() {
             <Link to="/privacy" className={textLinkVariants()}>
               Privacy policy
             </Link>{" "}
-            explains what Fitness and the iPhone app read, where your data goes,
-            how long it's kept and how to remove it.
+            explains what byo.fitness and the iPhone app read, where your data
+            goes, how long it's kept and how to remove it.
           </li>
           <li>
             For a copy of your records and photos, open Settings → Data and
@@ -131,7 +131,7 @@ function Support() {
           </li>
           <li>
             To stop Apple Health imports, open Settings → Apple Health on iPhone
-            and choose Disconnect. Entries already imported stay in Fitness.
+            and choose Disconnect. Entries already imported stay in byo.fitness.
           </li>
           <li>
             To permanently remove your sign-in and data, open Settings → Data

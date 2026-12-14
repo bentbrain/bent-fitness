@@ -1,34 +1,34 @@
-# Use Fitness with an assistant
+# Use byo.fitness with an assistant
 
-You can ask an assistant to look up a workout, log a meal or propose a training plan. Fitness uses the Model Context Protocol (MCP) to give your assistant the tools you approve.
+You can ask an assistant to look up a workout, log a meal or propose a training plan. byo.fitness uses the Model Context Protocol (MCP) to give your assistant the tools you approve.
 
-[Connect](#connect-an-assistant) · [Permissions](#choose-what-to-share) · [Endpoints](#endpoints) · [Tools and prompt](#tools-and-prompt) · [Examples](#example-calls) · [Troubleshooting](#troubleshooting) · [Fitness user guide](user-guide.md)
+[Connect](#connect-an-assistant) · [Permissions](#choose-what-to-share) · [Endpoints](#endpoints) · [Tools and prompt](#tools-and-prompt) · [Examples](#example-calls) · [Troubleshooting](#troubleshooting) · [byo.fitness user guide](user-guide.md)
 
 ## Connect an assistant
 
-1. [Sign in to Fitness](https://fitness.bent.build) and finish [setting up your profile](user-guide.md#choose-your-first-plan). For help building your first plan, choose **Plan with an assistant**. If you already have a plan, open **Settings → Planning profile → Set up with an assistant**.
+1. [Sign in to byo.fitness](https://fitness.bent.build) and finish [setting up your profile](user-guide.md#choose-your-first-plan). For help building your first plan, choose **Plan with an assistant**. If you already have a plan, open **Settings → Planning profile → Set up with an assistant**.
 2. Choose your assistant and select **Copy connector URL**, or copy `https://fitness.bent.build/api/mcp`. Add it as a remote MCP connector in ChatGPT, Claude or another client that supports Streamable HTTP. Your workspace may require an administrator to add the connector.
-3. Sign in with the same Fitness account. Review the requested permissions before approving. Ask "What can this Fitness connection do?" The assistant can check with `fitness_help`.
+3. Sign in with the same byo.fitness account. Review the requested permissions before approving. Ask "What can this byo.fitness connection do?" The assistant can check with `fitness_help`.
 4. Try "Show me my next planned run this week" or "Find my last bench press session and show the sets." With permission to log food, try "Log one serving of my saved porridge for today and tell me how much protein I have left." Check the result in **Food**. If your assistant estimated the nutrition, you can edit the entry there.
 
-For a training plan, choose **Copy setup prompt** in Fitness and paste it into the connected chat. Clients that support MCP prompts can use `set_up_training`. Share only the details you want the assistant to use. Ask for a preview of any sessions it would replace. Open the [proposal](https://fitness.bent.build/proposal), check the dates, changes and warnings, then choose **Accept plan** or **Dismiss**. A new proposal replaces the pending one.
+For a training plan, choose **Copy setup prompt** in byo.fitness and paste it into the connected chat. Clients that support MCP prompts can use `set_up_training`. Share only the details you want the assistant to use. Ask for a preview of any sessions it would replace. Open the [proposal](https://fitness.bent.build/proposal), check the dates, changes and warnings, then choose **Accept plan** or **Dismiss**. A new proposal replaces the pending one.
 
-**Only a training proposal waits for acceptance in Fitness.** Tools that log or remove entries, set targets or change run cues apply those changes when called.
+**Only a training proposal waits for acceptance in byo.fitness.** Tools that log or remove entries, set targets or change run cues apply those changes when called.
 
 ## Choose what to share
 
 | Scope             | What the assistant can do                                                                                                                |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `fitness:read`    | Read food and targets, saved meals, weigh-ins, runs, scheduled training and completed workouts, including sets and notes.                |
-| `fitness:write`   | Log food, save meals, record weight and runs, edit meals and remove entries. Use Fitness to record or correct strength workouts.         |
+| `fitness:write`   | Log food, save meals, record weight and runs, edit meals and remove entries. Use byo.fitness to record or correct strength workouts.     |
 | `fitness:targets` | Change daily calorie and protein targets, choose whether to track carbs, fat and fibre, and set their targets.                           |
 | `fitness:plan`    | Read your plan and planning profile, including injury and limitation notes, propose changes and set whether Apple Watch speaks run cues. |
 
 Read access includes weigh-ins and runs imported from Apple Health: each weigh-in's date and weight, each run's date, duration, distance and notes, and totals worked out from them. Assistants receive no heart rate, route or other run details from Apple Health. The [privacy policy](https://fitness.bent.build/privacy) lists what a connection can read.
 
-With write access alone, a connection can change only entries it created that nobody else has changed. If another source recorded your weight that day, Fitness keeps that value. To confirm a submission, open **Progress → Bodyweight** on the website or **Progress → Bodyweight → Weigh-ins** on iPhone and check the date. Use read and write access to change earlier entries, log saved meals by ID or link a run to a planned session.
+With write access alone, a connection can change only entries it created that nobody else has changed. If another source recorded your weight that day, byo.fitness keeps that value. To confirm a submission, open **Progress → Bodyweight** on the website or **Progress → Bodyweight → Weigh-ins** on iPhone and check the date. Use read and write access to change earlier entries, log saved meals by ID or link a run to a planned session.
 
-Remove the Fitness connection in your assistant to disconnect. To change permissions, connect again and review the new request.
+Remove the byo.fitness connection in your assistant to disconnect. To change permissions, connect again and review the new request.
 
 ## Endpoints
 
@@ -121,7 +121,7 @@ To correct an entry, use its current ID and revision. If it changed, read it aga
 | What you see                                   | What to check                                                                                                                                     |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A tool is missing                              | Check `fitness_help` and refresh the tool list. Reconnect if the grant lacks the required permission. Some servers offer only a subset of scopes. |
-| The assistant sees no plan                     | Finish setup in Fitness, wait for your profile to sync and confirm the assistant signed into the same account.                                    |
+| The assistant sees no plan                     | Finish setup in byo.fitness, wait for your profile to sync and confirm the assistant signed into the same account.                                |
 | `401 invalid_token`                            | Sign in again or check the bearer key, verified email and OAuth resource URL.                                                                     |
-| `403 insufficient_scope`                       | Approve a Fitness permission for this connection. Use a separate credential for [Apple Health imports](apple-health.md).                          |
+| `403 insufficient_scope`                       | Approve a byo.fitness permission for this connection. Use a separate credential for [Apple Health imports](apple-health.md).                      |
 | `405` or a browser error opening the connector | Add the URL in the MCP client. Tools use POST. Open [the connection guide](https://fitness.bent.build/llms.txt) to read it in a browser.          |

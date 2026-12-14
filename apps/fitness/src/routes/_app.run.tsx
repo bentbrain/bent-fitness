@@ -5,7 +5,7 @@ import { RunScreen } from "../components/activity-pages";
 import type { RunEditFrom } from "../components/activity-pages";
 import type { RunResultsFrom } from "../components/run-results";
 export const Route = createFileRoute("/_app/run")({
-  head: () => ({ meta: [{ title: "Run · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "Run · byo.fitness" }] }),
   validateSearch: (
     search: Record<string, unknown>,
   ): {

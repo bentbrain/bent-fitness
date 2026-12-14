@@ -1,6 +1,6 @@
 # Apple Health
 
-Fitness imports weigh-ins and runs at `https://fitness.bent.build/api/health/import`. The iPhone app sends both with its own device key. A script can send both with an API key from Manage account → API keys. An Apple Shortcut can only read weigh-ins, so it sends those. The key needs `fitness:write`, which a key without scopes has. Send it as `Authorization: Bearer <key>` or just `Authorization: <key>`. Browser cookies don't work here.
+byo.fitness imports weigh-ins and runs at `https://fitness.bent.build/api/health/import`. The iPhone app sends both with its own device key. A script can send both with an API key from Manage account → API keys. An Apple Shortcut can only read weigh-ins, so it sends those. The key needs `fitness:write`, which a key without scopes has. Send it as `Authorization: Bearer <key>` or just `Authorization: <key>`. Browser cookies don't work here.
 
 ## Import format
 
@@ -33,38 +33,38 @@ One JSON export in the Health Auto Export format per request:
 - Runs come from workouts whose name contains the word Run or Running, such as Outdoor Run. `duration` is in seconds, or the time from start to end. Distance can be km, m, mi or yd; a run without one saves as 0 km.
 - Timestamps are `yyyy-MM-dd HH:mm:ss +hhmm` or ISO 8601 with an offset. Entries are dated in the account timezone. Other metrics and workouts are counted and ignored.
 
-Send up to 4 MB and 2000 samples per request. An entry that doesn't fit this shape, such as a text `qty`, fails the request with `400` naming it, and nothing is saved. A well-formed sample with a date Fitness can't read, a future date or an out-of-range value is listed under `skipped`, and the rest still save. Device keys follow stricter rules, below.
+Send up to 4 MB and 2000 samples per request. An entry that doesn't fit this shape, such as a text `qty`, fails the request with `400` naming it, and nothing is saved. A well-formed sample with a date byo.fitness can't read, a future date or an out-of-range value is listed under `skipped`, and the rest still save. Device keys follow stricter rules, below.
 
 ## Matching
 
-Fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. Fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, Fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in Fitness stay put on later syncs.
+byo.fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. byo.fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, byo.fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in byo.fitness stay put on later syncs.
 
 ## Replies
 
 With `fitness:read`, the reply lists each weigh-in date and run as `added` or `kept` with a reason, and lists future or out-of-range samples under `skipped`. A write-only key gets counts, such as `{"received": {"weights": 3, "runs": 1}}`.
 
-| Reply                  | Meaning                                                                         | What to do                        |
-| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------- |
-| `401 unauthorized`     | Any other authentication failure, such as a missing key                         | Send a valid API key              |
-| `401 key_invalid`      | Clerk reports the key unknown, revoked or expired                               | Create a new key, or reconnect    |
-| `503 auth_unavailable` | Fitness couldn't check the key with Clerk                                       | Send the same request again later |
-| `503`                  | Fitness is being updated, or can't read its records contract; nothing was saved | Send the same request again later |
+| Reply                  | Meaning                                                                             | What to do                        |
+| ---------------------- | ----------------------------------------------------------------------------------- | --------------------------------- |
+| `401 unauthorized`     | Any other authentication failure, such as a missing key                             | Send a valid API key              |
+| `401 key_invalid`      | Clerk reports the key unknown, revoked or expired                                   | Create a new key, or reconnect    |
+| `503 auth_unavailable` | byo.fitness couldn't check the key with Clerk                                       | Send the same request again later |
+| `503`                  | byo.fitness is being updated, or can't read its records contract; nothing was saved | Send the same request again later |
 
 ## Device keys
 
-The iPhone app enrolls for a device key that can only import (`fitness:health:import`). The MCP endpoint refuses it. Each installation has one current key. Any older key fails with `401 key_invalid` and Fitness asks Clerk to revoke it.
+The iPhone app enrolls for a device key that can only import (`fitness:health:import`). The MCP endpoint refuses it. Each installation has one current key. Any older key fails with `401 key_invalid` and byo.fitness asks Clerk to revoke it.
 
-Under **Manage account → API keys**, sync key names start with "iPhone sync:". Several iPhones can have the same key name because iOS supplies a generic device name. To stop sync on a particular iPhone, open Fitness on that iPhone and choose **Settings → Apple Health → Disconnect**.
+Under **Manage account → API keys**, sync key names start with "iPhone sync:". Several iPhones can have the same key name because iOS supplies a generic device name. To stop sync on a particular iPhone, open byo.fitness on that iPhone and choose **Settings → Apple Health → Disconnect**.
 
 Device requests use the same format with stricter rules:
 
 - Every weigh-in and workout carries a `ref`: `w:<uuid>` for a weigh-in and `r:<uuid>` for a run, using the HealthKit sample's UUID.
 - Only `weight_body_mass` (or `body_mass`, `weight`) and running workouts are allowed.
 - Timestamps are ISO 8601 with seconds and an offset, such as `2026-11-20T06:10:00+10:00`. A run needs a duration or an end time.
-- A run can carry `details`, what Health recorded during it, as `runDetailsSchema` in `packages/fitness-contracts/src/run-details.ts` describes. Fitness stores them from records contract 11 and, from then, replies with `"runDetails": true`. Send details only after a reply includes it. Leave out what Health didn't provide: a run without distance has no splits and no `m` in its series points. Details sent again for the same run, from this iPhone or another one, replace the values they have and keep every stored value they leave out or send as null. Splits merge by position, series points by time and planned steps by index. A run's first details must match the schema on their own; later ones only once merged. Details that don't match the schema are left out, and the run still syncs. From records contract 18, details carry `distanceMetres`, the workout's total distance in Health. Until Fitness stores 18 it stores the rest of the details without it. A deployment whose `/api/contract` reports a `highest` below 18 doesn't know the field and leaves out details that carry it. **Sync now** sends the last three days' runs again with their details, so the stored details pick up what Health added after a run synced, such as the effort score you give it on Apple Watch.
+- A run can carry `details`, what Health recorded during it, as `runDetailsSchema` in `packages/fitness-contracts/src/run-details.ts` describes. byo.fitness stores them from records contract 11 and, from then, replies with `"runDetails": true`. Send details only after a reply includes it. Leave out what Health didn't provide: a run without distance has no splits and no `m` in its series points. Details sent again for the same run, from this iPhone or another one, replace the values they have and keep every stored value they leave out or send as null. Splits merge by position, series points by time and planned steps by index. A run's first details must match the schema on their own; later ones only once merged. Details that don't match the schema are left out, and the run still syncs. From records contract 18, details carry `distanceMetres`, the workout's total distance in Health. Until byo.fitness stores 18 it stores the rest of the details without it. A deployment whose `/api/contract` reports a `highest` below 18 doesn't know the field and leaves out details that carry it. **Sync now** sends the last three days' runs again with their details, so the stored details pick up what Health added after a run synced, such as the effort score you give it on Apple Watch.
 - `expectedTimezone`, next to `data`, is the timezone a backfill grouped its days in. If the account uses another one, the request fails with `409 timezone_changed` and the current `accountTimezone`, and saves nothing. Regroup the days in that timezone and send them again.
 
-A missing, malformed or repeated ref, an unsupported type or an unreadable value fails the whole request with `400 invalid_device_request`. When Fitness stores a newer records contract than the deployment that answered understands, the request fails with `426` and only the message asking to update the app, and while Fitness can't read its records contract it fails with `503 server_error`; neither saves anything. Otherwise every ref gets one outcome, in order:
+A missing, malformed or repeated ref, an unsupported type or an unreadable value fails the whole request with `400 invalid_device_request`. When byo.fitness stores a newer records contract than the deployment that answered understands, the request fails with `426` and only the message asking to update the app, and while byo.fitness can't read its records contract it fails with `503 server_error`; neither saves anything. Otherwise every ref gets one outcome, in order:
 
 ```json
 {
@@ -83,10 +83,10 @@ A missing, malformed or repeated ref, an unsupported type or an unreadable value
 
 | `result`  | `code`                 | Meaning                                                   |
 | --------- | ---------------------- | --------------------------------------------------------- |
-| `added`   | `new`                  | Fitness saved a new entry                                 |
+| `added`   | `new`                  | byo.fitness saved a new entry                             |
 | `kept`    | `already_imported`     | An earlier sync imported this sample                      |
-| `kept`    | `matched_existing`     | The sample matches an entry already in Fitness            |
-| `kept`    | `removed_in_fitness`   | The entry this sample became was removed in Fitness       |
+| `kept`    | `matched_existing`     | The sample matches an entry already in byo.fitness        |
+| `kept`    | `removed_in_fitness`   | The entry this sample became was removed in byo.fitness   |
 | `kept`    | `date_has_weighin`     | The date already has a weigh-in                           |
 | `kept`    | `duplicate_in_request` | An earlier ref in this request has the same time and type |
 | `skipped` | `future`               | The sample is dated after today                           |
@@ -112,7 +112,7 @@ Too many samples fail with `400 too_many_samples`, and a body over 4 MB with `41
 | ---------------------------- | --------------------------------------------------------------- | --------------------------------------------- |
 | `401 unauthorized`           | No valid OAuth access token for this audience                   | Sign in again                                 |
 | `403 insufficient_scope`     | The token lacks `fitness:health:enroll`                         | Approve iPhone sync when signing in           |
-| `403 client_not_allowed`     | The OAuth application isn't in `FITNESS_DEVICE_CLIENT_IDS`      | Use the bent Fitness application              |
+| `403 client_not_allowed`     | The OAuth application isn't in `FITNESS_DEVICE_CLIENT_IDS`      | Use the byo.fitness application               |
 | `403 not_invited`            | The account isn't on the invitation list                        | Ask the owner for an invitation               |
 | `400 invalid_request`        | The body is wrong                                               | Fix it; the same token can retry              |
 | `409 enrollment_token_used`  | This token was already used                                     | Sign in again                                 |
@@ -133,8 +133,8 @@ Postgres holds the enrollment records, the rate limits and the order of attempts
 ## Turning on enrollment
 
 1. Apply `schema.sql`. The database user needs to read, add, change and remove rows in `fitness_device_enrollments` and `fitness_device_attempt_windows`, read, add and change rows in `fitness_device_sequences`, and `SELECT`, `INSERT` and `UPDATE` on `fitness_accounts`, since `SELECT ... FOR UPDATE` needs `UPDATE`.
-2. In Clerk, create the `fitness:health:enroll` scope. Describe it on the consent screen as "Let an app on your iPhone import Apple Health weigh-ins and runs into Fitness. Imports can match or re-pair runs you've entered, and the app sees your account timezone and the results of each import."
-3. Create a public PKCE OAuth application named Fitness iOS, with redirect URIs `build.bent.fitness://oauth` and `build.bent.fitness.dev://oauth`. Give it `openid`, `offline_access`, `fitness:read`, `fitness:write` and `fitness:health:enroll`. Keep `fitness:health:enroll` out of the dynamic-client and default scopes. Issue its tokens with the MCP endpoint as their audience.
+2. In Clerk, create the `fitness:health:enroll` scope. Describe it on the consent screen as "Let an app on your iPhone import Apple Health weigh-ins and runs into byo.fitness. Imports can match or re-pair runs you've entered, and the app sees your account timezone and the results of each import."
+3. Create a public PKCE OAuth application named byo.fitness iOS, with redirect URIs `build.bent.fitness://oauth` and `build.bent.fitness.dev://oauth`. Give it `openid`, `offline_access`, `fitness:read`, `fitness:write` and `fitness:health:enroll`. Keep `fitness:health:enroll` out of the dynamic-client and default scopes. Issue its tokens with the MCP endpoint as their audience.
 4. Configure the MCP endpoint and scopes in [assistants.md](assistants.md#clerk-setup), with a valid Clerk publishable key and an `sk_test_` or `sk_live_` secret key.
 5. Put the application's ID in `FITNESS_DEVICE_CLIENT_IDS` and set `FITNESS_DEVICE_ENROLLMENT=enabled`.
 

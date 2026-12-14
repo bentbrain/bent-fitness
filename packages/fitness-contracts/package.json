@@ -32,6 +32,7 @@
     "./run-results": "./src/run-results.ts",
     "./ket": "./src/ket.ts",
     "./ket-live": "./src/ket-live.ts",
+    "./wordmark.json": "./src/wordmark.json",
     "./ket-assets/*": "./assets/ket/*",
     "./fonts/*": "./assets/fonts/*",
     "./reports": "./src/reports.ts",

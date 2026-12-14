@@ -230,7 +230,7 @@ const signIn = () =>
   failure(
     401,
     "unauthorized",
-    "Sign in to Fitness from the iPhone app to connect it.",
+    "Sign in to byo.fitness from the iPhone app to connect it.",
   );
 const keyInvalid = () =>
   failure(401, "key_invalid", "This device key is no longer valid.");
@@ -675,7 +675,8 @@ export async function handleDeviceEnroll(request: Request) {
         clerkClient().apiKeys.create({
           name: `iPhone sync: ${deviceName}`,
           subject: userId,
-          description: "Imports Apple Health weigh-ins and runs into Fitness.",
+          description:
+            "Imports Apple Health weigh-ins and runs into byo.fitness.",
           scopes: [fitnessScopes.healthImport],
           claims: {
             kind: deviceKeyKind,

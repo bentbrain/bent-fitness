@@ -134,7 +134,7 @@ describe("signing out", () => {
 
   test("the account error screen says where its sign-out leaves this iPhone's data", async () => {
     expect(accountErrorSignOutNote).toBe(
-      "Signing out here leaves your saved Fitness data on this iPhone; to remove it, sign in and sign out from Settings.",
+      "Signing out here leaves your saved byo.fitness data on this iPhone; to remove it, sign in and sign out from Settings.",
     );
     const app = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
     const screen = app.slice(app.indexOf("function FindAccount()"));
@@ -173,7 +173,7 @@ describe("signing out", () => {
     expect(session.getState()).toEqual({
       status: "signedOut",
       message:
-        "You're signed out, but some of your data on this iPhone could not be removed yet. Fitness tries again each time you open it.",
+        "You're signed out, but some of your data on this iPhone could not be removed yet. byo.fitness tries again each time you open it.",
     });
   });
 
@@ -231,7 +231,7 @@ describe("signing out", () => {
 
   test("the unfinished sign-out screen says the account stays closed and offers Try again", async () => {
     expect(signOutUnfinishedNote).toBe(
-      "Fitness couldn't remove your sign-in from this iPhone, so your account stays closed until it can. The app tries again each time you open it.",
+      "byo.fitness couldn't remove your sign-in from this iPhone, so your account stays closed until it can. The app tries again each time you open it.",
     );
     expect(signOutRetryFailedNote).toBe("Your sign-in is still on this iPhone. Try again in a moment.");
     const app = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
@@ -436,7 +436,7 @@ describe("a sign-out that iOS ends midway", () => {
     expect(values.get(keys.refresh)).toBe("saved");
     expect(kept()).toEqual(before);
     expect(new SignOutNotStarted().message).toBe(
-      "Fitness couldn't update this iPhone's storage, so you're still signed in. Try again.",
+      "byo.fitness couldn't update this iPhone's storage, so you're still signed in. Try again.",
     );
   });
 

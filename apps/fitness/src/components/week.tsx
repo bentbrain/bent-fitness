@@ -200,10 +200,10 @@ function Session({
           motion
           continuous
           size={112}
-          className="absolute top-1/2 right-[14%] -z-10 size-[78px] translate-x-1/2 -translate-y-1/2 -rotate-12 sm:right-[17%] sm:size-28"
+          className="absolute top-1/2 right-[14%] -z-10 size-[78px] translate-x-1/2 -translate-y-1/2 sm:right-[17%] sm:size-28"
         />
         <div className="max-w-[69%]">
-          <div className="mb-3 flex items-center gap-2 text-[11px] font-bold tracking-[.11em] text-volt uppercase">
+          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[.09em] text-volt uppercase">
             <span className="size-1.5 rounded-full bg-volt" />
             {eyebrow}
           </div>

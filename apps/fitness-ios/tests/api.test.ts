@@ -162,7 +162,7 @@ describe("app API client", () => {
     );
     const load = api.loadRecords();
     await expect(load).rejects.toBeInstanceOf(OfflineError);
-    await expect(load).rejects.toThrow("Fitness didn't answer in time. Your changes stay on this iPhone.");
+    await expect(load).rejects.toThrow("byo.fitness didn't answer in time. Your changes stay on this iPhone.");
     expect(stopped).toEqual([true]);
   });
 

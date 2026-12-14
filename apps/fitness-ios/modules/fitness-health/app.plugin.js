@@ -31,7 +31,7 @@ function withFitnessHealth(config, options) {
     if (options.allowLocalNetworking) transport.NSAllowsLocalNetworking = true;
     else delete transport.NSAllowsLocalNetworking;
     plist.NSAppTransportSecurity = transport;
-    plist.NSPhotoLibraryAddUsageDescription = "bent Fitness saves the share cards and flyover videos you choose to Photos.";
+    plist.NSPhotoLibraryAddUsageDescription = "byo.fitness saves the share cards and flyover videos you choose to Photos.";
     const schemes = new Set(plist.LSApplicationQueriesSchemes ?? []);
     schemes.add("instagram-stories");
     plist.LSApplicationQueriesSchemes = [...schemes];

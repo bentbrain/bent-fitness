@@ -1611,7 +1611,7 @@ export const editCopy = {
   locked:
     "Past days and days with a recorded or started session stay as they are.",
   newer:
-    "This change needs a newer version of bent Fitness. Try again after it updates.",
+    "This change needs a newer version of byo.fitness. Try again after it updates.",
 };
 
 export function extraSessionLocked(

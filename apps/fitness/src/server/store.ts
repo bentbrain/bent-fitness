@@ -375,7 +375,7 @@ export async function decideProposal(
         await sql`SELECT id,revision,data,updated_at FROM ${t.records} WHERE owner_id=${owner} AND id=${settingsId} AND deleted=false`;
       const record = row ? entry(row) : null;
       if (record?.data.kind !== "settings")
-        throw new StoreRuleError("Set up Fitness before accepting a plan.");
+        throw new StoreRuleError("Set up byo.fitness before accepting a plan.");
       if (record.revision !== decision.reviewedRevision)
         throw new ProposalReviewStale(
           "Your settings changed after you opened this plan. Check its changes again before accepting.",
@@ -807,7 +807,7 @@ export function compactEarlierMarkers(
       AND result->'undo'->>'connectionId'=${connectionId} AND id<>${id}`;
 }
 const savedEarlier =
-  "An earlier version of Fitness saved this request. Check the entry in Fitness before sending it again.";
+  "An earlier version of byo.fitness saved this request. Check the entry in byo.fitness before sending it again.";
 
 /**
  * How many days an assistant request's receipt keeps its result, so an
@@ -820,7 +820,7 @@ const savedEarlier =
  * proposal's, stays.
  */
 export const receiptRetentionDays = 30;
-const resultExpired = `Fitness saved this request more than ${receiptRetentionDays} days ago and answers retries with its result for ${receiptRetentionDays} days. Check the entries in Fitness, and send a new request ID to make another change.`;
+const resultExpired = `byo.fitness saved this request more than ${receiptRetentionDays} days ago and answers retries with its result for ${receiptRetentionDays} days. Check the entries in byo.fitness, and send a new request ID to make another change.`;
 /** The most receipts one save compacts, so each save's cost stays small. */
 const compactPerSave = 20;
 /**
@@ -1817,7 +1817,7 @@ async function saveWithin(
   }
   if (request.data && requiredContract(request.data) > minimum)
     throw new StoreRuleError(
-      "This change uses fields the bent Fitness app can't read yet. Remove them and try again.",
+      "This change uses fields the byo.fitness app can't read yet. Remove them and try again.",
     );
   const [row] =
     await sql`SELECT id,revision,data,updated_at,deleted FROM ${t.records} WHERE owner_id=${owner} AND id=${request.id}`;

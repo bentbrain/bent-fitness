@@ -25,7 +25,7 @@ import { Symbol } from "../../ui/Symbol";
 import { AppText } from "../../ui/Text";
 
 const { connect, conversation, review } = assistantSetupCopy;
-const websiteError = "Fitness could not open the website. Try again.";
+const websiteError = "byo.fitness could not open the website. Try again.";
 
 /** Settings → Planning profile → Set up with an assistant. */
 export function AssistantSetupScreen({ route }: StaticScreenProps<{ endpoint: string | null }>) {
@@ -157,7 +157,7 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
               label={review.action}
               icon="safari"
               fullWidth
-              accessibilityHint="Opens the Fitness website"
+              accessibilityHint="Opens the byo.fitness website"
               onPress={() => {
                 setError("");
                 // The review page opens in a browser over the app, so load

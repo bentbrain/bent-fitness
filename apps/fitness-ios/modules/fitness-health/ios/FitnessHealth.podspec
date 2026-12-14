@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name           = 'FitnessHealth'
   s.version        = '0.1.0'
-  s.summary        = 'Reads Apple Health weigh-ins and runs and sends them to Fitness.'
-  s.description    = 'The sync engine for bent Fitness: HealthKit queries, the device key and the import client.'
+  s.summary        = 'Reads Apple Health weigh-ins and runs and sends them to byo.fitness.'
+  s.description    = 'The sync engine for byo.fitness: HealthKit queries, the device key and the import client.'
   s.author         = 'bent.build'
   s.homepage       = 'https://fitness.bent.build'
   s.license        = { :type => 'UNLICENSED' }

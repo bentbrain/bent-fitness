@@ -1,17 +1,17 @@
-# bent Fitness
+# byo.fitness
 
-Fitness plans the week's workouts, guides each session, logs food and tracks progress. The website runs at [fitness.bent.build](https://fitness.bent.build) and the iPhone app, bent Fitness, ships through TestFlight.
+Plan your week, record workouts and track meals in byo.fitness. Connect your own AI assistant to log food or propose a training plan. The website runs at [fitness.bent.build](https://fitness.bent.build) and the iPhone app, byo.fitness, ships through TestFlight.
 
-[Fitness guides](https://fitness.bent.build/docs) · [Connect an assistant and browse MCP tools](https://fitness.bent.build/docs/mcp)
+[byo.fitness guides](https://fitness.bent.build/docs) · [Connect an assistant and browse MCP tools](https://fitness.bent.build/docs/mcp)
 
 | Workspace                                        | Contents                                                                                                                           |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | [`apps/fitness`](apps/fitness/README.md)         | The website and its API, built with TanStack Start and deployed on Vercel                                                          |
 | [`apps/fitness-ios`](apps/fitness-ios/README.md) | The native Expo iPhone app, with its Apple Watch app, widgets, Live Activity and Apple Health sync                                 |
 | `packages/fitness-contracts`                     | The schemas, domain rules, week rules, progress summaries, exercise catalogue and guides that the website and the iPhone app share |
-| `packages/design-tokens`                         | The bent font, cobalt accents, backgrounds, border width and square corners                                                        |
+| `packages/design-tokens`                         | Telemetry colours, typography, borders and corner radii                                                                            |
 | `packages/ui`                                    | Shared React controls                                                                                                              |
-| `assets/fitness`                                 | Ket's Blender model and its render and export scripts                                                                              |
+| `assets/fitness`                                 | Bounce artwork, motion and app icon exports                                                                                        |
 
 The website and the iPhone app share their wording, layout, interactions and rules. `.agents/skills/fitness-platform-parity` describes how a user-visible change reaches both.
 

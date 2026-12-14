@@ -38,7 +38,7 @@ function EyebrowSkeleton({ className }: { className?: string }) {
   return <Skeleton className={cn("mb-2 h-3.5 w-24", className)} />;
 }
 
-/** The page's title, with Ket, and anything beside it. */
+/** The page's title, with Bounce, and anything beside it. */
 function Header({
   title,
   className,

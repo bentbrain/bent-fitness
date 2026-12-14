@@ -54,7 +54,7 @@ const attempt = <T>(work: () => T | Promise<T>) => Promise.resolve().then(work);
 /** Clerk refused the refresh token, so the user must sign in again. */
 export class SessionExpired extends Error {
   constructor() {
-    super("Your Fitness sign-in ended. Sign in again to continue.");
+    super("Your byo.fitness sign-in ended. Sign in again to continue.");
   }
 }
 /** Thrown by `OAuthClient.refresh` when Clerk refused the token. */
@@ -473,7 +473,7 @@ export class Session {
    * Keychain keeps it, the record stops `restore()` from opening it and the
    * state is `signOutUnfinished` until `finishSignOut` deletes it.
    */
-  private async end(message = "Your Fitness sign-in ended. Sign in again to continue.") {
+  private async end(message = "Your byo.fitness sign-in ended. Sign in again to continue.") {
     this.close({ status: "signingOut" });
     const generation = this.current;
     const { token, removed } = await this.exclusive(() => this.removeSignIn());
@@ -645,7 +645,7 @@ export class Session {
       await cleanup();
     } catch {
       message =
-        "You're signed out, but some of your data on this iPhone could not be removed yet. Fitness tries again each time you open it.";
+        "You're signed out, but some of your data on this iPhone could not be removed yet. byo.fitness tries again each time you open it.";
     }
     // A retry while `cleanup` ran may have deleted the sign-in already.
     const done = removed || (await this.exclusive(() => this.signOutPending())) === false;

@@ -6,11 +6,11 @@ import { textLinkVariants } from "../components/ui/text-link";
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy · bent Fitness · bent.build" },
+      { title: "Privacy · byo.fitness" },
       {
         name: "description",
         content:
-          "What the bent Fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data, what AI assistants you connect can read and how to disconnect, sign out or delete it.",
+          "What the byo.fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data, what AI assistants you connect can read and how to disconnect, sign out or delete it.",
       },
     ],
   }),
@@ -26,25 +26,26 @@ function Privacy() {
   return (
     <PublicPage className="content-start gap-3.5 pt-10 pb-16">
       <PublicTitle ket="default" className="mb-2">
-        bent Fitness privacy
+        byo.fitness privacy
       </PublicTitle>
       <p className={text}>
-        bent Fitness is the iPhone app for your Fitness account at
+        The byo.fitness iPhone app connects to your account at
         fitness.bent.build. You use it to plan and log training, food and
         bodyweight, and it can send your Apple Health weigh-ins and runs to the
         same account. This page covers what it reads, where that data goes, how
         it is kept and how to remove it.
       </p>
 
-      <h2 className={heading}>Your Fitness account in the app</h2>
+      <h2 className={heading}>Your byo.fitness account in the app</h2>
       <p className={text}>
-        When you sign in, you approve the app to read and change your Fitness
-        account: workouts, runs, meals, saved meals, weigh-ins, settings and
-        equipment photos. Everything you enter in the app is saved to your
-        account at fitness.bent.build. Clerk manages sign-in and stores your
-        account ID, email address and any first or last name you provide. If you
-        enter your age in Fitness, the app uses it to estimate your heart-rate
-        zones. The app keeps its sign-in in the Keychain on that iPhone only.
+        When you sign in, you approve the app to read and change your
+        byo.fitness account: workouts, runs, meals, saved meals, weigh-ins,
+        settings and equipment photos. Everything you enter in the app is saved
+        to your account at fitness.bent.build. Clerk manages sign-in and stores
+        your account ID, email address and any first or last name you provide.
+        If you enter your age in byo.fitness, the app uses it to estimate your
+        heart-rate zones. The app keeps its sign-in in the Keychain on that
+        iPhone only.
       </p>
       <p className={text}>
         So the app opens without a connection, it keeps a copy of your account
@@ -56,9 +57,9 @@ function Privacy() {
         values that were still waiting are deleted too; the app warns you first
         and offers to export them. If your account doesn't open, Sign out on
         that screen ends the sign-in and leaves that copy on the iPhone; sign in
-        and sign out from Settings to remove it. When Fitness has been updated
-        and the app asks you to update it, install the current version first,
-        then sign in and sign out from Settings to remove the copy.
+        and sign out from Settings to remove it. When byo.fitness has been
+        updated and the app asks you to update it, install the current version
+        first, then sign in and sign out from Settings to remove the copy.
       </p>
 
       <h2 className={heading}>The Apple Watch companion</h2>
@@ -68,8 +69,9 @@ function Privacy() {
         Connectivity. The watch can show the last plan or workout it received
         while your iPhone is out of reach. It shows food totals through the end
         of the day in your account's time zone. Set results and workout actions
-        go back to the iPhone, which saves them to your Fitness account. Signing
-        out clears the watch's copy when it receives the update from the iPhone.
+        go back to the iPhone, which saves them to your byo.fitness account.
+        Signing out clears the watch's copy when it receives the update from the
+        iPhone.
       </p>
 
       <h2 className={heading}>What Apple Health sync reads</h2>
@@ -98,7 +100,7 @@ function Privacy() {
         details you share.
       </p>
       <p className={text}>
-        Once your Fitness account stores run details, the app sends each run
+        Once your byo.fitness account stores run details, the app sends each run
         with a summary of the details you allow Apple Health to share, for the
         run breakdown on the website and in the app: moving and total time,
         kilometre splits, each planned step's result, average and maximum heart
@@ -116,23 +118,24 @@ function Privacy() {
         it. A card or video that shows the route shows where you ran. Flyover
         requests 3D map and satellite imagery of the area from Apple Maps. To
         save a card or video to Photos, the iPhone asks for permission to add to
-        your library. For equipment photos, Fitness reads only the images you
-        select.
+        your library. For equipment photos, byo.fitness reads only the images
+        you select.
       </p>
       <p className={text}>
-        During a strength workout, Fitness on Apple Watch records the workout in
-        Apple Health with your permission. It reads heart rate and active energy
-        to show them on the watch, and saves the strength workout with its
-        active energy to Apple Health when the workout ends. These details stay
-        in Apple Health and aren't sent to your Fitness account.
+        During a strength workout, byo.fitness on Apple Watch records the
+        workout in Apple Health with your permission. It reads heart rate and
+        active energy to show them on the watch, and saves the strength workout
+        with its active energy to Apple Health when the workout ends. These
+        details stay in Apple Health and aren't sent to your byo.fitness
+        account.
       </p>
       <p className={text}>
-        During a structured run, Fitness on Apple Watch reads running distance
-        to track steps and give pace feedback. With your permission, it saves
-        the workout and completed steps to Apple Health. If you grant location
-        access, the Watch saves the GPS route to Apple Health too. The route
-        stays in Apple Health. If you connect Apple Health sync in Settings,
-        Fitness imports the run with the summary described above.
+        During a structured run, byo.fitness on Apple Watch reads running
+        distance to track steps and give pace feedback. With your permission, it
+        saves the workout and completed steps to Apple Health. If you grant
+        location access, the Watch saves the GPS route to Apple Health too. The
+        route stays in Apple Health. If you connect Apple Health sync in
+        Settings, byo.fitness imports the run with the summary described above.
       </p>
 
       <h2 className={heading}>Where it goes</h2>
@@ -147,25 +150,25 @@ function Privacy() {
       <p className={text}>
         When you connect Apple Health in the app's Settings, the app uses your
         sign-in, which includes approval for iPhone sync, to get a device key
-        from Fitness. The request includes a random ID the app made for this
+        from byo.fitness. The request includes a random ID the app made for this
         installation and the generic device name iOS provides, such as "iPhone".
-        Fitness uses that name in the key's label. That key can import
+        byo.fitness uses that name in the key's label. That key can import
         weigh-ins, runs and run details into your account and do nothing else:
       </p>
       <ul className={list}>
         <li>
-          Fitness saves each new weigh-in and run as an entry. A weigh-in or run
-          that matches one you already entered stays linked to your entry.
+          byo.fitness saves each new weigh-in and run as an entry. A weigh-in or
+          run that matches one you already entered stays linked to your entry.
         </li>
         <li>
           Importing a run can change which of your entered runs an earlier
           Health run is paired with, the same way any Apple Health import does.
-          When a closer match takes an entered run, Fitness saves the earlier
-          Health run as its own entry.
+          When a closer match takes an entered run, byo.fitness saves the
+          earlier Health run as its own entry.
         </li>
         <li>
           Each reply tells the app your account timezone and, for each sample it
-          sent, whether Fitness added it, already had it or skipped it.
+          sent, whether byo.fitness added it, already had it or skipped it.
         </li>
         <li>
           The key cannot read your meals, training, notes or other entries, and
@@ -175,21 +178,22 @@ function Privacy() {
 
       <h2 className={heading}>AI assistants</h2>
       <p className={text}>
-        Fitness shares your data with an AI assistant only after you connect it.
-        You add the Fitness connector in the assistant, sign in to Fitness and
-        approve the permissions Fitness asks for. The company that runs the
-        assistant then receives what the assistant reads from Fitness and
-        handles it under its own privacy policy. Review the permissions and that
-        policy before you approve.
+        byo.fitness shares your data with an AI assistant only after you connect
+        it. You add the byo.fitness connector in the assistant, sign in to
+        byo.fitness and approve the permissions byo.fitness asks for. The
+        company that runs the assistant then receives what the assistant reads
+        from byo.fitness and handles it under its own privacy policy. Review the
+        permissions and that policy before you approve.
       </p>
       <ul className={list}>
         <li>
           Permission to read your entries includes weigh-ins and runs imported
           from Apple Health. The assistant can read each weigh-in's date and
           weight, each run's date, duration, distance and notes, and totals and
-          averages worked out from them. When an import creates a run, Fitness
-          adds the note "Apple Health". If it matches a run you already logged,
-          Fitness keeps your original note and the assistant can read it.
+          averages worked out from them. When an import creates a run,
+          byo.fitness adds the note "Apple Health". If it matches a run you
+          already logged, byo.fitness keeps your original note and the assistant
+          can read it.
         </li>
         <li>
           Plan access adds your goal, routines, equipment and any limitations
@@ -207,41 +211,42 @@ function Privacy() {
           permissions. Keep keys out of chats.
         </li>
         <li>
-          To stop sharing, remove the Fitness connection in the assistant or
+          To stop sharing, remove the byo.fitness connection in the assistant or
           revoke the key under Manage account → API keys. Data an assistant has
           already read stays with its provider under that provider's policy.
         </li>
         <li>
-          An AI agent built into your browser can read the Fitness page you have
-          open, including any run details it shows, and Fitness pages let it use
-          their controls.
+          An AI agent built into your browser can read the byo.fitness page you
+          have open, including any run details it shows, and byo.fitness pages
+          let it use their controls.
         </li>
       </ul>
 
       <h2 className={heading}>How it is kept</h2>
       <p className={text}>
-        Fitness stores your entries in a private database for your account. For
-        each Health sample it has synced, it keeps the sample's time, the entry
-        it became or matched, and for runs the distance and duration, so a later
-        sync never adds the same sample twice. Entries stay until you change or
-        remove them in Fitness, and removing a run removes its details. When the
-        app connects, Fitness records a digest of the one-time sign-in token so
-        the token cannot be used again. Once a record is more than two days old
-        and its device key can no longer import, Fitness deletes it the next
-        time any iPhone connects. Fitness keeps each installation ID with your
-        account until you delete the account, so a new connection from the same
-        iPhone replaces its earlier key.
+        byo.fitness stores your entries in a private database for your account.
+        For each Health sample it has synced, it keeps the sample's time, the
+        entry it became or matched, and for runs the distance and duration, so a
+        later sync never adds the same sample twice. Entries stay until you
+        change or remove them in byo.fitness, and removing a run removes its
+        details. When the app connects, byo.fitness records a digest of the
+        one-time sign-in token so the token cannot be used again. Once a record
+        is more than two days old and its device key can no longer import,
+        byo.fitness deletes it the next time any iPhone connects. byo.fitness
+        keeps each installation ID with your account until you delete the
+        account, so a new connection from the same iPhone replaces its earlier
+        key.
       </p>
       <p className={text}>
-        Fitness keeps equipment photos in private Cloudflare R2 storage that
-        only Fitness can read, under names that don't identify you, and shows
-        each photo only to your account. Removing a photo or deleting your
+        byo.fitness keeps equipment photos in private Cloudflare R2 storage that
+        only byo.fitness can read, under names that don't identify you, and
+        shows each photo only to your account. Removing a photo or deleting your
         account deletes it from that storage too.
       </p>
       <p className={text}>
-        When you report a problem with an exercise illustration, Fitness keeps
-        the exercise, the version of the illustration you were viewing, the
-        reason you chose, your note and when you sent it, linked to your
+        When you report a problem with an exercise illustration, byo.fitness
+        keeps the exercise, the version of the illustration you were viewing,
+        the reason you chose, your note and when you sent it, linked to your
         account. The app owner's list of reports leaves out the accounts that
         sent them, and the owner marks each report resolved once the
         illustration has been checked. Reports stay with your account and are
@@ -258,13 +263,13 @@ function Privacy() {
       <ul className={list}>
         <li>
           Disconnect under Settings → Apple Health stops syncing and clears the
-          app's sync progress on the iPhone straight away, then asks Fitness to
-          revoke the device key. If that request does not go through, for
+          app's sync progress on the iPhone straight away, then asks byo.fitness
+          to revoke the device key. If that request does not go through, for
           example while the iPhone is offline, the app asks again when it next
-          opens, comes to the foreground or is unlocked, after any wait Fitness
-          asked for. If Fitness replies that the key is not an iPhone sync key,
-          the app stops asking and shows a notice to revoke it yourself in
-          Fitness under Manage account → API keys.
+          opens, comes to the foreground or is unlocked, after any wait
+          byo.fitness asked for. If byo.fitness replies that the key is not an
+          iPhone sync key, the app stops asking and shows a notice to revoke it
+          yourself in byo.fitness under Manage account → API keys.
         </li>
         <li>
           You can also revoke a key under Manage account → API keys. Sync key
@@ -274,12 +279,12 @@ function Privacy() {
         </li>
         <li>
           To stop the app reading Health data, open the Health app, tap your
-          profile picture, choose Apps under Privacy, then bent Fitness, and
-          turn off each type.
+          profile picture, choose Apps under Privacy, then byo.fitness, and turn
+          off each type.
         </li>
         <li>
-          Weigh-ins and runs already imported stay in Fitness after you
-          disconnect. Remove them in Fitness from Progress → Bodyweight and
+          Weigh-ins and runs already imported stay in byo.fitness after you
+          disconnect. Remove them in byo.fitness from Progress → Bodyweight and
           Progress → History. Settings → Export account data and photos
           downloads everything your account holds.
         </li>
@@ -294,9 +299,9 @@ function Privacy() {
             Delete account
           </Link>{" "}
           to permanently remove your sign-in and the data stored for your
-          account. Fitness keeps a one-way digest of the old account ID to
+          account. byo.fitness keeps a one-way digest of the old account ID to
           prevent queued sync from recreating the account. To remove offline
-          copies, sign out of the iPhone app and clear Fitness site data in
+          copies, sign out of the iPhone app and clear byo.fitness site data in
           other browsers.
         </li>
       </ul>

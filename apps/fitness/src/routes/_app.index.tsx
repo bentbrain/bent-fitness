@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_app/")({
     routineId: z.uuid().optional().catch(undefined).parse(search.routineId),
     sessionId: z.uuid().optional().catch(undefined).parse(search.sessionId),
   }),
-  head: () => ({ meta: [{ title: "Week · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "Week · byo.fitness" }] }),
   pendingComponent: WeekSkeleton,
   component: Screen,
 });

@@ -9,9 +9,9 @@ import {
   targetStatus,
 } from "../src/food-rings";
 
-// Liam's ring colours on the page, in light and dark mode.
-const light = { fade: "#f4f4f0", mode: "light" } as const;
-const dark = { fade: "#0b0c09", mode: "dark" } as const;
+// Ring colours against the snow and graphite page backgrounds.
+const light = { fade: "#f4f9fa", mode: "light" } as const;
+const dark = { fade: "#10151a", mode: "dark" } as const;
 const kcal = { colour: "#1288b2", ...light };
 const kcalOver = { colour: "#e11d48", ...light };
 const kcalOverDark = { colour: "#fb7185", ...dark };
@@ -146,9 +146,9 @@ describe("ringLaps", () => {
   test("under the target, the lap fades from a pale start to its colour", () => {
     const { start, arcs, ends } = ringLaps(0.5, kcal);
     // 73% of the way from the colour to the page.
-    expect(start).toEqual({ angle: 0, colour: "#b7d7df" });
+    expect(start).toEqual({ angle: 0, colour: "#b7dae7" });
     expect(arcs.length).toBe(120);
-    expect(arcs[0]).toEqual({ from: 0, to: 2.1, colour: "#b7d7df" });
+    expect(arcs[0]).toEqual({ from: 0, to: 2.1, colour: "#b7dae7" });
     expect(arcs.at(-1)).toEqual({ from: 178.5, to: 180, colour: "#1489b3" });
     expect(ends).toEqual([{ angle: 180, colour: "#1288b2" }]);
   });
@@ -182,22 +182,22 @@ describe("ringLaps", () => {
   test("laps multiply where they overlap in light mode", () => {
     const { start, arcs, ends } = ringLaps(1.3, kcalOver);
     expect(start).toBe(null);
-    expect(arcs[0]?.colour).toBe("#e08895");
+    expect(arcs[0]?.colour).toBe("#e08da0");
     // Under the second lap at 90°, and past its end at 150°.
-    expect(arcs[60]).toEqual({ from: 90, to: 92.1, colour: "#d73f59" });
-    expect(arcs[100]?.colour).toBe("#eeabb7");
+    expect(arcs[60]).toEqual({ from: 90, to: 92.1, colour: "#d7415e" });
+    expect(arcs[100]?.colour).toBe("#eeafbe");
     expect(arcs.at(-1)?.colour).toBe("#e11e49");
     expect(ends.length).toBe(1);
     expect(ends[0]?.angle).toBeCloseTo(108);
-    expect(ends[0]?.colour).toBe("#d21536");
+    expect(ends[0]?.colour).toBe("#d21538");
   });
 
   test("laps screen where they overlap in dark mode", () => {
     const { arcs, ends } = ringLaps(1.3, kcalOverDark);
-    expect(arcs[0]?.colour).toBe("#81484e");
-    expect(arcs[60]?.colour).toBe("#cf707e");
-    expect(arcs[100]?.colour).toBe("#5c2e33");
-    expect(ends[0]?.colour).toBe("#fc889b");
+    expect(arcs[0]?.colour).toBe("#865362");
+    expect(arcs[60]?.colour).toBe("#d17789");
+    expect(arcs[100]?.colour).toBe("#5f343e");
+    expect(ends[0]?.colour).toBe("#fc8ca1");
   });
 
   test("draws four laps at most and leaves the rest to the note", () => {
@@ -205,7 +205,7 @@ describe("ringLaps", () => {
     expect(most.beyond).toBe(false);
     expect(most.ends.length).toBe(1);
     expect(most.ends[0]?.angle).toBeCloseTo(288);
-    expect(most.ends[0]?.colour).toBe("#a80209");
+    expect(most.ends[0]?.colour).toBe("#a8020a");
     const four = ringLaps(4, kcalOver);
     expect(four.ends).toEqual([]);
     expect(ringLaps(5.1, kcalOver)).toEqual({ ...four, beyond: true });

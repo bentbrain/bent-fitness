@@ -264,7 +264,7 @@ test.skipIf(!servesDetails)(
 );
 
 test.skipIf(!configured || appContract < workoutDistanceContract)(
-  "the workout's total distance is stored once Fitness stores records contract 18",
+  "the workout's total distance is stored once byo.fitness stores records contract 18",
   async () => {
     const withDistance = { ...details, distanceMetres: 5412.4 };
     await storeContractForTests(workoutDistanceContract - 1);
@@ -422,7 +422,7 @@ test.skipIf(!servesDetails)(
 );
 
 test.skipIf(!servesDetails)(
-  "details Fitness can't read are left out and the run still syncs",
+  "details byo.fitness can't read are left out and the run still syncs",
   async () => {
     await storeContractForTests(runDetailsContract);
     const reply = await sync([

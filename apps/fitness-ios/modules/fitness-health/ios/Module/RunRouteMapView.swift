@@ -182,7 +182,7 @@ final class RunRouteMapView: ExpoView {
     let to = projected[located.index]
     let through = CGFloat(located.through)
     let point = CGPoint(x: from.x + (to.x - from.x) * through, y: from.y + (to.y - from.y) * through)
-    let volt = colors.scrub.flatMap(UIColor.init(hex:)) ?? .systemYellow
+    let volt = colors.scrub.flatMap(UIColor.init(hex:)) ?? .systemCyan
     halo.fillColor = volt.withAlphaComponent(0.35).cgColor
     dot.fillColor = volt.cgColor
     dot.strokeColor = (colors.scrubRing.flatMap(UIColor.init(hex:)) ?? .black).cgColor

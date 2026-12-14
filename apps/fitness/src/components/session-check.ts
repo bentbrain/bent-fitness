@@ -55,4 +55,4 @@ export function useSignedInSession() {
 
 /** What a page says when Clerk can't load to check the sign-in. */
 export const sessionCheckFailed =
-  "Fitness couldn't check your sign-in. Check your connection, then reload the page.";
+  "byo.fitness couldn't check your sign-in. Check your connection, then reload the page.";

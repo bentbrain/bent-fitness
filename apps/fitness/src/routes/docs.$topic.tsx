@@ -10,7 +10,7 @@ export const Route = createFileRoute("/docs/$topic")({
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: `${loaderData?.title ?? "Guides"} · bent Fitness` },
+      { title: `${loaderData?.title ?? "Guides"} · byo.fitness` },
       { name: "description", content: loaderData?.summary },
     ],
   }),

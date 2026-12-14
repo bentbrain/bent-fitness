@@ -174,7 +174,7 @@ private struct WorkoutView: View {
           if let snapshot = phone.snapshot {
             today(snapshot)
           } else {
-            Text("Open Fitness on iPhone").font(.headline)
+            Text("Open byo.fitness on iPhone").font(.headline)
           }
         }
         if runMessage == nil, phoneMessage == nil, !phone.reachable, phone.snapshot?.scope != nil {

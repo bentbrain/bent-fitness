@@ -189,7 +189,7 @@ test.skipIf(!configured)(
     expect(reply.status).toBe(503);
     expect(await reply.json()).toEqual({
       error:
-        "This deployment doesn't understand the records contract Fitness stores.",
+        "This deployment doesn't understand the records contract byo.fitness stores.",
     });
   },
 );
@@ -208,7 +208,7 @@ test.skipIf(!configured)(
     const reply = await handleContractStatus();
     expect(reply.status).toBe(503);
     expect(await reply.json()).toEqual({
-      error: "Fitness can't read its records contract. Try again shortly.",
+      error: "byo.fitness can't read its records contract. Try again shortly.",
     });
   },
 );
@@ -340,7 +340,8 @@ test.skipIf(!configured)(
     const refused = {
       status: 503,
       body: {
-        error: "Fitness can't read its records contract. Try again shortly.",
+        error:
+          "byo.fitness can't read its records contract. Try again shortly.",
       },
     };
     try {
@@ -419,7 +420,7 @@ test.skipIf(!configured)(
     expect(await loadServed(owner, 4)).toMatchObject({ contract: 4 });
     await expect(saveRecord(owner, change(1), 5)).rejects.toThrow(
       new StoreRuleError(
-        "This change uses fields the bent Fitness app can't read yet. Remove them and try again.",
+        "This change uses fields the byo.fitness app can't read yet. Remove them and try again.",
       ),
     );
     const raised = await raiseStored(new Pool(database()), 5, 15);
@@ -864,7 +865,7 @@ test.skipIf(!configured)(
       const missing = await browserExport(owner);
       expect(missing.status).toBe(503);
       expect(await missing.text()).toBe(
-        "Fitness can't read its records contract. Try again shortly.",
+        "byo.fitness can't read its records contract. Try again shortly.",
       );
     } finally {
       await storeContractForTests(4);
@@ -2178,7 +2179,7 @@ test.skipIf(!configured)(
     expect(reply.status).toBe(503);
     expect(await reply.json()).toEqual({
       error:
-        "This deployment doesn't understand the records contract Fitness stores.",
+        "This deployment doesn't understand the records contract byo.fitness stores.",
     });
     const result = await raiseWith(raiseArgs(String(appContract + 1)), real);
     expect(result).toEqual({

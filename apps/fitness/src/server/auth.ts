@@ -440,27 +440,29 @@ async function requireTokenOwner(request: Request, accepts: BearerToken[]) {
     if (check.error !== undefined) throw check.error;
     throw new AgentAuthError(
       accepts.includes("oauth_token")
-        ? "Connect with your Fitness account."
-        : "Send a Fitness API key as the bearer token.",
+        ? "Connect with your byo.fitness account."
+        : "Send a byo.fitness API key as the bearer token.",
     );
   }
   const { bearer } = check;
   const userId = bearer.userId;
   if (!userId?.startsWith("user_"))
-    throw new AgentAuthError("Use a token that belongs to a Fitness account.");
+    throw new AgentAuthError(
+      "Use a token that belongs to a byo.fitness account.",
+    );
   if (bearer.scopes.includes(fitnessScopes.healthImport))
     throw new AgentScopeError(
-      "This key only imports Apple Health data. Connect with Fitness read or write access.",
+      "This key only imports Apple Health data. Connect with byo.fitness read or write access.",
     );
   const access = agentAccess(bearer.tokenType, bearer.scopes);
   if (!access.read && !access.write && !access.targets && !access.plan)
     throw new AgentScopeError(
-      "Approve Fitness read or write access for this connection.",
+      "Approve byo.fitness read or write access for this connection.",
     );
   const owner = await eligibleOwner(userId);
   if (!owner) throw new AgentAuthError(accountAccessMessage());
   const id = bearer.tokenType === "oauth_token" ? bearer.clientId : bearer.id;
-  if (!id) throw new AgentAuthError("Reconnect with your Fitness account.");
+  if (!id) throw new AgentAuthError("Reconnect with your byo.fitness account.");
   const connection: AgentConnection = {
     ...access,
     ...(bearer.tokenType === "oauth_token"
@@ -531,7 +533,7 @@ export async function authenticateImport(
     }
     return fail({
       status: 401,
-      error: "Send a Fitness API key as the bearer token.",
+      error: "Send a byo.fitness API key as the bearer token.",
       code: check.failure === "invalid" ? "key_invalid" : "unauthorized",
     });
   }
@@ -540,7 +542,7 @@ export async function authenticateImport(
   if (!userId?.startsWith("user_"))
     return fail({
       status: 401,
-      error: "Use a token that belongs to a Fitness account.",
+      error: "Use a token that belongs to a byo.fitness account.",
       code: "unauthorized",
     });
   const device = bearer.scopes.includes(fitnessScopes.healthImport);
@@ -548,7 +550,7 @@ export async function authenticateImport(
   if (!device && !access.read && !access.write)
     return fail({
       status: 403,
-      error: "Approve Fitness read or write access for this connection.",
+      error: "Approve byo.fitness read or write access for this connection.",
     });
   let owner: string | null;
   try {

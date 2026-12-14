@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import { Link } from "@tanstack/react-router";
+import wordmark from "@bent/fitness-contracts/wordmark.json";
 import { cn } from "@bent/ui/utils";
 import { Ket } from "../ket";
 import { textLinkVariants } from "./text-link";
@@ -35,7 +36,7 @@ export function PublicPage({ className, ...props }: ComponentProps<"main">) {
 }
 
 /**
- * The signed-out page's heading, larger than a screen's title, with Ket
+ * The signed-out page's heading, larger than a screen's title, with Bounce
  * beside it when `ket` is given.
  */
 export function PublicTitle({
@@ -81,34 +82,37 @@ export function PublicText({ className, ...props }: ComponentProps<"p">) {
   );
 }
 
-/**
- * The bent/fitness wordmark in monospace, with the slash in the emphasis
- * colour unless `slash` is false. `before` sits ahead of it, such as Ket.
- */
+/** Use the same outlined letters as the app launch screen and share cards. */
 export function Wordmark({
   className,
-  slash = true,
   before,
   ...props
-}: Omit<ComponentProps<"div">, "children"> & {
-  slash?: boolean;
-  before?: ReactNode;
-}) {
+}: Omit<ComponentProps<"span">, "children"> & { before?: ReactNode }) {
   return (
-    <div
+    <span
       data-slot="wordmark"
       className={cn(
-        "font-mono text-base font-[650] tracking-[-0.04em] text-foreground no-underline",
-        before && "inline-flex items-center",
+        "inline-flex items-center text-xl text-foreground no-underline",
         className,
       )}
       {...props}
     >
       {before}
-      bent
-      {slash ? <span className="px-0.5 text-emphasis">/</span> : "/"}
-      fitness
-    </div>
+      <svg
+        role="img"
+        aria-label="byo.fitness"
+        viewBox={wordmark.viewBox}
+        className="h-[0.93em] w-auto fill-current"
+        fillRule="evenodd"
+      >
+        <path d={wordmark.letters} />
+        <path
+          data-slot="brand-dot"
+          className="fill-emphasis"
+          d={wordmark.dot}
+        />
+      </svg>
+    </span>
   );
 }
 

@@ -76,7 +76,7 @@ export function SyncDetails() {
   function discardRejected() {
     Alert.alert(
       "Discard the refused change?",
-      "Fitness refused this change, so it can't be saved. Export the pending changes first to keep a copy.",
+      "byo.fitness refused this change, so it can't be saved. Export the pending changes first to keep a copy.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Discard change", style: "destructive", onPress: () => void sync.discardRejected() },
@@ -92,7 +92,7 @@ export function SyncDetails() {
         <ValueRow label="Changes waiting on this iPhone" value={String(sync.pending)} testID="sync-details-pending" />
       </ListSection>
       {sync.online ? null : (
-        <Notice tone="warning">Changes stay on this iPhone and save when Fitness can be reached.</Notice>
+        <Notice tone="warning">Changes stay on this iPhone and save when byo.fitness can be reached.</Notice>
       )}
       {sync.error ? (
         <Notice tone="danger" testID="sync-details-error">

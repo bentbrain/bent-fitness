@@ -17,7 +17,7 @@ import { textLinkVariants } from "../components/ui/text-link";
 
 export const Route = createFileRoute("/_app/setup-assistant")({
   head: () => ({
-    meta: [{ title: "Set up with an assistant · bent Fitness" }],
+    meta: [{ title: "Set up with an assistant · byo.fitness" }],
   }),
   pendingComponent: DetailSkeleton,
   component: AssistantSetup,

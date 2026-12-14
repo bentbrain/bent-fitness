@@ -7,7 +7,7 @@ const resource = "https://fitness.bent.build/api/mcp";
 
 test("with plan access the guide walks an assistant through setting up training", () => {
   const guide = assistantGuide({ resource, planning: true });
-  expect(guide).toStartWith("# Fitness\n\n> ");
+  expect(guide).toStartWith("# byo.fitness\n\n> ");
   expect(guide).toContain(`\`${resource}\``);
   expect(guide).toContain(
     `claude mcp add --transport http fitness ${resource}`,
@@ -122,7 +122,7 @@ test("permissions follow what sign-in can grant, and local endpoints skip hosted
   expect(without).toContain("changes food targets and proposes training plans");
   const all = assistantGuide({ resource, planning: true, targets: true });
   expect(all).toContain(
-    "removes those weigh-ins in Fitness.\n- `fitness:targets`: change daily calorie",
+    "removes those weigh-ins in byo.fitness.\n- `fitness:targets`: change daily calorie",
   );
   expect(all).toContain("- `fitness:plan`");
   expect(all).toContain("custom connector");

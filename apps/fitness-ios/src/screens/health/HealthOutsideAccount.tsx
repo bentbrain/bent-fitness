@@ -56,7 +56,7 @@ export function HealthOutsideAccount() {
             status.state === "active"
               ? "Connected on this iPhone"
               : status.state === "signedOut"
-                ? "Keys to revoke in Fitness"
+                ? "Keys to revoke in byo.fitness"
                 : "Waiting for you on this iPhone"
           }
           navigates

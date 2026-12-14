@@ -64,7 +64,7 @@ export type SyncStorage = {
 
 /** Thrown by a transport when Fitness could not be reached. */
 export class OfflineError extends Error {
-  constructor(message = "Fitness could not be reached. Changes stay on this iPhone until you're online.") {
+  constructor(message = "byo.fitness could not be reached. Changes stay on this iPhone until you're online.") {
     super(message);
   }
 }
@@ -316,7 +316,7 @@ export class SyncEngine {
     else if (error instanceof RejectedChange && this.unsent()[0])
       this.emit({
         rejected: { operationId: this.unsent()[0]?.request.operationId ?? "", message: error.message },
-        error: `Fitness refused a change: ${error.message} Export it if you want a copy, then discard it to keep saving.`,
+        error: `byo.fitness refused a change: ${error.message} Export it if you want a copy, then discard it to keep saving.`,
       });
     else this.emit({ error: error instanceof Error ? error.message : fallback });
   }

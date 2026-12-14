@@ -98,8 +98,8 @@ export function RemindersScreen() {
         <>
           <Notice tone="warning" testID="reminders-denied">
             {blocked
-              ? "Notifications are off for bent Fitness, so reminders can't show. Open Settings, choose Notifications and turn on Allow Notifications."
-              : "Notifications are off for bent Fitness. To get reminders, open Settings, choose Notifications and turn on Allow Notifications, then come back and turn on Workout reminders."}
+              ? "Notifications are off for byo.fitness, so reminders can't show. Open Settings, choose Notifications and turn on Allow Notifications."
+              : "Notifications are off for byo.fitness. To get reminders, open Settings, choose Notifications and turn on Allow Notifications, then come back and turn on Workout reminders."}
           </Notice>
           <Button
             label="Open Settings"

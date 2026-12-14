@@ -314,5 +314,5 @@ export function signOutMessage(pending: number) {
     pending > 0
       ? `${pending === 1 ? "1 change" : `${pending} changes`} on this iPhone ${pending === 1 ? "has" : "have"} not synced and will be deleted. Export pending changes first to keep ${pending === 1 ? "it" : "them"}. `
       : "";
-  return `${queued}Your saved data stays in your Fitness account. Apple Health sync stays connected until you disconnect it under Apple Health.`;
+  return `${queued}Your saved data stays in your byo.fitness account. Apple Health sync stays connected until you disconnect it under Apple Health.`;
 }

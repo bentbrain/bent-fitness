@@ -221,7 +221,7 @@ export function Onboarding({
           label="Sign out"
           tone="plain"
           onPress={() =>
-            Alert.alert("Sign out of bent Fitness?", signOutMessage(sync.unsaved()), [
+            Alert.alert("Sign out of byo.fitness?", signOutMessage(sync.unsaved()), [
               { text: "Cancel", style: "cancel" },
               { text: "Sign out", style: "destructive", onPress: () => void signOutAndClearAccount(owner, sync) },
             ])
@@ -233,7 +233,7 @@ export function Onboarding({
           onPress={() => {
             setOpenError("");
             void openAccountDeletion(owner, sync).catch(() =>
-              setOpenError("Fitness could not open the website. Try again."),
+              setOpenError("byo.fitness could not open the website. Try again."),
             );
           }}
         />

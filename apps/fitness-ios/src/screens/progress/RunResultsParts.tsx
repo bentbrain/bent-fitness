@@ -265,9 +265,9 @@ export function RunHeader({
         onLayout={({ nativeEvent: { layout } }) => onTitleLayout?.(layout.y + layout.height)}
       >
         <AppText
-          weight="bold"
+          weight="heavy"
           accessibilityRole="header"
-          className="flex-1 text-[30px] leading-[32px] tracking-tight"
+          className="flex-1 text-[30px] leading-[32px] tracking-heading"
           numberOfLines={2}
         >
           {title}

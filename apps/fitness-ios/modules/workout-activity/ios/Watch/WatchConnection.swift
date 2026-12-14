@@ -123,7 +123,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   private var refreshingEpoch = 0
   private var refreshingWorkoutId: String?
   private var refreshWaiters: [(Bool) -> Void] = []
-  private let disconnected = "Open Fitness on iPhone and try again."
+  private let disconnected = "Open byo.fitness on iPhone and try again."
 
   override init() {
     super.init()

@@ -141,7 +141,7 @@ function ProfileEditor() {
           footer={
             canTrack
               ? "Track carbs, fat or fibre alongside calories and protein. Targets are optional."
-              : "Connect to Fitness to choose the nutrients to track."
+              : "Connect to byo.fitness to choose the nutrients to track."
           }
           testID="profile-nutrients"
         >

@@ -4,4 +4,4 @@
  * that deletion is its own account's before it opens the deletion page.
  */
 export const accountDeletingMessage =
-  "This account's deletion is under way, so Fitness no longer syncs it.";
+  "This account's deletion is under way, so byo.fitness no longer syncs it.";

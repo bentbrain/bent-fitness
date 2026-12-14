@@ -49,7 +49,7 @@ final class ScreenTourTests: XCTestCase {
     )
     let art = header.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "ket-")).firstMatch
-    XCTAssertFalse(art.exists, "Ket appears in the navigation bar.", file: file, line: line)
+    XCTAssertFalse(art.exists, "Bounce appears in the navigation bar.", file: file, line: line)
     return control
   }
 
@@ -400,7 +400,7 @@ final class ScreenTourTests: XCTestCase {
     let initialTitleTop = weekTitle.frame.minY
     let cardKet = element("day-panel").descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "ket-")).firstMatch
-    XCTAssertFalse(cardKet.exists, "Ket appears in the Today card.")
+    XCTAssertFalse(cardKet.exists, "Bounce appears in the Today card.")
     capture("header-week")
     let week = scrollView(for: "screen-week")
     let weekBar = app.navigationBars.containing(.any, identifier: "sync-status").firstMatch
@@ -534,8 +534,8 @@ extension ScreenTourTests {
     let art = ketQuery.allElementsBoundByIndex.first { $0.frame.intersects(row.frame) }
       ?? row.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "ket-")).firstMatch
     XCTAssertTrue(heading.waitForExistence(timeout: 5), "The \(title) heading is missing.", file: file, line: line)
-    XCTAssertTrue(art.exists, "Ket is missing from \(title).", file: file, line: line)
-    XCTAssertLessThan(art.frame.maxX, heading.frame.minX, "Ket should sit to the left of \(title).", file: file, line: line)
+    XCTAssertTrue(art.exists, "Bounce is missing from \(title).", file: file, line: line)
+    XCTAssertLessThan(art.frame.maxX, heading.frame.minX, "Bounce should sit to the left of \(title).", file: file, line: line)
   }
 
   func assertCompactTitleHasKet(
@@ -550,8 +550,8 @@ extension ScreenTourTests {
     let art = ketQuery.allElementsBoundByIndex.first { $0.frame.intersects(row.frame) }
       ?? row.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "ket-")).firstMatch
     XCTAssertTrue(button.waitForExistence(timeout: 5), "The compact \(title) button is missing.", file: file, line: line)
-    XCTAssertTrue(art.exists, "Ket is missing from compact \(title).", file: file, line: line)
-    XCTAssertLessThan(art.frame.maxX, button.frame.minX, "Ket should sit to the left of \(title).", file: file, line: line)
+    XCTAssertTrue(art.exists, "Bounce is missing from compact \(title).", file: file, line: line)
+    XCTAssertLessThan(art.frame.maxX, button.frame.minX, "Bounce should sit to the left of \(title).", file: file, line: line)
     return button
   }
 

@@ -23,7 +23,7 @@ function Account() {
     // Clerk's account panel keeps to the page's width.
     <main className="grid justify-items-start gap-4 px-gutter py-10 [&>.cl-rootBox]:max-w-full">
       <Button className={plainLinkClass} render={<Link to="/" search={{}} />}>
-        Back to Fitness
+        Back to byo.fitness
       </Button>
       {userId ? (
         <Profile owner={userId} />
@@ -81,7 +81,7 @@ function ApiKeyAccess() {
         What an API key can do
       </h2>
       <p className="m-0">
-        A key without scopes grants all four Fitness assistant permissions.
+        A key without scopes grants all four byo.fitness assistant permissions.
         Anyone with the key can read and change entries, change food targets,
         read and propose plans, and turn Apple Watch run cues on or off.
       </p>

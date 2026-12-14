@@ -19,6 +19,7 @@ import {
   shareGlyphRanges,
   shareWidestAdvance,
 } from "./share-font-metrics";
+import wordmark from "./wordmark.json";
 import type { ShareFontFace } from "./share-font-metrics";
 
 /**
@@ -44,10 +45,10 @@ export const shareCardSize = { width: 360, height: 640 } as const;
 /** Export pixels per card unit. */
 export const shareCardScale = 3;
 
-const ink = "#141612";
-const volt = "#c8f53b";
+const ink = "#10151a";
+const volt = "#50e7f5";
 const white = "#ffffff";
-const chalk = "#f4f4f0";
+const chalk = "#f4f9fa";
 /** The dark-mode pace ramp, slow to fast, as the run results map draws it. */
 export const sharePaceRamp = ["#226880", "#28acd0", "#acf0fe"] as const;
 export const shareColours = { ink, volt } as const;
@@ -207,7 +208,6 @@ const display = (size: number, weight: number): ShareFont => ({
 });
 /** Small capitals over a section, such as the date or "Exercises". */
 const eyebrowFont = inter(11, 600, 1.2);
-const brandFont = inter(11.5, 600, 0.2);
 
 type Anchor = "start" | "middle" | "end";
 
@@ -246,14 +246,14 @@ type Tone = {
 const tones = {
   dark: {
     text: white,
-    label: "rgba(244,244,240,0.58)",
+    label: "rgba(244,249,250,0.58)",
     date: volt,
-    section: "rgba(244,244,240,0.56)",
+    section: "rgba(244,249,250,0.56)",
     rule: "rgba(255,255,255,0.14)",
-    brand: "rgba(244,244,240,0.64)",
+    brand: "rgba(244,249,250,0.64)",
     row: chalk,
-    scheme: "rgba(244,244,240,0.56)",
-    dots: "rgba(244,244,240,0.16)",
+    scheme: "rgba(244,249,250,0.56)",
+    dots: "rgba(244,249,250,0.16)",
     accent: volt,
     bar: "rgba(255,255,255,0.88)",
   },
@@ -272,16 +272,16 @@ const tones = {
   },
   volt: {
     text: ink,
-    label: "rgba(20,22,18,0.62)",
-    date: "rgba(20,22,18,0.64)",
-    section: "rgba(20,22,18,0.62)",
-    rule: "rgba(20,22,18,0.22)",
-    brand: "rgba(20,22,18,0.72)",
+    label: "rgba(16,21,26,0.62)",
+    date: "rgba(16,21,26,0.64)",
+    section: "rgba(16,21,26,0.62)",
+    rule: "rgba(16,21,26,0.22)",
+    brand: "rgba(16,21,26,0.72)",
     row: ink,
-    scheme: "rgba(20,22,18,0.62)",
-    dots: "rgba(20,22,18,0.3)",
+    scheme: "rgba(16,21,26,0.62)",
+    dots: "rgba(16,21,26,0.3)",
     accent: ink,
-    bar: "rgba(20,22,18,0.3)",
+    bar: "rgba(16,21,26,0.3)",
   },
 } satisfies Record<string, Tone>;
 
@@ -626,20 +626,18 @@ function splitChart(tone: Tone, splits: number[], frame: Frame): Block {
   return stack([section(tone, "Km splits", frame), bars], 14);
 }
 
-/** The volt square and the name, on the card's one alignment. */
-function brand(tone: Tone, frame: Frame, stroke = ink): Block {
-  const words = "bent fitness";
-  const width = 12 + 7 + textWidth(words, brandFont);
+/** The outlined Space Grotesk lockup keeps its metrics in both SVG renderers. */
+function brand(tone: Tone, frame: Frame): Block {
+  const width = 72;
+  const left =
+    frame.align === "start" ? frame.x : frame.x + (frame.width - width) / 2;
+  const dot = tone === tones.volt ? ink : volt;
   return {
     height: 12,
-    draw: (y) => {
-      const left =
-        frame.align === "start" ? frame.x : frame.x + (frame.width - width) / 2;
-      return (
-        `<rect x="${r(left)}" y="${r(y)}" width="12" height="12" rx="3" fill="${volt}" stroke="${stroke}" stroke-width="1.5"/>` +
-        textEl(words, left + 19, y + 9.5, brandFont, tone.brand)
-      );
-    },
+    draw: (y) =>
+      `<g aria-label="byo.fitness" transform="translate(${r(left)} ${r(y + 5)}) scale(0.17)" fill-rule="evenodd">` +
+      `<path d="${wordmark.letters}" fill="${tone.brand}"/>` +
+      `<path d="${wordmark.dot}" fill="${dot}"/></g>`,
   };
 }
 
@@ -826,7 +824,7 @@ function runLayout(
         defs: `<clipPath id="cardClip"><rect x="24" y="${top}" width="312" height="${height}" rx="28"/></clipPath>`,
         body:
           `<rect x="24" y="${top}" width="312" height="${height}" rx="28" fill="${ink}"/>` +
-          `<g clip-path="url(#cardClip)"><rect x="24" y="${top}" width="312" height="${mapHeight}" fill="#1b1e19"/>{route}</g>` +
+          `<g clip-path="url(#cardClip)"><rect x="24" y="${top}" width="312" height="${mapHeight}" fill="#192228"/>{route}</g>` +
           paceKey(336 - 12, top + mapHeight - 10) +
           body.draw(top + mapHeight + 20),
       };
@@ -981,7 +979,7 @@ function paceKey(right: number, bottom: number) {
   const baseline = top + 9 + cap(font) / 2;
   const rampLeft = left + 10 + textWidth(slow, font) + 8;
   return (
-    `<rect x="${r(left)}" y="${r(top)}" width="${r(width)}" height="18" rx="9" fill="rgba(20,22,18,0.72)"/>` +
+    `<rect x="${r(left)}" y="${r(top)}" width="${r(width)}" height="18" rx="9" fill="rgba(16,21,26,0.72)"/>` +
     textEl(slow, left + 10, baseline, font, fill) +
     `<rect x="${r(rampLeft)}" y="${r(top + 6.5)}" width="38" height="5" rx="2.5" fill="url(#paceRamp)"/>` +
     textEl(fast, right - 10, baseline, font, fill, "end")

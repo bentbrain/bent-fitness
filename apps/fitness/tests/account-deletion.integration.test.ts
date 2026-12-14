@@ -292,12 +292,13 @@ test.skipIf(!configured)(
       await storeContractForTests(appContract + 1);
       expect(await deleteFitnessAccount(owner)).toEqual({
         error:
-          "Fitness has been updated. Reload this page, then delete your account again.",
+          "byo.fitness has been updated. Reload this page, then delete your account again.",
       });
       await expectStoredRows(owner, 1);
       await forgetContractForTests();
       expect(await deleteFitnessAccount(owner)).toEqual({
-        error: "Fitness can't read its records contract. Try again shortly.",
+        error:
+          "byo.fitness can't read its records contract. Try again shortly.",
       });
       await expectStoredRows(owner, 1);
       expect(fake.deletedUsers.has(owner)).toBe(false);
@@ -350,7 +351,7 @@ test.skipIf(!configured)(
       for (const response of responses) {
         expect(response.status).toBe(403);
         expect(await response.json()).toMatchObject({
-          error: "Your Fitness account deletion is in progress.",
+          error: "Your byo.fitness account deletion is in progress.",
         });
       }
       fake.userDeletionFails = false;

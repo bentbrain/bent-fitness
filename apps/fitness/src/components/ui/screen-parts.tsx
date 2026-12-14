@@ -4,7 +4,7 @@ import { Ket } from "../ket";
 
 /**
  * The title block of the Food, Body and Progress screens: the title, with
- * Ket beside it when `ket` is set.
+ * Bounce beside it when `ket` is set.
  */
 export function ScreenHead({
   children,

@@ -272,7 +272,7 @@ describe("photos", () => {
 describe("account copy", () => {
   test("sign out explains what stays and what goes", () => {
     expect(signOutMessage(0)).toBe(
-      "Your saved data stays in your Fitness account. Apple Health sync stays connected until you disconnect it under Apple Health.",
+      "Your saved data stays in your byo.fitness account. Apple Health sync stays connected until you disconnect it under Apple Health.",
     );
     expect(signOutMessage(1)).toContain(
       "1 change on this iPhone has not synced and will be deleted. Export pending changes first to keep it.",

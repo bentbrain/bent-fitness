@@ -8,13 +8,13 @@ export class ReaderOutdated extends Error {}
  */
 export class ContractAhead extends ReaderOutdated {
   constructor() {
-    super("Fitness is being updated. Try again shortly.");
+    super("byo.fitness is being updated. Try again shortly.");
   }
 }
 /** Thrown when the database holds no records contract, before schema.sql. */
 export class ContractUnavailable extends Error {
   constructor() {
-    super("Fitness can't read its records contract. Try again shortly.");
+    super("byo.fitness can't read its records contract. Try again shortly.");
   }
 }
 /**
@@ -22,4 +22,4 @@ export class ContractUnavailable extends Error {
  * the build, or than the deployment that answered it.
  */
 export const appOutdatedMessage =
-  "Update bent Fitness to the latest version to keep syncing. Changes on this iPhone stay queued until then.";
+  "Update byo.fitness to the latest version to keep syncing. Changes on this iPhone stay queued until then.";

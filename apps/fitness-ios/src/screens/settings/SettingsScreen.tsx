@@ -94,7 +94,7 @@ export function SettingsScreen() {
   function openPage(path: string) {
     setPageError("");
     void openBrowserAsync(`${fitnessOrigin}${path}`).catch(() =>
-      setPageError("Fitness could not open the website. Try again."),
+      setPageError("byo.fitness could not open the website. Try again."),
     );
   }
 
@@ -132,7 +132,7 @@ export function SettingsScreen() {
     // The alert stays open on its own if Fitness ends the sign-in, so its
     // export belongs to the sign-in it opened under.
     const signedIn = sameSignIn(owner);
-    Alert.alert("Sign out of bent Fitness?", signOutMessage(unsaved), [
+    Alert.alert("Sign out of byo.fitness?", signOutMessage(unsaved), [
       { text: "Cancel", style: "cancel" },
       ...(unsaved > 0 ? [{ text: "Export pending changes", onPress: () => void exportPending(signedIn) }] : []),
       {
@@ -334,7 +334,7 @@ export function SettingsScreen() {
         {sync.unsaved() > 0 || sync.conflict || sync.error ? (
           <ListRow
             label="Export pending changes"
-            description="The changes on this iPhone that Fitness has not saved"
+            description="The changes on this iPhone that byo.fitness has not saved"
             icon="tray.and.arrow.up"
             onPress={() => void exportPending(sameSignIn(owner))}
             testID="export-pending"
@@ -351,11 +351,11 @@ export function SettingsScreen() {
           label="Delete account"
           icon="xmark"
           tone="danger"
-          accessibilityHint="Permanently removes your Fitness account and stored data"
+          accessibilityHint="Permanently removes your byo.fitness account and stored data"
           onPress={() => {
             setError("");
             void openAccountDeletion(owner, sync).catch(() =>
-              setError("Fitness could not open the website. Try again."),
+              setError("byo.fitness could not open the website. Try again."),
             );
           }}
           testID="delete-account"
@@ -376,7 +376,7 @@ export function SettingsScreen() {
           onPress={() => navigation.navigate("About")}
           testID="open-about"
         />
-        <ListRow label="Fitness guides" icon="book" onPress={() => openPage("/docs")} testID="open-guides" />
+        <ListRow label="byo.fitness guides" icon="book" onPress={() => openPage("/docs")} testID="open-guides" />
         <ListRow label="Privacy policy" icon="lock" onPress={() => openPage("/privacy")} testID="open-privacy" />
         <ListRow
           label="Support"

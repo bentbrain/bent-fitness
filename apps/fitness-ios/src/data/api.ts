@@ -37,7 +37,7 @@ export type TokenSource = {
 /** Thrown for a reply that arrived after the sign-in it was sent for ended. */
 export class SignedOutError extends Error {
   constructor() {
-    super("Your Fitness sign-in changed. Sign in again to continue.");
+    super("Your byo.fitness sign-in changed. Sign in again to continue.");
   }
 }
 
@@ -99,7 +99,7 @@ export function createApi(
       throw new ApiError(
         response.status,
         parsed.success ? (parsed.data.code ?? null) : null,
-        parsed.success ? parsed.data.error : `Fitness replied ${response.status}. Try again shortly.`,
+        parsed.success ? parsed.data.error : `byo.fitness replied ${response.status}. Try again shortly.`,
       );
     }
     return response;
@@ -124,7 +124,7 @@ export function createApi(
     } catch (error) {
       if (!controller.signal.aborted) throw error;
       if (generation !== session.generation()) throw new SignedOutError();
-      throw new OfflineError("Fitness didn't answer in time. Your changes stay on this iPhone.");
+      throw new OfflineError("byo.fitness didn't answer in time. Your changes stay on this iPhone.");
     } finally {
       clearTimeout(timer);
     }

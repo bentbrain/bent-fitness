@@ -159,7 +159,7 @@ async function signOutAndForgetAll(
 /** Thrown when signing out can't save its request, so the account stays open. */
 export class SignOutNotStarted extends Error {
   constructor() {
-    super("Fitness couldn't update this iPhone's storage, so you're still signed in. Try again.");
+    super("byo.fitness couldn't update this iPhone's storage, so you're still signed in. Try again.");
   }
 }
 
@@ -293,7 +293,7 @@ export async function keepAccountData(owner: string, requests: CleanupRequests, 
  * where Fitness hasn't named the account yet.
  */
 export const accountErrorSignOutNote =
-  "Signing out here leaves your saved Fitness data on this iPhone; to remove it, sign in and sign out from Settings.";
+  "Signing out here leaves your saved byo.fitness data on this iPhone; to remove it, sign in and sign out from Settings.";
 
 /**
  * Signing out from the screen shown when an account doesn't open. It ends
@@ -309,7 +309,7 @@ export function signOutFromAccountError(session: Pick<Session, "signOut">) {
  * app tries again at launch and each time it comes to the foreground.
  */
 export const signOutUnfinishedNote =
-  "Fitness couldn't remove your sign-in from this iPhone, so your account stays closed until it can. The app tries again each time you open it.";
+  "byo.fitness couldn't remove your sign-in from this iPhone, so your account stays closed until it can. The app tries again each time you open it.";
 
 /** Shown when Try again on that screen couldn't remove the sign-in either. */
 export const signOutRetryFailedNote = "Your sign-in is still on this iPhone. Try again in a moment.";

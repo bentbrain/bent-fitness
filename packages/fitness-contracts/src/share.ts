@@ -76,7 +76,7 @@ export const shareTemplateInfo: Record<ShareTemplate, ShareTemplateInfo> = {
     figures: 4,
   },
   splits: { title: "Splits", transparent: true, route: "none", figures: 6 },
-  volt: { title: "Volt", transparent: false, route: "optional", figures: 6 },
+  volt: { title: "Cyan", transparent: false, route: "optional", figures: 6 },
   sessionCard: {
     title: "Session card",
     transparent: false,
@@ -92,7 +92,7 @@ export const shareTemplateInfo: Record<ShareTemplate, ShareTemplateInfo> = {
     order: ["time", "volume", "sets", "reps"],
   },
   voltTotal: {
-    title: "Volt total",
+    title: "Cyan total",
     transparent: false,
     route: "none",
     figures: 4,

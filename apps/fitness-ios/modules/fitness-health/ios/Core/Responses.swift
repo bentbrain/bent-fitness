@@ -101,7 +101,7 @@ public enum Classify {
       if let timezone = reply.apiError?.accountTimezone, !timezone.isEmpty { return .timezoneChanged(timezone) }
       return .retry(after: after, reason: "timezone_changed")
     case (400, _):
-      return .needsCorrection(reply.message ?? "Fitness could not read the request.")
+      return .needsCorrection(reply.message ?? "byo.fitness could not read the request.")
     case (401, "key_invalid"):
       return .keyInvalid
     case (403, "not_invited"):
@@ -119,7 +119,7 @@ public enum Classify {
   public static func enrollReply(_ reply: HTTPReply?, now: Date) -> EnrollAction {
     guard let reply else { return .reauthorize(code: "lost_reply") }
     let after = reply.retryAfter(now: now)
-    let message = reply.message ?? "Fitness could not connect this iPhone."
+    let message = reply.message ?? "byo.fitness could not connect this iPhone."
     switch (reply.status, reply.code) {
     case (201, _):
       guard let response = try? JSONDecoder().decode(EnrollResponse.self, from: reply.body),

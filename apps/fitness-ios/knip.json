@@ -7,7 +7,8 @@
     "scripts/*.mjs",
     "modules/fitness-health/*.{ts,js}",
     "modules/workout-activity/*.{ts,js}",
-    "modules/fitness-charts/*.ts"
+    "modules/fitness-charts/*.ts",
+    "plugins/*.js"
   ],
   "ignoreDependencies": ["expo-updates"]
 }

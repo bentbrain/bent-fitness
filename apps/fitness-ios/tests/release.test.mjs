@@ -449,7 +449,7 @@ describe("release admission", () => {
   });
 
   test("the privacy policy must be served", () => {
-    expect(() => checkPrivacyPage(200, "<h1>bent Fitness privacy</h1>")).not.toThrow();
+    expect(() => checkPrivacyPage(200, "<h1>byo.fitness privacy</h1>")).not.toThrow();
     expect(() => checkPrivacyPage(200, "Account services need setup.")).toThrow("/privacy");
     expect(() => checkPrivacyPage(404, "")).toThrow("HTTP 404");
   });

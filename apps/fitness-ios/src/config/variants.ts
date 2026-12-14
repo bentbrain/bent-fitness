@@ -7,6 +7,17 @@ export type Variant = "development" | "production";
 
 const productionOrigin = "https://fitness.bent.build";
 
+/**
+ * The Expo project names below also name the generated Xcode project
+ * (bentFitness, bentFitnessDev), its targets and the EAS project, so they
+ * stay as they are. People see the display names: on the Home Screen, in
+ * Settings, on Apple Watch and in the system's permission prompts.
+ */
+const displayNames = {
+  development: "byo.fitness Dev",
+  production: "byo.fitness",
+} as const;
+
 const variants = {
   development: {
     name: "bent Fitness Dev",
@@ -51,7 +62,10 @@ type OAuthSettings = {
 };
 
 export type AppSettings = {
+  /** The Expo project name, which names the Xcode project. */
   name: string;
+  /** The app's name as people see it. */
+  displayName: string;
   bundleIdentifier: string;
   scheme: string;
   fitnessOrigin: string;
@@ -95,6 +109,7 @@ export function appSettings(variant: Variant, environment: Record<string, string
   const scheme = base.bundleIdentifier;
   return {
     name: base.name,
+    displayName: displayNames[variant],
     bundleIdentifier: base.bundleIdentifier,
     scheme,
     fitnessOrigin,

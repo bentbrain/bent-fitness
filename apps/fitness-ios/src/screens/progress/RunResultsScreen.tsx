@@ -141,10 +141,10 @@ function RouteMapBlock({
   const dark = useColorScheme() === "dark";
   const ramp = usePaceRamp();
   const casing = useColor("--color-card") ?? "#ffffff";
-  const marker = useColor("--color-foreground") ?? "#141612";
+  const marker = useColor("--color-foreground") ?? "#10151a";
   const markerInk = useColor("--color-screen") ?? "#ffffff";
-  const scrub = useColor("--color-volt") ?? "#c8f53b";
-  const scrubRing = useColor("--color-ink") ?? "#141612";
+  const scrub = useColor("--color-volt") ?? "#50e7f5";
+  const scrubRing = useColor("--color-ink") ?? "#10151a";
   const paceRange = range ?? { fast: 240, slow: 420 };
   const routeColors = useMemo(
     () => ({ slow: ramp[0], mid: ramp[1], fast: ramp[2], casing, marker, markerInk, scrub, scrubRing }),

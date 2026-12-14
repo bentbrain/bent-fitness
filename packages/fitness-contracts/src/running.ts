@@ -187,7 +187,7 @@ export const runCopy = {
   name: "Run name",
   distance: "Run distance · km",
   distanceHelp:
-    "Optional. Sets the halfway cue. Fitness adds up the steps for distance-only runs.",
+    "Optional. Sets the halfway cue. byo.fitness adds up the steps for distance-only runs.",
   stepName: "Step name",
   stepTarget: "End step after",
   seconds: "Seconds",

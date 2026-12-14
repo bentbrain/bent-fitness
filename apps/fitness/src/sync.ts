@@ -226,7 +226,7 @@ export function useSync(owner: string, transport: Transport) {
         if (controller.signal.aborted) throw new LaneClosed();
         if (request.timedOut())
           throw new TypeError(
-            "Fitness didn't answer in time. Your changes stay in this browser.",
+            "byo.fitness didn't answer in time. Your changes stay in this browser.",
           );
         throw error;
       } finally {

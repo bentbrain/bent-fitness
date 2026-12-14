@@ -3,7 +3,7 @@ import { ExercisesSkeleton } from "../components/skeletons";
 import { z } from "zod";
 import { ExercisesScreen } from "../components/exercises";
 export const Route = createFileRoute("/_app/guides")({
-  head: () => ({ meta: [{ title: "Exercises · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "Exercises · byo.fitness" }] }),
   validateSearch: (search: Record<string, unknown>): { exercise?: string } => ({
     exercise: z
       .string()

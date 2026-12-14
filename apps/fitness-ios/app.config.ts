@@ -24,6 +24,8 @@ const config: ExpoConfig = {
       tinted: "../../packages/fitness-contracts/assets/ket/icon-tinted.png",
     },
     bundleIdentifier: settings.bundleIdentifier,
+    // The name on the Home Screen and in Settings. `name` keeps naming the Xcode project.
+    infoPlist: { CFBundleDisplayName: settings.displayName, CFBundleName: settings.displayName },
     buildNumber: "1",
     supportsTablet: false,
     config: { usesNonExemptEncryption: false },
@@ -71,7 +73,7 @@ const config: ExpoConfig = {
     [
       "expo-image-picker",
       {
-        photosPermission: "bent Fitness adds the equipment photos you choose to your Fitness account.",
+        photosPermission: "byo.fitness adds the equipment photos you choose to your account.",
         cameraPermission: false,
         microphonePermission: false,
       },
@@ -85,6 +87,7 @@ const config: ExpoConfig = {
       },
     ],
     "./modules/workout-activity/app.plugin.js",
+    "./plugins/launch-screen.js",
   ],
   extra: {
     variant,

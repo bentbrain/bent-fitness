@@ -505,7 +505,7 @@ test.skipIf(!configured)(
       expect(legacy.data).not.toHaveProperty("recordedAt");
       await expect(
         save({ ...run, recordedAt: new Date().toISOString() }, legacyId),
-      ).rejects.toThrow("fields the bent Fitness app can't read yet");
+      ).rejects.toThrow("fields the byo.fitness app can't read yet");
 
       await raiseStored(pool, 16, null);
       // A run saved before contract 16 keeps its place when edited.
@@ -662,7 +662,7 @@ test.skipIf(!configured)(
             },
           ],
         }),
-      ).rejects.toThrow("fields the bent Fitness app can't read yet");
+      ).rejects.toThrow("fields the byo.fitness app can't read yet");
 
       // Once Fitness stores 19, removing it keeps the earlier day's routine.
       await raiseStored(pool, 19, null);

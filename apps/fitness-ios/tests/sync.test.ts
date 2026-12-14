@@ -1075,7 +1075,7 @@ describe("sync engine", () => {
     engine.put(meal("Refused"));
     await engine.flush();
     expect(engine.getState().rejected?.message).toBe("Refused.");
-    expect(engine.getState().error).toContain("Fitness refused a change: Refused.");
+    expect(engine.getState().error).toContain("byo.fitness refused a change: Refused.");
     fitness.transport.load = load;
   });
 
@@ -1255,7 +1255,7 @@ test("changes an older build queued under an upper-case ID stay one record once 
 });
 
 describe("run plans while Fitness stores records contract 11", () => {
-  const ahead = "This change uses fields the bent Fitness app can't read yet. Remove them and try again.";
+  const ahead = "This change uses fields the byo.fitness app can't read yet. Remove them and try again.";
   /** Fitness storing contract 11, refusing changes that need a newer one as the server does. */
   function storingEleven() {
     const fitness = fakeFitness([settingsRecord]);

@@ -64,7 +64,7 @@ function Legend() {
               24
             </th>
             <th scope="col" className={head}>
-              On volt
+              On cyan
             </th>
             <th scope="col" className={head}>
               State
@@ -418,8 +418,8 @@ export function About() {
         </SectionTitle>
         <p className="m-0 max-w-prose text-body">
           {motionAllowed
-            ? "With Reduce motion on in your device settings, Fitness fades instead of moving."
-            : "Reduce motion is on for this device, so Fitness fades instead of moving."}
+            ? "With Reduce motion on in your device settings, byo.fitness fades instead of moving."
+            : "Reduce motion is on for this device, so byo.fitness fades instead of moving."}
         </p>
         <ul className="m-0 grid list-none gap-3 p-0">
           {motions.map((motion) => (

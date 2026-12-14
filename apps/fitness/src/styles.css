@@ -1,6 +1,9 @@
 /* UI SDK adds its few behaviour rules to this layer; declaring it first lets every other layer win. */
 @layer ui-sdk;
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/geist-mono";
 @import "@bent/design-tokens/tokens.css";
 
 @source "../../../packages/ui/src/sdk";
@@ -21,52 +24,52 @@
 }
 
 /*
- * Chalk & Volt tokens, with shadcn names. docs/design.md lists every
+ * Telemetry tokens, with shadcn names. docs/design.md lists every
  * token with its contrast ratios. The iPhone app's global.css mirrors them.
  */
 :root {
-  --volt: #c8f53b;
-  --volt-foreground: #141612;
+  --volt: var(--bent-color-accent-light);
+  --volt-foreground: #10151a;
 
-  --background: #f4f4f0;
-  --foreground: #141612;
+  --background: var(--bent-color-background-light);
+  --foreground: var(--bent-color-foreground-light);
   --card: #ffffff;
-  --card-foreground: #141612;
+  --card-foreground: #10151a;
   --popover: #ffffff;
-  --popover-foreground: #141612;
-  --primary: #c8f53b;
-  --primary-foreground: #141612;
-  --primary-hover: #b8e82a;
-  --primary-border: #141612;
-  --secondary: #e8eae1;
-  --secondary-foreground: #393d35;
-  --muted: #efefea;
-  --muted-foreground: #60655a;
-  --accent: #edf8c7;
-  --accent-foreground: #141612;
-  --accent-border: #c7e378;
-  --emphasis: #141612;
-  --emphasis-foreground: #c8f53b;
-  --emphasis-hover: #272b22;
-  --ink: #141612;
-  --ink-foreground: #f4f4f0;
-  --ink-muted: #a7ad9c;
-  --ink-hover: #272b22;
-  --ink-border: #141612;
+  --popover-foreground: #10151a;
+  --primary: #50e7f5;
+  --primary-foreground: #10151a;
+  --primary-hover: #35d5e6;
+  --primary-border: #10151a;
+  --secondary: #e4edf0;
+  --secondary-foreground: #35434c;
+  --muted: #edf3f5;
+  --muted-foreground: #55656f;
+  --accent: #d9f8fb;
+  --accent-foreground: #10151a;
+  --accent-border: #8cdae2;
+  --emphasis: #10151a;
+  --emphasis-foreground: #50e7f5;
+  --emphasis-hover: #253139;
+  --ink: #10151a;
+  --ink-foreground: #f4f9fa;
+  --ink-muted: #a7b6bd;
+  --ink-hover: #253139;
+  --ink-border: #10151a;
   --destructive: #c62828;
   --destructive-foreground: #ffffff;
-  --border: #e2e4dc;
-  --border-strong: #cccfc4;
-  --input: #7a8073;
-  --ring: #141612;
-  --ring-offset: #c8f53b;
-  --chart-1: #5f8c00;
-  --chart-2: #c8f53b;
-  --chart-3: #141612;
+  --border: #dbe5e9;
+  --border-strong: #bbcbd1;
+  --input: #72838c;
+  --ring: #10151a;
+  --ring-offset: #50e7f5;
+  --chart-1: #007282;
+  --chart-2: #50e7f5;
+  --chart-3: #10151a;
   --chart-4: #0284c7;
   --chart-5: #b45309;
-  --meter-track: #141612;
-  --meter-fill: #c8f53b;
+  --meter-track: #10151a;
+  --meter-fill: #50e7f5;
   --done: #15803d;
   --done-foreground: #ffffff;
   --done-hover: #13753a;
@@ -133,9 +136,9 @@
   --session-other-soft: #eef0f3;
   --session-other-soft-foreground: #454c58;
   --session-other-bright: #a4acb9;
-  --backdrop: rgb(20 22 18 / 0.45);
-  --shadow-card: 0 1px 2px rgb(20 22 18 / 0.04), 0 2px 8px rgb(20 22 18 / 0.04);
-  --shadow-lift: 0 4px 16px rgb(20 22 18 / 0.1);
+  --backdrop: rgb(16 21 26 / 0.45);
+  --shadow-card: 0 1px 2px rgb(16 21 26 / 0.04), 0 2px 8px rgb(16 21 26 / 0.04);
+  --shadow-lift: 0 4px 16px rgb(16 21 26 / 0.1);
   --radius: 1rem;
 
   /* Layout: the page gutter, header and tab bar heights. */
@@ -146,45 +149,45 @@
   color-scheme: light dark;
 
   @variant dark {
-    --background: #0b0c09;
-    --foreground: #f5f6f2;
-    --card: #171914;
-    --card-foreground: #f5f6f2;
-    --popover: #1c1f18;
-    --popover-foreground: #f5f6f2;
-    --primary: #c8f53b;
-    --primary-foreground: #141612;
-    --primary-hover: #d8fa69;
-    --primary-border: #c8f53b;
-    --secondary: #23271e;
-    --secondary-foreground: #d2d5cc;
-    --muted: #22251e;
-    --muted-foreground: #93988c;
-    --accent: #222c0c;
-    --accent-foreground: #d8fa69;
-    --accent-border: #445916;
-    --emphasis: #c8f53b;
-    --emphasis-foreground: #141612;
-    --emphasis-hover: #d8fa69;
-    --ink: #1c2016;
-    --ink-foreground: #f5f6f2;
-    --ink-muted: #a7ad9c;
-    --ink-hover: #262b1e;
-    --ink-border: #3d4a1a;
+    --background: var(--bent-color-background-dark);
+    --foreground: var(--bent-color-foreground-dark);
+    --card: #192228;
+    --card-foreground: #f4f9fa;
+    --popover: #202b33;
+    --popover-foreground: #f4f9fa;
+    --primary: #50e7f5;
+    --primary-foreground: #10151a;
+    --primary-hover: #85f1fa;
+    --primary-border: #50e7f5;
+    --secondary: #24323b;
+    --secondary-foreground: #d1dde2;
+    --muted: #202c34;
+    --muted-foreground: #a7b6bd;
+    --accent: #12343c;
+    --accent-foreground: #85f1fa;
+    --accent-border: #25616c;
+    --emphasis: #50e7f5;
+    --emphasis-foreground: #10151a;
+    --emphasis-hover: #85f1fa;
+    --ink: #192228;
+    --ink-foreground: #f4f9fa;
+    --ink-muted: #a7b6bd;
+    --ink-hover: #293842;
+    --ink-border: #354851;
     --destructive: #ff6b6b;
-    --destructive-foreground: #141612;
-    --border: #272a22;
-    --border-strong: #373b30;
-    --input: #6f7566;
-    --ring: #c8f53b;
-    --ring-offset: #0b0c09;
-    --chart-1: #c8f53b;
-    --chart-2: #8fb82a;
-    --chart-3: #f5f6f2;
+    --destructive-foreground: #10151a;
+    --border: #2a3942;
+    --border-strong: #3b4e58;
+    --input: #70828d;
+    --ring: #50e7f5;
+    --ring-offset: #10151a;
+    --chart-1: #50e7f5;
+    --chart-2: #239bad;
+    --chart-3: #f4f9fa;
     --chart-4: #38bdf8;
     --chart-5: #f59e0b;
-    --meter-track: #272a22;
-    --meter-fill: #c8f53b;
+    --meter-track: #2a3942;
+    --meter-fill: #50e7f5;
     --done: #30d158;
     --done-foreground: #081c14;
     --done-hover: #4ade80;
@@ -222,30 +225,30 @@
     --map-park: #1f3322;
     --map-park-label: #86b872;
     --map-water: #1b3447;
-    --map-route-casing: #0b0c09;
+    --map-route-casing: #10151a;
     /* Session kinds: one colour each, on every screen (logbook-v2). */
     --session-a: #7f96ff;
-    --session-a-foreground: #141612;
+    --session-a-foreground: #10151a;
     --session-a-soft: #18203f;
     --session-a-soft-foreground: #a9b8ff;
     --session-a-bright: #7f96ff;
     --session-b: #ff70ae;
-    --session-b-foreground: #141612;
+    --session-b-foreground: #10151a;
     --session-b-soft: #3a1127;
     --session-b-soft-foreground: #ff9fc8;
     --session-b-bright: #ff70ae;
     --session-c: #b59bff;
-    --session-c-foreground: #141612;
+    --session-c-foreground: #10151a;
     --session-c-soft: #251a45;
     --session-c-soft-foreground: #cbb8ff;
     --session-c-bright: #b59bff;
     --session-run: #3dd0f0;
-    --session-run-foreground: #141612;
+    --session-run-foreground: #10151a;
     --session-run-soft: #0a2d38;
     --session-run-soft-foreground: #86e4f8;
     --session-run-bright: #3dd0f0;
     --session-other: #a4acb9;
-    --session-other-foreground: #141612;
+    --session-other-foreground: #10151a;
     --session-other-soft: #23262c;
     --session-other-soft-foreground: #c3c9d3;
     --session-other-bright: #a4acb9;
@@ -389,9 +392,8 @@
 }
 
 @theme {
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter,
-    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", var(--font-sans);
   --font-mono: var(--bent-font-mono);
 
   --radius-sm: 0.5rem;
@@ -402,27 +404,27 @@
   /* The page container and the desktop navigation. */
   --container-page: 68rem;
   --container-landing: 78rem;
-  --color-graphite: #0b0c0d;
+  --color-graphite: #10151a;
   --width-sidebar: 15rem;
 
   /* Apple Watch and iOS surfaces in the landing page's illustrations. They
      copy the system colours the devices show, so they stay the same in
      both themes. */
-  --color-watch-case: #2a2d26;
-  --color-watch-edge: #3a3f33;
+  --color-watch-case: #2a353d;
+  --color-watch-edge: #3b4e58;
   --color-watch-screen: #000000;
-  --color-watch-label: #f5f6f2;
-  --color-watch-secondary: #93988c;
+  --color-watch-label: #f4f9fa;
+  --color-watch-secondary: #a7b6bd;
   --color-watch-control: rgb(235 235 245 / 0.18);
-  --color-watch-panel: #141612;
-  --color-watch-panel-border: #373b30;
+  --color-watch-panel: #10151a;
+  --color-watch-panel-border: #3b4e58;
   --color-watch-heart: #ff3b30;
   --color-watch-on-pace: #30d158;
   --color-watch-pause: #f5b83d;
   --color-ios-surface: #ffffff;
-  --color-ios-label: #141612;
-  --color-ios-secondary: #60655a;
-  --color-ios-track: #e2e4dc;
+  --color-ios-label: #10151a;
+  --color-ios-secondary: #55656f;
+  --color-ios-track: #dbe5e9;
   --color-ios-grouped: #f2f2f7;
   --color-ios-separator: #e5e5ea;
   --color-ios-tertiary: #8a8a8e;
@@ -438,7 +440,7 @@
   --color-wall-dusk-from: #c98f6a;
   --color-wall-dusk-via: #7a4b52;
   --color-wall-dusk-to: #2d1f2e;
-  --shadow-watch: 0 0 0 2px #3a3f33, 0 20px 40px rgb(0 0 0 / 0.5);
+  --shadow-watch: 0 0 0 2px #3b4e58, 0 20px 40px rgb(0 0 0 / 0.5);
   /* The landing page's assistant name stickers. */
   --shadow-sticker: 0 2px 0 rgb(0 0 0 / 0.35);
 
@@ -446,11 +448,11 @@
   --text-page-title: clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem);
   --text-page-title--line-height: 1.1;
   --text-page-title--letter-spacing: -0.03em;
-  --text-page-title--font-weight: 800;
+  --text-page-title--font-weight: 700;
   --text-hero: clamp(1.625rem, 1.35rem + 1.2vw, 2rem);
   --text-hero--line-height: 1.1;
   --text-hero--letter-spacing: -0.025em;
-  --text-hero--font-weight: 800;
+  --text-hero--font-weight: 700;
   --text-section-title: 1.25rem;
   --text-section-title--line-height: 1.3;
   --text-section-title--letter-spacing: -0.015em;
@@ -613,6 +615,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--ring-offset);
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
   }
   h1 {
     font-size: var(--text-page-title);
