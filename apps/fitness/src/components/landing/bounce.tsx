@@ -34,19 +34,19 @@ export const bouncePoses: Record<
 };
 
 /**
- * Decorative artwork: the surrounding text carries the meaning. The body
- * takes `fill-graphite` and the eyes the panel colour, set with `eyes`.
+ * The eyes match the surface beneath Bounce. Use onInk for a cyan
+ * silhouette on graphite.
  * With `hop`, Bounce springs up every couple of seconds; pass it only while
  * motion is welcome.
  */
 export function Bounce({
   pose,
-  eyes = "fill-volt",
+  onInk = false,
   hop = false,
   className,
 }: {
   pose: BouncePose;
-  eyes?: string;
+  onInk?: boolean;
   hop?: boolean;
   className?: string;
 }) {
@@ -75,7 +75,7 @@ export function Bounce({
             repeatCount="indefinite"
           />
         )}
-        <BounceShapes pose={pose} eyes={eyes} />
+        <BounceShapes pose={pose} onInk={onInk} />
       </g>
     </svg>
   );
@@ -84,16 +84,16 @@ export function Bounce({
 /** The pose's shapes, for drawing Bounce inside a larger illustration. */
 export function BounceShapes({
   pose,
-  eyes = "fill-volt",
+  onInk = false,
 }: {
   pose: BouncePose;
-  eyes?: string;
+  onInk?: boolean;
 }) {
   const art = bouncePoses[pose];
   return (
     <>
-      <path d={art.ink} className="fill-graphite" />
-      <path d={art.eyes} className={eyes} />
+      <path d={art.ink} className={onInk ? "fill-volt" : "fill-graphite"} />
+      <path d={art.eyes} className={onInk ? "fill-graphite" : "fill-volt"} />
     </>
   );
 }

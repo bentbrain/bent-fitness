@@ -62,10 +62,14 @@ await writeFile(
   Buffer.concat([directory, ...images]),
 );
 
-const mark = source.slice(source.indexOf("<g>"), source.indexOf("</svg>"));
+// The social card uses the icon's silhouette directly on graphite.
+const mark = source
+  .slice(source.indexOf("<g>"), source.indexOf("</svg>"))
+  .replace(/<rect [^>]*\/>/, "")
+  .replace("#10151A", "#50E7F5");
 const social = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
 <rect width="1200" height="630" fill="#10151A"/>
-<g transform="translate(117 195) scale(0.46875)">${mark}</g>
+<g transform="translate(83 155) scale(0.625)">${mark}</g>
 <g transform="translate(407 315) scale(1.61)" fill-rule="evenodd">
 <path fill="#F4F9FA" d="${wordmark.letters}"/>
 <path fill="#50E7F5" d="${wordmark.dot}"/>

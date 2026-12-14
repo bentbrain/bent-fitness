@@ -36,15 +36,7 @@ const outlineClass: Record<Surface, string> = {
 function Brand() {
   return (
     <Wordmark
-      before={
-        <img
-          src="/icon.svg"
-          alt=""
-          width={36}
-          height={36}
-          className="mr-2.5 size-9 rounded-[10px]"
-        />
-      }
+      before={<Bounce pose="run" onInk className="mr-2.5 w-10 flex-none" />}
       className="text-xl text-ink-foreground sm:text-[1.375rem] [&_[data-slot=brand-dot]]:fill-volt"
     />
   );
@@ -146,9 +138,11 @@ function Assistants() {
               </p>
             </div>
           </div>
-          <div className="hidden flex-none place-items-center rounded-[28px] bg-volt p-5 md:grid">
-            <Bounce pose="wave" className="w-28 lg:w-32" />
-          </div>
+          <Bounce
+            pose="wave"
+            onInk
+            className="hidden w-28 flex-none md:block lg:w-32"
+          />
         </div>
         <StoryGallery order={order} />
         <HowItWorks />
