@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { expectRigMotion } from "./bounce";
 import { catalogue } from "@bent/fitness-contracts/catalogue";
 import {
   guideIllustrated,
@@ -102,6 +103,7 @@ test("fails closed without provider configuration and serves installation assets
   await expect(limb).toHaveCSS("fill", "rgb(16, 21, 26)");
   const original = await limb.getAttribute("transform");
   await runner.click();
+  await expectRigMotion(page);
   await expect.poll(() => limb.getAttribute("transform")).not.toBe(original);
   await expect.poll(() => limb.getAttribute("transform")).toBe(original);
   await page.emulateMedia({ reducedMotion: "reduce" });

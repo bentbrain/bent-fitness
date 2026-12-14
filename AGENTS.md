@@ -42,4 +42,6 @@ Require zero raw CodeQL findings across the repository. Keep every query and the
 
 The Fitness website and iPhone app share their wording, layout, interactions and rules. Use `.agents/skills/fitness-platform-parity` for any user-visible change to `apps/fitness` or `apps/fitness-ios`.
 
+Animate Bounce only with the character rig in `assets/fitness/ket/Source` or its exported frames. Keep still illustrations still. Never animate the whole drawing or its wrapper with CSS, SVG transforms or platform effects to simulate character movement. Respect Reduce Motion. For new motions, test that the relevant joints move relative to each other and use `expectRigMotion` on the affected web page.
+
 The signed-out landing page (`apps/fitness/src/components/landing.tsx`) shows what Fitness does on the website, iPhone and Apple Watch. Keep it accurate. When a change alters a feature the page shows or names, including its wording, look, behaviour, availability or limits, update the landing page in the same pull request so its copy and illustrations match the shipped app. Remove claims about features that change or go away. Build its illustrations from the apps' own components and wording where you can, so they follow later changes.

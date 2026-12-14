@@ -7,7 +7,6 @@ import { cn } from "@bent/ui/utils";
 import { Menu, MenuTrigger } from "@ui-sdk/react/menu";
 import { MenuContent, MenuItem } from "./ui/menu";
 import { Icon } from "./icons";
-import { useMotionAllowed } from "./ui/motion";
 import { Alert, AlertDescription } from "./ui/alert";
 import { sessionCheckFailed, useSessionCheck } from "./session-check";
 import { ActionRow, Wordmark } from "./ui/public-page";
@@ -15,7 +14,7 @@ import {
   AssistantStickers,
   useShuffledAssistants,
 } from "./landing/assistant-stickers";
-import { Bounce } from "./landing/bounce";
+import { Bounce, CelebratingBounce } from "./landing/bounce";
 import { HeroTelemetry } from "./landing/hero-telemetry";
 import { IPhoneSection } from "./landing/iphone-section";
 import { RunResultsSection, RunSummary } from "./landing/run-results-preview";
@@ -153,7 +152,6 @@ function Assistants() {
 
 /** The closing call to action on a cyan panel, with Bounce jumping. */
 function Closing({ actions }: { actions: ReactNode }) {
-  const motion = useMotionAllowed();
   return (
     <section
       aria-labelledby="closing-heading"
@@ -196,11 +194,7 @@ function Closing({ actions }: { actions: ReactNode }) {
           </div>
           {actions}
         </div>
-        <Bounce
-          pose="celebrate"
-          hop={motion}
-          className="w-40 justify-self-center sm:w-48 md:w-56 md:justify-self-end lg:w-64"
-        />
+        <CelebratingBounce className="w-40 justify-self-center sm:w-48 md:w-56 md:justify-self-end lg:w-64" />
       </div>
     </section>
   );

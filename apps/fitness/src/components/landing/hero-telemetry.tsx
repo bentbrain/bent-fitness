@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { cn } from "@bent/ui/utils";
 import { useMotionAllowed } from "../ui/motion";
 import { BounceShapes, bouncePoses } from "./bounce";
-import { RunningBounce, stepDistance, strideDuration } from "./running-bounce";
+import { BounceRig, stepDistance, strideDuration } from "./bounce-rig";
 
 /**
  * The Apple Watch run screen's figures: segment 3 of 6, a tempo at
@@ -191,7 +191,7 @@ export function HeroTelemetry({ className }: { className?: string }) {
           </line>
         ))}
         {motion ? (
-          <RunningBounce />
+          <BounceRig action="run" />
         ) : (
           <g
             transform={`translate(${384 - (runner.width * stillScale) / 2} ${400 - runner.height * stillScale}) scale(${stillScale})`}

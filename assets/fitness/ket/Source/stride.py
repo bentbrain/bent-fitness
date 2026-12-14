@@ -1,4 +1,4 @@
-"""Bake the landing page's two-step run from the ink rig, at 60 fps.
+"""Bake the landing page's run and celebration from the ink rig.
 
 Run python3 -B assets/fitness/ket/Source/stride.py from the repo root.
 """
@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 from ink import A, B, D, F, H, N, U, angle, art, contact
-from moves import sample
+from moves import ins, names, outs, place, sample
 
 # At 180 steps/min, one foot touches down every 20 frames. Start the
 # illustration in flight. Wrap the keys so velocities match across the cut.
@@ -88,7 +88,7 @@ def pose(frame):
         joints["arm" + side] = arm
         joints["fore" + side] = fore
         joints["hand" + side] = fore
-    return height, joints
+    return complex(0, height), joints
 
 
 def outline(name):
@@ -96,8 +96,22 @@ def outline(name):
     return "M" + " ".join(f"{p.real:.1f} {p.imag:.1f}" for p in art[name][::3]) + "Z"
 
 
-def bake():
-    frames = [pose(t + 15) for t in range(CYCLE + 1)]
+def celebration():
+    # Play the authored crouch, takeoff, landing and recovery at 30 fps.
+    # The last interval holds the ready stance until the next jump.
+    index = names.index("Celebrate")
+    frames = []
+    for entering, keys in [(True, ins[index]), (False, outs[index])]:
+        for tick in range(0 if entering else 1, keys[-1][0] + 1):
+            parts = place(index, entering, tick)
+            hip = next(point for name, point, _ in parts if name == "spine")
+            frames.append((hip, {name: angle for name, _, angle in parts}))
+    cycle = 72
+    times = [f"{tick / cycle:.6f}" for tick in range(len(frames))]
+    return tracks(frames + [frames[0]], cycle / 30, ";".join(times + ["1"]))
+
+
+def tracks(frames, duration, times=None):
     assert frames[0] == frames[-1]
 
     def joint(name, parent, pivot):
@@ -124,20 +138,21 @@ def bake():
         bones["arm" + side] = joint("arm" + side, "spine", H)
         bones["fore" + side] = joint("fore" + side, "arm" + side, U)
 
-    # Both feet face forward in profile. The master still's far shoe
-    # points backwards, so both legs wear the forward shoe in this take.
-    paths = {
-        name: outline(name)
-        for name in art
-        if not name.endswith(".shut") and name != "shoe.R"
-    }
     return dict(
-        frames=CYCLE,
+        duration=duration,
+        times=times,
+        hips=";".join(f"{hip.real:g} {hip.imag:.2f}" for hip, _ in frames),
+        bones=bones,
+    )
+
+
+def bake():
+    return dict(
         stepDistance=STEP * GROUND_SPEED,
         wrist=F,
-        hips=";".join(f"0 {height:.2f}" for height, _ in frames),
-        bones=bones,
-        paths=paths,
+        run=tracks([pose(t + 15) for t in range(CYCLE + 1)], CYCLE / 60),
+        jump=celebration(),
+        paths={name: outline(name) for name in art if not name.endswith(".shut")},
     )
 
 
