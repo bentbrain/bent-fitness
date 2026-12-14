@@ -220,7 +220,24 @@ extension SyncService {
     return unavailable.union(warnings).sorted()
   }
 
-  private func saveWorkouts(_ entries: [ExportEntry], context: ExchangeContext, dates: NSPredicate) async throws -> [String] {
+  private func unmatchedRuns(
+    _ entries: [ExportEntry], workouts: [HKWorkout], days: AccountDays, source: HealthKitSource
+  ) async -> [ExportEntry] {
+    let dates = Set(entries.filter { $0.direction == .writeRun }.map(\.date))
+    guard !dates.isEmpty else { return entries }
+    var recorded = HealthTypes.RecordedRuns()
+    for workout in workouts where workout.workoutActivityType == .running && !HealthKitSource.isExport(workout) {
+      let date = days.day(workout.startDate)
+      guard dates.contains(date), case let .km(km) = await source.distance(of: workout) else { continue }
+      recorded.add(day: date, seconds: workout.duration, km: km)
+    }
+    return entries.filter { entry in
+      guard entry.direction == .writeRun, let seconds = entry.seconds, let km = entry.km else { return true }
+      return !recorded.takeMatch(day: entry.date, seconds: seconds, km: km)
+    }
+  }
+
+  private func saveWorkouts(_ requested: [ExportEntry], context: ExchangeContext, dates: NSPredicate) async throws -> [String] {
     let source = HealthKitSource(store: health)
     let now = Date()
     let cutoff = context.state.cutoff
@@ -230,6 +247,7 @@ extension SyncService {
         return Array(unavailable) + ["workouts"]
       }
       let workouts = try await source.query(HealthTypes.workouts, dates).compactMap { $0 as? HKWorkout }
+      let entries = await unmatchedRuns(requested, workouts: workouts, days: context.days, source: source)
       let strength = workouts.filter {
         !HealthKitSource.isExport($0)
           && ($0.workoutActivityType == .traditionalStrengthTraining || $0.workoutActivityType == .functionalStrengthTraining)

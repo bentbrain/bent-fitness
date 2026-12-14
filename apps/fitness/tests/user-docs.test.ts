@@ -258,6 +258,8 @@ test("the Apple Health guide covers opt-in directions and partial meals", () => 
   ])
     expect(guide).toContain("**" + label + "**");
   expect(guide).toContain("Calories and protein are enough");
+  expect(guide).toContain("Even with run imports off");
+  expect(guide).toContain("To stop sync remotely");
   expect(mcp).toContain(
     "imported food names, nutrients and strength summaries",
   );

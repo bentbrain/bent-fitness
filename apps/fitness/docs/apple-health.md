@@ -58,7 +58,7 @@ With `fitness:read`, the reply lists each weigh-in date and run as `added` or `k
 
 The iPhone app enrolls for a device key that can only import (`fitness:health:import`). The MCP endpoint refuses it. Each installation has one current key. Any older key fails with `401 key_invalid` and byo.fitness asks Clerk to revoke it.
 
-Under **Manage account → API keys**, sync key names start with "iPhone sync:". Several iPhones can have the same key name because iOS supplies a generic device name. To stop sync on a particular iPhone, open byo.fitness on that iPhone and choose **Settings → Apple Health → Disconnect**.
+Under **Manage account → API keys**, sync key names start with "iPhone sync:". Revoking a key stops both directions. The signed-in app checks the key with an empty import request before each exchange. Several iPhones can have the same key name because iOS supplies a generic device name. To stop sync on a particular iPhone, open byo.fitness on that iPhone and choose **Settings → Apple Health → Disconnect**.
 
 Device requests use the same format with stricter rules:
 

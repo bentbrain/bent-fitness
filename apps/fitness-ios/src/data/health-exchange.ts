@@ -77,6 +77,10 @@ export function connectHealthAccount(
     }
     let accepted = false;
     try {
+      if (!(await FitnessHealth.verifyExchange(enrollmentId)) || !active()) {
+        publish(null);
+        return;
+      }
       const snapshot = await api.healthSnapshot(generation);
       if (snapshot.owner !== owner || !(await valid())) return;
       const settings = snapshot.records.find((record) => record.data.kind === "settings")?.data;

@@ -151,10 +151,10 @@ function Privacy() {
         If you turn on Save to Apple Health, the signed-in iPhone can write food
         names and recorded nutrients, body mass, run times and distances, and
         strength session times. It uses your selected history and includes
-        entries from the website and assistants. It checks workouts for existing
-        recordings. It updates or removes its own copies when your entries
-        change. Turning off a category or disconnecting keeps the copies already
-        saved.
+        entries from the website and assistants. With read access, it checks
+        workout times and running distances for existing recordings. It updates
+        or removes its own copies when your entries change. Turning off a
+        category or disconnecting keeps the copies already saved.
       </p>
 
       <h2 className={heading}>Where it goes</h2>
@@ -292,10 +292,12 @@ function Privacy() {
           yourself in byo.fitness under Manage account → API keys.
         </li>
         <li>
-          You can also revoke a key under Manage account → API keys. Sync key
-          names start with "iPhone sync:". Several iPhones can have the same key
-          name. If you have the iPhone you want to disconnect, use Settings →
-          Apple Health → Disconnect on that iPhone.
+          To stop Apple Health sync remotely, revoke the iPhone's key under
+          Manage account → API keys. The app checks the key before each
+          signed-in sync, even when background imports are off. Sync key names
+          start with "iPhone sync:". Several iPhones can have the same key name.
+          If you have the iPhone you want to disconnect, use Settings → Apple
+          Health → Disconnect on that iPhone.
         </li>
         <li>
           To stop the app reading Health data, open the Health app, tap your

@@ -35,6 +35,7 @@ let current: boolean;
 let fail: boolean;
 let checkpoint: string | undefined;
 const refresh = mock(async () => true);
+const verifyExchange = mock(async (enrollmentId: string) => enrollmentId === connection.enrollmentId);
 const snapshots = mock(async () => ({ owner, contract: 20, records, healthLinkedIds: [] }));
 const writes = mock(async (value: string) => {
   expect(JSON.parse(value).owner).toBe(owner);
@@ -58,6 +59,7 @@ void mock.module("react-native", () => ({ AppState: app }));
 void mock.module("../modules/fitness-health", () => ({
   FitnessHealth: {
     getStatus: async () => connection,
+    verifyExchange,
     addListener: () => ({ remove: () => undefined }),
     healthChanges: queries,
     saveToHealth: writes,
@@ -83,7 +85,7 @@ beforeEach(() => {
   current = true;
   connection = { ...status };
   app.currentState = "active";
-  for (const call of [snapshots, uploads, queries, writes, refresh]) call.mockClear();
+  for (const call of [snapshots, uploads, queries, writes, refresh, verifyExchange]) call.mockClear();
   close = connectHealthAccount(
     {
       subscribe: () => () => false,
@@ -99,6 +101,13 @@ beforeEach(() => {
   );
 });
 afterEach(() => close());
+test("revoking the sync key stops nutrition in both directions with no background imports", async () => {
+  verifyExchange.mockResolvedValueOnce(false);
+  await syncHealthAccount();
+  expect(verifyExchange).toHaveBeenCalledWith(status.enrollmentId);
+  for (const call of [snapshots, queries, uploads, writes]) expect(call).not.toHaveBeenCalled();
+  expect(checkpoint).toBeUndefined();
+});
 test("a rejected page resumes from the last acknowledged cursor, with no repeat uploads", async () => {
   fail = true;
   await syncHealthAccount();

@@ -30,6 +30,16 @@ final class HealthTypesTests: XCTestCase {
     XCTAssertFalse(HealthTypes.sameStrengthSession(phone, DateInterval(start: start, duration: 60)))
   }
 
+  func testSaveOnlyRunsMatchEachRecordingOnceOnItsAccountDay() {
+    var recorded = HealthTypes.RecordedRuns()
+    recorded.add(day: "2026-12-01", seconds: 1807, km: 5.03)
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-02", seconds: 1800, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 2100, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 6))
+    XCTAssertTrue(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 5))
+  }
+
   func testNutritionAndWorkoutPermissionsAreIndependent() {
     let nutrition = Set(HealthTypes.nutrition.values.map { $0 as HKSampleType })
     XCTAssertEqual(nutrition.count, 5)

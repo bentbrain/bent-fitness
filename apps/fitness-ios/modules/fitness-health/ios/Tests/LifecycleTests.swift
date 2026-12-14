@@ -97,6 +97,7 @@ final class FakeDevices: HTTPTransport, @unchecked Sendable {
     var issued = 0
     var revoked: [String] = []
     var offline = false
+    var importReply: HTTPReply?
     var enrollScripts: [HTTPReply?] = []
     var onEnroll: (@Sendable () async -> Void)?
     var userId = "user_syntheticdeviceowner"
@@ -117,6 +118,7 @@ final class FakeDevices: HTTPTransport, @unchecked Sendable {
     if state.get.offline { return nil }
     let path = request.url?.path ?? ""
     let key = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "") ?? ""
+    if path == "/api/health/import", key == "ak_issued_1" { return state.get.importReply }
     if path == "/api/health/devices" {
       let json = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
       let sequence = json?["enrollmentSequence"] as? Int ?? 0
@@ -271,6 +273,32 @@ final class LifecycleTests: XCTestCase {
     devices.state.with { $0.offline = false }
     let value7 = await relaunched.revokePending()
     XCTAssertEqual(value7, 0)
+  }
+
+  func testNutritionOnlyExchangeChecksTheKeyAndStopsAfterRevocation() async throws {
+    let device = lifecycle()
+    _ = try await device.enroll(token: "oat_1", revokeLater: false)
+    let enrollment = try XCTUnwrap(credentials.load().active?.enrollmentId)
+    _ = try await device.confirm(cutoff: Date(), enrollmentId: enrollment, directions: [])
+    try await device.startFirstSync()
+    try await device.setDirections([.readFood, .writeFood], enrollmentId: enrollment)
+    do {
+      _ = try await device.verifyExchange(enrollment)
+      XCTFail("An offline check must pause the exchange.")
+    } catch {
+      XCTAssertNotNil(try credentials.load().active)
+    }
+    let body = #"{"kind":"device","accountTimezone":"Australia/Brisbane","outcomes":[]}"#
+    devices.state.with { $0.importReply = HTTPReply(status: 200, body: Data(body.utf8)) }
+    let connected = try await device.verifyExchange(enrollment)
+    XCTAssertTrue(connected)
+    devices.state.with {
+      $0.importReply = HTTPReply(status: 401, body: Data(#"{"error":"Revoked","code":"key_invalid"}"#.utf8))
+    }
+    let revoked = try await device.verifyExchange(enrollment)
+    XCTAssertFalse(revoked)
+    XCTAssertNil(try credentials.load().active)
+    XCTAssertTrue(try credentials.load().keyInvalid)
   }
 
   func testKeyInvalidStopsSyncUntilReconnect() async throws {

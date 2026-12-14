@@ -71,6 +71,10 @@ public final class FitnessHealthModule: Module {
       try await self.service.configure(Set(choices.compactMap(HealthDirection.init(rawValue:))), enrollmentId: enrollmentId)
     }
 
+    AsyncFunction("verifyExchange") { (enrollmentId: String) async throws -> Bool in
+      try await self.service.verifyExchange(enrollmentId)
+    }
+
     AsyncFunction("healthChanges") { (input: String) async throws -> String in
       try await self.service.healthChanges(input)
     }

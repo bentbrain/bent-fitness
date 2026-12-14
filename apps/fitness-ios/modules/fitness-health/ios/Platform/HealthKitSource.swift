@@ -158,7 +158,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
   /// The workout's distance statistics, then its associated distance
   /// samples, then its total distance.
-  private func distance(of workout: HKWorkout) async -> RunDistance {
+  func distance(of workout: HKWorkout) async -> RunDistance {
     let km = HKUnit.meterUnit(with: .kilo)
     return await Distance.resolve(
       statistics: workout.statistics(for: HealthTypes.distance)?.sumQuantity()?.doubleValue(for: km),

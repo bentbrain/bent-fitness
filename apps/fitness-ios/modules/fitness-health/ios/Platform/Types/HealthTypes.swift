@@ -12,6 +12,28 @@ enum HealthTypes {
     return overlap.duration >= 0.8 * max(first.duration, second.duration)
   }
 
+  /// Manual runs have an account date but no measured start time. Match
+  /// distance as on import, and require a similar duration too.
+  struct RecordedRuns {
+    private var byDay: [String: [(seconds: Double, km: Double)]] = [:]
+
+    mutating func add(day: String, seconds: Double, km: Double) {
+      byDay[day, default: []].append((seconds, km))
+    }
+
+    mutating func takeMatch(day: String, seconds: Double, km: Double) -> Bool {
+      guard km > 0, let runs = byDay[day],
+        let index = runs.indices.filter({ index in
+          let run = runs[index]
+          return abs(run.km - km) <= max(0.1, 0.05 * max(run.km, km))
+            && abs(run.seconds - seconds) <= max(60, 0.05 * max(run.seconds, seconds))
+        }).min(by: { abs(runs[$0].km - km) < abs(runs[$1].km - km) })
+      else { return false }
+      byDay[day]?.remove(at: index)
+      return true
+    }
+  }
+
   static let bodyMass = HKQuantityType(.bodyMass)
   static let distance = HKQuantityType(.distanceWalkingRunning)
   static let workouts = HKObjectType.workoutType()

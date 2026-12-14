@@ -169,6 +169,14 @@ final class SyncService: @unchecked Sendable {
 
   // MARK: Actions
 
+  func verifyExchange(_ enrollmentId: String) async throws -> Bool {
+    if try await lifecycle.verifyExchange(enrollmentId) { return true }
+    marker.turnOff()
+    await stopObservers()
+    onResult?(await status())
+    return false
+  }
+
   /// Asks for read access, then registers fresh observers and background
   /// delivery, since ones registered before access was answered can stop.
   func requestHealthAccess() async throws {

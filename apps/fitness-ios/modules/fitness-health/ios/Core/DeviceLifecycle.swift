@@ -196,6 +196,24 @@ public actor DeviceLifecycle {
     session.generation == generation && self.session()?.key == session.key
   }
 
+  /// Use the same empty import as the run-details probe. The signed-in
+  /// exchange must observe revocation even when background imports are off.
+  public func verifyExchange(_ enrollmentId: String) async throws -> Bool {
+    guard let session = try currentSession(), try credentials.load().active?.enrollmentId == enrollmentId,
+      let state = try storage()?.load(), !state.awaitingHealthStep, let api = makeAPI(origin)
+    else { throw LifecycleError.enrollmentChanged }
+    let probe = try ImportRequest(samples: [], timestamps: Timestamps(timeZone: .current), expectedTimezone: nil)
+    let result = await api.importSamples(probe, key: session.key)
+    guard isCurrent(session) else { throw LifecycleError.enrollmentChanged }
+    switch result {
+    case .accepted: return true
+    case .keyInvalid:
+      try markInvalid(session)
+      return false
+    default: throw RunStop.retry(after: nil, reason: "connection_unverified")
+    }
+  }
+
   /// Runs a sync run's checkpoint write while its session is current. The
   /// check and the write run together on this actor, so a cutoff change, a
   /// disconnect or a new key either happens before and stops the write, or

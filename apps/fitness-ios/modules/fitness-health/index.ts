@@ -84,6 +84,7 @@ type FitnessHealthNative = {
   enroll(token: string, revokeLater: boolean, attempt: number): Promise<EnrollOutcome>;
   confirmConsent(cutoffMs: number, enrollmentId: string, choices: HealthDirection[]): Promise<void>;
   configureHealth(enrollmentId: string, choices: HealthDirection[]): Promise<void>;
+  verifyExchange(enrollmentId: string): Promise<boolean>;
   healthChanges(input: string): Promise<string>;
   saveToHealth(input: string): Promise<string[]>;
   declineConsent(enrollmentId: string): Promise<number>;
