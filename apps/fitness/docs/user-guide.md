@@ -24,7 +24,7 @@ In **Week**, pick a date to see its sessions. On a small screen, **Full week** s
 
 Bounce is the runner in **Week**. Look for a cyan runner on dark backgrounds and a graphite runner on light ones. Bounce waves on a planned day, leans forward during an active workout, lies back on a rest day and celebrates a completed session. You’ll also see the celebration when you finish a workout and open **History**.
 
-Tap or click an animated Bounce to see a jump. Turn on Reduce Motion in your device settings to show a still pose.
+Tap or click Bounce in **Week** to see a jump. On the website’s sign-in page, Bounce runs beside the pace display. Turn on Reduce Motion in your device settings to show still poses and pause the example run.
 
 ### Move or add a session
 

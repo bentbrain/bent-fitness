@@ -123,6 +123,51 @@ test("serves public pages without a session handshake, even with an expired sess
     }
 });
 
+test("the homepage runner alternates feet and arms and stops for reduced motion", async ({
+  context,
+  page,
+  request,
+}) => {
+  hydrateOnNavigation(context);
+  await page.route("/", async (route) =>
+    route.fulfill({ response: await request.get("/") }),
+  );
+  await page.route("https://example.invalid/**", (route) => route.abort());
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const panel = page.locator('[data-slot="hero-telemetry"]');
+  await expect(panel.locator('[data-bone="shoe.L"]')).toBeVisible();
+  // Sample the actual SVG timeline. A drawing moving up and down as a
+  // single piece would never switch the leading foot or opposing hand.
+  const poses = await panel.locator("svg").evaluate((svg: SVGSVGElement) => {
+    svg.pauseAnimations();
+    function position(name: string) {
+      const part = svg.querySelector(`[data-bone="${name}"] > path`);
+      if (!part) throw new Error(`Missing runner part ${name}`);
+      const { x, width } = part.getBoundingClientRect();
+      return x + width / 2;
+    }
+    function sample(time: number) {
+      svg.setCurrentTime(time);
+      return {
+        feet: position("shoe.L") - position("shoe.R"),
+        arms: position("fore.L") - position("fore.R"),
+      };
+    }
+    return { start: sample(0), opposite: sample(1 / 3), end: sample(2 / 3) };
+  });
+  expect(poses.start.feet).toBeLessThan(0);
+  expect(poses.start.arms).toBeGreaterThan(0);
+  expect(poses.opposite.feet).toBeGreaterThan(0);
+  expect(poses.opposite.arms).toBeLessThan(0);
+  expect(poses.end.feet).toBeCloseTo(poses.start.feet, 0);
+  expect(poses.end.arms).toBeCloseTo(poses.start.arms, 0);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(panel.locator("animate, animateTransform")).toHaveCount(0);
+  await expect(panel.locator("svg > g > path").first()).toBeVisible();
+});
+
 test("visitors can preview features and reach the iPhone beta while signup is by invitation", async ({
   context,
   page,
