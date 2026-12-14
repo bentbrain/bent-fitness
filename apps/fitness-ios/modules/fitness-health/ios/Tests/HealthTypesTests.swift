@@ -22,6 +22,14 @@ final class HealthTypesTests: XCTestCase {
     XCTAssertEqual(HealthTypes.Check.accessAsked.types, HealthTypes.Check.readRun.types)
   }
 
+  func testStrengthMatchAllowsStartingTheWatchALittleLater() {
+    let start = Date(timeIntervalSince1970: 1700000000)
+    let phone = DateInterval(start: start, duration: 1800)
+    XCTAssertTrue(HealthTypes.sameStrengthSession(phone, DateInterval(start: start.addingTimeInterval(90), duration: 1700)))
+    XCTAssertFalse(HealthTypes.sameStrengthSession(phone, DateInterval(start: start.addingTimeInterval(1500), duration: 1800)))
+    XCTAssertFalse(HealthTypes.sameStrengthSession(phone, DateInterval(start: start, duration: 60)))
+  }
+
   func testNutritionAndWorkoutPermissionsAreIndependent() {
     let nutrition = Set(HealthTypes.nutrition.values.map { $0 as HKSampleType })
     XCTAssertEqual(nutrition.count, 5)

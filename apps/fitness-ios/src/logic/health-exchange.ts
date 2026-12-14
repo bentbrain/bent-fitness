@@ -66,7 +66,7 @@ export function importChanges(raw: string, key: HealthKey, timezone: string, now
     if (result.success) entries.push({ id: sample.id, data: result.data });
     else skipped++;
   }
-  return { added: entries, removed: key === "strength" ? [] : removed, anchor, more, future, skipped };
+  return { added: entries, removed, anchor, more, future, skipped };
 }
 
 /** Only share the measurements needed by HealthKit. Exclude Health matches

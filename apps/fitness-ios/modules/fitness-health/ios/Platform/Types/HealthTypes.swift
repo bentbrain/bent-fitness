@@ -6,6 +6,12 @@ import HealthKit
 /// status check and limited-history lookup uses a set from `Check`, and the
 /// package tests check those sets on the real types.
 enum HealthTypes {
+  /// Match the overlap rule used by trainingRecords in the shared contract.
+  static func sameStrengthSession(_ first: DateInterval, _ second: DateInterval) -> Bool {
+    guard let overlap = first.intersection(with: second) else { return false }
+    return overlap.duration >= 0.8 * max(first.duration, second.duration)
+  }
+
   static let bodyMass = HKQuantityType(.bodyMass)
   static let distance = HKQuantityType(.distanceWalkingRunning)
   static let workouts = HKObjectType.workoutType()

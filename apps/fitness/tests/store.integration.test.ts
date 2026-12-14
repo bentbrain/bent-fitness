@@ -1397,6 +1397,68 @@ test.skipIf(!configured)(
       ).toEqual({ changed: true });
       expect(await saveHealthPage(owner, 20, page)).toEqual({ changed: false });
       expect(await loadRecords(owner)).toMatchObject([{ id: meal }]);
+      const settings = defaultSettings(date, "UTC");
+      const workout = createWorkout(
+        settings,
+        settings.routines[0]!,
+        date,
+        false,
+        [],
+        unplannedWorkoutSessionId,
+      );
+      const manual = crypto.randomUUID();
+      await saveRecord(
+        owner,
+        {
+          id: manual,
+          operationId: crypto.randomUUID(),
+          revision: 0,
+          data: workout,
+        },
+        20,
+      );
+      const imported = crypto.randomUUID();
+      const summary = {
+        ...workout,
+        routineId: imported,
+        name: "Strength training · Apple Health",
+        exercises: [],
+        startedAt: date + "T00:00:00.000Z",
+        finishedAt: date + "T00:30:00.000Z",
+        healthDuration: 1800,
+      };
+      const strength = { ...page, added: [{ id: imported, data: summary }] };
+      expect(await saveHealthPage(owner, 20, strength)).toEqual({
+        changed: true,
+      });
+      await saveRecord(
+        owner,
+        {
+          id: crypto.randomUUID(),
+          operationId: crypto.randomUUID(),
+          revision: 0,
+          data: {
+            kind: "workoutCorrection",
+            workoutId: imported,
+            replacement: null,
+            reason: "Removed",
+          },
+        },
+        20,
+      );
+      expect(
+        await saveHealthPage(owner, 20, {
+          ...page,
+          added: [],
+          removed: [imported, manual],
+        }),
+      ).toEqual({ changed: true });
+      expect(await saveHealthPage(owner, 20, strength)).toEqual({
+        changed: false,
+      });
+      expect((await loadRecords(owner)).map((r) => r.id).sort()).toEqual(
+        [manual, meal].sort(),
+      );
     } finally {
       await isolated.drop();
       setDatabaseForTests(normal);

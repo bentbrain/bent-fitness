@@ -2216,7 +2216,7 @@ export function trainingRecords(records: RecordEntry[]): RecordEntry[] {
   for (const record of records)
     if (record.data.kind === "workoutCorrection")
       corrections.set(record.data.workoutId, record.data.replacement);
-  return records.flatMap((record) => {
+  const projected = records.flatMap((record) => {
     if (record.data.kind === "workoutCorrection") return [];
     if (record.data.kind !== "workout" || !corrections.has(record.id))
       return [record];
@@ -2233,6 +2233,43 @@ export function trainingRecords(records: RecordEntry[]): RecordEntry[] {
             : replacement,
       },
     ];
+  });
+  if (
+    !projected.some(
+      ({ data }) => data.kind === "workout" && data.healthDuration,
+    )
+  )
+    return projected;
+  // Prefer the sets recorded in Fitness when the same strength session was
+  // also timed by another app. Keep the original for later corrections.
+  const sessions = new Map<string, { start: number; end: number }[]>();
+  for (const { data } of projected) {
+    if (
+      data.kind !== "workout" ||
+      data.healthDuration ||
+      !data.finishedAt ||
+      !data.exercises.some((exercise) => exercise.sets.some((set) => set.done))
+    )
+      continue;
+    const day = sessions.get(data.date) ?? [];
+    day.push({
+      start: Date.parse(data.startedAt),
+      end: Date.parse(data.finishedAt),
+    });
+    sessions.set(data.date, day);
+  }
+  return projected.filter(({ data }) => {
+    if (data.kind !== "workout" || !data.healthDuration || !data.finishedAt)
+      return true;
+    const from = Date.parse(data.startedAt),
+      to = Date.parse(data.finishedAt);
+    return !sessions
+      .get(data.date)
+      ?.some(
+        ({ start, end }) =>
+          Math.min(to, end) - Math.max(start, from) >=
+          0.8 * Math.max(to - from, end - start),
+      );
   });
 }
 

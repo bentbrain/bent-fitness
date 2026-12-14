@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { HealthPage, requiredContract } from "@bent/fitness-contracts";
 import {
+  trainingRecords,
   createWorkout,
   defaultSettings,
   workoutSchema,
@@ -73,6 +74,10 @@ test("partial nutrient entries are grouped, counted once and never sent back", (
 });
 test("strength summaries carry actual duration without making up exercises", () => {
   const result = importChanges(page({ duration: 1500, end: start + 1600000 }), "strength", timezone);
+  const removed = [crypto.randomUUID()];
+  expect(
+    importChanges(JSON.stringify({ added: [], removed, anchor: "next", more: false }), "strength", timezone).removed,
+  ).toEqual(removed);
   expect(result.added).toMatchObject([{ data: { kind: "workout", date, healthDuration: 1500, exercises: [] } }]);
   expect(HealthPage.safeParse({ owner: "synthetic", timezone, added: result.added, removed: [] }).success).toBe(true);
   expect(
@@ -94,6 +99,18 @@ test("only timed sessions with completed sets export and corrections can remove 
   const send = (entries: RecordEntry[]) => exportEntries(entries, [], ["writeStrength"], timezone);
   expect(send([original])).toEqual([]);
   workout.exercises[0]!.sets[0]!.done = true;
+  const watch = (offset: number) =>
+    record(
+      importChanges(
+        page({ start: start + offset, end: start + offset + 1800000, duration: 1800 }),
+        "strength",
+        timezone,
+      ).added[0]!.data,
+    );
+  const matching = watch(90000);
+  const separate = watch(1700000);
+  expect(trainingRecords([matching, original, separate])).toEqual([original, separate]);
+  expect(trainingRecords([matching])).toEqual([matching]);
   expect(send([original])).toEqual([
     { direction: "writeStrength", id: original.id, revision: 2, date, start, seconds: 1800 },
   ]);

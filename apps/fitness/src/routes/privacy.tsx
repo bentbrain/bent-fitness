@@ -303,10 +303,10 @@ function Privacy() {
           off each type.
         </li>
         <li>
-          Weigh-ins and runs already imported stay in byo.fitness after you
-          disconnect. Remove them in byo.fitness from Progress → Bodyweight and
-          Progress → History. Settings → Export account data and photos
-          downloads everything your account holds.
+          Imported entries stay in byo.fitness after you disconnect. Remove
+          nutrition in Food, weigh-ins in Progress → Bodyweight, and runs or
+          strength workouts in Progress → History. Settings → Export account
+          data and photos downloads everything your account holds.
         </li>
         <li>
           Sign out in the app's Settings to remove your account from the iPhone.

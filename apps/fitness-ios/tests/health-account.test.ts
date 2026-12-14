@@ -34,6 +34,7 @@ let connection: SyncStatus;
 let current: boolean;
 let fail: boolean;
 let checkpoint: string | undefined;
+const refresh = mock(async () => true);
 const snapshots = mock(async () => ({ owner, contract: 20, records, healthLinkedIds: [] }));
 const writes = mock(async (value: string) => {
   expect(JSON.parse(value).owner).toBe(owner);
@@ -82,14 +83,14 @@ beforeEach(() => {
   current = true;
   connection = { ...status };
   app.currentState = "active";
-  for (const call of [snapshots, uploads, queries, writes]) call.mockClear();
+  for (const call of [snapshots, uploads, queries, writes, refresh]) call.mockClear();
   close = connectHealthAccount(
     {
       subscribe: () => () => false,
       getState: () => {
         throw new Error();
       },
-      refresh: async () => true,
+      refresh,
     },
     { healthSnapshot: snapshots, healthPage: uploads },
     owner,
@@ -136,4 +137,29 @@ test("a sign-out during a Health read prevents uploading, checkpointing and writ
   expect(uploads).not.toHaveBeenCalled();
   expect(checkpoint).toBeUndefined();
   expect(writes).not.toHaveBeenCalled();
+});
+
+test("retry refreshes a saved page even when all remaining pages are empty", async () => {
+  const empty = async () => JSON.stringify({ anchor: "next", more: false, removed: [], added: [] });
+  queries
+    .mockImplementationOnce(async () =>
+      JSON.stringify({
+        anchor: "saved",
+        more: false,
+        removed: [],
+        added: [{ id, group, start: Date.parse(updatedAt), amount: 300 }],
+      }),
+    )
+    .mockImplementationOnce(async () => {
+      throw new Error();
+    })
+    .mockImplementationOnce(empty)
+    .mockImplementationOnce(empty);
+  await syncHealthAccount();
+  expect(JSON.parse(checkpoint ?? "{}")).toEqual({ calories: "saved" });
+  expect(healthReport.read()?.message).toContain("paused");
+  await syncHealthAccount();
+  expect(uploads).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(healthReport.read()?.at).toBeDefined();
 });

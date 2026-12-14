@@ -68,9 +68,13 @@ struct Seeder: Sendable {
     try await store.save(samples)
     count += samples.count
     let breakfast = at(-1, 8)
-    try await store.save(HKQuantitySample(
+    let serving = HKQuantitySample(
       type: protein, quantity: HKQuantity(unit: .gram(), doubleValue: 13),
-      start: breakfast, end: breakfast, metadata: syncMetadata("protein.1")))
+      start: breakfast, end: breakfast, metadata: syncMetadata("protein.1"))
+    var meal = syncMetadata("breakfast.1")
+    meal[HKMetadataKeyFoodType] = "Synthetic breakfast"
+    try await store.save(HKCorrelation(
+      type: HKCorrelationType(.food), start: breakfast, end: breakfast, objects: [serving], metadata: meal))
     count += 1
 
     count += try await saveRun("run.outdoor", start: at(-3, 7), minutes: 30, km: 5.0, indoor: false)

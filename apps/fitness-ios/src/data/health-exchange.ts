@@ -43,6 +43,7 @@ export function connectHealthAccount(
   current: () => boolean,
 ) {
   let open = true;
+  let refreshPending = false;
   const active = () => open && current() && AppState.currentState === "active";
   async function exchange() {
     const status = await FitnessHealth.getStatus();
@@ -84,7 +85,6 @@ export function connectHealthAccount(
       const warnings: string[] = [];
       const checkpoint = JSON.stringify([enrollmentId, cutoff, timezone]);
       const cursors = z.record(z.string(), z.string()).parse(JSON.parse(healthCursors.load(owner, checkpoint) ?? "{}"));
-      let changed = false;
       let skipped = 0;
       if (keys.length && (snapshot.contract ?? 1) < healthExchangeContract) {
         warnings.push("Nutrition and strength imports need a newer account data version.");
@@ -98,11 +98,9 @@ export function connectHealthAccount(
             const page = importChanges(raw, key, timezone);
             if (!(await valid())) return;
             if (page.added.length || page.removed.length) {
-              const result = await api.healthPage(
-                { owner, timezone, added: page.added, removed: page.removed },
-                generation,
-              );
-              changed ||= result.changed;
+              // Keep this obligation across a lost response or a later page failing.
+              refreshPending = true;
+              await api.healthPage({ owner, timezone, added: page.added, removed: page.removed }, generation);
             }
             if (!active()) return;
             skipped += page.skipped;
@@ -116,7 +114,10 @@ export function connectHealthAccount(
           }
         }
       if (skipped) warnings.push(`${skipped} Health entries fell outside the supported limits.`);
-      if (changed && active()) await engine.refresh();
+      if (refreshPending && active()) {
+        if (!(await engine.refresh())) throw new Error();
+        refreshPending = false;
+      }
       if (write && (await valid())) {
         const entries = exportEntries(snapshot.records, snapshot.healthLinkedIds, directions, timezone);
         const denied = await FitnessHealth.saveToHealth(JSON.stringify({ ...base, entries }));

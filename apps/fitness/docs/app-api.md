@@ -8,7 +8,7 @@ Send an OAuth access token as `Authorization: Bearer <token>`. The token must na
 
 ## Contract version
 
-Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 19. byo.fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
+Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 20. byo.fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
 
 - `highest`: the highest version the deployment understands.
 - `minimum`: the minimum it serves now, the version the database stores and at least 4.
@@ -71,4 +71,4 @@ A request without the header counts as version 1. An older build gets `426` aski
 
 `GET /api/app/records?health` returns the account snapshot and `healthLinkedIds` for matching weigh-ins and runs. The iPhone skips these entries when saving to Health. A missing list stops export.
 
-From records contract 20, `POST /api/app/records?health` accepts a `HealthPage` with the owner, account timezone, up to 200 added nutrient quantities or unplanned strength summaries and up to 200 removed nutrition IDs. It needs the app's OAuth token with read and write access. The iPhone derives IDs from the account and Health sample. Repeated additions preserve earlier records and removals. The reply reports `changed`. Advance the Health query position only after success.
+From records contract 20, `POST /api/app/records?health` accepts a `HealthPage` with the owner, account timezone, up to 200 added nutrient quantities or unplanned strength summaries and up to 200 removed nutrition or strength IDs. It needs the app's OAuth token with read and write access. The iPhone derives IDs from the account and Health sample. Repeated additions preserve earlier records and removals. The reply reports `changed`. Advance the Health query position only after success.

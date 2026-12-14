@@ -386,6 +386,9 @@ test.skipIf(!configured)(
         if (request.method === "GET" && path === "/__state") {
           const records = await loadRecords(syntheticOwner.id);
           return Response.json({
+            importedNames: records.flatMap((r) =>
+              r.data.kind === "healthFood" && r.data.name ? [r.data.name] : [],
+            ),
             importedProtein: records.flatMap((r) =>
               r.data.kind === "healthFood" && r.data.protein !== undefined
                 ? [r.data.protein]

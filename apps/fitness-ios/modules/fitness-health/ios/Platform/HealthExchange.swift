@@ -66,6 +66,33 @@ extension SyncService {
       session: session, days: days, state: state, scope: opaqueID(origin.absoluteString + "/" + request.owner))
   }
 
+  /// Some apps attach the food name to the parent correlation only.
+  /// Keep the quantity UUIDs for updates and deletions, and use the parent
+  /// to distinguish different foods recorded at the same time.
+  private func foods(for samples: [HKSample]) async throws -> [UUID: HKCorrelation] {
+    let quantities = samples.compactMap { $0 as? HKQuantitySample }.filter { !HealthKitSource.isExport($0) }
+    guard let first = quantities.first else { return [:] }
+    let ids = Set(quantities.map(\.uuid))
+    let matching = HKQuery.predicateForObjects(with: ids)
+    let matches: [HKCorrelation] = try await withCheckedThrowingContinuation { continuation in
+      let query = HKCorrelationQuery(
+        type: HKCorrelationType(.food), predicate: nil, samplePredicates: [first.quantityType: matching]
+      ) { _, results, error in
+        if let error {
+          continuation.resume(throwing: error)
+        } else {
+          continuation.resume(returning: results ?? [])
+        }
+      }
+      health.execute(query)
+    }
+    var parents = [UUID: HKCorrelation]()
+    for food in matches {
+      for child in food.objects where ids.contains(child.uuid) { parents[child.uuid] = food }
+    }
+    return parents
+  }
+
   /// Read one page. The caller checkpoints the anchor only after Fitness accepts the page.
   func healthChanges(_ input: String) async throws -> String {
     let request = try JSONDecoder().decode(ExchangeRequest.self, from: Data(input.utf8))
@@ -105,16 +132,22 @@ extension SyncService {
     }
     let cursor = try NSKeyedArchiver.archivedData(withRootObject: page.next, requiringSecureCoding: true).base64EncodedString()
     let identify: (UUID) -> String = { opaqueID(context.scope + "/" + $0.uuidString) }
+    let parents = try await foods(for: page.samples)
     var added = [[String: Any]]()
     for sample in page.samples where !HealthKitSource.isExport(sample) && sample.metadata?[watchKey] == nil {
       var item: [String: Any] = ["id": identify(sample.uuid), "start": sample.startDate.timeIntervalSince1970 * 1000]
       if let quantity = sample as? HKQuantitySample {
-        let name =
-          (sample.metadata?[HKMetadataKeyFoodType] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let parent = parents[sample.uuid]
+        let label = parent?.metadata?[HKMetadataKeyFoodType] as? String ?? sample.metadata?[HKMetadataKeyFoodType] as? String
+        let name = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !name.isEmpty { item["name"] = String(name.prefix(80)) }
-        item["group"] = opaqueID(
-          context.scope + "/" + sample.sourceRevision.source.bundleIdentifier + "/"
-            + String(sample.startDate.timeIntervalSince1970) + "/" + name)
+        if let parent {
+          item["group"] = identify(parent.uuid)
+        } else {
+          item["group"] = opaqueID(
+            context.scope + "/" + sample.sourceRevision.source.bundleIdentifier + "/"
+              + String(sample.startDate.timeIntervalSince1970) + "/" + name)
+        }
         item["amount"] = quantity.quantity.doubleValue(for: key == "calories" ? .kilocalorie() : .gram())
       } else if let workout = sample as? HKWorkout {
         item["end"] = workout.endDate.timeIntervalSince1970 * 1000
@@ -191,6 +224,10 @@ extension SyncService {
         return Array(unavailable) + ["workouts"]
       }
       let workouts = try await source.query(HealthTypes.workouts, dates).compactMap { $0 as? HKWorkout }
+      let strength = workouts.filter {
+        !HealthKitSource.isExport($0)
+          && ($0.workoutActivityType == .traditionalStrengthTraining || $0.workoutActivityType == .functionalStrengthTraining)
+      }.map { DateInterval(start: $0.startDate, end: $0.endDate) }
       let recorded = Set(workouts.compactMap { ($0.metadata?[watchKey] as? String)?.lowercased() })
       for direction in [HealthDirection.writeRun, .writeStrength] where context.state.selected.contains(direction) {
         let run = direction == .writeRun
@@ -199,6 +236,10 @@ extension SyncService {
           workouts.filter { $0.metadata?[exportKey] as? String == context.scope && $0.workoutActivityType == activity })
         for entry in entries where entry.direction == direction {
           guard !recorded.contains(entry.id.lowercased()) else { continue }
+          if !run, let seconds = entry.seconds, seconds > 0, let start = entry.time(in: context.days, now: now) {
+            let session = DateInterval(start: start, duration: seconds)
+            if strength.contains(where: { HealthTypes.sameStrengthSession(session, $0) }) { continue }
+          }
           let id = syncID(context, entry, "workout")
           let last = existing.removeValue(forKey: id)
           guard let seconds = entry.seconds, seconds > 0, let start = entry.time(in: context.days, now: now),

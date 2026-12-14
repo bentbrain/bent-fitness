@@ -2193,9 +2193,19 @@ export async function saveHealthPage(
     const removed = page.removed.length
       ? await sql`UPDATE ${t.records}
       SET deleted=true, data=NULL, revision=revision+1, updated_at=now()
-      WHERE owner_id=${owner} AND NOT deleted AND data->>'kind'='healthFood'
+      WHERE owner_id=${owner} AND NOT deleted
+      AND (data->>'kind'='healthFood' OR (data->>'kind'='workout' AND data ? 'healthDuration'))
       AND id IN ${sql(page.removed)} RETURNING id`
       : [];
+    // A removed summary may also have been hidden in Fitness. Its removal
+    // record can no longer restore anything once the original is gone.
+    if (removed.length) {
+      const ids = removed.map((row) => z.uuid().parse(row.id));
+      await sql`UPDATE ${t.records}
+        SET deleted=true, data=NULL, revision=revision+1, updated_at=now()
+        WHERE owner_id=${owner} AND NOT deleted AND data->>'kind'='workoutCorrection'
+        AND data->>'workoutId' IN ${sql(ids)}`;
+    }
     return { changed: !!(added.length || removed.length) };
   });
 }

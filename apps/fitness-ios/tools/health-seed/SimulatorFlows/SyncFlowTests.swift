@@ -180,6 +180,7 @@ final class SyncFlowTests: XCTestCase {
     /// Weigh-ins and runs the import requests carried, resends included.
     struct Sent: Decodable { let weights: Int; let runs: Int }
     let importedProtein: [Double]
+    let importedNames: [String]
     let weights: [Weight]
     let runs: [Run]
     let keys: [Key]
@@ -313,6 +314,7 @@ final class SyncFlowTests: XCTestCase {
     sync.tap()
     let after = try await serverState()
     XCTAssertEqual(after.importedProtein, [13])
+    XCTAssertEqual(after.importedNames, ["Synthetic breakfast"])
     let seeder = HealthSheet.seeder()
     seeder.launchArguments = ["-action", "check"]
     try launch(seeder)
