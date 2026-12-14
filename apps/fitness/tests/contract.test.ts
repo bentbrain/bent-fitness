@@ -34,7 +34,7 @@ const request = {
 
 test("a stored contract is served from the lowest this deployment handles, and a newer one is refused", () => {
   expect(highestAppContract).toBe(appContract);
-  expect(highestAppContract).toBe(19);
+  expect(highestAppContract).toBe(20);
   expect(servedContract(1)).toBe(4);
   expect(servedContract(4)).toBe(4);
   expect(servedContract(5)).toBe(5);

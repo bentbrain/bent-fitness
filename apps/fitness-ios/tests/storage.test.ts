@@ -65,6 +65,7 @@ describe("device storage", () => {
       "deletion_handoffs",
       "device",
       "drafts",
+      "health_cursors",
       "pending_v9",
       "snapshots_v9",
     ]);
@@ -249,7 +250,9 @@ describe("device storage", () => {
     storage.writeSnapshot(other, records, 19);
     drafts.set(other, "typed", "99");
 
+    db.runSync("INSERT INTO health_cursors VALUES (?,?,?)", owner, "test", "{}");
     forgetAccountIn(db, owner);
+    expect(rows("health_cursors")).toEqual([]);
     expect(storage.readSnapshot(owner)).toBeNull();
     expect(storage.readPending(owner)).toEqual([]);
     expect(storage.readContract(owner)).toBeNull();

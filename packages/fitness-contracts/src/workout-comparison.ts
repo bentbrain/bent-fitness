@@ -10,8 +10,9 @@ import { formatRunClock, formatRunDuration } from "./running";
 
 /** A finished workout's length from start to finish, in seconds. */
 export function workoutSeconds(
-  workout: Pick<Workout, "startedAt" | "finishedAt">,
+  workout: Pick<Workout, "startedAt" | "finishedAt" | "healthDuration">,
 ) {
+  if (workout.healthDuration) return workout.healthDuration;
   if (!workout.finishedAt) return undefined;
   const seconds =
     (Date.parse(workout.finishedAt) - Date.parse(workout.startedAt)) / 1000;

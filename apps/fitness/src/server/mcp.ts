@@ -264,7 +264,7 @@ export function instructions(access: AgentAccess) {
   if (access.write)
     lines.push(
       access.read
-        ? "When the user describes what they ate, use fitness_get_day with sections [food] to check what is logged and which nutrients they track. Use saved meal IDs for known meals and estimate nutrition for the rest. Call fitness_add_meals once with every item, then report the entries and the day's totals."
+        ? "When the user describes what they ate, use fitness_get_day with sections [food] to check what is logged and which nutrients they track. Use saved meal IDs for known meals and estimate nutrition for the rest. Base estimates on portions and ingredients. Mark estimates with nutrition.source estimate when supported. Leave unknown optional nutrients out. Imported Apple Health nutrition already counts towards totals. Call fitness_add_meals once with every item, then report the entries and the day's totals."
         : "When the user describes what they ate, estimate calories and protein for each item, and grams of carbs, fat or fibre when the user tracks them, call fitness_add_meals once with every item, then tell them what you logged.",
       access.read
         ? "When the user wants a meal kept for reuse, save it with fitness_add_saved_meals. Match the saved amount and include any known serving weight and nutrition source."

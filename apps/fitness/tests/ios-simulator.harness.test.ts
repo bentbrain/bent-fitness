@@ -381,9 +381,19 @@ test.skipIf(!configured)(
           countSent(await request.clone().text());
           return handleHealthImport(request);
         }
+        if (request.method === "GET" && path === "/__instance")
+          return new Response(process.env.FITNESS_IOS_SIM_INSTANCE);
         if (request.method === "GET" && path === "/__state") {
           const records = await loadRecords(syntheticOwner.id);
           return Response.json({
+            importedNames: records.flatMap((r) =>
+              r.data.kind === "healthFood" && r.data.name ? [r.data.name] : [],
+            ),
+            importedProtein: records.flatMap((r) =>
+              r.data.kind === "healthFood" && r.data.protein !== undefined
+                ? [r.data.protein]
+                : [],
+            ),
             weights: records
               .filter((r) => r.data.kind === "weight")
               .map((r) => r.data),
@@ -430,6 +440,21 @@ test.skipIf(!configured)(
           fake.oauth.clear();
           refreshTokens.clear();
           return new Response(null, { status: 204 });
+        }
+        if (request.method === "POST" && path === "/__lunch") {
+          await saveRecord(syntheticOwner.id, {
+            id: crypto.randomUUID(),
+            operationId: crypto.randomUUID(),
+            revision: 0,
+            data: {
+              kind: "meal",
+              name: "Synthetic lunch",
+              calories: 412,
+              protein: 27,
+              date: localDate(process.env.FITNESS_IOS_SIM_TIMEZONE ?? "UTC"),
+            },
+          });
+          return Response.json({ ok: true });
         }
         if (request.method === "POST" && path === "/__seed") {
           await seed();

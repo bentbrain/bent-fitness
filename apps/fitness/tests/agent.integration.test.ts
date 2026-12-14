@@ -12,6 +12,7 @@ import { advertisedScopes } from "../src/server/mcp-http";
 import {
   BatchConflict,
   changeOnce,
+  saveHealthPage,
   loadRecords,
   saveRecord,
 } from "../src/server/store";
@@ -40,6 +41,7 @@ const ownerA = "integration:" + crypto.randomUUID(),
   ownerC = "integration:" + crypto.randomUUID(),
   searchOwner = "integration:" + crypto.randomUUID(),
   scheduleOwner = "integration:" + crypto.randomUUID(),
+  healthOwner = "integration:" + crypto.randomUUID(),
   summariesOwner = "integration:" + crypto.randomUUID(),
   identityOwner = "integration:" + crypto.randomUUID(),
   plannedRunOwner = "integration:" + crypto.randomUUID(),
@@ -71,6 +73,7 @@ afterAll(async () => {
     ownerC,
     searchOwner,
     scheduleOwner,
+    healthOwner,
     summariesOwner,
     identityOwner,
     plannedRunOwner,
@@ -3076,6 +3079,93 @@ test.skipIf(!configured)(
       );
       expect(scaled.added[0]).toMatchObject({ calories: 50, protein: 5 });
       expect(scaled.added[0]).not.toHaveProperty("nutrition");
+    } finally {
+      await storeContractForTests(4);
+    }
+  },
+);
+
+test.skipIf(!configured)(
+  "filtered assistant reads and meal receipts include partial Health nutrition",
+  async () => {
+    const { call } = await connect(healthOwner);
+    await storeContractForTests(20);
+    try {
+      await saveRecord(healthOwner, {
+        operationId: key(),
+        id: settingsId,
+        revision: 0,
+        data: { ...defaultSettings(today, timezone), protein: 120 },
+      });
+      await saveHealthPage(healthOwner, 20, {
+        owner: healthOwner,
+        timezone,
+        removed: [],
+        added: [
+          {
+            id: key(),
+            data: {
+              kind: "healthFood",
+              date: today,
+              group: key(),
+              name: "Breakfast",
+              protein: 13,
+            },
+          },
+        ],
+      });
+      for (const input of [
+        {},
+        { sections: ["food"] },
+        { view: "food-summary" },
+      ]) {
+        expect(
+          await call("fitness_get_day", { date: today, ...input }, anything),
+        ).toMatchObject({
+          food: {
+            appleHealth: [{ name: "Breakfast", protein: 13 }],
+            totals: { protein: 13 },
+          },
+        });
+      }
+      const range = { from: today, to: today };
+      expect(
+        await call("fitness_get_protein_summary", range, anything),
+      ).toMatchObject({ daysWithMeals: 1 });
+      expect(
+        await call("fitness_get_trends", { to: today, weeks: 2 }, anything),
+      ).toMatchObject({
+        weeks: [
+          { daysWithMeals: 0 },
+          { averageProteinGrams: 13, averageCalories: null },
+        ],
+      });
+      const result = await call(
+        "fitness_add_meals",
+        {
+          requestId: key(),
+          date: today,
+          meals: [{ name: "Lunch", calories: 412, protein: 27 }],
+        },
+        added,
+      );
+      expect(result.food.totals).toEqual({ calories: 412, protein: 40 });
+      const lunch = result.added[0];
+      if (!lunch) throw new Error("Expected lunch.");
+      const edit = await call(
+        "fitness_update_meal",
+        {
+          requestId: key(),
+          id: lunch.id,
+          revision: lunch.revision,
+          protein: 30,
+        },
+        updated,
+      );
+      expect(edit.food.totals).toEqual({ calories: 412, protein: 43 });
+      expect(await call("fitness_get_history", range, anything)).toMatchObject({
+        days: [{ meals: 2, calories: 412, protein: 43 }],
+      });
     } finally {
       await storeContractForTests(4);
     }

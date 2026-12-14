@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Alert, View } from "react-native";
-import type { SyncStatus } from "../../../modules/fitness-health";
+import type { HealthDirection, SyncStatus } from "../../../modules/fitness-health";
 import { FitnessHealth } from "../../../modules/fitness-health";
 import { copy, countLines, guidance } from "../../logic/copy";
 import { backfillChoices, cutoffFor } from "../../logic/cutoff";
 import { formatDay, formatTime } from "../../logic/format";
 import { Button } from "../../ui/Button";
 import { Notice, Screen } from "../../ui/Layout";
-import { ListRow, ListSection } from "../../ui/List";
+import { ListRow, ListSection, ListToggleRow } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { ManualRevocations } from "./ManualRevocations";
+import { useSession } from "../../account/AccountProvider";
+import { healthCursors } from "../../data/storage";
+import { healthReport, syncHealthAccount } from "../../data/health-exchange";
 import { ValueRow } from "./parts";
 
 export function Status({ status, onChange }: { status: SyncStatus; onChange: () => void }) {
@@ -24,6 +27,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
     setSyncing(true);
     try {
       await FitnessHealth.syncNow();
+      await syncHealthAccount();
     } finally {
       setSyncing(false);
       onChange();
@@ -64,6 +68,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
   }
 
   async function resync() {
+    if (status.owner) healthCursors.clear(status.owner);
     await FitnessHealth.resyncFromEarliest();
     onChange();
     await syncNow();
@@ -79,6 +84,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
           setDisconnecting(true);
           try {
             await FitnessHealth.disconnect();
+            if (status.owner) healthCursors.clear(status.owner);
           } finally {
             setDisconnecting(false);
             onChange();
@@ -123,6 +129,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
         testID="sync-now"
       />
 
+      <Directions status={status} onChange={onChange} disabled={syncing || disconnecting} />
       {status.runDetailAccessNeeded ? (
         <View className="gap-3" testID="status-run-details">
           <AppText textRole="footnote" tone="muted" className="px-1">
@@ -240,5 +247,86 @@ function TypeCounts({ type, lines }: { type: "weight" | "run"; lines: { label: s
         <ValueRow label="None yet" value="" />
       )}
     </ListSection>
+  );
+}
+
+const categories = [
+  ["Food", "Nutrition"],
+  ["Weight", "Weigh-ins"],
+  ["Run", "Runs"],
+  ["Strength", "Strength workouts"],
+] as const;
+
+function Directions({ status, onChange, disabled }: { status: SyncStatus; onChange: () => void; disabled: boolean }) {
+  const session = useSession();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const report = useSyncExternalStore(healthReport.subscribe, healthReport.read);
+  const { directions, enrollmentId } = status;
+  if (!directions || !enrollmentId) return null;
+  if (session.status !== "signedIn" || session.owner !== status.owner)
+    return (
+      <Notice>Sign in to the connected account to manage nutrition, strength workouts and saving to Health.</Notice>
+    );
+  const result = report?.enrollmentId === enrollmentId ? report : null;
+  async function change(key: HealthDirection, enabled: boolean) {
+    if (!directions || !enrollmentId) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await FitnessHealth.configureHealth(
+        enrollmentId,
+        enabled ? [...directions, key] : directions.filter((item) => item !== key),
+      );
+      onChange();
+      await syncHealthAccount();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+      onChange();
+    }
+  }
+  return (
+    <>
+      <AppText textRole="footnote" tone="muted" className="px-1">
+        Your history choice applies both ways from {formatDay(status.cutoff)}. Nutrition, strength imports and saving to
+        Health sync when you open or refresh this account. Turning a switch off keeps existing entries.
+      </AppText>
+      {(["read", "write"] as const).map((direction) => (
+        <ListSection
+          key={direction}
+          title={direction === "read" ? "Import from Apple Health" : "Save to Apple Health"}
+          footer={
+            direction === "read"
+              ? "Nutrition includes names and nutrients shared by other apps. Strength includes session times and duration. These go to your account and assistants you allow to read it."
+              : "Includes entries logged on the web or by assistants. Choose each nutrient in Health. Give workout read access to help avoid duplicates. Date-only entries use the log time or midday for past days."
+          }
+        >
+          {categories.map(([category, label]) => {
+            const key: HealthDirection = `${direction}${category}`;
+            return (
+              <ListToggleRow
+                key={key}
+                label={label}
+                value={directions.includes(key)}
+                onValueChange={(enabled) => void change(key, enabled)}
+                disabled={disabled || busy}
+                testID={`health-${key}`}
+              />
+            );
+          })}
+        </ListSection>
+      ))}
+      {failed ? (
+        <Notice tone="warning">Couldn’t change Health access. Check permissions in Health and try again.</Notice>
+      ) : null}
+      {result?.message ? <Notice tone="warning">{result.message}</Notice> : null}
+      {result?.busy || result?.at ? (
+        <AppText textRole="footnote" tone="muted">
+          {result.busy ? "Syncing account with Health…" : `Account checked ${formatTime(result.at)}`}
+        </AppText>
+      ) : null}
+    </>
   );
 }

@@ -24,6 +24,8 @@ For a training plan, choose **Copy setup prompt** in byo.fitness and paste it in
 | `fitness:targets` | Change daily calorie and protein targets, choose whether to track carbs, fat and fibre, and set their targets.                           |
 | `fitness:plan`    | Read your plan and planning profile, including injury and limitation notes, propose changes and set whether Apple Watch speaks run cues. |
 
+With read access, an assistant can see imported food names, nutrients and strength summaries in your account. The iPhone handles Health access. An assistant can log a meal with calories and protein alone. Ask it to mark estimates and leave unknown carbs, fat or fibre out. If you enable **Save to Apple Health → Nutrition**, open or refresh the connected iPhone account to sync those meals.
+
 Read access includes weigh-ins and runs imported from Apple Health: each weigh-in's date and weight, each run's date, duration, distance and notes, and totals worked out from them. Assistants receive no heart rate, route or other run details from Apple Health. The [privacy policy](https://fitness.bent.build/privacy) lists what a connection can read.
 
 With write access alone, a connection can change only entries it created that nobody else has changed. If another source recorded your weight that day, byo.fitness keeps that value. To confirm a submission, open **Progress → Bodyweight** on the website or **Progress → Bodyweight → Weigh-ins** on iPhone and check the date. Use read and write access to change earlier entries, log saved meals by ID or link a run to a planned session.

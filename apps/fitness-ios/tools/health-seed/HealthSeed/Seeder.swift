@@ -11,7 +11,7 @@ struct Seeder: Sendable {
     var errorDescription: String? {
       switch self {
       case .unavailable: "Health data is unavailable on this device."
-      case .denied: "Allow Health Seed to write weight, workouts and distance."
+      case .denied: "Allow Health Seed to write weight, workouts, distance and protein."
       }
     }
   }
@@ -27,11 +27,12 @@ struct Seeder: Sendable {
   private let distance = HKQuantityType(.distanceWalkingRunning)
   private let workout = HKObjectType.workoutType()
 
-  private var types: Set<HKSampleType> { [bodyMass, distance, workout] }
+  private let protein = HKQuantityType(.dietaryProtein)
+  private var types: Set<HKSampleType> { [bodyMass, distance, workout, protein] }
 
   private func authorize() async throws {
     guard HKHealthStore.isHealthDataAvailable() else { throw SeedError.unavailable }
-    try await store.requestAuthorization(toShare: types, read: [])
+    try await store.requestAuthorization(toShare: types, read: [protein])
     for type in types where store.authorizationStatus(for: type) != .sharingAuthorized {
       throw SeedError.denied
     }
@@ -66,12 +67,28 @@ struct Seeder: Sendable {
     }
     try await store.save(samples)
     count += samples.count
+    let breakfast = at(-1, 8)
+    let serving = HKQuantitySample(
+      type: protein, quantity: HKQuantity(unit: .gram(), doubleValue: 13),
+      start: breakfast, end: breakfast, metadata: syncMetadata("protein.1"))
+    var meal = syncMetadata("breakfast.1")
+    meal[HKMetadataKeyFoodType] = "Synthetic breakfast"
+    try await store.save(HKCorrelation(
+      type: HKCorrelationType(.food), start: breakfast, end: breakfast, objects: [serving], metadata: meal))
+    count += 1
 
     count += try await saveRun("run.outdoor", start: at(-3, 7), minutes: 30, km: 5.0, indoor: false)
     count += try await saveRun("run.treadmill", start: at(-2, 7), minutes: 25, km: 4.2, indoor: true)
     count += try await saveRun("run.nodistance", start: at(-1, 7), minutes: 20, km: nil, indoor: false)
     count += try await saveLateDistanceRun(start: at(-1, 18), minutes: 22, km: 3.1)
     return count
+  }
+
+  /// Check the synthetic meal from the app, independently of its account.
+  func exportedMeals() async throws -> Int {
+    let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyFoodType, allowedValues: ["Synthetic lunch"])
+    let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: protein, predicate: predicate)], sortDescriptors: [])
+    return try await query.result(for: store).filter { $0.quantity.doubleValue(for: .gram()) == 27 }.count
   }
 
   /// Removes every sample this app wrote.

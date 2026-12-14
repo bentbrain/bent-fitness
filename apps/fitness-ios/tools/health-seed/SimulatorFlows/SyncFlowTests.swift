@@ -179,6 +179,8 @@ final class SyncFlowTests: XCTestCase {
     struct Key: Decodable { let revoked: Bool }
     /// Weigh-ins and runs the import requests carried, resends included.
     struct Sent: Decodable { let weights: Int; let runs: Int }
+    let importedProtein: [Double]
+    let importedNames: [String]
     let weights: [Weight]
     let runs: [Run]
     let keys: [Key]
@@ -280,6 +282,43 @@ final class SyncFlowTests: XCTestCase {
     let notice = element(app, "status-distance-access")
     await fulfillment(
       of: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: notice)], timeout: 30)
+  }
+
+  func testNutritionBothWays() async throws {
+    try seed()
+    let app = XCUIApplication(bundleIdentifier: Self.appId)
+    try await connect(app)
+    requestHealth(app, .all)
+    let start = element(app, "health-start")
+    try require(start.waitForExistence(timeout: 30), app.debugDescription)
+    start.tap()
+    waitForSync(app)
+    let before = try await serverState()
+    XCTAssertEqual(before.importedProtein, [])
+    var request = URLRequest(url: origin.appendingPathComponent("__lunch"))
+    request.httpMethod = "POST"
+    _ = try await URLSession.shared.data(for: request)
+    for key in ["health-readFood", "health-writeFood"] {
+      let toggle = element(app, key)
+      try require(toggle.waitForExistence(timeout: 30), app.debugDescription)
+      if !toggle.isHittable { app.swipeUp() }
+      await fulfillment(
+        of: [expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: toggle)], timeout: 30)
+      toggle.tap()
+      HealthSheet.allowAll(in: app, timeout: 60)
+    }
+    let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Account checked'")).firstMatch
+    try require(done.waitForExistence(timeout: 60), app.debugDescription)
+    let sync = element(app, "sync-now")
+    if !sync.isHittable { app.swipeDown() }
+    sync.tap()
+    let after = try await serverState()
+    XCTAssertEqual(after.importedProtein, [13])
+    XCTAssertEqual(after.importedNames, ["Synthetic breakfast"])
+    let seeder = HealthSheet.seeder()
+    seeder.launchArguments = ["-action", "check"]
+    try launch(seeder)
+    try wait(for: seeder.staticTexts["status"], label: "Exported meals 1", timeout: 20)
   }
 
   /// With Weight and Workouts allowed but not Walking + Running Distance,

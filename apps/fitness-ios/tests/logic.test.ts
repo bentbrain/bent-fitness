@@ -286,7 +286,7 @@ describe("copy", () => {
 
   test("the consent copy states the promise and the destination", () => {
     expect(copy.consent.destination(fitnessHost("https://fitness.bent.build"))).toBe(
-      "byo.fitness sends weigh-ins and runs to the account below at fitness.bent.build.",
+      "byo.fitness sends your selected imports to the account below at fitness.bent.build.",
     );
     expect(copy.consent.promise.join(" ")).toContain("background");
     expect(copy.consent.disconnect).toContain("revokes");

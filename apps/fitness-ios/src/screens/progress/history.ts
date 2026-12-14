@@ -206,6 +206,7 @@ export function sessionAdded(
 export function historyFacts(data: SessionEntry["data"]): SessionFacts {
   if (data.kind === "run")
     return { kind: "run", km: Math.round(data.distanceKm * 100) / 100, seconds: Math.round(data.minutes * 60) };
+  if (data.healthDuration) return { kind: "plan", minutes: Math.round(data.healthDuration / 60) };
   const sets = data.exercises.flatMap((exercise) => exercise.sets);
   return { kind: "sets", done: sets.filter((set) => set.done).length, total: sets.length };
 }

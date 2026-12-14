@@ -169,17 +169,63 @@ final class SyncService: @unchecked Sendable {
 
   // MARK: Actions
 
+  func verifyExchange(_ enrollmentId: String) async throws -> Bool {
+    if try await lifecycle.verifyExchange(enrollmentId) { return true }
+    marker.turnOff()
+    await stopObservers()
+    onResult?(await status())
+    return false
+  }
+
   /// Asks for read access, then registers fresh observers and background
   /// delivery, since ones registered before access was answered can stop.
   func requestHealthAccess() async throws {
-    try await health.requestAuthorization(toShare: [], read: HealthTypes.Check.access.types)
+    guard let state = try await lifecycle.storage()?.load() else { throw LifecycleError.enrollmentChanged }
+    if state.imports.count == 2 {
+      try await ask(.access)
+    } else if let kind = state.imports.first {
+      try await ask(kind == .weight ? .readWeight : .readRun)
+    }
+    await restartObservers()
+  }
+
+  private func restartObservers() async {
     await stopObservers()
+    guard marker.isOn else { return }
     registerObservers()
     await enableBackgroundDelivery()
   }
 
-  func confirm(cutoff: Date, enrollmentId: String) async throws {
-    _ = try await lifecycle.confirm(cutoff: cutoff, enrollmentId: enrollmentId)
+  private func ask(_ check: HealthTypes.Check) async throws {
+    try await health.requestAuthorization(toShare: check.writes, read: check.types)
+  }
+
+  func configure(_ choices: Set<HealthDirection>, enrollmentId: String) async throws {
+    guard let active = try await lifecycle.document().active, active.enrollmentId == enrollmentId,
+          let state = try await lifecycle.storage()?.load() else { throw LifecycleError.enrollmentChanged }
+    let added = choices.subtracting(state.selected)
+    for choice in added {
+      let check: HealthTypes.Check
+      switch choice {
+      case .readWeight: check = .readWeight
+      case .readRun: check = .readRun
+      case .readFood: check = .readFood
+      case .readStrength: check = .readStrength
+      case .writeFood: check = .writeFood
+      case .writeStrength: check = .writeStrength
+      case .writeWeight: check = .writeWeight
+      case .writeRun: check = .writeRun
+      }
+      try await ask(check)
+    }
+    try await lifecycle.setDirections(choices, enrollmentId: enrollmentId)
+    // A nutrition-only connection can grant its first background permission here.
+    if !added.isDisjoint(with: HealthDirection.original) { await restartObservers() }
+    await syncNow()
+  }
+
+  func confirm(cutoff: Date, enrollmentId: String, directions: Set<HealthDirection>) async throws {
+    _ = try await lifecycle.confirm(cutoff: cutoff, enrollmentId: enrollmentId, directions: directions)
     marker.turnOn()
     registerObservers()
   }
@@ -213,7 +259,7 @@ final class SyncService: @unchecked Sendable {
   func readableHistory() async -> [String: Any] {
     guard let storage = await lifecycle.storage(), let state = try? storage.load() else { return [:] }
     var result: [String: Any] = ["cutoff": state.cutoff.timeIntervalSince1970 * 1000]
-    for kind in SampleKind.allCases {
+    for kind in state.imports {
       do {
         let earliest = try await source.earliest(kind, since: state.cutoff)
         result[kind.rawValue] = earliest.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()
@@ -263,6 +309,7 @@ final class SyncService: @unchecked Sendable {
     }
     status["state"] = active.state.rawValue
     status["email"] = active.email
+    status["owner"] = active.userId
     status["accountTimezone"] = active.accountTimezone
     // Consent and the status screen's choices name the enrollment shown.
     status["enrollmentId"] = active.enrollmentId
@@ -276,6 +323,7 @@ final class SyncService: @unchecked Sendable {
     status["earliestCutoff"] = state.earliestCutoff.timeIntervalSince1970 * 1000
     status["lastSyncAt"] = state.lastSyncAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()
     status["lastError"] = state.lastError ?? NSNull()
+    status["directions"] = state.selected.map(\.rawValue).sorted()
     status["counts"] = totals
     // The latest run, finished or stopped early, so the app reloads after
     // any run that added records.
@@ -295,7 +343,7 @@ final class SyncService: @unchecked Sendable {
     status["backfilling"] = !state.incrementalEnabled
     status["backfillStarted"] = state.backfill != nil || state.anchors != nil
     status["backfillThrough"] = state.backfill?.through ?? NSNull()
-    status["runDetailAccessNeeded"] = await source.offersRunDetailAccess(for: state)
+    if state.imports.contains(.run) { status["runDetailAccessNeeded"] = await source.offersRunDetailAccess(for: state) }
     return status
   }
 }

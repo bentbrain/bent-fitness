@@ -1,4 +1,5 @@
 import {
+  HealthPage,
   appContractHeader,
   fitnessScopes,
   madeInHeader,
@@ -44,6 +45,8 @@ import { PhotosUnavailable } from "./photo-objects";
 import {
   StoreRuleError,
   loadRunDetails,
+  loadServed,
+  saveHealthPage,
   loadServedIfChanged,
   saveRecord,
 } from "./store";
@@ -309,6 +312,11 @@ export async function handleRecordsLoad(request: Request) {
   if (!auth.ok) return auth.response;
   return guarded(async () => {
     if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
+    // Health linkage can change independently of the ordinary records ETag.
+    if (new URL(request.url).searchParams.has("health")) {
+      const served = await loadServed(auth.owner, auth.reader, true);
+      return json({ owner: auth.owner, ...served });
+    }
     const result = await loadServedIfChanged(auth.owner, auth.reader, (c) =>
       expectedFingerprints(request, c),
     );
@@ -337,6 +345,14 @@ export async function handleRecordsLoad(request: Request) {
 export async function handleRecordSave(request: Request) {
   const auth = await authenticateApp(request, ["read", "write"]);
   if (!auth.ok) return auth.response;
+  if (new URL(request.url).searchParams.has("health")) {
+    const page = await readJson(request, 256 * 1024, HealthPage);
+    if (!page.ok) return page.response;
+    return guarded(async () => {
+      if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
+      return json(await saveHealthPage(auth.owner, auth.reader, page.value));
+    });
+  }
   const body = await readJson(request, limits.record, mutationSchema);
   if (!body.ok) return body.response;
   return guarded(async () => {

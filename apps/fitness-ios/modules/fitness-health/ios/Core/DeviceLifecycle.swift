@@ -196,6 +196,24 @@ public actor DeviceLifecycle {
     session.generation == generation && self.session()?.key == session.key
   }
 
+  /// Use the same empty import as the run-details probe. The signed-in
+  /// exchange must observe revocation even when background imports are off.
+  public func verifyExchange(_ enrollmentId: String) async throws -> Bool {
+    guard let session = try currentSession(), try credentials.load().active?.enrollmentId == enrollmentId,
+      let state = try storage()?.load(), !state.awaitingHealthStep, let api = makeAPI(origin)
+    else { throw LifecycleError.enrollmentChanged }
+    let probe = try ImportRequest(samples: [], timestamps: Timestamps(timeZone: .current), expectedTimezone: nil)
+    let result = await api.importSamples(probe, key: session.key)
+    guard isCurrent(session) else { throw LifecycleError.enrollmentChanged }
+    switch result {
+    case .accepted: return true
+    case .keyInvalid:
+      try markInvalid(session)
+      return false
+    default: throw RunStop.retry(after: nil, reason: "connection_unverified")
+    }
+  }
+
   /// Runs a sync run's checkpoint write while its session is current. The
   /// check and the write run together on this actor, so a cutoff change, a
   /// disconnect or a new key either happens before and stops the write, or
@@ -279,13 +297,16 @@ public actor DeviceLifecycle {
   /// Confirms consent for the enrollment the consent screen showed: its key
   /// becomes active with the chosen cutoff. The first sync waits for the
   /// Health step (`startFirstSync`).
-  public func confirm(cutoff: Date, enrollmentId: String) throws -> DeviceCredential {
+  public func confirm(
+    cutoff: Date, enrollmentId: String, directions: Set<HealthDirection> = HealthDirection.original
+  ) throws -> DeviceCredential {
     var document = try credentials.load()
     guard var active = document.active, active.state == .consentPending, active.enrollmentId == enrollmentId
     else { throw LifecycleError.enrollmentChanged }
     active.state = .active
     let storage = states.storage(for: active)
     var state = SyncState(cutoff: cutoff, accountTimezone: active.accountTimezone)
+    state.directions = directions.intersection(HealthDirection.original)
     state.awaitingHealthStep = true
     try storage.save(state)
     document.active = active
@@ -413,8 +434,23 @@ public actor DeviceLifecycle {
     try rebuild(storage, from: state, cutoff: cutoff)
   }
 
+  public func setDirections(_ choices: Set<HealthDirection>, enrollmentId: String) throws {
+    guard let active = try credentials.load().active, active.enrollmentId == enrollmentId,
+          let storage = storage(), var state = try storage.load(), !state.awaitingHealthStep
+    else { throw LifecycleError.enrollmentChanged }
+    let before = state.imports
+    state.directions = choices
+    if state.imports != before {
+      try rebuild(storage, from: state, cutoff: state.cutoff)
+    } else {
+      try storage.save(state)
+      generation += 1
+    }
+  }
+
   private func rebuild(_ storage: StateStorage, from old: SyncState, cutoff: Date) throws {
     var state = SyncState(cutoff: cutoff, accountTimezone: old.accountTimezone)
+    state.directions = old.directions
     state.earliestCutoff = min(old.earliestCutoff, cutoff)
     state.history = old.history
     state.lastSyncAt = old.lastSyncAt

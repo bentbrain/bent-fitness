@@ -67,7 +67,7 @@ ${inTheBrowser}`;
 `
     : "";
   const permissions = [
-    "- `fitness:read`: read a day or up to 62 days of history, with meals, saved meals, bodyweight, runs, planned training and workouts. Weigh-ins and runs include those imported from Apple Health, with their dates, weights, durations, distances and notes.",
+    "- `fitness:read`: read a day or up to 62 days of history, with meals, saved meals, bodyweight, runs, planned training and workouts. Weigh-ins and runs include those imported from Apple Health, with their dates, weights, durations, distances and notes. Read access also includes imported nutrition and strength summaries.",
     "- `fitness:write`: log, change and remove meals and saved meals, record, replace and remove weigh-ins, and log and remove runs. With write access alone, a connection changes only the entries it created and nobody has changed since, and submits weigh-ins without replacing other sources' values, so check byo.fitness after changing a weigh-in. If byo.fitness still shows the earlier weight, the person changes it in byo.fitness or reconnects with read and write access. Its weigh-in receipts carry no ID, so the person removes those weigh-ins in byo.fitness.",
     ...(targets
       ? [
@@ -98,7 +98,7 @@ ${permissions.join("\n")}
 
 ## Common assistant tasks
 
-- \`fitness_get_day\` can return meal names and nutrition with the food-summary view.
+- \`fitness_get_day\` can return meal names and nutrition with the food-summary view. Its totals include imported Apple Health quantities in food.appleHealth. Keep unknown nutrients absent. Estimate tracked nutrients from portions and ingredients and label estimates.
 - Use a saved or logged meal ID to copy its nutrition into a new entry. Similar search returns candidates for saved meals.
 - Use weekly training for planned and completed sessions, trends for recorded weight and intake, and, with read and plan access, weekly run review for pace comparisons.
 - Undo can remove the latest unchanged addition batch from the same connection.

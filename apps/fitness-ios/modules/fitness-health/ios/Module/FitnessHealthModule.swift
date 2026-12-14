@@ -6,6 +6,20 @@ import HealthKit
 public final class FitnessHealthModule: Module {
   private var service: SyncService { SyncService.shared }
 
+  private func sendRuns(_ runs: [String], enrollmentId: String) async throws -> [String: Any] {
+    do {
+      try await service.lifecycle.sendRunsWithoutDistance(runs: runs, enrollmentId: enrollmentId)
+    } catch LifecycleError.waitingRunsChanged, LifecycleError.enrollmentChanged {
+      var status = await service.status()
+      status["approval"] = "changed"
+      return status
+    }
+    await service.syncNow()
+    var status = await service.status()
+    status["approval"] = "approved"
+    return status
+  }
+
   public func definition() -> ModuleDefinition {
     Name("FitnessHealth")
 
@@ -48,8 +62,25 @@ public final class FitnessHealthModule: Module {
       return encoded
     }
 
-    AsyncFunction("confirmConsent") { (cutoffMs: Double, enrollmentId: String) async throws in
-      try await self.service.confirm(cutoff: Date(timeIntervalSince1970: cutoffMs / 1000), enrollmentId: enrollmentId)
+    AsyncFunction("confirmConsent") { (cutoffMs: Double, enrollmentId: String, choices: [String]) async throws in
+      try await self.service.confirm(cutoff: Date(timeIntervalSince1970: cutoffMs / 1000), enrollmentId: enrollmentId,
+                                     directions: Set(choices.compactMap(HealthDirection.init(rawValue:))))
+    }
+
+    AsyncFunction("configureHealth") { (enrollmentId: String, choices: [String]) async throws in
+      try await self.service.configure(Set(choices.compactMap(HealthDirection.init(rawValue:))), enrollmentId: enrollmentId)
+    }
+
+    AsyncFunction("verifyExchange") { (enrollmentId: String) async throws -> Bool in
+      try await self.service.verifyExchange(enrollmentId)
+    }
+
+    AsyncFunction("healthChanges") { (input: String) async throws -> String in
+      try await self.service.healthChanges(input)
+    }
+
+    AsyncFunction("saveToHealth") { (input: String) async throws -> [String] in
+      try await self.service.saveToHealth(input)
     }
 
     AsyncFunction("declineConsent") { (enrollmentId: String) async throws -> Int in
@@ -64,17 +95,7 @@ public final class FitnessHealthModule: Module {
     // Sends the runs the status screen showed, for the enrollment it showed.
     // If either changed, nothing is approved and the fresh status says so.
     AsyncFunction("sendRunsWithoutDistance") { (runs: [String], enrollmentId: String) async throws -> [String: Any] in
-      do {
-        try await self.service.lifecycle.sendRunsWithoutDistance(runs: runs, enrollmentId: enrollmentId)
-      } catch LifecycleError.waitingRunsChanged, LifecycleError.enrollmentChanged {
-        var status = await self.service.status()
-        status["approval"] = "changed"
-        return status
-      }
-      await self.service.syncNow()
-      var status = await self.service.status()
-      status["approval"] = "approved"
-      return status
+      try await self.sendRuns(runs, enrollmentId: enrollmentId)
     }
 
     AsyncFunction("requestHealthAccess") { () async throws in

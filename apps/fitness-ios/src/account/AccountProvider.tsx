@@ -13,6 +13,7 @@ import { drafts, signOutRecord, sqliteStorage } from "../data/storage";
 import { RejectedChange, SyncEngine } from "../data/sync-engine";
 import { clearWatch, connectWatch, setWatchVoiceScope } from "../data/watch-connection";
 import { widget } from "../data/widget";
+import { connectHealthAccount } from "../data/health-exchange";
 import { HealthSyncWatch } from "../logic/health-sync";
 import { pruneRestOverrides, unsavedDrafts } from "../screens/week/workout/inputs";
 import type { SyncState } from "../data/sync-engine";
@@ -178,6 +179,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
 
   useEffect(() => {
     const generation = session.generation();
+    const disconnectHealth = connectHealthAccount(engine, api, owner, generation, sameSignIn(owner));
     const disconnectWatch = connectWatch(
       engine,
       owner,
@@ -205,6 +207,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     }, 30_000);
     return () => {
       appState.remove();
+      disconnectHealth();
       disconnectWatch();
       clearInterval(timer);
     };

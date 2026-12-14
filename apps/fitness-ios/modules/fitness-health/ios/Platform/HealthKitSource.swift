@@ -137,7 +137,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
   private func convert(_ samples: [HKSample]) async throws -> [HealthSample] {
     var converted: [HealthSample] = []
-    for sample in samples {
+    for sample in samples where !Self.isExport(sample) {
       if let quantity = sample as? HKQuantitySample, quantity.quantityType == HealthTypes.bodyMass {
         converted.append(
           .weight(
@@ -158,7 +158,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
   /// The workout's distance statistics, then its associated distance
   /// samples, then its total distance.
-  private func distance(of workout: HKWorkout) async -> RunDistance {
+  func distance(of workout: HKWorkout) async -> RunDistance {
     let km = HKUnit.meterUnit(with: .kilo)
     return await Distance.resolve(
       statistics: workout.statistics(for: HealthTypes.distance)?.sumQuantity()?.doubleValue(for: km),

@@ -55,7 +55,8 @@ export const docTopics: DocTopic[] = [
   {
     slug: "apple",
     title: "Use iPhone and Apple Watch",
-    summary: "Set reminders, train with your Watch and sync Apple Health.",
+    summary:
+      "Sync nutrition, weigh-ins and workouts with Apple Health, set reminders and train with your Watch.",
     icon: "phone",
   },
   {

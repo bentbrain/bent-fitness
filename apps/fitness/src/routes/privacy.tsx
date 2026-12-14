@@ -10,7 +10,7 @@ export const Route = createFileRoute("/privacy")({
       {
         name: "description",
         content:
-          "What the byo.fitness iPhone app reads and keeps, including Apple Health weigh-ins, runs and run details, where it sends data, what AI assistants you connect can read and how to disconnect, sign out or delete it.",
+          "What the byo.fitness iPhone app reads and keeps, including Apple Health nutrition, workouts and weigh-ins, where it sends data, what AI assistants you connect can read and how to disconnect, sign out or delete it.",
       },
     ],
   }),
@@ -31,9 +31,9 @@ function Privacy() {
       <p className={text}>
         The byo.fitness iPhone app connects to your account at
         fitness.bent.build. You use it to plan and log training, food and
-        bodyweight, and it can send your Apple Health weigh-ins and runs to the
-        same account. This page covers what it reads, where that data goes, how
-        it is kept and how to remove it.
+        bodyweight, and it can send the nutrition, weigh-ins and workouts you
+        choose from Apple Health to the same account. This page covers what it
+        reads, where that data goes, how it is kept and how to remove it.
       </p>
 
       <h2 className={heading}>Your byo.fitness account in the app</h2>
@@ -75,6 +75,14 @@ function Privacy() {
       </p>
 
       <h2 className={heading}>What Apple Health sync reads</h2>
+      <p className={text}>
+        You choose each direction in Settings → Apple Health. While signed in to
+        the connected account, you can import calories, protein, carbohydrates,
+        total fat, fibre and available food names, and the start, end and
+        duration of strength workouts. The iPhone sends these to your account
+        with identifiers it creates to recognise repeated imports. The iPhone
+        can also import these entries in the background:
+      </p>
       <ul className={list}>
         <li>
           Weigh-ins: each body mass sample, with its time and weight in
@@ -138,6 +146,17 @@ function Privacy() {
         Settings, byo.fitness imports the run with the summary described above.
       </p>
 
+      <h2 className={heading}>Saving to Apple Health</h2>
+      <p className={text}>
+        If you turn on Save to Apple Health, the signed-in iPhone can write food
+        names and recorded nutrients, body mass, run times and distances, and
+        strength session times. It uses your selected history and includes
+        entries from the website and assistants. With read access, it checks
+        workout times and running distances for existing recordings. It updates
+        or removes its own copies when your entries change. Turning off a
+        category or disconnecting keeps the copies already saved.
+      </p>
+
       <h2 className={heading}>Where it goes</h2>
       <p className={text}>
         The iPhone uploads your entries and Health samples to fitness.bent.build
@@ -187,13 +206,13 @@ function Privacy() {
       </p>
       <ul className={list}>
         <li>
-          Permission to read your entries includes weigh-ins and runs imported
-          from Apple Health. The assistant can read each weigh-in's date and
-          weight, each run's date, duration, distance and notes, and totals and
-          averages worked out from them. When an import creates a run,
-          byo.fitness adds the note "Apple Health". If it matches a run you
-          already logged, byo.fitness keeps your original note and the assistant
-          can read it.
+          Permission to read your entries includes imported nutrition and
+          strength summaries, and weigh-ins and runs imported from Apple Health.
+          The assistant can read each weigh-in's date and weight, each run's
+          date, duration, distance and notes, and totals and averages worked out
+          from them. When an import creates a run, byo.fitness adds the note
+          "Apple Health". If it matches a run you already logged, byo.fitness
+          keeps your original note and the assistant can read it.
         </li>
         <li>
           Plan access adds your goal, routines, equipment and any limitations
@@ -256,7 +275,8 @@ function Privacy() {
         On the iPhone, the app keeps the Health sync device key in the Keychain
         on that device only. Its sync progress file holds Health query
         positions, the IDs of samples waiting to be sent and counts from recent
-        syncs, and is excluded from backups.
+        syncs, and is excluded from backups. The app keeps query positions for
+        food and strength with your local account data.
       </p>
 
       <h2 className={heading}>Disconnect or delete</h2>
@@ -272,10 +292,12 @@ function Privacy() {
           yourself in byo.fitness under Manage account → API keys.
         </li>
         <li>
-          You can also revoke a key under Manage account → API keys. Sync key
-          names start with "iPhone sync:". Several iPhones can have the same key
-          name. If you have the iPhone you want to disconnect, use Settings →
-          Apple Health → Disconnect on that iPhone.
+          To stop Apple Health sync remotely, revoke the iPhone's key under
+          Manage account → API keys. The app checks the key before each
+          signed-in sync, even when background imports are off. Sync key names
+          start with "iPhone sync:". Several iPhones can have the same key name.
+          If you have the iPhone you want to disconnect, use Settings → Apple
+          Health → Disconnect on that iPhone.
         </li>
         <li>
           To stop the app reading Health data, open the Health app, tap your
@@ -283,10 +305,10 @@ function Privacy() {
           off each type.
         </li>
         <li>
-          Weigh-ins and runs already imported stay in byo.fitness after you
-          disconnect. Remove them in byo.fitness from Progress → Bodyweight and
-          Progress → History. Settings → Export account data and photos
-          downloads everything your account holds.
+          Imported entries stay in byo.fitness after you disconnect. Remove
+          nutrition in Food, weigh-ins in Progress → Bodyweight, and runs or
+          strength workouts in Progress → History. Settings → Export account
+          data and photos downloads everything your account holds.
         </li>
         <li>
           Sign out in the app's Settings to remove your account from the iPhone.

@@ -1,6 +1,8 @@
 import {
   ApiError as ApiErrorBody,
   AppRecords,
+  HealthPageResult,
+  type HealthPage,
   PhotoList,
   appContract,
   appContractHeader,
@@ -160,6 +162,22 @@ export function createApi(
           return value;
         },
         gen,
+      );
+    },
+    async healthSnapshot(generation: number) {
+      return read(
+        "/api/app/records?health",
+        {},
+        async (response) => AppRecords.parse(await response.json()),
+        generation,
+      );
+    },
+    async healthPage(page: HealthPage, generation: number) {
+      return read(
+        "/api/app/records?health",
+        json(page),
+        async (response) => HealthPageResult.parse(await response.json()),
+        generation,
       );
     },
     /** Saves a change. With `generation`, only under that sign-in. */

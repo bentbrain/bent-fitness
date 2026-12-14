@@ -19,7 +19,36 @@ final class HealthTypesTests: XCTestCase {
     }
     XCTAssertTrue(HealthTypes.Check.access.types.contains(HKSeriesType.workoutRoute()))
     XCTAssertTrue(HealthTypes.Check.accessAsked.types.contains(HKSeriesType.workoutRoute()))
-    XCTAssertEqual(HealthTypes.Check.accessAsked.types, HealthTypes.Check.access.types)
+    XCTAssertEqual(HealthTypes.Check.accessAsked.types, HealthTypes.Check.readRun.types)
+  }
+
+  func testStrengthMatchAllowsStartingTheWatchALittleLater() {
+    let start = Date(timeIntervalSince1970: 1700000000)
+    let phone = DateInterval(start: start, duration: 1800)
+    XCTAssertTrue(HealthTypes.sameStrengthSession(phone, DateInterval(start: start.addingTimeInterval(90), duration: 1700)))
+    XCTAssertFalse(HealthTypes.sameStrengthSession(phone, DateInterval(start: start.addingTimeInterval(1500), duration: 1800)))
+    XCTAssertFalse(HealthTypes.sameStrengthSession(phone, DateInterval(start: start, duration: 60)))
+  }
+
+  func testSaveOnlyRunsMatchEachRecordingOnceOnItsAccountDay() {
+    var recorded = HealthTypes.RecordedRuns()
+    recorded.add(day: "2026-12-01", seconds: 1807, km: 5.03)
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-02", seconds: 1800, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 2100, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 6))
+    XCTAssertTrue(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 5))
+    XCTAssertFalse(recorded.takeMatch(day: "2026-12-01", seconds: 1800, km: 5))
+  }
+
+  func testNutritionAndWorkoutPermissionsAreIndependent() {
+    let nutrition = Set(HealthTypes.nutrition.values.map { $0 as HKSampleType })
+    XCTAssertEqual(nutrition.count, 5)
+    XCTAssertEqual(HealthTypes.Check.writeFood.writes, nutrition)
+    XCTAssertTrue(HealthTypes.Check.writeFood.types.isEmpty)
+    XCTAssertTrue(HealthTypes.Check.readFood.writes.isEmpty)
+    XCTAssertEqual(HealthTypes.Check.writeStrength.writes, [HealthTypes.workouts])
+    XCTAssertEqual(HealthTypes.Check.writeRun.writes, [HealthTypes.workouts, HealthTypes.distance])
+    XCTAssertFalse(HealthTypes.Check.readRun.types.contains(HealthTypes.bodyMass))
   }
 
   /// The run detail types on their own, as the status check once named
@@ -37,7 +66,7 @@ final class HealthTypesTests: XCTestCase {
   ]
   /// A set from `HealthTypes.Check`, named in the call or passed in as a
   /// `HealthTypes.Check` parameter.
-  private static let checkedPattern = #"^(toShare: \[\], read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
+  private static let checkedPattern = #"^(toShare: (?:\[\]|check\.writes), read|for): (HealthTypes\.Check\.\w+|check)\.types$"#
 
   /// The calls in this source that ask HealthKit about a set of types, and
   /// whether each uses a checked set. Photos' own `requestAuthorization`, for

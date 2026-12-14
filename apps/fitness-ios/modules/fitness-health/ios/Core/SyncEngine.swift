@@ -185,23 +185,25 @@ public struct SyncEngine: Sendable {
       try await commit(state)
     }
     do {
-      try await decideRunsWithoutDistance(state)
+      if state.imports.contains(.run) { try await decideRunsWithoutDistance(state) }
       if !state.incrementalEnabled {
         // Backfill runs in the foreground, and not while a 400 holds it.
         guard mode == .foreground, state.paused.isEmpty else { return RunSummary(at: now()) }
         try await backfill(&state, counts: &counts)
       }
       if state.incrementalEnabled {
-        for kind in SampleKind.allCases where state.paused[kind] == nil {
+        for kind in state.imports where state.paused[kind] == nil {
           try await incremental(kind, &state, counts: &counts)
         }
         try await recheckDeferred(&state, counts: &counts)
         // Sync now with nothing new to send still learns whether Fitness
         // stores run details.
-        if force && counts.isEmpty { try await probeRunDetails(&state) }
-        let caughtUp = state.runDetails?.resent == true
-        try await resendRunDetails(&state)
-        if force && caughtUp { try await resendRecentRunDetails(&state) }
+        if state.imports.contains(.run) {
+          if force && counts.isEmpty { try await probeRunDetails(&state) }
+          let caughtUp = state.runDetails?.resent == true
+          try await resendRunDetails(&state)
+          if force && caughtUp { try await resendRecentRunDetails(&state) }
+        }
       }
     } catch let stop as RunStop {
       if stop != .fenced, var latest = try? storage.load() {
@@ -397,7 +399,7 @@ public struct SyncEngine: Sendable {
         break
       } catch let UploadFailure.needsCorrection(message) {
         // Requests hold both types, so both wait for Sync now.
-        for kind in SampleKind.allCases { state.paused[kind] = message }
+        for kind in state.imports { state.paused[kind] = message }
         try await commit(state)
         return
       } catch let UploadFailure.timezoneChanged(timezone) {
@@ -433,7 +435,7 @@ public struct SyncEngine: Sendable {
     var deferred: [String: DeferredItem] = [:]
     var deleted = Set<String>()
     let time = now()
-    for kind in SampleKind.allCases {
+    for kind in state.imports {
       var anchor: Data?
       while true {
         let page = try await read { [anchor] in
@@ -481,7 +483,7 @@ public struct SyncEngine: Sendable {
       // The first window starts at the cutoff; the last includes today.
       let from = max(dayStart, progress.cutoff)
       var samples: [HealthSample] = []
-      for kind in SampleKind.allCases {
+      for kind in state.imports {
         samples += try await read { try await source.samples(kind, start: from, end: windowEnd) }
       }
       samples.sort { $0.start < $1.start }
@@ -600,7 +602,7 @@ public struct SyncEngine: Sendable {
 
   private func recheckDeferred(_ state: inout SyncState, counts: inout [String: Int]) async throws {
     let time = now()
-    for kind in SampleKind.allCases where state.paused[kind] == nil {
+    for kind in state.imports where state.paused[kind] == nil {
       let ids = state.deferred.filter { $0.value.kind == kind }.keys.sorted()
       guard !ids.isEmpty else { continue }
       let found: [HealthSample]

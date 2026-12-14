@@ -8,7 +8,7 @@ Send an OAuth access token as `Authorization: Bearer <token>`. The token must na
 
 ## Contract version
 
-Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 19. byo.fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
+Each request sends `X-Fitness-Contract` with the highest records version the build can read. The current app sends 20. byo.fitness serves the records version its database stores and up, and answers `426` to a build that declares an older one. A contract raise in the [release steps](../README.md#records-contract) stores a newer version. `GET /api/contract`, which needs no token, reports the minimum in force and answers `{"highest", "minimum", "deployment", "database", "nonce", "schema"}`:
 
 - `highest`: the highest version the deployment understands.
 - `minimum`: the minimum it serves now, the version the database stores and at least 4.
@@ -39,6 +39,7 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 17      | Days a week (`daysPerWeek` in settings), the `wall-chair-counter` equipment, and routines, dated plans, added sessions, links and workouts that use the 3 exercises that need it                              |
 | 18      | The Apple Health workout's total distance in run details (`distanceMetres`), which the iPhone app matches a run's route on                                                                                    |
 | 19      | The routines each repeating week a plan replaced took turns through (`routines` in `planHistory`), so earlier strength days keep their routine                                                                |
+| 20      | Apple Health nutrition quantities (`healthFood`) and completed strength summaries (`healthDuration` in seconds on a workout with no exercise list entries)                                                    |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. byo.fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 
@@ -66,3 +67,9 @@ A request without the header counts as version 1. An older build gets `426` aski
 | `426`                    | The app is older than byo.fitness serves. Update it; queued changes stay on the phone                                                                     |
 | `503 server_error`       | Photo storage isn't available for an upload or export; `error` is safe to show                                                                            |
 | `503 auth_unavailable`   | Clerk didn't answer within 10 seconds, or account services aren't configured. Try again shortly                                                           |
+
+## Apple Health on the signed-in iPhone
+
+`GET /api/app/records?health` returns the account snapshot and `healthLinkedIds` for matching weigh-ins and runs. The iPhone skips these entries when saving to Health. A missing list stops export.
+
+From records contract 20, `POST /api/app/records?health` accepts a `HealthPage` with the owner, account timezone, up to 200 added nutrient quantities or unplanned strength summaries and up to 200 removed nutrition or strength IDs. It needs the app's OAuth token with read and write access. The iPhone derives IDs from the account and Health sample. Repeated additions preserve earlier records and removals. The reply reports `changed`. Advance the Health query position only after success.

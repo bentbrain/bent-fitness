@@ -250,8 +250,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Health Seed";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Health Seed checks the synthetic samples it wrote.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Health Seed writes synthetic weigh-ins and runs for Simulator tests.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Health Seed checks synthetic nutrition entries from the simulator test.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Health Seed writes synthetic weigh-ins, runs and protein for simulator tests.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -269,8 +269,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Health Seed";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Health Seed checks the synthetic samples it wrote.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Health Seed writes synthetic weigh-ins and runs for Simulator tests.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Health Seed checks synthetic nutrition entries from the simulator test.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Health Seed writes synthetic weigh-ins, runs and protein for simulator tests.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

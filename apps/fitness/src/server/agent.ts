@@ -16,6 +16,7 @@ import {
   loadTypeOf,
   loadWording,
   localDate,
+  healthFoods,
   matchesSavedMeal,
   mealNutrientValues,
   mealSchema,
@@ -167,7 +168,14 @@ function food(account: Account, date: string) {
     .filter((r) => r.data.kind === "meal" && r.data.date === date)
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
     .map(mealView);
-  return { meals, ...foodTotals(account, date) };
+  const imported = healthFoods(account.records, date).map(
+    ({ name, amounts }) => ({ name, ...amounts }),
+  );
+  return {
+    meals,
+    ...(imported.length ? { appleHealth: imported } : {}),
+    ...foodTotals(account, date),
+  };
 }
 
 function foodTotals(account: Account, date: string) {
@@ -220,6 +228,9 @@ function training(account: Account, date: string) {
           {
             id: r.id,
             name: r.data.name,
+            ...(r.data.healthDuration
+              ? { durationSeconds: r.data.healthDuration }
+              : {}),
             status: r.data.finishedAt ? "completed" : "in progress",
             exercises: r.data.exercises.map((e) => ({
               name: e.prescription.name,
@@ -376,14 +387,14 @@ export async function getDay(
     const date = input.date ?? today;
     if (input.view === "food-summary") {
       return {
-        kinds: ["meal"],
+        kinds: ["meal", "healthFood"],
         from: date < "0000-01-15" ? date : addDays(date, -14),
         to: date,
       };
     }
     if (sectionSet) {
       const kinds: Entity["kind"][] = [];
-      if (sectionSet.has("food")) kinds.push("meal");
+      if (sectionSet.has("food")) kinds.push("meal", "healthFood");
       if (sectionSet.has("weight")) kinds.push("weight");
       if (sectionSet.has("workouts")) kinds.push("workout");
       if (sectionSet.has("runs")) kinds.push("run");
@@ -396,7 +407,7 @@ export async function getDay(
       };
     }
     return {
-      kinds: ["meal", "weight", "workout", "run"],
+      kinds: ["meal", "healthFood", "weight", "workout", "run"],
       from: date,
       to: date,
       includeWorkoutCorrections: true,
@@ -464,7 +475,7 @@ export async function getHistory(
     const to = input.to ?? today;
     historySpan(input.from, to);
     return {
-      kinds: ["meal", "weight", "workout", "run"],
+      kinds: ["meal", "healthFood", "weight", "workout", "run"],
       from: input.from,
       to,
       includeWorkoutCorrections: true,
@@ -492,7 +503,7 @@ export async function getHistory(
       plan: plan(a, date, false)?.type ?? null,
       ...eaten.totals,
       recordedIn: eaten.recordedIn,
-      meals: eaten.meals.length,
+      meals: eaten.meals.length + (eaten.appleHealth?.length ?? 0),
       weight: weightOn(dayAccount, date)?.display ?? null,
       workouts: workouts.map((w) => `${w.name} (${w.status})`),
       runs: runs.map((r) => `${r.distanceKm} km in ${r.minutes} min`),
@@ -509,14 +520,19 @@ export async function getProteinSummary(
     const today = localDate(settings?.timezone ?? "UTC");
     const to = input.to ?? today;
     historySpan(input.from, to);
-    return { kinds: ["meal"], from: input.from, to };
+    return { kinds: ["meal", "healthFood"], from: input.from, to };
   });
   const a = account(records);
   const to = input.to ?? a.today;
   const days = historySpan(input.from, to);
   const proteinByDay = new Map<string, number>();
   for (const { data } of a.records) {
-    if (data.kind === "meal" && data.date >= input.from && data.date <= to)
+    if (
+      (data.kind === "meal" || data.kind === "healthFood") &&
+      data.protein !== undefined &&
+      data.date >= input.from &&
+      data.date <= to
+    )
       proteinByDay.set(
         data.date,
         (proteinByDay.get(data.date) ?? 0) + data.protein,
@@ -614,7 +630,7 @@ export async function getTrends(
         "Choose an end date up to today with room for the requested weeks.",
       );
     return {
-      kinds: ["meal", "weight", "workout", "run"],
+      kinds: ["meal", "healthFood", "weight", "workout", "run"],
       from: addDays(to, -(weeks * 7 - 1)),
       to,
       includeWorkoutCorrections: true,
@@ -641,11 +657,18 @@ export async function getTrends(
       distanceKm = 0,
       minutes = 0;
     const foodDays = new Set<string>();
+    const calorieDays = new Set<string>();
+    const proteinDays = new Set<string>();
     for (const { data } of records) {
-      if (data.kind === "meal" && includes(data.date)) {
+      if (
+        (data.kind === "meal" || data.kind === "healthFood") &&
+        includes(data.date)
+      ) {
         foodDays.add(data.date);
-        calories += data.calories;
-        protein += data.protein;
+        if (data.calories !== undefined) calorieDays.add(data.date);
+        if (data.protein !== undefined) proteinDays.add(data.date);
+        calories += data.calories ?? 0;
+        protein += data.protein ?? 0;
       }
       if (data.kind === "workout" && data.finishedAt && includes(data.date)) {
         workouts++;
@@ -670,9 +693,11 @@ export async function getTrends(
           )
         : null,
       weighIns: samples.length,
-      averageCalories: foodDays.size ? round(calories / foodDays.size) : null,
-      averageProteinGrams: foodDays.size
-        ? round(protein / foodDays.size)
+      averageCalories: calorieDays.size
+        ? round(calories / calorieDays.size)
+        : null,
+      averageProteinGrams: proteinDays.size
+        ? round(protein / proteinDays.size)
         : null,
       daysWithMeals: foodDays.size,
       training: {
@@ -1015,6 +1040,9 @@ export async function searchWorkouts(
           date: data.date,
           id,
           name: data.name,
+          ...(data.healthDuration
+            ? { durationSeconds: data.healthDuration }
+            : {}),
           ...(hasExercise ? { exercises } : {}),
         },
       },
@@ -1477,7 +1505,7 @@ export function addMeals(
     const current = account(
       await change.recordsFiltered({
         includeSettings: true,
-        kinds: ["meal", "regular"],
+        kinds: ["meal", "healthFood", "regular"],
       }),
     );
     const saveSuggestions = mealSaveSuggestions(current, date, added);
@@ -1534,7 +1562,7 @@ export function updateMeal(
           account(
             await change.recordsFiltered({
               includeSettings: true,
-              kinds: ["meal"],
+              kinds: ["meal", "healthFood"],
               from: data.date,
               to: data.date,
             }),

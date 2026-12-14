@@ -85,7 +85,10 @@ enum HealthSheet {
       return
     }
     let all = app.cells[selectAll]
-    let off = app.switches.matching(NSPredicate(format: "value == '0'")).firstMatch
+    // The Fitness switches behind the Health sheet can remain in the
+    // accessibility tree. Only operate on the sheet's permission rows.
+    let switches = app.tables.firstMatch.switches
+    let off = switches.matching(NSPredicate(format: "value == '0'")).firstMatch
     let allOn = NSPredicate(format: "exists == false")
     waitUntilStill(all)
     all.tap()
@@ -99,7 +102,7 @@ enum HealthSheet {
       // late Turn On All turns it on first, this tap turns it off, and the
       // next pass turns it back on.
       guard let label = try? off.snapshot().label else { continue }
-      let target = app.switches.matching(NSPredicate(format: "label == %@", label)).firstMatch
+      let target = switches.matching(NSPredicate(format: "label == %@", label)).firstMatch
       for _ in 0..<3 where !onScreen(target, in: app) { app.tables.firstMatch.swipeUp() }
       for _ in 0..<6 where !onScreen(target, in: app) { app.tables.firstMatch.swipeDown() }
       target.tap()
