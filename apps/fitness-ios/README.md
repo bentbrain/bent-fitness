@@ -4,7 +4,7 @@ The native iPhone app for [byo.fitness](../fitness/README.md). It plans and logs
 
 [byo.fitness user guide](../fitness/docs/user-guide.md) · [Connect an assistant and browse MCP tools](../fitness/docs/mcp.md)
 
-Bounce, the byo.fitness runner, changes pose in Week to match the day’s workout status. With Reduce Motion on, Bounce holds each pose.
+Bounce, the byo.fitness runner, changes pose in Week to match the day’s workout status. Bounce moves into position each time you switch tabs or return to a screen with the runner in its title. With Reduce Motion on, Bounce holds each pose.
 
 - **Week:** the week board with each day's planned, done and missed sessions, the day's plan, starting and resuming workouts, logging runs, weekly totals and resetting the week. In **Edit week**, drag a session to another day or select it, switch weeks and tap **Move here**. **Save** applies all your edits. **Cancel** discards them.
 - **Workouts:** sets with weight, reps or seconds per side, reps in reserve and control, a rest timer and session timer that keep running across screens, backgrounding and restarts, a hold timer for timed exercises such as planks, typed values kept on the iPhone until saved, notes, finishing and discarding. The screen stays awake during a workout, and a Live Activity on the Lock Screen and in the Dynamic Island shows the current set and counts down each rest and hold.

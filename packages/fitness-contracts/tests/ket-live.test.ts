@@ -108,11 +108,10 @@ test("each still is the rig's pose", () => {
 test("every pair of poses plays the authored exit and entry at 30 fps, without blending", () => {
   for (const from of expressions) {
     for (const to of expressions) {
-      if (from === to) continue;
       // A continuous heading starts from the pose the previous one showed.
-      playthrough(createKetAnimation(from, { continuous: true }));
+      playthrough(createKetAnimation(from, { visit: Symbol() }));
       const animation = createKetAnimation(to, {
-        continuous: true,
+        visit: Symbol(),
         random: () => 0,
       });
       const frames = playthrough(animation);
@@ -130,12 +129,43 @@ test("every pair of poses plays the authored exit and entry at 30 fps, without b
   }
 });
 
-test("a new heading in the same pose stays still", () => {
-  playthrough(createKetAnimation("rest", { continuous: true }));
-  const heading = createKetAnimation("rest", { continuous: true });
-  expect(playthrough(heading)).toEqual([ketHeldFrame("rest")]);
+test("each page visit moves through stance, even between two running headings", () => {
+  playthrough(createKetAnimation("nudge", { visit: Symbol() }));
+  for (const target of [
+    "default",
+    "nudge",
+    "default",
+    "default",
+    "default",
+    "nudge",
+  ] as const) {
+    const frames = playthrough(createKetAnimation(target, { visit: Symbol() }));
+    expect(frames.length).toBeGreaterThan(1);
+    expect(frames.at(-1)).toEqual(ketHeldFrame(target));
+  }
+});
+
+test("a quick return picks up the current frame during exit or entry", () => {
+  for (const tick of [6, rigAction("out", "nudge").length + 3]) {
+    playthrough(createKetAnimation("nudge", { visit: Symbol() }));
+    const leaving = createKetAnimation("default", { visit: Symbol() });
+    for (let i = 0; i <= tick; i++) leaving.advance(i * ketFrameMs);
+    const returning = createKetAnimation("nudge", { visit: Symbol() });
+    expect(returning.frame()).toEqual(leaving.frame());
+    expect(playthrough(returning).at(-1)).toEqual(ketHeldFrame("nudge"));
+  }
+});
+
+test("resizing a heading or updating it in place does not replay the move", () => {
+  const visit = Symbol();
+  playthrough(createKetAnimation("rest", { visit }));
+  const compact = createKetAnimation("rest", { visit });
+  compact.go("rest");
+  expect(playthrough(compact)).toEqual([ketHeldFrame("rest")]);
   const card = createKetAnimation("focus");
   expect(playthrough(card)).toEqual([ketHeldFrame("focus")]);
+  const next = createKetAnimation("default", { visit: Symbol() });
+  expect(next.frame()).toEqual(ketHeldFrame("rest"));
 });
 
 test("every frame clears the edges of the transparent artwork", () => {

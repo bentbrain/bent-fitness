@@ -34,15 +34,15 @@ export function Ket({
   expression = "default",
   size = 28,
   motion = false,
-  continuous = false,
+  visit,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
-  continuous?: boolean;
+  visit?: symbol;
 }) {
   return motion ? (
-    <LiveKet key={String(continuous)} expression={expression} size={size} continuous={continuous} />
+    <LiveKet expression={expression} size={size} visit={visit} />
   ) : (
     <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
   );
@@ -76,26 +76,18 @@ function Drawing({
   );
 }
 
-function LiveKet({ expression, size, continuous }: { expression: KetExpression; size: KetSize; continuous: boolean }) {
+function LiveKet({ expression, size, visit }: { expression: KetExpression; size: KetSize; visit?: symbol }) {
   const allowed = useMotionAllowed();
   return allowed ? (
-    <AnimatedKet expression={expression} size={size} continuous={continuous} />
+    <AnimatedKet expression={expression} size={size} visit={visit} />
   ) : (
     <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
   );
 }
 
-function AnimatedKet({
-  expression,
-  size,
-  continuous,
-}: {
-  expression: KetExpression;
-  size: KetSize;
-  continuous: boolean;
-}) {
+function AnimatedKet({ expression, size, visit }: { expression: KetExpression; size: KetSize; visit?: symbol }) {
   const navigation = useContext(NavigationContext);
-  const [animation] = useState(() => createKetAnimation(expression, { continuous }));
+  const [animation] = useState(() => createKetAnimation(expression, { visit }));
   const [drawn, setDrawn] = useState(() => ({ frame: animation.frame(), shut: 0 }));
   const wake = useRef<() => void>(undefined);
 

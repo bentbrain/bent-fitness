@@ -1,6 +1,6 @@
 import bounce from "../assets/ket/bounce.json";
 import { createKetPlayer } from "./ket-motion";
-import type { KetActions } from "./ket-motion";
+import type { KetActions, KetPosition } from "./ket-motion";
 import type { KetExpression } from "./ket";
 
 /**
@@ -72,32 +72,27 @@ export function ketParts(frame: KetFrame, blink = 0) {
   });
 }
 
-// Page headings can remount on navigation. The pose they last showed is kept
-// so the next heading moves on from it instead of starting over.
-let headingPose: KetExpression | undefined;
+// Only visible headings advance the handoff. A tab can present the same
+// visit in a large title and then in a compact title as the user scrolls.
+let heading: { visit: symbol; position: () => KetPosition } | undefined;
 
-/**
- * Bounce's motion in a pose. With `continuous`, it starts from the pose the
- * previous continuous heading showed and moves to `expression` from there.
- */
 export function createKetAnimation(
   expression: KetExpression,
-  {
-    continuous = false,
-    random,
-  }: { continuous?: boolean; random?: () => number } = {},
+  { visit, random }: { visit?: symbol; random?: () => number } = {},
 ) {
+  const previous = visit ? heading : undefined;
   const player = createKetPlayer(actions, expression, {
-    from: continuous ? headingPose : undefined,
+    ...previous?.position(),
+    replay: previous !== undefined && previous.visit !== visit,
     random,
   });
-  if (!continuous) return player;
-  headingPose = player.pose();
+  if (!visit) return player;
+  const current = { visit, position: player.position };
   return {
     ...player,
     advance(now: number) {
       const changed = player.advance(now);
-      headingPose = player.pose();
+      heading = current;
       return changed;
     },
   };

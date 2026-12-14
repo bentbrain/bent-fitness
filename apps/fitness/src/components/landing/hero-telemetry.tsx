@@ -2,14 +2,15 @@ import { useEffect, useId, useState } from "react";
 import { cn } from "@bent/ui/utils";
 import { useMotionAllowed } from "../ui/motion";
 import { BounceShapes, bouncePoses } from "./bounce";
+import { RunningBounce, stepDistance, strideDuration } from "./running-bounce";
 
 /**
  * The Apple Watch run screen's figures: segment 3 of 6, a tempo at
  * 4:58 /km with 1.42 km left of the segment, 31:12 into the run.
  */
 const start = { seconds: 31 * 60 + 12, left: 1.42 };
-/** Bounce's size on the panel, against the rig's drawing. */
-const scale = 0.72;
+/** Scale of the original mid-stride drawing for reduced motion. */
+const stillScale = 0.72;
 const secondsPerKm = 4 * 60 + 58;
 /** The seconds the segment's last 1.42 km take at that pace. */
 const segmentSeconds = Math.round(start.left * secondsPerKm);
@@ -77,9 +78,8 @@ function Readout({
 }
 
 /**
- * The hero's artwork: Bounce mid-stride on a cyan panel, framed like a
- * workout readout with the Watch run screen's figures. The track and
- * Bounce move, and the clock counts, only while motion is welcome.
+ * Bounce runs alongside the Watch readout. The track, runner and clock
+ * move together when motion is welcome.
  * Decorative: the page's text describes the app.
  */
 export function HeroTelemetry({ className }: { className?: string }) {
@@ -118,8 +118,8 @@ export function HeroTelemetry({ className }: { className?: string }) {
           </pattern>
         </defs>
         <rect width="600" height="500" fill={`url(#${grid})`} />
-        {/* Lanes that slide back under Bounce's feet. */}
-        {[418, 448, 478].map((y, index) => (
+        {/* Three 66-unit dashes or six 33-unit dashes per step. */}
+        {[404, 438, 472].map((y, index) => (
           <line
             key={y}
             x1="0"
@@ -127,7 +127,7 @@ export function HeroTelemetry({ className }: { className?: string }) {
             y1={y}
             y2={y}
             strokeWidth={index === 0 ? 3 : 2}
-            strokeDasharray={index === 0 ? "60 22" : "28 18"}
+            strokeDasharray={index === 0 ? "47 19" : "21 12"}
             className={
               index === 0 ? "stroke-graphite/45" : "stroke-graphite/20"
             }
@@ -136,19 +136,19 @@ export function HeroTelemetry({ className }: { className?: string }) {
               <animate
                 attributeName="stroke-dashoffset"
                 from="0"
-                to={index === 0 ? 82 : 46}
-                dur={`${0.34 + index * 0.08}s`}
+                to={2 * stepDistance}
+                dur={strideDuration}
                 repeatCount="indefinite"
               />
             )}
           </line>
         ))}
-        <ellipse cx="384" cy="412" rx="124" ry="8" className="fill-graphite/20">
+        <ellipse cx="376" cy="401" rx="124" ry="8" className="fill-graphite/20">
           {motion && (
             <animate
               attributeName="rx"
-              values="124;100;124"
-              dur="0.44s"
+              values="88;124;88;124;88"
+              dur={strideDuration}
               repeatCount="indefinite"
             />
           )}
@@ -175,14 +175,14 @@ export function HeroTelemetry({ className }: { className?: string }) {
                   attributeName="transform"
                   type="translate"
                   values="18 0;-26 0"
-                  dur="0.66s"
+                  dur={strideDuration}
                   begin={`${index * 0.22}s`}
                   repeatCount="indefinite"
                 />
                 <animate
                   attributeName="opacity"
                   values="0;1;0"
-                  dur="0.66s"
+                  dur={strideDuration}
                   begin={`${index * 0.22}s`}
                   repeatCount="indefinite"
                 />
@@ -190,27 +190,15 @@ export function HeroTelemetry({ className }: { className?: string }) {
             )}
           </line>
         ))}
-        <g
-          transform={`translate(${384 - (runner.width * scale) / 2} ${410 - runner.height * scale})`}
-        >
-          <g>
-            {motion && (
-              <animateTransform
-                attributeName="transform"
-                type="translate"
-                values="0 0;0 -14;0 0"
-                keyTimes="0;0.5;1"
-                calcMode="spline"
-                keySplines="0.3 0 0.4 1;0.6 0 0.7 1"
-                dur="0.44s"
-                repeatCount="indefinite"
-              />
-            )}
-            <g transform={`scale(${scale})`}>
-              <BounceShapes pose="run" />
-            </g>
+        {motion ? (
+          <RunningBounce />
+        ) : (
+          <g
+            transform={`translate(${384 - (runner.width * stillScale) / 2} ${400 - runner.height * stillScale}) scale(${stillScale})`}
+          >
+            <BounceShapes pose="run" />
           </g>
-        </g>
+        )}
       </svg>
       <Corner className="top-3 left-3 border-t-2 border-l-2" />
       <Corner className="top-3 right-3 border-t-2 border-r-2" />

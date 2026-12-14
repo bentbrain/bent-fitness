@@ -180,7 +180,7 @@ function LiveKet({
       (module) => {
         if (!current) return;
         const animation = module.createKetAnimation(latest.current, {
-          continuous,
+          visit: continuous ? Symbol() : undefined,
         });
         animation.advance(performance.now());
         setLoaded({ module, animation });
