@@ -59,7 +59,8 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const guideFor = (id: string) => guides.find((guide) => guide.id === id);
+const guidesById = new Map(guides.map((guide) => [guide.id, guide]));
+const guideFor = (id: string) => guidesById.get(id);
 const nameFor = (settings: Settings, id: string) =>
   exerciseNameFor(settings, id) ?? "Exercise";
 

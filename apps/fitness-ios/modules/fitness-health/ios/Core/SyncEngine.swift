@@ -588,8 +588,10 @@ public struct SyncEngine: Sendable {
       }
       next.deferred.merge(deferred) { _, new in new }
       next.anchors?[kind] = page.anchor
-      try await commit(next)
-      state = next
+      if next != state {
+        try await commit(next)
+        state = next
+      }
       if !page.more { return }
     }
   }

@@ -17,13 +17,17 @@ extension HealthKitSource {
     var recording = RunRecording(
       start: workout.startDate, end: workout.endDate, duration: workout.duration, pauses: Self.pauses(events, workout),
       segments: Self.segments(events))
-    recording.distance = try await optional { try await amounts(HealthTypes.distance, of: workout, unit: .meter()) } ?? []
-    recording.steps = try await optional { try await amounts(HealthTypes.stepCount, of: workout, unit: .count()) } ?? []
-    recording.heartRate =
-      try await optional { try await readings(HealthTypes.heartRate, of: workout, unit: Self.beatsPerMinute) } ?? []
-    recording.altitude = try await optional { try await altitudes(of: workout) } ?? []
+    async let distance = optional { try await amounts(HealthTypes.distance, of: workout, unit: .meter()) }
+    async let steps = optional { try await amounts(HealthTypes.stepCount, of: workout, unit: .count()) }
+    async let heartRate = optional { try await readings(HealthTypes.heartRate, of: workout, unit: Self.beatsPerMinute) }
+    async let altitude = optional { try await altitudes(of: workout) }
+    async let effortScore = optional { try await effort(of: workout) }
+    recording.distance = try await distance ?? []
+    recording.steps = try await steps ?? []
+    recording.heartRate = try await heartRate ?? []
+    recording.altitude = try await altitude ?? []
     recording.totals = Self.totals(workout)
-    recording.totals.effort = try await optional { try await effort(of: workout) } ?? nil
+    recording.totals.effort = try await effortScore ?? nil
     return RunDetailsBuilder.build(recording)
   }
 

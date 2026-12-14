@@ -37,18 +37,33 @@ export function parseReminderSettings(text: string | null): ReminderSettings {
 /** One scheduled reminder. `at` is milliseconds since 1970. */
 export type Reminder = { day: string; at: number; title: string; body: string };
 
+const wallClockFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function wallClockFormatter(timezone: string) {
+  let formatter = wallClockFormatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    if (wallClockFormatters.size >= 32) {
+      const oldest = wallClockFormatters.keys().next().value;
+      if (oldest !== undefined) wallClockFormatters.delete(oldest);
+    }
+    wallClockFormatters.set(timezone, formatter);
+  }
+  return formatter;
+}
+
 /** The wall-clock time `at` shows in `timezone`, as milliseconds of a UTC date with the same fields. */
 function wallClock(timezone: string, at: number) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(at));
+  const parts = wallClockFormatter(timezone).formatToParts(new Date(at));
   const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((item) => item.type === type)?.value ?? 0);
   // Some engines write midnight as 24 in 24-hour time.
   return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour") % 24, part("minute"), part("second"));
@@ -84,10 +99,12 @@ export function reminderText(
   records: RecordEntry[],
   day: string,
   restDays: boolean,
+  precomputed?: { training: RecordEntry[]; activity: ReturnType<typeof completedActivity> },
 ): { title: string; body: string } | null {
   // Corrections apply first, so a removed workout frees its day and a moved one counts on its new date.
-  const training = trainingRecords(records);
-  const info = dayInfo(settings, completedActivity(training), day, day);
+  const training = precomputed?.training ?? trainingRecords(records);
+  const activity = precomputed?.activity ?? completedActivity(training);
+  const info = dayInfo(settings, activity, day, day);
   // A completed plan, an active rest day or a workout in progress needs no reminder.
   if (info.state === "done") return null;
   if (training.some(({ data }) => data.kind === "workout" && !data.finishedAt && data.date === day)) return null;
@@ -131,8 +148,10 @@ export function reminderPlan(
     .map((day) => ({ day, at: zonedTime(day, reminder.minutes, settings.timezone) }))
     .filter(({ at }) => at > now)
     .slice(0, reminderDays);
+  const training = trainingRecords(records);
+  const precomputed = { training, activity: completedActivity(training) };
   return days.flatMap(({ day, at }) => {
-    const text = reminderText(settings, records, day, reminder.restDays);
+    const text = reminderText(settings, records, day, reminder.restDays, precomputed);
     return text ? [{ day, at, ...text }] : [];
   });
 }

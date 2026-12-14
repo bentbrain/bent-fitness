@@ -534,3 +534,35 @@ extension StrengthSessionState {
     defaults.set(keptAtSignOut, forKey: Self.keptAtSignOutKey)
   }
 }
+
+extension StrengthCheckpoint {
+  static func load(from url: URL?) -> StrengthCheckpoint? {
+    guard let url, let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(StrengthCheckpoint.self, from: data)
+  }
+
+  func save(to url: URL?, on queue: DispatchQueue) {
+    guard let url else { return }
+    let value = self
+    queue.async {
+      guard let data = try? JSONEncoder().encode(value) else { return }
+      do {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        var target = url
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try target.setResourceValues(resourceValues)
+      } catch {
+        // Recording continues even if the checkpoint cannot be written.
+      }
+    }
+  }
+
+  static func clear(at url: URL?, on queue: DispatchQueue) {
+    guard let url else { return }
+    queue.async {
+      try? FileManager.default.removeItem(at: url)
+    }
+  }
+}

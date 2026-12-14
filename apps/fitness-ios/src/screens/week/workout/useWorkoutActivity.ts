@@ -83,7 +83,7 @@ export function useWorkoutActivity({
   useEffect(() => {
     // Until the account's records are read, the workout in progress isn't known.
     if (ready && !forgetting) sync?.(content);
-  });
+  }, [ready, forgetting, sync, content]);
   useEndFinishedActivities(records, loaded);
 }
 

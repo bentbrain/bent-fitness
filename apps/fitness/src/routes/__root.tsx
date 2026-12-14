@@ -41,6 +41,8 @@ const schemes: Appearance[] = ["light", "dark"];
 let lastReadiness: Awaited<ReturnType<typeof readiness>> | undefined;
 
 export const Route = createRootRoute({
+  staleTime: Infinity,
+  shouldReload: false,
   beforeLoad: () => ({ theme: readThemePreference() }),
   // While nobody is signed in, an open account's page stays as it was: see
   // account-guard.

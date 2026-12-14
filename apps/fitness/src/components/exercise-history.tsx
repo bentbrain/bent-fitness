@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { cn } from "@bent/ui/utils";
 import { exerciseHistory } from "@bent/fitness-contracts/progress";
@@ -27,10 +28,9 @@ export function ExerciseHistory({
   settings: Pick<Settings, "exerciseLinks" | "units">;
   className?: string;
 }) {
-  const { heading, sessions } = exerciseHistory(
-    history,
-    prescription,
-    settings,
+  const { heading, sessions } = useMemo(
+    () => exerciseHistory(history, prescription, settings),
+    [history, prescription, settings],
   );
   if (!sessions.length) return null;
   return (

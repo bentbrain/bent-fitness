@@ -63,11 +63,24 @@ test("released picture paths come from the bucket with the bucket's headers", ()
   }
 });
 
-test("the manifest is cached briefly and other paths not at all", () => {
+test("the manifest, hashed assets and public metadata are cached, and other paths not at all", () => {
   expect(
     headerValues("/exercise-guides/manifest.json", "cache-control"),
   ).toEqual([cacheControl("manifest.json")]);
   expect(rewrite("/exercise-guides/manifest.json")).toBeUndefined();
+  expect(headerValues("/assets/main-abc123.js", "cache-control")).toEqual([
+    "public, max-age=31536000, immutable",
+  ]);
+  for (const path of [
+    "/llms.txt",
+    "/api/setup",
+    "/.well-known/oauth-protected-resource/api/mcp",
+    "/.well-known/oauth-authorization-server",
+  ]) {
+    expect(headerValues(path, "cache-control")).toEqual([
+      "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+    ]);
+  }
   for (const path of [
     "/",
     "/privacy",

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { Button } from "@bent/ui/sdk/button";
 import {
   displayLoad,
@@ -630,52 +630,76 @@ function seriesKind(
 
 export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
   const { sync, settings, today } = useAccount();
-  const weeks = weeklyPlan(settings, sync.records, today, progressWeeks);
-  const series = strengthSeries(sync.records, settings.exerciseLinks);
-  const results = trainingRecords(sync.records).flatMap((record) =>
-    (record.data.kind === "workout" && record.data.finishedAt) ||
-    record.data.kind === "run"
-      ? [{ id: record.id, data: record.data, updatedAt: record.updatedAt }]
-      : [],
+  const results = useMemo(
+    () =>
+      trainingRecords(sync.records).flatMap((record) =>
+        (record.data.kind === "workout" && record.data.finishedAt) ||
+        record.data.kind === "run"
+          ? [{ id: record.id, data: record.data, updatedAt: record.updatedAt }]
+          : [],
+      ),
+    [sync.records],
   );
-  const workouts = new Map(results.map(({ id, data }) => [id, data]));
-  // Oldest first. Runs on the same day keep the order History shows them
-  // in, the one recorded last being the latest, then by ID, as on iPhone.
-  const named = runSessions(settings, sync.records);
-  const runs = results
-    .flatMap(({ id, data, updatedAt }) =>
-      data.kind === "run"
-        ? [
-            {
-              id,
-              recorded: recordedTime({ data, updatedAt }),
-              ...data,
-              ...(named.get(id) ?? { name: "Run", structured: false }),
-            },
-          ]
-        : [],
-    )
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.recorded.localeCompare(b.recorded) ||
-        a.id.localeCompare(b.id),
-    );
-  // The same trends, in the same order, as on iPhone and in Search.
-  const lifts = keyLifts(settings, sync.records, today);
-  const pace = runPaceLift(settings, sync.records, today);
-  const records = runRecords(settings, sync.records);
-  const review = weeklyReview(settings, sync.records, today);
+  const overview = useMemo(
+    () =>
+      view === "overview"
+        ? {
+            weeks: weeklyPlan(settings, sync.records, today, progressWeeks),
+            lifts: keyLifts(settings, sync.records, today),
+            review: weeklyReview(settings, sync.records, today),
+          }
+        : null,
+    [view, settings, sync.records, today],
+  );
+  const strength = useMemo(() => {
+    if (view !== "strength") return null;
+    const series = strengthSeries(sync.records, settings.exerciseLinks);
+    const workouts = new Map(results.map(({ id, data }) => [id, data]));
+    const nameCounts = new Map<string, number>();
+    for (const item of series)
+      nameCounts.set(item.name, (nameCounts.get(item.name) ?? 0) + 1);
+    return { series, workouts, nameCounts };
+  }, [view, sync.records, settings.exerciseLinks, results]);
+  const runsData = useMemo(() => {
+    if (view !== "runs") return null;
+    // Oldest first. Runs on the same day keep the order History shows them
+    // in, the one recorded last being the latest, then by ID, as on iPhone.
+    const named = runSessions(settings, sync.records);
+    const runs = results
+      .flatMap(({ id, data, updatedAt }) =>
+        data.kind === "run"
+          ? [
+              {
+                id,
+                recorded: recordedTime({ data, updatedAt }),
+                ...data,
+                ...(named.get(id) ?? { name: "Run", structured: false }),
+              },
+            ]
+          : [],
+      )
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.recorded.localeCompare(b.recorded) ||
+          a.id.localeCompare(b.id),
+      );
+    return {
+      runs,
+      pace: runPaceLift(settings, sync.records, today),
+      records: runRecords(settings, sync.records),
+    };
+  }, [view, settings, sync.records, results, today]);
   return (
     <Dashboard title="Progress">
       <ProgressTabs className="w-full [&>*]:flex-1" />
-      {view === "overview" && (
+      {overview && (
         <div className={progressColumnsClass}>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="sessions-per-week">
               <Eyebrow id="sessions-per-week">{weekPlanCopy.title}</Eyebrow>
-              {weeks.length ? (
-                <SessionsPerWeek weeks={weeks} />
+              {overview.weeks.length ? (
+                <SessionsPerWeek weeks={overview.weeks} />
               ) : (
                 <p className={cn(mutedTextClass, "mb-0")}>
                   {weekPlanCopy.empty}
@@ -683,8 +707,8 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
               )}
             </section>
             <section aria-labelledby="weekly-review">
-              <Eyebrow id="weekly-review">{review.heading}</Eyebrow>
-              <WeeklyReviewCard review={review} />
+              <Eyebrow id="weekly-review">{overview.review.heading}</Eyebrow>
+              <WeeklyReviewCard review={overview.review} />
             </section>
             <section aria-labelledby="bodyweight">
               <Eyebrow id="bodyweight">Bodyweight</Eyebrow>
@@ -694,25 +718,23 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
             <section aria-labelledby="key-lifts">
               <Eyebrow id="key-lifts">{keyLiftsCopy.title}</Eyebrow>
-              <KeyLifts lifts={lifts} />
+              <KeyLifts lifts={overview.lifts} />
             </section>
             <HistoryLink count={results.length} />
           </div>
         </div>
       )}
-      {view === "strength" &&
-        (series.length ? (
+      {strength &&
+        (strength.series.length ? (
           <section aria-label="Strength by exercise">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-              {series.map((item) => (
+              {strength.series.map((item) => (
                 <StrengthCard
                   key={item.key}
                   series={item}
                   units={settings.units}
-                  kind={seriesKind(item, settings, workouts)}
-                  shared={series.some(
-                    (other) => other !== item && other.name === item.name,
-                  )}
+                  kind={seriesKind(item, settings, strength.workouts)}
+                  shared={(strength.nameCounts.get(item.name) ?? 0) > 1}
                 />
               ))}
             </div>
@@ -723,8 +745,12 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
             your first and latest completed sets.
           </p>
         ))}
-      {view === "runs" && (
-        <RunsView runs={runs} pace={pace} records={records} />
+      {runsData && (
+        <RunsView
+          runs={runsData.runs}
+          pace={runsData.pace}
+          records={runsData.records}
+        />
       )}
     </Dashboard>
   );

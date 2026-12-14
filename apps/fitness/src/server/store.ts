@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { requiredContract } from "@bent/fitness-contracts";
-import { requireReader, storedContract } from "./contract";
+import {
+  requireReader,
+  storedContract,
+  storedContractReadOnly,
+} from "./contract";
 import { relation, relationName, schemaIn, transaction, type Pool } from "./db";
 import {
   mutationSchema,
@@ -85,6 +89,152 @@ function within<T>(
 ): Promise<T> {
   return sql ? work(sql) : transaction(work);
 }
+export type RecordFilter = {
+  /** Include the account's settings record (`id = settingsId`). Defaults to true. */
+  includeSettings?: boolean;
+  /** Record kinds (`data->>'kind'`) to include. */
+  kinds?: Entity["kind"][];
+  /** Lower bound on `data->>'date'` (inclusive) for rows matched by `kinds`. */
+  from?: string | null;
+  /** Upper bound on `data->>'date'` (inclusive) for rows matched by `kinds`. */
+  to?: string | null;
+  /** Include all `workoutCorrection` rows (which carry no `date` field). */
+  includeWorkoutCorrections?: boolean;
+  /** Specific record IDs to include regardless of kind or date. */
+  ids?: string[];
+};
+
+async function readFiltered(
+  tx: TransactionSql,
+  owner: string,
+  filter: RecordFilter,
+  readOnly: boolean,
+): Promise<RecordEntry[]> {
+  const includeSettings = filter.includeSettings !== false;
+  const ids = filter.ids ?? [];
+  const kinds = filter.kinds ?? [];
+  const includeCorrections = Boolean(filter.includeWorkoutCorrections);
+  if (!includeSettings && !ids.length && !kinds.length && !includeCorrections)
+    return [];
+  if (readOnly) await storedContractReadOnly(tx);
+  else await storedContract(tx);
+  const records = relation(tx, "fitness_records");
+  const hasFrom = filter.from != null;
+  const from = filter.from ?? "";
+  const hasTo = filter.to != null;
+  const to = filter.to ?? "";
+  const rows = await tx`
+    SELECT id, revision, data, updated_at
+    FROM ${records}
+    WHERE owner_id=${owner}
+      AND deleted=false
+      AND (
+        (${includeSettings} AND id=${settingsId})
+        OR (${ids.length > 0} AND id=ANY(${ids}::uuid[]))
+        OR (${includeCorrections} AND data->>'kind'='workoutCorrection')
+        OR (
+          ${includeCorrections}
+          AND data->>'kind'='workout'
+          AND id::text IN (
+            SELECT c.data->>'workoutId'
+            FROM ${records} c
+            WHERE c.owner_id=${owner}
+              AND c.deleted=false
+              AND c.data->>'kind'='workoutCorrection'
+          )
+        )
+        OR (
+          ${kinds.length > 0}
+          AND data->>'kind'=ANY(${kinds}::text[])
+          AND (${!hasFrom} OR data->>'date'>=${from})
+          AND (${!hasTo} OR data->>'date'<=${to})
+        )
+      )
+    ORDER BY updated_at DESC`;
+  return rows.map(entry);
+}
+
+/**
+ * Loads only the records matching `filter`. When opening its own transaction it
+ * runs read-only without taking a shared lock on the global contract row.
+ */
+export async function loadRecordsFiltered(
+  owner: string,
+  filter: RecordFilter,
+  sql?: TransactionSql,
+): Promise<RecordEntry[]> {
+  if (sql) return readFiltered(sql, owner, filter, false);
+  return transaction((tx) => readFiltered(tx, owner, filter, true), {
+    mode: "read only",
+  });
+}
+
+/**
+ * Loads `settings` first in one read-only transaction so callers can resolve the
+ * account's timezone/today, then loads only the additional records returned by
+ * `resolveFilter` from the same transaction snapshot.
+ */
+export async function loadAccountRecords(
+  owner: string,
+  resolveFilter: (
+    settings: Settings | null,
+    settingsRecord: RecordEntry | null,
+  ) => RecordFilter | null,
+): Promise<RecordEntry[]> {
+  return transaction(
+    async (tx) => {
+      await storedContractReadOnly(tx);
+      const records = relation(tx, "fitness_records");
+      const [settingsRow] = await tx`
+        SELECT id, revision, data, updated_at
+        FROM ${records}
+        WHERE owner_id=${owner} AND id=${settingsId} AND deleted=false`;
+      const settingsRecord = settingsRow ? entry(settingsRow) : null;
+      const settings =
+        settingsRecord?.data.kind === "settings" ? settingsRecord.data : null;
+      const filter = resolveFilter(settings, settingsRecord);
+      if (!filter) return settingsRecord ? [settingsRecord] : [];
+      const extra = await readFiltered(
+        tx,
+        owner,
+        { ...filter, includeSettings: false },
+        true,
+      );
+      return settingsRecord ? [settingsRecord, ...extra] : extra;
+    },
+    { mode: "isolation level repeatable read read only" },
+  );
+}
+
+/**
+ * Loads settings, any pending plan proposal and the minimum contract in a
+ * single read-only transaction without scanning meals, workouts or runs.
+ */
+export async function loadTrainingPlanState(owner: string) {
+  return transaction(
+    async (tx) => {
+      const contract = (await storedContractReadOnly(tx)).minimum;
+      const records = relation(tx, "fitness_records");
+      const proposals = relation(tx, "fitness_plan_proposals");
+      const [settingsRow] = await tx`
+        SELECT id, revision, data, updated_at
+        FROM ${records}
+        WHERE owner_id=${owner} AND id=${settingsId} AND deleted=false`;
+      const [proposalRowFound] = await tx`
+        SELECT ${proposalColumns(tx)}
+        FROM ${proposals}
+        WHERE owner_id=${owner} AND status='pending'`;
+      const settingsRecord = settingsRow ? entry(settingsRow) : null;
+      return {
+        records: settingsRecord ? [settingsRecord] : [],
+        pending: proposalRowFound ? proposalOf(proposalRowFound) : null,
+        contract,
+      };
+    },
+    { mode: "isolation level repeatable read read only" },
+  );
+}
+
 /**
  * The account's records, read with the stored records contract in one
  * transaction. Refuses while the database holds no records contract, or a
@@ -165,6 +315,53 @@ export async function servedVersion(owner: string, reader: number) {
   });
 }
 /**
+ * Conditional load for `GET /api/app/records`: reads the stored contract under
+ * `FOR SHARE` in default Read Committed isolation so a concurrent contract
+ * raise serializes cleanly instead of raising 40001, then computes the
+ * fingerprint once and omits row payloads when `expectedFingerprints` matches.
+ */
+export async function loadServedIfChanged(
+  owner: string,
+  reader: number,
+  expectedFingerprints: (contract: number) => string[],
+): Promise<
+  | { unchanged: true; version: string }
+  | {
+      unchanged: false;
+      records: RecordEntry[];
+      contract: number;
+      version: string;
+    }
+> {
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    const expected = expectedFingerprints(contract);
+    const rows = await sql`
+      WITH current AS (
+        SELECT id, revision, data, updated_at FROM ${t.records}
+        WHERE owner_id=${owner} AND deleted=false),
+      fp AS (
+        SELECT ${fingerprint(sql)} AS fingerprint FROM current)
+      SELECT f.fingerprint, c.id, c.revision, c.data, c.updated_at
+      FROM fp f
+      LEFT JOIN current c
+        ON NOT (f.fingerprint = ANY(${expected}::text[]))
+      ORDER BY c.updated_at DESC`;
+    const [first] = rows;
+    const { fingerprint: read } = versionRow.parse(first);
+    const version = `${contract}:${read}`;
+    if (expected.includes(read)) return { unchanged: true, version };
+    return {
+      unchanged: false,
+      records: rows.filter((row) => row.id !== null).map(entry),
+      contract,
+      version,
+    };
+  });
+}
+/**
  * Saves one change. With `reader`, the contract the client was built with,
  * a client older than the minimum gets `ReaderOutdated` and nothing saves.
  * The reply carries the stored contract this transaction read.
@@ -195,6 +392,8 @@ export class BatchConflict extends Error {
 }
 export type AccountChange = {
   records(): Promise<RecordEntry[]>;
+  /** Reads only the records matching `filter` inside this write transaction. */
+  recordsFiltered(filter: RecordFilter): Promise<RecordEntry[]>;
   /** Saves a change, or throws BatchConflict to roll back the request. */
   save(input: Mutation): Promise<RecordEntry | null>;
   /** The minimum contract Fitness serves, held until the request commits. */
@@ -508,6 +707,7 @@ function accountChange(
   return {
     proposals: planProposals(sql, owner),
     records: () => loadRecords(owner, sql),
+    recordsFiltered: (filter) => readFiltered(sql, owner, filter, false),
     contract: async () => (await storedContract(sql)).minimum,
     async latestUndo() {
       if (!agent) return null;
@@ -1615,9 +1815,16 @@ export async function enrollmentTableReady(pool?: Pool) {
   );
 }
 async function lockAccount(sql: TransactionSql, owner: string) {
-  await sql`INSERT INTO ${relation(sql, "fitness_accounts")}(owner_id) VALUES(${owner}) ON CONFLICT DO NOTHING`;
   // All account writes share this lock. Receipts and record updates commit together.
-  await sql`SELECT owner_id FROM ${relation(sql, "fitness_accounts")} WHERE owner_id=${owner} FOR UPDATE`;
+  // Lock an existing account first to skip the BEFORE INSERT deletion-guard trigger
+  // on the 99.9% path where the account already exists.
+  const accounts = relation(sql, "fitness_accounts");
+  const existing =
+    await sql`SELECT owner_id FROM ${accounts} WHERE owner_id=${owner} FOR UPDATE`;
+  if (!existing.length) {
+    await sql`INSERT INTO ${accounts}(owner_id) VALUES(${owner}) ON CONFLICT DO NOTHING`;
+    await sql`SELECT owner_id FROM ${accounts} WHERE owner_id=${owner} FOR UPDATE`;
+  }
 }
 
 function requireUniquePlanResult(

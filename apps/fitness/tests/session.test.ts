@@ -16,8 +16,13 @@ const fake = installClerkFake();
 configure("postgresql://test:test@127.0.0.1:9/fitness_unit");
 const { sessionCheck, SessionUnconfirmed } =
   await import("../src/server/session");
-const { requireOwner, NobodySignedIn, OwnerAccessError } =
-  await import("../src/server/auth");
+const {
+  clearEligibleEmailCacheForTests,
+  eligibleEmail,
+  requireOwner,
+  NobodySignedIn,
+  OwnerAccessError,
+} = await import("../src/server/auth");
 const { activeAccount } = await import("../src/server/session");
 const { answerForPage } = await import("../src/server/page-account");
 const { whileLimited } = await import("../src/server/clerk-limit");
@@ -655,5 +660,37 @@ describe("a server function a page calls", () => {
     const { ran, error } = await callFromPage(null, requireOwner);
     expect(ran).toBe(true);
     expect(error).toBeInstanceOf(NobodySignedIn);
+  });
+
+  test("eligibleEmail caches verified lookups and deduplicates concurrent calls", async () => {
+    fake.reset();
+    clearEligibleEmailCacheForTests();
+    const user = "user_synthetic_cached_email";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    const [a, b] = await Promise.all([
+      eligibleEmail(user),
+      eligibleEmail(user),
+    ]);
+    expect(a).toBe(syntheticOwner.email);
+    expect(b).toBe(syntheticOwner.email);
+    expect(fake.userLookups).toBe(1);
+    expect(await eligibleEmail(user)).toBe(syntheticOwner.email);
+    expect(fake.userLookups).toBe(1);
+  });
+
+  test("eligibleEmail evicts a stalled lookup after its deadline so the next call recovers", async () => {
+    fake.reset();
+    clearEligibleEmailCacheForTests();
+    const user = "user_synthetic_stalled_email";
+    fake.users.set(user, { email: syntheticOwner.email, verified: true });
+    fake.usersStall = new Promise(() => undefined);
+    await expect(eligibleEmail(user, { timeoutMs: 20 })).rejects.toThrow(
+      "timed out",
+    );
+    fake.usersStall = null;
+    expect(await eligibleEmail(user, { timeoutMs: 200 })).toBe(
+      syntheticOwner.email,
+    );
+    expect(fake.userLookups).toBe(2);
   });
 });

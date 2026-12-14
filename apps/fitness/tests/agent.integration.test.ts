@@ -1816,6 +1816,26 @@ test.skipIf(!configured)(
         )
       ).workouts,
     ).toEqual([]);
+    // Date-filtered queries still surface a workout moved onto the queried date by a correction.
+    expect(
+      (
+        await call(
+          "fitness_search_workouts",
+          { ...args, from: correctedDate, to: correctedDate },
+          result,
+        )
+      ).workouts.map((item) => ({ id: item.id, date: item.date })),
+    ).toEqual([{ id: workoutId, date: correctedDate }]);
+    const correctedDay = await call(
+      "fitness_get_day",
+      { date: correctedDate },
+      z.object({
+        date: z.string(),
+        workouts: z.array(z.object({ id: z.string() })),
+      }),
+    );
+    expect(correctedDay.date).toBe(correctedDate);
+    expect(correctedDay.workouts.map((item) => item.id)).toContain(workoutId);
 
     const list = z.object({ exercises: z.array(z.object({ id: z.string() })) });
     const filter = {

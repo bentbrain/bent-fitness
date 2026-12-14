@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import {
   pendingPrefix,
@@ -610,19 +610,31 @@ export function useSync(owner: string, transport: Transport) {
   }, [pending, flush, error, sendAgain]);
   // Changes waiting for a load stay out of view: the load shows how
   // Fitness has them.
-  const visible = pending.reduce((list, p) => {
-    if (p.acknowledgedAt !== undefined) return list;
-    const replaced = list.find((r) => r.id === p.request.id)?.data;
-    const next = list.filter((r) => r.id !== p.request.id);
-    if (p.request.data)
-      next.push({
-        id: p.request.id,
-        revision: p.request.revision + 1,
-        data: pendingView(p.request.data, replaced),
-        updatedAt: new Date(p.at).toISOString(),
-      });
-    return next;
-  }, records);
+  const visible = useMemo(
+    () =>
+      pending.reduce((list, p) => {
+        if (p.acknowledgedAt !== undefined) return list;
+        const replaced = list.find((r) => r.id === p.request.id)?.data;
+        const next = list.filter((r) => r.id !== p.request.id);
+        if (p.request.data)
+          next.push({
+            id: p.request.id,
+            revision: p.request.revision + 1,
+            data: pendingView(p.request.data, replaced),
+            updatedAt: new Date(p.at).toISOString(),
+          });
+        return next;
+      }, records),
+    [pending, records],
+  );
+  const settings = useMemo(
+    () => visible.find((r) => r.id === settingsId)?.data,
+    [visible],
+  );
+  const profilePending = useMemo(
+    () => pending.some((item) => item.request.id === settingsId),
+    [pending],
+  );
   function latestIn(drafts: Pending[], id: string) {
     const previous = drafts.filter((p) => p.request.id === id).at(-1);
     if (previous)
@@ -842,7 +854,7 @@ export function useSync(owner: string, transport: Transport) {
     error,
     conflict,
     pending: pending.length,
-    profilePending: pending.some((item) => item.request.id === settingsId),
+    profilePending,
     saving,
     online,
     storedContract,
@@ -852,7 +864,7 @@ export function useSync(owner: string, transport: Transport) {
     useCloud,
     draftExport,
     readSaveStatus,
-    settings: visible.find((r) => r.id === settingsId)?.data,
+    settings,
   };
 }
 export type Sync = ReturnType<typeof useSync>;

@@ -44,7 +44,7 @@ import { PhotosUnavailable } from "./photo-objects";
 import {
   StoreRuleError,
   loadRunDetails,
-  loadServed,
+  loadServedIfChanged,
   saveRecord,
 } from "./store";
 
@@ -180,7 +180,8 @@ async function authenticateApp(
   let email: string | null;
   try {
     const userId = bearer.userId;
-    email = await until(() => eligibleEmail(userId), deadline);
+    const timeoutMs = Math.max(1, Math.ceil(deadline - performance.now()));
+    email = await until(() => eligibleEmail(userId, { timeoutMs }), deadline);
   } catch {
     return refuse(unavailable());
   }
@@ -281,15 +282,50 @@ function deletionInProgress() {
   );
 }
 
-/** `GET /api/app/records`: the owner and every record. */
+function etagMatches(request: Request, etag: string) {
+  const header = request.headers.get("if-none-match");
+  if (!header) return false;
+  return header
+    .split(",")
+    .some((part) => part.trim().replace(/^W\//, "") === etag);
+}
+
+function expectedFingerprints(request: Request, contract: number): string[] {
+  const header = request.headers.get("if-none-match");
+  if (!header) return [];
+  const prefix = `"${contract}:`;
+  const fingerprints: string[] = [];
+  for (const part of header.split(",")) {
+    const tag = part.trim().replace(/^W\//, "");
+    if (tag.startsWith(prefix) && tag.endsWith('"'))
+      fingerprints.push(tag.slice(prefix.length, -1));
+  }
+  return fingerprints;
+}
+
+/** `GET /api/app/records`: the owner and every record, with conditional ETag support. */
 export async function handleRecordsLoad(request: Request) {
   const auth = await authenticateApp(request, ["read"]);
   if (!auth.ok) return auth.response;
   return guarded(async () => {
     if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
-    // The records and the contract they're served under are read together.
-    const served = await loadServed(auth.owner, auth.reader);
-    return json({ owner: auth.owner, ...served });
+    const result = await loadServedIfChanged(auth.owner, auth.reader, (c) =>
+      expectedFingerprints(request, c),
+    );
+    if (result.unchanged)
+      return new Response(null, {
+        status: 304,
+        headers: { ...noStore, ETag: `"${result.version}"` },
+      });
+    return json(
+      {
+        owner: auth.owner,
+        records: result.records,
+        contract: result.contract,
+      },
+      200,
+      { ETag: `"${result.version}"` },
+    );
   });
 }
 
@@ -416,9 +452,15 @@ export async function handleRunDetailsRead(request: Request, id: string) {
   return guarded(async () => {
     if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
     const found = await loadRunDetails(auth.owner, parsed.data, auth.reader);
-    return found
-      ? json(found)
-      : failure("Run details not found.", "invalid_request", 404);
+    if (!found)
+      return failure("Run details not found.", "invalid_request", 404);
+    const etag = `"v${found.version}"`;
+    if (etagMatches(request, etag))
+      return new Response(null, {
+        status: 304,
+        headers: { ...noStore, ETag: etag },
+      });
+    return json(found, 200, { ETag: etag });
   });
 }
 
