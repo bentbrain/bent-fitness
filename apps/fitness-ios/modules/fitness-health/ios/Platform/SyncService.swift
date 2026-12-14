@@ -178,7 +178,12 @@ final class SyncService: @unchecked Sendable {
     } else if let kind = state.imports.first {
       try await ask(kind == .weight ? .readWeight : .readRun)
     }
+    await restartObservers()
+  }
+
+  private func restartObservers() async {
     await stopObservers()
+    guard marker.isOn else { return }
     registerObservers()
     await enableBackgroundDelivery()
   }
@@ -190,7 +195,8 @@ final class SyncService: @unchecked Sendable {
   func configure(_ choices: Set<HealthDirection>, enrollmentId: String) async throws {
     guard let active = try await lifecycle.document().active, active.enrollmentId == enrollmentId,
           let state = try await lifecycle.storage()?.load() else { throw LifecycleError.enrollmentChanged }
-    for choice in choices.subtracting(state.selected) {
+    let added = choices.subtracting(state.selected)
+    for choice in added {
       let check: HealthTypes.Check
       switch choice {
       case .readWeight: check = .readWeight
@@ -205,6 +211,8 @@ final class SyncService: @unchecked Sendable {
       try await ask(check)
     }
     try await lifecycle.setDirections(choices, enrollmentId: enrollmentId)
+    // A nutrition-only connection can grant its first background permission here.
+    if !added.isDisjoint(with: HealthDirection.original) { await restartObservers() }
     await syncNow()
   }
 
