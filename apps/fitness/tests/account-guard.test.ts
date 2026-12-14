@@ -123,7 +123,7 @@ test("a page locks at the first answer for another account, and only then", asyn
   answerFor = "failed";
   await expect(
     fetchForAccount("user_b", "/api/export", {}, (response) => response.text()),
-  ).rejects.toThrow("Fitness answered 500.");
+  ).rejects.toThrow("byo.fitness answered 500.");
   expect(accountLocked()).toBe(false);
   answerFor = "user_b";
 
@@ -405,7 +405,7 @@ test("account data leaves the page only once the server confirms its account, an
   // error that names no account, a reply that doesn't decode, or any other
   // failure not marked as Fitness getting no request at all.
   for (const failure of [
-    new Error("Fitness answered 503."),
+    new Error("byo.fitness answered 503."),
     new SyntaxError("Unexpected token '<'"),
     new TypeError("Cannot read properties of undefined"),
   ]) {
@@ -575,13 +575,13 @@ test("a refused request runs once more only while Clerk still reports its sessio
     guard.sendAfterSignInCheck(
       async () => {
         failures++;
-        throw new Error("Fitness answered 500.");
+        throw new Error("byo.fitness answered 500.");
       },
       () => session,
       live,
       1,
     ),
-  ).rejects.toThrow("Fitness answered 500.");
+  ).rejects.toThrow("byo.fitness answered 500.");
   expect(failures).toBe(1);
 
   // Another session signed in while Clerk checked: the refusal stands.

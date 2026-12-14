@@ -90,7 +90,7 @@ test("keeps the import's legacy 401 for a missing bearer", async ({
     'Bearer error="invalid_token"',
   );
   expect(await response.json()).toEqual({
-    error: "Send a Fitness API key as the bearer token.",
+    error: "Send a byo.fitness API key as the bearer token.",
     code: "unauthorized",
   });
 });
@@ -99,11 +99,11 @@ test("serves public pages without a session handshake, even with an expired sess
   request,
 }) => {
   for (const [path, title] of [
-    ["/privacy", "bent Fitness privacy"],
-    ["/privacy/", "bent Fitness privacy"],
-    ["/support", "Fitness support"],
-    ["/docs", "Fitness guides"],
-    ["/docs/mcp", "Use Fitness with an assistant"],
+    ["/privacy", "byo.fitness privacy"],
+    ["/privacy/", "byo.fitness privacy"],
+    ["/support", "byo.fitness support"],
+    ["/docs", "byo.fitness guides"],
+    ["/docs/mcp", "Use byo.fitness with an assistant"],
   ])
     for (const headers of [
       browser,
@@ -145,13 +145,13 @@ test("visitors can preview features and reach the iPhone beta while signup is by
     page.getByText("Access is by invitation.").first(),
   ).toBeVisible();
   await expect(page.getByText("Create account")).toHaveCount(0);
-  await page.getByRole("button", { name: "Explore Fitness" }).click();
+  await page.getByRole("button", { name: "Explore byo.fitness" }).click();
   await expect(page.getByRole("menuitem", { name: "Guides" })).toHaveAttribute(
     "href",
     "/docs",
   );
   await expect(
-    page.locator("footer").getByText("Fitness guides"),
+    page.locator("footer").getByText("byo.fitness guides"),
   ).toHaveAttribute("href", "/docs");
   for (const [name, href] of [
     ["Privacy policy", "/privacy"],
@@ -217,6 +217,6 @@ test("reports the records contract without a session handshake", async ({
   // contract and says so in JSON.
   expect(response.status()).toBe(503);
   expect(await response.json()).toEqual({
-    error: "Fitness can't read its records contract. Try again shortly.",
+    error: "byo.fitness can't read its records contract. Try again shortly.",
   });
 });

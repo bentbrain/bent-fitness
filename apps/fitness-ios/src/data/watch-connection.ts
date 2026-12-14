@@ -7,7 +7,7 @@ import { drafts } from "./storage";
 import type { SyncEngine } from "./sync-engine";
 import { applyWatchCommand, createWatchSnapshot, runWatchRefresh } from "./watch-workout";
 
-const signedOut = JSON.stringify({ version: 1, title: "Open Fitness on iPhone" });
+const signedOut = JSON.stringify({ version: 1, title: "Open byo.fitness on iPhone" });
 
 export function clearWatch() {
   WorkoutWatch?.publish(signedOut);
@@ -50,7 +50,7 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
       return;
     }
     if (!native.isPending(token)) return;
-    let message = "Open Fitness on iPhone and try again.";
+    let message = "Open byo.fitness on iPhone and try again.";
     if (signedIn()) {
       try {
         const state = engine.getState();
@@ -84,7 +84,7 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
         native.reply(token, result, false);
         return;
       } catch {
-        message = "Open Fitness on iPhone to check the save status.";
+        message = "Open byo.fitness on iPhone to check the save status.";
       }
     }
     native.reply(token, message, false);

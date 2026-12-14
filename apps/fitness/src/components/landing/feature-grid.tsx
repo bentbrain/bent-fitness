@@ -12,6 +12,7 @@ import {
   sheetCloseClass,
 } from "../ui/sheet";
 import { LiveActivity, liveActivityArtwork } from "./iphone-section";
+import { SectionHeading } from "./sections";
 import { stories, type StoryKey } from "./stories";
 import { StoryScene } from "./story-scenes";
 
@@ -49,32 +50,50 @@ function FeaturePreview({ id }: { id: AppFeature }) {
   );
 }
 
+/** The app's four parts, each opening a preview of its screen. */
 export function FeatureGrid() {
   return (
     <section
       id="features"
       aria-labelledby="features-heading"
-      className="mx-auto grid max-w-landing gap-6 px-gutter pt-6 pb-14 md:pb-20"
+      className="mx-auto grid max-w-landing gap-10 px-gutter py-16 md:py-24"
     >
-      <h2 id="features-heading" className="sr-only">
-        Features on the web and iPhone
-      </h2>
-      <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {appFeatures.map(({ id, name, text }) => (
+      <SectionHeading
+        id="features-heading"
+        eyebrow="Web and iPhone"
+        tone="ink"
+        lede="The same plan, logbook and progress on the website and iPhone. Choose a part to preview its screen."
+      >
+        Plan the week. Log every set and meal.
+      </SectionHeading>
+      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
+        {appFeatures.map(({ id, name, text }, index) => (
           <li key={id}>
             <Dialog>
               <DialogTrigger
                 aria-label={`Preview ${name}`}
                 aria-describedby={`feature-${id}`}
-                className="group grid size-full content-start gap-3 rounded-2xl border border-ink-foreground/10 bg-ink-foreground/5 p-6 text-left transition-colors hover:border-ink-foreground/30 hover:bg-ink-foreground/8 max-sm:grid-cols-[auto_1fr_auto] max-sm:items-center"
+                className="group relative grid size-full content-start gap-3 overflow-hidden rounded-[20px] border border-ink-foreground/12 bg-ink-foreground/[0.04] p-6 text-left transition-[border-color,background-color] hover:border-volt/60 hover:bg-ink-foreground/[0.07] max-sm:grid-cols-[auto_1fr_auto] max-sm:items-center max-sm:p-5"
               >
-                <span className="flex items-center justify-between text-volt max-sm:contents">
-                  <Icon name={features[id].icon} size={32} />
-                  <span className="grid size-8 place-items-center rounded-full border border-ink-foreground/15 text-ink-foreground/65 group-hover:border-volt group-hover:text-volt max-sm:col-start-3 max-sm:row-start-1">
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-volt transition-transform duration-300 group-hover:scale-x-100 group-focus-visible:scale-x-100"
+                />
+                <span className="flex items-center justify-between max-sm:contents">
+                  <span className="flex items-center gap-3 text-volt">
+                    <Icon name={features[id].icon} size={28} />
+                    <span
+                      aria-hidden="true"
+                      className="font-mono text-[0.75rem] font-semibold tracking-[0.16em] text-ink-muted max-sm:hidden"
+                    >
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                  </span>
+                  <span className="grid size-8 place-items-center rounded-full border border-ink-foreground/15 text-ink-foreground/65 transition-colors group-hover:border-volt group-hover:bg-volt group-hover:text-volt-foreground max-sm:col-start-3 max-sm:row-start-1">
                     <Icon name="plus" size={17} />
                   </span>
                 </span>
-                <strong className="text-2xl tracking-tight max-sm:col-start-2 max-sm:row-start-1 sm:mt-2">
+                <strong className="font-display text-[1.75rem] leading-none font-bold tracking-[-0.03em] max-sm:col-start-2 max-sm:row-start-1 max-sm:text-2xl sm:mt-6">
                   {name}
                 </strong>
                 <span

@@ -777,7 +777,7 @@ test("a page opened from outside the app shows its skeleton until the account lo
       ? Reflect.get(clerk, "loaded") === true
       : false;
   });
-  await page.getByRole("link", { name: "Open Fitness" }).click();
+  await page.getByRole("link", { name: "Open byo.fitness" }).click();
   await expect(page.locator("[data-skeleton]")).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }),
@@ -959,7 +959,7 @@ test("a page that can't check the sign-in says so and shows none of the account"
   await page.goto("/");
   // Clerk gives its script 15 seconds before it reports a failed load.
   await expect(page.getByRole("alert")).toContainText(
-    "Fitness couldn't check your sign-in.",
+    "byo.fitness couldn't check your sign-in.",
     { timeout: 30000 },
   );
   await expect(page.locator("[data-slot=week-board]")).toHaveCount(0);
@@ -972,7 +972,7 @@ test("signed out, a page that can't check the sign-in says so and the iPhone bet
   await page.goto("/");
   // Clerk gives its script 15 seconds before it reports a failed load.
   await expect(page.getByRole("alert")).toContainText(
-    "Fitness couldn't check your sign-in.",
+    "byo.fitness couldn't check your sign-in.",
     { timeout: 30000 },
   );
   await page

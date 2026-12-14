@@ -503,7 +503,7 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
-  "assistants are refused while Fitness stores a newer contract than this deployment understands",
+  "assistants are refused while byo.fitness stores a newer contract than this deployment understands",
   async () => {
     const { failure } = await connect(planner);
     await storeContractForTests(appContract + 1);
@@ -514,7 +514,7 @@ test.skipIf(!configured)(
         ["fitness_propose_plan", { requestId: key(), ...proposal }],
       ] as const)
         expect(await failure(name, args)).toBe(
-          "Fitness is being updated. Try again shortly.",
+          "byo.fitness is being updated. Try again shortly.",
         );
     } finally {
       await storeContractForTests(4);
@@ -635,7 +635,7 @@ test.skipIf(!configured)(
         requestId: key(),
         ...proposal,
       }),
-    ).toBe("Set up Fitness in the app before proposing a plan.");
+    ).toBe("Set up byo.fitness in the app before proposing a plan.");
   },
 );
 
@@ -750,7 +750,7 @@ test.skipIf(!configured)("dismissing a proposal keeps the plan", async () => {
 });
 
 test.skipIf(!configured)(
-  "days a week and the wall, chair or counter equipment are saved once Fitness stores records contract 17",
+  "days a week and the wall, chair or counter equipment are saved once byo.fitness stores records contract 17",
   async () => {
     const options = z.object({
       equipment: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -774,7 +774,7 @@ test.skipIf(!configured)(
         profile: { daysPerWeek: 4 },
       }),
     ).toBe(
-      "Days a week is available when Fitness stores records contract 17. Propose the plan without profile.daysPerWeek.",
+      "Days a week is available when byo.fitness stores records contract 17. Propose the plan without profile.daysPerWeek.",
     );
     expect(
       await early.failure("fitness_propose_plan", {
@@ -783,7 +783,7 @@ test.skipIf(!configured)(
         profile: { availableEquipment: ["dumbbells", "wall-chair-counter"] },
       }),
     ).toBe(
-      "Wall, chair or counter is available when Fitness stores records contract 17. Propose the plan without it.",
+      "Wall, chair or counter is available when byo.fitness stores records contract 17. Propose the plan without it.",
     );
     expect(await pendingProposal(supported)).toBeNull();
 
@@ -885,7 +885,7 @@ test.skipIf(!configured)(
     setMinimumAppContractForTests(2);
     expect(accept(profiler, made.proposal.id)).rejects.toThrow(
       new StoreRuleError(
-        "This change uses fields the bent Fitness app can't read yet. Remove them and try again.",
+        "This change uses fields the byo.fitness app can't read yet. Remove them and try again.",
       ),
     );
     expect((await pendingProposal(profiler))?.id).toBe(made.proposal.id);

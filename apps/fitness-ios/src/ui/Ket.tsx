@@ -1,25 +1,15 @@
-import { GLView as ExpoGLView } from "expo-gl";
-import type { ExpoWebGLRenderingContext } from "expo-gl";
 import { NavigationContext } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, View } from "react-native";
-import { withUniwind } from "uniwind";
-import type { ReactNode } from "react";
-import { createKetRenderer } from "@bent/fitness-contracts/ket-live";
-import type { KetTouch } from "@bent/fitness-contracts/ket-live";
+import { AppState, View } from "react-native";
+import Svg, { G, Path } from "react-native-svg";
+import { createKetAnimation, ketHeldFrame, ketParts, ketView } from "@bent/fitness-contracts/ket-live";
+import type { KetFrame } from "@bent/fitness-contracts/ket-live";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
-import { Image } from "./Image";
+import { useColor } from "./charts";
+import { useMotionAllowed } from "./motion";
 import { cn } from "./utils";
 
-import neutral from "@bent/fitness-contracts/ket-assets/ket-default.png";
-import nudge from "@bent/fitness-contracts/ket-assets/ket-nudge.png";
-import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
-import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
-import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
-import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
-const GLView = withUniwind(ExpoGLView);
-
-/** Ket's sizes in points, each with its size class. */
+/** Bounce's sizes in points, each with its size class. */
 const sizes = {
   24: "size-6",
   28: "size-7",
@@ -34,9 +24,12 @@ const sizes = {
 } as const;
 export type KetSize = keyof typeof sizes;
 
-const assets: Record<KetExpression, number> = { default: neutral, nudge, focus, rest, wink, celebrate };
-
-/** Decorative artwork. The surrounding labels carry the state and action. */
+/**
+ * Bounce, the byo.fitness runner. Decorative artwork: the surrounding labels
+ * carry the state and action. With `motion`, Bounce moves between poses
+ * through its drawn actions and blinks, unless Reduce Motion is on; a tap
+ * makes it jump.
+ */
 export function Ket({
   expression = "default",
   size = 28,
@@ -48,145 +41,121 @@ export function Ket({
   motion?: boolean;
   continuous?: boolean;
 }) {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    if (!motion) return;
-    let subscribed = true;
-    let receivedEvent = false;
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduced) => {
-      receivedEvent = true;
-      setAllowed(!reduced);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then(
-      (reduced) => {
-        if (subscribed && !receivedEvent) setAllowed(!reduced);
-      },
-      () => {},
-    );
-    return () => {
-      subscribed = false;
-      subscription.remove();
-    };
-  }, [motion]);
-
-  const image = (
-    <Image
-      source={assets[expression]}
-      className={cn("shrink-0", sizes[size])}
-      accessible={false}
-      contentFit="contain"
-      testID={`ket-${expression}`}
-    />
-  );
-  return motion && allowed ? (
-    <LiveKet expression={expression} size={size} continuous={continuous}>
-      {image}
-    </LiveKet>
+  return motion ? (
+    <LiveKet key={String(continuous)} expression={expression} size={size} continuous={continuous} />
   ) : (
-    image
+    <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
   );
 }
 
-function LiveKet({
+function Drawing({
+  frame,
+  shut = 0,
+  size,
+  testID,
+  onTouchStart,
+}: {
+  frame: KetFrame;
+  shut?: number;
+  size: KetSize;
+  testID: string;
+  onTouchStart?: () => void;
+}) {
+  const body = useColor("--color-primary");
+  const eyes = useColor("--color-primary-foreground");
+  return (
+    <View className={cn("shrink-0", sizes[size])} accessible={false} testID={testID} onTouchStart={onTouchStart}>
+      <Svg width={size} height={size} viewBox={`0 0 ${ketView.size} ${ketView.size}`}>
+        <G transform={ketView.origin}>
+          {ketParts(frame, shut).map((part) => (
+            <Path key={part.slot} d={part.d} transform={part.transform} fill={part.eye ? eyes : body} />
+          ))}
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+function LiveKet({ expression, size, continuous }: { expression: KetExpression; size: KetSize; continuous: boolean }) {
+  const allowed = useMotionAllowed();
+  return allowed ? (
+    <AnimatedKet expression={expression} size={size} continuous={continuous} />
+  ) : (
+    <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
+  );
+}
+
+function AnimatedKet({
   expression,
   size,
   continuous,
-  children,
 }: {
   expression: KetExpression;
   size: KetSize;
   continuous: boolean;
-  children: ReactNode;
 }) {
   const navigation = useContext(NavigationContext);
-  const surface = useRef<ExpoGLView>(null);
-  const look = useRef<KetTouch>({ x: 0, y: 0 });
-  function resetGaze() {
-    look.current.x = 0;
-    look.current.y = 0;
-  }
-  const [context, setContext] = useState<ExpoWebGLRenderingContext>();
-  const [ready, setReady] = useState(false);
+  const [animation] = useState(() => createKetAnimation(expression, { continuous }));
+  const [drawn, setDrawn] = useState(() => ({ frame: animation.frame(), shut: 0 }));
+  const wake = useRef<() => void>(undefined);
 
   useEffect(() => {
-    if (!context) return;
-    const gl = context;
-    let renderer: ReturnType<typeof createKetRenderer>;
-    try {
-      renderer = createKetRenderer(gl, expression, { exclusiveContext: true, continuous });
-    } catch {
-      setReady(false);
-      return;
-    }
+    animation.advance(performance.now());
+    animation.go(expression);
+    wake.current?.();
+  }, [animation, expression]);
+
+  useEffect(() => {
     let frame: number | undefined;
-    let start = 0;
-    let last = -Infinity;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     function pause() {
       if (frame !== undefined) cancelAnimationFrame(frame);
-      frame = undefined;
+      clearTimeout(timer);
+      frame = timer = undefined;
     }
     function paint(now: number) {
-      if (now - last >= 30) {
-        renderer.draw((now - start) / 1000, look.current);
-        gl.endFrameEXP();
-        last = now;
-      }
-      frame = requestAnimationFrame(paint);
+      frame = undefined;
+      if (animation.advance(now)) setDrawn({ frame: animation.frame(), shut: animation.shut(now) });
+      const wait = animation.idle(now);
+      // Between blinks, sleep instead of drawing frames that don't change.
+      if (wait > 100)
+        timer = setTimeout(() => {
+          timer = undefined;
+          frame = requestAnimationFrame(paint);
+        }, wait - 50);
+      else frame = requestAnimationFrame(paint);
     }
     function updateActivity() {
+      pause();
       const visible = AppState.currentState === "active" && (navigation?.isFocused() ?? true);
-      if (!visible) pause();
-      else if (frame === undefined) {
-        start = performance.now();
-        last = -Infinity;
-        renderer.draw(0, look.current);
-        gl.endFrameEXP();
-        if (gl.getError() !== gl.NO_ERROR) {
-          setReady(false);
-          return;
-        }
-        setReady(true);
-        frame = requestAnimationFrame(paint);
-      }
+      if (visible) frame = requestAnimationFrame(paint);
     }
+    wake.current = updateActivity;
     const state = AppState.addEventListener("change", updateActivity);
     const focus = navigation?.addListener("focus", updateActivity);
     const blur = navigation?.addListener("blur", updateActivity);
     updateActivity();
     return () => {
+      wake.current = undefined;
       pause();
       state.remove();
       focus?.();
       blur?.();
-      // The surface is gone after unmount, taking its context with it, so
-      // only a renderer replaced while the surface stays is disposed.
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the surface as it is when the effect ends.
-      if (surface.current) renderer.dispose();
     };
-  }, [context, expression, continuous, navigation]);
+  }, [animation, navigation]);
 
   return (
-    <View
-      className={cn("shrink-0", sizes[size])}
-      accessible={false}
+    <Drawing
+      frame={drawn.frame}
+      shut={drawn.shut}
+      size={size}
+      testID={`ket-live-${expression}`}
       onTouchStart={() => {
-        look.current.patAt = performance.now();
+        animation.advance(performance.now());
+        animation.pat();
+        wake.current?.();
       }}
-      onTouchMove={(event) => {
-        const { locationX, locationY } = event.nativeEvent;
-        look.current = { ...look.current, x: (2 * locationX) / size - 1, y: (2 * locationY) / size - 1 };
-      }}
-      onTouchEnd={resetGaze}
-      onTouchCancel={resetGaze}
-    >
-      <GLView
-        ref={surface}
-        className="absolute inset-0"
-        onContextCreate={setContext}
-        testID={`ket-live-${expression}`}
-      />
-      {ready ? null : children}
-    </View>
+    />
   );
 }

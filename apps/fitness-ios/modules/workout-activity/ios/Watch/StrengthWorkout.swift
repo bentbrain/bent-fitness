@@ -337,7 +337,7 @@ final class StrengthWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegat
       guard health.authorizationStatus(for: workoutType) == .sharingAuthorized else {
         state.suppress(workoutId: workoutId)
         state.save()
-        message = "Allow Fitness to save workouts in Apple Health to record heart rate."
+        message = "Allow byo.fitness to save workouts in Apple Health to record heart rate."
         return
       }
       guard session == nil,

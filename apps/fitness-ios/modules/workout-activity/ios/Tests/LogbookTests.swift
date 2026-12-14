@@ -126,7 +126,7 @@ final class LogbookTests: XCTestCase {
     XCTAssertEqual(strength.sessionKind, .other)
     let rest = try decode(#"{"version":1,"title":"Rest day","ket":"rest"}"#)
     XCTAssertNil(rest.sessionKind)
-    let signedOut = try decode(#"{"version":1,"title":"Open Fitness on iPhone"}"#)
+    let signedOut = try decode(#"{"version":1,"title":"Open byo.fitness on iPhone"}"#)
     XCTAssertNil(signedOut.sessionKind)
   }
 

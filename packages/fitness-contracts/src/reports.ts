@@ -49,7 +49,7 @@ export const reportCopy = {
     "This illustration has changed. Reopen the guide to report the one it shows now.",
   failed: "Your report didn't send. Try again shortly.",
   offline: "You're offline. Try again when you're connected.",
-  signInChanged: "Your Fitness sign-in changed. Sign in again to continue.",
+  signInChanged: "Your byo.fitness sign-in changed. Sign in again to continue.",
 } as const;
 
 /** What the confirmation says once a report is saved. */

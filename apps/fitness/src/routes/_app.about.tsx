@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { About } from "../components/about";
 export const Route = createFileRoute("/_app/about")({
-  head: () => ({ meta: [{ title: "About · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "About · byo.fitness" }] }),
   component: About,
 });

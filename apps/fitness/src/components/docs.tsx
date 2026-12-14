@@ -13,13 +13,13 @@ function Header() {
     <header className="border-b border-ink-foreground/10 bg-graphite text-ink-foreground">
       <div className="mx-auto flex h-17 max-w-page items-center justify-between px-gutter">
         <a href="/" className="no-underline">
-          <Wordmark className="text-lg text-ink-foreground [&>span]:text-volt" />
+          <Wordmark className="text-lg text-ink-foreground [&_[data-slot=brand-dot]]:fill-volt" />
         </a>
         <a
           href="/"
           className="flex min-h-11 items-center gap-2 text-meta font-semibold text-volt no-underline hover:underline"
         >
-          Open Fitness <Icon name="arrowRight" size={18} />
+          Open byo.fitness <Icon name="arrowRight" size={18} />
         </a>
       </div>
     </header>
@@ -44,15 +44,16 @@ export function GuidesHome() {
         <div className="bg-graphite text-ink-foreground">
           <div className="relative mx-auto max-w-page px-gutter py-9 sm:py-14">
             <Ket
+              onInk
               expression="wink"
               size={148}
               className="absolute top-1/2 right-[17%] hidden translate-x-1/2 -translate-y-1/2 md:block"
             />
             <h1 className="m-0 text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Fitness guides
+              byo.fitness guides
             </h1>
             <p className="mt-3 mb-6 text-ink-muted">
-              Learn how to use Fitness on the web, iPhone and Apple Watch.
+              Learn how to use byo.fitness on the web, iPhone and Apple Watch.
             </p>
             <div className="relative max-w-xl md:w-3/5">
               <Icon
@@ -147,7 +148,7 @@ export function GuidePage({ topic }: { topic: DocTopic }) {
       <Header />
       <main className="mx-auto grid max-w-page items-start gap-4 px-gutter pt-4 pb-16 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 md:pt-10">
         <nav
-          aria-label="Fitness guides"
+          aria-label="byo.fitness guides"
           className="grid gap-1 md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)] md:overflow-auto"
         >
           <a

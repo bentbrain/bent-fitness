@@ -47,7 +47,7 @@ const handoff = z.object({
 // The page reads every account detail in the browser: the server renders
 // it without knowing whose deletion it shows.
 export const Route = createFileRoute("/delete-account")({
-  head: () => ({ meta: [{ title: "Delete account · bent Fitness" }] }),
+  head: () => ({ meta: [{ title: "Delete account · byo.fitness" }] }),
   validateSearch: handoff,
   component: DeleteAccount,
 });
@@ -262,7 +262,7 @@ function DeleteAccount() {
           clearAccountDrafts(localStorage, owner);
         } catch {
           setError(
-            "Fitness couldn't clear local drafts. Clear this website's data in your browser to remove them.",
+            "byo.fitness couldn't clear local drafts. Clear this website's data in your browser to remove them.",
           );
         }
       } else {
@@ -275,7 +275,7 @@ function DeleteAccount() {
     } catch (cause) {
       if (!isReverificationCancelledError(cause))
         setError(
-          "Fitness could not confirm deletion. Check your connection and try again.",
+          "byo.fitness could not confirm deletion. Check your connection and try again.",
         );
     } finally {
       setBusy(false);
@@ -298,8 +298,8 @@ function DeleteAccount() {
         <>
           <PublicText role="status">
             {outcome?.complete
-              ? "Your Fitness account and stored data were deleted."
-              : "Your Fitness records were deleted. Fitness will retry deleting the rest of your account each day."}
+              ? "Your byo.fitness account and stored data were deleted."
+              : "Your byo.fitness records were deleted. byo.fitness will retry deleting the rest of your account each day."}
           </PublicText>
           {showNativeReturn && nativeReturn && (
             <Button
@@ -307,7 +307,7 @@ function DeleteAccount() {
               appearance="primary"
               render={<a href={nativeReturn} />}
             >
-              Return to bent Fitness and clear this iPhone
+              Return to byo.fitness and clear this iPhone
             </Button>
           )}
         </>
@@ -317,7 +317,7 @@ function DeleteAccount() {
         </PublicText>
       ) : receipt.state === "failed" ? (
         <ReadFailed
-          message="Fitness couldn't check this deletion. Check your connection and try again."
+          message="byo.fitness couldn't check this deletion. Check your connection and try again."
           retry={receipt.retry}
         />
       ) : !isLoaded || check !== "confirmed" || receipt.state === "reading" ? (
@@ -326,7 +326,7 @@ function DeleteAccount() {
         <PublicText role="status">Checking your account…</PublicText>
       ) : userId && deletion.state === "failed" ? (
         <ReadFailed
-          message="Fitness couldn't check your account. Check your connection and try again."
+          message="byo.fitness couldn't check your account. Check your connection and try again."
           retry={deletion.retry}
         />
       ) : userId ? (
@@ -338,12 +338,13 @@ function DeleteAccount() {
           </PublicText>
           <PublicText>
             This permanently deletes your sign-in, training, food, photos and
-            other data stored in Fitness. Fitness stops accepting sync from this
-            account. Health records in Apple Health stay in Apple Health.
+            other data stored in byo.fitness. byo.fitness stops accepting sync
+            from this account. Health records in Apple Health stay in Apple
+            Health.
           </PublicText>
           <PublicText>
             Export anything you want to keep. To remove offline copies, sign out
-            of the iPhone app and clear Fitness site data in other browsers.
+            of the iPhone app and clear byo.fitness site data in other browsers.
           </PublicText>
           <form
             className="max-w-[420px]"
@@ -376,7 +377,7 @@ function DeleteAccount() {
       ) : (
         <>
           <PublicText>
-            Sign in with the Fitness account you want to delete.
+            Sign in with the byo.fitness account you want to delete.
           </PublicText>
           <SignInButton mode="modal" forceRedirectUrl={returnPath}>
             <Button className="justify-self-start" appearance="primary">
@@ -400,11 +401,11 @@ function DeleteAccount() {
             )
           }
         >
-          Back to Fitness
+          Back to byo.fitness
         </Button>
       ) : (
         <Button className={plainLinkClass} render={<Link to="/" search={{}} />}>
-          Back to Fitness
+          Back to byo.fitness
         </Button>
       )}
     </PublicPage>

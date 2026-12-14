@@ -8,7 +8,7 @@ const exportsFolder = () => new Directory(Paths.cache, "Exports");
 const earlierExports = ["fitness-export.json", "fitness-pending.json", "fitness-typed-values.json"];
 
 /** Why an export stopped when the sign-in it started under ended. */
-const signInChanged = "The export stopped because your Fitness sign-in changed.";
+const signInChanged = "The export stopped because your byo.fitness sign-in changed.";
 
 /** Counts `clearExports` calls, so an export that started before one stops. */
 let cleared = 0;

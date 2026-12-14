@@ -6,9 +6,9 @@ export function AccountHandoffMismatch({ returnPath }: { returnPath: string }) {
   const { signOut } = useAuth();
   return (
     <PublicPage>
-      <PublicTitle ket="default">Switch Fitness accounts</PublicTitle>
+      <PublicTitle ket="default">Switch byo.fitness accounts</PublicTitle>
       <PublicText>
-        Sign in with the same Fitness account you use on your iPhone.
+        Sign in with the same byo.fitness account you use on your iPhone.
       </PublicText>
       <Button
         className="justify-self-start"

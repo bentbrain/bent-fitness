@@ -2,16 +2,33 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@bent/ui/utils";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import type {
-  KetTouch,
-  createKetRenderer,
+  createKetAnimation,
+  ketParts,
+  ketView,
 } from "@bent/fitness-contracts/ket-live";
 import neutral from "@bent/fitness-contracts/ket-assets/ket-default.png";
 import nudge from "@bent/fitness-contracts/ket-assets/ket-nudge.png";
 import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
 import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
 import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
-import wink from "./ket-wink.png";
-/** Ket's sizes in pixels, each with its Tailwind size class. */
+import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
+import cyanWink from "./ket-wink.png";
+import cyanDefault from "@bent/fitness-contracts/ket-assets/ket-default-cyan.png";
+import cyanNudge from "@bent/fitness-contracts/ket-assets/ket-nudge-cyan.png";
+import cyanFocus from "@bent/fitness-contracts/ket-assets/ket-focus-cyan.png";
+import cyanRest from "@bent/fitness-contracts/ket-assets/ket-rest-cyan.png";
+import cyanCelebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate-cyan.png";
+
+/** The animation module, loaded once motion is allowed. */
+type Live = {
+  createKetAnimation: typeof createKetAnimation;
+  ketParts: typeof ketParts;
+  ketView: typeof ketView;
+};
+type Animation = ReturnType<typeof createKetAnimation>;
+type Parts = ReturnType<typeof ketParts>;
+
+/** Bounce's sizes in pixels, each with its Tailwind size class. */
 const sizes = {
   28: "size-7",
   36: "size-9",
@@ -33,17 +50,34 @@ const assets: Record<KetExpression, string> = {
   celebrate,
 };
 
-/** Decorative artwork. The surrounding labels carry the state and action. */
+const cyanAssets: Record<KetExpression, string> = {
+  default: cyanDefault,
+  nudge: cyanNudge,
+  focus: cyanFocus,
+  rest: cyanRest,
+  wink: cyanWink,
+  celebrate: cyanCelebrate,
+};
+
+/**
+ * Bounce, the byo.fitness runner. Decorative artwork: the surrounding labels
+ * carry the state and action. With `motion`, Bounce moves between poses
+ * through its drawn actions and blinks, unless the system asks for reduced
+ * motion; a click or tap makes it jump.
+ */
 export function Ket({
   expression = "default",
   size = 28,
   motion = false,
+  onInk = false,
   continuous = false,
   className,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
+  /** A permanently dark panel, including in the light theme. */
+  onInk?: boolean;
   continuous?: boolean;
   className?: string;
 }) {
@@ -52,22 +86,34 @@ export function Ket({
     sizes[size],
     className,
   );
-  const image = (
+  const still = (cyan: boolean) => (
     <img
       data-slot={motion ? "ket-image" : "ket"}
-      className={motion ? "block size-full" : root}
+      className={cn(
+        motion ? "size-full" : root,
+        !onInk && (cyan ? "hidden dark:block" : "dark:hidden"),
+      )}
       data-ket={expression}
-      src={assets[expression]}
+      src={(cyan ? cyanAssets : assets)[expression]}
       width={size}
       height={size}
       alt=""
     />
+  );
+  const image = onInk ? (
+    still(true)
+  ) : (
+    <>
+      {still(false)}
+      {still(true)}
+    </>
   );
   return motion ? (
     <LiveKet
       expression={expression}
       size={size}
       continuous={continuous}
+      onInk={onInk}
       className={className}
     >
       {image}
@@ -77,145 +123,176 @@ export function Ket({
   );
 }
 
+function usePrefersMotion() {
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setAllowed(!preference.matches);
+    update();
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
+  return allowed;
+}
+
+function draw(paths: HTMLCollection, parts: Parts) {
+  parts.forEach((part, index) => {
+    const path = paths.item(index);
+    if (!path) return;
+    if (path.getAttribute("d") !== part.d) path.setAttribute("d", part.d);
+    path.setAttribute("transform", part.transform);
+  });
+}
+
 function LiveKet({
   expression,
   size,
   continuous,
+  onInk,
   className,
   children,
 }: {
   expression: KetExpression;
   size: KetSize;
   continuous: boolean;
+  onInk: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const look = useRef<KetTouch>({ x: 0, y: 0 });
-  function resetGaze() {
-    look.current.x = 0;
-    look.current.y = 0;
-  }
-  const [ready, setReady] = useState(false);
+  const allowed = usePrefersMotion();
+  const [loaded, setLoaded] = useState<{
+    module: Live;
+    animation: Animation;
+  }>();
+  // With reduced motion, the still shows and the animation stops.
+  const live = allowed ? loaded : undefined;
+  const figure = useRef<SVGGElement>(null);
+  const wake = useRef<() => void>(undefined);
+  const latest = useRef(expression);
+  useEffect(() => {
+    latest.current = expression;
+  }, [expression]);
 
   useEffect(() => {
-    const surface = canvas.current;
-    if (!surface) return;
-    const preference = matchMedia("(prefers-reduced-motion: reduce)");
-    let current = 0;
+    if (!allowed) return;
+    let current = true;
+    import("@bent/fitness-contracts/ket-live").then(
+      (module) => {
+        if (!current) return;
+        const animation = module.createKetAnimation(latest.current, {
+          continuous,
+        });
+        animation.advance(performance.now());
+        setLoaded({ module, animation });
+      },
+      // The still stays when the animation can't load.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [allowed, continuous]);
+
+  useEffect(() => {
+    const animation = live?.animation;
+    if (!animation) return;
+    animation.advance(performance.now());
+    animation.go(expression);
+    wake.current?.();
+  }, [live, expression]);
+
+  useEffect(() => {
+    const group = figure.current;
+    if (!live || !group) return;
+    const { module, animation } = live;
     let frame: number | undefined;
-    let renderer: ReturnType<typeof createKetRenderer> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let visible = true;
-    let start = 0;
-    let last = -Infinity;
 
     function pause() {
       if (frame !== undefined) cancelAnimationFrame(frame);
-      frame = undefined;
+      clearTimeout(timer);
+      frame = timer = undefined;
     }
     function paint(now: number) {
       frame = undefined;
-      if (!renderer || !visible) return;
-      if (now - last >= 30) {
-        renderer.draw((now - start) / 1000, look.current);
-        last = now;
-      }
-      frame = requestAnimationFrame(paint);
+      if (animation.advance(now) && group)
+        draw(
+          group.children,
+          module.ketParts(animation.frame(), animation.shut(now)),
+        );
+      schedule(now);
     }
-    function stop() {
-      current++;
+    function schedule(now: number) {
+      if (!visible) return;
+      const wait = animation.idle(now);
+      // Between blinks, sleep instead of drawing frames that don't change.
+      if (wait > 100)
+        timer = setTimeout(() => {
+          timer = undefined;
+          frame = requestAnimationFrame(paint);
+        }, wait - 50);
+      else frame = requestAnimationFrame(paint);
+    }
+    wake.current = () => {
       pause();
-      renderer?.dispose();
-      renderer = undefined;
-    }
-    async function startDrawing() {
-      stop();
-      setReady(false);
-      if (preference.matches || !surface) return;
-      const request = current;
-      const gl = surface.getContext("webgl", { alpha: true });
-      if (!gl || gl.isContextLost()) return;
-      try {
-        const { createKetRenderer } =
-          await import("@bent/fitness-contracts/ket-live");
-        if (request !== current || gl.isContextLost()) return;
-        renderer = createKetRenderer(gl, expression, { continuous });
-        renderer.draw(0, look.current);
-        if (gl.getError() !== gl.NO_ERROR) {
-          stop();
-          return;
-        }
-      } catch {
-        stop();
-        return;
-      }
-      start = performance.now();
-      last = -Infinity;
-      setReady(true);
-      if (visible) frame = requestAnimationFrame(paint);
-    }
-    function contextLost(event: Event) {
-      event.preventDefault();
-      stop();
-      setReady(false);
-    }
+      frame = requestAnimationFrame(paint);
+    };
     const observer = new IntersectionObserver(([entry]) => {
       visible = Boolean(entry?.isIntersecting);
       if (!visible) pause();
-      else if (renderer && frame === undefined)
-        frame = requestAnimationFrame(paint);
+      else wake.current?.();
     });
-    observer.observe(surface);
-    preference.addEventListener("change", startDrawing);
-    surface.addEventListener("webglcontextlost", contextLost);
-    surface.addEventListener("webglcontextrestored", startDrawing);
-    void startDrawing();
+    observer.observe(group);
+    wake.current();
     return () => {
-      stop();
+      wake.current = undefined;
+      pause();
       observer.disconnect();
-      preference.removeEventListener("change", startDrawing);
-      surface.removeEventListener("webglcontextlost", contextLost);
-      surface.removeEventListener("webglcontextrestored", startDrawing);
     };
-  }, [expression, continuous]);
+  }, [live]);
 
+  const parts = live?.module.ketParts(live.animation.frame());
+  const view = live?.module.ketView;
+  const eyes = onInk ? "fill-graphite" : "fill-emphasis-foreground";
+  const body = onInk ? "fill-volt" : "fill-emphasis";
   return (
     <span
       data-slot="ket"
       className={cn(
-        "relative inline-flex flex-none [&>canvas]:absolute [&>canvas]:inset-0 [&>canvas]:size-full [&>canvas]:touch-pan-y",
+        "relative inline-flex flex-none [&>svg]:absolute [&>svg]:inset-0 [&>svg]:size-full [&>svg]:touch-pan-y",
         sizes[size],
         className,
       )}
     >
-      <span hidden={ready} className="absolute inset-0">
+      <span hidden={Boolean(live)} className="absolute inset-0">
         {children}
       </span>
-      <canvas
-        ref={canvas}
-        data-slot="ket-animation"
-        width={size * 2}
-        height={size * 2}
-        data-ket-live={expression}
-        aria-hidden="true"
-        className={ready ? "visible" : "invisible"}
-        onPointerDown={(event) => {
-          if (event.button === 0) look.current.patAt = performance.now();
-        }}
-        onPointerMove={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect();
-          look.current = {
-            ...look.current,
-            x: (2 * (event.clientX - bounds.left)) / bounds.width - 1,
-            y: (2 * (event.clientY - bounds.top)) / bounds.height - 1,
-          };
-        }}
-        onPointerLeave={resetGaze}
-        onPointerUp={(event) => {
-          if (event.pointerType !== "mouse") resetGaze();
-        }}
-        onPointerCancel={resetGaze}
-      />
+      {live && parts && view && (
+        <svg
+          data-slot="ket-animation"
+          data-ket-live={expression}
+          viewBox={`0 0 ${view.size} ${view.size}`}
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            live.animation.advance(performance.now());
+            live.animation.pat();
+            wake.current?.();
+          }}
+        >
+          <g ref={figure} transform={view.origin}>
+            {parts.map((part) => (
+              <path
+                key={part.slot}
+                d={part.d}
+                transform={part.transform}
+                className={part.eye ? eyes : body}
+              />
+            ))}
+          </g>
+        </svg>
+      )}
     </span>
   );
 }

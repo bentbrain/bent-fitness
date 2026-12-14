@@ -82,7 +82,7 @@ test("the user guide covers shared pages, setup choices and recording controls",
     query: "",
     storedContract: appContract,
   }).find((group) => group.title === "Go to");
-  if (!pages) throw new Error("Expected Go to results in Fitness search");
+  if (!pages) throw new Error("Expected Go to results in byo.fitness search");
   for (const label of [
     ...pages.results.map((result) => result.title),
     setupCopy.choose.template.title,

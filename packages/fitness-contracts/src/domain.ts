@@ -1785,7 +1785,7 @@ export function progression(
     const next = Math.round(raw * 1000) / 1000;
     return raw > maximumLoadKg || next <= load
       ? {
-          text: `Top of range reached at the heaviest load Fitness records. Keep ${p.max} reps with control.`,
+          text: `Top of range reached at the heaviest load byo.fitness records. Keep ${p.max} reps with control.`,
           loadKg: load,
         }
       : { text: `Try the next weight up. ${restart}`, loadKg: next };

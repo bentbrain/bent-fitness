@@ -79,8 +79,8 @@ struct InstagramStory: Record {
   @Field var background: String?
   @Field var sticker: String?
   @Field var video: String?
-  @Field var topColor: String = "#141612"
-  @Field var bottomColor: String = "#141612"
+  @Field var topColor: String = "#10151a"
+  @Field var bottomColor: String = "#10151a"
 }
 
 /// Instagram's story hand-off: the media goes on the pasteboard for a few minutes, and the
@@ -128,5 +128,5 @@ final class PhotosException: Exception, @unchecked Sendable {
 }
 
 final class PhotosAccessException: Exception, @unchecked Sendable {
-  override var reason: String { "Allow bent Fitness to add to Photos in Settings." }
+  override var reason: String { "Allow byo.fitness to add to Photos in Settings." }
 }

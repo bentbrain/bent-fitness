@@ -141,7 +141,7 @@ test("app routes ask builds older than the minimum contract to update", async ()
       const reply = await body(response);
       // Builds that predate a code read an unknown one as a failed reply.
       expect(reply.code).toBeUndefined();
-      expect(reply.error).toContain("Update bent Fitness");
+      expect(reply.error).toContain("Update byo.fitness");
     }
   } finally {
     setMinimumAppContractForTests();
@@ -168,7 +168,7 @@ test("app routes ask builds older than the minimum contract to update", async ()
       bearer(token(), {}, "/api/app/records"),
     );
     expect(current.status).toBe(426);
-    expect((await body(current)).error).toContain("Update bent Fitness");
+    expect((await body(current)).error).toContain("Update byo.fitness");
     const save = await api.handleRecordSave(
       bearer(
         token(),
@@ -189,7 +189,7 @@ test("app routes ask builds older than the minimum contract to update", async ()
     );
     expect(missing.status).toBe(503);
     expect(await body(missing)).toEqual({
-      error: "Fitness can't read its records contract. Try again shortly.",
+      error: "byo.fitness can't read its records contract. Try again shortly.",
       code: "server_error",
     });
   } finally {

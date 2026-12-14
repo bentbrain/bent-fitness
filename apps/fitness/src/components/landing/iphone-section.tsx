@@ -51,7 +51,7 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
           <Tile
             name="Apple Health"
             text="New weigh-ins and runs import from Apple Health in the background."
-            label="Apple Health settings in Fitness: connected on this iPhone, last synced today at 7:02 am, one weigh-in and one run added"
+            label="Apple Health settings in byo.fitness: connected on this iPhone, last synced today at 7:02 am, one weigh-in and one run added"
             wallpaper="bg-ios-separator"
           >
             <HealthSettings />

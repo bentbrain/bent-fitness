@@ -1258,7 +1258,7 @@ test.skipIf(!configured)(
       "test:legacy-retry",
     );
     expect(await failure("fitness_log_run", { requestId, ...input })).toBe(
-      "An earlier version of Fitness saved this request. Check the entry in Fitness before sending it again.",
+      "An earlier version of byo.fitness saved this request. Check the entry in byo.fitness before sending it again.",
     );
     expect(await loadRecords(ownerC)).toEqual(before);
   },
@@ -1299,7 +1299,7 @@ test.skipIf(!configured)(
       expect(
         await failure("fitness_add_saved_meals", { requestId, ...input }),
       ).toBe(
-        "An earlier version of Fitness saved this request. Check the entry in Fitness before sending it again.",
+        "An earlier version of byo.fitness saved this request. Check the entry in byo.fitness before sending it again.",
       );
       expect(await loadRecords(ownerC)).toEqual(before);
     }
@@ -2758,7 +2758,7 @@ test.skipIf(!configured)(
           requestId: earlier,
         }),
       ).toBe(
-        "An earlier version of Fitness saved this request. Check the entry in Fitness before sending it again.",
+        "An earlier version of byo.fitness saved this request. Check the entry in byo.fitness before sending it again.",
       );
     expect(await loadRecords(identityOwner)).toHaveLength(before + 1);
     const stored = await loadRecords(identityOwner);
@@ -2841,7 +2841,7 @@ test.skipIf(!configured)(
       expect(
         await failure("fitness_log_run", { requestId: key(), ...linked }),
       ).toBe(
-        "Linking a run to a planned session is available when Fitness stores records contract 7. Log the run without planSessionId.",
+        "Linking a run to a planned session is available when byo.fitness stores records contract 7. Log the run without planSessionId.",
       );
       await storeContractForTests(7);
       expect(await call("fitness_help", {}, help)).toEqual(

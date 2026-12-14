@@ -49,7 +49,7 @@ import {
 } from "./store";
 
 /**
- * The bent Fitness iPhone app's API under `/api/app`. Each request carries
+ * The byo.fitness iPhone app's API under `/api/app`. Each request carries
  * an OAuth access token that Clerk issued to one of the app's OAuth
  * applications (`FITNESS_DEVICE_CLIENT_IDS`) for the MCP endpoint. Reads
  * need `fitness:read`. Saving a record needs both scopes, since its reply
@@ -145,13 +145,15 @@ async function authenticateApp(
   if (!check.ok) {
     if (check.failure === "unconfigured" || check.failure === "unavailable")
       return refuse(unavailable());
-    return refuse(failure("Sign in to Fitness again.", "unauthorized", 401));
+    return refuse(
+      failure("Sign in to byo.fitness again.", "unauthorized", 401),
+    );
   }
   const { bearer } = check;
   if (!bearer.userId?.startsWith("user_"))
     return refuse(
       failure(
-        "Use a token that belongs to a Fitness account.",
+        "Use a token that belongs to a byo.fitness account.",
         "unauthorized",
         401,
       ),
@@ -159,7 +161,7 @@ async function authenticateApp(
   if (!bearer.clientId || !deviceClientIds().has(bearer.clientId))
     return refuse(
       failure(
-        "Only the bent Fitness app can use this endpoint.",
+        "Only the byo.fitness app can use this endpoint.",
         "client_not_allowed",
         403,
       ),
@@ -170,7 +172,7 @@ async function authenticateApp(
   if (!scopes.every((scope) => bearer.scopes.includes(scope)))
     return refuse(
       failure(
-        "Approve Fitness read and write access when you sign in.",
+        "Approve byo.fitness read and write access when you sign in.",
         "insufficient_scope",
         403,
       ),
@@ -265,7 +267,7 @@ function serverError(error: unknown) {
     name: error instanceof Error ? error.name : typeof error,
   });
   return failure(
-    "Fitness had a problem. Try again shortly.",
+    "byo.fitness had a problem. Try again shortly.",
     "server_error",
     500,
   );
@@ -273,7 +275,7 @@ function serverError(error: unknown) {
 
 function deletionInProgress() {
   return failure(
-    "Your Fitness account deletion is in progress.",
+    "Your byo.fitness account deletion is in progress.",
     "not_invited",
     403,
   );

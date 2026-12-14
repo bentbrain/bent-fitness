@@ -25,7 +25,7 @@ enum HealthSheet {
   /// test target's own app, `XCUIApplication()`, through xcodebuild, which
   /// on a busy iOS 27.2 Simulator can take most of a minute or never report
   /// the app's process ID; an app named by its identifier is launched by
-  /// the Simulator's test manager, as bent Fitness is.
+  /// the Simulator's test manager, as byo.fitness is.
   static func seeder() -> XCUIApplication {
     XCUIApplication(bundleIdentifier: "build.bent.fitness.healthseed")
   }

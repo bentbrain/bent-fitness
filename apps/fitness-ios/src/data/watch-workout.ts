@@ -135,7 +135,7 @@ export function watchSnapshot(
     scope,
     ...(voiceScope ? { voiceScope } : {}),
   };
-  if (!state.ready) return { ...base, title: "Open Fitness on iPhone" };
+  if (!state.ready) return { ...base, title: "Open byo.fitness on iPhone" };
   const pendingWorkoutIds = state.pendingRecordIds ?? [];
   // Published once the records load, with or without settings, so the
   // watch can settle a recording from an earlier sign-in while this
@@ -146,11 +146,11 @@ export function watchSnapshot(
     ...finishedWorkouts(state.records),
     ...(pendingWorkoutIds.length ? { pendingWorkoutIds } : {}),
   };
-  if (!settings) return { ...readyBase, title: "Open Fitness on iPhone" };
+  if (!settings) return { ...readyBase, title: "Open byo.fitness on iPhone" };
   const record = activeWorkout(state.records);
   if (record?.data.kind !== "workout") {
     const plan = todayPlan(state, now);
-    if (!plan) return { ...readyBase, title: "Open Fitness on iPhone" };
+    if (!plan) return { ...readyBase, title: "Open byo.fitness on iPhone" };
     const cloud = state.cloudSettings;
     // Runs Fitness has with other steps, which the Watch refuses as changed rather than removed.
     const changedRunSessionIds: string[] = [];
@@ -372,8 +372,8 @@ export function applyWatchCommand(
   },
 ): string | null {
   const request = requestSchema.safeParse(input);
-  if (!request.success) return "Update Fitness on both devices and try again.";
-  if (request.data.scope !== scope || !state.ready || !state.settings) return "Open Fitness on iPhone.";
+  if (!request.success) return "Update byo.fitness on both devices and try again.";
+  if (request.data.scope !== scope || !state.ready || !state.settings) return "Open byo.fitness on iPhone.";
   if (request.data.identity !== identity) return changed;
   const { command, id } = request.data;
   const record = activeWorkout(state.records);
@@ -394,7 +394,7 @@ export function applyWatchCommand(
       state.records,
       state.storedContract >= multipleSessionsContract ? (plan.strength.id ?? regularSessionId) : undefined,
     );
-    return put(workout, id, 0) ? null : "Open Fitness on iPhone to check the save status.";
+    return put(workout, id, 0) ? null : "Open byo.fitness on iPhone to check the save status.";
   }
 
   if (!record || !sameId(record.id, command.workoutId)) return changed;
@@ -410,7 +410,7 @@ export function applyWatchCommand(
   const { revision } = command;
   const storedId = record.id;
   function save(next: Workout) {
-    return put(next, storedId, revision) ? null : "Open Fitness on iPhone to check the save status.";
+    return put(next, storedId, revision) ? null : "Open byo.fitness on iPhone to check the save status.";
   }
 
   const next = currentSet(workout);

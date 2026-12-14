@@ -67,7 +67,7 @@ export const docTopics: DocTopic[] = [
   },
   {
     slug: "mcp",
-    title: "Use Fitness with an assistant",
+    title: "Use byo.fitness with an assistant",
     summary:
       "Connect an assistant, choose permissions and explore MCP endpoints, tools and examples.",
     icon: "layers",

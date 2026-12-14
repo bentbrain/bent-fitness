@@ -1,4 +1,4 @@
-// Release checks for bent Fitness, run by the Deploy Fitness iOS workflow
+// Release checks for byo.fitness, run by the Deploy Fitness iOS workflow
 // (.github/workflows/deploy-fitness-ios.yml). The workflow's build job builds the
 // app on its runner with `eas build --local`, and its submit job verifies the
 // archive and submits it from a fresh runner. Both run the EAS CLI with the Expo
@@ -190,7 +190,7 @@ export function checkProtectedResource(metadata, issuer) {
 
 /** The privacy policy App Store Connect links to must be served. */
 export function checkPrivacyPage(status, text) {
-  if (status !== 200 || !text.includes("bent Fitness privacy"))
+  if (status !== 200 || !text.includes("byo.fitness privacy"))
     fail(`${FITNESS_ORIGIN}/privacy is not serving the privacy policy (HTTP ${status}).`);
 }
 
@@ -1499,7 +1499,7 @@ export function pluginEnvironment(handoff, current) {
 export function summaryMarkdown(result, sha) {
   const { status, version, buildNumber } = summary(result);
   return [
-    "## bent Fitness iOS release",
+    "## byo.fitness iOS release",
     "",
     "| Status | Commit | Version | Build number |",
     "| --- | --- | --- | --- |",

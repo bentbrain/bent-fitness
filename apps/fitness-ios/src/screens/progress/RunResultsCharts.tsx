@@ -24,7 +24,7 @@ const mode: RunChartsMode = "pace";
 
 /** The charts' colours and words, from the theme and the shared copy. */
 function useChartColors(): RunChartsSpec["colors"] {
-  const muted = useColor("--color-foreground-muted") ?? "#8a8f80";
+  const muted = useColor("--color-foreground-muted") ?? "#72838c";
   return {
     pace: useColor("--color-session-run") ?? "#0ea5c6",
     heartRate: useColor("--color-run-tempo") ?? "#f97316",
@@ -39,9 +39,9 @@ function useChartColors(): RunChartsSpec["colors"] {
     cadence: useColor("--color-session-other") ?? muted,
     grid: useColor("--color-border") ?? muted,
     axis: useColor("--color-border-strong") ?? muted,
-    text: useColor("--color-foreground") ?? "#141612",
+    text: useColor("--color-foreground") ?? "#10151a",
     muted,
-    cursor: useColor("--color-foreground") ?? "#141612",
+    cursor: useColor("--color-foreground") ?? "#10151a",
     card: useColor("--color-card") ?? "#ffffff",
   };
 }

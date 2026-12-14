@@ -60,9 +60,9 @@ const shipped = [
   ["build 20", build20(recordSchema)],
   ["build 35", build35(recordSchema)],
 ] as const;
-const expired = `Fitness saved this request more than ${receiptRetentionDays} days ago and answers retries with its result for ${receiptRetentionDays} days. Check the entries in Fitness, and send a new request ID to make another change.`;
+const expired = `byo.fitness saved this request more than ${receiptRetentionDays} days ago and answers retries with its result for ${receiptRetentionDays} days. Check the entries in byo.fitness, and send a new request ID to make another change.`;
 const savedEarlier =
-  "An earlier version of Fitness saved this request. Check the entry in Fitness before sending it again.";
+  "An earlier version of byo.fitness saved this request. Check the entry in byo.fitness before sending it again.";
 
 async function account() {
   const owner = "integration:" + key();

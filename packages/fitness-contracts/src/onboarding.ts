@@ -60,7 +60,7 @@ export const setupCopy = {
   },
   assistant: "Set up with an assistant",
   assistantDescription:
-    "Use an assistant you choose to plan around your goal, experience, schedule and equipment. Review its proposal in Fitness before it changes your plan.",
+    "Use an assistant you choose to plan around your goal, experience, schedule and equipment. Review its proposal in byo.fitness before it changes your plan.",
   sync: "Your profile needs to sync before your assistant can read it.",
   goalError: "Enter a goal of up to 160 characters.",
   ageError: "Enter an age from 16 to 120, or leave it blank.",
@@ -197,17 +197,17 @@ export const assistantHealthAccess =
 export const assistantSetupCopy = {
   client: "AI assistant",
   connect: {
-    title: "Connect Fitness",
-    body: "Add the Fitness URL as a remote MCP connector. Sign in with your Fitness account and review the access requested before you approve it.",
+    title: "Connect byo.fitness",
+    body: "Add the byo.fitness URL as a remote MCP connector. Sign in with your byo.fitness account and review the access requested before you approve it.",
     instructions: (client: string) => `Connector instructions for ${client}`,
     copy: "Copy connector URL",
-    access: `Plan access lets the assistant read your planning profile, including any limitation notes you have shared with Fitness, and propose a plan. ${assistantHealthAccess} The company that runs the assistant handles what it reads under its own privacy policy.`,
+    access: `Plan access lets the assistant read your planning profile, including any limitation notes you have shared with byo.fitness, and propose a plan. ${assistantHealthAccess} The company that runs the assistant handles what it reads under its own privacy policy.`,
   },
   conversation: {
     title: "Start the conversation",
     body: "Paste this prompt in your assistant after connecting. Share only the details you want your assistant to use.",
     prompt:
-      "Help me set up my training in Fitness. Read my profile first. Ask me about my goal, experience, available days, session length, equipment and any movements I choose to avoid. Propose a repeating week and routines, and give me the link to review the plan in Fitness.",
+      "Help me set up my training in byo.fitness. Read my profile first. Ask me about my goal, experience, available days, session length, equipment and any movements I choose to avoid. Propose a repeating week and routines, and give me the link to review the plan in byo.fitness.",
     copy: "Copy setup prompt",
   },
   review: {
@@ -219,7 +219,7 @@ export const assistantSetupCopy = {
     action: "Review plan proposal",
     /** The iPhone app opens the proposal on the website. */
     website:
-      "The proposal opens on the Fitness website. Sign in with the same Fitness account if asked.",
+      "The proposal opens on the byo.fitness website. Sign in with the same byo.fitness account if asked.",
   },
   copied: "Copied.",
   copyFailed: "Select the text and copy it.",

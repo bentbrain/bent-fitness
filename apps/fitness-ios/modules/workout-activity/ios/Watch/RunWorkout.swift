@@ -127,7 +127,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     do {
       try await health.requestAuthorization(toShare: RunHealthTypes.share, read: RunHealthTypes.read)
       guard health.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
-        message = "Allow Fitness to save workouts in Apple Health, then try again."
+        message = "Allow byo.fitness to save workouts in Apple Health, then try again."
         return
       }
       guard session == nil, readyToStart(run) != nil else { return }
@@ -139,7 +139,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       }
       guard run.isCurrent else {
         route = nil
-        message = "Open Fitness on iPhone to load today's run."
+        message = "Open byo.fitness on iPhone to load today's run."
         return
       }
       let configuration = HKWorkoutConfiguration()
@@ -341,7 +341,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
 
   func startFailed() {
     if session == nil {
-      message = "Open Fitness on iPhone and try again."
+      message = "Open byo.fitness on iPhone and try again."
     }
   }
 
@@ -571,7 +571,7 @@ private extension RunWorkout {
     }
     if let latest, latest.scope != run.scope {
       clearPendingStart()
-      message = "Open Fitness on iPhone to load today's run."
+      message = "Open byo.fitness on iPhone to load today's run."
       return nil
     }
     guard watchForeground else {

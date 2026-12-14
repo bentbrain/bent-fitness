@@ -11,6 +11,9 @@ import { cn } from "./utils";
  * `largeTitle` is the page title, `title` a section title, `headline` a
  * card title, `body` body text, `label` meta text and `caption` an eyebrow.
  * `display` is for large numbers such as timers and totals.
+ *
+ * Headings are crisp and heavy with close tracking: a bold title, large
+ * title or display line is set extra bold. Body text keeps the system font.
  */
 const textVariants = cva("", {
   variants: {
@@ -20,10 +23,10 @@ const textVariants = cva("", {
       label: "text-xs",
       footnote: "text-sm",
       body: "text-base",
-      headline: "text-lg",
-      title: "text-xl tracking-tight",
-      largeTitle: "text-2xl tracking-tight",
-      display: "text-3xl tracking-tight",
+      headline: "text-lg tracking-subheading",
+      title: "text-xl tracking-subheading",
+      largeTitle: "text-2xl tracking-heading",
+      display: "text-3xl tracking-heading",
     },
     weight: {
       regular: "font-normal",
@@ -54,6 +57,7 @@ const textVariants = cva("", {
       inkMuted: "text-ink-muted",
     },
   },
+  compoundVariants: [{ textRole: ["title", "largeTitle", "display"], weight: "bold", className: "font-extrabold" }],
   defaultVariants: { textRole: "body", weight: "regular", tone: "default" },
 });
 

@@ -15,8 +15,8 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
     var guidance: String? {
       switch self {
       case .healthAccess: "Allow Workout Routes in Apple Health to save a GPS route."
-      case .locationAccess: "Allow Fitness to use your location on Apple Watch to save a GPS route."
-      case .preciseLocation: "Turn on Precise Location for Fitness to save a GPS route."
+      case .locationAccess: "Allow byo.fitness to use your location on Apple Watch to save a GPS route."
+      case .preciseLocation: "Turn on Precise Location for byo.fitness to save a GPS route."
       default: nil
       }
     }

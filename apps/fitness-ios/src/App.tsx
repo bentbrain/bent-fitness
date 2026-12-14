@@ -131,7 +131,7 @@ function Root() {
   }, [closed]);
   switch (state.status) {
     case "loading":
-      return <LaunchScreen label="Opening bent Fitness" />;
+      return <LaunchScreen label="Opening byo.fitness" />;
     case "signingOut":
       return <LaunchScreen label="Signing out" />;
     case "signOutUnfinished":
@@ -170,7 +170,7 @@ function OpenAccount({ owner }: { owner: string }) {
         <AppText textRole="title" weight="bold">
           Your account didn't open
         </AppText>
-        <Notice tone="danger">Fitness couldn't update this iPhone's storage. Try again.</Notice>
+        <Notice tone="danger">byo.fitness couldn't update this iPhone's storage. Try again.</Notice>
         <Button label="Try again" onPress={() => setState("checking")} />
         <Button label="Sign out" tone="plain" onPress={() => void signOutFromAccountError(session)} />
         <AppText textRole="footnote" tone="muted">
@@ -206,7 +206,7 @@ function FindAccount() {
             ? e.message
             : e instanceof ApiError || e instanceof Error
               ? e.message
-              : "Fitness could not open your account.",
+              : "byo.fitness could not open your account.",
         );
       });
     return () => {
@@ -285,14 +285,15 @@ function SignedIn() {
             Opening your plan
           </AppText>
           <Notice tone={sync.online ? "danger" : "warning"}>
-            {sync.error || "Fitness could not be reached. Connect to the internet to load your plan the first time."}
+            {sync.error ||
+              "byo.fitness could not be reached. Connect to the internet to load your plan the first time."}
           </Notice>
           <Button label="Try again" onPress={() => void sync.retry()} />
           <Button
             label="Sign out and clear this iPhone"
             tone="plain"
             onPress={() => {
-              Alert.alert("Sign out of bent Fitness?", signOutMessage(sync.unsaved()), [
+              Alert.alert("Sign out of byo.fitness?", signOutMessage(sync.unsaved()), [
                 { text: "Cancel", style: "cancel" },
                 { text: "Sign out", style: "destructive", onPress: () => void signOutAndClearAccount(owner, sync) },
               ]);

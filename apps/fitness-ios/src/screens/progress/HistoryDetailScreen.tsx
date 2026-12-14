@@ -123,7 +123,7 @@ function WorkoutDetail({ workout }: { workout: WorkoutEntry }) {
             .join(" · ")}
         </AppText>
         <View className="flex-row items-center gap-3">
-          <AppText weight="bold" accessibilityRole="header" className="shrink text-[30px] leading-9 tracking-tight">
+          <AppText weight="heavy" accessibilityRole="header" className="shrink text-[30px] leading-9 tracking-heading">
             {data.name}
           </AppText>
           <StatusCircle state="done" added={added} size={24} surface="screen" />
@@ -262,7 +262,7 @@ function RunDetail({ run }: { run: RunEntry }) {
           {[formatShortDate(data.date), added ? "added" : undefined].filter(Boolean).join(" · ")}
         </AppText>
         <View className="flex-row items-center gap-3">
-          <AppText weight="bold" accessibilityRole="header" className="shrink text-[30px] leading-9 tracking-tight">
+          <AppText weight="heavy" accessibilityRole="header" className="shrink text-[30px] leading-9 tracking-heading">
             {name}
           </AppText>
           <StatusCircle state="done" added={added} size={24} surface="screen" />

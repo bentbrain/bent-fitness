@@ -14,7 +14,7 @@ const storyMs = 8000; // Matches --animate-story-turn in styles.css.
 
 /**
  * How far a story has got: -1 before it starts, 0 once the message is
- * sent, 1 when Fitness has changed and 2 when the assistant has replied.
+ * sent, 1 when byo.fitness has changed and 2 when the assistant has replied.
  */
 type Phase = -1 | 0 | 1 | 2;
 
@@ -305,7 +305,7 @@ function StoryStage({ order }: { order: readonly Assistant[] }) {
             <AssistantTag name={speaker(order, current)} />
             <span className="ml-auto inline-flex items-center gap-1.5 text-[0.75rem] text-ink-muted">
               <span className="size-[7px] rounded-full bg-done" />
-              Fitness connected
+              byo.fitness connected
             </span>
           </div>
           <div className="grid px-4 pt-6 pb-4">

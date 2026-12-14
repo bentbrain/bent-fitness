@@ -1,6 +1,6 @@
-# Using bent Fitness
+# Using byo.fitness
 
-Open [Fitness](https://fitness.bent.build) to plan your week, record a session or log a meal. Sign in with the same account on the website and iPhone to see what you recorded on either device.
+Open [byo.fitness](https://fitness.bent.build) to plan your week, record a session or log a meal. Sign in with the same account on the website and iPhone to see what you recorded on either device.
 
 [First plan](#choose-your-first-plan) · [Week](#change-your-week) · [Exercises](#find-an-exercise) · [Strength](#record-a-strength-workout) · [Runs](#plan-and-record-a-run) · [Food](#log-food) · [Progress and bodyweight](#check-progress-and-correct-a-result) · [iPhone and Apple Watch](#use-iphone-and-apple-watch) · [Sync and privacy](#manage-your-data) · [Assistants and MCP](mcp.md)
 
@@ -10,17 +10,21 @@ Open [Fitness](https://fitness.bent.build) to plan your week, record a session o
 2. Under **About you**, enter your goal, experience, training days per week including runs, equipment and display units. Choose **Continue**.
 3. Choose how to set up your week.
 
-| Choice                     | What to do                                                                                                                                                                                                                         |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Start from a template**  | Review the suggested days and exercises. Choose **Show all templates** to compare plans or **Use this plan** to start.                                                                                                             |
-| **Build it myself**        | Set at least one strength day, add a routine and choose its exercises. Choose **Save my plan**.                                                                                                                                    |
-| **Plan with an assistant** | When available, this saves your details with an empty week. [Connect your assistant](mcp.md#connect-an-assistant), check what each permission shares, ask for a plan and review it in Fitness. Your week fills in when you accept. |
+| Choice                     | What to do                                                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start from a template**  | Review the suggested days and exercises. Choose **Show all templates** to compare plans or **Use this plan** to start.                                                                                                                 |
+| **Build it myself**        | Set at least one strength day, add a routine and choose its exercises. Choose **Save my plan**.                                                                                                                                        |
+| **Plan with an assistant** | When available, this saves your details with an empty week. [Connect your assistant](mcp.md#connect-an-assistant), check what each permission shares, ask for a plan and review it in byo.fitness. Your week fills in when you accept. |
 
 Use **Search or start…** on the website or **Search** on iPhone to find a session, an exercise in your routines or an action like adding a weigh-in.
 
 ## Change your week
 
-In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. Fitness uses your account timezone.
+In **Week**, pick a date to see its sessions. On a small screen, **Full week** shows the list of days. Use **Today** to return to the current date. Check **Settings** if the day or the weight units look wrong. byo.fitness uses your account timezone.
+
+Bounce is the runner in **Week**. Look for a cyan runner on dark backgrounds and a graphite runner on light ones. Bounce waves on a planned day, leans forward during an active workout, lies back on a rest day and celebrates a completed session. You’ll also see the celebration when you finish a workout and open **History**.
+
+Tap or click an animated Bounce to see a jump. Turn on Reduce Motion in your device settings to show a still pose.
 
 ### Move or add a session
 
@@ -59,7 +63,7 @@ Some illustrations use AI. Use **Report a problem with this illustration** if a 
 4. Choose **Done** to record the set and start the rest timer. Adjust or skip the rest as needed. Use **Skip** for a set you didn't do. **Undo** reverses the last Done or Skip.
 5. Add any session notes. Once every set is done or skipped, choose **Finish**. If you leave early, open **Resume workout** in Week to continue.
 
-Check **Last time** for your previous results. To help Fitness suggest a weight you have, update **Your equipment** in Settings. Enter the weight of one dumbbell for each size.
+Check **Last time** for your previous results. To help byo.fitness suggest a weight you have, update **Your equipment** in Settings. Enter the weight of one dumbbell for each size.
 
 ## Plan and record a run
 
@@ -111,25 +115,25 @@ In **Settings → Reminders** on iPhone, allow notifications, choose a time and 
 
 ### Train with Apple Watch
 
-For strength training, open Fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
+For strength training, open byo.fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
-For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open Fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open byo.fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
 
 ### Import weigh-ins and runs
 
-1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. **Confirm what syncs** lists what Fitness receives: each weigh-in's time and weight, each run's times, duration and distance, and a summary of the run details you share, such as heart rate. Route locations stay on the iPhone. Check the account and how much history to send, then select **Confirm and continue**.
+1. On iPhone, open **Settings → Apple Health → Connect Apple Health**. **Confirm what syncs** lists what byo.fitness receives: each weigh-in's time and weight, each run's times, duration and distance, and a summary of the run details you share, such as heart rate. Route locations stay on the iPhone. Check the account and how much history to send, then select **Confirm and continue**.
 2. Tap **Choose Health access**. Allow Weight for weigh-ins and Workouts and Walking + Running Distance for runs. Other permissions can add details such as heart rate. The GPS route stays on the device.
-3. Check **Readable history**, tap **Start the first sync** and keep Fitness open until it finishes. Later imports run in the background and when you open the app.
+3. Check **Readable history**, tap **Start the first sync** and keep byo.fitness open until it finishes. Later imports run in the background and when you open the app.
 
 An assistant you connect with read access can see imported weigh-ins and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health. See [Choose what to share](mcp.md#choose-what-to-share).
 
-If a run is missing, open **Apple Health** in Fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → bent Fitness** on iPhone. Sending a run without distance records 0 km.
+If a run is missing, open **Apple Health** in byo.fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → byo.fitness** on iPhone. Sending a run without distance records 0 km.
 
-**Signing out leaves Apple Health sync connected.** Choose **Disconnect** in the Apple Health settings in Fitness to stop future imports. Entries already in Fitness stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
+**Signing out leaves Apple Health sync connected.** Choose **Disconnect** in the Apple Health settings in byo.fitness to stop future imports. Entries already in byo.fitness stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
 
 ## Manage your data
 
-Let changes finish syncing before switching devices or signing out. After working offline on iPhone, reconnect and open Fitness. If the website shows **Needs attention**, read the message and retry the connection. If two devices changed the same record, choose **Export pending changes** before using the cloud version. The cloud version replaces your local draft.
+Let changes finish syncing before switching devices or signing out. After working offline on iPhone, reconnect and open byo.fitness. If the website shows **Needs attention**, read the message and retry the connection. If two devices changed the same record, choose **Export pending changes** before using the cloud version. The cloud version replaces your local draft.
 
 ### Export your data
 
@@ -137,15 +141,15 @@ Under **Settings → Data**, choose **Export account data and photos** for a cop
 
 ### Delete your account
 
-Export anything you want to keep first. Deletion permanently removes your Fitness sign-in and data. Records in Apple Health stay there.
+Export anything you want to keep first. Deletion permanently removes your byo.fitness sign-in and data. Records in Apple Health stay there.
 
 1. Open **Settings → Data → Delete account**. Check the email address on the confirmation page.
 2. Type `DELETE` and choose **Permanently delete account**.
-3. If you started in the iPhone app, wait for confirmation in the browser and choose **Return to bent Fitness and clear this iPhone**. Closing the browser before returning can leave the offline copy on your phone.
-4. To remove other offline copies, sign out on any iPhone that still has a copy and clear Fitness site data in other browsers.
+3. If you started in the iPhone app, wait for confirmation in the browser and choose **Return to byo.fitness and clear this iPhone**. Closing the browser before returning can leave the offline copy on your phone.
+4. To remove other offline copies, sign out on any iPhone that still has a copy and clear byo.fitness site data in other browsers.
 
 ### Get support
 
-The [support page](https://fitness.bent.build/support) links to these guides and the [privacy policy](https://fitness.bent.build/privacy), and shows how to contact support. Both pages open without signing in. In Fitness, open **Settings** and choose **Privacy policy** or **Support** at the end of the list. Before you sign in, find them under the **Sign in** button on iPhone and at the bottom of the website's home page.
+The [support page](https://fitness.bent.build/support) links to these guides and the [privacy policy](https://fitness.bent.build/privacy), and shows how to contact support. Both pages open without signing in. In byo.fitness, open **Settings** and choose **Privacy policy** or **Support** at the end of the list. Before you sign in, find them under the **Sign in** button on iPhone and at the bottom of the website's home page.
 
 To contact support, email [liam@bent.build](mailto:liam@bent.build). Say whether you use the website, iPhone or Apple Watch, what you did and what happened. On iPhone, include the version shown next to **About** in Settings. Leave out passwords, sign-in codes, API keys, account exports and health details, and crop personal details out of screenshots.

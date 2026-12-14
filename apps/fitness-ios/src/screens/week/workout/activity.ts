@@ -103,7 +103,7 @@ export function activityContent(
   const next = nextSet(workout, units);
   const base = {
     exercise: next?.name ?? "Every set is handled",
-    detail: next?.detail ?? "Finish the workout in bent Fitness.",
+    detail: next?.detail ?? "Finish the workout in byo.fitness.",
     completed: progress.completed + progress.skipped,
     total: progress.total,
   };

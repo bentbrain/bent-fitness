@@ -331,8 +331,8 @@ describe("last seven days", () => {
 
 describe("chart colours", () => {
   test("blend a colour over the background as a solid colour", () => {
-    expect(blendColor("#141612", "#f4f4f0", 0.35)).toBe("#a6a6a2");
-    expect(blendColor("#c8f53b", "#0b0c09", 1)).toBe("#c8f53b");
+    expect(blendColor("#10151a", "#f4f9fa", 0.35)).toBe("#a4a9ac");
+    expect(blendColor("#50e7f5", "#10151a", 1)).toBe("#50e7f5");
     expect(blendColor("#fff", "#000", 0)).toBe("#000000");
     expect(blendColor("rgb(1, 2, 3)", "#000000", 0.5)).toBe("rgb(1, 2, 3)");
   });

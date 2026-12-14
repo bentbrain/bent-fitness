@@ -265,7 +265,7 @@ describe("share cards", () => {
           content: workoutContent,
           fields: defaultWorkoutShareFields,
         }),
-      ).toContain("bent fitness");
+      ).toContain("byo.fitness");
   });
 
   test("escapes names", () => {
@@ -289,7 +289,7 @@ describe("share cards", () => {
       content: runContent,
       fields: defaultRunShareFields,
     });
-    expect(solid).toContain('<rect width="360" height="640" fill="#c8f53b"/>');
+    expect(solid).toContain('<rect width="360" height="640" fill="#50e7f5"/>');
     // A transparent card keeps only its soft dark gradient behind the words.
     expect(clear).not.toMatch(/<rect width="360" height="640" fill="#/);
     expect(clear).toContain(
@@ -559,7 +559,7 @@ describe("card fields", () => {
     );
   });
 
-  test("Volt total offers no weights, which it doesn't draw", () => {
+  test("Cyan total offers no weights, which it doesn't draw", () => {
     expect(shareFieldsFor(workoutContent, "voltTotal")).not.toContain(
       "weights",
     );
@@ -977,7 +977,7 @@ describe("card layout", () => {
       expect(overflow(svg)).toEqual([]);
       const rows = [
         ...svg.matchAll(
-          /<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="[\d.]+" fill="(?:#c8f53b|rgba\(255,255,255,0\.88\))"\/>/g,
+          /<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="[\d.]+" fill="(?:#50e7f5|rgba\(255,255,255,0\.88\))"\/>/g,
         ),
       ].map((match) => ({
         top: Number(match[1]),
@@ -1031,7 +1031,7 @@ describe("card layout", () => {
     }
   });
 
-  test("keeps Volt total's bars a positive width with dozens of exercises", () => {
+  test("keeps Cyan total's bars a positive width with dozens of exercises", () => {
     for (const count of [5, 34, 35, 38, 39, 60]) {
       const svg = shareCardSvg({
         template: "voltTotal",
@@ -1048,7 +1048,7 @@ describe("card layout", () => {
       });
       const bars = [
         ...svg.matchAll(
-          /<rect x="([\d.-]+)" y="[\d.-]+" width="([\d.-]+)" height="[\d.]+" rx="([\d.]+)" fill="#141612"/g,
+          /<rect x="([\d.-]+)" y="[\d.-]+" width="([\d.-]+)" height="[\d.]+" rx="([\d.]+)" fill="#10151a"/g,
         ),
       ]
         // Pills share the ink; their ends are fully rounded.

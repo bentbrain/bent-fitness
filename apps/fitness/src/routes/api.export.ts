@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/export")({
         } catch (error) {
           return await signedOut(
             error,
-            "Sign in with your Fitness account to export your data.",
+            "Sign in with your byo.fitness account to export your data.",
           );
         }
         // Settings names the account it opened in, so an export started

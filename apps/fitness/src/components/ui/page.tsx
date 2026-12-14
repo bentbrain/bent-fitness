@@ -32,7 +32,7 @@ export function PageHeader({ className, ...props }: ComponentProps<"header">) {
 }
 
 /**
- * The screen's heading, with Ket beside it when `ket` is given. Navigation
+ * The screen's heading, with Bounce beside it when `ket` is given. Navigation
  * moves focus here.
  */
 export function PageTitle({

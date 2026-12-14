@@ -1054,7 +1054,7 @@ describe("signing out when the Keychain can't delete the sign-in", () => {
     behaviour.refresh = "rejected";
     await expect(session.token()).rejects.toBeInstanceOf(SessionExpired);
     // The app offers Try again at once, and keeps the message for afterwards.
-    const ended = "Your Fitness sign-in ended. Sign in again to continue.";
+    const ended = "Your byo.fitness sign-in ended. Sign in again to continue.";
     expect(session.getState()).toEqual({ status: "signOutUnfinished", message: ended });
     const relaunched = new Session(oauth, keychain.store, () => 1_000_000, record);
     await relaunched.restore();

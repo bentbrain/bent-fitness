@@ -68,7 +68,7 @@ afterAll(async () => {
 });
 
 test.skipIf(!configured)(
-  "the provider checks' setup, fixtures and cleanup use Fitness's configured schema, and only on a marked database",
+  "the provider checks' setup, fixtures and cleanup use byo.fitness's configured schema, and only on a marked database",
   async () => {
     await expect(testDatabase()).rejects.toThrow(
       "isn't kept for provider checks",

@@ -8,22 +8,22 @@ import UIKit
 /// tests/swift-colours.test.ts checks it against global.css. Other Swift
 /// files in this module take their colours from here.
 enum FitnessPalette {
-  static let primaryLight = rgb(0x141612) // light --color-primary
-  static let primaryDark = rgb(0xC8F53B) // dark --color-primary
+  static let primaryLight = rgb(0x10151A) // light --color-primary
+  static let primaryDark = rgb(0x50E7F5) // dark --color-primary
   static let doneLight = rgb(0x15803D) // light --color-done
   static let doneDark = rgb(0x30D158) // dark --color-done
   static let missedLight = rgb(0xD9480F) // light --color-missed
   static let missedDark = rgb(0xFF8A4C) // dark --color-missed
   static let cardLight = rgb(0xFFFFFF) // light --color-card
-  static let cardDark = rgb(0x171914) // dark --color-card
-  static let trackLight = rgb(0xE2E4DC) // light --color-border
-  static let trackDark = rgb(0x272A22) // dark --color-meter-track
-  static let mutedLight = rgb(0x60655A) // light --color-foreground-muted
-  static let mutedDark = rgb(0x93988C) // dark --color-foreground-muted
-  static let screenLight = rgb(0xF4F4F0) // light --color-screen
-  static let screenDark = rgb(0x0B0C09) // dark --color-screen
-  static let volt = rgb(0xC8F53B) // light --color-volt
-  static let voltForeground = rgb(0x141612) // light --color-volt-foreground
+  static let cardDark = rgb(0x192228) // dark --color-card
+  static let trackLight = rgb(0xDBE5E9) // light --color-border
+  static let trackDark = rgb(0x2A3942) // dark --color-meter-track
+  static let mutedLight = rgb(0x55656F) // light --color-foreground-muted
+  static let mutedDark = rgb(0xA7B6BD) // dark --color-foreground-muted
+  static let screenLight = rgb(0xF4F9FA) // light --color-screen
+  static let screenDark = rgb(0x10151A) // dark --color-screen
+  static let volt = rgb(0x50E7F5) // light --color-volt
+  static let voltForeground = rgb(0x10151A) // light --color-volt-foreground
   // Session colours (logbook-v2): one per session kind, shown as colour only.
   static let sessionALight = rgb(0x2B4FF0) // light --color-session-a
   static let sessionADark = rgb(0x7F96FF) // dark --color-session-a
@@ -36,20 +36,20 @@ enum FitnessPalette {
   static let sessionOtherLight = rgb(0x5A6270) // light --color-session-other
   static let sessionOtherDark = rgb(0xA4ACB9) // dark --color-session-other
   // The Today widget's ink card, the same in light and dark mode.
-  static let ink = rgb(0x141612) // light --color-ink
-  static let inkForeground = rgb(0xF4F4F0) // light --color-ink-foreground
-  static let inkMuted = rgb(0xA7AD9C) // light --color-ink-muted
+  static let ink = rgb(0x10151A) // light --color-ink
+  static let inkForeground = rgb(0xF4F9FA) // light --color-ink-foreground
+  static let inkMuted = rgb(0xA7B6BD) // light --color-ink-muted
   // The Food rings on the ink card, in the dark theme's colours, as channels
   // for FoodRingLaps. Each lap fades from the ink toward its colour.
-  static let inkRingFade = hex(0x141612) // light --color-ink
+  static let inkRingFade = hex(0x10151A) // light --color-ink
   static let kcalDark = hex(0x38BDF8) // dark --color-kcal
   static let kcalOverDark = hex(0xFB7185) // dark --color-kcal-over
   static let proteinDark = hex(0x30D183) // dark --color-protein
   static let proteinReachedDark = hex(0x30D158) // dark --color-protein-reached
   // The Apple Watch app is always dark.
-  static let foregroundDark = rgb(0xF5F6F2) // dark --color-foreground
-  static let cardAltDark = rgb(0x22251E) // dark --color-card-alt
-  static let borderStrongDark = rgb(0x373B30) // dark --color-border-strong
+  static let foregroundDark = rgb(0xF4F9FA) // dark --color-foreground
+  static let cardAltDark = rgb(0x202C34) // dark --color-card-alt
+  static let borderStrongDark = rgb(0x3B4E58) // dark --color-border-strong
   static let pendingDark = rgb(0xF5B83D) // dark --color-pending
   static let dangerDark = rgb(0xFF6B6B) // dark --color-danger
   static let runFastDark = rgb(0xFF5C5C) // dark --color-run-fast

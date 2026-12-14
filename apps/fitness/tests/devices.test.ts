@@ -162,7 +162,7 @@ describe("bare API keys", () => {
     );
     expect(scoped.status).toBe(403);
     expect(await scoped.json()).toEqual({
-      error: "Approve Fitness read or write access for this connection.",
+      error: "Approve byo.fitness read or write access for this connection.",
     });
     // Clerk passes the same token on, without the scheme.
     const [sent] = fake.requests;
@@ -230,7 +230,7 @@ describe("Health import authentication", () => {
     );
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(await response.json()).toEqual({
-      error: "Send a Fitness API key as the bearer token.",
+      error: "Send a byo.fitness API key as the bearer token.",
       code: "key_invalid",
     });
   });
@@ -253,7 +253,7 @@ describe("Health import authentication", () => {
       const response = await post(token);
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({
-        error: "Send a Fitness API key as the bearer token.",
+        error: "Send a byo.fitness API key as the bearer token.",
         code: "unauthorized",
       });
     }
@@ -293,7 +293,7 @@ describe("Health import authentication", () => {
     const response = await post("ak_other");
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({
-      error: "Approve Fitness read or write access for this connection.",
+      error: "Approve byo.fitness read or write access for this connection.",
     });
   });
 });

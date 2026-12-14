@@ -1,6 +1,6 @@
 // Checks that the native fingerprint, which decides whether a build can take
 // a JavaScript update, ignores JavaScript changes and follows native ones:
-// Swift in the fitness-health module and its config plugin.
+// Swift in the local modules and the config plugins, including the launch screen.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createFingerprintAsync } from "@expo/fingerprint";
@@ -25,6 +25,7 @@ const cases = [
   ["modules/fitness-health/ios/Core/Version.swift", "\n// fingerprint check\n", true],
   ["modules/fitness-health/app.plugin.js", "\n// fingerprint check\n", true],
   ["modules/workout-activity/ios/Watch/FitnessWatchApp.swift", "\n// fingerprint check\n", true],
+  ["plugins/launch-screen.js", "\n// fingerprint check\n", true],
 ];
 const failures = [];
 for (const [path, line, moves] of cases) {

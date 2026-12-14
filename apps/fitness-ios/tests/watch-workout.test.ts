@@ -129,7 +129,7 @@ test("a start can be retried without creating a second workout and old sign-ins 
   expect(applyWatchCommand(start, context)).toBeNull();
   expect(applyWatchCommand(start, context)).toBeNull();
   expect(applyWatchCommand(request(start.command, workoutId), context)).toContain("Workout changed");
-  expect(applyWatchCommand(request(start.command, requestId, workoutId), context)).toContain("Open Fitness");
+  expect(applyWatchCommand(request(start.command, requestId, workoutId), context)).toContain("Open byo.fitness");
   expect(writes).toHaveLength(1);
 });
 
@@ -263,7 +263,7 @@ test("refresh computes the plan for the current account day", () => {
   expect("plan" in nextDay && nextDay.plan?.day).not.toBe(day);
 });
 
-test("Ket celebrates a finished run and food totals follow the account day", () => {
+test("Bounce celebrates a finished run and food totals follow the account day", () => {
   const { context, removeWorkout } = setup();
   const { state } = context;
   const snapshotFor = createWatchSnapshot(scope);
@@ -673,7 +673,7 @@ test("an account still being set up tells the watch its records have loaded", ()
   expect(snap).toEqual({
     version: 1,
     scope,
-    title: "Open Fitness on iPhone",
+    title: "Open byo.fitness on iPhone",
     cloudLoaded: true,
     finishedWorkoutIds: [],
   });
@@ -681,7 +681,7 @@ test("an account still being set up tells the watch its records have loaded", ()
   expect(watchSnapshot({ ...state, ready: false }, scope, null, now)).toEqual({
     version: 1,
     scope,
-    title: "Open Fitness on iPhone",
+    title: "Open byo.fitness on iPhone",
   });
 });
 

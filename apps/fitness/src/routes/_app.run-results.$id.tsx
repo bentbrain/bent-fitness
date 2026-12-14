@@ -3,7 +3,7 @@ import { z } from "zod";
 import { RunResults, RunResultsSkeleton } from "../components/run-results";
 import type { RunResultsFrom } from "../components/run-results";
 export const Route = createFileRoute("/_app/run-results/$id")({
-  head: () => ({ meta: [{ title: "Run results · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "Run results · byo.fitness" }] }),
   pendingComponent: RunResultsSkeleton,
   validateSearch: (
     search: Record<string, unknown>,

@@ -86,7 +86,7 @@ final class WorkoutWatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable
   }
   private var runStart: RunStart?
   private var strengthStart: StrengthStart?
-  private let unavailable = "Open Fitness on iPhone and try again."
+  private let unavailable = "Open byo.fitness on iPhone and try again."
   /// The largest snapshot, in bytes, that still carries every run of the day. Watch Connectivity
   /// takes about 64 KB, and a run start's reply adds the chosen run to the snapshot.
   private static let runOptionsLimit = 32_000

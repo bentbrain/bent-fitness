@@ -55,7 +55,7 @@ type Outcome = { date: string; status: "added" | "kept"; reason?: string };
 
 const reasons = {
   imported: "Imported in an earlier sync.",
-  removed: "Removed in Fitness after an earlier sync.",
+  removed: "Removed in byo.fitness after an earlier sync.",
   weighIn: "A weigh-in is already recorded for this date.",
   run: "A run with about the same distance is already recorded for this date.",
 };

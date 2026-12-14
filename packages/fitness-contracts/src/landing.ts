@@ -7,9 +7,25 @@
 export const landingCopy = {
   headline: "Your fitness,",
   secondLine: "in one place.",
+  /**
+   * The headline where an assistant can connect, in place of `headline`
+   * and `secondLine`. Show `aiOptional` with it.
+   */
+  assistantHeadline: "Your fitness.",
+  assistantSecondLine: "Bring your own AI.",
   /** Shown where an assistant can connect. */
-  aiOptional: "Log directly in Fitness or connect an AI assistant to help.",
+  aiOptional: "Log directly in byo.fitness or connect an AI assistant to help.",
 } as const;
+
+/** The landing headline's two lines, by whether an assistant can connect. */
+export function landingHeadline(assistant: boolean) {
+  return assistant
+    ? ([
+        landingCopy.assistantHeadline,
+        landingCopy.assistantSecondLine,
+      ] as const)
+    : ([landingCopy.headline, landingCopy.secondLine] as const);
+}
 
 /** The parts of the app both screens describe. */
 export type AppFeature = "week" | "workouts" | "food" | "progress";

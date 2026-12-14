@@ -10,16 +10,6 @@ import { serveGuidePictures } from "./guide-pictures";
 import { chooseSet } from "./workout-sets";
 import { hydrateOnNavigation } from "./hydration";
 
-// Exercise WebGL on the local test pages even on runners without a GPU.
-test.use({
-  launchOptions: {
-    args: [
-      "--use-gl=angle",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-    ],
-  },
-});
 test.beforeEach(({ context }) => serveGuidePictures(context));
 
 test("fails closed without provider configuration and serves installation assets", async ({
@@ -44,13 +34,17 @@ test("fails closed without provider configuration and serves installation assets
   const manifest = await request.get("/manifest.webmanifest");
   expect(manifest.ok()).toBe(true);
   expect(await manifest.json()).toMatchObject({
+    name: "byo.fitness",
+    short_name: "byo.fitness",
+    background_color: "#f4f9fa",
+    theme_color: "#10151a",
     display: "standalone",
     icons: expect.arrayContaining([
       expect.objectContaining({ src: "/icon-192.png", sizes: "192x192" }),
       expect.objectContaining({ src: "/icon-512.png", sizes: "512x512" }),
     ]),
   });
-  const mascot = page.locator("[data-ket=default]");
+  const mascot = page.locator("[data-ket=default]:visible");
   await expect(mascot).toBeVisible();
   await expect
     .poll(() =>
@@ -59,53 +53,62 @@ test("fails closed without provider configuration and serves installation assets
       ),
     )
     .toBe(128);
-  const artwork = await mascot.evaluate((image) => {
-    if (!(image instanceof HTMLImageElement)) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const pixel = (x: number, y: number) => {
-      const i = 4 * (y * canvas.width + x);
-      return [...data.slice(i, i + 4)];
-    };
-    return {
-      corner: pixel(0, 0),
-      handle: pixel(64, 14),
-      opening: pixel(64, 36),
-      eye: pixel(34, 78),
-      smile: pixel(64, 94),
-    };
-  });
-  expect(artwork).toEqual({
+  const pixels = () =>
+    mascot.evaluate((image) => {
+      if (!(image instanceof HTMLImageElement)) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const pixel = (x: number, y: number) => {
+        const i = 4 * (y * canvas.width + x);
+        return [...data.slice(i, i + 4)];
+      };
+      return {
+        corner: pixel(0, 0),
+        aboveHead: pixel(64, 14),
+        head: pixel(64, 36),
+        eye: pixel(78, 35),
+        leg: pixel(34, 78),
+      };
+    });
+  expect(await pixels()).toEqual({
     corner: [0, 0, 0, 0],
-    handle: [200, 245, 59, 255],
-    opening: [0, 0, 0, 0],
-    eye: [20, 22, 18, 255],
-    smile: [20, 22, 18, 255],
+    aboveHead: [0, 0, 0, 0],
+    head: [16, 21, 26, 255],
+    eye: [80, 231, 245, 255],
+    leg: [16, 21, 26, 255],
   });
-  const liveKet = page.locator("canvas[data-ket-live=default]");
-  await expect(liveKet).toBeHidden();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(pixels).toEqual({
+    corner: [0, 0, 0, 0],
+    aboveHead: [0, 0, 0, 0],
+    head: [80, 231, 245, 255],
+    eye: [16, 21, 26, 255],
+    leg: [80, 231, 245, 255],
+  });
+  const runner = page.locator("svg[data-ket-live=default]");
+  await expect(runner).toBeHidden();
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const supportsWebGL = await liveKet.evaluate(
-    (canvas) =>
-      canvas instanceof HTMLCanvasElement &&
-      Boolean(canvas.getContext("webgl")),
-  );
-  if (supportsWebGL) {
-    await expect(liveKet).toBeVisible();
-    await expect(mascot).toBeHidden();
-  } else {
-    await expect(liveKet).toBeHidden();
-    await expect(mascot).toBeVisible();
-  }
+  await expect(runner).toBeVisible();
+  await expect(mascot).toBeHidden();
+  const limb = runner.locator("path").first();
+  await expect(runner.locator("rect")).toHaveCount(0);
+  await expect(limb).toHaveCSS("fill", "rgb(80, 231, 245)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(limb).toHaveCSS("fill", "rgb(16, 21, 26)");
+  const original = await limb.getAttribute("transform");
+  await runner.click();
+  await expect.poll(() => limb.getAttribute("transform")).not.toBe(original);
+  await expect.poll(() => limb.getAttribute("transform")).toBe(original);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(liveKet).toBeHidden();
+  await expect(runner).toBeHidden();
   await expect(mascot).toBeVisible();
   for (const src of [
+    "/byo-fitness.png",
     "/favicon-32x32.png",
     "/apple-touch-icon.png",
     "/icon-192.png",
@@ -119,66 +122,18 @@ test("fails closed without provider configuration and serves installation assets
   expect(favicon.ok()).toBe(true);
 });
 
-test.describe("Ket rendering fallback", () => {
-  test("keeps the still when WebGL fails its first draw", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => {
-      const gl = WebGLRenderingContext.prototype;
-      const draw = gl.drawElements;
-      const deleteProgram = gl.deleteProgram;
-      gl.drawElements = function (...args) {
-        document.documentElement.dataset.ketDrawAttempted = "true";
-        this.bindBuffer(this.ELEMENT_ARRAY_BUFFER, null);
-        draw.apply(this, args);
-      };
-      gl.deleteProgram = function (program) {
-        deleteProgram.call(this, program);
-        document.documentElement.dataset.ketProgramReleased = String(
-          program !== null && !this.isProgram(program),
-        );
-      };
-    });
-    await page.goto("/");
-    const root = page.locator("html");
-    await expect(root).toHaveAttribute("data-ket-draw-attempted", "true");
-    await expect(root).toHaveAttribute("data-ket-program-released", "true");
-    await expect(page.locator("canvas[data-ket-live=default]")).toBeHidden();
-    await expect(page.locator("[data-ket=default]")).toBeVisible();
-  });
-
-  test("releases the program and both shaders when fragment compilation fails", async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => {
-      const gl = WebGLRenderingContext.prototype;
-      const shaderSource = gl.shaderSource;
-      const deleteShader = gl.deleteShader;
-      const deleteProgram = gl.deleteProgram;
-      gl.shaderSource = function (shader, source) {
-        const fragment =
-          this.getShaderParameter(shader, this.SHADER_TYPE) ===
-          this.FRAGMENT_SHADER;
-        shaderSource.call(this, shader, fragment ? "invalid GLSL" : source);
-      };
-      gl.deleteShader = function (shader) {
-        deleteShader.call(this, shader);
-        const flags = document.documentElement.dataset;
-        flags.ketShadersDeleted = String(
-          Number(flags.ketShadersDeleted ?? 0) + 1,
-        );
-      };
-      gl.deleteProgram = function (program) {
-        deleteProgram.call(this, program);
-        document.documentElement.dataset.ketProgramDeleted = "true";
-      };
-    });
-    await page.goto("/");
-    const root = page.locator("html");
-    await expect(root).toHaveAttribute("data-ket-program-deleted", "true");
-    await expect(root).toHaveAttribute("data-ket-shaders-deleted", "2");
-    await expect(page.locator("[data-ket=default]")).toBeVisible();
-  });
+test("Bounce keeps the still when the motion module is unavailable", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("ket-live"),
+  );
+  await page.route("**/*ket-live*", (route) => route.abort());
+  await page.goto("/");
+  await failed;
+  await expect(page.locator("[data-ket=default]:visible")).toBeVisible();
+  await expect(page.locator("[data-ket-live=default]")).toBeHidden();
 });
 
 test("serves the privacy policy without provider configuration", async ({
@@ -187,18 +142,18 @@ test("serves the privacy policy without provider configuration", async ({
   const response = await page.goto("/privacy");
   expect(response?.status()).toBe(200);
   await expect(
-    page.getByRole("heading", { name: "bent Fitness privacy" }),
+    page.getByRole("heading", { name: "byo.fitness privacy" }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Disconnect or delete" }),
   ).toBeVisible();
-  await expect(page).toHaveTitle("Privacy · bent Fitness · bent.build");
+  await expect(page).toHaveTitle("Privacy · byo.fitness");
   await expect(
     page.getByText("Several iPhones can have the same key name"),
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Fitness keeps your original note and the assistant can read it",
+      "byo.fitness keeps your original note and the assistant can read it",
     ),
   ).toBeVisible();
   // Only Settings' sign-out deletes the iPhone's copy, as the app says.
@@ -212,7 +167,7 @@ test("serves the privacy policy without provider configuration", async ({
   ).toBeVisible();
   await expect(
     page.getByText(
-      "When Fitness has been updated and the app asks you to update it, install the current version first, then sign in and sign out from Settings to remove the copy.",
+      "When byo.fitness has been updated and the app asks you to update it, install the current version first, then sign in and sign out from Settings to remove the copy.",
     ),
   ).toBeVisible();
   await expect(
@@ -225,9 +180,9 @@ test("serves the support page without provider configuration", async ({
 }) => {
   const response = await page.goto("/support");
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle("Support · bent Fitness · bent.build");
+  await expect(page).toHaveTitle("Support · byo.fitness");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Fitness support" }),
+    page.getByRole("heading", { level: 1, name: "byo.fitness support" }),
   ).toBeVisible();
   for (const name of ["Contact support", "Guides", "Privacy and your account"])
     await expect(page.getByRole("heading", { name })).toBeVisible();
@@ -235,7 +190,7 @@ test("serves the support page without provider configuration", async ({
     page.getByRole("link", { name: "Email support" }),
   ).toHaveAttribute(
     "href",
-    "mailto:liam@bent.build?subject=bent%20Fitness%20support",
+    "mailto:liam@bent.build?subject=byo.fitness%20support",
   );
   await expect(
     page.getByRole("link", { name: "liam@bent.build" }),
@@ -253,7 +208,7 @@ test("serves the support page without provider configuration", async ({
     page.getByRole("link", { name: /^Manage your data/ }),
   ).toHaveAttribute("href", "/docs/account");
   await expect(
-    page.getByRole("link", { name: "All Fitness guides" }),
+    page.getByRole("link", { name: "All byo.fitness guides" }),
   ).toHaveAttribute("href", "/docs");
   await expect(
     page.getByRole("heading", { name: "Account services need setup." }),
@@ -267,7 +222,7 @@ test("serves the support page without provider configuration", async ({
   ).toBe(true);
   await page.getByRole("link", { name: "Privacy policy" }).click();
   await expect(
-    page.getByRole("heading", { name: "bent Fitness privacy" }),
+    page.getByRole("heading", { name: "byo.fitness privacy" }),
   ).toBeVisible();
 });
 
@@ -298,17 +253,17 @@ test("renders the light or dark appearance on the server from the Appearance coo
   // System: the device's setting picks the colours, and the server adds no class.
   const systemDark = await background("dark");
   expect(systemDark.html).toMatch(/<html lang="en">/);
-  expect(systemDark.color).toBe("rgb(11, 12, 9)");
-  expect(systemDark.themeColors).toEqual(["#141612", "#1c2016"]);
-  expect((await background("light")).color).toBe("rgb(244, 244, 240)");
+  expect(systemDark.color).toBe("rgb(16, 21, 26)");
+  expect(systemDark.themeColors).toEqual(["#10151a", "#192228"]);
+  expect((await background("light")).color).toBe("rgb(244, 249, 250)");
   // A saved choice wins over the device, in the server's HTML.
   const dark = await background("light", "dark");
   expect(dark.html).toMatch(/<html lang="en" class="dark">/);
-  expect(dark.color).toBe("rgb(11, 12, 9)");
-  expect(dark.themeColors).toEqual(["#1c2016", "#1c2016"]);
+  expect(dark.color).toBe("rgb(16, 21, 26)");
+  expect(dark.themeColors).toEqual(["#192228", "#192228"]);
   const light = await background("dark", "light");
   expect(light.html).toMatch(/<html lang="en" class="light">/);
-  expect(light.color).toBe("rgb(244, 244, 240)");
+  expect(light.color).toBe("rgb(244, 249, 250)");
   // Anything else follows the device.
   expect((await background("dark", "sepia")).html).toMatch(/<html lang="en">/);
 });
@@ -1242,7 +1197,7 @@ test("shows the day's weigh-in, edits it, saves only over the version shown and 
   await expect(status).toHaveText("Restored 79.2 kg for Mon 29 Dec 2025.");
 });
 
-test("the guides header uses a high-resolution portrait of Ket", async ({
+test("the guides header uses a high-resolution portrait of Bounce", async ({
   page,
 }, testInfo) => {
   await page.goto("/docs");

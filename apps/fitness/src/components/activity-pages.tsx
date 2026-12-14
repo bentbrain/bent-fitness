@@ -208,6 +208,7 @@ export function WorkoutScreen({ workoutId }: { workoutId: string }) {
           className="justify-items-center gap-4 px-6 py-10 text-center sm:py-12"
         >
           <Ket
+            onInk
             expression="celebrate"
             motion
             size={104}

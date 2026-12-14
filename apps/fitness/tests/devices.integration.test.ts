@@ -4458,13 +4458,14 @@ describe("device import", () => {
         const later = await post("ak_contract", body(2));
         expect(later.status).toBe(503);
         expect(await later.json()).toEqual({
-          error: "Fitness is being updated. Try again shortly.",
+          error: "byo.fitness is being updated. Try again shortly.",
         });
         await sql`DELETE FROM fitness_records_contract`;
         const missing = await post(device, body(3));
         expect(missing.status).toBe(503);
         expect(await missing.json()).toEqual({
-          error: "Fitness can't read its records contract. Try again shortly.",
+          error:
+            "byo.fitness can't read its records contract. Try again shortly.",
           code: "server_error",
         });
         expect((await post("ak_contract", body(4))).status).toBe(503);

@@ -213,7 +213,7 @@ function failure(error: unknown): CallToolResult {
         type: "text",
         text: safe
           ? error.message
-          : "Fitness could not complete this request. Try again shortly.",
+          : "byo.fitness could not complete this request. Try again shortly.",
       },
     ],
   };
@@ -226,7 +226,7 @@ function run(task: () => Promise<Record<string, unknown>>) {
 /** Guidance for the tools and results this connection's grant includes. */
 export function instructions(access: AgentAccess) {
   const lines = [
-    "Fitness holds one person's food log, bodyweight, runs and strength training.",
+    "byo.fitness holds one person's food log, bodyweight, runs and strength training.",
     "Dates are YYYY-MM-DD in the account timezone; omit the date for today.",
   ];
   if (access.read && !access.write)
@@ -243,7 +243,7 @@ export function instructions(access: AgentAccess) {
         : "When the user wants a meal kept for reuse, save it with fitness_add_saved_meals. This connection cannot see saved meals, so each call saves every distinct meal it lists. Save each meal once.",
       access.read
         ? "Before editing or removing a meal, use fitness_search_meals to find its ID and revision. For runs and weigh-ins, request the relevant section of fitness_get_day. Do not add a meal that is already logged for that day unless the user ate it again."
-        : "Use IDs and revisions from this connection’s receipts to edit or remove entries it saved. Report weigh-ins as submitted and ask the user to confirm them in Fitness.",
+        : "Use IDs and revisions from this connection’s receipts to edit or remove entries it saved. Report weigh-ins as submitted and ask the user to confirm them in byo.fitness.",
       "Weights are stored in kilograms; pass the unit the user gave.",
     );
   if (access.targets)
@@ -252,13 +252,13 @@ export function instructions(access: AgentAccess) {
     );
   if (access.plan)
     lines.push(
-      "To set up or change the user's training, call fitness_get_training_plan first. Its plan.profile holds what the user already told Fitness, such as daysPerWeek from onboarding, so confirm those details instead of asking again. Ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
+      "To set up or change the user's training, call fitness_get_training_plan first. Its plan.profile holds what the user already told byo.fitness, such as daysPerWeek from onboarding, so confirm those details instead of asking again. Ask about their goal, training experience, the days a week and minutes a session they have, the equipment they can use and any injuries or movements to avoid. Then filter fitness_list_exercises to their availableEquipment. Build a plan that fits their time and call fitness_propose_plan. A plan with no routines and rest on every day means the user hasn't chosen one yet, so propose the whole repeating week and its routines.",
       ...(customExercisesSaved()
         ? [
             "Search fitness_list_exercises by name before writing an exercise, and use the catalogue id when the catalogue has the exercise the user wants. Catalogue exercises come with written steps and a tutorial video, and some with pictures. Write a custom exercise in the proposal's customExercises only when no catalogue exercise fits or the user wants their own version of one, with clear setup, steps and what to watch for. The user sees it as written by you, with a link to search for a demonstration.",
           ]
         : []),
-      "Use dryRun to check the sessions, replacements and warnings. Tell the user what each dated run replaces, which sessions stay beside it and every warning. After saving a proposal, send the review link. The plan changes when the user accepts it in Fitness.",
+      "Use dryRun to check the sessions, replacements and warnings. Tell the user what each dated run replaces, which sessions stay beside it and every warning. After saving a proposal, send the review link. The plan changes when the user accepts it in byo.fitness.",
       "To add runs or strength exercises on specific dates and keep existing sessions, use additionalSessions in fitness_propose_plan and omit schedule and routines. Check additionalSessionsSaved in fitness_get_training_plan first.",
       "To change a session that was added to a date, find its id in additionalSessions from fitness_get_training_plan, remove it with sessionChanges and remove: true, and add the new session to the same date with additionalSessions, copying a removed run's repeats when its steps stay the same. datedRuns changes only the date's regular session, and added sessions stay beside it.",
       "Use fitness_update_run_cues when the user wants Apple Watch to speak run cues or stay silent during runs. Check runCuesSaved in fitness_get_training_plan first.",
@@ -273,7 +273,7 @@ export function instructions(access: AgentAccess) {
 /** Registers the read tools and write tools the connection's grant allows. */
 export function createFitnessMcpServer(owner: string, access: AgentConnection) {
   const server = new McpServer(
-    { name: "bent-fitness", version: schemaVersion },
+    { name: "bent-fitness", title: "byo.fitness", version: schemaVersion },
     {
       instructions: instructions(access),
     },
@@ -282,7 +282,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
   server.registerTool(
     "fitness_help",
     {
-      title: "Fitness tool help",
+      title: "byo.fitness tool help",
       description: "Returns the tool schema version and usage guide.",
       inputSchema: {},
       annotations: read,
@@ -605,7 +605,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
         title: "Log bodyweight",
         description: access.read
           ? "Records bodyweight for a day, replacing that date’s value."
-          : "Submits bodyweight for a day. Fitness keeps weigh-ins from other sources. Check Fitness to confirm a submission was saved.",
+          : "Submits bodyweight for a day. byo.fitness keeps weigh-ins from other sources. Check byo.fitness to confirm a submission was saved.",
         inputSchema: z.strictObject({
           requestId,
           date: date.optional(),
@@ -720,7 +720,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Get the training plan",
         description:
-          "Returns the user's training plan, dated additions and any pending proposal. additionalSessionsSaved says whether fitness_propose_plan can add sessions alongside the existing plan. structuredRunsSaved, profileSaved, daysPerWeekSaved and customExercisesSaved describe the other fields Fitness can save. runCues.speakOnWatch says whether Apple Watch speaks run cues, and runCuesSaved whether fitness_update_run_cues can change it.",
+          "Returns the user's training plan, dated additions and any pending proposal. additionalSessionsSaved says whether fitness_propose_plan can add sessions alongside the existing plan. structuredRunsSaved, profileSaved, daysPerWeekSaved and customExercisesSaved describe the other fields byo.fitness can save. runCues.speakOnWatch says whether Apple Watch speaks run cues, and runCuesSaved whether fitness_update_run_cues can change it.",
         inputSchema: {},
         annotations: read,
       },
@@ -791,7 +791,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Set up my training",
         description:
-          "Interview me about my goals, time and equipment, then propose a training plan in Fitness.",
+          "Interview me about my goals, time and equipment, then propose a training plan in byo.fitness.",
       },
       () => ({
         messages: [
@@ -806,8 +806,8 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
 
 /** The interview the set_up_training prompt starts. */
 export const setUpTraining = [
-  "Help me set up my training in Fitness.",
-  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open Fitness, enter my details, choose Plan with an assistant, Start from a template or Build it myself and tell you once it has saved, then call it again. If my plan has no routines and rest on every day, I haven't chosen one yet, so propose the whole repeating week and its routines.",
+  "Help me set up my training in byo.fitness.",
+  "First call fitness_get_training_plan to see my current plan. If plan is null, ask me to open byo.fitness, enter my details, choose Plan with an assistant, Start from a template or Build it myself and tell you once it has saved, then call it again. If my plan has no routines and rest on every day, I haven't chosen one yet, so propose the whole repeating week and its routines.",
   "Then ask me, one or two questions at a time:",
   "- what I want from training, such as strength, muscle, fitness or general health",
   "- how much training I've done before",
@@ -816,5 +816,5 @@ export const setUpTraining = [
   "- any injuries, conditions or movements to avoid",
   "For strength, call fitness_list_exercises with my availableEquipment and use catalogue exercises that suit my answers. Search it by name before writing any exercise. If fitness_get_training_plan says customExercisesSaved and no catalogue exercise fits something I need, or I want my own version of one, write a custom exercise for me. Use a movement code from customMovements when one fits, and tell me which exercises you wrote.",
   "For running, ask what I want to achieve and how I currently run. If structuredRunsSaved is true, propose named sessions with ordered time or distance steps and optional pace ranges. When I already have routines and only want runs changed, omit strength routines to keep them. A first plan needs at least one routine and a repeating week with at least one training day.",
-  "Check the plan with fitness_propose_plan and dryRun true. Show me the sessions and what they replace. When I'm happy with it, save the proposal with a request ID and give me the link to accept it in Fitness.",
+  "Check the plan with fitness_propose_plan and dryRun true. Show me the sessions and what they replace. When I'm happy with it, save the proposal with a request ID and give me the link to accept it in byo.fitness.",
 ].join("\n");

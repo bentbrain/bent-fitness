@@ -1,11 +1,11 @@
 {
-  "name": "Fitness \u00b7 bent.build",
-  "short_name": "Fitness",
+  "name": "byo.fitness",
+  "short_name": "byo.fitness",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f4f0",
-  "theme_color": "#141612",
+  "background_color": "#f4f9fa",
+  "theme_color": "#10151a",
   "icons": [
     {
       "src": "/icon.svg",

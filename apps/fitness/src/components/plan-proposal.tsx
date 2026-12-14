@@ -1308,7 +1308,7 @@ export function ProposalScreen() {
       }
     } catch {
       setError(
-        "Fitness couldn't confirm this change. Reload to see whether your plan changed.",
+        "byo.fitness couldn't confirm this change. Reload to see whether your plan changed.",
       );
       return "failed";
     }

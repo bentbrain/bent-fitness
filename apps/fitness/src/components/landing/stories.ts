@@ -1,6 +1,6 @@
 /**
  * The landing page's example conversations: what a person tells their
- * assistant, what changes in Fitness and what the assistant replies. The
+ * assistant, what changes in byo.fitness and what the assistant replies. The
  * figures are synthetic and add up across each story.
  */
 export type StoryKey = "food" | "plan" | "bodyweight" | "run" | "pace";
@@ -51,7 +51,7 @@ export const stories: Story[] = [
     prompt: "I'm running the Tokyo Marathon in March. Can you build me a plan?",
     status: "Plan · proposal ready",
     reply:
-      "I've drafted a 13-week plan with three runs and two strength sessions a week. Your long run peaks at 32 km before a two-week taper. Open Fitness on the web to review and accept it.",
+      "I've drafted a 13-week plan with three runs and two strength sessions a week. Your long run peaks at 32 km before a two-week taper. Open byo.fitness on the web to review and accept it.",
     scene:
       "A proposed 13-week Tokyo Marathon plan, ready to review, with the long run building to 32 km.",
     sceneBefore: "Plan proposal screen with no plan waiting for review.",

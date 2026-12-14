@@ -1,10 +1,12 @@
 import { View } from "react-native";
 import { Ket } from "./Ket";
 import { Skeleton, SkeletonGroup } from "./Skeleton";
+import { Wordmark } from "./Wordmark";
 
 /**
- * The first screen while the app reads the saved sign-in: Ket on the page,
- * as at launch, until the app knows which screen to open.
+ * The first screen while the app reads the saved sign-in: the wordmark on
+ * the page, where the launch screen shows it, with Bounce above, until the
+ * app knows which screen to open.
  */
 export function LaunchScreen({ label }: { label: string }) {
   return (
@@ -14,7 +16,12 @@ export function LaunchScreen({ label }: { label: string }) {
       accessibilityLabel={label}
       testID="screen-loading"
     >
-      <Ket size={68} />
+      <View className="items-center">
+        <View className="absolute bottom-full mb-5">
+          <Ket size={68} />
+        </View>
+        <Wordmark size="xl" />
+      </View>
     </View>
   );
 }

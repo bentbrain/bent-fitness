@@ -1,4 +1,4 @@
-// Native build and test steps for bent Fitness, shared by CI and local runs.
+// Native build and test steps for byo.fitness, shared by CI and local runs.
 //
 //   node scripts/native.mjs xcode <version>     require this Xcode version
 //   node scripts/native.mjs prebuild            generate ios/ for APP_VARIANT

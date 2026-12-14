@@ -18,6 +18,11 @@ describe("variants", () => {
     expect(settings.fitnessOrigin).toBe("https://fitness.bent.build");
   });
 
+  test("each variant shows the byo.fitness name and keeps its project name", () => {
+    expect(appSettings("production", {})).toMatchObject({ name: "bent Fitness", displayName: "byo.fitness" });
+    expect(appSettings("development", {})).toMatchObject({ name: "bent Fitness Dev", displayName: "byo.fitness Dev" });
+  });
+
   test("development can use a local Fitness server", () => {
     const settings = appSettings("development", { FITNESS_ORIGIN: "http://127.0.0.1:3025" });
     expect(settings.fitnessOrigin).toBe("http://127.0.0.1:3025");

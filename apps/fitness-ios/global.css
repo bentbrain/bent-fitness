@@ -2,37 +2,39 @@
 @import "uniwind";
 
 /*
- * Semantic colour tokens for bent Fitness. Screens use these names
- * (bg-card, text-foreground-muted, accent-primary, ...) rather than raw
- * colours or dark: variants, so light and dark stay in step. The values
- * match the Fitness website's tokens in apps/fitness/src/styles.css, and
- * apps/fitness/docs/design.md maps each name. Volt and ink are surface
- * colours: volt fills with ink text, ink panels with volt highlights.
+ * Semantic colour tokens for byo.fitness, in the Telemetry palette: cyan
+ * on graphite. Screens use these names (bg-card, text-foreground-muted,
+ * accent-primary, ...) rather than raw colours or dark: variants, so light
+ * and dark stay in step. The values match the website's tokens in
+ * apps/fitness/src/styles.css, and apps/fitness/docs/design.md maps each
+ * name. Volt and ink are surface colours: volt is the brand cyan and fills
+ * with graphite text; ink panels are graphite with cyan highlights. Done,
+ * missed and the session colours keep their meaning on every screen.
  */
 @layer theme {
   :root {
     @variant light {
-      --color-screen: #f4f4f0;
+      --color-screen: #f4f9fa;
       --color-card: #ffffff;
-      --color-card-alt: #efefea;
+      --color-card-alt: #edf3f5;
       --color-grouped-card: #ffffff;
-      --color-foreground: #141612;
-      --color-foreground-secondary: #393d35;
-      --color-foreground-muted: #60655a;
-      --color-placeholder: #8a9083;
-      --color-border: #e2e4dc;
-      --color-border-strong: #cccfc4;
-      --color-separator: #e2e4dc;
+      --color-foreground: #10151a;
+      --color-foreground-secondary: #35434c;
+      --color-foreground-muted: #55656f;
+      --color-placeholder: #768892;
+      --color-border: #dbe5e9;
+      --color-border-strong: #bbcbd1;
+      --color-separator: #dbe5e9;
       --color-input: #ffffff;
-      --color-input-border: #cccfc4;
-      --color-icon: #60655a;
-      --color-chevron: #b1b6aa;
-      --color-primary: #141612;
-      --color-primary-strong: #272b22;
-      --color-primary-soft: #edf8c7;
-      --color-primary-line: #c7e378;
-      --color-primary-foreground: #c8f53b;
-      --color-chart: #5f8c00;
+      --color-input-border: #bbcbd1;
+      --color-icon: #55656f;
+      --color-chevron: #a5b7c0;
+      --color-primary: #10151a;
+      --color-primary-strong: #253139;
+      --color-primary-soft: #d9f8fb;
+      --color-primary-line: #8cdae2;
+      --color-primary-foreground: #50e7f5;
+      --color-chart: #007282;
       --color-done: #15803d;
       --color-done-foreground: #13753a;
       --color-on-done: #ffffff;
@@ -54,15 +56,15 @@
       --color-pace-mid: #1288b2;
       --color-pace-fast: #053a54;
       --color-run-other: #7c3aed;
-      --color-backdrop: rgba(20, 22, 18, 0.32);
-      --color-volt: #c8f53b;
-      --color-volt-foreground: #141612;
-      --color-ink: #141612;
-      --color-ink-foreground: #f4f4f0;
-      --color-ink-muted: #a7ad9c;
-      --color-ink-border: #141612;
-      --color-meter-track: #141612;
-      --color-meter-fill: #c8f53b;
+      --color-backdrop: rgba(16, 21, 26, 0.32);
+      --color-volt: #50e7f5;
+      --color-volt-foreground: #10151a;
+      --color-ink: #10151a;
+      --color-ink-foreground: #f4f9fa;
+      --color-ink-muted: #a7b6bd;
+      --color-ink-border: #10151a;
+      --color-meter-track: #10151a;
+      --color-meter-fill: #50e7f5;
       --color-pending: #b77900;
       --color-done-border: #bfe6cd;
       --color-missed-border: #ffc9ad;
@@ -73,7 +75,7 @@
       --color-kcal-over-text: #be123c;
       --color-protein: #15803d;
       --color-protein-reached: #15803d;
-      --color-ring-fade: #f4f4f0;
+      --color-ring-fade: #f4f9fa;
       /* Session kinds: one colour each, on every screen (logbook-v2). */
       --color-session-a: #2b4ff0;
       --color-session-a-foreground: #ffffff;
@@ -102,27 +104,27 @@
       --color-session-other-bright: #a4acb9;
     }
     @variant dark {
-      --color-screen: #0b0c09;
-      --color-card: #171914;
-      --color-card-alt: #22251e;
-      --color-grouped-card: #171914;
-      --color-foreground: #f5f6f2;
-      --color-foreground-secondary: #d2d5cc;
-      --color-foreground-muted: #93988c;
-      --color-placeholder: #686d62;
-      --color-border: #272a22;
-      --color-border-strong: #373b30;
-      --color-separator: #2e3228;
-      --color-input: #171914;
-      --color-input-border: #373b30;
-      --color-icon: #93988c;
-      --color-chevron: #565b50;
-      --color-primary: #c8f53b;
-      --color-primary-strong: #d8fa69;
-      --color-primary-soft: #222c0c;
-      --color-primary-line: #445916;
-      --color-primary-foreground: #141612;
-      --color-chart: #c8f53b;
+      --color-screen: #10151a;
+      --color-card: #192228;
+      --color-card-alt: #202c34;
+      --color-grouped-card: #192228;
+      --color-foreground: #f4f9fa;
+      --color-foreground-secondary: #d1dde2;
+      --color-foreground-muted: #a7b6bd;
+      --color-placeholder: #5f707a;
+      --color-border: #2a3942;
+      --color-border-strong: #3b4e58;
+      --color-separator: #2e3d46;
+      --color-input: #192228;
+      --color-input-border: #3b4e58;
+      --color-icon: #a7b6bd;
+      --color-chevron: #4b5a64;
+      --color-primary: #50e7f5;
+      --color-primary-strong: #85f1fa;
+      --color-primary-soft: #12343c;
+      --color-primary-line: #25616c;
+      --color-primary-foreground: #10151a;
+      --color-chart: #50e7f5;
       --color-done: #30d158;
       --color-done-foreground: #4ade80;
       --color-on-done: #081c14;
@@ -145,14 +147,14 @@
       --color-pace-fast: #acf0fe;
       --color-run-other: #a78bfa;
       --color-backdrop: rgba(0, 0, 0, 0.5);
-      --color-volt: #c8f53b;
-      --color-volt-foreground: #141612;
-      --color-ink: #1c2016;
-      --color-ink-foreground: #f5f6f2;
-      --color-ink-muted: #a7ad9c;
-      --color-ink-border: #3d4a1a;
-      --color-meter-track: #272a22;
-      --color-meter-fill: #c8f53b;
+      --color-volt: #50e7f5;
+      --color-volt-foreground: #10151a;
+      --color-ink: #192228;
+      --color-ink-foreground: #f4f9fa;
+      --color-ink-muted: #a7b6bd;
+      --color-ink-border: #354851;
+      --color-meter-track: #2a3942;
+      --color-meter-fill: #50e7f5;
       --color-pending: #f5b83d;
       --color-done-border: #1d5b33;
       --color-missed-border: #6b3214;
@@ -162,30 +164,30 @@
       --color-kcal-over-text: #fb7185;
       --color-protein: #30d183;
       --color-protein-reached: #30d158;
-      --color-ring-fade: #0b0c09;
+      --color-ring-fade: #10151a;
       /* Session kinds: one colour each, on every screen (logbook-v2). */
       --color-session-a: #7f96ff;
-      --color-session-a-foreground: #141612;
+      --color-session-a-foreground: #10151a;
       --color-session-a-soft: #18203f;
       --color-session-a-soft-foreground: #a9b8ff;
       --color-session-a-bright: #7f96ff;
       --color-session-b: #ff70ae;
-      --color-session-b-foreground: #141612;
+      --color-session-b-foreground: #10151a;
       --color-session-b-soft: #3a1127;
       --color-session-b-soft-foreground: #ff9fc8;
       --color-session-b-bright: #ff70ae;
       --color-session-c: #b59bff;
-      --color-session-c-foreground: #141612;
+      --color-session-c-foreground: #10151a;
       --color-session-c-soft: #251a45;
       --color-session-c-soft-foreground: #cbb8ff;
       --color-session-c-bright: #b59bff;
       --color-session-run: #3dd0f0;
-      --color-session-run-foreground: #141612;
+      --color-session-run-foreground: #10151a;
       --color-session-run-soft: #0a2d38;
       --color-session-run-soft-foreground: #86e4f8;
       --color-session-run-bright: #3dd0f0;
       --color-session-other: #a4acb9;
-      --color-session-other-foreground: #141612;
+      --color-session-other-foreground: #10151a;
       --color-session-other-soft: #23262c;
       --color-session-other-soft-foreground: #c3c9d3;
       --color-session-other-bright: #a4acb9;
@@ -197,7 +199,9 @@
  * Type scale, matching the roles in apps/fitness/docs/design.md: page title
  * (text-2xl), section title (text-xl), card title (text-lg), body
  * (text-base), meta (text-xs) and eyebrow (text-2xs). src/ui/Text.tsx maps
- * each role to its class.
+ * each role to its class. Headings are heavy and close-tracked, body text
+ * stays in the system font, and data such as timers and totals is set in
+ * the monospaced face.
  */
 @theme {
   --text-3xs: 11px;
@@ -218,6 +222,10 @@
   --text-2xl--line-height: 38px;
   --text-3xl: 40px;
   --text-3xl--line-height: 44px;
+
+  /* Heading tracking: page and display titles, then section and card titles. */
+  --tracking-heading: -0.035em;
+  --tracking-subheading: -0.015em;
 
   /* Monospaced text, such as the queued changes in the sync details. */
   --font-mono: Menlo;

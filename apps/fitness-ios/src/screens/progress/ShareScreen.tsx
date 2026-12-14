@@ -369,7 +369,7 @@ function ShareBody({
     run("stories", async (file) => {
       const opened = await FitnessShare.shareToInstagramStories(
         info.transparent
-          ? { sticker: file.uri, topColor: shareColours.ink, bottomColor: "#2a2e24" }
+          ? { sticker: file.uri, topColor: shareColours.ink, bottomColor: "#24323b" }
           : { background: file.uri },
       );
       if (opened === "notInstalled") {
@@ -635,9 +635,9 @@ function Backdrop({ kind, size = preview }: { kind: "photo" | "clear"; size?: { 
             <Stop offset="1" stopColor="#d9a06b" />
           </LinearGradient>
           <Pattern id="checks" width="16" height="16" patternUnits="userSpaceOnUse">
-            <Rect width="16" height="16" fill="#e7e8e2" />
-            <Rect width="8" height="8" fill="#cfd1c8" />
-            <Rect x="8" y="8" width="8" height="8" fill="#cfd1c8" />
+            <Rect width="16" height="16" fill="#e4edf0" />
+            <Rect width="8" height="8" fill="#d1dde2" />
+            <Rect x="8" y="8" width="8" height="8" fill="#d1dde2" />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill={kind === "photo" ? "url(#dusk)" : "url(#checks)"} />

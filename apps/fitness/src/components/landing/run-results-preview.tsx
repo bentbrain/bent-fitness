@@ -73,21 +73,34 @@ function paceFill(minutes: number) {
   return "fill-pace-slow";
 }
 
-/** A link to the same example run further down the page. */
-export function RunSummary() {
+/**
+ * A link to the same example run further down the page, styled as the
+ * finished run's readout.
+ */
+export function RunSummary({ className }: { className?: string }) {
   return (
     <a
       href="#run"
       aria-label="See run results for Tempo intervals"
-      className="group grid w-full max-w-84 min-w-0 gap-4 self-end justify-self-end rounded-2xl border border-ink-foreground/20 bg-graphite/65 p-5 shadow-xl backdrop-blur-lg transition-colors hover:border-volt/70 max-md:justify-self-start max-sm:max-w-none md:max-lg:hidden"
+      className={cn(
+        "group grid min-w-0 gap-4 rounded-2xl border border-ink-foreground/15 bg-graphite/95 p-5 text-ink-foreground shadow-2xl backdrop-blur-lg transition-colors hover:border-volt/70",
+        className,
+      )}
     >
-      <div className="flex items-center gap-2 font-semibold">
-        <Icon name="run" size={22} className="text-volt" />
-        Tempo intervals
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-8 flex-none place-items-center rounded-full bg-volt text-volt-foreground">
+          <Icon name="run" size={18} />
+        </span>
+        <span className="grid">
+          <span className="font-mono text-[0.625rem] font-semibold tracking-[0.16em] text-ink-muted uppercase">
+            Run results
+          </span>
+          <span className="font-semibold">Tempo intervals</span>
+        </span>
         <Icon
           name="arrowRight"
           size={18}
-          className="ml-auto -rotate-45 text-ink-foreground/70 group-hover:text-volt"
+          className="ml-auto -rotate-45 text-ink-muted transition-transform group-hover:text-volt motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
         />
       </div>
       <svg viewBox="0 0 300 44" aria-hidden="true" className="w-full text-volt">
@@ -113,10 +126,10 @@ export function RunSummary() {
       <div className="flex justify-between gap-3">
         {totals.slice(0, 3).map(([value, label]) => (
           <span key={label} className="grid gap-0.5">
-            <strong className="text-xl leading-tight tracking-tight tabular-nums">
+            <strong className="font-mono text-lg leading-tight font-semibold tracking-tight tabular-nums">
               {value}
             </strong>
-            <span className="text-xs text-ink-foreground/70">{label}</span>
+            <span className="text-xs text-ink-muted">{label}</span>
           </span>
         ))}
       </div>

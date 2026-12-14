@@ -1544,7 +1544,7 @@ export function SettingsEditor({
                       <Button
                         className={settingsActionClass}
                         disabled={exporting}
-                        data-agent-confirm="Downloads a copy of all your Fitness data and photos to this device"
+                        data-agent-confirm="Downloads a copy of all your byo.fitness data and photos to this device"
                         onClick={exportAccount}
                       >
                         <Icon name="download" size={16} />
@@ -1562,13 +1562,13 @@ export function SettingsEditor({
                       question={{
                         title: dirty
                           ? "Sign out and discard your unsaved changes?"
-                          : "Sign out of Fitness?",
+                          : "Sign out of byo.fitness?",
                         confirm: "Sign out",
                       }}
                       agentConfirm={
                         dirty
-                          ? "Signs you out of Fitness on this device and discards your unsaved Settings changes"
-                          : "Signs you out of Fitness on this device"
+                          ? "Signs you out of byo.fitness on this device and discards your unsaved Settings changes"
+                          : "Signs you out of byo.fitness on this device"
                       }
                       onConfirm={(source) => {
                         signingOut.current = true;
@@ -1576,7 +1576,7 @@ export function SettingsEditor({
                           (reason: unknown) => {
                             signingOut.current = false;
                             showError(
-                              "Fitness couldn't sign you out. Check your connection and try again.",
+                              "byo.fitness couldn't sign you out. Check your connection and try again.",
                             );
                             // The assistant learns its press failed.
                             if (source === "agent") throw reason;
@@ -1631,7 +1631,7 @@ export function SettingsEditor({
                   <SettingsRow>
                     <Link to="/docs" className={settingsActionClass}>
                       <Icon name="layers" size={16} />
-                      <span className="flex-1">Fitness guides</span>
+                      <span className="flex-1">byo.fitness guides</span>
                       <Icon
                         name="forward"
                         size={16}

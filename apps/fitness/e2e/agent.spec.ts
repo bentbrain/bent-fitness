@@ -760,7 +760,7 @@ test("an agent's export waits for the person to allow it", async ({ page }) => {
     (entry) => entry.label === exportLabel,
   );
   expect(marked?.confirm).toBe(
-    "Downloads a copy of all your Fitness data and photos to this device",
+    "Downloads a copy of all your byo.fitness data and photos to this device",
   );
   const step = [{ ref: exportLabel, action: "press" }];
   const ask = page.getByRole("alertdialog", {
@@ -770,7 +770,7 @@ test("an agent's export waits for the person to allow it", async ({ page }) => {
   const refused = act(page, step);
   await expect(ask).toBeVisible();
   await expect(ask).toContainText(
-    "Downloads a copy of all your Fitness data and photos to this device",
+    "Downloads a copy of all your byo.fitness data and photos to this device",
   );
   expect(
     (await snapshot(page)).some((entry) => entry.label === "Allow"),

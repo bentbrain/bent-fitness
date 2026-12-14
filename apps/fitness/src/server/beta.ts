@@ -20,11 +20,11 @@ export async function joinBeta() {
   } catch (error) {
     if (!(error instanceof OwnerAccessError))
       return new Response(
-        "Fitness couldn't check your account. Try again shortly.",
+        "byo.fitness couldn't check your account. Try again shortly.",
         { status: 503, headers: { ...headers, "Retry-After": "30" } },
       );
     return new Response(
-      "Sign in with an eligible Fitness account and verify your primary email to join.",
+      "Sign in with an eligible byo.fitness account and verify your primary email to join.",
       { status: 403, headers },
     );
   }

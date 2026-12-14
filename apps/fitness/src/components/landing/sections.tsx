@@ -1,6 +1,43 @@
 import type { ReactNode } from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@bent/ui/utils";
 import { Icon } from "../icons";
+
+const eyebrowVariants = cva(
+  "flex items-center gap-2.5 font-mono text-[0.75rem] font-semibold tracking-[0.16em] uppercase before:h-[3px] before:w-5 before:rounded-full before:content-['']",
+  {
+    variants: {
+      tone: {
+        default: "text-muted-foreground before:bg-foreground",
+        ink: "text-volt before:bg-volt",
+        cyan: "text-graphite/70 before:bg-graphite",
+      },
+    },
+    defaultVariants: { tone: "default" },
+  },
+);
+
+/**
+ * A section's eyebrow: a short bar, then the label in monospace capitals.
+ * `tone` follows the surface: the page background, graphite or cyan.
+ */
+export function Eyebrow({
+  tone,
+  children,
+  className,
+}: VariantProps<typeof eyebrowVariants> & {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      data-slot="eyebrow"
+      className={cn(eyebrowVariants({ tone }), className)}
+    >
+      {children}
+    </span>
+  );
+}
 
 /** A landing section's eyebrow, heading and optional lede. */
 export function SectionHeading({
@@ -19,18 +56,11 @@ export function SectionHeading({
   className?: string;
 }) {
   return (
-    <div data-slot="section-heading" className={cn("grid gap-3", className)}>
-      <span
-        className={cn(
-          "text-eyebrow uppercase",
-          tone === "ink" ? "text-volt" : "text-muted-foreground",
-        )}
-      >
-        {eyebrow}
-      </span>
+    <div data-slot="section-heading" className={cn("grid gap-4", className)}>
+      <Eyebrow tone={tone}>{eyebrow}</Eyebrow>
       <h2
         id={id}
-        className="m-0 text-[length:clamp(1.75rem,1.3rem+2vw,2.5rem)] leading-[1.05] font-extrabold tracking-[-0.03em] text-balance"
+        className="m-0 font-display text-[length:clamp(2rem,1.4rem+2.6vw,3.25rem)] leading-[1] font-bold tracking-[-0.04em] text-balance"
       >
         {children}
       </h2>
@@ -69,15 +99,15 @@ export function TickList({ items }: { items: string[] }) {
 const steps: { name: string; text: string }[] = [
   {
     name: "Connect",
-    text: "Add the Fitness connector to your assistant, sign in, and approve what it can read and change. Logging and planning need an assistant that lets connectors make changes.",
+    text: "Add the byo.fitness connector to your assistant, sign in, and approve what it can read and change. Logging and planning need an assistant that lets connectors make changes.",
   },
   {
     name: "Message",
     text: "Describe a meal, tell your assistant how far you ran or share a race goal.",
   },
   {
-    name: "Check in Fitness",
-    text: "Open or refresh Fitness to see what your assistant logged. Review and accept proposed training plans on the web.",
+    name: "Check in byo.fitness",
+    text: "Open or refresh byo.fitness to see what your assistant logged. Review and accept proposed training plans on the web.",
   },
 ];
 
@@ -85,7 +115,10 @@ const steps: { name: string; text: string }[] = [
 export function HowItWorks() {
   return (
     <section aria-labelledby="how-heading" className="grid gap-5">
-      <h2 id="how-heading" className="m-0 text-xl font-bold">
+      <h2
+        id="how-heading"
+        className="m-0 font-display text-2xl font-bold tracking-[-0.03em]"
+      >
         How it works
       </h2>
       <ol className="m-0 grid list-none gap-6 p-0 md:grid-cols-3">
@@ -94,8 +127,8 @@ export function HowItWorks() {
             key={step.name}
             className="grid content-start gap-2 border-t border-ink-foreground/20 pt-5"
           >
-            <span className="grid size-7 place-items-center rounded-full bg-volt font-mono text-[0.8125rem] font-bold text-volt-foreground">
-              {index + 1}
+            <span className="font-mono text-[0.75rem] font-semibold tracking-[0.16em] text-volt">
+              {String(index + 1).padStart(2, "0")}
             </span>
             <strong className="mt-1 text-card-title">{step.name}</strong>
             <span className="text-meta text-ink-foreground/75">

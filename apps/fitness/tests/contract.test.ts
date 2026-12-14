@@ -115,7 +115,7 @@ test("older pages are asked to reload", async () => {
   });
   await expect(outdated).rejects.toThrow(PageOutdated);
   await expect(outdated).rejects.toThrow(
-    "Fitness has been updated. Reload this page to keep syncing.",
+    "byo.fitness has been updated. Reload this page to keep syncing.",
   );
   expect(await forPage(() => Promise.resolve("loaded"))).toBe("loaded");
   await expect(

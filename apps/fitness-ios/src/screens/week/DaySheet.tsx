@@ -118,16 +118,16 @@ function CardHeading({
         ) : null}
         <View className="flex-row items-center gap-2">
           <AppText
-            weight={size === "large" ? "heavy" : "bold"}
+            weight="heavy"
             numberOfLines={size === "compact" && !large ? 1 : undefined}
             // The titles are already big; they grow less with Larger Text so words stay whole.
             maxFontSizeMultiplier={size === "large" ? 1.5 : 2}
             className={cn(
               "shrink",
               size === "large"
-                ? "text-[30px] leading-[34px] tracking-tight"
+                ? "text-[30px] leading-[34px] tracking-heading"
                 : size === "medium"
-                  ? "text-[26px] leading-[31px] tracking-tight"
+                  ? "text-[26px] leading-[31px] tracking-heading"
                   : "text-[20px] leading-[25px]",
             )}
           >

@@ -454,7 +454,7 @@ export async function handleContractStatus() {
       {
         error:
           error instanceof ContractAhead
-            ? "This deployment doesn't understand the records contract Fitness stores."
+            ? "This deployment doesn't understand the records contract byo.fitness stores."
             : new ContractUnavailable().message,
       },
       { status: 503, headers },

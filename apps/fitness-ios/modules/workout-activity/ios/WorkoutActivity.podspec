@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'WorkoutActivity'
   s.version        = '0.1.0'
-  s.summary        = 'Shows the workout Live Activity, the timer alert, workout reminders and the Today widget for bent Fitness.'
+  s.summary        = 'Shows the workout Live Activity, the timer alert, workout reminders and the Today widget for byo.fitness.'
   s.description    = 'Starts, updates and ends the workout Live Activity, schedules the local alert for the end of a rest or hold, schedules the daily workout reminders, and writes the Today widget snapshot.'
   s.author         = 'bent.build'
   s.homepage       = 'https://fitness.bent.build'

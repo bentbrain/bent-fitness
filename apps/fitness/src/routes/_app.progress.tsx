@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ProgressScreen } from "../components/progress-screen";
 import type { ProgressView } from "../components/progress-screen";
 export const Route = createFileRoute("/_app/progress")({
-  head: () => ({ meta: [{ title: "Progress · Fitness · bent.build" }] }),
+  head: () => ({ meta: [{ title: "Progress · byo.fitness" }] }),
   pendingComponent: ProgressSkeleton,
   validateSearch: (
     search: Record<string, unknown>,

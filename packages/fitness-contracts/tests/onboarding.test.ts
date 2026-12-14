@@ -375,9 +375,11 @@ test("connect explains what each permission shares before the connector URL", ()
 
 test("the setup prompt asks the assistant to read the profile and send a proposal to review", () => {
   const { prompt } = assistantSetupCopy.conversation;
-  expect(prompt).toStartWith("Help me set up my training in Fitness.");
+  expect(prompt).toStartWith("Help me set up my training in byo.fitness.");
   expect(prompt).toContain("Read my profile first.");
-  expect(prompt).toContain("give me the link to review the plan in Fitness.");
+  expect(prompt).toContain(
+    "give me the link to review the plan in byo.fitness.",
+  );
 });
 
 test("accepts only an HTTPS Fitness MCP endpoint as the connector URL", () => {

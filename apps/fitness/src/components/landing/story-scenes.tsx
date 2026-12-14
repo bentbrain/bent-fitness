@@ -48,7 +48,7 @@ import { WeightAverage, WeightChartMarks, weightChart } from "../weight-chart";
 import type { StoryKey } from "./stories";
 
 /**
- * Small pictures of Fitness screens for the landing page's stories, drawn
+ * Small pictures of byo.fitness screens for the landing page's stories, drawn
  * with the app's own parts. `after` shows the screen once the assistant's
  * change has arrived. Each is decorative: the story's text says what it shows.
  */

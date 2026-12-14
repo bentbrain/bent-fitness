@@ -20,7 +20,7 @@ export function publicSignupEnabled() {
 
 export function accountAccessMessage() {
   return publicSignupEnabled()
-    ? "Verify your primary email address in Manage account to use Fitness."
+    ? "Verify your primary email address in Manage account to use byo.fitness."
     : "This account needs an invitation. Contact the app owner.";
 }
 

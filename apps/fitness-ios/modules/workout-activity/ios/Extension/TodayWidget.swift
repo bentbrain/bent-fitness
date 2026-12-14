@@ -267,13 +267,13 @@ struct TodayRectangular: View {
         Text("\(day.food.calories.fraction) kcal · \(day.food.protein.fraction) g protein")
           .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
       } else {
-        Text("bent Fitness").font(.headline).lineLimit(1).widgetAccentable()
+        Text("byo.fitness").font(.headline).lineLimit(1).widgetAccentable()
         Text(content.message).font(.caption).lineLimit(2).minimumScaleFactor(0.8)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(content.planLabel ?? "bent Fitness. \(content.message)")
+    .accessibilityLabel(content.planLabel ?? "byo.fitness. \(content.message)")
   }
 }
 
@@ -501,7 +501,7 @@ struct MessageView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      DayLabel(text: "bent Fitness", ink: ink)
+      BrandName(ink: ink)
       Text(content.message)
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(ink.text)
@@ -536,14 +536,14 @@ extension TodayEntry.Content {
   var message: String {
     switch self {
     case .signedOut: return "Sign in to see today's plan and food."
-    case .settingUp: return "Choose a plan in bent Fitness to see today's plan and food."
-    case .outOfDate: return "Open bent Fitness to update today's plan."
-    default: return "Open bent Fitness to see today's plan and food."
+    case .settingUp: return "Choose a plan in byo.fitness to see today's plan and food."
+    case .outOfDate: return "Open byo.fitness to update today's plan."
+    default: return "Open byo.fitness to see today's plan and food."
     }
   }
 
   var shortMessage: String {
-    self == .signedOut ? "Sign in to bent Fitness" : self == .settingUp ? "Choose a plan in bent Fitness" : "Open bent Fitness"
+    self == .signedOut ? "Sign in to byo.fitness" : self == .settingUp ? "Choose a plan in byo.fitness" : "Open byo.fitness"
   }
 
   /// What VoiceOver reads for the plan on the Lock Screen, or nil to read the text as shown.

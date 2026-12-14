@@ -36,8 +36,8 @@ apps/fitness/tests/fixtures/wire/
 apps/fitness-ios/modules/*/app.plugin.js
 apps/fitness-ios/modules/*/purpose.js
 apps/fitness-ios/src/config/variants.ts
-# The Ket optimization benchmark writes this compact mesh deterministically.
-packages/fitness-contracts/assets/ket/live-mesh.json
+# The Bounce rig regenerates this compact motion score byte for byte.
+assets/fitness/ket/Source/ink.json
 
 # Agent instructions, including blocks maintained by framework tooling
 **/AGENTS.md

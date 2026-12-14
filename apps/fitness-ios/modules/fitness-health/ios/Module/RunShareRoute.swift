@@ -37,8 +37,8 @@ struct ShareRouteSlot: Record {
   @Field var left: Double = 24
   /// Pixels per card point; cards export at three.
   @Field var scale: Double = 3
-  @Field var volt: String = "#c8f53b"
-  @Field var ink: String = "#141612"
+  @Field var volt: String = "#50e7f5"
+  @Field var ink: String = "#10151a"
   /// The pace ramp from slow to fast.
   @Field var slow: String = "#226880"
   @Field var mid: String = "#28acd0"
@@ -102,7 +102,7 @@ enum ShareRouteArt {
     let format = UIGraphicsImageRendererFormat()
     format.scale = slot.scale
     format.opaque = withTiles
-    let volt = UIColor(shareHex: slot.volt) ?? .systemYellow
+    let volt = UIColor(shareHex: slot.volt) ?? .systemCyan
     let ink = UIColor(shareHex: slot.ink) ?? .black
     return UIGraphicsImageRenderer(size: size, format: format).image { context in
       let cg = context.cgContext

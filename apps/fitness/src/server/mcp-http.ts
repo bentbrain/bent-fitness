@@ -48,7 +48,7 @@ export function resourceMetadata() {
   return json(
     {
       resource,
-      resource_name: "Fitness",
+      resource_name: "byo.fitness",
       authorization_servers: [issuer],
       bearer_methods_supported: ["header"],
       scopes_supported: advertisedScopes(),

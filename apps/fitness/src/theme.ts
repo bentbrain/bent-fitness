@@ -15,8 +15,8 @@ const themeCookie = "fitness-theme";
 
 /** The browser bar colour behind the header in each appearance. */
 export const themeColors: Record<Appearance, string> = {
-  light: "#141612",
-  dark: "#1c2016",
+  light: "#10151a",
+  dark: "#192228",
 };
 
 /** Reads the Appearance setting from the request's cookie, or the page's. */

@@ -118,7 +118,7 @@ describe("export files", () => {
     const checking = shareJson("fitness-export.json", exportText, "Export account data and photos", () => current);
     current = false;
     release();
-    await expect(checking).rejects.toThrow("The export stopped because your Fitness sign-in changed.");
+    await expect(checking).rejects.toThrow("The export stopped because your byo.fitness sign-in changed.");
     available = async () => true;
 
     // The sign-in ends while the file is written.
@@ -129,7 +129,7 @@ describe("export files", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     current = false;
     releaseWrite();
-    await expect(writing).rejects.toThrow("The export stopped because your Fitness sign-in changed.");
+    await expect(writing).rejects.toThrow("The export stopped because your byo.fitness sign-in changed.");
     writeGate = Promise.resolve();
     expect(opened).toBe(false);
     expect([...files.keys()].filter((key) => key.endsWith(".json"))).toEqual([]);
@@ -175,11 +175,11 @@ describe("export files", () => {
     };
     // Its Export button reads nothing and shares nothing.
     await expect(sharePending(read, alertSignIn)).rejects.toThrow(
-      "The export stopped because your Fitness sign-in changed.",
+      "The export stopped because your byo.fitness sign-in changed.",
     );
     // A check made only once the button is tapped fails the same way.
     await expect(sharePending(read, sameSignInOf(session, "user_a"))).rejects.toThrow(
-      "The export stopped because your Fitness sign-in changed.",
+      "The export stopped because your byo.fitness sign-in changed.",
     );
     expect(reads).toBe(0);
     expect(opened).toBe(false);

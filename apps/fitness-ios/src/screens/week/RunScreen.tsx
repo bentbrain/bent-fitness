@@ -239,13 +239,13 @@ export function RunScreen({
             onPress={() => void startRun()}
           />
           {watchStatus === "failed" ? (
-            <Notice tone="danger">Open Fitness on Apple Watch and try again.</Notice>
+            <Notice tone="danger">Open byo.fitness on Apple Watch and try again.</Notice>
           ) : watchStatus === "removed" ? (
             <Notice tone="danger">{removedNotice}</Notice>
           ) : watchStatus === "changed" ? (
             <Notice tone="danger">Today's run changed. Check it, then start again.</Notice>
           ) : watchStatus === "delivered" ? (
-            <Notice>Open Fitness on Apple Watch within 45 seconds to begin recording.</Notice>
+            <Notice>Open byo.fitness on Apple Watch within 45 seconds to begin recording.</Notice>
           ) : null}
         </Card>
       ) : watchStatus === "removed" ? (

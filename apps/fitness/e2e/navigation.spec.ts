@@ -169,7 +169,7 @@ test("Week shows a read-only plan inline and honours saved workout links", async
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page).toHaveTitle("Week · Fitness · bent.build");
+  await expect(page).toHaveTitle("Week · byo.fitness");
   await expect(
     preview.getByRole("button", { name: "Goblet squat details", exact: true }),
   ).toBeFocused();
@@ -212,9 +212,13 @@ test("main navigation preserves the selected day and the date picker adds browse
     "Mon 5 Jan",
   );
   await expect(page.locator("[data-slot=page-title] h1")).toHaveText("Week");
-  await expect(
-    page.locator("[data-slot=now-panel] [data-ket-live]"),
-  ).toHaveCount(1);
+  const runner = page.locator("[data-slot=now-panel] [data-ket-live]");
+  await expect(runner).toBeVisible();
+  await expect(runner.locator("rect")).toHaveCount(0);
+  await expect(runner.locator("path").first()).toHaveCSS(
+    "fill",
+    "rgb(80, 231, 245)",
+  );
   await page.getByRole("link", { name: "Food", exact: true }).click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-05$/);
   await expect(page.getByRole("link", { name: /^Back to today/ })).toHaveCount(
@@ -225,7 +229,7 @@ test("main navigation preserves the selected day and the date picker adds browse
       .getByRole("navigation", { name: "Main navigation" })
       .locator("[aria-current=page]"),
   ).toHaveText("Food");
-  await expect(page).toHaveTitle("Food · Fitness · bent.build");
+  await expect(page).toHaveTitle("Food · byo.fitness");
   await expect(page.locator("[data-slot=page-title] h1")).toHaveText("Food");
   await expect(page.locator("h1")).toBeFocused();
   await page.reload();
@@ -702,7 +706,7 @@ test("the Appearance setting switches light and dark and the server keeps it", a
   await expect(page.locator("html")).toHaveClass("dark");
   await expect(page.locator("body")).toHaveCSS(
     "background-color",
-    "rgb(11, 12, 9)",
+    "rgb(16, 21, 26)",
   );
   const html = await (await page.request.get("/settings")).text();
   expect(html).toMatch(/<html lang="en" class="dark">/);
@@ -720,7 +724,7 @@ test("the Appearance setting switches light and dark and the server keeps it", a
   await expect(page.locator("html")).not.toHaveClass(/dark|light/);
   await expect(page.locator("body")).toHaveCSS(
     "background-color",
-    "rgb(244, 244, 240)",
+    "rgb(244, 249, 250)",
   );
   // The choice applies offline too, and Settings stays open.
   await page.context().setOffline(true);
@@ -1645,7 +1649,7 @@ test("settings confirm saves, explain errors, warn before losing edits and expor
   page,
 }) => {
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page).toHaveTitle("Settings · Fitness · bent.build");
+  await expect(page).toHaveTitle("Settings · byo.fitness");
   await expect(
     page.getByRole("link", { name: /Repeating week and routines/ }),
   ).toBeVisible();
@@ -1676,7 +1680,7 @@ test("settings confirm saves, explain errors, warn before losing edits and expor
     page.locator("[data-slot=save-settings] [role=status]"),
   ).toHaveText("Settings saved.");
   await page.getByRole("link", { name: /Repeating week and routines/ }).click();
-  await expect(page).toHaveTitle("Repeating week · Fitness · bent.build");
+  await expect(page).toHaveTitle("Repeating week · byo.fitness");
   await expect(page.getByText(/Strength days take turns/)).toBeVisible();
   await page
     .locator(
@@ -3189,7 +3193,7 @@ test("progress starts empty, then compares sessions, strength and bodyweight fro
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Progress", exact: true })
     .click();
-  await expect(page).toHaveTitle("Progress · Fitness · bent.build");
+  await expect(page).toHaveTitle("Progress · byo.fitness");
   await expect(
     page.getByText(
       "Finish a workout or an easy run with a distance to see your trends here.",
@@ -4708,7 +4712,7 @@ test("a load Fitness doesn't answer fails after its deadline, and the next one r
   await openFromOutside(page);
   await expect.poll(() => hung).toBe(1);
   await expect(page.getByRole("alert")).toContainText(
-    "Fitness didn't answer in time. Your changes stay in this browser.",
+    "byo.fitness didn't answer in time. Your changes stay in this browser.",
     { timeout: 45000 },
   );
   // The lane moves on: Retry connection's load runs and answers.
@@ -4806,7 +4810,7 @@ test("a save Fitness kept but whose reply was lost is sent again with its operat
 });
 
 const outdated =
-  "Fitness has been updated. Reload this page to keep syncing. Your changes stay in this browser until then.";
+  "byo.fitness has been updated. Reload this page to keep syncing. Your changes stay in this browser until then.";
 
 test("a page answered by a deployment from before records contract 5 asks to be reloaded", async ({
   page,

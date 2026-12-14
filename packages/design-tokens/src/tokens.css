@@ -1,12 +1,11 @@
 :root {
-  --bent-font-mono:
-    var(--font-geist-mono, "Geist Mono"), ui-monospace, monospace;
-  --bent-color-accent-light: #0647ff;
-  --bent-color-accent-dark: #2870ff;
-  --bent-color-background-light: #fff;
-  --bent-color-background-dark: #000;
-  --bent-color-foreground-light: #111;
-  --bent-color-foreground-dark: #fff;
+  --bent-font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --bent-color-accent-light: #50e7f5;
+  --bent-color-accent-dark: #50e7f5;
+  --bent-color-background-light: #f4f9fa;
+  --bent-color-background-dark: #10151a;
+  --bent-color-foreground-light: #10151a;
+  --bent-color-foreground-dark: #f4f9fa;
   /* Food rings: calories under and on target, calories over, their small-text shades, protein under, protein reached, and the page colour each lap fades from. */
   --bent-color-kcal-light: #1288b2;
   --bent-color-kcal-dark: #38bdf8;
@@ -20,10 +19,10 @@
   --bent-color-protein-dark: #30d183;
   --bent-color-protein-reached-light: #15803d;
   --bent-color-protein-reached-dark: #30d158;
-  --bent-color-ring-fade-light: #f4f4f0;
-  --bent-color-ring-fade-dark: #0b0c09;
+  --bent-color-ring-fade-light: #f4f9fa;
+  --bent-color-ring-fade-dark: #10151a;
   /* The iPhone Today widget's ink card, the same in light and dark mode, and the colour its Food bars fade from. */
-  --bent-color-widget-ink: #141612;
+  --bent-color-widget-ink: #10151a;
   --bent-border-width: 1px;
-  --bent-radius: 0px;
+  --bent-radius: 16px;
 }

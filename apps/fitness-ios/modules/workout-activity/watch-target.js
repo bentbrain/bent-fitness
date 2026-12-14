@@ -160,7 +160,7 @@ function withWatchTarget(config) {
 <plist version="1.0">
 <dict>
   <key>CFBundleDisplayName</key>
-  <string>${escape(config.name)}</string>
+  <string>${escape(config.ios?.infoPlist?.CFBundleDisplayName ?? config.name)}</string>
   <key>CFBundleDevelopmentRegion</key>
   <string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleExecutable</key>
@@ -176,13 +176,13 @@ function withWatchTarget(config) {
   <key>CFBundleVersion</key>
   <string>$(CURRENT_PROJECT_VERSION)</string>
   <key>NSHealthShareUsageDescription</key>
-  <string>Fitness reads heart rate, energy, running distance, steps and running form during workouts, and accesses workouts, routes and effort scores to save your run.</string>
+  <string>byo.fitness reads heart rate, energy, running distance, steps and running form during workouts, and accesses workouts, routes and effort scores to save your run.</string>
   <key>NSHealthUpdateUsageDescription</key>
-  <string>Fitness saves strength workouts and runs to Apple Health, with their heart rate, energy, distance, steps, running power, speed and form, workout steps, recorded routes, weather and the effort you rate.</string>
+  <string>byo.fitness saves strength workouts and runs to Apple Health, with their heart rate, energy, distance, steps, running power, speed and form, workout steps, recorded routes, weather and the effort you rate.</string>
   <key>NSMotionUsageDescription</key>
-  <string>Fitness uses the barometer during a run to measure the height you climb.</string>
+  <string>byo.fitness uses the barometer during a run to measure the height you climb.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>Fitness uses your location during a run to record its route and the weather on Apple Watch.</string>
+  <string>byo.fitness uses your location during a run to record its route and the weather on Apple Watch.</string>
   <key>WKBackgroundModes</key>
   <array><string>workout-processing</string></array>
   <key>UIBackgroundModes</key>

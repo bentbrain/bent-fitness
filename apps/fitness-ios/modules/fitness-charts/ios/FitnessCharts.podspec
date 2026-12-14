@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'FitnessCharts'
   s.version        = '0.1.0'
-  s.summary        = 'Swift Charts line and bar charts with touch selection for bent Fitness.'
+  s.summary        = 'Swift Charts line and bar charts with touch selection for byo.fitness.'
   s.description    = 'Line and bar charts drawn with Swift Charts. Touch and drag, or tap, shows the nearest point with its details.'
   s.author         = 'bent.build'
   s.homepage       = 'https://fitness.bent.build'

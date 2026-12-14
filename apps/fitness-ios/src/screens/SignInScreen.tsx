@@ -1,5 +1,5 @@
 import { openBrowserAsync } from "expo-web-browser";
-import { appFeatures, landingCopy } from "@bent/fitness-contracts/landing";
+import { appFeatures, landingCopy, landingHeadline } from "@bent/fitness-contracts/landing";
 import type { AppFeature } from "@bent/fitness-contracts/landing";
 import { clearSignedOutCopy, openAccountDeletion, signIn as signInToFitness } from "../account/website";
 import type { DeletionHandoff } from "../account/deletion-handoff";
@@ -18,6 +18,7 @@ import { Symbol } from "../ui/Symbol";
 import type { SFSymbol } from "../ui/Symbol";
 import { AppText } from "../ui/Text";
 import { TextLink } from "../ui/TextLink";
+import { Wordmark } from "../ui/Wordmark";
 import { useLargeText } from "../ui/textSize";
 import { cn } from "../ui/utils";
 
@@ -54,21 +55,15 @@ export function SignInScreen({ message }: { message?: string }) {
   function openPage(path: string) {
     setError(null);
     void openBrowserAsync(`${fitnessOrigin}${path}`).catch(() =>
-      setError("Fitness could not open the website. Try again."),
+      setError("byo.fitness could not open the website. Try again."),
     );
   }
   return (
     <SafeAreaView className="flex-1 bg-screen" testID="screen-sign-in">
       <ScrollView contentContainerClassName="grow gap-8 px-5 pt-10 pb-6">
         <View className="gap-4">
-          <AppText textRole="headline" weight="heavy">
-            bent
-            <AppText textRole="headline" weight="heavy" tone="muted">
-              /
-            </AppText>
-            fitness
-          </AppText>
-          {/* At accessibility text sizes Ket sits above the title, so its words keep whole lines. */}
+          <Wordmark size="md" />
+          {/* At accessibility text sizes Bounce sits above the title, so its words keep whole lines. */}
           <View className={cn("flex-row items-center gap-3", large && "flex-col items-start")}>
             <Ket motion size={68} />
             <AppText
@@ -78,7 +73,7 @@ export function SignInScreen({ message }: { message?: string }) {
               className="flex-1"
               maxFontSizeMultiplier={1.6}
             >
-              {landingCopy.headline} {landingCopy.secondLine}
+              {landingHeadline(Boolean(assistantEndpoint)).join(" ")}
             </AppText>
           </View>
           {/* As on the landing page, where an assistant can connect. */}
@@ -194,7 +189,7 @@ export function PendingDeletions({
       if (clearOnly) await clearSignedOutCopy(deletion);
       else await openAccountDeletion(deletion.owner);
     } catch {
-      onError("Fitness could not finish. Try again.");
+      onError("byo.fitness could not finish. Try again.");
     } finally {
       onBusy(false);
     }
@@ -224,7 +219,7 @@ export function PendingDeletions({
               onPress={() =>
                 Alert.alert(
                   "Clear the offline copy?",
-                  `${account}. This removes its saved data and unsynced changes from this iPhone. You can manage the online account on the Fitness website.`,
+                  `${account}. This removes its saved data and unsynced changes from this iPhone. You can manage the online account on the byo.fitness website.`,
                   [
                     { text: "Cancel", style: "cancel" },
                     {
