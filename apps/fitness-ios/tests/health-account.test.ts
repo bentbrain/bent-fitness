@@ -139,27 +139,32 @@ test("a sign-out during a Health read prevents uploading, checkpointing and writ
   expect(writes).not.toHaveBeenCalled();
 });
 
-test("retry refreshes a saved page even when all remaining pages are empty", async () => {
-  const empty = async () => JSON.stringify({ anchor: "next", more: false, removed: [], added: [] });
-  queries
-    .mockImplementationOnce(async () =>
-      JSON.stringify({
-        anchor: "saved",
-        more: false,
-        removed: [],
-        added: [{ id, group, start: Date.parse(updatedAt), amount: 300 }],
-      }),
-    )
-    .mockImplementationOnce(async () => {
-      throw new Error();
-    })
-    .mockImplementationOnce(empty)
-    .mockImplementationOnce(empty);
-  await syncHealthAccount();
-  expect(JSON.parse(checkpoint ?? "{}")).toEqual({ calories: "saved" });
-  expect(healthReport.read()?.message).toContain("paused");
-  await syncHealthAccount();
-  expect(uploads).toHaveBeenCalledTimes(1);
-  expect(refresh).toHaveBeenCalledTimes(1);
-  expect(healthReport.read()?.at).toBeDefined();
-});
+test.each([true, false])(
+  "a partial import refreshes immediately and retries a failed refresh (first refresh %s)",
+  async (succeeds) => {
+    refresh.mockResolvedValueOnce(succeeds);
+    const empty = async () => JSON.stringify({ anchor: "next", more: false, removed: [], added: [] });
+    queries
+      .mockImplementationOnce(async () =>
+        JSON.stringify({
+          anchor: "saved",
+          more: false,
+          removed: [],
+          added: [{ id, group, start: Date.parse(updatedAt), amount: 300 }],
+        }),
+      )
+      .mockImplementationOnce(async () => {
+        throw new Error();
+      })
+      .mockImplementationOnce(empty)
+      .mockImplementationOnce(empty);
+    await syncHealthAccount();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(checkpoint ?? "{}")).toEqual({ calories: "saved" });
+    expect(healthReport.read()?.message).toContain("paused");
+    await syncHealthAccount();
+    expect(uploads).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(succeeds ? 1 : 2);
+    expect(healthReport.read()?.at).toBeDefined();
+  },
+);

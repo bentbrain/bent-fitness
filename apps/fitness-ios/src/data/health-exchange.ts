@@ -75,6 +75,7 @@ export function connectHealthAccount(
       const latest = await FitnessHealth.getStatus();
       return active() && latest.state === "active" && latest.owner === owner && scopeOf(latest) === scope;
     }
+    let accepted = false;
     try {
       const snapshot = await api.healthSnapshot(generation);
       if (snapshot.owner !== owner || !(await valid())) return;
@@ -99,8 +100,14 @@ export function connectHealthAccount(
             if (!(await valid())) return;
             if (page.added.length || page.removed.length) {
               // Keep this obligation across a lost response or a later page failing.
+              const previouslyPending = refreshPending;
               refreshPending = true;
-              await api.healthPage({ owner, timezone, added: page.added, removed: page.removed }, generation);
+              const result = await api.healthPage(
+                { owner, timezone, added: page.added, removed: page.removed },
+                generation,
+              );
+              accepted ||= result.changed;
+              refreshPending = previouslyPending || result.changed;
             }
             if (!active()) return;
             skipped += page.skipped;
@@ -115,6 +122,7 @@ export function connectHealthAccount(
         }
       if (skipped) warnings.push(`${skipped} Health entries fell outside the supported limits.`);
       if (refreshPending && active()) {
+        accepted = false;
         if (!(await engine.refresh())) throw new Error();
         refreshPending = false;
       }
@@ -125,6 +133,9 @@ export function connectHealthAccount(
       }
       if (active()) publish({ enrollmentId, busy: false, at: Date.now(), message: warnings.join(" ") });
     } catch {
+      // Show accepted pages even when a later query fails. A failed refresh
+      // leaves the obligation in place for the next successful sync.
+      if (active() && accepted && (await engine.refresh().catch(() => false))) refreshPending = false;
       if (active())
         publish({
           enrollmentId,

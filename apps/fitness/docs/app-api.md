@@ -39,6 +39,7 @@ It answers `503` with `{"error"}` when the database holds no stored contract, ho
 | 17      | Days a week (`daysPerWeek` in settings), the `wall-chair-counter` equipment, and routines, dated plans, added sessions, links and workouts that use the 3 exercises that need it                              |
 | 18      | The Apple Health workout's total distance in run details (`distanceMetres`), which the iPhone app matches a run's route on                                                                                    |
 | 19      | The routines each repeating week a plan replaced took turns through (`routines` in `planHistory`), so earlier strength days keep their routine                                                                |
+| 20      | Apple Health nutrition quantities (`healthFood`) and completed strength summaries (`healthDuration` in seconds on a workout with no exercise list entries)                                                    |
 
 A request without the header counts as version 1. An older build gets `426` asking to update the app, and keeps its queued changes. byo.fitness refuses any save, from any client, that would need a version newer than the minimum it serves, so every stored record stays readable. Each load and save reads the minimum in the same transaction as the records, so a raise applies between requests, never part way through one.
 

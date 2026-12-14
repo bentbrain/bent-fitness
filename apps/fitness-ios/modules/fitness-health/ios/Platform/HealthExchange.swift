@@ -170,11 +170,17 @@ extension SyncService {
   func saveToHealth(_ input: String) async throws -> [String] {
     let request = try JSONDecoder().decode(ExchangeRequest.self, from: Data(input.utf8))
     let context = try await context(request)
-    guard let entries = request.entries else { throw LifecycleError.enrollmentChanged }
+    guard let requested = request.entries else { throw LifecycleError.enrollmentChanged }
     let source = HealthKitSource(store: health)
     var unavailable = Set<String>()
     let now = Date()
     let cutoff = context.state.cutoff
+    // Only in-range replacements can retain an existing Health copy. Moving
+    // a meal or run to before the cutoff removes the old in-range sample.
+    let entries = requested.filter { entry in
+      guard let start = entry.time(in: context.days, now: now) else { return false }
+      return start >= cutoff
+    }
     let dates = HKQuery.predicateForSamples(withStart: cutoff, end: nil, options: .strictStartDate)
     let own = HKQuery.predicateForObjects(withMetadataKey: exportKey, allowedValues: [context.scope])
     let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [dates, own])
@@ -195,7 +201,7 @@ extension SyncService {
       for entry in relevant {
         let id = syncID(context, entry, key)
         let last = existing.removeValue(forKey: id)
-        guard let value = entry.values?[key], let time = entry.time(in: context.days, now: now), time >= cutoff,
+        guard let value = entry.values?[key], let time = entry.time(in: context.days, now: now),
           version(last) < entry.revision
         else { continue }
         let unit: HKUnit = key == "calories" ? .kilocalorie() : key == "kg" ? .gramUnit(with: .kilo) : .gram()
