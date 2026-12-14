@@ -16,16 +16,21 @@ struct FitnessWatchApp: App {
   }
 }
 
+/// One shared HealthKit store across the Watch app to minimize XPC connections.
+enum WatchHealthStore {
+  static let shared = HKHealthStore()
+}
+
 @MainActor
 final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
   let coordinator = WatchSessionCoordinator()
   let run: RunWorkout
   let strength: StrengthWorkout
-  private let health = HKHealthStore()
+  private let health = WatchHealthStore.shared
 
   override init() {
-    run = RunWorkout(coordinator: coordinator)
-    strength = StrengthWorkout(coordinator: coordinator)
+    run = RunWorkout(coordinator: coordinator, health: WatchHealthStore.shared)
+    strength = StrengthWorkout(coordinator: coordinator, health: WatchHealthStore.shared)
     super.init()
     strength.bind(to: .shared)
   }
@@ -220,7 +225,8 @@ private struct WorkoutView: View {
   }
 
   private func activeWorkout(_ workout: WorkoutSnapshot.Workout, snapshot: WorkoutSnapshot) -> some View {
-    TimelineView(.periodic(from: .now, by: 1)) { context in
+    let hasLiveTimer = workout.hold != nil || hold != nil || (workout.restUntil ?? 0) > Date().timeIntervalSince1970 * 1000
+    return TimelineView(.periodic(from: .now, by: hasLiveTimer ? 1 : 30)) { context in
       let now = context.date.timeIntervalSince1970 * 1000
       let resting = (workout.restUntil ?? 0) > now
       VStack(alignment: .leading, spacing: 8) {

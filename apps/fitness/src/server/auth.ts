@@ -65,19 +65,60 @@ export function grantConnection(clientId: string, access: AgentAccess) {
   };
 }
 
+const verifiedEmailTtlMs = 60_000;
+const verifiedEmailMaxEntries = 2_000;
+const verifiedEmails = new Map<string, { email: string; at: number }>();
+const verifiedEmailInflight = new Map<string, Promise<string | null>>();
+
+/** Clears the short-lived verified-email cache, for tests that mutate fake Clerk users. */
+export function clearEligibleEmailCacheForTests() {
+  verifiedEmails.clear();
+  verifiedEmailInflight.clear();
+}
+
+async function verifiedPrimaryEmail(userId: string): Promise<string | null> {
+  const now = Date.now();
+  const cached = verifiedEmails.get(userId);
+  if (cached && now - cached.at < verifiedEmailTtlMs) return cached.email;
+  if (cached) verifiedEmails.delete(userId);
+  const inflight = verifiedEmailInflight.get(userId);
+  if (inflight) return inflight;
+  const startedAt = now;
+  const lookup = whileLimited(() => clerkClient().users.getUser(userId))
+    .then((user) => {
+      const email =
+        user.emailAddresses
+          .find(
+            (e) =>
+              e.id === user.primaryEmailAddressId &&
+              e.verification?.status === "verified",
+          )
+          ?.emailAddress.toLowerCase() ?? null;
+      if (email) {
+        if (verifiedEmails.size >= verifiedEmailMaxEntries) {
+          const oldest = verifiedEmails.keys().next().value;
+          if (oldest !== undefined) verifiedEmails.delete(oldest);
+        }
+        verifiedEmails.set(userId, { email, at: startedAt });
+      }
+      return email;
+    })
+    .finally(() => {
+      if (verifiedEmailInflight.get(userId) === lookup)
+        verifiedEmailInflight.delete(userId);
+    });
+  verifiedEmailInflight.set(userId, lookup);
+  return lookup;
+}
+
 /**
- * The verified primary email of an account with access to Fitness. A lookup
- * Clerk limits is tried again after a short wait: see `whileLimited`.
+ * The verified primary email of an account with access to Fitness. Positive
+ * verified-email lookups are cached briefly in-process with in-flight
+ * deduplication so bursts of MCP, app and photo requests don't exhaust Clerk's
+ * Backend API limit; allowlist checks still run live against the cached email.
  */
 export async function eligibleEmail(userId: string) {
-  const user = await whileLimited(() => clerkClient().users.getUser(userId));
-  const email = user.emailAddresses
-    .find(
-      (e) =>
-        e.id === user.primaryEmailAddressId &&
-        e.verification?.status === "verified",
-    )
-    ?.emailAddress.toLowerCase();
+  const email = await verifiedPrimaryEmail(userId);
   return email && (publicSignupEnabled() || allowedEmails().has(email))
     ? email
     : null;

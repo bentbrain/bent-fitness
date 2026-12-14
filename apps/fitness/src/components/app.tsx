@@ -327,15 +327,17 @@ function Account({
   const { date: selectedDate } = useSearch({ from: "/_app" });
   const settings =
     sync.settings?.kind === "settings" ? sync.settings : undefined;
-  const [now, setNow] = useState(() => Date.now());
+  const timezone = settings?.timezone ?? browserTimezone();
+  const [today, setToday] = useState(() => localDate(timezone));
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+    const syncToday = () => {
+      const current = localDate(timezone);
+      setToday((prev) => (prev === current ? prev : current));
+    };
+    syncToday();
+    const timer = setInterval(syncToday, 30000);
     return () => clearInterval(timer);
-  }, []);
-  const today = localDate(
-    settings?.timezone ?? browserTimezone(),
-    new Date(now),
-  );
+  }, [timezone]);
   const date = selectedDate || today;
   const [inputPending, setInputPending] = useState(false);
   const router = useRouter();
@@ -364,14 +366,20 @@ function Account({
   const setupPage = handoffPaths.includes(location.pathname.replace(/\/$/, ""));
   const navigation = planned || (!sync.ready && !sync.error);
   const status = saveState(sync, inputPending);
-  const account = settings && {
-    sync,
-    settings,
-    date,
-    today,
-    owner,
-    setInputPending,
-  };
+  const account = useMemo(
+    () =>
+      settings
+        ? {
+            sync,
+            settings,
+            date,
+            today,
+            owner,
+            setInputPending,
+          }
+        : undefined,
+    [settings, sync, date, today, owner],
+  );
   return (
     <AccountFrame
       navigation={navigation}

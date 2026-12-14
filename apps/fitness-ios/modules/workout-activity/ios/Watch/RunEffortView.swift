@@ -137,7 +137,7 @@ extension RunWorkout {
 }
 
 private enum RunEffortStore {
-  static let health = HKHealthStore()
+  static let health = WatchHealthStore.shared
 
   static func save(_ score: Int, for workout: HKWorkout) async throws {
     guard #available(watchOS 11.0, *) else { return }

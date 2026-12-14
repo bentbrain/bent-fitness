@@ -197,7 +197,7 @@ function FindAccount() {
     setError(null);
     const generation = session.generation();
     api
-      .loadRecords()
+      .loadRecords(generation)
       .then((result) => session.setOwner(result.owner, generation))
       .catch((e: unknown) => {
         if (!active) return;

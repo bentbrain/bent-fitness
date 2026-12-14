@@ -474,15 +474,11 @@ export function strengthSeriesKey(
   }`;
 }
 
-/**
- * The best completed set per session for each exercise, grouped by exercise,
- * measurement and sides, oldest session first. Corrections replace or hide
- * their original workouts.
- */
-export function strengthSeries(
+function collectStrengthSeries(
   records: RecordEntry[],
   links?: Settings["exerciseLinks"],
-): StrengthSeries[] {
+  targetKey?: string,
+): Map<string, StrengthSeries> {
   const workouts = trainingRecords(records)
     .flatMap((record) =>
       record.data.kind === "workout" && record.data.finishedAt
@@ -502,10 +498,11 @@ export function strengthSeries(
     const session = new Map<string, StrengthPoint>();
     for (const exercise of workout.exercises) {
       const p = exercise.prescription;
+      const key = strengthSeriesKey(p, links);
+      if (targetKey !== undefined && key !== targetKey) continue;
       const load = loadTypeOf(p);
       const best = bestSet(exercise, load === "band");
       if (!best) continue;
-      const key = strengthSeriesKey(p, links);
       const entry = series.get(key) ?? {
         key,
         name: p.name,
@@ -530,7 +527,19 @@ export function strengthSeries(
       series.set(key, entry);
     }
   }
-  return [...series.values()].sort(
+  return series;
+}
+
+/**
+ * The best completed set per session for each exercise, grouped by exercise,
+ * measurement and sides, oldest session first. Corrections replace or hide
+ * their original workouts.
+ */
+export function strengthSeries(
+  records: RecordEntry[],
+  links?: Settings["exerciseLinks"],
+): StrengthSeries[] {
+  return [...collectStrengthSeries(records, links).values()].sort(
     (a, b) =>
       (b.points.at(-1)?.date ?? "").localeCompare(
         a.points.at(-1)?.date ?? "",
@@ -612,10 +621,12 @@ export function exerciseHistory(
   settings: Pick<Settings, "exerciseLinks" | "units">,
 ): { heading: string; sessions: ExerciseHistorySession[] } {
   const key = strengthSeriesKey(p, settings.exerciseLinks);
-  const series = strengthSeries(records, settings.exerciseLinks).find(
-    (entry) => entry.key === key,
-  );
   const heading = p.mode === "seconds" ? "Longest hold" : "Best set";
+  const series = collectStrengthSeries(
+    records,
+    settings.exerciseLinks,
+    key,
+  ).get(key);
   if (!series) return { heading, sessions: [] };
   const { units } = settings;
   // Format only the visible rows. Their changes still use the full history.

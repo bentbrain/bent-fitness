@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -211,7 +212,10 @@ export function WorkoutEditor({
       // Keep the override for this session when device storage is unavailable.
     }
   }
-  const history = sync.records.filter((record) => record.id !== entry.id);
+  const history = useMemo(
+    () => sync.records.filter((record) => record.id !== entry.id),
+    [sync.records, entry.id],
+  );
   const handled = completed + skipped;
   const routine = settings.routines.find(({ id }) => id === workout.routineId);
   const kind = sessionKindOf(settings, { type: "strength", routine });

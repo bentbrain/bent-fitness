@@ -140,9 +140,13 @@ export function workoutSession(settings: Settings, workout: Workout): SessionKin
 }
 
 /** The plan part of a day: the session, or the workout in progress on that day. */
-function dayPlan(settings: Settings, records: RecordEntry[], day: string, today: string): WidgetDay["plan"] {
-  const info = dayInfo(settings, completedActivity(records), day, today);
-  const active = activeWorkout(records);
+function dayPlan(
+  settings: Settings,
+  records: RecordEntry[],
+  day: string,
+  info: ReturnType<typeof dayInfo>,
+  active: ReturnType<typeof activeWorkout>,
+): WidgetDay["plan"] {
   if (active?.data.kind === "workout" && active.data.date === day) {
     const { handled, total } = workoutProgress(active.data);
     return {
@@ -197,9 +201,14 @@ function factsLine(facts: SessionFacts): string | null {
  * session link matches the day's regular session, so when that session is
  * already done, the workout follows it as an added session in progress.
  */
-function daySessions(settings: Settings, records: RecordEntry[], day: string, today: string): WidgetSession[] {
-  const info = dayInfo(settings, completedActivity(records), day, today);
-  const active = activeWorkout(records)?.data;
+function daySessions(
+  settings: Settings,
+  records: RecordEntry[],
+  day: string,
+  info: ReturnType<typeof dayInfo>,
+  activeRecord: ReturnType<typeof activeWorkout>,
+): WidgetSession[] {
+  const active = activeRecord?.data;
   const rows = weekSessionRows(settings, info, day, records, active);
   if (active?.kind === "workout" && active.date === day && !rows.some((row) => row.state === "inProgress")) {
     rows.push({
@@ -267,15 +276,20 @@ export function widgetSnapshot(
 ): WidgetSnapshot {
   const timezone = settings.timezone;
   const today = localDate(timezone, new Date(now));
-  const days = Array.from({ length: widgetDays }, (_, index) => addDays(today, index)).map((day): WidgetDay => ({
-    day,
-    start: zonedTime(day, 0, timezone),
-    end: zonedTime(addDays(day, 1), 0, timezone),
-    plan: dayPlan(settings, records, day, today),
-    sessions: daySessions(settings, records, day, today),
-    food: dayFood(settings, records, day),
-    links: { week: link(scheme, "week", day), food: link(scheme, "food", day) },
-  }));
+  const activity = completedActivity(records);
+  const active = activeWorkout(records);
+  const days = Array.from({ length: widgetDays }, (_, index) => addDays(today, index)).map((day): WidgetDay => {
+    const info = dayInfo(settings, activity, day, today);
+    return {
+      day,
+      start: zonedTime(day, 0, timezone),
+      end: zonedTime(addDays(day, 1), 0, timezone),
+      plan: dayPlan(settings, records, day, info, active),
+      sessions: daySessions(settings, records, day, info, active),
+      food: dayFood(settings, records, day),
+      links: { week: link(scheme, "week", day), food: link(scheme, "food", day) },
+    };
+  });
   return { version: snapshotVersion, status: "signedIn", timezone, days };
 }
 

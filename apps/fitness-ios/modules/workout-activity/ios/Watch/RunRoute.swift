@@ -41,6 +41,10 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
   private var coverageInterrupted: Bool
   private var insertion: Task<Void, Never>?
   private var insertionFailed = false
+  private var bufferedLocations: [CLLocation] = []
+  private var lastFlushAt: Date = .distantPast
+  private static let batchSize = 10
+  private static let batchInterval: TimeInterval = 15
   private var permissionRequested = false
   private var permissionWaiter: CheckedContinuation<Void, Never>?
   private var permissionTimeout: Task<Void, Never>?
@@ -66,6 +70,7 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
     coverageInterrupted = recovering
     super.init()
     manager.delegate = self
+    manager.activityType = .fitness
     manager.desiredAccuracy = kCLLocationAccuracyBest
     manager.allowsBackgroundLocationUpdates = true
   }
@@ -92,6 +97,7 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
   }
 
   func pause() {
+    flushBuffer()
     activeSince = nil
   }
 
@@ -101,7 +107,9 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
   }
 
   func startLocationUpdates() {
-    guard isForeground(), !updatingLocation, locationAuthorized, manager.accuracyAuthorization == .fullAccuracy else { return }
+    guard (isForeground() || isRunning()), !updatingLocation, locationAuthorized,
+      manager.accuracyAuthorization == .fullAccuracy
+    else { return }
     updatingLocation = true
     manager.startUpdatingLocation()
   }
@@ -205,12 +213,29 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
       firstLocation = first
       didAcceptFirstLocation(first)
     }
+    bufferedLocations.append(contentsOf: accepted)
+    let shouldFlushNow =
+      !hasLocations ||
+      fixStatus != .recording ||
+      bufferedLocations.count >= Self.batchSize ||
+      newest.timestamp.timeIntervalSince(lastFlushAt) >= Self.batchInterval
+    if shouldFlushNow {
+      flushBuffer()
+    }
+  }
+
+  private func flushBuffer() {
+    guard let builder, !bufferedLocations.isEmpty else { return }
+    let batch = bufferedLocations
+    bufferedLocations.removeAll(keepingCapacity: true)
+    let newest = batch[batch.count - 1]
+    lastFlushAt = newest.timestamp
     let previous = insertion
     insertion = Task { [weak self, builder] in
       await previous?.value
       guard let self else { return }
       do {
-        try await builder.insertRouteData(accepted)
+        try await builder.insertRouteData(batch)
         if !hasLocations {
           hasLocations = true
           didStartRecording()
@@ -226,6 +251,7 @@ final class RunRoute: NSObject, CLLocationManagerDelegate {
   }
 
   func drain() async {
+    flushBuffer()
     await insertion?.value
   }
 

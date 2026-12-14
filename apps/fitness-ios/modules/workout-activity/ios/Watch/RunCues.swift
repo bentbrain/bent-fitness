@@ -153,11 +153,12 @@ extension RunWorkout {
 
   /// Wakes iPhone every `phoneWakeSeconds` while a run with Voice on records,
   /// so iPhone answers the next cue straight away and it plays in the runner's
-  /// headphones rather than on this Watch.
-  func keepPhoneReady() {
+  /// headphones rather than on this Watch. Pass `force: true` when starting a run
+  /// so iPhone wakes before the first step announcement.
+  func keepPhoneReady(force: Bool = false) {
     guard voice, let scope = plan?.voiceScope else { return }
     let now = ProcessInfo.processInfo.systemUptime
-    guard now - lastPhoneWake >= Self.phoneWakeSeconds else { return }
+    guard force || now - lastPhoneWake >= Self.phoneWakeSeconds else { return }
     lastPhoneWake = now
     WatchConnection.shared.wakeForCues(scope: scope)
   }

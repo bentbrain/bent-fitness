@@ -184,6 +184,34 @@ const add = {
   openWorldHint: false,
 };
 const replace = { ...add, destructiveHint: true };
+const baseProposalInput = planProposalSchema
+  .extend({
+    requestId: requestId.optional(),
+    dryRun: z.boolean().optional(),
+  })
+  .strict();
+
+function buildProposalInput(withProfile: boolean, withCustom: boolean) {
+  return baseProposalInput.omit({
+    ...(withProfile ? {} : { profile: true as const }),
+    ...(withCustom ? {} : { customExercises: true as const }),
+  });
+}
+
+type ProposalInputSchema = ReturnType<typeof buildProposalInput>;
+const proposalInputs = new Map<string, ProposalInputSchema>();
+function proposalInputSchema(): ProposalInputSchema {
+  const withProfile = planningProfileSaved();
+  const withCustom = customExercisesSaved();
+  const key = `${withProfile ? 1 : 0}:${withCustom ? 1 : 0}`;
+  let cached = proposalInputs.get(key);
+  if (!cached) {
+    cached = buildProposalInput(withProfile, withCustom);
+    proposalInputs.set(key, cached);
+  }
+  return cached;
+}
+
 const schemaVersion = "1.3.0";
 
 function reply(value: Record<string, unknown>): CallToolResult {
@@ -749,23 +777,13 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
     // Strict, so a field this connection isn't offered fails the call
     // instead of being dropped. The planning profile and custom exercises
     // are offered once Fitness can save them.
-    const proposalInput = planProposalSchema
-      .extend({
-        requestId: requestId.optional(),
-        dryRun: z.boolean().optional(),
-      })
-      .strict()
-      .omit({
-        ...(planningProfileSaved() ? {} : { profile: true as const }),
-        ...(customExercisesSaved() ? {} : { customExercises: true as const }),
-      });
     server.registerTool(
       "fitness_propose_plan",
       {
         title: "Propose a training plan",
         description:
           "Draft a plan for the owner to accept. Use dryRun to check sessions and replacements without saving. To save, send a request ID. Use additionalSessions to add sessions alongside the plan, datedRuns to replace the regular session on specific dates, and sessionChanges to remove sessions already added to a date.",
-        inputSchema: proposalInput,
+        inputSchema: proposalInputSchema(),
         annotations: add,
       },
       (input) => run(() => proposePlan(owner, access, input)),

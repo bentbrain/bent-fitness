@@ -17,9 +17,11 @@ async function eraseFitnessData(owner: string, state?: string) {
   await transaction(async (sql) => {
     await sql`SET LOCAL lock_timeout = '5s'`;
     await sql`SET LOCAL statement_timeout = '15s'`;
-    // The account INSERT trigger takes the same lock, so a write either
-    // finishes before erasure or sees the digest and cannot recreate data.
+    // The account INSERT trigger takes the same advisory lock for new accounts,
+    // and locking the existing account row serializes writes that skip INSERT.
+    // Every write either finishes before erasure or sees the digest.
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${owner}, 171141942))`;
+    await sql`SELECT owner_id FROM ${relation(sql, "fitness_accounts")} WHERE owner_id=${owner} FOR UPDATE`;
     // This erasure removes the account's photo objects once it commits.
     await sql`SELECT set_config('fitness.photo_objects', 'removed', true)`;
     await sql`INSERT INTO ${relation(sql, "fitness_account_deletions")}(owner_digest) VALUES(sha256(convert_to(${owner}, 'UTF8'))) ON CONFLICT DO NOTHING`;

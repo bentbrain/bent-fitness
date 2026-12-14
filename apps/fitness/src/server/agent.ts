@@ -110,9 +110,10 @@ import {
   ConnectionEntryDenied,
   connectionEntryUnavailable,
   connectionRemovalUnavailable,
-  loadRecords,
+  loadAccountRecords,
+  loadRecordsFiltered,
   loadServed,
-  pendingProposal,
+  loadTrainingPlanState,
   proposalById,
 } from "./store";
 import type { AccountChange } from "./store";
@@ -367,11 +368,43 @@ export async function getDay(
     view?: "food-summary";
   },
 ) {
-  const a = account(await loadRecords(owner));
+  if (input.view === "food-summary" && input.sections)
+    throw new AgentError("Choose the food summary or specific day sections.");
+  const sectionSet = input.sections ? new Set(input.sections) : null;
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const date = input.date ?? today;
+    if (input.view === "food-summary") {
+      return {
+        kinds: ["meal"],
+        from: date < "0000-01-15" ? date : addDays(date, -14),
+        to: date,
+      };
+    }
+    if (sectionSet) {
+      const kinds: Entity["kind"][] = [];
+      if (sectionSet.has("food")) kinds.push("meal");
+      if (sectionSet.has("weight")) kinds.push("weight");
+      if (sectionSet.has("workouts")) kinds.push("workout");
+      if (sectionSet.has("runs")) kinds.push("run");
+      if (!kinds.length) return null;
+      return {
+        kinds,
+        from: date,
+        to: date,
+        includeWorkoutCorrections: sectionSet.has("workouts"),
+      };
+    }
+    return {
+      kinds: ["meal", "weight", "workout", "run"],
+      from: date,
+      to: date,
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(records);
   const date = input.date ?? a.today;
   if (input.view === "food-summary") {
-    if (input.sections)
-      throw new AgentError("Choose the food summary or specific day sections.");
     const { meals, ...nutrition } = food(a, date);
     const nextStep = proteinNudge(a, date);
     return {
@@ -380,27 +413,26 @@ export async function getDay(
       ...(nextStep ? { nextStep } : {}),
     };
   }
-  if (input.sections) {
-    const sections = new Set(input.sections);
+  if (sectionSet) {
     const { today, timezone, units, targets, trackedNutrients } = summary(a);
     const activity =
-      sections.has("workouts") || sections.has("runs")
+      sectionSet.has("workouts") || sectionSet.has("runs")
         ? training(a, date)
         : null;
     return {
       date,
       today,
       timezone,
-      ...(sections.has("food")
+      ...(sectionSet.has("food")
         ? { targets, trackedNutrients, food: food(a, date) }
         : {}),
-      ...(sections.has("plan") ? { plan: plan(a, date, access.plan) } : {}),
-      ...(sections.has("weight") ? { weight: weightOn(a, date) } : {}),
-      ...(activity && sections.has("workouts")
+      ...(sectionSet.has("plan") ? { plan: plan(a, date, access.plan) } : {}),
+      ...(sectionSet.has("weight") ? { weight: weightOn(a, date) } : {}),
+      ...(activity && sectionSet.has("workouts")
         ? { workouts: activity.workouts }
         : {}),
-      ...(activity && sections.has("runs") ? { runs: activity.runs } : {}),
-      ...(activity || sections.has("weight") ? { units } : {}),
+      ...(activity && sectionSet.has("runs") ? { runs: activity.runs } : {}),
+      ...(activity || sectionSet.has("weight") ? { units } : {}),
     };
   }
   return {
@@ -427,21 +459,41 @@ export async function getHistory(
   owner: string,
   input: { from: string; to?: string },
 ) {
-  const a = account(await loadRecords(owner));
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const to = input.to ?? today;
+    historySpan(input.from, to);
+    return {
+      kinds: ["meal", "weight", "workout", "run"],
+      from: input.from,
+      to,
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(records);
   const to = input.to ?? a.today;
   const span = historySpan(input.from, to);
+  const byDate = new Map<string, RecordEntry[]>();
+  for (const record of trainingRecords(a.records)) {
+    if ("date" in record.data) {
+      const list = byDate.get(record.data.date);
+      if (list) list.push(record);
+      else byDate.set(record.data.date, [record]);
+    }
+  }
   const days = [];
   for (let offset = 0; offset < span; offset++) {
     const date = addDays(input.from, offset);
-    const { workouts, runs } = training(a, date);
-    const eaten = food(a, date);
+    const dayAccount: Account = { ...a, records: byDate.get(date) ?? [] };
+    const { workouts, runs } = training(dayAccount, date);
+    const eaten = food(dayAccount, date);
     days.push({
       date,
       plan: plan(a, date, false)?.type ?? null,
       ...eaten.totals,
       recordedIn: eaten.recordedIn,
       meals: eaten.meals.length,
-      weight: weightOn(a, date)?.display ?? null,
+      weight: weightOn(dayAccount, date)?.display ?? null,
       workouts: workouts.map((w) => `${w.name} (${w.status})`),
       runs: runs.map((r) => `${r.distanceKm} km in ${r.minutes} min`),
     });
@@ -453,7 +505,13 @@ export async function getProteinSummary(
   owner: string,
   input: { from: string; to?: string },
 ) {
-  const a = account(await loadRecords(owner));
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const to = input.to ?? today;
+    historySpan(input.from, to);
+    return { kinds: ["meal"], from: input.from, to };
+  });
+  const a = account(records);
   const to = input.to ?? a.today;
   const days = historySpan(input.from, to);
   const proteinByDay = new Map<string, number>();
@@ -497,9 +555,20 @@ export async function getWeeklyTraining(
   owner: string,
   input: { date?: string; weeks?: number },
 ) {
-  const a = account(await loadRecords(owner));
-  const date = input.date ?? a.today;
   const weeks = input.weeks ?? 1;
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const date = input.date ?? today;
+    const monday = weekStartFor(date, weeks);
+    return {
+      kinds: ["workout", "run"],
+      from: addDays(monday, -(weeks - 1) * 7),
+      to: addDays(monday, 6),
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(records);
+  const date = input.date ?? a.today;
   const monday = weekStartFor(date, weeks);
   const settings = a.settings;
   const summaries = weeklySummary(
@@ -536,9 +605,23 @@ export async function getTrends(
   owner: string,
   input: { to?: string; weeks?: number },
 ) {
-  const a = account(await loadRecords(owner));
-  const to = input.to ?? a.today;
   const weeks = input.weeks ?? 4;
+  const recordsLoaded = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const to = input.to ?? today;
+    if (to > today || to < addDays("0000-01-01", weeks * 7 - 1))
+      throw new AgentError(
+        "Choose an end date up to today with room for the requested weeks.",
+      );
+    return {
+      kinds: ["meal", "weight", "workout", "run"],
+      from: addDays(to, -(weeks * 7 - 1)),
+      to,
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(recordsLoaded);
+  const to = input.to ?? a.today;
   if (to > a.today || to < addDays("0000-01-01", weeks * 7 - 1))
     throw new AgentError(
       "Choose an end date up to today with room for the requested weeks.",
@@ -625,7 +708,14 @@ function savedMeals(records: RecordEntry[]) {
 }
 
 export async function listSavedMeals(owner: string) {
-  return { savedMeals: savedMeals(await loadRecords(owner)) };
+  return {
+    savedMeals: savedMeals(
+      await loadRecordsFiltered(owner, {
+        includeSettings: false,
+        kinds: ["regular"],
+      }),
+    ),
+  };
 }
 
 type DateRange = { from?: string; to?: string };
@@ -764,7 +854,11 @@ export async function searchMeals(
   const words = input.match
     ? mealSearchWords(query).filter((word) => !mealSearchFillers.has(word))
     : [];
-  const records = await loadRecords(owner);
+  const records = await loadRecordsFiltered(owner, {
+    includeSettings: false,
+    kinds: [source === "saved" ? "regular" : "meal"],
+    ...(source === "logged" ? { from: range.from, to: range.to } : {}),
+  });
   const rows = records.flatMap((record) => {
     const { id, data } = record;
     if (source === "saved" && data.kind === "regular") {
@@ -854,7 +948,15 @@ export async function searchWorkouts(
   if (includeSets && !hasExercise)
     throw new AgentError("Name an exercise or give its ID to include sets.");
   const range = dateRange(input);
-  const a = account(await loadRecords(owner));
+  const a = account(
+    await loadRecordsFiltered(owner, {
+      includeSettings: true,
+      kinds: ["workout"],
+      from: range.from,
+      to: range.to,
+      includeWorkoutCorrections: true,
+    }),
+  );
   const links = a.settings?.exerciseLinks;
   const rows = trainingRecords(a.records).flatMap(({ id, data }) => {
     if (
@@ -942,7 +1044,21 @@ export async function listSchedule(
     throw new AgentError(
       "Session details require training plan access. List sessions without includeDetails, or reconnect with training plan access.",
     );
-  const a = account(await loadRecords(owner));
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const from = input.from ?? today;
+    const to =
+      input.to ?? (from > "9999-12-25" ? "9999-12-31" : addDays(from, 6));
+    historySpan(from, to);
+    if (!settings) return null;
+    return {
+      kinds: ["workout", "run"],
+      from,
+      to,
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(records);
   const from = input.from ?? a.today;
   const to =
     input.to ?? (from > "9999-12-25" ? "9999-12-31" : addDays(from, 6));
@@ -1269,7 +1385,20 @@ export function addMeals(
     );
     if (references && !access.read)
       throw new AgentError("Read access is required to log a meal by ID.");
-    const records = references || !input.date ? await change.records() : [];
+    const referencedIds = input.meals.flatMap((meal) =>
+      "loggedMealId" in meal
+        ? [meal.loggedMealId]
+        : "savedMealId" in meal
+          ? [meal.savedMealId]
+          : [],
+    );
+    const records =
+      references || !input.date
+        ? await change.recordsFiltered({
+            includeSettings: !input.date,
+            ids: referencedIds,
+          })
+        : [];
     const date = input.date ?? account(records).today;
     const added = [];
     for (const item of input.meals) {
@@ -1345,7 +1474,12 @@ export function addMeals(
     const receipt = { date, added };
     const undoEntries = added.map(({ id, revision }) => ({ id, revision }));
     if (!access.read) return { full: receipt, receipt, undoEntries };
-    const current = account(await change.records());
+    const current = account(
+      await change.recordsFiltered({
+        includeSettings: true,
+        kinds: ["meal", "regular"],
+      }),
+    );
     const saveSuggestions = mealSaveSuggestions(current, date, added);
     return {
       full: {
@@ -1371,9 +1505,17 @@ export function updateMeal(
   } & MealChange,
 ) {
   return once(owner, access, "update_meal", input, async (change) => {
-    const record = find(account(await change.records()), access, input, [
-      "meal",
-    ]);
+    const record = find(
+      account(
+        await change.recordsFiltered({
+          includeSettings: false,
+          ids: [input.id],
+        }),
+      ),
+      access,
+      input,
+      ["meal"],
+    );
     if (record.data.kind !== "meal") throw new Error("Expected a meal.");
     const data = parsed(mealSchema, {
       ...changedMeal(record.data, input),
@@ -1388,7 +1530,17 @@ export function updateMeal(
     return {
       full: {
         updated: saved ? mealView(saved) : null,
-        food: food(account(await change.records()), data.date),
+        food: food(
+          account(
+            await change.recordsFiltered({
+              includeSettings: true,
+              kinds: ["meal"],
+              from: data.date,
+              to: data.date,
+            }),
+          ),
+          data.date,
+        ),
       },
       receipt: {
         updated: saved ? { id: saved.id, revision: saved.revision } : null,
@@ -1403,9 +1555,14 @@ export function deleteEntries(
   input: { requestId: string; entries: { id: string; revision: number }[] },
 ) {
   return once(owner, access, "delete_entries", input, async (change) => {
-    const a = account(await change.records());
     if (new Set(input.entries.map((e) => e.id)).size !== input.entries.length)
       throw new AgentError("List each entry once.");
+    const a = account(
+      await change.recordsFiltered({
+        includeSettings: false,
+        ids: input.entries.map((e) => e.id),
+      }),
+    );
     const kinds: Entity["kind"][] = ["meal", "regular", "run", "weight"];
     // Without read access, a failed batch names no entry, so it does not show
     // which of the other entries still exist.
@@ -1449,7 +1606,12 @@ export function undoLastAddition(
       throw new AgentError(
         "There is no recent addition from this connection to undo.",
       );
-    const a = account(await change.records());
+    const a = account(
+      await change.recordsFiltered({
+        includeSettings: false,
+        ids: batch.entries.map((e) => e.id),
+      }),
+    );
     const records = batch.entries.map((entry) =>
       find(a, access, entry, ["meal", "regular", "run"]),
     );
@@ -1472,7 +1634,28 @@ export function logWeight(
   },
 ) {
   return once(owner, access, "log_weight", input, async (change) => {
-    const a = account(await change.records());
+    let initialRecords: RecordEntry[];
+    if (input.date) {
+      initialRecords = await change.recordsFiltered({
+        includeSettings: true,
+        kinds: ["weight"],
+        from: input.date,
+        to: input.date,
+      });
+    } else {
+      const settingsOnly = await change.recordsFiltered({
+        includeSettings: true,
+      });
+      const today = account(settingsOnly).today;
+      const weights = await change.recordsFiltered({
+        includeSettings: false,
+        kinds: ["weight"],
+        from: today,
+        to: today,
+      });
+      initialRecords = [...settingsOnly, ...weights];
+    }
+    const a = account(initialRecords);
     const date = input.date ?? a.today;
     const unit = input.unit ?? a.settings?.units ?? "kg";
     const data = parsed(weightSchema, {
@@ -1483,8 +1666,9 @@ export function logWeight(
     const existing = a.records.find(
       (r) => r.data.kind === "weight" && r.data.date === date,
     );
+    let saved: RecordEntry | null = null;
     try {
-      await change.save(
+      saved = await change.save(
         existing ? changed(existing, existing.revision, data) : created(data),
       );
     } catch (error) {
@@ -1497,12 +1681,16 @@ export function logWeight(
       weight: { kg: round(data.kg) },
     };
     if (!access.read) return { full: receipt, receipt };
+    const afterRecords = [
+      ...a.records.filter((r) => r.id === settingsId),
+      ...(saved ? [saved] : []),
+    ];
     return {
       full: {
         date,
         replacedKg:
           existing?.data.kind === "weight" ? round(existing.data.kg) : null,
-        weight: weightOn(account(await change.records()), date),
+        weight: weightOn(account(afterRecords), date),
       },
       receipt,
     };
@@ -1629,7 +1817,19 @@ function paceComparison(
 }
 
 export async function reviewRuns(owner: string, input: { date?: string }) {
-  const a = account(await loadRecords(owner));
+  const records = await loadAccountRecords(owner, (settings) => {
+    const today = localDate(settings?.timezone ?? "UTC");
+    const date = input.date ?? today;
+    const monday = weekStartFor(date);
+    if (!settings) return null;
+    return {
+      kinds: ["run", "workout"],
+      from: monday,
+      to: addDays(monday, 6),
+      includeWorkoutCorrections: true,
+    };
+  });
+  const a = account(records);
   const date = input.date ?? a.today;
   const monday = weekStartFor(date);
   const settings = a.settings;
@@ -1678,7 +1878,14 @@ export function addSavedMeals(
   // Skipping meals already saved would show a write-only connection which
   // ones exist, so it checks only the meals in its own request.
   return once(owner, access, "add_saved_meals", input, async (change) => {
-    const existing = access.read ? savedMeals(await change.records()) : [];
+    const existing = access.read
+      ? savedMeals(
+          await change.recordsFiltered({
+            includeSettings: false,
+            kinds: ["regular"],
+          }),
+        )
+      : [];
     const added = [];
     const alreadySaved = [];
     for (const meal of input.savedMeals) {
@@ -1706,7 +1913,12 @@ export function addSavedMeals(
         ? {
             added,
             alreadySaved,
-            savedMeals: savedMeals(await change.records()),
+            savedMeals: savedMeals(
+              await change.recordsFiltered({
+                includeSettings: false,
+                kinds: ["regular"],
+              }),
+            ),
           }
         : { added },
       receipt: { added },
@@ -1726,9 +1938,17 @@ export function updateSavedMeal(
   } & MealChange,
 ) {
   return once(owner, access, "update_saved_meal", input, async (change) => {
-    const record = find(account(await change.records()), access, input, [
-      "regular",
-    ]);
+    const record = find(
+      account(
+        await change.recordsFiltered({
+          includeSettings: false,
+          ids: [input.id],
+        }),
+      ),
+      access,
+      input,
+      ["regular"],
+    );
     if (record.data.kind !== "regular")
       throw new Error("Expected a saved meal.");
     const next = changedMeal(record.data, input);
@@ -1773,7 +1993,7 @@ export function updateFoodTargets(
   },
 ) {
   return once(owner, access, "update_food_targets", input, async (change) => {
-    const a = account(await change.records());
+    const a = account(await change.recordsFiltered({ includeSettings: true }));
     const record = a.records.find((r) => r.id === settingsId);
     if (!a.settings || !record)
       throw new AgentError(
@@ -1802,9 +2022,10 @@ export function updateFoodTargets(
       );
     }
     const data = parsed(settingsSchema, next);
-    if (!sameData(data, a.settings))
-      await change.save(changed(record, record.revision, data));
-    const after = account(await change.records());
+    const saved = sameData(data, a.settings)
+      ? record
+      : await change.save(changed(record, record.revision, data));
+    const after = account(saved ? [saved] : [{ ...record, data }]);
     return {
       full: {
         targets: summary(after).targets,
@@ -1832,7 +2053,7 @@ export function updateRunCues(
       throw new AgentError(
         "byo.fitness can't save this choice yet. Change it after the next byo.fitness update.",
       );
-    const a = account(await change.records());
+    const a = account(await change.recordsFiltered({ includeSettings: true }));
     const record = a.records.find((r) => r.id === settingsId);
     if (!a.settings || !record)
       throw new AgentError(
@@ -1946,10 +2167,9 @@ function reviewUrl() {
 
 /** The current training plan, planning profile and any pending proposal. */
 export async function getTrainingPlan(owner: string) {
-  const a = account(await loadRecords(owner));
-  const pending = await pendingProposal(owner);
+  const { records, pending, contract } = await loadTrainingPlanState(owner);
+  const a = account(records);
   const settings = a.settings;
-  const contract = await minimumAppContract();
   return {
     today: a.today,
     units: a.settings?.units ?? "kg",
@@ -2202,7 +2422,13 @@ export async function proposePlan(
       const plan = storePlan(proposal);
       const contract = await change.contract();
       const { check } = checkProposal(
-        account(await change.records()),
+        account(
+          await change.recordsFiltered({
+            includeSettings: true,
+            kinds: ["run", "workout"],
+            includeWorkoutCorrections: true,
+          }),
+        ),
         plan,
         contract,
         access,

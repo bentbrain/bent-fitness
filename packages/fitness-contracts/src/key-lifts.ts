@@ -99,13 +99,11 @@ function changeOf(
 /** The colour of the session a lift was last done in. */
 function liftKind(
   settings: Settings,
-  records: RecordEntry[],
+  workoutsById: Map<string, RecordEntry["data"]>,
   series: StrengthSeries,
 ): SessionKind {
   const workoutId = series.points.at(-1)?.workoutId;
-  const workout = trainingRecords(records).find(
-    (record) => record.id === workoutId,
-  )?.data;
+  const workout = workoutId ? workoutsById.get(workoutId) : undefined;
   return workout?.kind === "workout"
     ? resultKindOf(settings, workout)
     : "other";
@@ -122,6 +120,10 @@ function strengthLifts(
   today: string,
 ): KeyLift[] {
   const start = windowStart(today);
+  const workoutsById = new Map<string, RecordEntry["data"]>();
+  for (const record of trainingRecords(records))
+    if (record.data.kind === "workout")
+      workoutsById.set(record.id, record.data);
   return strengthSeries(records, settings.exerciseLinks).flatMap((series) => {
     const points = series.points.filter(
       (point) => point.date >= start && point.date <= today,
@@ -136,7 +138,7 @@ function strengthLifts(
       {
         key: series.key,
         name: series.name,
-        kind: liftKind(settings, records, series),
+        kind: liftKind(settings, workoutsById, series),
         value,
         ...(change
           ? { change: { text: change.text, better: change.better } }

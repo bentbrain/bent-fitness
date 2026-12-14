@@ -569,6 +569,9 @@ describe.skipIf(!configured)("app API", () => {
     expect((await body(uninvited)).code).toBe("not_invited");
 
     fake.usersDown = true;
+    const { clearEligibleEmailCacheForTests } =
+      await import("../src/server/auth");
+    clearEligibleEmailCacheForTests();
     const down = await load(token());
     expect(down.status).toBe(503);
     expect((await body(down)).code).toBe("auth_unavailable");
@@ -579,6 +582,7 @@ describe.skipIf(!configured)("app API", () => {
 
     // A user lookup that never answers ends at the authentication deadline.
     api.setAppTimingForTests({ authMs: 200 });
+    clearEligibleEmailCacheForTests();
     fake.usersStall = new Promise(() => undefined);
     try {
       const stalled = await load(token());
