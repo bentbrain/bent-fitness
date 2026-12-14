@@ -44,6 +44,7 @@ export function GuidesHome() {
         <div className="bg-graphite text-ink-foreground">
           <div className="relative mx-auto max-w-page px-gutter py-9 sm:py-14">
             <Ket
+              onInk
               expression="wink"
               size={148}
               className="absolute top-1/2 right-[17%] hidden translate-x-1/2 -translate-y-1/2 md:block"

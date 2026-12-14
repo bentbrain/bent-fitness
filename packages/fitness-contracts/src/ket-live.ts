@@ -12,18 +12,12 @@ import type { KetExpression } from "./ket";
 /** Closed-eye flags, then X, Y and angle in degrees for each drawing slot. */
 export type KetFrame = readonly number[];
 
-const ink = "#10151A";
-const cyan = "#50E7F5";
-
 /**
- * A fixed camera frames every pose and action on the cyan tile, so the ink
- * runner reads on light and dark surfaces. The rig's Y axis points up, with
- * the floor at 0.
+ * A fixed camera keeps the feet planted across poses. The rig's Y axis
+ * points up, with the floor at 0. Each surface supplies its own colours.
  */
 export const ketView = {
   size: 660,
-  radius: 151.8,
-  tile: cyan,
   origin: "translate(330 589.1) scale(1 -1)",
 } as const;
 
@@ -73,7 +67,6 @@ export function ketParts(frame: KetFrame, blink = 0) {
       slot,
       d: art[id] ?? "",
       transform: `translate(${x} ${y}) rotate(${angle})`,
-      fill: eye === undefined ? ink : cyan,
       eye: eye !== undefined,
     };
   });

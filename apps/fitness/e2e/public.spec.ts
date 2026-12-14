@@ -44,7 +44,7 @@ test("fails closed without provider configuration and serves installation assets
       expect.objectContaining({ src: "/icon-512.png", sizes: "512x512" }),
     ]),
   });
-  const mascot = page.locator("[data-ket=default]");
+  const mascot = page.locator("[data-ket=default]:visible");
   await expect(mascot).toBeVisible();
   await expect
     .poll(() =>
@@ -53,33 +53,42 @@ test("fails closed without provider configuration and serves installation assets
       ),
     )
     .toBe(128);
-  const artwork = await mascot.evaluate((image) => {
-    if (!(image instanceof HTMLImageElement)) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const pixel = (x: number, y: number) => {
-      const i = 4 * (y * canvas.width + x);
-      return [...data.slice(i, i + 4)];
-    };
-    return {
-      corner: pixel(0, 0),
-      tile: pixel(64, 14),
-      head: pixel(64, 36),
-      eye: pixel(78, 35),
-      leg: pixel(34, 78),
-    };
-  });
-  expect(artwork).toEqual({
+  const pixels = () =>
+    mascot.evaluate((image) => {
+      if (!(image instanceof HTMLImageElement)) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const pixel = (x: number, y: number) => {
+        const i = 4 * (y * canvas.width + x);
+        return [...data.slice(i, i + 4)];
+      };
+      return {
+        corner: pixel(0, 0),
+        aboveHead: pixel(64, 14),
+        head: pixel(64, 36),
+        eye: pixel(78, 35),
+        leg: pixel(34, 78),
+      };
+    });
+  expect(await pixels()).toEqual({
     corner: [0, 0, 0, 0],
-    tile: [80, 231, 245, 255],
+    aboveHead: [0, 0, 0, 0],
     head: [16, 21, 26, 255],
     eye: [80, 231, 245, 255],
     leg: [16, 21, 26, 255],
+  });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(pixels).toEqual({
+    corner: [0, 0, 0, 0],
+    aboveHead: [0, 0, 0, 0],
+    head: [80, 231, 245, 255],
+    eye: [16, 21, 26, 255],
+    leg: [80, 231, 245, 255],
   });
   const runner = page.locator("svg[data-ket-live=default]");
   await expect(runner).toBeHidden();
@@ -87,6 +96,10 @@ test("fails closed without provider configuration and serves installation assets
   await expect(runner).toBeVisible();
   await expect(mascot).toBeHidden();
   const limb = runner.locator("path").first();
+  await expect(runner.locator("rect")).toHaveCount(0);
+  await expect(limb).toHaveCSS("fill", "rgb(80, 231, 245)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(limb).toHaveCSS("fill", "rgb(16, 21, 26)");
   const original = await limb.getAttribute("transform");
   await runner.click();
   await expect.poll(() => limb.getAttribute("transform")).not.toBe(original);
@@ -119,7 +132,7 @@ test("Bounce keeps the still when the motion module is unavailable", async ({
   await page.route("**/*ket-live*", (route) => route.abort());
   await page.goto("/");
   await failed;
-  await expect(page.locator("[data-ket=default]")).toBeVisible();
+  await expect(page.locator("[data-ket=default]:visible")).toBeVisible();
   await expect(page.locator("[data-ket-live=default]")).toBeHidden();
 });
 

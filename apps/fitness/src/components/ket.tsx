@@ -11,7 +11,13 @@ import nudge from "@bent/fitness-contracts/ket-assets/ket-nudge.png";
 import focus from "@bent/fitness-contracts/ket-assets/ket-focus.png";
 import rest from "@bent/fitness-contracts/ket-assets/ket-rest.png";
 import celebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate.png";
-import wink from "./ket-wink.png";
+import wink from "@bent/fitness-contracts/ket-assets/ket-wink.png";
+import cyanWink from "./ket-wink.png";
+import cyanDefault from "@bent/fitness-contracts/ket-assets/ket-default-cyan.png";
+import cyanNudge from "@bent/fitness-contracts/ket-assets/ket-nudge-cyan.png";
+import cyanFocus from "@bent/fitness-contracts/ket-assets/ket-focus-cyan.png";
+import cyanRest from "@bent/fitness-contracts/ket-assets/ket-rest-cyan.png";
+import cyanCelebrate from "@bent/fitness-contracts/ket-assets/ket-celebrate-cyan.png";
 
 /** The animation module, loaded once motion is allowed. */
 type Live = {
@@ -44,8 +50,17 @@ const assets: Record<KetExpression, string> = {
   celebrate,
 };
 
+const cyanAssets: Record<KetExpression, string> = {
+  default: cyanDefault,
+  nudge: cyanNudge,
+  focus: cyanFocus,
+  rest: cyanRest,
+  wink: cyanWink,
+  celebrate: cyanCelebrate,
+};
+
 /**
- * Bounce, the Fitness mascot. Decorative artwork: the surrounding labels
+ * Bounce, the byo.fitness runner. Decorative artwork: the surrounding labels
  * carry the state and action. With `motion`, Bounce moves between poses
  * through its drawn actions and blinks, unless the system asks for reduced
  * motion; a click or tap makes it jump.
@@ -54,12 +69,15 @@ export function Ket({
   expression = "default",
   size = 28,
   motion = false,
+  onInk = false,
   continuous = false,
   className,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
+  /** A permanently dark panel, including in the light theme. */
+  onInk?: boolean;
   continuous?: boolean;
   className?: string;
 }) {
@@ -68,22 +86,34 @@ export function Ket({
     sizes[size],
     className,
   );
-  const image = (
+  const still = (cyan: boolean) => (
     <img
       data-slot={motion ? "ket-image" : "ket"}
-      className={motion ? "block size-full" : root}
+      className={cn(
+        motion ? "size-full" : root,
+        !onInk && (cyan ? "hidden dark:block" : "dark:hidden"),
+      )}
       data-ket={expression}
-      src={assets[expression]}
+      src={(cyan ? cyanAssets : assets)[expression]}
       width={size}
       height={size}
       alt=""
     />
+  );
+  const image = onInk ? (
+    still(true)
+  ) : (
+    <>
+      {still(false)}
+      {still(true)}
+    </>
   );
   return motion ? (
     <LiveKet
       expression={expression}
       size={size}
       continuous={continuous}
+      onInk={onInk}
       className={className}
     >
       {image}
@@ -118,12 +148,14 @@ function LiveKet({
   expression,
   size,
   continuous,
+  onInk,
   className,
   children,
 }: {
   expression: KetExpression;
   size: KetSize;
   continuous: boolean;
+  onInk: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -222,6 +254,8 @@ function LiveKet({
 
   const parts = live?.module.ketParts(live.animation.frame());
   const view = live?.module.ketView;
+  const eyes = onInk ? "fill-graphite" : "fill-emphasis-foreground";
+  const body = onInk ? "fill-volt" : "fill-emphasis";
   return (
     <span
       data-slot="ket"
@@ -247,19 +281,13 @@ function LiveKet({
             wake.current?.();
           }}
         >
-          <rect
-            width={view.size}
-            height={view.size}
-            rx={view.radius}
-            fill={view.tile}
-          />
           <g ref={figure} transform={view.origin}>
             {parts.map((part) => (
               <path
                 key={part.slot}
                 d={part.d}
                 transform={part.transform}
-                fill={part.fill}
+                className={part.eye ? eyes : body}
               />
             ))}
           </g>

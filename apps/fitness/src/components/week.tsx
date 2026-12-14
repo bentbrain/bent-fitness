@@ -196,11 +196,12 @@ function Session({
           ))}
         </svg>
         <Ket
+          onInk
           expression={expression}
           motion
           continuous
           size={112}
-          className="absolute top-1/2 right-[14%] -z-10 size-[78px] translate-x-1/2 -translate-y-1/2 sm:right-[17%] sm:size-28"
+          className="absolute top-1/2 right-[14%] -z-10 size-[94px] translate-x-1/2 -translate-y-1/2 sm:right-[17%] sm:size-34"
         />
         <div className="max-w-[69%]">
           <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[.09em] text-volt uppercase">

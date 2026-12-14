@@ -212,9 +212,13 @@ test("main navigation preserves the selected day and the date picker adds browse
     "Mon 5 Jan",
   );
   await expect(page.locator("[data-slot=page-title] h1")).toHaveText("Week");
-  await expect(
-    page.locator("[data-slot=now-panel] [data-ket-live]"),
-  ).toHaveCount(1);
+  const runner = page.locator("[data-slot=now-panel] [data-ket-live]");
+  await expect(runner).toBeVisible();
+  await expect(runner.locator("rect")).toHaveCount(0);
+  await expect(runner.locator("path").first()).toHaveCSS(
+    "fill",
+    "rgb(80, 231, 245)",
+  );
   await page.getByRole("link", { name: "Food", exact: true }).click();
   await expect(page).toHaveURL(/\/food\?date=2026-01-05$/);
   await expect(page.getByRole("link", { name: /^Back to today/ })).toHaveCount(

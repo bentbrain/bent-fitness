@@ -13,11 +13,11 @@
  * This script writes:
  * - packages/fitness-contracts/assets/ket/bounce.json, the compact drawings
  *   and actions the website and iPhone app play;
- * - ket-<expression>.png, 128 px stills on the cyan tile;
+ * - ket-<expression>.png and -cyan.png, transparent stills for light and dark surfaces;
  * - ket-<expression>-template.png, 128 px black silhouettes with the eyes cut
  *   out, for tinted system images;
- * - ket-<expression>-watch.png, 8 × 4 sheets of 104 px frames on the cyan
- *   tile: the held pose with one blink at frames 25 and 26, played at 16 fps
+ * - ket-<expression>-watch.png, 8 × 4 sheets of transparent 104 px frames
+ *   for the dark Watch screen: the held pose with one blink at frames 25 and 26, played at 16 fps
  *   forwards or in reverse;
  * - apps/fitness/src/components/ket-wink.png, the guides header's 592 px wink.
  */
@@ -81,17 +81,22 @@ const { ketHeldFrame, ketParts, ketView } = await import(
 );
 
 /** The scene as SVG markup, as the components draw it. */
-function markup(frame, size, { template = false, shut = 0 } = {}) {
+function markup(
+  frame,
+  size,
+  { template = false, shut = 0, cyan = false } = {},
+) {
   const parts = ketParts(frame, shut);
   const shape = (part, fill) =>
     `<path d="${part.d}" transform="${part.transform}" fill="${fill}"/>`;
   const body = parts.filter((part) => !part.eye);
   const eyes = parts.filter((part) => part.eye);
+  const ink = cyan ? "#50E7F5" : "#10151A";
+  const accent = cyan ? "#10151A" : "#50E7F5";
   const content = template
     ? `<mask id="m"><rect x="-1000" y="-1000" width="3000" height="3000" fill="#fff"/><g transform="${ketView.origin}">${eyes.map((part) => shape(part, "#000")).join("")}</g></mask>` +
       `<g mask="url(#m)"><g transform="${ketView.origin}">${body.map((part) => shape(part, "#000")).join("")}</g></g>`
-    : `<rect width="${ketView.size}" height="${ketView.size}" rx="${ketView.radius}" fill="${ketView.tile}"/>` +
-      `<g transform="${ketView.origin}">${parts.map((part) => shape(part, part.fill)).join("")}</g>`;
+    : `<g transform="${ketView.origin}">${parts.map((part) => shape(part, part.eye ? accent : ink)).join("")}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${ketView.size} ${ketView.size}">${content}</svg>`;
 }
 
@@ -105,6 +110,11 @@ for (const expression of expressions) {
     frames: [markup(held, 128)],
   });
   jobs.push({
+    file: asset(`ket-${expression}-cyan`),
+    size: 128,
+    frames: [markup(held, 128, { cyan: true })],
+  });
+  jobs.push({
     file: asset(`ket-${expression}-template`),
     size: 128,
     frames: [markup(held, 128, { template: true })],
@@ -115,7 +125,10 @@ for (const expression of expressions) {
     columns: 8,
     rows: 4,
     frames: Array.from({ length: 32 }, (_, index) =>
-      markup(held, 104, { shut: index === 25 || index === 26 ? 3 : 0 }),
+      markup(held, 104, {
+        cyan: true,
+        shut: index === 25 || index === 26 ? 3 : 0,
+      }),
     ),
   });
 }
@@ -123,7 +136,7 @@ jobs.push({
   file: new URL("apps/fitness/src/components/ket-wink.png", root),
   // The guides header shows the wink at 148 CSS pixels, up to 4× density.
   size: 148 * 4,
-  frames: [markup(ketHeldFrame("wink"), 148 * 4)],
+  frames: [markup(ketHeldFrame("wink"), 148 * 4, { cyan: true })],
 });
 
 const browser = await chromium.launch();

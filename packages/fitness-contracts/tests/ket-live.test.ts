@@ -138,22 +138,18 @@ test("a new heading in the same pose stays still", () => {
   expect(playthrough(card)).toEqual([ketHeldFrame("focus")]);
 });
 
-test("every frame stays inside the cyan tile", () => {
+test("every frame clears the edges of the transparent artwork", () => {
   const inset = ketView.size * 0.05;
   for (const action of Object.values(rig.actions)) {
     for (const frame of action) {
       for (const [id, x, y, angle] of frame) {
         const turn = (angle * Math.PI) / 180;
         for (const [px, py] of rig.art[id] ?? []) {
-          // The rig's Y axis points up from the floor at 589.1 in tile units.
-          const tileX = 330 + x + px * Math.cos(turn) - py * Math.sin(turn);
-          const tileY = 589.1 - (y + px * Math.sin(turn) + py * Math.cos(turn));
-          const r = ketView.radius;
-          const dx = Math.max(r - tileX, tileX - (ketView.size - r), 0);
-          const dy = Math.max(r - tileY, tileY - (ketView.size - r), 0);
-          expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(r - inset);
-          expect(Math.min(tileX, tileY)).toBeGreaterThanOrEqual(inset);
-          expect(Math.max(tileX, tileY)).toBeLessThanOrEqual(
+          // The rig's Y axis points up from the floor at 589.1 in viewBox units.
+          const viewX = 330 + x + px * Math.cos(turn) - py * Math.sin(turn);
+          const viewY = 589.1 - (y + px * Math.sin(turn) + py * Math.cos(turn));
+          expect(Math.min(viewX, viewY)).toBeGreaterThanOrEqual(inset);
+          expect(Math.max(viewX, viewY)).toBeLessThanOrEqual(
             ketView.size - inset,
           );
         }

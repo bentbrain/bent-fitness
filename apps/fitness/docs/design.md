@@ -10,7 +10,7 @@ Use the running silhouette in `apps/fitness/public/icon.svg` for the app icon. K
 
 Use the running pose by default, including missed days. In Week, Bounce waves on planned days, leans forward during an active workout, reclines on rest days and celebrates completed sessions. Use the celebration in History with the workout completion notice. The guides header on larger screens uses the winking pose.
 
-Keep Bounce on a cyan tile in both themes. A tap or click makes an animated Bounce jump and return to the current pose. With reduced motion, show the still pose.
+Place Bounce directly on the surface with a transparent background. Use graphite with cyan eyes on light surfaces and cyan with graphite eyes on dark surfaces, including the Week card in both themes. Reserve the cyan square for the app icon. A tap or click makes an animated Bounce jump and return to the current pose. With reduced motion, show the still pose.
 
 ## Palette
 

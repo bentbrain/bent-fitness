@@ -1,10 +1,11 @@
 import { NavigationContext } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
-import Svg, { G, Path, Rect } from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 import { createKetAnimation, ketHeldFrame, ketParts, ketView } from "@bent/fitness-contracts/ket-live";
 import type { KetFrame } from "@bent/fitness-contracts/ket-live";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
+import { useColor } from "./charts";
 import { useMotionAllowed } from "./motion";
 import { cn } from "./utils";
 
@@ -60,13 +61,14 @@ function Drawing({
   testID: string;
   onTouchStart?: () => void;
 }) {
+  const body = useColor("--color-primary");
+  const eyes = useColor("--color-primary-foreground");
   return (
     <View className={cn("shrink-0", sizes[size])} accessible={false} testID={testID} onTouchStart={onTouchStart}>
       <Svg width={size} height={size} viewBox={`0 0 ${ketView.size} ${ketView.size}`}>
-        <Rect width={ketView.size} height={ketView.size} rx={ketView.radius} fill={ketView.tile} />
         <G transform={ketView.origin}>
           {ketParts(frame, shut).map((part) => (
-            <Path key={part.slot} d={part.d} transform={part.transform} fill={part.fill} />
+            <Path key={part.slot} d={part.d} transform={part.transform} fill={part.eye ? eyes : body} />
           ))}
         </G>
       </Svg>
