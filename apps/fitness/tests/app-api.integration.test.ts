@@ -209,6 +209,75 @@ describe.skipIf(!configured)("app API", () => {
     expect(response.status).toBe(200);
   });
 
+  test("conditional records refresh returns 304 on match and serializes across a committing contract raise", async () => {
+    const initial = await api.handleRecordsLoad(
+      bearer(token(), {}, "/api/app/records"),
+    );
+    expect(initial.status).toBe(200);
+    const etag = initial.headers.get("etag");
+    expect(etag).toMatch(/^"4:[0-9a-f]{32}"$/);
+    if (!etag) throw new Error("Expected ETag header.");
+
+    const unchanged = await api.handleRecordsLoad(
+      bearer(
+        token(),
+        { headers: { "If-None-Match": etag } },
+        "/api/app/records",
+      ),
+    );
+    expect(unchanged.status).toBe(304);
+    expect(unchanged.headers.get("etag")).toBe(etag);
+
+    const sql = database();
+    async function overlapRaise(
+      nextContract: number,
+      requestHeaders: Record<string, string>,
+    ) {
+      let held = () => {};
+      let release = () => {};
+      const atLock = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      const waitCommit = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const raise = sql.begin(async (tx) => {
+        await tx`UPDATE fitness_records_contract SET contract = ${nextContract} WHERE singleton`;
+        held();
+        await waitCommit;
+      });
+      try {
+        await atLock;
+        const refresh = api.handleRecordsLoad(
+          bearer(token(), { headers: requestHeaders }, "/api/app/records"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        release();
+        await raise;
+        return await refresh;
+      } finally {
+        release();
+        await raise.catch(() => undefined);
+      }
+    }
+
+    try {
+      const currentRes = await overlapRaise(5, { "If-None-Match": etag });
+      expect(currentRes.status).toBe(200);
+      const nextEtag = currentRes.headers.get("etag");
+      expect(nextEtag).toMatch(/^"5:[0-9a-f]{32}"$/);
+      if (!nextEtag) throw new Error("Expected updated ETag header.");
+
+      const outdatedRes = await overlapRaise(6, {
+        "X-Fitness-Contract": "5",
+        "If-None-Match": nextEtag,
+      });
+      expect(outdatedRes.status).toBe(426);
+    } finally {
+      await storeContractForTests(4);
+    }
+  });
+
   test("loads the account's records with a read token from the app", async () => {
     const response = await api.handleRecordsLoad(
       bearer(token(), {}, "/api/app/records"),

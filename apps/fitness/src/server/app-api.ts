@@ -45,7 +45,6 @@ import {
   StoreRuleError,
   loadRunDetails,
   loadServedIfChanged,
-  loadServedWithVersion,
   saveRecord,
 } from "./store";
 
@@ -291,41 +290,42 @@ function etagMatches(request: Request, etag: string) {
     .some((part) => part.trim().replace(/^W\//, "") === etag);
 }
 
+function expectedFingerprints(request: Request, contract: number): string[] {
+  const header = request.headers.get("if-none-match");
+  if (!header) return [];
+  const prefix = `"${contract}:`;
+  const fingerprints: string[] = [];
+  for (const part of header.split(",")) {
+    const tag = part.trim().replace(/^W\//, "");
+    if (tag.startsWith(prefix) && tag.endsWith('"'))
+      fingerprints.push(tag.slice(prefix.length, -1));
+  }
+  return fingerprints;
+}
+
 /** `GET /api/app/records`: the owner and every record, with conditional ETag support. */
 export async function handleRecordsLoad(request: Request) {
   const auth = await authenticateApp(request, ["read"]);
   if (!auth.ok) return auth.response;
   return guarded(async () => {
     if (await hasPendingDeletion(auth.owner)) return deletionInProgress();
-    if (request.headers.get("if-none-match")) {
-      const result = await loadServedIfChanged(
-        auth.owner,
-        auth.reader,
-        (version) => etagMatches(request, `"${version}"`),
-      );
-      if (result.unchanged)
-        return new Response(null, {
-          status: 304,
-          headers: { ...noStore, ETag: `"${result.version}"` },
-        });
-      return json(
-        {
-          owner: auth.owner,
-          records: result.records,
-          contract: result.contract,
-        },
-        200,
-        { ETag: `"${result.version}"` },
-      );
-    }
-    // The records, contract and version fingerprint are read together in one query.
-    const { records, contract, version } = await loadServedWithVersion(
-      auth.owner,
-      auth.reader,
+    const result = await loadServedIfChanged(auth.owner, auth.reader, (c) =>
+      expectedFingerprints(request, c),
     );
-    return json({ owner: auth.owner, records, contract }, 200, {
-      ETag: `"${version}"`,
-    });
+    if (result.unchanged)
+      return new Response(null, {
+        status: 304,
+        headers: { ...noStore, ETag: `"${result.version}"` },
+      });
+    return json(
+      {
+        owner: auth.owner,
+        records: result.records,
+        contract: result.contract,
+      },
+      200,
+      { ETag: `"${result.version}"` },
+    );
   });
 }
 

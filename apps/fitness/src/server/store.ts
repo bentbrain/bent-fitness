@@ -315,14 +315,15 @@ export async function servedVersion(owner: string, reader: number) {
   });
 }
 /**
- * Conditional load for `GET /api/app/records`: computes the version once in a
- * repeatable-read transaction, skipping the row read when `matchesVersion`
- * holds and reading the same snapshot without re-hashing when it does not.
+ * Conditional load for `GET /api/app/records`: reads the stored contract under
+ * `FOR SHARE` in default Read Committed isolation so a concurrent contract
+ * raise serializes cleanly instead of raising 40001, then computes the
+ * fingerprint once and omits row payloads when `expectedFingerprints` matches.
  */
 export async function loadServedIfChanged(
   owner: string,
   reader: number,
-  matchesVersion: (version: string) => boolean,
+  expectedFingerprints: (contract: number) => string[],
 ): Promise<
   | { unchanged: true; version: string }
   | {
@@ -332,26 +333,33 @@ export async function loadServedIfChanged(
       version: string;
     }
 > {
-  return transaction(
-    async (sql) => {
-      const contract = (await storedContract(sql)).minimum;
-      requireReader(reader, contract);
-      const t = await tablesIn(sql);
-      const [row] =
-        await sql`SELECT ${fingerprint(sql)} AS fingerprint FROM ${t.records} WHERE owner_id=${owner} AND deleted=false`;
-      const version = `${contract}:${versionRow.parse(row).fingerprint}`;
-      if (matchesVersion(version)) return { unchanged: true, version };
-      const rows =
-        await sql`SELECT id, revision, data, updated_at FROM ${t.records} WHERE owner_id=${owner} AND deleted=false ORDER BY updated_at DESC`;
-      return {
-        unchanged: false,
-        records: rows.map(entry),
-        contract,
-        version,
-      };
-    },
-    { mode: "isolation level repeatable read" },
-  );
+  return transaction(async (sql) => {
+    const contract = (await storedContract(sql)).minimum;
+    requireReader(reader, contract);
+    const t = await tablesIn(sql);
+    const expected = expectedFingerprints(contract);
+    const rows = await sql`
+      WITH current AS (
+        SELECT id, revision, data, updated_at FROM ${t.records}
+        WHERE owner_id=${owner} AND deleted=false),
+      fp AS (
+        SELECT ${fingerprint(sql)} AS fingerprint FROM current)
+      SELECT f.fingerprint, c.id, c.revision, c.data, c.updated_at
+      FROM fp f
+      LEFT JOIN current c
+        ON NOT (f.fingerprint = ANY(${expected}::text[]))
+      ORDER BY c.updated_at DESC`;
+    const [first] = rows;
+    const { fingerprint: read } = versionRow.parse(first);
+    const version = `${contract}:${read}`;
+    if (expected.includes(read)) return { unchanged: true, version };
+    return {
+      unchanged: false,
+      records: rows.filter((row) => row.id !== null).map(entry),
+      contract,
+      version,
+    };
+  });
 }
 /**
  * Saves one change. With `reader`, the contract the client was built with,
