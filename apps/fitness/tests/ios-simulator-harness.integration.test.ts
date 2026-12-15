@@ -1,6 +1,8 @@
 /**
  * The Simulator flows' harness (`ios-simulator.harness.test.ts`), run as the
- * flows run it, on a port of its own against the test database. Resets run
+ * flows run it, on a port of its own against the test database. It starts
+ * with the account `FITNESS_IOS_SIM_ACCOUNT` names, as a reset's query does,
+ * and a reset without a query gives an empty account. Resets run
  * one at a time: a reset whose client stops waiting goes on in the harness,
  * and the next reset waits for it to finish, or fail, before it drops the
  * schema and clears the counts.
@@ -67,6 +69,15 @@ const settingsRecords = async () => {
     SELECT count(*)::int AS count FROM ${db()(schema)}.fitness_records`;
   return row?.count;
 };
+/** The days the account's settings plan a run on. */
+const plannedRuns = async () => {
+  const [row] = await db()<{ plans: Record<string, { type: string }> }[]>`
+    SELECT coalesce(data -> 'dayPlans', '{}'::jsonb) AS plans
+    FROM ${db()(schema)}.fitness_records`;
+  return Object.entries(row?.plans ?? {})
+    .filter(([, plan]) => plan.type === "run")
+    .map(([date]) => date);
+};
 const dropQuery = () => `DROP SCHEMA IF EXISTS ${schema} CASCADE`;
 /** Resets wait at the schema's drop while another session reads a table. */
 const waitingDrops = async () => {
@@ -112,7 +123,11 @@ beforeAll(async () => {
     [process.execPath, "test", "tests/ios-simulator.harness.test.ts"],
     {
       cwd: new URL("..", import.meta.url).pathname,
-      env: { ...process.env, FITNESS_IOS_SIM_PORT: String(port) },
+      env: {
+        ...process.env,
+        FITNESS_IOS_SIM_PORT: String(port),
+        FITNESS_IOS_SIM_ACCOUNT: "today=run",
+      },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -155,6 +170,26 @@ afterAll(async () => {
   }
   await sql?.end();
 }, 30_000);
+
+test.skipIf(!sql)(
+  "starts with the account FITNESS_IOS_SIM_ACCOUNT names, as a reset's query does",
+  async () => {
+    // The harness runs in UTC when the flows give it no timezone.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await settingsRecords()).toBe(1);
+    expect(await plannedRuns()).toEqual([today]);
+
+    const empty = await fetch(`${origin}/__reset`, { method: "POST" });
+    expect(empty.status).toBe(204);
+    expect(await settingsRecords()).toBe(1);
+    expect(await plannedRuns()).toEqual([]);
+
+    const run = await fetch(`${origin}/__reset?today=run`, { method: "POST" });
+    expect(run.status).toBe(204);
+    expect(await plannedRuns()).toEqual([today]);
+  },
+  { timeout: 30_000 },
+);
 
 test.skipIf(!sql)(
   "runs a reset after one whose client stopped waiting has finished",

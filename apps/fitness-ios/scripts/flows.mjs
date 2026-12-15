@@ -19,10 +19,12 @@
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
 // once, and Health Seed writes the synthetic samples once, before the first
-// Apple Health flow. Before each flow the harness is reset, Fitness is quit
-// and removed, the Simulator's Keychain is reset and Fitness is installed again,
-// so it starts signed out with Health access unanswered while Health keeps
-// the samples. The harness and its schema are removed at the end.
+// Apple Health flow. Each flow starts from a fresh account: the harness starts
+// with the first flow's, before the Simulator boots, and resets before every
+// later attempt. Before each flow Fitness is quit and removed, the
+// Simulator's Keychain is reset and Fitness is installed again, so it starts
+// signed out with Health access unanswered while Health keeps the samples.
+// The harness and its schema are removed at the end.
 // FITNESS_FLOW_BUDGET_SECONDS gives the flows a time budget, for a CI job's
 // limit: booting has its own limit, each attempt, from resetting the harness
 // to the end of its test, has its own limit and ends with time kept for the
@@ -207,6 +209,32 @@ const testRun =
 if (mode === "prebuilt" && (!existsSync(appPath) || testRun.length !== 1))
   throw new Error(`The prebuilt app or the seeder's single test run file is missing under ${buildDir}.`);
 
+const standalone = ["testSearchRunActionsKeepTheOpenRunForm", "testWeekEditorShowsSelectableSessions"];
+const health = [
+  "testDeniedHealthAccessSendsNothing",
+  "testPartialHealthAccessHoldsRunsWithoutDistance",
+  "testAllowedHealthAccessSyncsTheSeededHistory",
+  "testNutritionBothWays",
+];
+// The account each flow starts with, in the harness reset's query form; an
+// empty account for the rest. Search needs a run planned for today.
+const accounts = { testSearchRunActionsKeepTheOpenRunForm: "today=run" };
+// Search and Week can run while Health starts up on the new Simulator.
+// Seed Health once before the first flow that needs it.
+const chosen = only ? [only] : [...standalone, ...health];
+const needsHealth = chosen.filter((name) => !standalone.includes(name));
+const flow = (name) => ({ name, app: true, account: accounts[name] ?? "" });
+const steps = [
+  ...chosen.filter((name) => standalone.includes(name)).map(flow),
+  ...(needsHealth.length ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }] : []),
+  ...needsHealth.map(flow),
+];
+// The harness starts with the first flow's account, before the Simulator
+// boots, so that flow's first attempt needs no reset. On CI a reset while the
+// Simulator finishes booting can take more than its minute. Health Seed
+// doesn't use the harness, so the account stays fresh through seeding.
+let fresh = steps.find((step) => step.app);
+
 // The harness serves every flow, so it runs for up to an hour: its test
 // timeout, and the Fitness test deadline, which is 15 minutes by default.
 const harnessLimitMs = "3600000";
@@ -218,6 +246,7 @@ const harness = spawn("bun", ["test", "tests/ios-simulator.harness.test.ts", "--
     FITNESS_IOS_SIM_PORT: String(port),
     FITNESS_IOS_SIM_INSTANCE: harnessID,
     FITNESS_IOS_SIM_TIMEZONE: timezone,
+    FITNESS_IOS_SIM_ACCOUNT: fresh?.account ?? "",
     FITNESS_TEST_DEADLINE_MS: harnessLimitMs,
   },
 });
@@ -238,22 +267,6 @@ try {
   if (!simulator.booted) run("xcrun", ["simctl", "boot", udid], { timeout: until(bootEnd) });
   run("xcrun", ["simctl", "bootstatus", udid, "-b"], { timeout: until(bootEnd) });
 
-  const standalone = ["testSearchRunActionsKeepTheOpenRunForm", "testWeekEditorShowsSelectableSessions"];
-  const health = [
-    "testDeniedHealthAccessSendsNothing",
-    "testPartialHealthAccessHoldsRunsWithoutDistance",
-    "testAllowedHealthAccessSyncsTheSeededHistory",
-    "testNutritionBothWays",
-  ];
-  // Search and Week can run while Health starts up on the new Simulator.
-  // Seed Health once before the first flow that needs it.
-  const chosen = only ? [only] : [...standalone, ...health];
-  const needsHealth = chosen.filter((flow) => !standalone.includes(flow));
-  const steps = [
-    ...chosen.filter((flow) => standalone.includes(flow)).map((flow) => ({ name: flow, app: true })),
-    ...(needsHealth.length ? [{ name: "seed", test: "SeedTests/testSeedsSyntheticSamples", limit: seedMs }] : []),
-    ...needsHealth.map((flow) => ({ name: flow, app: true })),
-  ];
   let installed = false;
   const attempt = async (step, number) => {
     const limit = step.limit ?? attemptMs;
@@ -264,9 +277,12 @@ try {
     const end = deadline === null ? null : Date.now() + limit;
     try {
       if (step.app) {
-        // Each flow starts from an empty account and zero request counts. A
-        // reset that fails or doesn't answer in time fails the attempt.
-        await resetHarness(origin, end);
+        // Each attempt starts from a fresh account and zero request counts.
+        // The harness started with the first flow's; every other attempt
+        // resets it, and a reset that fails or doesn't answer in time fails
+        // the attempt.
+        if (step !== fresh) await resetHarness(origin, end, step.account);
+        fresh = undefined;
         // Removing Fitness clears its Health access, and resetting the
         // Keychain its sign-in and device key, which outlast the app.
         const installEnd = end === null ? null : Math.min(end, Date.now() + installMs);
@@ -306,7 +322,16 @@ try {
           "never",
           "test-without-building",
         ],
-        { cwd: seeder, env: { ...process.env, TEST_RUNNER_FITNESS_SIM_ORIGIN: origin }, timeout: until(end) },
+        {
+          cwd: seeder,
+          // The flow's test reads the account it starts with, so it doesn't reset the harness again.
+          env: {
+            ...process.env,
+            TEST_RUNNER_FITNESS_SIM_ORIGIN: origin,
+            TEST_RUNNER_FITNESS_SIM_ACCOUNT: step.account ?? "",
+          },
+          timeout: until(end),
+        },
       );
       return true;
     } catch (error) {

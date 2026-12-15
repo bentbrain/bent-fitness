@@ -107,11 +107,25 @@ describe("the Simulator flows' harness reset", () => {
     expect(error?.message).toBe("The harness reset answered 500.");
   });
 
+  test("asks for the account a flow starts with", async () => {
+    const urls = [];
+    const origin = await listen(
+      createHttpServer((request, response) => {
+        urls.push(`${request.method} ${request.url}`);
+        response.statusCode = 204;
+        response.end();
+      }),
+    );
+    await resetHarness(origin, Date.now() + 5_000, "today=run");
+    await resetHarness(origin, Date.now() + 5_000);
+    expect(urls).toEqual(["POST /__reset?today=run", "POST /__reset"]);
+  });
+
   test("runs inside each flow's attempt, so a failed reset fails that attempt and the retry rules apply", () => {
     const flows = readFileSync(new URL("../scripts/flows.mjs", import.meta.url), "utf8");
     const attempt = flows.slice(flows.indexOf("const attempt = async"), flows.indexOf("for (const step of steps)"));
     const tried = attempt.indexOf("    try {\n");
-    const reset = attempt.indexOf("await resetHarness(origin, end);");
+    const reset = attempt.indexOf("if (step !== fresh) await resetHarness(origin, end, step.account);");
     expect(tried).toBeGreaterThan(attempt.indexOf("not enough of the time budget is left"));
     expect(reset).toBeGreaterThan(tried);
     // The reset comes before Fitness is installed again for the flow.
@@ -119,6 +133,36 @@ describe("the Simulator flows' harness reset", () => {
     expect(attempt.indexOf("    } catch (error) {\n")).toBeGreaterThan(reset);
     expect(flows.match(/resetHarness\(/g)).toHaveLength(1);
     expect(flows).not.toContain("/__reset");
+  });
+
+  test("is left out only of the first flow's first attempt, whose account the harness starts with before the Simulator boots", () => {
+    const flows = readFileSync(new URL("../scripts/flows.mjs", import.meta.url), "utf8");
+    const fresh = flows.indexOf("let fresh = steps.find((step) => step.app);");
+    const started = flows.indexOf('spawn("bun", ["test", "tests/ios-simulator.harness.test.ts"');
+    expect(fresh).toBeGreaterThan(flows.indexOf("const steps = ["));
+    expect(started).toBeGreaterThan(fresh);
+    expect(flows.indexOf('FITNESS_IOS_SIM_ACCOUNT: fresh?.account ?? "",')).toBeGreaterThan(started);
+    // The harness answers before the Simulator boots.
+    expect(flows.indexOf("await waitForHarness();")).toBeLessThan(flows.indexOf('run("xcrun", ["simctl", "boot"'));
+    // The first app attempt clears `fresh`, so a retry and every later flow reset.
+    const attempt = flows.slice(flows.indexOf("const attempt = async"), flows.indexOf("for (const step of steps)"));
+    const reset = attempt.indexOf("if (step !== fresh) await resetHarness(origin, end, step.account);");
+    expect(attempt.indexOf("fresh = undefined;")).toBeGreaterThan(reset);
+    expect(attempt.indexOf("fresh = undefined;")).toBeLessThan(attempt.indexOf('run("xcrun", ["simctl", "install"'));
+    expect(flows.match(/^ *fresh = /gm)).toEqual(["        fresh = "]);
+  });
+
+  test("tells Search the account it starts with, so the flow doesn't reset the harness again", () => {
+    const flows = readFileSync(new URL("../scripts/flows.mjs", import.meta.url), "utf8");
+    expect(flows).toContain('const accounts = { testSearchRunActionsKeepTheOpenRunForm: "today=run" };');
+    expect(flows).toContain('TEST_RUNNER_FITNESS_SIM_ACCOUNT: step.account ?? ""');
+    const search = readFileSync(
+      new URL("../tools/health-seed/SimulatorFlows/SearchRunFormFlow.swift", import.meta.url),
+      "utf8",
+    );
+    // Run on its own, without that variable, the flow resets the harness to the same account.
+    expect(search).toContain('if ProcessInfo.processInfo.environment["FITNESS_SIM_ACCOUNT"] == "today=run" { return }');
+    expect(search).toContain('appending(queryItems: [URLQueryItem(name: "today", value: "run")])');
   });
 });
 
@@ -139,6 +183,29 @@ describe("the Simulator flows' Health Seed", () => {
     expect(seeders.sort()).toEqual(["SeedTests.swift", "SyncFlowTests.swift"]);
     for (const name of seeders)
       expect(sources.find((source) => source.name === name).text).toContain("HealthSheet.seeder()");
+  });
+
+  test("enters Search's run duration on a ready number pad and checks it exactly", () => {
+    const search = code(sources.find(({ name }) => name === "SearchRunFormFlow.swift").text);
+    const enter = search.slice(search.indexOf("private func enter("), search.indexOf("private func openFromSearch("));
+    const order = [
+      "field.tap()",
+      'NSPredicate(format: "hasKeyboardFocus == true"), field',
+      "app.keyboards.keys[",
+      'app.buttons["Close keyboard"]',
+      "for key in keys { key.tap() }",
+      'NSPredicate(format: "value == %@", digits), field',
+    ].map((step) => enter.indexOf(step));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // Key events sent with typeText can be undone by the keyboard's state sync on the iOS 27.2 Simulator.
+    expect(search).not.toContain("typeText(");
+    // The duration stays exact through Done and both Search actions.
+    expect(search).toContain('let duration = "47"');
+    expect(search).toContain('NSPredicate(format: "exists == false"), app.keyboards.firstMatch');
+    expect(search).toContain("minutes.value as? String == duration");
+    expect(search.match(/checkNewForm\(app, from: "[^"]+", keeping: duration\)/g)).toHaveLength(2);
+    expect(search).not.toContain(".contains(");
   });
 
   test("asks again only after waiting well past the minute the access sheet can take", () => {

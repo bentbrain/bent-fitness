@@ -2745,21 +2745,37 @@ test("a page whose account signs out in another tab stays open, hands out nothin
   await page
     .getByRole("button", { name: "Save settings", exact: true })
     .click();
+  // The refusal shows once Clerk here has checked its session again and
+  // the save has been sent once more: see sendAfterSignInCheck.
   await expect(
     page.getByRole("alert").filter({ hasText: signedOut }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 20000 });
   await expect(locked).toHaveCount(0);
   await expect(field).toHaveValue(goal);
   expect(await pending()).not.toEqual([]);
   expect(await writesBy(owner)).toBe(writes);
-  // Choosing the open screen again loads the app's routes again, which
-  // Fitness refuses too: the screen stays as it was.
-  const loading = page.waitForRequest((request) => calls(request, "readiness"));
+  // Leaving Settings and choosing it again keeps the page as it was. The
+  // app's routes stay loaded, so moving between screens asks Fitness for
+  // nothing it would refuse, and Settings opens again with the change
+  // queued on this device.
+  const readinessChecks: string[] = [];
+  const countReadiness = (request: Request) => {
+    if (calls(request, "readiness")) readinessChecks.push(request.url());
+  };
+  page.on("request", countReadiness);
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Exercises", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/guides(?:\?|$)/);
+  await expect(field).toHaveCount(0);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await loading;
-  await page.waitForTimeout(1000);
-  await expect(page.getByText("We could not open your plan.")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings(?:\?|$)/);
   await expect(field).toHaveValue(goal);
+  page.off("request", countReadiness);
+  expect(readinessChecks).toEqual([]);
+  await expect(page.getByText("We could not open your plan.")).toHaveCount(0);
+  await expect(locked).toHaveCount(0);
   await expect(
     page.getByRole("alert").filter({ hasText: signedOut }),
   ).toBeVisible();
