@@ -1134,6 +1134,85 @@ test("keeps a meal chosen from Recent on its row when Copy to changes, and copie
   await expect(entries).toContainText("380");
 });
 
+test("keeps one choice for a meal chosen by date across Recent, By date and Copy to", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx?day=2026-01-04");
+  const entries = page.locator("[data-slot=list-row]");
+  const open = page.getByRole("button", { name: "Copy meals" });
+  const sheet = page.getByRole("dialog", { name: "Copy meals" });
+  const oats = sheet.getByRole("checkbox", { name: /Synthetic oats/ });
+  const portion = sheet.locator("[data-slot=portion] output");
+  const larger = sheet.getByRole("button", {
+    name: "Larger portion of Synthetic oats",
+  });
+  const copyTo = sheet.getByLabel("Copy to");
+  const recent = sheet.getByText("Recent", { exact: true });
+  const byDate = sheet.getByText("By date", { exact: true });
+  const toToday = sheet.getByRole("button", { name: "Copy 1 meal to today" });
+
+  // The same oats on Sun 4 Jan and today.
+  await open.click();
+  await oats.check();
+  await toToday.click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Today" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /^Previous day/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Sun 4 Jan 2026" }),
+  ).toBeVisible();
+
+  // Chosen under By date, then shown on Recent's row for tomorrow.
+  await open.click();
+  await oats.check();
+  await copyTo.fill("2026-01-06");
+  await recent.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText("×11 portion");
+  await larger.click();
+  await expect(
+    sheet.getByRole("button", { name: "Copy 1 meal to Tue 6 Jan" }),
+  ).toBeEnabled();
+
+  // Back to today: one oats at ×1.5 in Recent and By date.
+  await copyTo.fill("2026-01-05");
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+  await expect(toToday).toBeEnabled();
+  await byDate.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+
+  // Unticking once in Recent clears it from both lists.
+  await recent.click();
+  await oats.uncheck();
+  await expect(
+    sheet.getByRole("button", { name: "Copy meals" }),
+  ).toBeDisabled();
+  await byDate.click();
+  await expect(oats).not.toBeChecked();
+
+  // Chosen again under By date at ×1.5, it copies once.
+  await oats.check();
+  await larger.click();
+  await recent.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+  await toToday.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied Synthetic oats to Mon 5 Jan 2026.",
+  );
+  const copied = entries.filter({ hasText: "Synthetic oats" });
+  await expect(copied).toHaveCount(2);
+  await expect(copied.filter({ hasText: "570" })).toHaveCount(1);
+});
+
 test("shows the day's weigh-in, edits it, saves only over the version shown and undoes a removal", async ({
   page,
   context,

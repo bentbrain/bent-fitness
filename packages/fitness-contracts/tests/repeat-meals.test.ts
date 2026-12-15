@@ -15,11 +15,11 @@ import {
   repeatStart,
   repeatedMeal,
   repeatedMessage,
-  shownPick,
+  rowPicks,
   spokenPortion,
   steppedPortion,
 } from "../src/repeat-meals";
-import type { RepeatPick } from "../src/repeat-meals";
+import type { LoggedMeal, RepeatPick, RepeatSource } from "../src/repeat-meals";
 
 type Meal = Extract<Entity, { kind: "meal" }>;
 
@@ -182,84 +182,113 @@ test("repeatAddsTo names the destination, and says when it is today", () => {
 });
 
 describe("choosing meals", () => {
+  const yesterday = "2026-11-19";
   const today = "2026-11-20";
   const tomorrow = "2026-11-21";
   // The same oats logged yesterday and today.
   const yesterdayOats = record(oats, "2026-11-19T08:00:00Z");
   const todayOats = record({ ...oats, date: today }, "2026-11-20T08:00:00Z");
   const records = [yesterdayOats, todayOats, record(soup)];
-  const row = (date: string) => {
-    const shown = recentMeals(records, date).find(
+  const recentOats = (date: string) => {
+    const row = recentMeals(records, date).find(
       (meal) => meal.data.name === "Oats",
     );
-    if (!shown) throw new Error("Expected oats in Recent");
-    return shown;
+    if (!row) throw new Error("Expected oats in Recent");
+    return row;
   };
+  const byDateOats = (date: string) => {
+    const [row] = mealsLoggedOn(records, date);
+    if (!row) throw new Error("Expected oats by date");
+    return row;
+  };
+  const portions = (chosen: ReadonlyMap<string, RepeatPick>, date: string) =>
+    copyablePicks(chosen.values(), date).map((pick) => [pick.id, pick.portion]);
 
-  test("a meal chosen from Recent stays chosen when Copy to changes its row", () => {
-    const chosen = choosePick(new Map(), row(today), 1.5, "recent", undefined);
-    expect(row(today).id).toBe(yesterdayOats.id);
-    expect(row(tomorrow).id).toBe(todayOats.id);
-    // The row now shows today's oats, still chosen at its portion.
-    const shown = shownPick(
-      chosen,
-      row(tomorrow),
-      recentMeals(records, tomorrow),
+  test("a meal chosen from Recent stays on its row when Copy to changes it", () => {
+    const chosen = choosePick(
+      new Map(),
+      recentOats(today),
+      1.5,
+      "recent",
+      today,
     );
-    expect(shown?.portion).toBe(1.5);
-    // Choosing the row again changes that choice instead of adding another.
-    const again = choosePick(chosen, row(tomorrow), 2, "recent", shown);
-    expect([...again.values()].map((pick) => pick.portion)).toEqual([2]);
-    const copied = copyablePicks(
-      again.values(),
-      recentMeals(records, tomorrow),
-      tomorrow,
-    );
-    expect(copied.map((pick) => [pick.meal.date, pick.portion])).toEqual([
-      [today, 2],
-    ]);
-    // Unticking it clears the choice.
+    expect(recentOats(today).id).toBe(yesterdayOats.id);
+    expect(recentOats(tomorrow).id).toBe(todayOats.id);
+    // Tomorrow's row shows today's oats, standing for the oats already chosen.
+    const row = recentOats(tomorrow);
     expect(
-      choosePick(again, row(tomorrow), undefined, "recent", shown),
+      rowPicks(chosen, row, "recent", tomorrow).map((pick) => pick.portion),
+    ).toEqual([1.5]);
+    const larger = choosePick(chosen, row, 2, "recent", tomorrow);
+    expect(portions(larger, tomorrow)).toEqual([[yesterdayOats.id, 2]]);
+    expect(choosePick(larger, row, undefined, "recent", tomorrow)).toEqual(
+      new Map(),
+    );
+  });
+
+  test("a Recent row shows a meal chosen by date, through each change of list and Copy to", () => {
+    // Chosen under By date from yesterday, copying to today.
+    let chosen = choosePick(new Map(), byDateOats(yesterday), 1, "date", today);
+    // Copy to tomorrow, then Recent: the row is today's oats, already chosen.
+    expect(rowPicks(chosen, recentOats(tomorrow), "recent", tomorrow)).toEqual([
+      ...chosen.values(),
+    ]);
+    chosen = choosePick(chosen, recentOats(tomorrow), 1.5, "recent", tomorrow);
+    expect(portions(chosen, tomorrow)).toEqual([[yesterdayOats.id, 1.5]]);
+    // Back to today: one oats, at its portion, in Recent and By date.
+    const shown = (row: LoggedMeal, source: RepeatSource) =>
+      rowPicks(chosen, row, source, today).map((pick) => pick.portion);
+    expect(shown(recentOats(today), "recent")).toEqual([1.5]);
+    expect(shown(byDateOats(yesterday), "date")).toEqual([1.5]);
+    expect(portions(chosen, today)).toEqual([[yesterdayOats.id, 1.5]]);
+    // Unticking it once in Recent leaves nothing chosen.
+    expect(
+      choosePick(chosen, recentOats(today), undefined, "recent", today),
     ).toEqual(new Map());
   });
 
-  test("a meal chosen from Recent isn't copied once it is only on the destination", () => {
-    const onlyToday = [todayOats];
-    const shown = recentMeals(onlyToday, tomorrow)[0];
-    if (!shown) throw new Error("Expected oats in Recent");
-    const chosen = choosePick(new Map(), shown, 1, "recent", undefined);
-    expect(
-      copyablePicks(
-        chosen.values(),
-        recentMeals(onlyToday, tomorrow),
-        tomorrow,
-      ),
-    ).toHaveLength(1);
-    expect(
-      copyablePicks(chosen.values(), recentMeals(onlyToday, today), today),
-    ).toEqual([]);
-    expect(recentMeals(onlyToday, today)).toEqual([]);
+  test("a meal chosen from Copy to's day never copies, and doesn't return beside a new choice", () => {
+    // Chosen from Recent as today's oats while copying to tomorrow.
+    let chosen = choosePick(
+      new Map(),
+      recentOats(tomorrow),
+      1,
+      "recent",
+      tomorrow,
+    );
+    // Copying to today, it is out of sight and not copied.
+    expect(portions(chosen, today)).toEqual([]);
+    expect(rowPicks(chosen, recentOats(today), "recent", today)).toEqual([]);
+    // Ticking yesterday's oats replaces it, so tomorrow gets one oats.
+    chosen = choosePick(chosen, recentOats(today), 1, "recent", today);
+    expect(portions(chosen, tomorrow)).toEqual([[yesterdayOats.id, 1]]);
   });
 
-  test("meals chosen by date stay separate records, apart from on their own day", () => {
-    const twice = [todayOats, record({ ...oats, date: today })];
+  test("two identical meals chosen by date stay two, apart from on their own day", () => {
+    const second = record({ ...oats });
+    const twice = [yesterdayOats, second];
     let chosen: ReadonlyMap<string, RepeatPick> = new Map();
-    for (const meal of mealsLoggedOn(twice, today))
-      chosen = choosePick(chosen, meal, 1, "date", undefined);
+    for (const meal of mealsLoggedOn(twice, yesterday))
+      chosen = choosePick(chosen, meal, 1, "date", today);
+    expect(portions(chosen, today)).toEqual([
+      [yesterdayOats.id, 1],
+      [second.id, 1],
+    ]);
+    expect(portions(chosen, yesterday)).toEqual([]);
+    // Each By date row stands for its own record; Recent's row for both.
+    for (const meal of mealsLoggedOn(twice, yesterday))
+      expect(
+        rowPicks(chosen, meal, "date", today).map((pick) => pick.id),
+      ).toEqual([meal.id]);
+    const [row] = recentMeals(twice, today);
+    if (!row) throw new Error("Expected oats in Recent");
+    expect(rowPicks(chosen, row, "recent", today)).toHaveLength(2);
     expect(
-      copyablePicks(chosen.values(), recentMeals(twice, tomorrow), tomorrow),
-    ).toHaveLength(2);
-    expect(
-      copyablePicks(chosen.values(), recentMeals(twice, today), today),
-    ).toEqual([]);
-    // Each By date row shows only its own record's choice.
-    const [first, second] = mealsLoggedOn(twice, today);
-    if (!first || !second) throw new Error("Expected two oats");
-    const one = choosePick(new Map(), first, 1, "date", undefined);
-    expect(
-      shownPick(one, second, recentMeals(twice, tomorrow)),
-    ).toBeUndefined();
+      portions(choosePick(chosen, row, 2, "recent", today), today),
+    ).toEqual([
+      [yesterdayOats.id, 2],
+      [second.id, 2],
+    ]);
   });
 });
 

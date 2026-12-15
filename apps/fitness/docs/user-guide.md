@@ -95,6 +95,8 @@ To copy yesterday's breakfast to today, go to yesterday in **Food** and open **C
 
 You can change the destination under **Copy to**. If you're viewing today, a future day or a day with no food, that day is the default destination. **Recent** lists the latest meals from other days. To pick a specific day to copy from, choose **By date** and set **Logged on**. Choose different days for the source and destination. Fitness uses your account timezone to determine today.
 
+**Recent** groups identical meals in one row. If you select several matching entries under **By date**, each one counts towards the total on the copy button. Changing the portion or clearing the selection in **Recent** affects the whole group. Use **By date** to adjust one entry at a time.
+
 ### Edit or remove a meal
 
 Open its day, choose **Edit** beside the entry and select **Save food changes**. Use **Remove** to delete a duplicate.
