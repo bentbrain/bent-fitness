@@ -7,6 +7,7 @@ import { foodSummary } from "@bent/fitness-contracts/domain";
 import type { Nutrient } from "@bent/fitness-contracts/domain";
 import {
   copyMealsLabel,
+  choosePick,
   copyablePicks,
   mealsLoggedOn,
   portionLabel,
@@ -19,6 +20,7 @@ import {
   repeatProblem,
   repeatStart,
   repeatedMessage,
+  shownPick,
   spokenPortion,
   steppedPortion,
 } from "@bent/fitness-contracts/repeat-meals";
@@ -101,19 +103,23 @@ function RepeatSheet({
   const [message, setMessage] = useState("");
   const problem = repeatProblem(source, from, to);
   // Meals already on the destination never copy, even when chosen earlier.
-  const picks = copyablePicks(chosen.values(), to);
+  // The Recent list for Copy to, worked out once for the list and choices.
+  const recent = recentMeals(sync.records, to);
+  const picks = copyablePicks(chosen.values(), recent, to);
   const addsTo = repeatAddsTo(to, today);
   const meals = problem
     ? []
     : source === "recent"
-      ? recentMeals(sync.records, to)
+      ? recent
       : mealsLoggedOn(sync.records, from);
 
+  /** The choice a listed meal shows, kept across lists and Copy to. */
+  function shown(meal: LoggedMeal) {
+    return shownPick(chosen, meal, recent);
+  }
+
   function choose(meal: LoggedMeal, portion: number | undefined) {
-    const next = new Map(chosen);
-    if (portion === undefined) next.delete(meal.id);
-    else next.set(meal.id, { id: meal.id, meal: meal.data, portion });
-    setChosen(next);
+    setChosen(choosePick(chosen, meal, portion, source, shown(meal)));
   }
 
   function add() {
@@ -195,7 +201,7 @@ function RepeatSheet({
               <RepeatRow
                 key={meal.id}
                 meal={meal}
-                portion={chosen.get(meal.id)?.portion}
+                portion={shown(meal)?.portion}
                 summary={foodSummary(meal.data, tracked)}
                 onChange={(portion) => choose(meal, portion)}
               />

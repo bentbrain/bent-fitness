@@ -216,19 +216,87 @@ export function copyMealsLabel(count: number, date: string, today: string) {
   return isDay(date) ? `${meals} to ${dayWords(date, today)}` : meals;
 }
 
-/** A meal chosen to repeat, with its portion. `id` names its source record. */
-export type RepeatPick = { id: string; meal: Meal; portion: number };
+/**
+ * A meal chosen to copy, with its portion. `id` names its source record and
+ * keys the choice. `recent` marks a meal chosen from Recent, which stands
+ * for that meal on any day rather than for one record.
+ */
+export type RepeatPick = {
+  id: string;
+  meal: Meal;
+  portion: number;
+  recent?: true;
+};
+
+/** The row in `recent`, the Recent list, that a meal chosen from Recent shows on. */
+function recentRow(recent: readonly LoggedMeal[], pick: RepeatPick) {
+  return recent.find((row) => sameLoggedMeal(row.data, pick.meal));
+}
 
 /**
- * The chosen meals that can be copied to `date`. A meal already on that day
- * is left out, even while chosen out of sight on another list, so changing
- * Copy to never copies a day's meal onto the same day.
+ * The choice a listed meal shows: the one made for its record or, for a
+ * meal chosen from Recent, the one that shows on that row. Recent lists a
+ * meal logged on several days once, and the record it shows changes with
+ * Copy to, so a meal chosen there stays chosen on its row. `recent` is the
+ * Recent list for the day in Copy to.
+ */
+export function shownPick<T extends RepeatPick>(
+  chosen: ReadonlyMap<string, T>,
+  row: LoggedMeal,
+  recent: readonly LoggedMeal[],
+): T | undefined {
+  const own = chosen.get(row.id);
+  if (own) return own;
+  for (const pick of chosen.values())
+    if (pick.recent && recentRow(recent, pick)?.id === row.id) return pick;
+  return undefined;
+}
+
+/**
+ * The choices after setting `row` to `portion`, or clearing it with
+ * undefined. A row that already shows a choice changes that choice, so
+ * choosing a meal again never adds a second copy of it.
+ */
+export function choosePick(
+  chosen: ReadonlyMap<string, RepeatPick>,
+  row: LoggedMeal,
+  portion: number | undefined,
+  source: RepeatSource,
+  shown: RepeatPick | undefined,
+): Map<string, RepeatPick> {
+  const next = new Map(chosen);
+  const id = shown?.id ?? row.id;
+  if (portion === undefined) next.delete(id);
+  else
+    next.set(
+      id,
+      shown
+        ? { ...shown, portion }
+        : source === "recent"
+          ? { id, meal: row.data, portion, recent: true }
+          : { id, meal: row.data, portion },
+    );
+  return next;
+}
+
+/**
+ * The chosen meals that can be copied to `date`, as they will be copied.
+ * `recent` is the Recent list for `date`. A meal chosen from one day is
+ * left out when that day is `date`. A meal chosen from Recent copies as its
+ * row shows it, and is left out when it no longer shows because it is only
+ * logged on `date`. Changing Copy to never copies a meal onto its own day
+ * or copies one that isn't shown.
  */
 export function copyablePicks<T extends RepeatPick>(
   picks: Iterable<T>,
+  recent: readonly LoggedMeal[],
   date: string,
 ): T[] {
-  return [...picks].filter((pick) => pick.meal.date !== date);
+  return [...picks].flatMap((pick) => {
+    if (!pick.recent) return pick.meal.date === date ? [] : [pick];
+    const row = recentRow(recent, pick);
+    return row ? [{ ...pick, meal: row.data }] : [];
+  });
 }
 
 /**
