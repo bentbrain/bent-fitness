@@ -73,7 +73,7 @@ In **Week**, choose today or a future date. For a scheduled run, open **View run
 
 Add a warm-up, a **Repeat** block with fast and recovery steps, then a cool-down. Set how many times to repeat the block. Editing a step in the block changes every repetition.
 
-Choose time or distance for each step. To set a pace range, enter both bounds in minutes and seconds per kilometre, faster pace first. Check whether the run applies to **This date** or repeats weekly, then choose **Save run plan**.
+Choose time or distance for each step. To set a pace range, enter both bounds in minutes and seconds per kilometre, faster pace first. Check whether the run applies to **This date** or repeats weekly, then choose **Save run plan**. Apple Watch uses the plan to [place the halfway cue](#turn-around-at-halfway).
 
 ### Record a run
 
@@ -124,6 +124,15 @@ In **Settings → Reminders** on iPhone, allow notifications, choose a time and 
 For strength training, open byo.fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
 For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open byo.fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+
+### Turn around at halfway
+
+On an out-and-back run, the Watch says "Halfway. Turn around here if you're retracing your route." at the point where retracing your route brings you back to the start as the run ends.
+
+- **Runs with timed steps:** the Watch predicts how far you'll cover in the rest of the run. It uses your pace on earlier steps with the same name, such as earlier sprints or recoveries, then the step's target pace, then your slowest pace so far. **Run distance** doesn't change the cue on these runs.
+- **Runs where every step ends at a distance:** the cue comes at half the **Run distance**. Leave it blank to use the total of the steps.
+
+To take a side trip that you won't repeat on the way back, such as a short out-and-back down another path, tap **Pause halfway** as you leave your route and **Resume halfway** when you rejoin it at the same spot. The Watch leaves that distance out of your route and moves the turnaround so you still finish at the start.
 
 ### Import weigh-ins and runs
 
