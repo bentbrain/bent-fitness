@@ -1,3 +1,4 @@
+import { repeatCopy } from "@bent/fitness-contracts/repeat-meals";
 import { pageRoute, rootRoute, sheetRoute } from "../../navigation/options";
 import { FoodScreen } from "./FoodScreen";
 import { FoodMealScreen } from "./MealSheet";
@@ -8,6 +9,7 @@ import { FoodSavedMealsScreen } from "./SavedMealsScreen";
 export const foodScreens = {
   Food: { screen: FoodScreen, options: rootRoute("Food") },
   FoodMeal: { screen: FoodMealScreen, options: sheetRoute("Add food", [0.75, 1]) },
-  FoodRepeat: { screen: FoodRepeatScreen, options: sheetRoute("Repeat meals", [0.75, 1]) },
+  // Taller than the other sheets, so the Copy button shows with a few meals listed.
+  FoodRepeat: { screen: FoodRepeatScreen, options: sheetRoute(repeatCopy.title, [0.85, 1]) },
   FoodSavedMeals: { screen: FoodSavedMealsScreen, options: pageRoute("Saved meals") },
 };

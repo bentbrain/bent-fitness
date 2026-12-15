@@ -4,6 +4,10 @@ import { appContract } from "@bent/fitness-contracts";
 import { weighInCopy } from "@bent/fitness-contracts/bodyweight";
 import { defaultSettings } from "@bent/fitness-contracts/domain";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
+import {
+  copyMealsLabel,
+  repeatCopy,
+} from "@bent/fitness-contracts/repeat-meals";
 import { runCopy } from "@bent/fitness-contracts/running";
 import { searchGroups } from "@bent/fitness-contracts/search";
 import { editCopy, sessionCopy, weekCopy } from "@bent/fitness-contracts/week";
@@ -113,6 +117,21 @@ test("Change your week names the controls for moving and saving sessions", () =>
     editCopy.continue,
     weekCopy.reset,
     weekCopy.schedule,
+  ])
+    expect(section).toContain(`**${label}**`);
+});
+
+test("Save and copy meals names the Copy meals controls", () => {
+  const section = guide
+    .split("### Save and copy meals\n")[1]
+    ?.split("\n## ")[0];
+  for (const label of [
+    repeatCopy.open,
+    repeatCopy.copyTo,
+    repeatCopy.recent,
+    repeatCopy.byDate,
+    repeatCopy.loggedOn,
+    copyMealsLabel(2, "2026-01-05", "2026-01-05"),
   ])
     expect(section).toContain(`**${label}**`);
 });

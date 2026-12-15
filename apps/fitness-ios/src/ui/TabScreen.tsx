@@ -5,7 +5,7 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { ParamListBase } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Pressable, View } from "react-native";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
@@ -30,6 +30,7 @@ function PageTitle({
   expression,
   compact = false,
   visit,
+  active = true,
   onLayout,
   onPress,
   accessory,
@@ -37,7 +38,9 @@ function PageTitle({
   title: string;
   expression?: KetExpression;
   compact?: boolean;
-  visit?: symbol;
+  visit: symbol;
+  /** False while the compact title shows the visit. */
+  active?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
   onPress?: () => void;
   /** A control at the end of the scrolling title, such as a screen's edit button. */
@@ -70,7 +73,7 @@ function PageTitle({
             />
           </StyledHost>
         ) : null}
-        <Ket expression={expression} motion={Boolean(visit)} visit={visit} size={24} />
+        <Ket expression={expression} motion visit={visit} size={24} />
         <Pressable
           accessible
           accessibilityRole="button"
@@ -97,7 +100,7 @@ function PageTitle({
       testID={compact ? "compact-page-title" : "page-title"}
       onLayout={onLayout}
     >
-      <Ket expression={expression} motion={Boolean(visit)} visit={visit} size={compact ? 24 : 48} />
+      <Ket expression={expression} motion visit={visit} active={active} size={compact ? 24 : 48} />
       <AppText
         textRole={compact ? "headline" : "largeTitle"}
         weight={compact ? "bold" : "heavy"}
@@ -112,6 +115,21 @@ function PageTitle({
       {accessory ? <View className="ml-auto">{accessory}</View> : null}
     </View>
   );
+}
+
+/**
+ * Native tabs stay mounted. Each return to the page starts a new visit,
+ * shared by both title sizes so scrolling alone never starts a second
+ * transition. The visit stays while the page is out of view, so its
+ * Bounce keeps the drawing the page shows when it returns.
+ */
+function usePageVisit() {
+  const focused = useIsFocused();
+  const [page, setPage] = useState(() => ({ focused, visit: Symbol() }));
+  if (page.focused === focused) return page.visit;
+  const next = { focused, visit: focused ? Symbol() : page.visit };
+  setPage(next);
+  return next.visit;
 }
 
 /** The root of a tab swaps its scrolling title for a compact native bar title. */
@@ -139,10 +157,7 @@ export function TabScreen({
   accessory?: ReactNode;
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  // Native tabs stay mounted. Each return starts a new visit, shared by
-  // both title sizes so scrolling alone never starts a second transition.
-  const focused = useIsFocused();
-  const visit = useMemo(() => (focused ? Symbol() : undefined), [focused]);
+  const visit = usePageVisit();
   const headerHeight = useHeaderHeight();
   const scroll = useRef<ScrollHandle>(null);
   const attachedRef = useRef<{ ref: Ref<ScrollHandle> | undefined; cleanup?: () => void } | null>(null);
@@ -199,13 +214,15 @@ export function TabScreen({
     scroll.current?.scrollTo({ y: -topInset, animated: true });
   }, [headerHeight]);
 
+  // Only the compact title uses the visit, so focus changes leave a large-title header alone.
+  const headerVisit = compact ? visit : undefined;
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: compact
-        ? () => <PageTitle title={title} expression={expression} visit={visit} compact onPress={scrollToTop} />
+      headerTitle: headerVisit
+        ? () => <PageTitle title={title} expression={expression} visit={headerVisit} compact onPress={scrollToTop} />
         : "",
     });
-  }, [navigation, compact, title, expression, visit, scrollToTop]);
+  }, [navigation, title, expression, headerVisit, scrollToTop]);
 
   function recordScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
     offset.current = nativeEvent.contentOffset.y;
@@ -240,7 +257,8 @@ export function TabScreen({
           <PageTitle
             title={title}
             expression={expression}
-            visit={compact ? undefined : visit}
+            visit={visit}
+            active={!compact}
             accessory={accessory}
             onLayout={({ nativeEvent: { layout } }) => {
               titleBottom.current = layout.y + layout.height;

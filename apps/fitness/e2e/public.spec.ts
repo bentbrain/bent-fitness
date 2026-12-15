@@ -895,7 +895,7 @@ test("undoes removing a logged meal once, and offers Undo again when that save f
   expect(await wrap.innerText()).toBe(logged);
 });
 
-test("repeats earlier meals with portions, and adds only the rest after a failed save", async ({
+test("copies recent meals with portions, and copies only the rest after a failed save", async ({
   page,
   context,
 }) => {
@@ -911,12 +911,14 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
   const entries = page.locator("[data-slot=list-row]");
   await expect(entries).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Repeat meals" }).click();
-  const sheet = page.getByRole("dialog", { name: "Repeat meals" });
-  await expect(sheet).toContainText("Adds to Mon 5 Jan 2026");
-  // Oats logged on two days shows once among recent meals.
+  await page.getByRole("button", { name: "Copy meals" }).click();
+  const sheet = page.getByRole("dialog", { name: "Copy meals" });
+  await expect(sheet).toContainText("Copies to today, Mon 5 Jan 2026");
+  await expect(sheet.getByLabel("Copy to")).toHaveValue("2026-01-05");
+  // Today's own meals stay out, and oats logged on two days shows once.
   const rows = sheet.locator("[data-slot=repeat-row]");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Synthetic porridge" })).toHaveCount(0);
   await expect(rows.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
   await sheet.getByRole("checkbox", { name: /Synthetic oats/ }).check();
 
@@ -925,12 +927,14 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
   const loggedOn = sheet.getByLabel("Logged on");
   await expect(loggedOn).toHaveValue("2026-01-04");
 
-  // A date typed directly can exceed the picker's maximum.
+  // A day's meals never copy onto that same day.
   await loggedOn.fill("2026-01-05");
   await expect(rows).toHaveCount(0);
-  await expect(sheet).toContainText("Choose a date before Mon 5 Jan 2026.");
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "These meals are already on Mon 5 Jan 2026. Choose a different day to copy to.",
+  );
   await expect(
-    sheet.getByRole("button", { name: "Add 1 meal" }),
+    sheet.getByRole("button", { name: "Copy 1 meal to today" }),
   ).toBeDisabled();
   await loggedOn.fill("2026-01-04");
   await expect(rows).toHaveCount(2);
@@ -957,28 +961,256 @@ test("repeats earlier meals with portions, and adds only the rest after a failed
       setItem.call(this, key, value);
     };
   });
-  await sheet.getByRole("button", { name: "Add 2 meals" }).click();
+  await sheet.getByRole("button", { name: "Copy 2 meals to today" }).click();
   await expect(sheet.getByRole("alert")).toContainText(
-    "Added Synthetic oats for Mon 5 Jan 2026. Synthetic curry wasn't added. Try again to add it.",
+    "Copied Synthetic oats to Mon 5 Jan 2026. Synthetic curry wasn't copied. Try again to copy it.",
   );
   await expect(entries).toHaveCount(3);
 
   // The sheet still explains how to recover if storage remains full.
-  await sheet.getByRole("button", { name: "Add 1 meal" }).click();
+  const retry = sheet.getByRole("button", { name: "Copy 1 meal to today" });
+  await retry.click();
   await expect(sheet.getByRole("alert")).toContainText("Free space and retry.");
   await expect(entries).toHaveCount(3);
 
-  // Trying again adds only the curry, at its chosen portion.
-  await sheet.getByRole("button", { name: "Add 1 meal" }).click();
+  // Trying again copies only the curry, at its chosen portion.
+  await retry.click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText(
-    "Added Synthetic curry for Mon 5 Jan 2026.",
+    "Copied Synthetic curry to Mon 5 Jan 2026.",
   );
   await expect(entries).toHaveCount(4);
   await expect(entries.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
   await expect(entries.filter({ hasText: "Synthetic curry" })).toContainText(
     "1080",
   );
+});
+
+test("copies an earlier day's meals to today, or to another day, and opens that day", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  // The real Food page on Sun 4 Jan, the day before the synthetic today.
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx?day=2026-01-04");
+  const day = page.getByRole("heading", { level: 2, name: "Sun 4 Jan 2026" });
+  await expect(day).toBeVisible();
+  const entries = page.locator("[data-slot=list-row]");
+  await expect(entries).toHaveCount(2);
+
+  // It starts from the day's own meals, copying them to today.
+  await page.getByRole("button", { name: "Copy meals" }).click();
+  const sheet = page.getByRole("dialog", { name: "Copy meals" });
+  await expect(sheet).toContainText("Copies to today, Mon 5 Jan 2026");
+  const copyTo = sheet.getByLabel("Copy to");
+  await expect(copyTo).toHaveValue("2026-01-05");
+  await expect(sheet.getByLabel("Logged on")).toHaveValue("2026-01-04");
+  const rows = sheet.locator("[data-slot=repeat-row]");
+  await expect(rows).toHaveCount(2);
+  for (const name of ["Synthetic oats", "Synthetic curry"])
+    await sheet.getByRole("checkbox", { name: new RegExp(name) }).check();
+  const copy = sheet.getByRole("button", { name: "Copy 2 meals to today" });
+  await expect(copy).toBeEnabled();
+
+  // Choosing the same day as the destination stops the copy.
+  await copyTo.fill("2026-01-04");
+  await expect(sheet).toContainText("Copies to Sun 4 Jan 2026");
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "These meals are already on Sun 4 Jan 2026. Choose a different day to copy to.",
+  );
+  // The chosen meals are already on Sun 4 Jan, so none count.
+  await expect(
+    sheet.getByRole("button", { name: "Copy meals" }),
+  ).toBeDisabled();
+
+  // Recent leaves out Sun 4 Jan, and the meals chosen from it, now out of
+  // sight, can't be copied back onto it.
+  await sheet.getByText("Recent", { exact: true }).click();
+  const recent = sheet.locator("[data-slot=repeat-row]");
+  await expect(recent).toHaveCount(3);
+  await expect(recent.filter({ hasText: "Synthetic curry" })).toHaveCount(0);
+  await expect(sheet.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(
+    sheet.getByRole("button", { name: "Copy meals" }),
+  ).toBeDisabled();
+
+  // A cleared date field asks for a day and copies nothing.
+  await copyTo.fill("");
+  await expect(sheet.getByRole("alert")).toHaveText("Choose a day to copy to.");
+  await expect(sheet).not.toContainText("Copies to");
+  await expect(
+    sheet.getByRole("button", { name: "Copy 2 meals" }),
+  ).toBeDisabled();
+
+  // Another day works too, and the Food page opens on it with the message.
+  await sheet.getByText("By date", { exact: true }).click();
+  await copyTo.fill("2026-01-07");
+  await sheet
+    .getByRole("button", { name: "Copy 2 meals to Wed 7 Jan" })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Wed 7 Jan 2026" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied 2 meals to Wed 7 Jan 2026.",
+  );
+  await expect(entries).toHaveCount(2);
+
+  // Back on Sun 4 Jan, its meals are unchanged; copying them goes to today.
+  await page.getByRole("link", { name: /^Back to today/ }).click();
+  await page.getByRole("link", { name: /^Previous day/ }).click();
+  await expect(day).toBeVisible();
+  await expect(entries).toHaveCount(2);
+  await page.getByRole("button", { name: "Copy meals" }).click();
+  await sheet.getByRole("checkbox", { name: /Synthetic oats/ }).check();
+  await sheet.getByRole("button", { name: "Copy 1 meal to today" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Today" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied Synthetic oats to Mon 5 Jan 2026.",
+  );
+  await expect(entries).toHaveCount(3);
+  await expect(entries.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
+});
+
+test("keeps a meal chosen from Recent on its row when Copy to changes, and copies it once", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Food" }),
+  ).toBeVisible();
+  const entries = page.locator("[data-slot=list-row]");
+  const open = page.getByRole("button", { name: "Copy meals" });
+  const sheet = page.getByRole("dialog", { name: "Copy meals" });
+  const oats = sheet.getByRole("checkbox", { name: /Synthetic oats/ });
+
+  // The same oats on yesterday and today.
+  await open.click();
+  await oats.check();
+  await sheet.getByRole("button", { name: "Copy 1 meal to today" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(entries.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
+
+  // Chosen from Recent at one and a half portions, then sent to tomorrow,
+  // where Recent shows today's oats on the same row.
+  await open.click();
+  await oats.check();
+  await sheet
+    .getByRole("button", { name: "Larger portion of Synthetic oats" })
+    .click();
+  await sheet.getByLabel("Copy to").fill("2026-01-06");
+  const rows = sheet.locator("[data-slot=repeat-row]");
+  await expect(rows.filter({ hasText: "Synthetic oats" })).toHaveCount(1);
+  await expect(oats).toBeChecked();
+  await expect(sheet.locator("[data-slot=portion] output")).toHaveText(/×1\.5/);
+  const copy = sheet.getByRole("button", { name: "Copy 1 meal to Tue 6 Jan" });
+  await expect(copy).toBeEnabled();
+
+  // Unticking it leaves nothing to copy, and ticking it again chooses it once.
+  await oats.uncheck();
+  await expect(
+    sheet.getByRole("button", { name: "Copy meals" }),
+  ).toBeDisabled();
+  await oats.check();
+  await copy.click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tue 6 Jan 2026" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied Synthetic oats to Tue 6 Jan 2026.",
+  );
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText("380");
+});
+
+test("keeps one choice for a meal chosen by date across Recent, By date and Copy to", async ({
+  page,
+  context,
+}) => {
+  hydrateOnNavigation(context);
+  await page.goto("/privacy");
+  await page.evaluate(async (harness) => {
+    await import(/* @vite-ignore */ harness);
+  }, "/e2e/food-harness.tsx?day=2026-01-04");
+  const entries = page.locator("[data-slot=list-row]");
+  const open = page.getByRole("button", { name: "Copy meals" });
+  const sheet = page.getByRole("dialog", { name: "Copy meals" });
+  const oats = sheet.getByRole("checkbox", { name: /Synthetic oats/ });
+  const portion = sheet.locator("[data-slot=portion] output");
+  const larger = sheet.getByRole("button", {
+    name: "Larger portion of Synthetic oats",
+  });
+  const copyTo = sheet.getByLabel("Copy to");
+  const recent = sheet.getByText("Recent", { exact: true });
+  const byDate = sheet.getByText("By date", { exact: true });
+  const toToday = sheet.getByRole("button", { name: "Copy 1 meal to today" });
+
+  // The same oats on Sun 4 Jan and today.
+  await open.click();
+  await oats.check();
+  await toToday.click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Today" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /^Previous day/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Sun 4 Jan 2026" }),
+  ).toBeVisible();
+
+  // Chosen under By date, then shown on Recent's row for tomorrow.
+  await open.click();
+  await oats.check();
+  await copyTo.fill("2026-01-06");
+  await recent.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText("×11 portion");
+  await larger.click();
+  await expect(
+    sheet.getByRole("button", { name: "Copy 1 meal to Tue 6 Jan" }),
+  ).toBeEnabled();
+
+  // Back to today: one oats at ×1.5 in Recent and By date.
+  await copyTo.fill("2026-01-05");
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+  await expect(toToday).toBeEnabled();
+  await byDate.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+
+  // Unticking once in Recent clears it from both lists.
+  await recent.click();
+  await oats.uncheck();
+  await expect(
+    sheet.getByRole("button", { name: "Copy meals" }),
+  ).toBeDisabled();
+  await byDate.click();
+  await expect(oats).not.toBeChecked();
+
+  // Chosen again under By date at ×1.5, it copies once.
+  await oats.check();
+  await larger.click();
+  await recent.click();
+  await expect(oats).toBeChecked();
+  await expect(portion).toHaveText(/×1\.5/);
+  await toToday.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied Synthetic oats to Mon 5 Jan 2026.",
+  );
+  const copied = entries.filter({ hasText: "Synthetic oats" });
+  await expect(copied).toHaveCount(2);
+  await expect(copied.filter({ hasText: "570" })).toHaveCount(1);
 });
 
 test("shows the day's weigh-in, edits it, saves only over the version shown and undoes a removal", async ({
@@ -1229,9 +1461,9 @@ test("visitors can browse guides, follow cross-links and find a specific MCP too
   const search = page.getByRole("searchbox", { name: "Search guides" });
   await search.fill("no such guide");
   await expect(page.getByText("0 results")).toBeVisible();
-  await search.fill("repeat meals");
-  await page.getByRole("link", { name: /^Save and repeat meals/ }).click();
-  await expect(page.locator("#save-and-repeat-meals")).toBeInViewport();
+  await search.fill("copy meals");
+  await page.getByRole("link", { name: /^Save and copy meals/ }).click();
+  await expect(page.locator("#save-and-copy-meals")).toBeInViewport();
   await page.goto("/docs/runs");
   await page.getByRole("link", { name: "check Health sync" }).click();
   await expect(page.locator("#import-weigh-ins-and-runs")).toBeInViewport();

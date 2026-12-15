@@ -11,6 +11,21 @@ import type { FoodNotice } from "@bent/fitness-contracts/removed-meal";
 let current: FoodNotice = { message: "" };
 const listeners = new Set<() => void>();
 
+/** The message for the Food day that opens next, after meals are copied to it. */
+let carried: { date: string; message: string } | undefined;
+
+/** Keeps `message` for when the Food screen next opens on `date`. */
+export function carryFoodNotice(date: string, message: string) {
+  carried = { date, message };
+}
+
+/** The message kept for `date`, once, or "" when there is none. */
+export function carriedFoodNotice(date: string) {
+  const message = carried?.date === date ? carried.message : "";
+  carried = undefined;
+  return message;
+}
+
 export function setFoodNotice(message: string, offer: Omit<FoodNotice, "message"> = {}) {
   current = { message, ...offer };
   for (const listener of listeners) listener();

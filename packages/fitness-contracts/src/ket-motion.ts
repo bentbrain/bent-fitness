@@ -146,6 +146,8 @@ export function createKetPlayer<Frame>(
     shut,
     /** The pose Bounce is in, or is leaving. */
     pose: () => here,
+    /** Whether Bounce holds its pose, with no action or landing still to play. */
+    settled: () => !action && hold === 0,
     /** A new heading continues the current movement with its own destination and clock. */
     position: (): KetPosition => ({
       from: here,

@@ -19,6 +19,8 @@ export type KetFrame = readonly number[];
 export const ketView = {
   size: 660,
   origin: "translate(330 589.1) scale(1 -1)",
+  /** `origin` as an SVG matrix: a, b, c, d, e, f. */
+  matrix: [1, 0, 0, -1, 330, 589.1],
 } as const;
 
 function decode(action: string): KetFrame[] {
@@ -62,10 +64,16 @@ export function ketParts(frame: KetFrame, blink = 0) {
   return bounce.slots.map((slot, index) => {
     const eye = eyeSlots[slot];
     const id = eye !== undefined && shut & eye ? slot + ".shut" : slot;
-    const [x, y, angle] = frame.slice(1 + index * 3, 4 + index * 3);
+    const offset = 1 + index * 3;
+    const x = frame[offset] ?? 0;
+    const y = frame[offset + 1] ?? 0;
+    const angle = frame[offset + 2] ?? 0;
     return {
       slot,
       d: art[id] ?? "",
+      x,
+      y,
+      angle,
       transform: `translate(${x} ${y}) rotate(${angle})`,
       eye: eye !== undefined,
     };
@@ -75,25 +83,127 @@ export function ketParts(frame: KetFrame, blink = 0) {
 // Only visible headings advance the handoff. A tab can present the same
 // visit in a large title and then in a compact title as the user scrolls.
 let heading: { visit: symbol; position: () => KetPosition } | undefined;
+// Headings out of view follow the pose the visible heading comes to rest in.
+const resting = new Set<(pose: KetExpression) => void>();
 
 export function createKetAnimation(
   expression: KetExpression,
-  { visit, random }: { visit?: symbol; random?: () => number } = {},
+  {
+    visit,
+    random,
+    shown,
+  }: {
+    visit?: symbol;
+    random?: () => number;
+    /** The drawing a heading already shows. A new visit starts from it. */
+    shown?: KetPosition;
+  } = {},
 ) {
   const previous = visit ? heading : undefined;
+  const continuing = previous !== undefined && previous.visit === visit;
+  const start = continuing
+    ? previous.position()
+    : (shown ?? previous?.position());
   const player = createKetPlayer(actions, expression, {
-    ...previous?.position(),
-    replay: previous !== undefined && previous.visit !== visit,
+    ...start,
+    replay: visit !== undefined && !continuing && start !== undefined,
     random,
   });
   if (!visit) return player;
   const current = { visit, position: player.position };
+  let rested = false;
   return {
     ...player,
     advance(now: number) {
       const changed = player.advance(now);
       heading = current;
+      const settled = player.settled();
+      if (settled && !rested)
+        for (const follow of [...resting]) follow(player.pose());
+      rested = settled;
       return changed;
     },
+  };
+}
+
+/**
+ * Bounce in a page title that stays mounted between visits, such as an
+ * iPhone tab. The platform shows the page before the app hears about the
+ * visit, so each visit starts from the drawing already on screen. Out of
+ * view, the title takes the pose Bounce comes to rest in on the visible
+ * page, so the next visit moves on from where the last page left Bounce.
+ * Without a visit, it is a plain animation that pauses out of view.
+ */
+export function createKetHeading(
+  expression: KetExpression,
+  { visit, random }: { visit?: symbol; random?: () => number } = {},
+) {
+  let wanted = expression;
+  let animation = createKetAnimation(expression, { visit, random });
+  // The first `show` of the mounting visit keeps the drawing it mounted with.
+  let mounted: symbol | undefined = visit;
+  let shownVisit = visit;
+  let visible = false;
+
+  return {
+    /** Starts `next` on screen, or continues it after time out of view. */
+    show(next: symbol | undefined) {
+      if (visible && next === shownVisit) return;
+      visible = true;
+      shownVisit = next;
+      if (mounted !== undefined && next === mounted) {
+        mounted = undefined;
+        return;
+      }
+      mounted = undefined;
+      animation = createKetAnimation(wanted, {
+        visit: next,
+        random,
+        shown: animation.position(),
+      });
+    },
+    /** Pauses on the current drawing while out of view. */
+    hide() {
+      visible = false;
+    },
+    /**
+     * Calls `redraw` when an out-of-view title takes the pose Bounce came to
+     * rest in elsewhere. Returns a function that stops listening.
+     */
+    follow(redraw: () => void) {
+      if (!visit) return () => {};
+      const take = (pose: KetExpression) => {
+        if (visible) return;
+        const before = animation.frame();
+        mounted = undefined;
+        animation = createKetAnimation(wanted, {
+          random,
+          shown: { from: pose },
+        });
+        if (animation.frame() !== before) redraw();
+      };
+      resting.add(take);
+      return () => {
+        resting.delete(take);
+      };
+    },
+    /** Moves to `expression`. Out of view, the next visit moves there. */
+    go(expression: KetExpression, now: number) {
+      if (visible) animation.advance(now);
+      wanted = expression;
+      animation.go(expression);
+    },
+    /** A pat on screen makes Bounce jump, then return to the current expression. */
+    pat(now: number) {
+      if (!visible) return;
+      animation.advance(now);
+      animation.pat();
+    },
+    /** Advances the visible animation. Returns whether the drawing changed. */
+    advance: (now: number) => visible && animation.advance(now),
+    frame: () => animation.frame(),
+    shut: (now: number) => animation.shut(now),
+    idle: (now: number) => animation.idle(now),
+    pose: () => animation.pose(),
   };
 }

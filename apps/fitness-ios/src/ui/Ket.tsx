@@ -1,8 +1,8 @@
 import { NavigationContext } from "@react-navigation/native";
-import { useContext, useEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import Svg, { G, Path } from "react-native-svg";
-import { createKetAnimation, ketHeldFrame, ketParts, ketView } from "@bent/fitness-contracts/ket-live";
+import { createKetHeading, ketHeldFrame, ketParts, ketView } from "@bent/fitness-contracts/ket-live";
 import type { KetFrame } from "@bent/fitness-contracts/ket-live";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import { useColor } from "./charts";
@@ -28,25 +28,53 @@ export type KetSize = keyof typeof sizes;
  * Bounce, the byo.fitness runner. Decorative artwork: the surrounding labels
  * carry the state and action. With `motion`, Bounce moves between poses
  * through its drawn actions and blinks, unless Reduce Motion is on; a tap
- * makes it jump.
+ * makes it jump. A page title passes its `visit`, and `active={false}` while
+ * another title of the same page shows the visit.
  */
 export function Ket({
   expression = "default",
   size = 28,
   motion = false,
   visit,
+  active = true,
 }: {
   expression?: KetExpression;
   size?: KetSize;
   motion?: boolean;
   visit?: symbol;
+  active?: boolean;
 }) {
   return motion ? (
-    <LiveKet expression={expression} size={size} visit={visit} />
+    <LiveKet expression={expression} size={size} visit={visit} active={active} />
   ) : (
     <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
   );
 }
+
+/** An SVG matrix for `translate(x y) rotate(angle)`, so each frame skips string parsing. */
+function placement(x: number, y: number, angle: number): [number, number, number, number, number, number] {
+  const turn = (angle * Math.PI) / 180;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  return [cos, sin, -sin, cos, x, y];
+}
+
+/** One drawing of the rig. Parts that keep their place skip the update. */
+const Part = memo(function Part({
+  d,
+  x,
+  y,
+  angle,
+  fill,
+}: {
+  d: string;
+  x: number;
+  y: number;
+  angle: number;
+  fill: string | undefined;
+}) {
+  return <Path d={d} transform={placement(x, y, angle)} fill={fill} />;
+});
 
 function Drawing({
   frame,
@@ -66,9 +94,9 @@ function Drawing({
   return (
     <View className={cn("shrink-0", sizes[size])} accessible={false} testID={testID} onTouchStart={onTouchStart}>
       <Svg width={size} height={size} viewBox={`0 0 ${ketView.size} ${ketView.size}`}>
-        <G transform={ketView.origin}>
+        <G transform={origin}>
           {ketParts(frame, shut).map((part) => (
-            <Path key={part.slot} d={part.d} transform={part.transform} fill={part.eye ? eyes : body} />
+            <Part key={part.slot} d={part.d} x={part.x} y={part.y} angle={part.angle} fill={part.eye ? eyes : body} />
           ))}
         </G>
       </Svg>
@@ -76,26 +104,50 @@ function Drawing({
   );
 }
 
-function LiveKet({ expression, size, visit }: { expression: KetExpression; size: KetSize; visit?: symbol }) {
+const [a, b, c, d, e, f] = ketView.matrix;
+const origin: [number, number, number, number, number, number] = [a, b, c, d, e, f];
+
+function LiveKet({
+  expression,
+  size,
+  visit,
+  active,
+}: {
+  expression: KetExpression;
+  size: KetSize;
+  visit?: symbol;
+  active: boolean;
+}) {
   const allowed = useMotionAllowed();
   return allowed ? (
-    <AnimatedKet expression={expression} size={size} visit={visit} />
+    <AnimatedKet expression={expression} size={size} visit={visit} active={active} />
   ) : (
     <Drawing frame={ketHeldFrame(expression)} size={size} testID={`ket-${expression}`} />
   );
 }
 
-function AnimatedKet({ expression, size, visit }: { expression: KetExpression; size: KetSize; visit?: symbol }) {
+function AnimatedKet({
+  expression,
+  size,
+  visit,
+  active,
+}: {
+  expression: KetExpression;
+  size: KetSize;
+  visit?: symbol;
+  active: boolean;
+}) {
   const navigation = useContext(NavigationContext);
-  const [animation] = useState(() => createKetAnimation(expression, { visit }));
-  const [drawn, setDrawn] = useState(() => ({ frame: animation.frame(), shut: 0 }));
+  // The drawing stays mounted between visits: native tabs show the page
+  // before the focus event arrives, so a visit continues what's on screen.
+  const [heading] = useState(() => createKetHeading(expression, { visit }));
+  const [drawn, setDrawn] = useState(() => ({ frame: heading.frame(), shut: 0 }));
   const wake = useRef<() => void>(undefined);
 
   useEffect(() => {
-    animation.advance(performance.now());
-    animation.go(expression);
+    heading.go(expression, performance.now());
     wake.current?.();
-  }, [animation, expression]);
+  }, [heading, expression]);
 
   useEffect(() => {
     let frame: number | undefined;
@@ -106,10 +158,13 @@ function AnimatedKet({ expression, size, visit }: { expression: KetExpression; s
       clearTimeout(timer);
       frame = timer = undefined;
     }
+    function redraw(now: number) {
+      setDrawn({ frame: heading.frame(), shut: heading.shut(now) });
+    }
     function paint(now: number) {
       frame = undefined;
-      if (animation.advance(now)) setDrawn({ frame: animation.frame(), shut: animation.shut(now) });
-      const wait = animation.idle(now);
+      if (heading.advance(now)) redraw(now);
+      const wait = heading.idle(now);
       // Between blinks, sleep instead of drawing frames that don't change.
       if (wait > 100)
         timer = setTimeout(() => {
@@ -120,10 +175,13 @@ function AnimatedKet({ expression, size, visit }: { expression: KetExpression; s
     }
     function updateActivity() {
       pause();
-      const visible = AppState.currentState === "active" && (navigation?.isFocused() ?? true);
-      if (visible) frame = requestAnimationFrame(paint);
+      const visible = active && AppState.currentState === "active" && (navigation?.isFocused() ?? true);
+      if (!visible) return heading.hide();
+      heading.show(visit);
+      frame = requestAnimationFrame(paint);
     }
     wake.current = updateActivity;
+    const stopFollowing = heading.follow(() => redraw(performance.now()));
     const state = AppState.addEventListener("change", updateActivity);
     const focus = navigation?.addListener("focus", updateActivity);
     const blur = navigation?.addListener("blur", updateActivity);
@@ -131,11 +189,13 @@ function AnimatedKet({ expression, size, visit }: { expression: KetExpression; s
     return () => {
       wake.current = undefined;
       pause();
+      heading.hide();
+      stopFollowing();
       state.remove();
       focus?.();
       blur?.();
     };
-  }, [animation, navigation]);
+  }, [heading, navigation, visit, active]);
 
   return (
     <Drawing
@@ -144,8 +204,7 @@ function AnimatedKet({ expression, size, visit }: { expression: KetExpression; s
       size={size}
       testID={`ket-live-${expression}`}
       onTouchStart={() => {
-        animation.advance(performance.now());
-        animation.pat();
+        heading.pat(performance.now());
         wake.current?.();
       }}
     />

@@ -12,7 +12,7 @@ Use the running pose by default, including missed days. In Week, Bounce waves on
 
 Animate Bounce with the ink rig or frames exported from it. Keep the character's outline and proportions consistent as the joints move. A still illustration stays still. This rule also applies to wrappers around the artwork. Use the still pose whenever Reduce Motion is on.
 
-Play the transition on each visit to a page with Bounce. When two pages share a pose, Bounce plants both feet and returns to that pose. Keep the current pose when the iPhone title changes size during a scroll.
+Play the transition on each visit to a page with Bounce. When two pages share a pose, Bounce plants both feet and returns to that pose. Start each visit from the drawing already on screen: iPhone tabs appear before the app hears about the switch, so a title out of view takes the pose Bounce comes to rest in on the visible page. Keep the current pose when the iPhone title changes size during a scroll.
 
 Place Bounce directly on the surface with a transparent background. Use graphite with cyan eyes on light surfaces and cyan with graphite eyes on dark surfaces, including the Week card in both themes. Reserve the cyan square for the app icon. In Week, a tap or click makes an animated Bounce jump and return to the current pose. With reduced motion, show the still pose.
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@bent/ui/utils";
 import type { KetExpression } from "@bent/fitness-contracts/ket";
 import type {
@@ -123,16 +123,41 @@ export function Ket({
   );
 }
 
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+
+function watchMotionPreference(update: () => void) {
+  const preference = matchMedia(reducedMotion);
+  preference.addEventListener("change", update);
+  return () => preference.removeEventListener("change", update);
+}
+
+/** Still on the server and during hydration, then the system preference. */
 function usePrefersMotion() {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    const preference = matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setAllowed(!preference.matches);
-    update();
-    preference.addEventListener("change", update);
-    return () => preference.removeEventListener("change", update);
-  }, []);
-  return allowed;
+  return useSyncExternalStore(
+    watchMotionPreference,
+    () => !matchMedia(reducedMotion).matches,
+    () => false,
+  );
+}
+
+// After the first load, a page that opens draws Bounce in its first paint.
+let loadedLive: Live | undefined;
+function loadLive() {
+  return import("@bent/fitness-contracts/ket-live").then((module) => {
+    loadedLive = module;
+    return module;
+  });
+}
+// The clock starts with the first painted frame.
+function startLive(
+  module: Live,
+  expression: KetExpression,
+  continuous: boolean,
+) {
+  const animation = module.createKetAnimation(expression, {
+    visit: continuous ? Symbol() : undefined,
+  });
+  return { module, animation };
 }
 
 function draw(paths: HTMLCollection, parts: Parts) {
@@ -160,10 +185,15 @@ function LiveKet({
   children: React.ReactNode;
 }) {
   const allowed = usePrefersMotion();
-  const [loaded, setLoaded] = useState<{
-    module: Live;
-    animation: Animation;
-  }>();
+  // A page heading starts from the drawing the last page left on screen, so
+  // the first paint already shows it instead of this page's still.
+  const [loaded, setLoaded] = useState<
+    { module: Live; animation: Animation } | undefined
+  >(() =>
+    allowed && loadedLive
+      ? startLive(loadedLive, expression, continuous)
+      : undefined,
+  );
   // With reduced motion, the still shows and the animation stops.
   const live = allowed ? loaded : undefined;
   const figure = useRef<SVGGElement>(null);
@@ -176,14 +206,12 @@ function LiveKet({
   useEffect(() => {
     if (!allowed) return;
     let current = true;
-    import("@bent/fitness-contracts/ket-live").then(
+    loadLive().then(
       (module) => {
         if (!current) return;
-        const animation = module.createKetAnimation(latest.current, {
-          visit: continuous ? Symbol() : undefined,
-        });
-        animation.advance(performance.now());
-        setLoaded({ module, animation });
+        setLoaded(
+          (started) => started ?? startLive(module, latest.current, continuous),
+        );
       },
       // The still stays when the animation can't load.
       () => {},

@@ -3,26 +3,31 @@ import { Dialog } from "@ui-sdk/react/dialog";
 import { Button } from "@bent/ui/sdk/button";
 import { Checkbox } from "@bent/ui/sdk/field";
 import { cn } from "@bent/ui/utils";
-import { foodSummary, formatDate } from "@bent/fitness-contracts/domain";
+import { foodSummary } from "@bent/fitness-contracts/domain";
 import type { Nutrient } from "@bent/fitness-contracts/domain";
 import {
-  addMealsLabel,
+  copyMealsLabel,
+  choosePick,
+  copyablePicks,
   mealsLoggedOn,
   portionLabel,
   portionStepLabel,
   recentMeals,
-  repeatCopy,
-  repeatFromDate,
   repeatAddsTo,
+  repeatCopy,
   repeatMeals,
   repeatNoneOn,
+  repeatProblem,
+  repeatStart,
   repeatedMessage,
+  rowPicks,
   spokenPortion,
   steppedPortion,
 } from "@bent/fitness-contracts/repeat-meals";
 import type {
   LoggedMeal,
   RepeatPick,
+  RepeatSource,
 } from "@bent/fitness-contracts/repeat-meals";
 import type { Sync } from "../sync";
 import { ChoiceField, TextField } from "./fields";
@@ -40,17 +45,20 @@ import { emptyClass } from "./ui/screen-parts";
 
 type Props = {
   sync: Sync;
-  /** The day the chosen meals are added to. */
+  /** The Food day being viewed. */
   date: string;
+  /** Today in the account's time zone. */
+  today: string;
   tracked: readonly Nutrient[];
-  /** Called with the message once every chosen meal is added. */
-  onAdded: (message: string) => void;
+  /** Called with the message and destination once every chosen meal is copied. */
+  onCopied: (message: string, date: string) => void;
 };
 
 /**
- * The Repeat meals button and sheet: choose recent meals or meals from an
- * earlier day, set each portion and add them to `date`. Shown once any
- * food is logged.
+ * The Copy meals button and sheet: choose recent meals or one day's meals,
+ * set each portion and copy them to the day in Copy to. From an earlier day
+ * with food, it lists that day's meals and copies them to today. Shown once
+ * any food is logged.
  */
 export function RepeatMeals(props: Props) {
   const [open, setOpen] = useState(false);
@@ -59,7 +67,7 @@ export function RepeatMeals(props: Props) {
   return (
     <>
       <Button appearance="outline" size="sm" onClick={() => setOpen(true)}>
-        <Icon name="repeat" size={14} />
+        <Icon name="copy" size={14} />
         {repeatCopy.open}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -79,40 +87,44 @@ export function RepeatMeals(props: Props) {
 function RepeatSheet({
   sync,
   date,
+  today,
   tracked,
-  onAdded,
+  onCopied,
   onClose,
 }: Props & { onClose: () => void }) {
-  const [source, setSource] = useState<"recent" | "date">("recent");
-  const latest = repeatFromDate(date);
-  const [from, setFrom] = useState(latest);
+  const [start] = useState(() => repeatStart(sync.records, date, today));
+  const [source, setSource] = useState<RepeatSource>(start.source);
+  const [from, setFrom] = useState(start.from);
+  const [to, setTo] = useState(start.to);
   // Chosen meals by source record, kept when the list changes.
   const [chosen, setChosen] = useState<ReadonlyMap<string, RepeatPick>>(
     new Map(),
   );
   const [message, setMessage] = useState("");
-  const invalidDate =
-    source === "date" && (from.length !== latest.length || from > latest);
-  const meals = invalidDate
+  const problem = repeatProblem(source, from, to);
+  // Meals already on the destination never copy, even when chosen earlier.
+  const picks = copyablePicks(chosen.values(), to);
+  const addsTo = repeatAddsTo(to, today);
+  const meals = problem
     ? []
     : source === "recent"
-      ? recentMeals(sync.records)
+      ? recentMeals(sync.records, to)
       : mealsLoggedOn(sync.records, from);
 
+  /** The choice a listed meal shows: the first of those it stands for. */
+  function shown(meal: LoggedMeal) {
+    return rowPicks(chosen, meal, source, to)[0];
+  }
+
   function choose(meal: LoggedMeal, portion: number | undefined) {
-    const next = new Map(chosen);
-    if (portion === undefined) next.delete(meal.id);
-    else next.set(meal.id, { id: meal.id, meal: meal.data, portion });
-    setChosen(next);
+    setChosen(choosePick(chosen, meal, portion, source, to));
   }
 
   function add() {
-    const { added, left } = repeatMeals([...chosen.values()], date, (meal) =>
-      sync.put(meal),
-    );
+    const { added, left } = repeatMeals(picks, to, (meal) => sync.put(meal));
     if (!left.length) {
-      onAdded(repeatedMessage(added, [], date));
       onClose();
+      onCopied(repeatedMessage(added, [], to), to);
       return;
     }
     // Meals already added drop out, so trying again adds only the rest.
@@ -121,7 +133,7 @@ function RepeatSheet({
       repeatedMessage(
         added,
         left.map((pick) => pick.meal),
-        date,
+        to,
       ),
     );
   }
@@ -131,7 +143,7 @@ function RepeatSheet({
       <SheetHeader>
         <div className="grid gap-0.5">
           <SheetTitle>{repeatCopy.title}</SheetTitle>
-          <SheetDescription>{repeatAddsTo(date)}</SheetDescription>
+          {addsTo && <SheetDescription>{addsTo}</SheetDescription>}
         </div>
         <Button
           className={sheetCloseClass}
@@ -142,8 +154,16 @@ function RepeatSheet({
         </Button>
       </SheetHeader>
       <SheetBody>
+        <TextField
+          label={repeatCopy.copyTo}
+          type="date"
+          value={to}
+          required
+          aria-invalid={problem === repeatCopy.noDestination}
+          onValueChange={setTo}
+        />
         <ChoiceField
-          label="Choose from"
+          label={repeatCopy.copyFrom}
           items={[
             { value: "recent", label: repeatCopy.recent },
             { value: "date", label: repeatCopy.byDate },
@@ -159,15 +179,16 @@ function RepeatSheet({
             label={repeatCopy.loggedOn}
             type="date"
             value={from}
-            max={latest}
             required
-            aria-invalid={invalidDate}
+            aria-invalid={
+              Boolean(problem) && problem !== repeatCopy.noDestination
+            }
             onValueChange={setFrom}
           />
         )}
-        {invalidDate ? (
+        {problem ? (
           <p role="alert" className="m-0 text-sm text-missed-soft-foreground">
-            Choose a date before {formatDate(date)}.
+            {problem}
           </p>
         ) : meals.length ? (
           <ul
@@ -178,7 +199,7 @@ function RepeatSheet({
               <RepeatRow
                 key={meal.id}
                 meal={meal}
-                portion={chosen.get(meal.id)?.portion}
+                portion={shown(meal)?.portion}
                 summary={foodSummary(meal.data, tracked)}
                 onChange={(portion) => choose(meal, portion)}
               />
@@ -198,11 +219,11 @@ function RepeatSheet({
         <Button
           appearance="primary"
           className="rounded-xl font-bold"
-          disabled={invalidDate || chosen.size === 0}
+          disabled={Boolean(problem) || picks.length === 0}
           onClick={add}
         >
-          <Icon name="plus" size={16} />
-          {addMealsLabel(chosen.size)}
+          <Icon name="copy" size={16} />
+          {copyMealsLabel(picks.length, to, today)}
         </Button>
       </SheetBody>
     </>

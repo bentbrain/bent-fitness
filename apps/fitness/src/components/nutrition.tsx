@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@bent/ui/sdk/button";
 import { Meter as MeterBar } from "@bent/ui/sdk/meter";
 import { Meter } from "@ui-sdk/react/meter";
@@ -77,6 +77,12 @@ import {
 } from "./ui/screen-parts";
 type Meal = Extract<Entity, { kind: "meal" }>;
 
+/**
+ * The message for the Food day that opens next, after meals are copied to
+ * it from another day. Each day's card reads it once as it mounts.
+ */
+let copied: { date: string; message: string } | undefined;
+
 export function Nutrition({
   sync,
   date,
@@ -101,6 +107,21 @@ export function Nutrition({
   }, [fieldKey]);
   const eaten = nutrientTotals(sync.records, date);
   const [notice, setNotice] = useState<FoodNotice>({ message: "" });
+  const navigate = useNavigate();
+  // Set after mounting, so screen readers announce it on the new day.
+  useEffect(() => {
+    if (copied?.date === date) setNotice({ message: copied.message });
+    copied = undefined;
+  }, []);
+  /** Shows the copy's message, on the day the meals were copied to. */
+  function showCopied(message: string, to: string) {
+    if (to === date) {
+      setNotice({ message });
+      return;
+    }
+    copied = { date: to, message };
+    void navigate({ to: "/food", search: dateSearch(to, today) });
+  }
   function showRemoval(removal: NonNullable<FoodNotice["removal"]>) {
     setNotice((current) => withMealRemoval(current, removal));
   }
@@ -537,8 +558,9 @@ export function Nutrition({
             <RepeatMeals
               sync={sync}
               date={date}
+              today={today}
               tracked={tracked}
-              onAdded={(text) => setNotice({ message: text })}
+              onCopied={showCopied}
             />
           </div>
           {imported.map((food) => (

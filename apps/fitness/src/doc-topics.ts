@@ -43,7 +43,8 @@ export const docTopics: DocTopic[] = [
   {
     slug: "food",
     title: "Log food",
-    summary: "Track calories and protein, set targets and repeat meals.",
+    summary:
+      "Track calories and protein, set targets and copy meals to another day.",
     icon: "food",
   },
   {

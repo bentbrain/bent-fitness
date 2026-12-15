@@ -1,29 +1,18 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AccessibilityInfo } from "react-native";
+import { createMotionSetting } from "../logic/reduce-motion";
+
+const setting = createMotionSetting({
+  read: () => AccessibilityInfo.isReduceMotionEnabled(),
+  watch: (listener) => {
+    AccessibilityInfo.addEventListener("reduceMotionChanged", listener);
+  },
+});
 
 /**
- * Whether motion may run. It starts still and moves only once iOS says
- * Reduce Motion is off; a change event wins over the first reading.
+ * Whether motion may run. The app reads Reduce Motion once and shares it:
+ * everything starts still until iOS says Reduce Motion is off.
  */
 export function useMotionAllowed() {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    let receivedEvent = false;
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduced) => {
-      receivedEvent = true;
-      setAllowed(!reduced);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then(
-      (reduced) => {
-        if (active && !receivedEvent) setAllowed(!reduced);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return allowed;
+  return useSyncExternalStore(setting.subscribe, setting.allowed);
 }
