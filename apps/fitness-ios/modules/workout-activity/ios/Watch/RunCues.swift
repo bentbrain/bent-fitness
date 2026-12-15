@@ -6,6 +6,14 @@ extension RunWorkout {
     return steps[progress.index]
   }
 
+  /// The distance left in the run, which places the halfway cue.
+  var halfwayMetresLeft: Double? {
+    guard let halfway else { return nil }
+    let estimate = halfway.goalMetres == nil
+      ? plan.flatMap { progress.metresLeft($0.run.steps, seconds: seconds, metres: metres) } : nil
+    return halfway.metresLeft(at: metres, estimate: estimate)
+  }
+
   var followingStep: RunPlan.Step? {
     guard let steps = plan?.run.steps, steps.indices.contains(progress.index + 1) else { return nil }
     return steps[progress.index + 1]
@@ -97,7 +105,8 @@ extension RunWorkout {
   /// a step's final seconds.
   func updateSplits() {
     let plannedCueIn = splits.plannedCueIn(
-      stepCueIn: stepCueIn(), halfway: halfway, seconds: seconds, metres: metres)
+      stepCueIn: stepCueIn(), halfway: halfway, halfwayMetresLeft: halfwayMetresLeft,
+      seconds: seconds, metres: metres)
     guard let split = splits.update(
       seconds: seconds, metres: metres, plannedCueIn: plannedCueIn, holding: holdsCuesForStepChange) else { return }
     announce(split.announcement)

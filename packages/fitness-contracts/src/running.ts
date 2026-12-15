@@ -91,7 +91,7 @@ export const structuredRunSchema = z
       .max(500000)
       .optional()
       .describe(
-        "Planned total distance in metres for halfway coaching. Distance-only runs can use the sum of their steps.",
+        "Planned total distance in metres for the halfway cue on runs whose steps all end at a distance. Distance-only runs can use the sum of their steps. Runs with timed steps place the cue from the runner's pace.",
       ),
     steps: z
       .array(runStepSchema)
@@ -187,7 +187,7 @@ export const runCopy = {
   name: "Run name",
   distance: "Run distance · km",
   distanceHelp:
-    "Optional. Sets the halfway cue. byo.fitness adds up the steps for distance-only runs.",
+    "Optional. Sets the halfway cue when every step ends at a distance. byo.fitness adds up the steps if you leave it blank. Runs with timed steps place the cue from your pace.",
   stepName: "Step name",
   stepTarget: "End step after",
   seconds: "Seconds",

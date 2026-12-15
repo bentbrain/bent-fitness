@@ -162,7 +162,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       progress = RunProgress()
       progress.beginRecording(at: start)
       countdown = RunStepCountdown()
-      halfway = run.distanceGoalMetres.map { HalfwayTracking(goalMetres: $0) }
+      halfway = HalfwayTracking(plan: run)
       seconds = 0
       lastInstructionSeconds = 0
       metres = 0
@@ -366,7 +366,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     let date = Date()
     let elapsed = max(seconds, builder.elapsedTime(at: date))
     if elapsed != seconds { seconds = elapsed }
-    if !pauseRequested, session?.state == .running, let cue = halfway?.takeCue(at: metres) {
+    if !pauseRequested, session?.state == .running, let cue = halfway?.takeCue(at: metres, metresLeft: halfwayMetresLeft) {
       saveCheckpoint()
       instruction(cue)
     }

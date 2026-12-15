@@ -147,6 +147,62 @@ struct RunProgress: Codable {
     return time * 1000 / distance
   }
 
+  /// Time in a step before its pace counts toward the halfway estimate.
+  private static let measuredSeconds = 20.0
+  /// Distance in a step before it counts as moving for the slowest-pace fallback.
+  private static let movingMetres = 50.0
+
+  /// The distance predicted from here to the end of the plan, or nil before the runner's
+  /// pace can estimate it. Distance steps count their metres. Timed steps use, in order,
+  /// the runner's pace in the current step, on steps with the same name, the middle of the
+  /// step's target pace, or the slowest pace on any step so far.
+  func metresLeft(_ steps: [RunPlan.Step], seconds: Double, metres: Double) -> Double? {
+    guard steps.indices.contains(index) else { return nil }
+    let current = covered(seconds: seconds, metres: metres)
+    var measured = [String: (seconds: Double, metres: Double)]()
+    var slowest: Double?
+    func record(_ step: RunPlan.Step, seconds: Double, metres: Double) {
+      guard seconds > 0 else { return }
+      let key = Self.stepKey(step)
+      let total = measured[key] ?? (0, 0)
+      measured[key] = (total.seconds + seconds, total.metres + metres)
+      if seconds >= Self.measuredSeconds, metres >= Self.movingMetres {
+        slowest = min(slowest ?? .infinity, metres / seconds)
+      }
+    }
+    for segment in segments where steps.indices.contains(segment.index) && segment.index != index {
+      record(steps[segment.index], seconds: segment.seconds, metres: segment.metres)
+    }
+    let currentSpeed = current.seconds >= Self.measuredSeconds ? current.metres / current.seconds : nil
+    record(steps[index], seconds: current.seconds, metres: current.metres)
+    func speed(_ step: RunPlan.Step) -> Double? {
+      if let total = measured[Self.stepKey(step)], total.seconds >= Self.measuredSeconds {
+        return total.metres / total.seconds
+      }
+      if let pace = step.pace { return 2000 / Double(pace.fast + pace.slow) }
+      return slowest
+    }
+    let step = steps[index]
+    var left = remaining(step, seconds: seconds, metres: metres)
+    if step.metric == .time {
+      guard let speed = currentSpeed ?? speed(step) else { return nil }
+      left *= speed
+    }
+    for later in steps.dropFirst(index + 1) {
+      if later.metric == .distance {
+        left += Double(later.target)
+      } else {
+        guard let speed = speed(later) else { return nil }
+        left += Double(later.target) * speed
+      }
+    }
+    return left
+  }
+
+  private static func stepKey(_ step: RunPlan.Step) -> String {
+    step.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
   mutating func paceCue(_ step: RunPlan.Step, seconds: Double, metres: Double) -> Cue? {
     guard let pace = step.pace, seconds - paceSeconds >= 20 else { return nil }
     let distance = metres - paceMetres
@@ -169,22 +225,50 @@ struct RunProgress: Codable {
   }
 }
 
-/// Splits the remaining run distance between the outbound route and its return.
+/// Places the turnaround so a runner who retraces the route ends the run where it started.
 struct HalfwayTracking: Codable {
-  let goalMetres: Double
+  /// The planned distance of a run whose steps all end at a distance. A run with timed
+  /// steps has none and estimates the distance left from the runner's pace.
+  let goalMetres: Double?
   private(set) var announced = false
   private var detourStart: Double?
   // Checkpoints from before distance-based tracking have no detour total.
   private var detourMetres: Double?
 
-  init(goalMetres: Int) {
-    self.goalMetres = Double(goalMetres)
+  init(goalMetres: Int?) {
+    self.goalMetres = goalMetres.map(Double.init)
+  }
+
+  /// Timed steps make the run's length depend on pace, so it uses the live estimate.
+  /// A distance-only run uses its planned distance.
+  init?(plan: RunPlan) {
+    if plan.run.steps.contains(where: { $0.metric == .time }) {
+      self.init(goalMetres: nil)
+    } else if let goal = plan.distanceGoalMetres {
+      self.init(goalMetres: goal)
+    } else {
+      return nil
+    }
   }
 
   var paused: Bool { detourStart != nil }
 
-  /// Count each detour once, then split the rest evenly between out and back.
-  var turnaroundMetres: Double { (goalMetres + (detourMetres ?? 0)) / 2 }
+  /// Workout distance along the route, leaving out each detour.
+  func routeMetres(at metres: Double) -> Double {
+    min(metres, detourStart ?? metres) - (detourMetres ?? 0)
+  }
+
+  /// Distance from here to the end of the run: the rest of the planned distance, or
+  /// `estimate` from the runner's pace when the run has timed steps.
+  func metresLeft(at metres: Double, estimate: Double?) -> Double? {
+    goalMetres.map { max(0, $0 - metres) } ?? estimate
+  }
+
+  /// Workout distance until the turnaround, assuming the distance left shrinks as the
+  /// route grows.
+  func metresToTurnaround(at metres: Double, metresLeft: Double) -> Double {
+    max(0, (metresLeft - routeMetres(at: metres)) / 2)
+  }
 
   mutating func togglePause(at metres: Double) {
     guard !announced else { return }
@@ -196,9 +280,10 @@ struct HalfwayTracking: Codable {
     }
   }
 
-  /// Use the same cumulative distance as the Watch display, including on resume.
-  mutating func takeCue(at metres: Double) -> String? {
-    guard !announced, !paused, metres >= turnaroundMetres else { return nil }
+  /// Use the same cumulative distance as the Watch display, including on resume. The
+  /// cue plays once the route covered reaches the distance left in the run.
+  mutating func takeCue(at metres: Double, metresLeft: Double?) -> String? {
+    guard !announced, !paused, let metresLeft, routeMetres(at: metres) >= metresLeft else { return nil }
     announced = true
     return "Halfway. Turn around here if you're retracing your route."
   }

@@ -199,7 +199,7 @@ final class RunSplitsTests: XCTestCase {
     halfway.togglePause(at: 4_850)
     XCTAssertNil(splits.plannedCueIn(stepCueIn: nil, halfway: halfway, seconds: 1_485, metres: 4_950))
     halfway.togglePause(at: 4_950)
-    XCTAssertEqual(halfway.turnaroundMetres, 5_050)
+    XCTAssertEqual(halfway.metresToTurnaround(at: 4_950, metresLeft: 5_050), 100)
     let estimate = splits.plannedCueIn(
       stepCueIn: nil, halfway: halfway, seconds: 1_485, metres: 4_950)
     XCTAssertEqual(try XCTUnwrap(estimate), 30, accuracy: 0.5)
@@ -224,5 +224,14 @@ final class RunSplitsTests: XCTestCase {
     XCTAssertEqual(RunPlan.Step.spokenPace(45), "45 seconds")
     XCTAssertEqual(RunPlan.Step.spokenPace(300), "5 minutes")
     XCTAssertEqual(RunPlan.Step.spokenPace(361), "6 minutes 1 second")
+  }
+}
+
+extension RunSplits {
+  /// A distance run's halfway estimate, which needs only its planned distance.
+  func plannedCueIn(stepCueIn: Double?, halfway: HalfwayTracking?, seconds: Double, metres: Double) -> Double? {
+    plannedCueIn(
+      stepCueIn: stepCueIn, halfway: halfway, halfwayMetresLeft: halfway?.metresLeft(at: metres, estimate: nil),
+      seconds: seconds, metres: metres)
   }
 }
