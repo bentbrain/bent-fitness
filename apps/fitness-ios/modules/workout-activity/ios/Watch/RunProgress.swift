@@ -281,9 +281,11 @@ struct HalfwayTracking: Codable {
   }
 
   /// Use the same cumulative distance as the Watch display, including on resume. The
-  /// cue plays once the route covered reaches the distance left in the run.
+  /// cue plays once the route covered reaches the distance left in the run. A runner
+  /// waiting at the start has no route yet, even when no distance is predicted.
   mutating func takeCue(at metres: Double, metresLeft: Double?) -> String? {
-    guard !announced, !paused, let metresLeft, routeMetres(at: metres) >= metresLeft else { return nil }
+    let route = routeMetres(at: metres)
+    guard !announced, !paused, let metresLeft, route > 0, route >= metresLeft else { return nil }
     announced = true
     return "Halfway. Turn around here if you're retracing your route."
   }

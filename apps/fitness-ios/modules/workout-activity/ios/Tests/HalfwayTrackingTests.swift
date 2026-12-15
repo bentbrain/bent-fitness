@@ -73,6 +73,24 @@ final class HalfwayTrackingTests: XCTestCase {
     XCTAssertEqual(turnaround?.seconds, 990)
   }
 
+  func testWaitingAtTheStartKeepsTheCueForTheTurnaround() {
+    let steps = [RunPlan.Step(name: "Run", metric: .time, target: 1_800, pace: nil)]
+    var tracking = HalfwayTracking(plan: plan(steps, distance: nil))!
+    var progress = RunProgress()
+    progress.beginRecording(at: Date(timeIntervalSince1970: 0))
+    for second in stride(from: 1.0, through: 60, by: 1) {
+      let left = progress.metresLeft(steps, seconds: second, metres: 0)
+      XCTAssertNil(tracking.takeCue(at: 0, metresLeft: left))
+    }
+    var cueAt: Double?
+    for second in stride(from: 61.0, through: 1_800, by: 1) where cueAt == nil {
+      let metres = (second - 60) * 3
+      let left = progress.metresLeft(steps, seconds: second, metres: metres)
+      if tracking.takeCue(at: metres, metresLeft: left) != nil { cueAt = second }
+    }
+    XCTAssertNotNil(cueAt)
+  }
+
   func testIntervalsPredictEachStepFromItsOwnPace() {
     let sprint = RunPlan.Step(name: "Sprint", metric: .time, target: 600, pace: nil)
     let recover = RunPlan.Step(name: "Recover", metric: .time, target: 120, pace: nil)
