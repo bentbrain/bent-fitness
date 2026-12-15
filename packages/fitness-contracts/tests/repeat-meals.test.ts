@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import type { Entity } from "../src/domain";
 import {
-  addMealsLabel,
+  copyMealsLabel,
+  copyablePicks,
   mealsLoggedOn,
   portionLabel,
   portionStepLabel,
   recentMeals,
-  repeatFromDate,
+  repeatAddsTo,
+  repeatCopy,
   repeatMeals,
+  repeatProblem,
+  repeatStart,
   repeatedMeal,
   repeatedMessage,
   spokenPortion,
@@ -80,6 +84,19 @@ describe("recentMeals", () => {
     ]);
   });
 
+  test("leaves out meals already on the day being copied to", () => {
+    const records = [
+      record(oats),
+      record({ ...oats, date: "2026-11-17" }),
+      record(soup),
+    ];
+    const recent = recentMeals(records, oats.date);
+    expect(recent.map((meal) => [meal.data.name, meal.data.date])).toEqual([
+      ["Soup", "2026-11-18"],
+      ["Oats", "2026-11-17"],
+    ]);
+  });
+
   test("offers at most eight meals", () => {
     const records = Array.from({ length: 12 }, (_, index) =>
       record({ ...soup, name: `Soup ${index}` }),
@@ -96,8 +113,80 @@ test("mealsLoggedOn lists every meal on the day, duplicates included", () => {
   ]);
 });
 
-test("repeatFromDate is the day before", () => {
-  expect(repeatFromDate("2026-03-01")).toBe("2026-02-28");
+describe("repeatStart", () => {
+  const today = "2026-11-20";
+
+  test("copies an earlier day's meals to today", () => {
+    expect(repeatStart([record(oats)], oats.date, today)).toEqual({
+      source: "date",
+      from: oats.date,
+      to: today,
+    });
+  });
+
+  test("copies recent meals to an earlier day with no food", () => {
+    expect(repeatStart([record(oats)], "2026-11-18", today)).toEqual({
+      source: "recent",
+      from: "2026-11-17",
+      to: "2026-11-18",
+    });
+  });
+
+  test("copies recent meals to today or a later day", () => {
+    for (const viewed of [today, "2026-11-21"])
+      expect(
+        repeatStart([record({ ...oats, date: viewed })], viewed, today),
+      ).toEqual({
+        source: "recent",
+        from: viewed === today ? "2026-11-19" : today,
+        to: viewed,
+      });
+  });
+});
+
+describe("repeatProblem", () => {
+  test("allows copying another day's meals or recent meals", () => {
+    expect(repeatProblem("date", "2026-11-19", "2026-11-20")).toBeUndefined();
+    expect(repeatProblem("date", "2026-11-21", "2026-11-20")).toBeUndefined();
+    expect(repeatProblem("recent", "2026-11-20", "2026-11-20")).toBeUndefined();
+  });
+
+  test("never copies a day's meals onto that same day", () => {
+    expect(repeatProblem("date", "2026-11-20", "2026-11-20")).toBe(
+      "These meals are already on Fri 20 Nov 2026. Choose a different day to copy to.",
+    );
+  });
+
+  test("asks for both days", () => {
+    expect(repeatProblem("recent", "2026-11-19", "")).toBe(
+      repeatCopy.noDestination,
+    );
+    expect(repeatProblem("date", "2026-11-31", "2026-11-20")).toBe(
+      repeatCopy.noSource,
+    );
+  });
+});
+
+test("repeatAddsTo names the destination, and says when it is today", () => {
+  expect(repeatAddsTo("2026-11-20", "2026-11-20")).toBe(
+    "Copies to today, Fri 20 Nov 2026",
+  );
+  expect(repeatAddsTo("2026-11-19", "2026-11-20")).toBe(
+    "Copies to Thu 19 Nov 2026",
+  );
+  // A cleared date field names no day.
+  expect(repeatAddsTo("", "2026-11-20")).toBeUndefined();
+});
+
+test("copyablePicks leaves out meals already on the destination", () => {
+  const chosen = { id: "a", meal: oats, portion: 1 };
+  const picks = [chosen, { id: "b", meal: soup, portion: 2 }];
+  expect(copyablePicks(picks, oats.date).map((pick) => pick.id)).toEqual(["b"]);
+  expect(copyablePicks(picks, "2026-11-20")).toEqual(picks);
+  // Chosen meals kept by record, as the sheets keep them.
+  expect(copyablePicks(new Map([["a", chosen]]).values(), oats.date)).toEqual(
+    [],
+  );
 });
 
 describe("repeatedMeal", () => {
@@ -148,9 +237,13 @@ test("portion words", () => {
   expect(spokenPortion(0.5)).toBe("0.5 portions");
   expect(portionStepLabel("Oats", -1)).toBe("Smaller portion of Oats");
   expect(portionStepLabel("Oats", 1)).toBe("Larger portion of Oats");
-  expect(addMealsLabel(0)).toBe("Add meals");
-  expect(addMealsLabel(1)).toBe("Add 1 meal");
-  expect(addMealsLabel(3)).toBe("Add 3 meals");
+  const today = "2026-11-20";
+  expect(copyMealsLabel(0, today, today)).toBe("Copy meals");
+  expect(copyMealsLabel(1, today, today)).toBe("Copy 1 meal to today");
+  expect(copyMealsLabel(3, "2026-11-19", today)).toBe(
+    "Copy 3 meals to Thu 19 Nov",
+  );
+  expect(copyMealsLabel(2, "", today)).toBe("Copy 2 meals");
 });
 
 describe("repeatMeals", () => {
@@ -198,18 +291,18 @@ describe("repeatMeals", () => {
   });
 });
 
-test("repeatedMessage names the meals added and those left", () => {
+test("repeatedMessage names the meals copied and those left", () => {
   const date = "2026-11-20";
   expect(repeatedMessage([oats], [], date)).toBe(
-    "Added Oats for Fri 20 Nov 2026.",
+    "Copied Oats to Fri 20 Nov 2026.",
   );
   expect(repeatedMessage([oats, soup], [], date)).toBe(
-    "Added 2 meals for Fri 20 Nov 2026.",
+    "Copied 2 meals to Fri 20 Nov 2026.",
   );
   expect(repeatedMessage([oats], [soup], date)).toBe(
-    "Added Oats for Fri 20 Nov 2026. Soup wasn't added. Try again to add it.",
+    "Copied Oats to Fri 20 Nov 2026. Soup wasn't copied. Try again to copy it.",
   );
   expect(repeatedMessage([], [oats, soup], date)).toBe(
-    "2 meals weren't added. Try again to add them.",
+    "2 meals weren't copied. Try again to copy them.",
   );
 });

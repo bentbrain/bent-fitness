@@ -87,11 +87,13 @@ After the run, open its day and the run you completed. Enter minutes, kilometres
 
 Calories and protein are enough to log a meal. Leave carbs, fat or fibre empty if you don’t know the amount. A zero means you recorded none. [Apple Health sync](#sync-nutrition-and-workouts) shares only the values you log.
 
-### Save and repeat meals
+### Save and copy meals
 
 Tap a meal under **Saved meals** to log it once. Use **Manage saved meals** on the website or **Manage** on iPhone to remove a shortcut. Previous entries stay in your log.
 
-To repeat yesterday's breakfast, select today as the destination, open **Repeat meals** and choose **By date**. Pick yesterday, tick the items, adjust each portion with the minus and plus buttons and add the selection. **Recent** also works if you can't remember the date.
+To copy yesterday's breakfast to today, go to yesterday in **Food** and open **Copy meals**. You'll see yesterday's meals under **By date**, with today selected under **Copy to**. Tick the items, adjust each portion with the minus and plus buttons and choose the button that names the day, such as **Copy 2 meals to today**. Food opens on the destination day and confirms what it copied. Yesterday's entries stay the same.
+
+You can change the destination under **Copy to**. If you're viewing today, a future day or a day with no food, that day is the default destination. **Recent** lists the latest meals from other days. To pick a specific day to copy from, choose **By date** and set **Logged on**. Choose different days for the source and destination. Fitness uses your account timezone to determine today.
 
 ### Edit or remove a meal
 

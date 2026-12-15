@@ -235,7 +235,7 @@ function FoodScene({ after }: { after: boolean }) {
           Today
         </span>
         <span className="flex items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 py-1 text-xs font-semibold">
-          <Icon name="repeat" size={12} />
+          <Icon name="copy" size={12} />
           {repeatCopy.open}
         </span>
       </div>

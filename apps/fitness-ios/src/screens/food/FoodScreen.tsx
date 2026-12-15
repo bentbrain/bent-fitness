@@ -39,7 +39,7 @@ import {
 } from "./meals";
 import type { Meal } from "./meals";
 import { useFoodNavigation } from "./navigation";
-import { setFoodNotice, showRemoval, useFoodNotice } from "./notice";
+import { carriedFoodNotice, setFoodNotice, showRemoval, useFoodNotice } from "./notice";
 
 /** The day's intake against its targets, the day's meals, saved meals and the last seven days. */
 export function FoodScreen(): JSX.Element {
@@ -52,12 +52,13 @@ export function FoodScreen(): JSX.Element {
   const [refreshing, setRefreshing] = useState(false);
   const [name, setName] = useState("");
 
-  // A new day starts without the previous day's messages.
+  // A new day starts without the previous day's messages, apart from the
+  // message for meals just copied to it.
   const shownDate = useRef(date);
   useEffect(() => {
     if (shownDate.current === date) return;
     shownDate.current = date;
-    setFoodNotice("");
+    setFoodNotice(carriedFoodNotice(date));
     setFailed(false);
   }, [date]);
   useEffect(() => {
@@ -258,7 +259,7 @@ export function FoodScreen(): JSX.Element {
               className="flex-row items-center gap-1 active:opacity-60"
               testID="food-repeat"
             >
-              <Symbol name="repeat" size={12} weight="semibold" tintColorClassName="accent-foreground" />
+              <Symbol name="doc.on.doc" size={12} weight="semibold" tintColorClassName="accent-foreground" />
               <AppText textRole="footnote" weight="semibold" className="underline">
                 {repeatCopy.open}
               </AppText>

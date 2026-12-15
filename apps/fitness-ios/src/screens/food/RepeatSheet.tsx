@@ -4,21 +4,23 @@ import { Pressable, View } from "react-native";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { trackedNutrients } from "@bent/fitness-contracts/domain";
 import {
-  addMealsLabel,
+  copyMealsLabel,
+  copyablePicks,
   mealsLoggedOn,
   portionLabel,
   portionStepLabel,
   recentMeals,
   repeatAddsTo,
   repeatCopy,
-  repeatFromDate,
   repeatMeals,
   repeatNoneOn,
+  repeatProblem,
+  repeatStart,
   repeatedMessage,
   spokenPortion,
   steppedPortion,
 } from "@bent/fitness-contracts/repeat-meals";
-import type { LoggedMeal, RepeatPick } from "@bent/fitness-contracts/repeat-meals";
+import type { LoggedMeal, RepeatPick, RepeatSource } from "@bent/fitness-contracts/repeat-meals";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button, IconButton } from "../../ui/Button";
 import { DateField, Segmented } from "../../ui/Form";
@@ -29,27 +31,33 @@ import { AppText } from "../../ui/Text";
 import { haptic } from "../../ui/haptics";
 import { mealSummary } from "./meals";
 import { useFoodNavigation } from "./navigation";
-import { setFoodNotice } from "./notice";
+import { carryFoodNotice, setFoodNotice } from "./notice";
 
-/** The day the chosen meals are added to. */
+/** The Food day being viewed. */
 export type FoodRepeatParams = { date: string };
 
 /**
- * Chooses recent meals or meals from an earlier day, sets each portion and
- * adds them to the day. Meals already added drop out after a failed save,
- * so adding again never logs one twice.
+ * Copy meals: chooses recent meals or one day's meals, sets each portion
+ * and copies them to the day in Copy to. From an earlier day with food, it
+ * lists that day's meals and copies them to today. Meals already copied
+ * drop out after a failed save, so copying again never logs one twice.
  */
 export function FoodRepeatScreen({ route }: StaticScreenProps<FoodRepeatParams>): JSX.Element {
   const { date } = route.params;
-  const { sync, settings } = useConfiguredAccount();
+  const { sync, settings, today, setDate } = useConfiguredAccount();
   const navigation = useFoodNavigation();
   const tracked = trackedNutrients(settings);
-  const [source, setSource] = useState<"recent" | "date">("recent");
-  const [from, setFrom] = useState(() => repeatFromDate(date));
+  const [start] = useState(() => repeatStart(sync.records, date, today));
+  const [source, setSource] = useState<RepeatSource>(start.source);
+  const [from, setFrom] = useState(start.from);
+  const [to, setTo] = useState(start.to);
   // Chosen meals by source record, kept when the list changes.
   const [chosen, setChosen] = useState<ReadonlyMap<string, RepeatPick>>(new Map());
   const [message, setMessage] = useState("");
-  const meals = source === "recent" ? recentMeals(sync.records) : mealsLoggedOn(sync.records, from);
+  const problem = repeatProblem(source, from, to);
+  // Meals already on the destination never copy, even when chosen earlier.
+  const picks = copyablePicks(chosen.values(), to);
+  const meals = problem ? [] : source === "recent" ? recentMeals(sync.records, to) : mealsLoggedOn(sync.records, from);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -67,9 +75,15 @@ export function FoodRepeatScreen({ route }: StaticScreenProps<FoodRepeatParams>)
   }
 
   function add() {
-    const { added, left } = repeatMeals([...chosen.values()], date, (meal) => sync.put(meal));
+    const { added, left } = repeatMeals(picks, to, (meal) => sync.put(meal));
     if (!left.length) {
-      setFoodNotice(repeatedMessage(added, [], date));
+      const copied = repeatedMessage(added, [], to);
+      // Food opens on the day the meals went to, with the message.
+      if (to === date) setFoodNotice(copied);
+      else {
+        carryFoodNotice(to, copied);
+        setDate(to);
+      }
       haptic("success");
       navigation.goBack();
       return;
@@ -80,19 +94,25 @@ export function FoodRepeatScreen({ route }: StaticScreenProps<FoodRepeatParams>)
       repeatedMessage(
         added,
         left.map((pick) => pick.meal),
-        date,
+        to,
       ),
     );
     haptic("error");
   }
 
   return (
-    <Screen testID="screen-food-repeat">
-      <AppText tone="muted" className="px-1">
-        {repeatAddsTo(date)}
+    // Closer sections keep the Copy button in view at the first detent.
+    <Screen testID="screen-food-repeat" className="gap-4">
+      <AppText tone="muted" className="px-1" testID="repeat-adds-to">
+        {repeatAddsTo(to, today) ?? repeatCopy.noDestination}
       </AppText>
+      <ListSection>
+        <View className="px-4 py-2">
+          <DateField label={repeatCopy.copyTo} value={to} onChange={setTo} testID="repeat-to" />
+        </View>
+      </ListSection>
       <Segmented
-        label="Choose from"
+        label={repeatCopy.copyFrom}
         options={[
           { value: "recent", label: repeatCopy.recent },
           { value: "date", label: repeatCopy.byDate },
@@ -104,17 +124,15 @@ export function FoodRepeatScreen({ route }: StaticScreenProps<FoodRepeatParams>)
       {source === "date" ? (
         <ListSection>
           <View className="px-4 py-2">
-            <DateField
-              label={repeatCopy.loggedOn}
-              value={from}
-              onChange={setFrom}
-              maximum={repeatFromDate(date)}
-              testID="repeat-date"
-            />
+            <DateField label={repeatCopy.loggedOn} value={from} onChange={setFrom} testID="repeat-date" />
           </View>
         </ListSection>
       ) : null}
-      {meals.length ? (
+      {problem ? (
+        <Notice tone="danger" testID="repeat-problem">
+          {problem}
+        </Notice>
+      ) : meals.length ? (
         <ListSection testID="repeat-list">
           {meals.map((meal, index) => (
             <RepeatRow
@@ -143,9 +161,9 @@ export function FoodRepeatScreen({ route }: StaticScreenProps<FoodRepeatParams>)
         </Notice>
       ) : null}
       <Button
-        label={addMealsLabel(chosen.size)}
-        icon="plus"
-        disabled={chosen.size === 0}
+        label={copyMealsLabel(picks.length, to, today)}
+        icon="doc.on.doc"
+        disabled={Boolean(problem) || picks.length === 0}
         onPress={add}
         fullWidth
         testID="repeat-add"

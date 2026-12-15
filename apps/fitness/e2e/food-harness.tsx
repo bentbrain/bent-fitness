@@ -3,6 +3,8 @@
  * account: two synthetic meals on the day, three on earlier days and one
  * saved meal, kept in memory, and the app's confirmation dialog. Browser checks load a public page, import
  * this module through the dev server and add food on the real page.
+ * Today is always the synthetic date. Import with `?day=2026-01-04` to
+ * open an earlier day; the page follows its `date` search like the app.
  */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,6 +13,7 @@ import {
   createRootRoute,
   createRouter,
   RouterProvider,
+  useSearch,
 } from "@tanstack/react-router";
 import { appContract } from "@bent/fitness-contracts";
 import { settingsId } from "@bent/fitness-contracts/domain";
@@ -142,27 +145,43 @@ const transport: Transport = {
 
 function Account() {
   const sync = useSync(owner, transport);
+  const shown = useSearch({ strict: false }).date ?? date;
   const [setInputPending] = useState(() => () => undefined);
   if (!sync.ready) return null;
   return (
     <AccountContext.Provider
-      value={{ sync, settings, date, today: date, owner, setInputPending }}
+      value={{
+        sync,
+        settings,
+        date: shown,
+        today: date,
+        owner,
+        setInputPending,
+      }}
     >
       {/* The app's content column on a page with navigation. */}
       <main
         data-slot="content"
         className="mx-auto w-full max-w-page min-w-0 pt-6 pr-[max(var(--gutter),env(safe-area-inset-right))] pb-[calc(var(--tabbar)+env(safe-area-inset-bottom)+2.5rem)] pl-[max(var(--gutter),env(safe-area-inset-left))] lg:pt-8 lg:pb-16"
       >
-        <Nutrition sync={sync} date={date} settings={settings} />
+        <Nutrition key={shown} sync={sync} date={shown} settings={settings} />
       </main>
       <ConfirmDialog />
     </AccountContext.Provider>
   );
 }
 
+const day = new URL(import.meta.url).searchParams.get("day");
 const router = createRouter({
-  routeTree: createRootRoute({ component: Account }),
-  history: createMemoryHistory({ initialEntries: ["/food"] }),
+  routeTree: createRootRoute({
+    validateSearch: (search: Record<string, unknown>): { date?: string } => ({
+      date: typeof search.date === "string" ? search.date : undefined,
+    }),
+    component: Account,
+  }),
+  history: createMemoryHistory({
+    initialEntries: [day ? `/food?date=${day}` : "/food"],
+  }),
 });
 
 createRoot(harnessContainer()).render(<RouterProvider router={router} />);
