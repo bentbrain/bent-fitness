@@ -330,7 +330,7 @@ export function tableCleanupRequests(db: () => Database): CleanupRequests {
           const { key, value, clean } = cleanupRow.parse(row);
           const owner = key.slice(cleanupPrefix.length);
           if (clean && typeof value === "string") {
-            let parsed: unknown = null;
+            let parsed: unknown;
             try {
               parsed = JSON.parse(value);
             } catch {

@@ -57,15 +57,18 @@ export default defineConfig({
       use: { baseURL: "http://127.0.0.1:3026" },
     },
   ],
+  // Both servers run the same project at once, and either can start beside a
+  // developer's own `vite` server, so they skip Vite's one-dev-server lock.
   webServer: [
     {
-      command: `bunx vite --host 127.0.0.1 --port ${port} --strictPort`,
+      command: `bunx vite --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
       url: `http://localhost:${port}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60000,
     },
     {
-      command: "bunx vite --host 127.0.0.1 --port 3026 --strictPort",
+      command:
+        "bunx vite --host 127.0.0.1 --port 3026 --strictPort --bypass-lock",
       url: "http://127.0.0.1:3026/manifest.webmanifest",
       reuseExistingServer: false,
       timeout: 60000,

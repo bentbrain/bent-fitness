@@ -723,6 +723,7 @@ async function installFrom(id: string, staging: string) {
     if (unrestored.length)
       throw new Error(
         `${String(error)}\nThese files couldn't be restored; their earlier versions are kept beside them:\n${unrestored.join("\n")}`,
+        { cause: error },
       );
     throw error;
   } finally {

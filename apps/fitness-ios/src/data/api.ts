@@ -91,7 +91,7 @@ export function createApi(
     }
     if (response.status === 304) return response;
     if (!response.ok) {
-      let body: unknown = null;
+      let body: unknown;
       try {
         body = await response.json();
       } catch {

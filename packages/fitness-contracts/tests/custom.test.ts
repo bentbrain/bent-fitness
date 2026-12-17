@@ -214,9 +214,7 @@ describe("exercise names", () => {
       normaliseExerciseName("バンド・プルアパート"),
     );
     // Vowel signs in Devanagari stay with their letters.
-    expect(normaliseExerciseName("खींच")).not.toBe(
-      normaliseExerciseName("खांच"),
-    );
+    expect(normaliseExerciseName("खींच")).not.toBe(normaliseExerciseName("खांच"));
   });
 });
 

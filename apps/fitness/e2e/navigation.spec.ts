@@ -596,6 +596,10 @@ test("toolbar configure, navigation and selection redact private activity URL pa
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Exercises", exact: true })
     .click();
+  // The toolbar ends selection when it notices a navigation, so select only
+  // once it has reported the Exercises page.
+  await expect(page).toHaveURL(/\/guides(\?|$)/);
+  await expect(payloads).toContainText(`"url":"${appOrigin()}/guides"`);
   for (const target of [
     "[data-slot=exercise-tile] strong",
     "[data-slot=content]",

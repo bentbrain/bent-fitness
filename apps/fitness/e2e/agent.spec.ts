@@ -88,10 +88,18 @@ function toolNames(page: Page) {
   return page.evaluate(() => [...(window.webmcpTools?.keys() ?? [])].sort());
 }
 async function snapshot(page: Page) {
-  return z
-    .array(entrySchema)
-    .parse(await tool(page, "snapshot"))
-    .filter((entry) => !entry.offPage && entry.component !== "more");
+  return (
+    z
+      .array(entrySchema)
+      .parse(await tool(page, "snapshot"))
+      // "more" and "closed" summarise the page rather than name a control.
+      .filter(
+        (entry) =>
+          !entry.offPage &&
+          entry.component !== "more" &&
+          entry.component !== "closed",
+      )
+  );
 }
 function act(page: Page, steps: object[]) {
   return tool(page, "act", { steps }).then((result) => actSchema.parse(result));
@@ -1118,10 +1126,17 @@ test("an agent tells saved meals with the same name apart", async ({
   const quickAdds = (await snapshot(page)).filter((entry) =>
     /^Add saved meal \d+: Oats to /.test(entry.label ?? ""),
   );
-  expect(quickAdds.map((entry) => entry.label?.split(", ").at(-1))).toEqual([
-    "12.1g protein",
-    "12.4g protein",
-  ]);
+  // The snapshot lists them in page order, each with the protein that tells
+  // it apart from the other.
+  const shown = await page
+    .getByRole("button", { name: /^Add saved meal \d+: Oats to / })
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label")),
+    );
+  expect(quickAdds.map((entry) => entry.label)).toEqual(shown);
+  expect(
+    quickAdds.map((entry) => entry.label?.split(", ").at(-1)).sort(),
+  ).toEqual(["12.1g protein", "12.4g protein"]);
   const richer = quickAdds.find((entry) =>
     entry.label?.endsWith("12.4g protein"),
   );

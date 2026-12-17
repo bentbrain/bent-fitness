@@ -539,7 +539,7 @@ export async function handleDeviceEnroll(request: Request) {
   if (!email) return failure(403, "not_invited", accountAccessMessage());
 
   const text = await readBody(request);
-  let parsed: ReturnType<typeof DeviceEnrollRequest.safeParse> | null = null;
+  let parsed: ReturnType<typeof DeviceEnrollRequest.safeParse> | null;
   try {
     parsed =
       text === null ? null : DeviceEnrollRequest.safeParse(JSON.parse(text));

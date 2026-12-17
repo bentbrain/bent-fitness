@@ -74,14 +74,14 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.18.0
+          node-version: 24.24.0
       # Each operation starts from its own previous release: a raise does not
       # apply the schema, so it cannot anchor the next migration.
       - name: Find the previous release
@@ -115,7 +115,7 @@ jobs:
       name: fitness-database-production
       url: https://fitness.bent.build
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0

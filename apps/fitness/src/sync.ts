@@ -227,6 +227,7 @@ export function useSync(owner: string, transport: Transport) {
         if (request.timedOut())
           throw new TypeError(
             "byo.fitness didn't answer in time. Your changes stay in this browser.",
+            { cause: error },
           );
         throw error;
       } finally {
@@ -241,7 +242,7 @@ export function useSync(owner: string, transport: Transport) {
       serial(async (signal) => {
         const started = Date.now();
         const activityBefore = crossTabActivity.current;
-        let overridesBefore: Map<string, string> | null = null;
+        let overridesBefore: Map<string, string> | null;
         try {
           overridesBefore = readRestOverrides(localStorage, owner);
         } catch {

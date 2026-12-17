@@ -133,7 +133,7 @@ These are public values. Without the OAuth settings, the app says sign-in is not
 
 ## Development
 
-Use Node.js 24, Bun 1.4.4, Xcode, CocoaPods and SwiftLint. From the repository root, run `bun install --frozen-lockfile`. Generated `ios/` stays out of the repository.
+Use Node.js 24, Bun 1.4.5, Xcode, CocoaPods and SwiftLint. From the repository root, run `bun install --frozen-lockfile`. Generated `ios/` stays out of the repository.
 
 ```sh
 cd apps/fitness-ios
@@ -234,7 +234,7 @@ The artifact check reads the production Simulator build: exactly the HealthKit a
 
 ## EAS
 
-`eas.json` has `development` and `production` profiles with Node 24, Bun 1.4.4 and the `macos-tahoe-26.6-xcode-27.2` image, and requires a committed tree. The EAS project and its owner are in `app.config.ts`. After installing dependencies, the `eas-build-post-install` script fails the build unless `xcodebuild` reports Xcode 27.2, the version CI builds and tests with, and prints `Verified Xcode 27.2.` when it does. Release builds run on the release workflow's runner with `eas build --local`, which uses the runner's Node, Bun and Xcode and ignores the profile's `node`, `bun` and `image` settings. EAS cloud builds use them. Production submissions go to the App Store Connect app that `submit.production.ios.ascAppId` names.
+`eas.json` has `development` and `production` profiles with Node 24, Bun 1.4.5 and the `macos-tahoe-26.6-xcode-27.2` image, and requires a committed tree. The EAS project and its owner are in `app.config.ts`. After installing dependencies, the `eas-build-post-install` script fails the build unless `xcodebuild` reports Xcode 27.2, the version CI builds and tests with, and prints `Verified Xcode 27.2.` when it does. Release builds run on the release workflow's runner with `eas build --local`, which uses the runner's Node, Bun and Xcode and ignores the profile's `node`, `bun` and `image` settings. EAS cloud builds use them. Production submissions go to the App Store Connect app that `submit.production.ios.ascAppId` names.
 
 Each EAS environment sets the build's public OAuth settings: `FITNESS_OAUTH_ISSUER` and `FITNESS_OAUTH_CLIENT_ID` for that environment's Clerk instance and its Fitness iOS application. The `production` environment uses the production instance. The `production` environment also sets `FITNESS_META_APP_ID`.
 

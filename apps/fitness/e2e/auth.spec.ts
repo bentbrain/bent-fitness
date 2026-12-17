@@ -1039,7 +1039,7 @@ test("an account signing in again after the page's first sign-in ended reads its
     await released;
   });
   await holding;
-  let opening: Promise<unknown> = Promise.resolve();
+  let opening: Promise<unknown>;
   try {
     opening = page.goto("/settings");
     await expect(page.locator("[data-skeleton]")).toBeVisible();

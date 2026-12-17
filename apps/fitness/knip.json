@@ -4,7 +4,6 @@
     "src/routes/**/*.{ts,tsx}",
     "src/components/ui/*.tsx",
     "tests/**/*.test.ts",
-    "tests/preload.ts",
     "e2e/**/*.spec.ts",
     "e2e/provider-accounts.ts",
     "e2e/remove-photo-objects.ts",

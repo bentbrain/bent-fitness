@@ -22,7 +22,7 @@ Settings → Export downloads your settings, entries, workout history, correctio
 
 ## Development
 
-Use Node 24 and Bun 1.4.4. You need a Clerk development application and a Neon development database. Link the `fitness` Vercel project and pull its development environment into `apps/fitness/.env.local`, then:
+Use Node 24 and Bun 1.4.5. You need a Clerk development application and a Neon development database. Link the `fitness` Vercel project and pull its development environment into `apps/fitness/.env.local`, then:
 
 ```sh
 bun install --frozen-lockfile
@@ -108,7 +108,7 @@ bun run knip
 bun run test:browser
 ```
 
-Run tests from `apps/fitness` with Bun 1.4.4 first on `PATH`; an older Bun stops the run. `test`, `test:integration` and `fixtures:wire` stop after 15 minutes; `FITNESS_TEST_DEADLINE_MS` changes the limit in milliseconds. `bun run test:integration` runs the Postgres tests against `FITNESS_TEST_DATABASE_URL`, a disposable database whose user can create schemas and roles. `bun run fixtures:wire` rewrites the iPhone sync reply fixtures after an intended change, and needs the same database variable. `bun run test:browser` starts the website on port 3025, or on `FITNESS_TEST_PORT` when it's set (any port but 3026, which the configured server uses), and reuses a server already running there outside CI.
+Run tests from `apps/fitness` with Bun 1.4.5 first on `PATH`; an older Bun stops the run. `test`, `test:integration` and `fixtures:wire` stop after 15 minutes; `FITNESS_TEST_DEADLINE_MS` changes the limit in milliseconds. `bun run test:integration` runs the Postgres tests against `FITNESS_TEST_DATABASE_URL`, a disposable database whose user can create schemas and roles. `bun run fixtures:wire` rewrites the iPhone sync reply fixtures after an intended change, and needs the same database variable. `bun run test:browser` starts the website on port 3025, or on `FITNESS_TEST_PORT` when it's set (any port but 3026, which the configured server uses), and reuses a server already running there outside CI.
 
 When byo.fitness inputs change on `main`, the enabled **Deploy Vercel** workflow stages the website after **Quality** passes and promotes it after runtime checks pass. Those checks cover the home page, `/api/contract`, the OAuth issuer, the production iPhone OAuth client and an unlisted client, and access controls on `/api/export` and `/api/app/illustration-reports`. The production issuer and client must match `FITNESS_OAUTH_ISSUER` and `FITNESS_OAUTH_CLIENT_ID` in EAS. See the [repository release instructions](../../README.md#releases).
 

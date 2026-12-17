@@ -307,9 +307,9 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
         ((action === "github/codeql-action/init" ||
           action === "github/codeql-action/analyze") &&
           pinned.includes(`@${ref}`)) ||
-        // The flow job downloads the flow build; Quality has no artifact to download. v4.3.0.
+        // The flow job downloads the flow build; Quality has no artifact to download. v8.0.2.
         (action === "actions/download-artifact" &&
-          ref === "d3f86a106a0bac45b974a628896c90dbdf5c8093"),
+          ref === "9000827ccba6bdab643e8b6fd33ac0654aef8333"),
       action,
     );
   }
@@ -400,7 +400,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     );
     assert.ok(
       codeql.includes(
-        `        if: always()\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: codeql-swift-${scope}-original-sarif\n          path: \${{ runner.temp }}/codeql-swift-results/*.sarif\n          if-no-files-found: error\n          retention-days: 90\n`,
+        `        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: codeql-swift-${scope}-original-sarif\n          path: \${{ runner.temp }}/codeql-swift-results/*.sarif\n          if-no-files-found: error\n          retention-days: 90\n`,
       ),
     );
     assert.ok(codeql.includes(`name: codeql-swift-${scope}-extractor-logs`));
@@ -500,7 +500,7 @@ test("Fitness iOS Verification runs every native check in parallel jobs with pin
     assert.ok(!body.includes("XCODEBUILD_SETTINGS"), name);
     assert.ok(
       body.includes(
-        "uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093\n        with:\n          name: fitness-ios-codeql-build\n",
+        "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n        with:\n          name: fitness-ios-codeql-build\n",
       ),
       name,
     );
