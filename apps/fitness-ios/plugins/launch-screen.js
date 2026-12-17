@@ -97,6 +97,4 @@ function withLaunchScreen(config) {
   ]);
 }
 
-module.exports = withLaunchScreen;
-module.exports.assets = assets;
-module.exports.brandStoryboard = brandStoryboard;
+module.exports = Object.assign(withLaunchScreen, { assets, brandStoryboard });

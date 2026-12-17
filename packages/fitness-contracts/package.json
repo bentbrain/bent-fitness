@@ -60,9 +60,10 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/bun": "1.4.5",
+    "@typescript/native": "npm:typescript@7.0.2",
     "eslint": "10.17.0",
     "knip": "6.56.0",
-    "typescript": "6.0.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.76.0"
   },
   "description": "Shared Fitness schemas, domain rules, exercise catalogue, custom exercises, plan checks and proposals, progress summaries, key lifts, personal records and the weekly review, search results, exercise guides and API contracts."
