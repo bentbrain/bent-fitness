@@ -680,10 +680,6 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
           node scripts/native.mjs xcode 27.2
-      # The image's Simulator takes minutes to come up on its first boot, so
-      # it boots while the job sets up; the flows wait for it.
-      - name: Start booting the Simulator
-        run: node scripts/flows.mjs --boot-only
       - uses: ./.github/actions/setup
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
