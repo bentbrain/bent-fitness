@@ -60,6 +60,56 @@ describe("hasSavedMeal", () => {
     );
     expect(hasSavedMeal([{ data: toast }, { data: null }], toast)).toBe(false);
   });
+
+  test("tells saved meals apart by every nutrient they record", () => {
+    expect(hasSavedMeal([{ data: saved }], { ...toast, fat: 5 })).toBe(false);
+    expect(hasSavedMeal([{ data: saved }], { ...toast, carbs: 30 })).toBe(
+      false,
+    );
+    expect(hasSavedMeal([{ data: saved }], { ...toast, name: "Toasts" })).toBe(
+      false,
+    );
+  });
+
+  test("tells saved meals with the same amounts apart by serving weight", () => {
+    const slice = { ...saved, servingGrams: 40 };
+    expect(
+      hasSavedMeal([{ data: slice }], { ...toast, servingGrams: 40 }),
+    ).toBe(true);
+    expect(
+      hasSavedMeal([{ data: slice }], { ...toast, servingGrams: 80 }),
+    ).toBe(false);
+    expect(
+      hasSavedMeal([{ data: saved }], { ...toast, servingGrams: 40 }),
+    ).toBe(false);
+    // A meal without a serving weight matches whatever weight was saved.
+    expect(hasSavedMeal([{ data: slice }], toast)).toBe(true);
+  });
+
+  test("tells saved meals with the same amounts apart by nutrition source", () => {
+    const label = { source: "label" as const, confidence: "high" as const };
+    const fromLabel = { ...saved, nutrition: label };
+    expect(
+      hasSavedMeal([{ data: fromLabel }], { ...toast, nutrition: label }),
+    ).toBe(true);
+    expect(
+      hasSavedMeal([{ data: fromLabel }], {
+        ...toast,
+        nutrition: { source: "estimate", confidence: "high" },
+      }),
+    ).toBe(false);
+    expect(
+      hasSavedMeal([{ data: fromLabel }], {
+        ...toast,
+        nutrition: { source: "label", confidence: "low" },
+      }),
+    ).toBe(false);
+    expect(
+      hasSavedMeal([{ data: saved }], { ...toast, nutrition: label }),
+    ).toBe(false);
+    // A meal without a source matches whatever source was saved.
+    expect(hasSavedMeal([{ data: fromLabel }], toast)).toBe(true);
+  });
 });
 
 describe("keepMeal", () => {
