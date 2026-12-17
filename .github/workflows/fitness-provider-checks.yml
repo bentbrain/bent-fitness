@@ -2,11 +2,15 @@ name: Fitness Provider Checks
 # The website's signed-in browser checks (playwright.provider.config.ts),
 # with a Clerk development application, a development photo bucket and a
 # disposable Postgres database for each shard.
+# The website's documentation and README aren't part of these checks, so a
+# change to them alone doesn't start them.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - apps/fitness/**
+      - "!apps/fitness/docs/**"
+      - "!apps/fitness/*.md"
       - packages/**
       - package.json
       - bun.lock
@@ -16,6 +20,8 @@ on:
     branches: [main]
     paths:
       - apps/fitness/**
+      - "!apps/fitness/docs/**"
+      - "!apps/fitness/*.md"
       - packages/**
       - package.json
       - bun.lock
@@ -81,12 +87,12 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      # The shards share one Clerk development application, which answers
-      # 100 Backend API requests every 10 seconds. The website asks Clerk
-      # for the signed-in account on each server call, and a refused request
-      # leaves the page saying it needs attention, so at most four shards
-      # run at once.
-      max-parallel: 4
+      # Every shard runs at once. The shards share one Clerk development
+      # application, which answers 100 Backend API requests every 10 seconds.
+      # The server asks Clerk about each session at most once a second and
+      # waits out a refusal for up to 3 seconds, and the checks' own Clerk
+      # calls wait and try again. Shards failed as often with eight or more
+      # running at once, across runs, as with four.
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
