@@ -88,6 +88,7 @@ describe("healthFoods", () => {
     ];
     const [food] = healthFoods(records, "2026-11-20");
     expect(food?.amounts.protein).toBeCloseTo(0.3, 10);
+    expect(food?.amounts.fat).toBe(1.234);
     expect(food?.summary).toBe("0.3 g protein · 1.23 g fat");
   });
 
