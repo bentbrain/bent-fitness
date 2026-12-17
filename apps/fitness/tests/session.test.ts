@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { ClerkAPIResponseError } from "@clerk/shared/error";
+import type { Refusal } from "../src/server/session";
 import {
   browserSession,
   configure,
@@ -16,6 +17,7 @@ const fake = installClerkFake();
 configure("postgresql://test:test@127.0.0.1:9/fitness_unit");
 const { sessionCheck, SessionUnconfirmed } =
   await import("../src/server/session");
+const { logRefusal } = await import("../src/server/refusal-log");
 const {
   clearEligibleEmailCacheForTests,
   eligibleEmail,
@@ -52,6 +54,7 @@ function harness(options: { activeForMs?: number; endedKept?: number } = {}) {
   let time = 1_000_000;
   const asked: string[] = [];
   const waits: number[] = [];
+  const refused: Refusal[] = [];
   const answers: (
     | { status: string; userId: string }
     | Error
@@ -71,12 +74,14 @@ function harness(options: { activeForMs?: number; endedKept?: number } = {}) {
       time += ms;
     },
     lookupTimeoutMs: 50,
+    onRefused: (refusal) => refused.push(refusal),
     ...options,
   });
   return {
     check,
     asked,
     waits,
+    refused,
     answers,
     advance: (ms: number) => (time += ms),
   };
@@ -364,6 +369,67 @@ describe("sessionCheck", () => {
     await expect(check("sess_4", owner)).rejects.toBeInstanceOf(
       SessionUnconfirmed,
     );
+  });
+
+  test("each refusal reports its reason and timings, without IDs", async () => {
+    const { check, answers, advance, refused } = harness();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    answers.push(async () => {
+      await held;
+      return { status: "active", userId: owner };
+    });
+    const late = check("sess_1", owner);
+    advance(1200);
+    answer();
+    await expect(late).rejects.toBeInstanceOf(SessionUnconfirmed);
+    answers.push(clerkError(502));
+    await expect(check("sess_2", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    answers.push(() => new Promise(() => {}));
+    await expect(check("sess_3", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    answers.push(clerkError(429, { retryAfter: 10 }));
+    await expect(check("sess_4", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    await expect(check("sess_5", owner)).rejects.toBeInstanceOf(
+      SessionUnconfirmed,
+    );
+    expect(refused).toEqual([
+      { reason: "late", ageMs: 1200, lookupMs: 1200, requestMs: 1200 },
+      { reason: "error", lookupMs: 0, status: 502 },
+      { reason: "timeout", lookupMs: 0 },
+      { reason: "limited", attempts: 1, waitedMs: 0, retryAfterMs: 10_000 },
+      { reason: "limited", attempts: 0, waitedMs: 0, retryAfterMs: 10_000 },
+    ]);
+    expect(JSON.stringify(refused)).not.toMatch(/sess_|user_/);
+  });
+
+  test("refusals are written only when the provider checks ask for them", () => {
+    const written: unknown[][] = [];
+    const original = console.error;
+    const setting = process.env.FITNESS_LOG_SESSION_REFUSALS;
+    console.error = (...args: unknown[]) => written.push(args);
+    try {
+      delete process.env.FITNESS_LOG_SESSION_REFUSALS;
+      logRefusal("session", { reason: "timeout", lookupMs: 5000 });
+      expect(written).toEqual([]);
+      process.env.FITNESS_LOG_SESSION_REFUSALS = "1";
+      logRefusal("session", { reason: "timeout", lookupMs: 5000 });
+      expect(written).toEqual([
+        [
+          '[clerk refusal] {"source":"session","reason":"timeout","lookupMs":5000}',
+        ],
+      ]);
+    } finally {
+      console.error = original;
+      if (setting === undefined)
+        delete process.env.FITNESS_LOG_SESSION_REFUSALS;
+      else process.env.FITNESS_LOG_SESSION_REFUSALS = setting;
+    }
   });
 
   test("requests sharing a refused lookup are all refused", async () => {
