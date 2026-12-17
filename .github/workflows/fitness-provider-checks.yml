@@ -85,14 +85,20 @@ jobs:
     if: needs.secrets.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Every run's shards share one Clerk development application, which
+    # answers 100 Backend API requests every 10 seconds. Eight shards at once
+    # stay within it; sixteen, from two refs' runs at the same time, don't,
+    # and Clerk refuses the checks' testing tokens and sessions. Each shard
+    # number takes its turn across all refs: a shard waits while another
+    # ref's run holds the same number, and `queue: max` keeps every waiting
+    # shard rather than cancelling all but the newest. A newer run on the
+    # same ref still cancels the older one through the workflow's group.
+    concurrency:
+      group: fitness-provider-clerk-shard-${{ matrix.shard }}
+      cancel-in-progress: false
+      queue: max
     strategy:
       fail-fast: false
-      # Every shard runs at once. The shards share one Clerk development
-      # application, which answers 100 Backend API requests every 10 seconds.
-      # The server asks Clerk about each session at most once a second and
-      # waits out a refusal for up to 3 seconds, and the checks' own Clerk
-      # calls wait and try again. Shards failed as often with eight or more
-      # running at once, across runs, as with four.
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
