@@ -7,6 +7,7 @@
 //   node scripts/flows.mjs --build-only
 //   node scripts/flows.mjs --prebuild-only && node scripts/flows.mjs --compile-only
 //   FITNESS_TEST_DATABASE_URL=postgres://... node scripts/flows.mjs --prebuilt [flow]
+//   node scripts/flows.mjs --boot-only
 //
 // --build-only builds the development app and the seeder against the
 // harness, without a database. --prebuild-only generates the development
@@ -15,6 +16,8 @@
 // --prebuilt runs the flows on a build already
 // in NATIVE_BUILD_DIR, such as one another CI job made: the app under
 // app/Build/Products and the seeder's test products under seeder/Build/Products.
+// --boot-only, on CI, starts booting the image's own Simulator and returns,
+// so a job can set up while it boots; the flows then wait for that boot.
 //
 // The flows share one Simulator: on CI, the image's own iPhone 17 when it
 // has one, otherwise a new one that the run removes at the end. It boots
@@ -53,11 +56,12 @@ const modes = {
   "--prebuild-only": "prebuild",
   "--compile-only": "compile",
   "--prebuilt": "prebuilt",
+  "--boot-only": "boot",
 };
 const mode = modes[args[0]] ?? "full";
 const building = ["build", "prebuild", "compile"].includes(mode);
 const only = mode === "full" ? args[0] : args[1];
-if (!building && !process.env.FITNESS_TEST_DATABASE_URL) {
+if (!building && mode !== "boot" && !process.env.FITNESS_TEST_DATABASE_URL) {
   console.error("Set FITNESS_TEST_DATABASE_URL to a Postgres database for the harness.");
   process.exit(2);
 }
@@ -127,9 +131,11 @@ const until = (end) => (end === null ? undefined : Math.max(1000, end - Date.now
 /**
  * Finds the Simulator for the run. On CI, the image's own iPhone 17 on the
  * newest runtime that supports it is used when there is one; otherwise the
- * run creates one and removes it at the end. `created` tells which.
+ * run creates one and removes it at the end, or with `create: false` returns
+ * null. `created` tells which. `booted` tells whether it is booted or booting,
+ * as it is after --boot-only.
  */
-function simulatorForRun(end) {
+function simulatorForRun(end, { create = true } = {}) {
   const list = (what) =>
     JSON.parse(
       execFileSync("xcrun", ["simctl", "list", what, "available", "-j"], {
@@ -151,8 +157,10 @@ function simulatorForRun(end) {
     const existing = (list("devices").devices[runtime.identifier] ?? []).find(
       (device) => device.deviceTypeIdentifier === type.identifier,
     );
-    if (existing) return { udid: existing.udid, created: false, booted: existing.state === "Booted" };
+    if (existing)
+      return { udid: existing.udid, created: false, booted: ["Booted", "Booting"].includes(existing.state) };
   }
+  if (!create) return null;
   const udid = execFileSync("xcrun", ["simctl", "create", "Fitness flows", type.identifier, runtime.identifier], {
     encoding: "utf8",
     timeout: until(end),
@@ -173,6 +181,29 @@ function releaseSimulator({ udid, created }) {
   for (let i = 0; i < 2; i++) if (spawnSync("xcrun", ["simctl", "delete", udid], bounded).status === 0) return true;
   console.error(`The Simulator ${udid} could not be removed.`);
   return false;
+}
+
+// The image's Simulator takes minutes to come up on its first boot, so CI
+// starts it before setting up. The flows wait for it with bootstatus within
+// their boot limit. A boot that fails to start here is left to the flows.
+if (mode === "boot") {
+  try {
+    const simulator = process.env.CI ? simulatorForRun(Date.now() + 60_000, { create: false }) : null;
+    if (!simulator) {
+      console.log("No Simulator of the image's to boot ahead; the flows boot their own.");
+    } else if (!simulator.booted) {
+      console.log(`$ xcrun simctl boot ${simulator.udid}`);
+      const boot = spawnSync("xcrun", ["simctl", "boot", simulator.udid], {
+        stdio: "inherit",
+        timeout: 60_000,
+        killSignal: "SIGKILL",
+      });
+      if (boot.status !== 0) console.error("The Simulator didn't start booting; the flows boot it.");
+    }
+  } catch (error) {
+    console.error(`The Simulator didn't start booting (${error.message}); the flows boot it.`);
+  }
+  process.exit(0);
 }
 
 // Build the development variant against the harness, and the seeder.
