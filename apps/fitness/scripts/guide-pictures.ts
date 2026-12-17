@@ -224,6 +224,7 @@ function placePicture(target: string, temporary: string, bytes: Buffer) {
     if (sha256(readFileSync(target)) !== sha256(bytes))
       throw new Error(
         `${target} appeared with other bytes meanwhile. Move it aside first.`,
+        { cause: error },
       );
   }
 }
@@ -648,6 +649,7 @@ async function upload(dryRun: boolean) {
       )
         throw new Error(
           `${keyFor(step.path)} changed in the bucket during this upload. Run upload again to plan from the bucket as it is now.`,
+          { cause: error },
         );
       throw error;
     }

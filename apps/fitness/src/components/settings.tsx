@@ -290,7 +290,8 @@ function PhotoGallery({
                       ? photoOtherAccountMessage
                       : "Photo could not be removed. Retry when connected.";
                   onError(message);
-                  if (source === "agent") throw new Error(message);
+                  if (source === "agent")
+                    throw new Error(message, { cause: err });
                 }
               }}
             >

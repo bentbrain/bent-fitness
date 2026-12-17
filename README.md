@@ -17,7 +17,7 @@ The website and the iPhone app share their wording, layout, interactions and rul
 
 ## Development
 
-Use Node.js 24 and Bun 1.4.4.
+Use Node.js 24 and Bun 1.4.5.
 
 ```sh
 bun install --frozen-lockfile
@@ -70,7 +70,7 @@ The database and iPhone workflows find the previous release in their own workflo
 
 ### Website
 
-The Vercel project uses `apps/fitness` as its root, with access to the workspace. Its `vercel.json` pins Bun 1.4.4 for installation and builds through `scripts/vercel-bun.mjs`, and turns off Git deployments of `main`. Staging and promotion refuse to run without that setting. The production Deployment Check requires GitHub's `Release qualification`, which passes after every Quality job succeeds.
+The Vercel project uses `apps/fitness` as its root, with access to the workspace. Its `vercel.json` pins Bun 1.4.5 for installation and builds through `scripts/vercel-bun.mjs`, and turns off Git deployments of `main`. Staging and promotion refuse to run without that setting. The production Deployment Check requires GitHub's `Release qualification`, which passes after every Quality job succeeds.
 
 `Deploy Vercel` runs after a passing Quality run on `main` when `VERCEL_DEPLOYMENT_ENABLED` is `true`, using the credentials and project bindings in the `vercel-production` environment. It checks earlier workflow attempts for unresolved stage or promotion mutations, compares the live production deployment's commit with `main`, and skips the release when the website's inputs are unchanged. Otherwise it checks the pull requests the release adds, stages the deployment, smoke-tests it (including `/api/contract`, single-issuer OAuth metadata and readiness of the listed and unlisted iPhone clients) and promotes it through `scripts/release-vercel.mjs`. `oauthClientId` and `oauthIssuer` in `VERCEL_PROJECTS_JSON` must match `FITNESS_OAUTH_CLIENT_ID` and `FITNESS_OAUTH_ISSUER` in the production EAS environment.
 

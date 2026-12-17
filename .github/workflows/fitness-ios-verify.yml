@@ -79,7 +79,7 @@ jobs:
     steps:
       - name: Keep native build output outside the checkout
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Select Xcode 26.6
@@ -118,7 +118,7 @@ jobs:
             --exclude='fitness-ios/app/SDKStatCaches.noindex' \
             fitness-ios
           tar -cf "$RUNNER_TEMP/fitness-ios-codeql-project.tar" -C apps/fitness-ios ios
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fitness-ios-codeql-build
           path: |
@@ -145,7 +145,7 @@ jobs:
     steps:
       - name: Keep native build output outside the checkout
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install Rosetta for the CodeQL Swift tracer
@@ -156,7 +156,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.6.app
           node scripts/native.mjs xcode 26.6
       - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: fitness-ios-codeql-build
           path: ${{ runner.temp }}
@@ -192,7 +192,7 @@ jobs:
             --header 'Accept: application/octet-stream' --output "$archive" \
             https://api.github.com/repos/github/codeql-action/releases/assets/692239631
           printf '%s  %s\n' '52e3f0ea756787f0ceb2e5b2553d2560ba1d83573e3f77002f31833b307fbebc' "$archive" | shasum -a 256 --check
-      - uses: github/codeql-action/init@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           tools: ${{ runner.temp }}/codeql-bundle-swift-osx64.tar.zst
           languages: swift
@@ -204,7 +204,7 @@ jobs:
       - name: Compile the app's first-party Swift for extraction
         working-directory: apps/fitness-ios
         run: time node scripts/native.mjs replay-swift app
-      - uses: github/codeql-action/analyze@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           category: fitness-codeql-swift-app
           output: ${{ runner.temp }}/codeql-swift-results
@@ -220,7 +220,7 @@ jobs:
         run: node scripts/codeql-coverage.mjs --scope app "$RUNNER_TEMP/codeql_databases/swift" "$NATIVE_BUILD_DIR/app"
       - name: Retain the CodeQL extractor logs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-app-extractor-logs
           path: |
@@ -231,7 +231,7 @@ jobs:
           retention-days: 7
       - name: Retain original CodeQL report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-app-original-sarif
           path: ${{ runner.temp }}/codeql-swift-results/*.sarif
@@ -256,7 +256,7 @@ jobs:
     steps:
       - name: Keep native build output outside the checkout
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install Rosetta for the CodeQL Swift tracer
@@ -267,7 +267,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.6.app
           node scripts/native.mjs xcode 26.6
       - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: fitness-ios-codeql-build
           path: ${{ runner.temp }}
@@ -303,7 +303,7 @@ jobs:
             --header 'Accept: application/octet-stream' --output "$archive" \
             https://api.github.com/repos/github/codeql-action/releases/assets/692239631
           printf '%s  %s\n' '52e3f0ea756787f0ceb2e5b2553d2560ba1d83573e3f77002f31833b307fbebc' "$archive" | shasum -a 256 --check
-      - uses: github/codeql-action/init@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           tools: ${{ runner.temp }}/codeql-bundle-swift-osx64.tar.zst
           languages: swift
@@ -315,7 +315,7 @@ jobs:
       - name: Compile the modules' Swift for extraction
         working-directory: apps/fitness-ios
         run: time node scripts/native.mjs replay-swift modules
-      - uses: github/codeql-action/analyze@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           category: fitness-codeql-swift-modules
           output: ${{ runner.temp }}/codeql-swift-results
@@ -331,7 +331,7 @@ jobs:
         run: node scripts/codeql-coverage.mjs --scope modules "$RUNNER_TEMP/codeql_databases/swift"
       - name: Retain the CodeQL extractor logs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-modules-extractor-logs
           path: |
@@ -342,7 +342,7 @@ jobs:
           retention-days: 7
       - name: Retain original CodeQL report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-modules-original-sarif
           path: ${{ runner.temp }}/codeql-swift-results/*.sarif
@@ -363,14 +363,14 @@ jobs:
     steps:
       - name: Keep native build output outside the checkout
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       # The seeder and the module's Swift package build without the
       # workspace's packages.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.18.0
+          node-version: 24.24.0
       - name: Install Rosetta for the CodeQL Swift tracer
         run: sudo softwareupdate --install-rosetta --agree-to-license
       - name: Select Xcode 26.6
@@ -401,7 +401,7 @@ jobs:
             --header 'Accept: application/octet-stream' --output "$archive" \
             https://api.github.com/repos/github/codeql-action/releases/assets/692239631
           printf '%s  %s\n' '52e3f0ea756787f0ceb2e5b2553d2560ba1d83573e3f77002f31833b307fbebc' "$archive" | shasum -a 256 --check
-      - uses: github/codeql-action/init@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           tools: ${{ runner.temp }}/codeql-bundle-swift-osx64.tar.zst
           languages: swift
@@ -416,7 +416,7 @@ jobs:
       - name: Compile the module's Swift package for extraction
         working-directory: apps/fitness-ios
         run: time node scripts/native.mjs core-build
-      - uses: github/codeql-action/analyze@f3c49fd1ef3281abc41069b3dd22807a60c963f6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           category: fitness-codeql-swift-tools
           output: ${{ runner.temp }}/codeql-swift-results
@@ -432,7 +432,7 @@ jobs:
         run: node scripts/codeql-coverage.mjs --scope tools "$RUNNER_TEMP/codeql_databases/swift"
       - name: Retain the CodeQL extractor logs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-tools-extractor-logs
           path: |
@@ -443,7 +443,7 @@ jobs:
           retention-days: 7
       - name: Retain original CodeQL report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: codeql-swift-tools-original-sarif
           path: ${{ runner.temp }}/codeql-swift-results/*.sarif
@@ -470,7 +470,7 @@ jobs:
       - name: Keep native build output outside the checkout
         working-directory: .
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Select Xcode 27.2
@@ -594,7 +594,7 @@ jobs:
       - name: Keep native build output outside the checkout
         working-directory: .
         run: echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Select Xcode 27.2
@@ -652,7 +652,7 @@ jobs:
           tar -cf "$RUNNER_TEMP/fitness-ios-sim-build.tar" -C "$NATIVE_BUILD_DIR" \
             app/Build/Products/Release-iphonesimulator/bentFitnessDev.app \
             seeder/Build/Products
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fitness-ios-sim-build
           path: ${{ runner.temp }}/fitness-ios-sim-build.tar
@@ -673,7 +673,7 @@ jobs:
         run: |
           echo "NATIVE_BUILD_DIR=$RUNNER_TEMP/fitness-ios" >> "$GITHUB_ENV"
           echo "FLOW_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Select Xcode 27.2
@@ -681,7 +681,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.2.app
           node scripts/native.mjs xcode 27.2
       - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: fitness-ios-sim-build
           path: ${{ runner.temp }}
@@ -717,7 +717,7 @@ jobs:
       - name: Retain the Simulator flow results
         if: failure()
         timeout-minutes: 1
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fitness-ios-flows
           path: |

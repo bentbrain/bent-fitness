@@ -1240,7 +1240,7 @@ describe("the Deploy Fitness iOS workflow", () => {
     const [checkout, node, publicBeta] = job.steps;
     expect(job.steps).toHaveLength(3);
     expect(checkout.with).toEqual({ ref: "${{ env.RELEASE_SHA }}", "fetch-depth": 0, "persist-credentials": false });
-    expect(node.with).toEqual({ "node-version": "24.18.0" });
+    expect(node.with).toEqual({ "node-version": "24.24.0" });
     expect(publicBeta.name).toBe("Send the build to Public beta");
     expect(publicBeta.env).toEqual({
       RELEASE_RECORD: "${{ needs.build.outputs.release }}",

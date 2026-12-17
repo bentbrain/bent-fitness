@@ -268,7 +268,7 @@ test("the server streams the account's records with the page, and the browser op
     await released;
   });
   await holding;
-  let opening: Promise<unknown> = Promise.resolve();
+  let opening: Promise<unknown>;
   try {
     opening = page.goto(path);
     await expect(skeleton(page)).toBeVisible();
@@ -411,8 +411,8 @@ async function switchWhileRecordsArrive(
     await released;
   });
   await holding;
-  let opening: Promise<unknown> = Promise.resolve();
-  let sessionA: Cookie[] = [];
+  let opening: Promise<unknown>;
+  let sessionA: Cookie[];
   try {
     opening = page.goto(`/food?date=${mealDay}`);
     await expect(skeleton(page)).toBeVisible();

@@ -57,14 +57,14 @@ jobs:
             echo "The input commit is not the main commit this run started from." >&2
             exit 1
           fi
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.18.0
+          node-version: 24.24.0
       - name: Find the previous release
         timeout-minutes: 5
         env:
@@ -286,7 +286,7 @@ jobs:
           --key-file "$RUNNER_TEMP/archive-key" --sha "$RELEASE_SHA" --out "$RUNNER_TEMP/sealed/app.ipa.sealed"
           --github-output "$GITHUB_OUTPUT"
       - name: Hand the sealed archive to the submit job
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fitness-ios-sealed-archive
           path: ${{ runner.temp }}/sealed/app.ipa.sealed
@@ -325,14 +325,14 @@ jobs:
     outputs:
       submission: ${{ steps.record.outputs.submission }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.18.0
+          node-version: 24.24.0
       - name: Require a clean checkout of the exact commit
         run: |
           set -euo pipefail
@@ -371,7 +371,7 @@ jobs:
           test "$installed" = "$version"
           node "$checks" check-profile --eas-package "$toolchain/node_modules/eas-cli/package.json" \
             --plugin-package "$toolchain/node_modules/eas-cli-local-build-plugin/package.json"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: fitness-ios-sealed-archive
           path: ${{ runner.temp }}/sealed
@@ -611,14 +611,14 @@ jobs:
     env:
       RELEASE_SHA: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.18.0
+          node-version: 24.24.0
       - name: Send the build to Public beta
         timeout-minutes: 340
         env:

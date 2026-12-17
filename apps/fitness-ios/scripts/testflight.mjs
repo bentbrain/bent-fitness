@@ -86,7 +86,7 @@ export function apiClient(credentials, { fetch = globalThis.fetch, now = Date.no
       signal: AbortSignal.timeout(MINUTE),
     });
     const text = await response.text();
-    let json = null;
+    let json;
     try {
       json = text ? JSON.parse(text) : null;
     } catch {

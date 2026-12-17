@@ -51,7 +51,7 @@ export function AssistantSetup({ endpoint: opened, onDone }: { endpoint: string 
   const selected = assistantClients.find((item) => item.value === client);
 
   async function copy(target: "connector" | "prompt", value: string) {
-    let copied = false;
+    let copied: boolean;
     try {
       copied = await setStringAsync(value);
     } catch {

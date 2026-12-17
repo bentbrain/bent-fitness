@@ -184,7 +184,7 @@ function enroll(token: string) {
 }
 
 test("uses the backend version the app resolves", () => {
-  expect(backendVersion).toMatch(/^3\.29\./);
+  expect(backendVersion).toMatch(/^3\.39\./);
 });
 
 test("reports a signing-key outage as retryable", async () => {
