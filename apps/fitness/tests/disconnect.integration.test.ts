@@ -122,14 +122,13 @@ test.skipIf(!configured)(
       expect(error).toBeInstanceOf(Error);
       expect(["57P01", "CONNECTION_CLOSED"]).toContain(code(error) ?? "");
 
-      // The callback reports the late write before the transaction settles;
-      // a callback that ended earlier fails here instead of hanging.
+      // The lost connection rejects the transaction without waiting for its
+      // callback, which still attempts the late write afterwards; a callback
+      // that never gets there fails here instead of hanging.
       const late = await Promise.race([
         lateWrite,
-        outcome.then(() => {
-          throw new Error(
-            "The transaction ended before it attempted the late write.",
-          );
+        Bun.sleep(5_000).then(() => {
+          throw new Error("The transaction never attempted the late write.");
         }),
       ]);
       expect(late.ran).toBe(false);
