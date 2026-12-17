@@ -142,6 +142,9 @@ jobs:
           FITNESS_PHOTOS_BUCKET: ${{ secrets.FITNESS_PROVIDER_PHOTOS_BUCKET }}
           FITNESS_ALLOWED_EMAILS: fitness-a+clerk_test@example.com,fitness-b+clerk_test@example.com
           FITNESS_PUBLIC_SIGNUP: ""
+          # The server writes why it refused a request when Clerk couldn't
+          # answer: a reason, a status and timings, without IDs.
+          FITNESS_LOG_SESSION_REFUSALS: "1"
         run: bunx playwright test -c playwright.provider.config.ts --shard="$SHARD/8"
       - name: Remove the checks' photos from the bucket
         # Runs after failed, timed-out or cancelled checks too, while this

@@ -10,6 +10,7 @@ import {
   publicSignupEnabled,
 } from "./config";
 import { whileLimited } from "./clerk-limit";
+import { logRefusal } from "./refusal-log";
 import { activeAccount } from "./session";
 import { deviceKeyActive } from "./store";
 import type { DeviceKeyClaims } from "./store";
@@ -107,6 +108,7 @@ async function verifiedPrimaryEmail(
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
+      logRefusal("user", { reason: "timeout", lookupMs: effectiveTimeout });
       if (verifiedEmailInflight.get(userId) === entry)
         verifiedEmailInflight.delete(userId);
       reject(new Error("Clerk user lookup timed out."));
@@ -114,6 +116,15 @@ async function verifiedPrimaryEmail(
     timer.unref?.();
   });
   const fetchEmail = whileLimited(() => clerkClient().users.getUser(userId))
+    .catch((error: unknown) => {
+      if (!timedOut)
+        logRefusal("user", {
+          reason: "error",
+          lookupMs: Date.now() - startedAt,
+          status: isClerkAPIResponseError(error) ? error.status : 0,
+        });
+      throw error;
+    })
     .then((user) => {
       const email =
         user.emailAddresses
