@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 // The store's module also builds the app's own store, so its native
 // dependencies are replaced to load it.
 void mock.module("uniwind", () => ({ Uniwind: { setTheme: () => undefined } }));
-void mock.module("../src/data/storage", () => ({ deviceValues: { get: () => null, set: () => undefined } }));
+// Bun keeps the export names of a module's first mock for the whole run, so
+// this mock of the storage module names every export that
+// health-account.test.ts mocks, whichever file runs first.
+void mock.module("../src/data/storage", () => ({
+  deviceValues: { get: () => null, set: () => undefined },
+  healthCursors: { load: () => undefined, save: () => undefined, clear: () => undefined },
+}));
 const { appearanceStore } = await import("../src/data/appearance");
 
 // Device values that fail to read and write while `broken` is set.
