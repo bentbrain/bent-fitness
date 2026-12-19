@@ -1591,7 +1591,8 @@ export const editCopy = {
   activityChanged:
     "A day you edited is now locked. Undo the changes to that day and save again.",
   moveHere: "Move here",
-  moveTo: (day: string) => `Move here, ${day}`,
+  moveTo: (day: string, rest = false) =>
+    `Move here, ${day}${rest ? ", rest day" : ""}`,
   undo: "Undo",
   redo: "Redo",
   undone: "Change undone.",

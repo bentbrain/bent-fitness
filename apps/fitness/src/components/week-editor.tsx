@@ -874,6 +874,8 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
         )}
       >
         {rows.map(({ day, open, sessions }) => {
+          const rest = sessions.length === 0;
+          const canMove = open && chosen.some((ref) => ref.day !== day);
           const [weekday = "", number = ""] = formatShortDate(day).split(" ");
           return (
             <li
@@ -913,12 +915,16 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
                 </span>
               </Button>
               <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
-                {open && chosen.some((ref) => ref.day !== day) && (
+                {canMove && (
                   <Button
                     appearance="outline"
                     size="sm"
-                    className="justify-self-start"
-                    aria-label={editCopy.moveTo(formatDate(day))}
+                    className={
+                      rest
+                        ? "min-h-10 justify-between rounded-md"
+                        : "justify-self-start"
+                    }
+                    aria-label={editCopy.moveTo(formatDate(day), rest)}
                     onClick={() => {
                       if (
                         apply((current) =>
@@ -935,10 +941,15 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
                         clearSelection();
                     }}
                   >
+                    {rest && (
+                      <span className="text-[0.9375rem] text-muted-foreground">
+                        {weekCopy.rest}
+                      </span>
+                    )}
                     {editCopy.moveHere}
                   </Button>
                 )}
-                {sessions.length === 0 ? (
+                {rest && !canMove ? (
                   <div className="flex min-h-10 items-center gap-2.5 px-1.5">
                     <span className="size-5 flex-none" aria-hidden="true" />
                     <span className="size-2.5 flex-none" aria-hidden="true" />

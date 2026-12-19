@@ -16,6 +16,7 @@ import {
   dayInfo as weekDayInfo,
   daySessionKey,
   editableDaySessions,
+  lockedDay,
   sessionKindOf,
   sessionName,
 } from "@bent/fitness-contracts/week";
@@ -222,8 +223,8 @@ export function chooseWeekDay(
  * session has none and stays where it is.
  */
 export type EditorRow =
-  | { kind: "day"; key: string; day: string }
-  | { kind: "rest"; key: string; day: string }
+  | { kind: "day"; key: string; day: string; rest: boolean }
+  | { kind: "rest"; key: string; day: string; locked: boolean }
   | {
       kind: "session";
       key: string;
@@ -239,10 +240,12 @@ export function weekEditorRows(settings: Settings, days: string[], today: string
   return days.flatMap((day): EditorRow[] => {
     const editable = new Map(editableDaySessions(settings, day, today, records).map((ref) => [ref.id, ref]));
     const sessions = weekDayInfo(settings, activity, day, today).sessions;
+    const rest: EditorRow[] = sessions.length
+      ? []
+      : [{ kind: "rest", key: `rest-${day}`, day, locked: lockedDay(day, today, records) }];
     return [
-      { kind: "day", key: `day-${day}`, day },
-      // A real row between headers lets SwiftUI insert on either side of Rest.
-      ...(sessions.length ? [] : [{ kind: "rest" as const, key: `rest-${day}`, day }]),
+      { kind: "day", key: `day-${day}`, day, rest: sessions.length === 0 },
+      ...rest,
       ...sessions.map(({ plan, name }): EditorRow => {
         const id = plan.id ?? regularSessionId;
         return {
@@ -270,6 +273,12 @@ export function editorMove(
   destination: number,
 ): { ref: DaySessionRef; day: string } | null {
   const row = rows[source];
+  // SwiftUI only accepts drops on movable rows. The Rest handle works
+  // in reverse: bring the session it crosses last back to the empty date.
+  if (row?.kind === "rest" && !row.locked) {
+    const target = rows[destination > source ? destination - 1 : destination];
+    return target?.kind === "session" && target.ref ? { ref: target.ref, day: row.day } : null;
+  }
   if (row?.kind !== "session" || !row.ref) return null;
   const above = rows.slice(0, destination).filter((_, index) => index !== source);
   const header = above.findLast((item) => item.kind === "day");

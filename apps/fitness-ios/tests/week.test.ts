@@ -312,6 +312,20 @@ describe("the week's editor", () => {
     ]);
   });
 
+  test("dragging Rest onto a session brings that session to the empty day", () => {
+    const rest = at("rest-2026-11-26");
+    for (const day of ["2026-11-24", "2026-11-27"]) {
+      const session = at(`${day}:${regularSessionId}`);
+      expect(editorMove(rows, rest, session < rest ? session : session + 1)).toMatchObject({
+        ref: { day },
+        day: "2026-11-26",
+      });
+    }
+    expect(editorMove(rows, rest, at(`2026-11-25:${regularSessionId}`))).toBeNull();
+    const locked = weekEditorRows(settings, days, "2026-11-27", []);
+    expect(editorMove(locked, rest, at(`2026-11-27:${regularSessionId}`) + 1)).toBeNull();
+  });
+
   test("a drop lands on the day whose header is nearest above it", () => {
     const friday = at(`2026-11-27:${regularSessionId}`);
     // Dropped just below Thursday's header: Thursday.
