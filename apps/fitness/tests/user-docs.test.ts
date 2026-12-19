@@ -105,6 +105,7 @@ test("Change your week names the controls for moving and saving sessions", () =>
   for (const label of [
     editCopy.edit,
     editCopy.moveHere,
+    weekCopy.rest,
     editCopy.duplicate,
     editCopy.delete,
     sessionCopy.add,

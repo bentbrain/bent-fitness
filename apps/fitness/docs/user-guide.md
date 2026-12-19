@@ -32,8 +32,9 @@ Bounce moves into position each time you return to a page that shows the runner,
 
 On a phone, scroll down to see the rest of the week. On the website, long session names wrap onto another line so you can read the full name beside its day.
 
-- Drag a session to another day in the same week, including a rest day. On the website, you can also focus the handle and use the up and down arrows.
-- To move sessions to another week, select them, use the arrows above the list to switch weeks and choose **Move here** on the destination day.
+- Drag a session to another day in the same week, including a rest day. On iPhone, you can also drag the **Rest** handle onto a session to bring it to that rest day. On the website, you can also focus the handle and use the up and down arrows.
+- Select one or more sessions, then choose **Move here** on the destination day. On a rest day, tapping **Rest** also moves your selection. To move sessions to another week, use the arrows above the list to switch weeks first.
+- Moving the last session off a day makes it a rest day. Your repeating schedule stays the same.
 - Select sessions to **Duplicate** or **Delete** them. Past days and days with a started or recorded session keep their existing sessions. You can still use **Add session** to add a routine, **Easy run** or **Structured run** for today or a future date.
 - Use **Undo** and **Redo** across weeks. If **Save** says a day is locked after a workout syncs, undo your edits until that day matches its saved plan. You can then add another session and save.
 

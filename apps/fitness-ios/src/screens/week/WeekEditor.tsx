@@ -15,6 +15,7 @@ import {
 import {
   accessibilityLabel,
   buttonStyle,
+  contentShape,
   disabled,
   environment,
   font,
@@ -26,6 +27,7 @@ import {
   menuStyle,
   moveDisabled,
   scrollContentBackground,
+  shapes,
   tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
@@ -247,11 +249,45 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
     AccessibilityInfo.announceForAccessibility(direction === "undo" ? editCopy.undone : editCopy.redone);
   }
 
+  function moveHere(day: string) {
+    if (
+      apply((current) =>
+        moveSelectedSessions(current, selected, day, today, sync.getRecords(), () => crypto.randomUUID()),
+      )
+    )
+      select([]);
+  }
+
   function renderRow(item: EditorRow) {
     const background = row ? [listRowBackground(row)] : [];
     if (item.kind === "rest") {
+      if (selected.length && !item.locked)
+        return (
+          <SwiftButton
+            key={item.key}
+            modifiers={[
+              ...background,
+              buttonStyle("borderless"),
+              accessibilityLabel(editCopy.moveTo(formatDate(item.day), true)),
+            ]}
+            onPress={() => moveHere(item.day)}
+          >
+            <HStack modifiers={[contentShape(shapes.rectangle())]}>
+              <SwiftText modifiers={[font({ textStyle: "body" }), ...tinted(muted)]}>{weekCopy.rest}</SwiftText>
+              <Spacer />
+              <SwiftText>{editCopy.moveHere}</SwiftText>
+            </HStack>
+          </SwiftButton>
+        );
       return (
-        <HStack key={item.key} modifiers={[moveDisabled(true), ...background]}>
+        <HStack
+          key={item.key}
+          modifiers={[
+            moveDisabled(item.locked),
+            ...background,
+            accessibilityLabel(`${weekCopy.rest}, ${formatDate(item.day)}`),
+          ]}
+        >
           <SwiftText modifiers={[font({ textStyle: "body" }), ...tinted(muted)]}>{weekCopy.rest}</SwiftText>
           <Spacer />
         </HStack>
@@ -267,20 +303,11 @@ export function WeekEditor({ onClose }: { onClose: () => void }) {
           <Spacer />
           {locked ? (
             <Image systemName="lock.fill" size={13} color={icon} />
-          ) : selected.some((ref) => ref.day !== item.day) ? (
+          ) : !item.rest && selected.some((ref) => ref.day !== item.day) ? (
             <SwiftButton
               label={editCopy.moveHere}
               modifiers={[buttonStyle("borderless"), accessibilityLabel(editCopy.moveTo(formatDate(item.day)))]}
-              onPress={() => {
-                if (
-                  apply((current) =>
-                    moveSelectedSessions(current, selected, item.day, today, sync.getRecords(), () =>
-                      crypto.randomUUID(),
-                    ),
-                  )
-                )
-                  select([]);
-              }}
+              onPress={() => moveHere(item.day)}
             />
           ) : null}
         </HStack>

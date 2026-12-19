@@ -3472,6 +3472,18 @@ test("editing the week moves, duplicates, deletes and adds sessions", async ({
   const rows = editor.getByRole("listitem");
   const sessions = (day: number) => rows.nth(day).locator("[data-session]");
   const handles = (day: number) => rows.nth(day).locator("[data-drag-handle]");
+  // The Rest label itself moves the whole selection in a single edit.
+  await sessions(0).first().click();
+  await sessions(1).first().click();
+  const thursday = rows.nth(3);
+  await thursday.getByText("Rest", { exact: true }).click();
+  await expect(sessions(3)).toHaveText([routine.name, "Easy run"]);
+  await expect(sessions(0)).toHaveCount(0);
+  await expect(sessions(1)).toHaveCount(0);
+  await editor.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(thursday).toContainText("Rest");
+  await expect(sessions(0)).toHaveText([routine.name]);
+  await expect(sessions(1)).toHaveText(["Easy run"]);
   // A mouse drag by the handle moves Monday's session onto Thursday's rest.
   const source = await handles(0).first().boundingBox();
   const target = await rows.nth(3).boundingBox();
