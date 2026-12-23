@@ -30,7 +30,7 @@ const setClockSchema = z.object({
   activity: z.string(),
   /** When a set was last marked, or null before the first. */
   setAt: z.number().nullable(),
-  /** When a mark, a value or the rest last changed. */
+  /** When a mark, a value, the notes or the rest last changed. */
   activeAt: z.number(),
   /** "Still training" was chosen, so this workout gets no more reminders. */
   quiet: z.boolean(),
@@ -72,7 +72,14 @@ export function nextSetClock(
     .join("");
   const activity = JSON.stringify([
     record.data.restUntil,
-    sets.map(({ loadKg, value, right, rir }) => [loadKg, value, right, rir]),
+    record.data.notes,
+    sets.map(({ loadKg, value, right, rir, controlled }) => [
+      loadKg,
+      value,
+      right,
+      rir,
+      controlled,
+    ]),
   ]);
   const workoutId = record.id.toLowerCase();
   const saved = Date.parse(record.updatedAt);

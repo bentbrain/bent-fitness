@@ -47,7 +47,7 @@ const clockFor = (workout: Workout, at: number) =>
   nextSetClock(null, record(workout, at));
 
 describe("when the last set was marked", () => {
-  test("a set marked at one time keeps it through notes, typed values and a later sync", () => {
+  test("a set marked at one time keeps it through a later sync", () => {
     const opened = clockFor(fresh(), start);
     expect(opened.setAt).toBeNull();
     const done = mark(fresh(), start + minute);
@@ -57,14 +57,27 @@ describe("when the last set was marked", () => {
     expect(nextSetClock(marked, record(done, start + 11 * minute))).toBe(
       marked,
     );
-    const noted = { ...done, notes: "Felt strong" };
-    expect(nextSetClock(marked, record(noted, start + 12 * minute))).toBe(
-      marked,
-    );
-    const rested = { ...done, restUntil: null };
-    const busy = nextSetClock(marked, record(rested, start + 5 * minute));
-    expect(busy.setAt).toBe(start + minute);
-    expect(busy.activeAt).toBe(start + 5 * minute);
+  });
+
+  test("ending the rest, notes and Controlled count as activity and keep the last set's time", () => {
+    const done = mark(fresh(), start + minute);
+    const marked = clockFor(done, start + minute);
+    const uncontrolled = {
+      ...done,
+      exercises: done.exercises.map((exercise) => ({
+        ...exercise,
+        sets: exercise.sets.map((set) => ({ ...set, controlled: false })),
+      })),
+    };
+    for (const edited of [
+      { ...done, restUntil: null },
+      { ...done, notes: "Felt strong" },
+      uncontrolled,
+    ]) {
+      const busy = nextSetClock(marked, record(edited, start + 5 * minute));
+      expect(busy.setAt).toBe(start + minute);
+      expect(busy.activeAt).toBe(start + 5 * minute);
+    }
   });
 
   test("the same workout keeps its clock when its ID changes case, and another starts afresh", () => {

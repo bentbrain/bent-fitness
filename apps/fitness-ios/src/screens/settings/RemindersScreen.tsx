@@ -184,7 +184,7 @@ export function RemindersScreen() {
         </>
       ) : null}
 
-      <ListSection footer="Reminds you when a strength workout or an Apple Watch run looks forgotten, and offers the time you stopped as the end. If every set is done or skipped and you don't answer, byo.fitness finishes the workout after 30 minutes.">
+      <ListSection footer="Reminds you when a strength workout or an Apple Watch run looks forgotten, and offers the time you stopped as the end. If every set is done or skipped, at least one is done and you don't answer, byo.fitness finishes the workout after 30 minutes.">
         <ListToggleRow
           label="Finish reminders"
           value={preferences.finish}

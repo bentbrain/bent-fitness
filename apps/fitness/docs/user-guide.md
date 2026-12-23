@@ -143,7 +143,7 @@ Turn on **Workout reminders** for a daily reminder of what's planned. Choose a t
 
 Choose **Finish at** or **Still training** on the notification, or tap it to open the workout. When your iPhone is locked, the reminder can show on your Apple Watch instead.
 
-If every set is done or skipped and you don't answer, byo.fitness finishes the workout after 30 minutes with your last set as the end, then tells you. This needs a connection. It happens on time while your Apple Watch records the workout with your iPhone in reach. Otherwise it happens when you next open the iPhone app. A workout with sets left stays open until you finish it.
+If every set is done or skipped, at least one is done and you don't answer, byo.fitness finishes the workout after 30 minutes with your last set as the end, then tells you. This needs a connection. It happens on time while your Apple Watch records the workout with your iPhone in reach. Otherwise it happens when you next open the iPhone app. A workout with sets left stays open until you finish it.
 
 ### Train with Apple Watch
 

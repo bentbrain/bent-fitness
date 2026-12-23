@@ -70,7 +70,7 @@ While the app is open, a reminder shows as a banner. A timer alert shows as a ba
 
 The notification's buttons run without opening the app. `FinishAnswers` stores each answer until JavaScript takes it, so an answer still counts if iOS closes the app first. **Finish at** applies only while the last set's time is the one it offered.
 
-A workout with every set handled finishes by itself 30 minutes after the last activity, at the last set's time. The keeper first refreshes from byo.fitness, and it waits while there are typed values to save or a conflict to resolve. The snapshot gives the Watch this time as `finishBy`. A Watch that is recording then asks the iPhone for a fresh snapshot, which wakes the app to finish the workout. Without a recording, the workout finishes the next time the app opens.
+A workout with every set handled and at least one done finishes by itself 30 minutes after the last activity, at the last set's time. The keeper first refreshes from byo.fitness, and it waits while there are typed values to save or a conflict to resolve. The snapshot gives the Watch this time as `finishBy`. A Watch that is recording then asks the iPhone for a fresh snapshot, which wakes the app to finish the workout. Without a recording, the workout finishes the next time the app opens.
 
 For runs, `RunIdle` on the Watch decides when the runner last moved. Covering 30 metres within a minute counts as moving. The snapshot sends `finishReminders: false` when the switch is off.
 
