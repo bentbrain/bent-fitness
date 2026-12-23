@@ -118,7 +118,7 @@ export function FinishPrompt({
         )}
         <Button
           appearance="ghost"
-          className="whitespace-nowrap"
+          className="flex-1 whitespace-nowrap"
           onClick={onKeepTraining}
         >
           {finishCopy.stillTraining}
