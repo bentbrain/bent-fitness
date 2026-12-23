@@ -172,6 +172,34 @@ extension RunWorkout {
     WatchConnection.shared.wakeForCues(scope: scope)
   }
 
+  /// Asks a runner who stopped moving whether the run is finished, also while it's paused.
+  func checkIdle() {
+    guard !saving else { return }
+    let date = Date()
+    if !paused { idle.record(at: date, metres: metres) }
+    // The switch in Settings on iPhone covers runs too.
+    let wanted = WatchConnection.shared.snapshot?.finishReminders != false
+    if wanted, idle.takeReminder(at: date, stepsLeft: step != nil, paused: paused) {
+      saveCheckpoint()
+      announce("Finished your run? You can end it on your Watch.")
+    }
+    showQuestion()
+  }
+
+  private func showQuestion() {
+    let next = idle.asking ? idle.stop : nil
+    if next != askedStop { askedStop = next }
+  }
+
+  /// When the runner last moved, once that is long enough ago to offer as the end.
+  var earlierEnd: RunIdle.Stop? { idle.earlierEnd(at: .now) }
+
+  func keepRunning() {
+    idle.keepRunning()
+    showQuestion()
+    saveCheckpoint()
+  }
+
   func cancelCue() {
     countdown.speechStopped()
     RunSpeech.shared.cancel()

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { createWorkout, defaultSettings, reorganiseDays, sessionMinutes } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import { timeOfDay } from "@bent/fitness-contracts/timing";
 import {
   ReminderRetry,
   ReminderScheduler,
   clockText,
   defaultReminderSettings,
-  fireTimeText,
-  openedDay,
+  openedReminder,
   parseReminderSettings,
   reminderDays,
   reminderPlan,
@@ -43,7 +43,7 @@ const at = (iso: string) => Date.parse(iso);
 
 describe("reminder settings", () => {
   test("default to off at 7:00 without rest days", () => {
-    expect(defaultReminderSettings).toEqual({ enabled: false, minutes: 420, restDays: false });
+    expect(defaultReminderSettings).toEqual({ enabled: false, minutes: 420, restDays: false, finish: true });
   });
 
   test("parse stored values and fall back for unreadable ones", () => {
@@ -51,6 +51,8 @@ describe("reminder settings", () => {
       enabled: true,
       minutes: 1080,
       restDays: true,
+      // Settings kept before finish reminders existed have them on.
+      finish: true,
     });
     expect(parseReminderSettings(null)).toEqual(defaultReminderSettings);
     expect(parseReminderSettings("{")).toEqual(defaultReminderSettings);
@@ -240,23 +242,27 @@ describe("reminderPlan", () => {
 
 describe("tapped reminders", () => {
   test("open their day only for the account they were scheduled for", () => {
-    expect(openedDay({ day: "2026-11-23", owner: "account-1" }, "account-1")).toBe("2026-11-23");
-    expect(openedDay({ day: "2026-11-23", owner: "account-1" }, "account-2")).toBeNull();
-    expect(openedDay({ day: "23 Nov", owner: "account-1" }, "account-1")).toBeNull();
-    expect(openedDay(null, "account-1")).toBeNull();
+    expect(openedReminder({ day: "2026-11-23", owner: "account-1" }, "account-1")).toEqual({ day: "2026-11-23" });
+    expect(openedReminder({ day: "2026-11-23", owner: "account-1", workoutId: "w1" }, "account-1")).toEqual({
+      day: "2026-11-23",
+      workoutId: "w1",
+    });
+    expect(openedReminder({ day: "2026-11-23", owner: "account-1" }, "account-2")).toBeNull();
+    expect(openedReminder({ day: "23 Nov", owner: "account-1" }, "account-1")).toBeNull();
+    expect(openedReminder(null, "account-1")).toBeNull();
   });
 });
 
-describe("fireTimeText", () => {
+describe("timeOfDay", () => {
   test("shows when the reminder fires in the account timezone", () => {
     const at = zonedTime("2026-11-23", 420, "Australia/Brisbane");
-    expect(fireTimeText(at, "Australia/Brisbane", "en-GB")).toBe("7:00");
-    expect(fireTimeText(at, "Australia/Brisbane", "en-US")).toBe("7:00 AM");
+    expect(timeOfDay(at, "Australia/Brisbane", "en-GB")).toBe("7:00");
+    expect(timeOfDay(at, "Australia/Brisbane", "en-US")).toBe("7:00 AM");
   });
 
   test("shows the moved time when a daylight-saving change skips the chosen one", () => {
     const at = zonedTime("2026-10-04", 150, "Australia/Sydney");
-    expect(fireTimeText(at, "Australia/Sydney", "en-GB")).toBe("3:30");
+    expect(timeOfDay(at, "Australia/Sydney", "en-GB")).toBe("3:30");
   });
 });
 

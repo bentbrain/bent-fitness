@@ -11,6 +11,7 @@ import { ApiError, createApi } from "../data/api";
 import type { Api } from "../data/api";
 import { drafts, signOutRecord, sqliteStorage } from "../data/storage";
 import { RejectedChange, SyncEngine } from "../data/sync-engine";
+import { connectFinish } from "../data/finish";
 import { clearWatch, connectWatch, setWatchVoiceScope } from "../data/watch-connection";
 import { widget } from "../data/widget";
 import { connectHealthAccount } from "../data/health-exchange";
@@ -180,15 +181,13 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
   useEffect(() => {
     const generation = session.generation();
     const disconnectHealth = connectHealthAccount(engine, api, owner, generation, sameSignIn(owner));
-    const disconnectWatch = connectWatch(
-      engine,
-      owner,
-      () => {
-        const state = session.getState();
-        return state.status === "signedIn" && state.owner === owner && session.generation() === generation;
-      },
-      session.watchVoiceScope(),
-    );
+    const signedIn = () => {
+      const state = session.getState();
+      return state.status === "signedIn" && state.owner === owner && session.generation() === generation;
+    };
+    // Before the Watch, whose snapshot says when the last set was marked.
+    const disconnectFinish = connectFinish(engine, owner, signedIn);
+    const disconnectWatch = connectWatch(engine, owner, signedIn, session.watchVoiceScope());
     void engine.start();
     let lastForegroundRefresh = Date.now();
     const appState = AppState.addEventListener("change", (next) => {
@@ -208,6 +207,7 @@ export function AccountProvider({ owner, children }: { owner: string; children: 
     return () => {
       appState.remove();
       disconnectHealth();
+      disconnectFinish();
       disconnectWatch();
       clearInterval(timer);
     };

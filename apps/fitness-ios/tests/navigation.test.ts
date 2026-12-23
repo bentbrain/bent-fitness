@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { NavigationAction } from "@react-navigation/native";
 import { openInProgress } from "../src/navigation/progress";
 import { openNewRun } from "../src/navigation/run";
-import { openTab } from "../src/navigation/tabs";
+import { openTab, openWorkout } from "../src/navigation/tabs";
 
 type Route = { name: string; state?: { key?: string } };
 
@@ -70,6 +70,45 @@ describe("opening a new Run form from Search", () => {
       },
       { type: "NAVIGATE", payload: { name: "WeekTab" } },
       { type: "PUSH", payload: { name: "Run", params: { date: "2026-12-02" } }, target: "week-stack" },
+    ]);
+  });
+});
+
+describe("opening a workout from its finish reminder", () => {
+  function open(week: { name: string; state?: { key: string; routes: { name: string }[] } }) {
+    const dispatched: NavigationAction[] = [];
+    openWorkout(
+      {
+        dispatch: (action) => dispatched.push(action),
+        getRootState: () => ({ routes: [{ name: "Tabs", state: { routes: [week] } }] }),
+      },
+      "w1",
+    );
+    return dispatched;
+  }
+
+  test("goes back to the workout when the Week tab has it open", () => {
+    const week = { name: "WeekTab", state: { key: "week-stack", routes: [{ name: "Week" }, { name: "Workout" }] } };
+    expect(open(week)).toEqual([
+      { type: "NAVIGATE", payload: { name: "Tabs", params: { screen: "WeekTab" }, pop: true } },
+      {
+        type: "NAVIGATE",
+        payload: { name: "Workout", params: { workoutId: "w1" }, pop: true },
+        target: "week-stack",
+      },
+    ]);
+  });
+
+  test("opens above Week when the tab hasn't opened yet", () => {
+    expect(open({ name: "WeekTab" })).toEqual([
+      {
+        type: "NAVIGATE",
+        payload: {
+          name: "Tabs",
+          params: { screen: "WeekTab", params: { screen: "Workout", params: { workoutId: "w1" }, initial: false } },
+          pop: true,
+        },
+      },
     ]);
   });
 });

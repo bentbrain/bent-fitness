@@ -6,9 +6,10 @@ import { appScheme } from "../data/widget";
 import { TapBuffer, tapTarget } from "../logic/launch";
 import type { AppTap } from "../logic/launch";
 import { widgetLink } from "../logic/widget";
+import type { OpenedReminder } from "../logic/reminders";
 import type { WidgetLink } from "../logic/widget";
 
-export type TapTarget = { kind: "reminder"; day: string } | { kind: "widget"; link: WidgetLink };
+export type TapTarget = ({ kind: "reminder" } & OpenedReminder) | { kind: "widget"; link: WidgetLink };
 
 /**
  * Reminder and widget taps while the app runs, in the order they arrive.

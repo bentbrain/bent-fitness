@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { WorkoutReminders } from "../../modules/workout-activity";
 import { useAccount } from "../account/AccountProvider";
 import { reminders, useReminderSettings } from "../data/reminders";
-import { ReminderRetry, openedDay, reminderPlan } from "../logic/reminders";
+import { ReminderRetry, openedReminder, reminderPlan } from "../logic/reminders";
 
 /**
  * Keeps the next 14 days of reminders scheduled while the account is open:
@@ -42,7 +42,7 @@ export function useReminderSchedule() {
   }, [session]);
 }
 
-/** The day of the reminder that opened the app, once, if it belongs to `owner`. */
+/** The reminder that opened the app, once, if it belongs to `owner`. */
 export function takeOpenedReminder(owner: string) {
-  return openedDay(WorkoutReminders?.takeOpened(), owner);
+  return openedReminder(WorkoutReminders?.takeOpened(), owner);
 }

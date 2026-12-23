@@ -54,7 +54,9 @@ type WorkoutActivityNative = {
   alertShownAsBanner(workoutId: string, at: number): boolean;
 };
 
-/** The daily workout reminders. Times are milliseconds since 1970. */
+type OpenedReminder = { day: string; owner: string; workoutId?: string };
+
+/** The daily workout reminders and the finish reminders. Times are milliseconds since 1970. */
 type WorkoutRemindersNative = {
   /** Whether notifications are allowed for the app. */
   permission(): Promise<"granted" | "denied" | "undetermined">;
@@ -68,11 +70,30 @@ type WorkoutRemindersNative = {
     owner: string,
     reminders: { day: string; at: number; title: string; body: string }[],
   ): Promise<"scheduled" | "denied">;
-  /** Removes pending and delivered reminders, and forgets a tap not yet handled. */
+  /** Removes pending and delivered reminders of both kinds, and forgets taps and answers not yet handled. */
   cancel(): Promise<void>;
-  /** The reminder tapped before JavaScript listened, once: its day and account. */
-  takeOpened(): { day: string; owner: string } | null;
-  addListener(event: "onReminderOpened", listener: (event: { day: string; owner: string }) => void): EventSubscription;
+  /** The reminder tapped before JavaScript listened, once: its day and account, and the workout for a finish reminder. */
+  takeOpened(): OpenedReminder | null;
+  /**
+   * Replaces the finish reminders, unless iOS won't show them. The same ones
+   * already pending or shown stay. Rejects when iOS refused one.
+   */
+  scheduleFinish(alerts: {
+    owner: string;
+    workoutId: string;
+    day: string;
+    endAt: number | null;
+    finishLabel: string | null;
+    alerts: { at: number; title: string; body: string }[];
+  }): Promise<void>;
+  /** Removes pending and shown finish reminders. */
+  cancelFinish(): Promise<void>;
+  /** Shows at once that a workout was finished for the person, if notifications are allowed. */
+  showFinished(title: string, body: string): Promise<void>;
+  /** The buttons pressed on finish reminders since this was last called. */
+  takeFinishAnswers(): { owner: string; workoutId: string; action: "finish" | "training"; endAt: number | null }[];
+  addListener(event: "onReminderOpened", listener: (event: OpenedReminder) => void): EventSubscription;
+  addListener(event: "onFinishAnswer", listener: () => void): EventSubscription;
 };
 
 /** The Today widget's snapshot, shared with the widget extension through the App Group. */

@@ -12,6 +12,14 @@ export function formatDuration(seconds: number) {
     ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${remainder}`
     : `${minutes}:${remainder}`;
 }
+/** "6:42 pm" or "18:42" in `timezone`, as the locale writes a time of day. */
+export function timeOfDay(at: number, timezone: string, locale?: string) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: timezone,
+  }).format(new Date(at));
+}
 export function elapsedSeconds(startedAt: string, now: number) {
   return Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
 }
@@ -115,7 +123,8 @@ export function restChoices(workout: Workout, override?: number | null) {
  * Applies a set action (Controlled, Done or Skip) to the workout as saved.
  * Marking a set Done that wasn't done starts the exercise's rest, at the
  * workout's chosen length when it has one, while the logger runs the rest
- * timer.
+ * timer. Marking the last set to handle starts none and ends one still
+ * running, since nothing follows it.
  */
 export function applySetChange(
   workout: Workout,
@@ -128,23 +137,32 @@ export function applySetChange(
   const set = exercise?.sets[setIndex];
   const startsRest =
     options.startRest && change.done === true && set !== undefined && !set.done;
+  const exercises = workout.exercises.map((item, i) =>
+    i !== exerciseIndex
+      ? item
+      : {
+          ...item,
+          sets: item.sets.map((value, j) =>
+            j === setIndex ? { ...value, ...change } : value,
+          ),
+        },
+  );
+  const marksLast =
+    set !== undefined &&
+    !set.done &&
+    !set.skipped &&
+    exercises.every((item) =>
+      item.sets.every((value) => value.done || value.skipped),
+    );
   return {
     ...workout,
-    restUntil:
-      startsRest && exercise
+    restUntil: marksLast
+      ? null
+      : startsRest && exercise
         ? options.now +
           restDurationForSet(exercise.prescription.rest, options.restSeconds) *
             1000
         : workout.restUntil,
-    exercises: workout.exercises.map((item, i) =>
-      i !== exerciseIndex
-        ? item
-        : {
-            ...item,
-            sets: item.sets.map((value, j) =>
-              j === setIndex ? { ...value, ...change } : value,
-            ),
-          },
-    ),
+    exercises,
   };
 }

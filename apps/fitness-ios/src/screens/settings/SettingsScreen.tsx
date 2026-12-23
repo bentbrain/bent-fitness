@@ -299,7 +299,9 @@ export function SettingsScreen() {
           description={
             reminder.enabled
               ? `${reminder.restDays ? "Every day" : "Training days"} at ${clockText(reminder.minutes)}`
-              : "Off"
+              : reminder.finish
+                ? "Finish reminders only"
+                : "Off"
           }
           icon="bell"
           navigates

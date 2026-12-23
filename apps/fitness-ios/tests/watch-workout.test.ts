@@ -9,6 +9,7 @@ import {
   withNutrient,
 } from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
+import { nextSetClock } from "@bent/fitness-contracts/finish";
 import { startHold } from "../src/screens/week/workout/hold";
 import { applyWatchCommand, createWatchSnapshot, runWatchRefresh, watchSnapshot } from "../src/data/watch-workout";
 import type { SyncState } from "../src/data/sync-engine";
@@ -711,4 +712,68 @@ test("a change of session colour alone keeps the Watch command identity", () => 
   expect(before).toMatchObject({ session: "a" });
   expect(after).toMatchObject({ session: "b" });
   expect(after.identity).toBe(before.identity);
+});
+
+/** A workout with its first sets done and `left` still open, last marked at `now`. */
+function trained(left: number) {
+  const account = setup();
+  let remaining = account.workout.exercises.flatMap(({ sets }) => sets).length - left;
+  const data = {
+    ...account.workout,
+    startedAt: new Date(now - 40 * 60_000).toISOString(),
+    exercises: account.workout.exercises.map((exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set) => ({ ...set, done: remaining-- > 0 })),
+    })),
+  };
+  account.replaceWorkout(data);
+  const clock = nextSetClock(null, { id: workoutId, updatedAt: new Date(now).toISOString(), data });
+  return { ...account, clock };
+}
+
+test("the Watch learns when to ask about a quiet workout and when the iPhone finishes it", () => {
+  const minute = 60_000;
+  const shown = (left: number, automatic: boolean, quiet = false) => {
+    const { context, clock } = trained(left);
+    const finish = { clock: { ...clock, quiet }, automatic };
+    const snapshot = watchSnapshot(context.state, scope, null, now, null, undefined, finish);
+    return "workout" in snapshot ? { ...snapshot.workout, finishReminders: snapshot.finishReminders } : undefined;
+  };
+  expect(shown(0, true)).toMatchObject({
+    left: 0,
+    lastSetAt: now,
+    askAt: now + 5 * minute,
+    finishBy: now + 30 * minute,
+    finishReminders: undefined,
+  });
+  expect(shown(2, true)).toMatchObject({ left: 2, askAt: now + 15 * minute });
+  expect(shown(2, true)).not.toHaveProperty("finishBy");
+  // The switch stops the reminders, and the Watch still offers the last set's time.
+  expect(shown(0, false)).toMatchObject({ lastSetAt: now, askAt: now + 5 * minute, finishReminders: false });
+  expect(shown(0, false)).not.toHaveProperty("finishBy");
+  expect(shown(0, true, true)).not.toHaveProperty("askAt");
+});
+
+test("Finish at the last set's time skips the sets left, unless a set was marked since", () => {
+  const { context, clock, writes } = trained(2);
+  const later = { ...context, clock, now: now + 20 * 60_000 };
+  const finish = (at?: number) => request({ action: "finish", workoutId, revision: 3, at });
+  expect(applyWatchCommand(finish(now - 1), later)).toContain("Workout changed");
+  // Finish now still needs every set handled.
+  expect(applyWatchCommand(finish(), later)).toContain("Workout changed");
+  expect(writes).toHaveLength(0);
+  expect(applyWatchCommand(finish(now), later)).toBeNull();
+  const saved = writes[0];
+  if (saved?.kind !== "workout") throw new Error("Expected workout");
+  expect(saved.finishedAt).toBe(new Date(now).toISOString());
+  expect(saved.exercises.flatMap(({ sets }) => sets).filter((set) => set.skipped)).toHaveLength(2);
+});
+
+test("Still training on the wrist keeps the workout open and saves nothing", () => {
+  const { context, clock, writes } = trained(0);
+  const kept: string[] = [];
+  const command = request({ action: "stillTraining", workoutId, revision: 3 });
+  expect(applyWatchCommand(command, { ...context, clock, keepTraining: (id) => kept.push(id) })).toBeNull();
+  expect(kept).toEqual([workoutId]);
+  expect(writes).toHaveLength(0);
 });

@@ -13,15 +13,18 @@ import {
   toKg,
 } from "@bent/fitness-contracts/domain";
 import type { Workout } from "@bent/fitness-contracts/domain";
+import { finishPromptAt, finishSchedule, finishedWorkout } from "@bent/fitness-contracts/finish";
+import type { SetClock } from "@bent/fitness-contracts/finish";
 import { dayKet } from "@bent/fitness-contracts/ket";
 import { dayInfo, plannedRunStatus } from "@bent/fitness-contracts/week";
 import { z } from "zod";
+import { clockOf } from "../logic/finish";
 import { zonedTime } from "../logic/reminders";
 import { dayFood, daySession, workoutSession } from "../logic/widget";
 import { activeWorkout } from "../screens/week/logic";
 import { holdEndsAt, holdPhase, phaseTitle } from "../screens/week/workout/hold";
 import type { Hold } from "../screens/week/workout/hold";
-import { applySetChange, currentExercise, finishChange, sessionProgress } from "../screens/week/workout/session";
+import { applySetChange, currentExercise, sessionProgress } from "../screens/week/workout/session";
 import type { SyncEngine, SyncState } from "./sync-engine";
 
 // Swift writes UUIDs in upper case and the server returns them in lower case,
@@ -48,7 +51,9 @@ const commandSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("skip"), ...setKey }),
   z.object({ action: z.literal("skipRest"), ...workoutKey }),
-  z.object({ action: z.literal("finish"), ...workoutKey }),
+  // With `at`, the last set's time the Watch offered, any sets left are skipped.
+  z.object({ action: z.literal("finish"), ...workoutKey, at: z.number().optional() }),
+  z.object({ action: z.literal("stillTraining"), ...workoutKey }),
 ]);
 const requestSchema = z.object({
   version: z.literal(1),
@@ -122,6 +127,23 @@ function finishedWorkouts(records: SyncState["records"]) {
   };
 }
 
+/** When the workout's sets were last marked, and whether finish reminders are on. */
+export type FinishState = { clock: SetClock | null; automatic: boolean };
+
+/** What the Watch needs to ask about a quiet workout, and to wake the iPhone when it finishes by itself. */
+function finishFields(workoutId: string, workout: Workout, hold: Hold | null, finish: FinishState) {
+  const clock = clockOf(finish.clock, workoutId);
+  if (!clock) return {};
+  const holdEnd = hold ? holdEndsAt(hold) : null;
+  const askAt = finishPromptAt(workout, clock, holdEnd);
+  const finishBy = finish.automatic ? finishSchedule(workout, clock, holdEnd)?.finishAt : null;
+  return {
+    ...(clock.setAt === null ? {} : { lastSetAt: clock.setAt }),
+    ...(askAt === null ? {} : { askAt }),
+    ...(finishBy == null ? {} : { finishBy }),
+  };
+}
+
 export function watchSnapshot(
   state: SyncState,
   scope: string,
@@ -129,12 +151,15 @@ export function watchSnapshot(
   now: number,
   voiceScope: string | null = null,
   planForToday?: ReturnType<typeof todayPlan>,
+  finish: FinishState = { clock: null, automatic: true },
 ) {
   const settings = state.settings;
   const base = {
     version: 1,
     scope,
     ...(voiceScope ? { voiceScope } : {}),
+    // The switch also covers runs, which the Watch asks about by itself.
+    ...(finish.automatic ? {} : { finishReminders: false }),
   };
   if (!state.ready) return { ...base, title: "Open byo.fitness on iPhone" };
   const pendingWorkoutIds = state.pendingRecordIds ?? [];
@@ -216,7 +241,9 @@ export function watchSnapshot(
       units,
       completed: progress.completed,
       total: progress.total,
+      left: progress.total - progress.completed - progress.skipped,
       restUntil: workout.restUntil,
+      ...finishFields(record.id, workout, hold, finish),
       hold: hold ? { exercise: hold.name, phases: holdPhases(hold) } : undefined,
       next: next
         ? {
@@ -254,9 +281,9 @@ export function watchSnapshot(
 export function createWatchSnapshot(scope: string, uuid = () => crypto.randomUUID(), voiceScope: string | null = null) {
   let last = "";
   let identity = "";
-  return (state: SyncState, hold: Hold | null, now: number) => {
+  return (state: SyncState, hold: Hold | null, now: number, finish?: FinishState) => {
     const planToday = state.ready && state.settings && !activeWorkout(state.records) ? todayPlan(state, now) : null;
-    const snapshot = watchSnapshot(state, scope, hold, now, voiceScope, planToday);
+    const snapshot = watchSnapshot(state, scope, hold, now, voiceScope, planToday, finish);
     const shownPlan = "plan" in snapshot ? snapshot.plan : undefined;
     const visible = Object.fromEntries(
       Object.entries(snapshot).filter(
@@ -359,6 +386,8 @@ export function applyWatchCommand(
     hold,
     hasDraft,
     restOverride,
+    clock = null,
+    keepTraining,
     put,
     latest,
   }: {
@@ -369,6 +398,8 @@ export function applyWatchCommand(
     hold: Hold | null;
     hasDraft: (id: string) => boolean;
     restOverride?: (id: string) => number | null;
+    clock?: SetClock | null;
+    keepTraining?: (id: string) => void;
     put: SyncEngine["put"];
     latest: SyncEngine["latest"];
   },
@@ -403,6 +434,10 @@ export function applyWatchCommand(
   const current = latest(record.id);
   const workout = current.data;
   if (current.revision !== command.revision || workout?.kind !== "workout" || workout.finishedAt) return changed;
+  if (command.action === "stillTraining") {
+    keepTraining?.(record.id);
+    return null;
+  }
   if (hold)
     return now < holdEndsAt(hold)
       ? "Finish the hold on iPhone first."
@@ -416,7 +451,13 @@ export function applyWatchCommand(
   }
 
   const next = currentSet(workout);
-  if (command.action === "finish") return next ? changed : save(finishChange(new Date(now))(workout));
+  if (command.action === "finish") {
+    if (command.at === undefined) return next ? changed : save(finishedWorkout(workout, now));
+    // A set marked since the Watch asked changes the time it offered.
+    return command.at === clockOf(clock, record.id)?.setAt
+      ? save(finishedWorkout(workout, command.at, { skipLeft: true }))
+      : changed;
+  }
   if (command.action === "skipRest")
     return workout.restUntil === null || workout.restUntil <= now ? changed : save({ ...workout, restUntil: null });
   if (

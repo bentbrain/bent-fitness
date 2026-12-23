@@ -1,3 +1,4 @@
+import { finishedWorkout } from "@bent/fitness-contracts/finish";
 import { describe, expect, test } from "bun:test";
 import {
   createWorkout,
@@ -36,7 +37,6 @@ import {
   applySetChange,
   currentExercise,
   exerciseState,
-  finishChange,
   markUndo,
   moveRest,
   nextSetText,
@@ -553,12 +553,13 @@ describe("typed values kept on this iPhone", () => {
 
 describe("skipped sets", () => {
   test("a workout can finish with skipped sets but not with unhandled sets", () => {
-    const handled = handleEverySet(fresh());
-    const finished = planCommit(handled, {}, "kg", { change: finishChange(new Date("2026-01-05T08:00:00.000Z")) });
+    const end = Date.parse("2026-01-05T08:00:00.000Z");
+    const handled = { ...handleEverySet(fresh()), startedAt: "2026-01-05T07:00:00.000Z" };
+    const finished = planCommit(handled, {}, "kg", { change: (value) => finishedWorkout(value, end) });
     if (finished.status !== "ready") throw new Error("Expected a save");
     expect(finished.workout.finishedAt).toBe("2026-01-05T08:00:00.000Z");
     expect(finished.workout.restUntil).toBeNull();
-    const open = planCommit(fresh(), {}, "kg", { change: finishChange(new Date()) });
+    const open = planCommit(fresh(), {}, "kg", { change: (value) => finishedWorkout(value, Date.now()) });
     expect(open).toMatchObject({ status: "rejected", message: "Complete or skip every set before finishing." });
   });
   test("Done and Skip replace each other", () => {
@@ -731,7 +732,7 @@ describe("session and rest timers", () => {
   });
   test("pruneRestOverrides removes overrides for finished or discarded workouts and keeps active ones", () => {
     const active = fresh();
-    const finished = finishChange(new Date("2026-01-05T09:00:00.000Z"))(handleEverySet(fresh()));
+    const finished = finishedWorkout(handleEverySet(fresh()), Date.parse("2026-01-05T09:00:00.000Z"));
     const records: RecordEntry[] = [
       { id: "w-active", revision: 1, updatedAt: "2026-01-05T08:00:00.000Z", data: active },
       { id: "w-finished", revision: 2, updatedAt: "2026-01-05T09:00:00.000Z", data: finished },

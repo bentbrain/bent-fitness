@@ -119,6 +119,19 @@ struct RunProgress: Codable {
       seconds: max(0, seconds - start.seconds), metres: max(0, metres - start.metres), ending: ending))
   }
 
+  /// Ends the recorded steps at `end`, for a run finished after it really ended.
+  /// Steps that began later go. `elapsed` gives the pause-adjusted seconds at a date.
+  mutating func trim(to end: Date, elapsed: (Date) -> Double) {
+    recordedSteps = recordedSteps?.compactMap { step in
+      guard step.interval.end > end else { return step }
+      guard step.interval.start < end else { return nil }
+      return RecordedStep(
+        index: step.index, interval: DateInterval(start: step.interval.start, end: end),
+        seconds: max(0, step.seconds - (elapsed(step.interval.end) - elapsed(end))), metres: step.metres,
+        ending: .runEnded)
+    }
+  }
+
   mutating func advance(at date: Date, seconds: Double, metres: Double, ending: StepEnding) {
     endStep(at: date, seconds: seconds, metres: metres, ending: ending)
     index += 1
