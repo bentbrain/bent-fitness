@@ -75,8 +75,8 @@ type WorkoutRemindersNative = {
   /** The reminder tapped before JavaScript listened, once: its day and account, and the workout for a finish reminder. */
   takeOpened(): OpenedReminder | null;
   /**
-   * Replaces the finish reminders, unless iOS won't show them. The same ones
-   * already pending or shown stay. Rejects when iOS refused one.
+   * Replaces the finish reminders. The same ones already pending or shown stay.
+   * Resolves "denied" while notifications aren't allowed; rejects when iOS refused one.
    */
   scheduleFinish(alerts: {
     owner: string;
@@ -85,11 +85,11 @@ type WorkoutRemindersNative = {
     endAt: number | null;
     finishLabel: string | null;
     alerts: { at: number; title: string; body: string }[];
-  }): Promise<void>;
+  }): Promise<"scheduled" | "denied">;
   /** Removes pending and shown finish reminders. */
   cancelFinish(): Promise<void>;
-  /** Shows at once that a workout was finished for the person, if notifications are allowed. */
-  showFinished(title: string, body: string): Promise<void>;
+  /** Shows at once that a workout was finished for the person. Resolves false while notifications aren't allowed. */
+  showFinished(title: string, body: string): Promise<boolean>;
   /** The buttons pressed on finish reminders since this was last called. */
   takeFinishAnswers(): { owner: string; workoutId: string; action: "finish" | "training"; endAt: number | null }[];
   addListener(event: "onReminderOpened", listener: (event: OpenedReminder) => void): EventSubscription;

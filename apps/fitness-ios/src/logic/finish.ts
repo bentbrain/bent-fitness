@@ -42,8 +42,11 @@ export type FinishAnswer = {
 };
 
 export type FinishCenter = {
-  /** Replaces the finish reminders, keeping the same ones already pending or shown. */
-  scheduleFinish(alerts: FinishAlerts): Promise<void>;
+  /**
+   * Replaces the finish reminders, keeping the same ones already pending or
+   * shown. Resolves "denied" while notifications aren't allowed.
+   */
+  scheduleFinish(alerts: FinishAlerts): Promise<"scheduled" | "denied">;
   /** Removes pending and shown finish reminders. */
   cancelFinish(): Promise<void>;
   /** Says a workout was finished for the person. */
@@ -276,9 +279,12 @@ export class FinishKeeper {
     this.sent = key;
     const { center } = this.deps;
     this.sending = this.sending
-      .then(() => {
+      .then(async () => {
         if (key !== this.sent) return;
-        return alerts ? center?.scheduleFinish(alerts) : center?.cancelFinish();
+        if (!alerts) return center?.cancelFinish();
+        const result = await center?.scheduleFinish(alerts);
+        // Once notifications are allowed, the next update schedules them.
+        if (result === "denied" && this.sent === key) this.sent = undefined;
       })
       .catch(() => {
         // iOS refused it; the next update sends it again.

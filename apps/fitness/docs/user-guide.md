@@ -132,7 +132,7 @@ Add the **Today** widget to your Home Screen or Lock Screen to see sessions and 
 
 ### Set reminders
 
-Open **Settings → Reminders** on iPhone and allow notifications.
+Open **Settings → Reminders** on iPhone. If byo.fitness hasn't asked about notifications yet, choose **Allow notifications**.
 
 Turn on **Workout reminders** for a daily reminder of what's planned. Choose a time and decide whether to include rest days. Tap a reminder to open its day.
 

@@ -9,10 +9,10 @@ struct RunIdle: Codable {
     let metres: Double
   }
 
-  /// Covering `movingMetres` within `movingSeconds` counts as moving, about a
-  /// slow walk. Steps around the house after a run stay below it.
+  /// Covering `movingMetres` within `movingSeconds` counts as moving, which
+  /// a slow walk up a hill does. Steps around the house after a run stay below it.
   static let movingSeconds = 60.0
-  static let movingMetres = 50.0
+  static let movingMetres = 30.0
   /// Seconds without moving before the first reminder, once the steps are complete.
   static let waitAfterSteps = 300.0
   /// The same while steps are left or the run is paused, for a longer break.

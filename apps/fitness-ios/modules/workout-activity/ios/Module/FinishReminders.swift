@@ -45,11 +45,13 @@ enum FinishReminders {
 
   /// Brings the reminders in line with these. Ones that already say the same
   /// stay, pending or shown, so opening the app never repeats a reminder.
-  /// Without permission none are kept. Throws when iOS refuses one.
-  static func replace(_ reminders: FinishRemindersRecord) async throws {
+  /// Returns "denied" and keeps none while notifications aren't allowed, and
+  /// otherwise "scheduled". Throws when iOS refuses one.
+  static func replace(_ reminders: FinishRemindersRecord) async throws -> String {
     let center = UNUserNotificationCenter.current()
     guard WorkoutReminders.allowed(await center.notificationSettings().authorizationStatus) else {
-      return await cancel()
+      await cancel()
+      return "denied"
     }
     let key = reminders.key
     let pending = await center.pendingNotificationRequests().filter { isReminder($0.identifier) }
@@ -82,6 +84,7 @@ enum FinishReminders {
       }
     }
     if failed > 0 { throw ReminderAddFailed(count: failed) }
+    return "scheduled"
   }
 
   /// Removes pending and shown reminders. Pending ones go first; one that
@@ -94,14 +97,16 @@ enum FinishReminders {
     center.removeDeliveredNotifications(withIdentifiers: delivered + pending)
   }
 
-  static func showFinished(title: String, body: String) async throws {
+  /// Returns whether notifications are allowed, so the app can say it itself when they aren't.
+  static func showFinished(title: String, body: String) async throws -> Bool {
     let center = UNUserNotificationCenter.current()
-    guard WorkoutReminders.allowed(await center.notificationSettings().authorizationStatus) else { return }
+    guard WorkoutReminders.allowed(await center.notificationSettings().authorizationStatus) else { return false }
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = body
     content.sound = .default
     try await center.add(UNNotificationRequest(identifier: finishedIdentifier, content: content, trigger: nil))
+    return true
   }
 
   /// Both buttons work without opening the app or unlocking the iPhone.

@@ -120,14 +120,18 @@ struct RunProgress: Codable {
   }
 
   /// Ends the recorded steps at `end`, for a run finished after it really ended.
-  /// Steps that began later go. `elapsed` gives the pause-adjusted seconds at a date.
-  mutating func trim(to end: Date, elapsed: (Date) -> Double) {
+  /// Steps that began later go. `metres` is the run's distance at `end`, and
+  /// `elapsed` gives the pause-adjusted seconds at a date.
+  mutating func trim(to end: Date, metres: Double, elapsed: (Date) -> Double) {
+    var metresLeft = metres
     recordedSteps = recordedSteps?.compactMap { step in
+      defer { metresLeft = max(0, metresLeft - step.metres) }
       guard step.interval.end > end else { return step }
       guard step.interval.start < end else { return nil }
       return RecordedStep(
         index: step.index, interval: DateInterval(start: step.interval.start, end: end),
-        seconds: max(0, step.seconds - (elapsed(step.interval.end) - elapsed(end))), metres: step.metres,
+        seconds: max(0, step.seconds - (elapsed(step.interval.end) - elapsed(end))),
+        metres: min(step.metres, metresLeft),
         ending: .runEnded)
     }
   }

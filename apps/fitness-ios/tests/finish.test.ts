@@ -32,6 +32,7 @@ function setup(workout: Workout, options: { online?: boolean; draft?: boolean; k
   let entry: RecordEntry = { id: "w1", revision: 1, data: workout, updatedAt: new Date(start).toISOString() };
   let online = options.online ?? true;
   let enabled = true;
+  let allowed = true;
   let stored = options.kept ?? null;
   let answers: FinishAnswer[] = [];
   let timer: { run: () => void; at: number } | null = null;
@@ -78,7 +79,10 @@ function setup(workout: Workout, options: { online?: boolean; draft?: boolean; k
     },
     clocks,
     center: {
-      scheduleFinish: async (alerts) => void sent.push(alerts),
+      scheduleFinish: async (alerts) => {
+        if (allowed) sent.push(alerts);
+        return allowed ? "scheduled" : "denied";
+      },
       cancelFinish: async () => void sent.push(null),
       showFinished: async (title) => void notices.push(title),
       takeFinishAnswers: () => answers.splice(0),
@@ -120,6 +124,10 @@ function setup(workout: Workout, options: { online?: boolean; draft?: boolean; k
     },
     connect: () => {
       online = true;
+    },
+    allow: (next: boolean) => {
+      allowed = next;
+      keeper.update();
     },
     turnOff: () => {
       enabled = false;
@@ -222,6 +230,21 @@ describe("finishing for the person", () => {
     expect(account.workout().finishedAt).toBe(new Date(start).toISOString());
     expect(account.notices).toEqual(["Strength A finished"]);
     expect(account.sent.at(-1)).toBeNull();
+  });
+
+  test("schedules the reminders once notifications are allowed", async () => {
+    const account = setup(withDone(1));
+    account.allow(false);
+    account.change(withDone(0));
+    await settle();
+    const before = account.sent.length;
+    account.allow(true);
+    await settle();
+    expect(account.sent.length).toBe(before + 1);
+    expect(account.sent.at(-1)?.alerts.map(({ at }) => at)).toEqual([start + 3 * minute, start + 15 * minute]);
+    account.keeper.update();
+    await settle();
+    expect(account.sent.length).toBe(before + 1);
   });
 
   test("never ends a workout with sets left", async () => {

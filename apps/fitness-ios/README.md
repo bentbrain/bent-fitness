@@ -66,13 +66,13 @@ While the app is open, a reminder shows as a banner. A timer alert shows as a ba
 
 ### Finish reminders
 
-`@bent/fitness-contracts/finish` holds the timings and the wording for the iPhone, the Watch and the website. A saved workout has no time for each set, so each device keeps a set clock: the time of the save that last changed a mark. The iPhone stores it with the account's drafts under `set-clock:v1`. `FinishKeeper` in `src/logic/finish.ts` follows the workout in progress and schedules up to two notifications with the prefix `build.bent.fitness.finish-reminder.`. It asks for no permission by itself.
+`@bent/fitness-contracts/finish` holds the timings and the wording for the iPhone, the Watch and the website. A saved workout has no time for each set, so each device keeps a set clock: the time of the save that last changed a mark. The iPhone stores it with the account's drafts under `set-clock:v1`. `FinishKeeper` in `src/logic/finish.ts` follows the workout in progress and schedules up to two notifications with the prefix `build.bent.fitness.finish-reminder.`. It asks for no permission by itself; **Settings** › **Reminders** offers **Allow notifications** when iOS hasn't asked yet. While notifications aren't allowed, each update tries the schedule again, and the app says in an alert that it finished a workout.
 
 The notification's buttons run without opening the app. `FinishAnswers` stores each answer until JavaScript takes it, so an answer still counts if iOS closes the app first. **Finish at** applies only while the last set's time is the one it offered.
 
 A workout with every set handled finishes by itself 30 minutes after the last activity, at the last set's time. The keeper first refreshes from byo.fitness, and it waits while there are typed values to save or a conflict to resolve. The snapshot gives the Watch this time as `finishBy`. A Watch that is recording then asks the iPhone for a fresh snapshot, which wakes the app to finish the workout. Without a recording, the workout finishes the next time the app opens.
 
-For runs, `RunIdle` on the Watch decides when the runner last moved. Covering 50 metres within a minute counts as moving. The snapshot sends `finishReminders: false` when the switch is off.
+For runs, `RunIdle` on the Watch decides when the runner last moved. Covering 30 metres within a minute counts as moving. The snapshot sends `finishReminders: false` when the switch is off.
 
 ## Today widget
 

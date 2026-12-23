@@ -52,6 +52,16 @@ final class RunIdleTests: XCTestCase {
     XCTAssertEqual(idle.stop, RunIdle.Stop(date: at(600), metres: 1800))
   }
 
+  func testASlowUphillWalkCountsAsMoving() {
+    var idle = finishedRun()
+    // 2.5 km/h for 12 minutes.
+    for second in 601...1320 {
+      idle.record(at: at(Double(second)), metres: 1800 + Double(second - 600) * 2.5 / 3.6)
+      XCTAssertFalse(idle.takeReminder(at: at(Double(second)), stepsLeft: false, paused: false))
+    }
+    XCTAssertNil(idle.earlierEnd(at: at(1320)))
+  }
+
   func testWalkingOnCountsAsMovingAndClosesTheQuestion() {
     var idle = finishedRun()
     XCTAssertTrue(idle.takeReminder(at: at(900), stepsLeft: false, paused: false))
@@ -96,13 +106,14 @@ final class RunIdleTests: XCTestCase {
     var progress = RunProgress()
     progress.beginRecording(at: at(0))
     progress.advance(at: at(300), seconds: 300, metres: 900, ending: .targetReached)
-    progress.advance(at: at(900), seconds: 900, metres: 1800, ending: .targetReached)
-    progress.advance(at: at(1200), seconds: 1200, metres: 1800, ending: .targetReached)
+    progress.advance(at: at(900), seconds: 900, metres: 1820, ending: .targetReached)
+    progress.advance(at: at(1200), seconds: 1200, metres: 1840, ending: .targetReached)
 
-    progress.trim(to: at(600)) { $0.timeIntervalSince(self.start) }
+    progress.trim(to: at(600), metres: 1800) { $0.timeIntervalSince(self.start) }
 
     XCTAssertEqual(progress.segments.map(\.index), [0, 1])
     XCTAssertEqual(progress.segments.map(\.seconds), [300, 300])
+    XCTAssertEqual(progress.segments.map(\.metres), [900, 900])
     XCTAssertEqual(progress.segments.map(\.ending), [.targetReached, .runEnded])
     XCTAssertEqual(progress.segments.last?.interval.end, at(600))
   }

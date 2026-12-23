@@ -412,7 +412,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     if step != nil {
       progress.endStep(at: date, seconds: builder.elapsedTime(at: date), metres: finalMetres, ending: .runEnded)
     }
-    if plannedEnd != nil { progress.trim(to: date) { builder.elapsedTime(at: $0) } }
+    if plannedEnd != nil { progress.trim(to: date, metres: finalMetres) { builder.elapsedTime(at: $0) } }
     saveCheckpoint()
     let segmentsSaved = await saveSegments(builder)
     altimeter?.pause()

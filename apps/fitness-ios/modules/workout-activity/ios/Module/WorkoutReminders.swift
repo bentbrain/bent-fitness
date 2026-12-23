@@ -73,9 +73,9 @@ public final class WorkoutRemindersModule: Module {
       ReminderTaps.take()?.json
     }
 
-    // Brings the finish reminders in line with these, if notifications are
-    // allowed. JavaScript waits for each call before the next.
-    AsyncFunction("scheduleFinish") { (reminders: FinishRemindersRecord) async throws in
+    // Brings the finish reminders in line with these. Resolves "denied" while
+    // notifications aren't allowed. JavaScript waits for each call before the next.
+    AsyncFunction("scheduleFinish") { (reminders: FinishRemindersRecord) async throws -> String in
       try await FinishReminders.replace(reminders)
     }
 
@@ -83,8 +83,8 @@ public final class WorkoutRemindersModule: Module {
       await FinishReminders.cancel()
     }
 
-    // Says a workout was finished for the person.
-    AsyncFunction("showFinished") { (title: String, body: String) async throws in
+    // Says a workout was finished for the person. Resolves false while notifications aren't allowed.
+    AsyncFunction("showFinished") { (title: String, body: String) async throws -> Bool in
       try await FinishReminders.showFinished(title: title, body: body)
     }
 

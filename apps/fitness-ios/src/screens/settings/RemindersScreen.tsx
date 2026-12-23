@@ -80,6 +80,13 @@ export function RemindersScreen() {
     else haptic("warning");
   }
 
+  async function allow() {
+    setBusy(true);
+    const granted = await requestReminderPermission();
+    setBusy(false);
+    setPermission(granted ? "granted" : "denied");
+  }
+
   const dayLabel = (day: string) =>
     day === today ? "Today" : day === addDays(today, 1) ? "Tomorrow" : formatShortDate(day);
 
@@ -108,6 +115,20 @@ export function RemindersScreen() {
             icon="gear"
             onPress={() => void Linking.openSettings()}
             testID="reminders-open-settings"
+          />
+        </>
+      ) : null}
+
+      {permission === "undetermined" && preferences.finish ? (
+        <>
+          <Notice testID="reminders-undetermined">Allow notifications to get finish reminders.</Notice>
+          <Button
+            label="Allow notifications"
+            tone="secondary"
+            icon="bell.fill"
+            disabled={busy}
+            onPress={() => void allow()}
+            testID="reminders-allow"
           />
         </>
       ) : null}

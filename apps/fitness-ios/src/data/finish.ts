@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { Alert, AppState } from "react-native";
 import type { Workout } from "@bent/fitness-contracts/domain";
 import { finishPromptAt } from "@bent/fitness-contracts/finish";
 import type { SetClock } from "@bent/fitness-contracts/finish";
@@ -23,7 +23,9 @@ const center: FinishCenter | null = native
   ? {
       scheduleFinish: (alerts) => native.scheduleFinish(alerts),
       cancelFinish: () => native.cancelFinish(),
-      showFinished: (title, body) => native.showFinished(title, body),
+      showFinished: async (title, body) => {
+        if (!(await native.showFinished(title, body))) Alert.alert(title, body);
+      },
       takeFinishAnswers: () => native.takeFinishAnswers(),
     }
   : null;
