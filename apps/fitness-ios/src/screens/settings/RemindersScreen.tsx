@@ -66,9 +66,9 @@ export function RemindersScreen() {
   const blocked = permission === "denied" && (preferences.enabled || preferences.finish);
   const refused = permission === "denied" && asked && !blocked;
 
-  async function toggle(key: "enabled" | "finish", on: boolean) {
+  async function toggleDaily(on: boolean) {
     if (!on) {
-      reminderSettings.set({ ...preferences, [key]: false });
+      reminderSettings.set({ ...preferences, enabled: false });
       return;
     }
     setBusy(true);
@@ -76,8 +76,15 @@ export function RemindersScreen() {
     setBusy(false);
     setAsked(true);
     setPermission(granted ? "granted" : "denied");
-    if (granted) reminderSettings.set({ ...preferences, [key]: true });
+    if (granted) reminderSettings.set({ ...preferences, enabled: true });
     else haptic("warning");
+  }
+
+  // Apple Watch asks about a run without the iPhone's notifications, so the
+  // switch turns on whether or not iOS allows them.
+  async function toggleFinish(on: boolean) {
+    reminderSettings.set({ ...preferences, finish: on });
+    if (on) await allow();
   }
 
   async function allow() {
@@ -97,7 +104,7 @@ export function RemindersScreen() {
           label="Workout reminders"
           value={preferences.enabled}
           disabled={busy}
-          onValueChange={(value) => void toggle("enabled", value)}
+          onValueChange={(value) => void toggleDaily(value)}
           testID="reminders-enabled"
         />
       </ListSection>
@@ -182,7 +189,7 @@ export function RemindersScreen() {
           label="Finish reminders"
           value={preferences.finish}
           disabled={busy}
-          onValueChange={(value) => void toggle("finish", value)}
+          onValueChange={(value) => void toggleFinish(value)}
           testID="reminders-finish"
         />
       </ListSection>
