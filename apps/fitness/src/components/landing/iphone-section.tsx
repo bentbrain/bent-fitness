@@ -42,7 +42,7 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
           </Tile>
           <Tile
             name="Reminders"
-            text="A reminder at the time you choose with the day's planned workout, and on rest days if you want one."
+            text="A reminder at the time you choose with the day's planned workout, and on rest days if you want one. Another if you forget to finish a workout."
             label="iPhone notification reading Today: Strength A, 6 exercises, about 45 min"
             wallpaper="bg-radial-[120%_90%_at_30%_10%] from-wall-dusk-from via-wall-dusk-via to-wall-dusk-to"
           >

@@ -38,7 +38,7 @@ describe("the launch destination", () => {
     const { value, asked } = sources({
       reminder: () => {
         asked.push("reminder");
-        return "2026-11-23";
+        return { day: "2026-11-23" };
       },
     });
     expect(await new LaunchRouter<Link>().resolve(value)).toEqual({ kind: "reminder", day: "2026-11-23", version: 0 });
@@ -128,7 +128,7 @@ describe("the launch destination", () => {
     router.replace({ kind: "widget", link: { tab: "food", day: "2026-11-24" } });
     // A later tap before navigation is ready wins.
     router.replace({ kind: "reminder", day: "2026-11-25" });
-    const { value, asked } = sources({ reminder: () => "2026-11-23" });
+    const { value, asked } = sources({ reminder: () => ({ day: "2026-11-23" }) });
     const target = await router.resolve(value);
     expect(target).toEqual({ kind: "reminder", day: "2026-11-25", early: true, version: 2 });
     expect(asked).toEqual([]);
@@ -173,7 +173,7 @@ describe("taps while the app loads", () => {
     const router = new LaunchRouter<Link>();
     // Navigation mounts and listens before it is ready, so the tap becomes the launch destination.
     taps.listen((link) => router.replace({ kind: "widget", link }));
-    const { value } = sources({ reminder: () => "2026-11-30" });
+    const { value } = sources({ reminder: () => ({ day: "2026-11-30" }) });
     const target = await router.resolve(value);
     const opened: LaunchTarget<Link>[] = [];
     router.openIfCurrent(target, (next) => opened.push(next));
@@ -207,7 +207,7 @@ describe("taps while the app loads", () => {
       const router = new LaunchRouter<Link>();
       taps.listen((tap) => router.replace(tap));
       // A reminder that launched the app comes before both.
-      const target = await router.resolve(sources({ reminder: () => "2026-11-30" }).value);
+      const target = await router.resolve(sources({ reminder: () => ({ day: "2026-11-30" }) }).value);
       const opened: LaunchTarget<Link>[] = [];
       router.openIfCurrent(target, (next) => opened.push(next));
       expect(opened).toMatchObject([{ ...last, early: true }]);

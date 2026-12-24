@@ -22,15 +22,26 @@ public final class WorkoutRemindersModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WorkoutReminders")
 
-    Events("onReminderOpened")
+    Events("onReminderOpened", "onFinishAnswer")
 
-    OnStartObserving {
+    // Each event has its own listener, so a tap isn't sent to JavaScript that
+    // only listens for finish answers yet.
+    OnStartObserving("onReminderOpened") {
       let listener = ReminderListener(module: self)
       ReminderTaps.listen { tap in listener.send(tap) }
     }
 
-    OnStopObserving {
+    OnStopObserving("onReminderOpened") {
       ReminderTaps.listen(nil)
+    }
+
+    OnStartObserving("onFinishAnswer") {
+      let listener = ReminderListener(module: self)
+      FinishAnswers.listen { listener.answered() }
+    }
+
+    OnStopObserving("onFinishAnswer") {
+      FinishAnswers.listen(nil)
     }
 
     AsyncFunction("permission") { () async -> String in
@@ -48,16 +59,38 @@ public final class WorkoutRemindersModule: Module {
       try await WorkoutReminders.replace(owner: owner, reminders)
     }
 
-    // Removes pending and delivered reminders and forgets a tap not yet
-    // handled, as at the end of a sign-in.
+    // Removes pending and delivered reminders of both kinds and forgets taps
+    // and answers not yet handled, as at the end of a sign-in.
     AsyncFunction("cancel") { () async in
       ReminderTaps.clear()
+      _ = FinishAnswers.take()
       await WorkoutReminders.cancel()
+      await FinishReminders.cancel()
     }
 
     // The reminder tapped before JavaScript was listening.
     Function("takeOpened") { () -> [String: String]? in
       ReminderTaps.take()?.json
+    }
+
+    // Brings the finish reminders in line with these. Resolves "denied" while
+    // notifications aren't allowed. JavaScript waits for each call before the next.
+    AsyncFunction("scheduleFinish") { (reminders: FinishRemindersRecord) async throws -> String in
+      try await FinishReminders.replace(reminders)
+    }
+
+    AsyncFunction("cancelFinish") { () async in
+      await FinishReminders.cancel()
+    }
+
+    // Says a workout was finished for the person. Resolves false while notifications aren't allowed.
+    AsyncFunction("showFinished") { (title: String, body: String) async throws -> Bool in
+      try await FinishReminders.showFinished(title: title, body: body)
+    }
+
+    // The buttons pressed on finish reminders since this was last called.
+    Function("takeFinishAnswers") { () -> [[String: Any]] in
+      FinishAnswers.take().map(\.json)
     }
   }
 }
@@ -67,6 +100,7 @@ private final class ReminderListener: @unchecked Sendable {
   weak var module: WorkoutRemindersModule?
   init(module: WorkoutRemindersModule) { self.module = module }
   func send(_ tap: ReminderTap) { module?.sendEvent("onReminderOpened", tap.json) }
+  func answered() { module?.sendEvent("onFinishAnswer") }
 }
 
 /// The daily workout reminders: local notifications with their own
@@ -76,7 +110,7 @@ enum WorkoutReminders {
 
   static func isReminder(_ identifier: String) -> Bool { identifier.hasPrefix(prefix) }
 
-  private static func allowed(_ status: UNAuthorizationStatus) -> Bool {
+  static func allowed(_ status: UNAuthorizationStatus) -> Bool {
     status == .authorized || status == .provisional || status == .ephemeral
   }
 
@@ -149,11 +183,17 @@ enum WorkoutReminders {
   }
 }
 
-/// A tapped reminder: its day and the account it was scheduled for.
+/// A tapped reminder: its day, the account it was scheduled for, and the
+/// workout a finish reminder is about.
 struct ReminderTap {
   let day: String
   let owner: String
-  var json: [String: String] { ["day": day, "owner": owner] }
+  var workoutId: String?
+  var json: [String: String] {
+    var fields = ["day": day, "owner": owner]
+    fields["workoutId"] = workoutId
+    return fields
+  }
 }
 
 /// The last reminder tapped, until JavaScript takes it. A tap that opens
@@ -195,7 +235,8 @@ enum ReminderTaps {
 /// Decides how notifications show while the app is open and handles taps.
 /// Timer alerts show nothing while the logger is on screen, where it gives
 /// its own haptic, and show as a banner on other screens. Reminders show as a
-/// banner. Tapping a reminder opens the Week tab at its day.
+/// banner. Tapping a daily reminder opens the Week tab at its day, and tapping
+/// a finish reminder opens its workout.
 final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate {
   static let shared = NotificationResponder()
 
@@ -204,7 +245,8 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let identifier = notification.request.identifier
-    let shows = WorkoutReminders.isReminder(identifier) || TimerAlerts.showsInApp(identifier)
+    let shows = WorkoutReminders.isReminder(identifier) || FinishReminders.showsInApp(identifier)
+      || TimerAlerts.showsInApp(identifier)
     // The logger leaves the cue to a timer alert only once iOS shows it here.
     if shows { TimerAlerts.shownAsBanner(notification.request) }
     completionHandler(shows ? [.banner, .list, .sound] : [])
@@ -220,6 +262,8 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate {
       response.actionIdentifier == UNNotificationDefaultActionIdentifier,
       let day = info["day"] as? String, let owner = info["owner"] as? String {
       ReminderTaps.opened(ReminderTap(day: day, owner: owner))
+    } else if FinishReminders.isReminder(request.identifier) {
+      FinishReminders.received(response.actionIdentifier, info: info)
     }
     completionHandler()
   }

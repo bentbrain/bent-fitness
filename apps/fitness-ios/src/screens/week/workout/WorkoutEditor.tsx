@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { loadNote } from "@bent/fitness-contracts/domain";
 import type { RecordEntry, Settings, Workout } from "@bent/fitness-contracts/domain";
+import { finishedWorkout, lateFinish } from "@bent/fitness-contracts/finish";
+import { timeOfDay } from "@bent/fitness-contracts/timing";
 import { useAccount } from "../../../account/AccountProvider";
 import type { Sync } from "../../../account/AccountProvider";
+import { runningHoldEnd, setClocks, useFinishPrompt, useSetClock } from "../../../data/finish";
 import { drafts } from "../../../data/storage";
 import { Button } from "../../../ui/Button";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
@@ -15,6 +18,7 @@ import { haptic } from "../../../ui/haptics";
 import { useLargeText } from "../../../ui/textSize";
 import { bannerGivesCue, noteRestReplaced } from "./activity";
 import { ExerciseList, useSetAction } from "./ExerciseList";
+import { FinishPrompt, askWhenFinished } from "./FinishPrompt";
 import { useHoldTimer } from "./HoldTimer";
 import { forgetRestOverride, setKeys, storedRestOverride, workoutRestKey } from "./inputs";
 import { InputNotices, NotesField } from "./InputNotices";
@@ -23,7 +27,6 @@ import {
   applySetChange,
   canUndoMark,
   chosenAfterMark,
-  finishChange,
   selectedSet,
   sessionProgress,
   startedRest,
@@ -210,12 +213,30 @@ export function WorkoutEditor({
     },
   });
 
-  function finish() {
-    if (inputs.commit({ change: finishChange(new Date()) })) {
+  const clock = useSetClock(owner, entry.id);
+  const quietWorkout = useFinishPrompt(workout, clock, runningHoldEnd(entry.id));
+  const lastSetAt = clock?.setAt ?? null;
+  const lastSetTime = lastSetAt === null ? "" : timeOfDay(lastSetAt, settings.timezone);
+
+  /** Finishing at the last set's time also skips the sets left, as its prompt says. */
+  function finishAt(at: number, skipLeft = false) {
+    if (inputs.commit({ change: (current) => finishedWorkout(current, at, { skipLeft }) })) {
       endWorkoutActivity(entry.id);
       haptic("success");
       onFinish();
     } else haptic("error");
+  }
+
+  /** Finish asks when the workout ended if the last set was a while ago. */
+  function finish() {
+    const late = lateFinish(workout, clock, Date.now());
+    if (late === null) finishAt(Date.now());
+    else
+      askWhenFinished(
+        lastSetTime,
+        () => finishAt(late),
+        () => finishAt(Date.now()),
+      );
   }
 
   function discard() {
@@ -319,6 +340,15 @@ export function WorkoutEditor({
             restStart={restStart}
             bannerCovers={bannerCovers}
           />
+          {quietWorkout && lastSetAt !== null ? (
+            <FinishPrompt
+              workout={workout}
+              time={lastSetTime}
+              onFinishEarlier={() => finishAt(lastSetAt, true)}
+              onFinishNow={() => finishAt(Date.now())}
+              onKeepTraining={() => setClocks(owner).keepTraining(entry.id)}
+            />
+          ) : null}
           {/* Finish is in the header and the bar, so its error shows here, in view. */}
           {inputs.message?.place === "finish" ? <Notice tone="danger">{inputs.message.text}</Notice> : null}
         </View>

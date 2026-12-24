@@ -47,6 +47,7 @@ import {
   restChoices,
   startedRest,
   suggestedRest,
+  timeOfDay,
 } from "@bent/fitness-contracts/timing";
 import type { RestStart } from "@bent/fitness-contracts/timing";
 import { agentMovedFocus, plainName, useAgentCheck } from "./agent-hooks";
@@ -54,6 +55,8 @@ import { fits, Hidden, SelectField } from "./fields";
 import { fieldKey, setKeys, useWorkoutInputs } from "./workout-inputs";
 import type { NumberField, WorkoutInputs } from "./workout-inputs";
 import { ConfirmButton } from "./confirm";
+import { FinishPrompt, useFinishPrompt, useSetClock } from "./finish-prompt";
+import { finishedWorkout, lateFinish } from "@bent/fitness-contracts/finish";
 import { Disclosure } from "@bent/ui/sdk/disclosure";
 import { editStatus, seenTarget } from "./record-edit";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
@@ -219,20 +222,29 @@ export function WorkoutEditor({
   const handled = completed + skipped;
   const routine = settings.routines.find(({ id }) => id === workout.routineId);
   const kind = sessionKindOf(settings, { type: "strength", routine });
-  const finish = (source?: string) => {
-    if (
-      inputs.commit({
-        change: (current) => ({
-          ...current,
-          finishedAt: new Date().toISOString(),
-          restUntil: null,
-        }),
-      })
-    )
-      onFinish();
+  /** Finishing `at` the last set's time also skips the sets left, as its prompt says. */
+  const finish = (source?: string, at?: number) => {
+    const change = (current: Workout) =>
+      finishedWorkout(current, at ?? Date.now(), {
+        skipLeft: at !== undefined,
+      });
+    if (inputs.commit({ change })) onFinish();
     // A person sees why next to the fields; an agent's press fails.
     else if (source === "agent")
       throw new Error(`The workout didn't finish. ${inputs.failure()}`);
+  };
+  const { clock: setClock, keepTraining } = useSetClock(owner, entry);
+  const quietWorkout = useFinishPrompt(workout, setClock);
+  // The last set's time that Finish asked about, until another set changes it.
+  const [asked, setAsked] = useState<number | null>(null);
+  const asking = asked !== null && asked === setClock.setAt;
+  const lastSetTime =
+    setClock.setAt === null ? "" : timeOfDay(setClock.setAt, settings.timezone);
+  /** Finish asks when the workout ended if the last set was a while ago. */
+  const pressFinish = (source?: string) => {
+    const late = lateFinish(workout, setClock, Date.now());
+    if (late === null || source === "agent") finish(source);
+    else setAsked(late);
   };
   // The set Done and Skip act on: one chosen by a click, else the next to handle.
   const [chosen, setChosen] = useState<SetPlace | null>(null);
@@ -447,7 +459,7 @@ export function WorkoutEditor({
             data-finish-workout
             aria-label="Finish workout"
             disabled={nextSet !== undefined}
-            onClick={(_event, details) => finish(details.source)}
+            onClick={(_event, details) => pressFinish(details.source)}
           >
             <span>
               Finish<span className="hidden sm:inline"> workout</span>
@@ -547,6 +559,21 @@ export function WorkoutEditor({
             the bottom of the screen on phones. */}
         <div className="grid min-w-0 content-start gap-4 lg:sticky lg:top-[calc(var(--header)+env(safe-area-inset-top)+1.5rem)] lg:col-start-2 lg:row-start-1">
           <WorkoutDock>
+            {(quietWorkout || asking) && setClock.setAt !== null && (
+              <FinishPrompt
+                workout={workout}
+                time={lastSetTime}
+                focus={asking}
+                onFinishEarlier={(source) =>
+                  finish(source, setClock.setAt ?? undefined)
+                }
+                onFinishNow={finish}
+                onKeepTraining={() => {
+                  setAsked(null);
+                  keepTraining();
+                }}
+              />
+            )}
             <RestPanel
               clock={clock}
               restUntil={workout.restUntil}
@@ -848,7 +875,8 @@ function WorkoutDock({ children }: { children: ReactNode }) {
     <div
       ref={dock}
       data-slot="workout-dock"
-      className="grid min-w-0 gap-2 max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:z-20 lg:gap-4"
+      // On phones the finish question takes the idle rest panel's place.
+      className="grid min-w-0 gap-2 max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:z-20 lg:gap-4 max-lg:has-data-[slot=finish-prompt]:[&>[data-state=idle]]:hidden"
     >
       {children}
     </div>

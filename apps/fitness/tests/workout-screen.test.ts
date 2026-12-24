@@ -53,6 +53,7 @@ const { createWorkout, defaultSettings } =
   await import("@bent/fitness-contracts/domain");
 const { formatDuration } = await import("@bent/fitness-contracts/timing");
 const { AccountContext } = await import("../src/components/account-context");
+const { TakeoverContext } = await import("../src/components/takeover");
 const { WorkoutEditor } = await import("../src/components/workout");
 const { useSync } = await import("../src/sync");
 
@@ -70,9 +71,13 @@ const setInputPending = () => {};
 /** How many times the workout screen has drawn, by its reads of the records. */
 let editorRenders = 0;
 
+/** The workout as last saved. */
+let saved: Workout | null = null;
+
 /** Renders the workout screen for a synthetic workout. */
 async function render(workout: Workout) {
   localStorage.clear();
+  saved = null;
   let record: RecordEntry = {
     id: workoutId,
     revision: 1,
@@ -83,6 +88,7 @@ async function render(workout: Workout) {
   const transport: Parameters<typeof useSync>[1] = {
     load: async () => ({ owner, records: [record], contract: 14 }),
     save: async (request) => {
+      if (request.data?.kind === "workout") saved = request.data;
       if (request.data)
         record = {
           id: request.id,
@@ -125,14 +131,23 @@ async function render(workout: Workout) {
     }),
   });
   const container = document.createElement("div");
-  document.body.append(container);
+  // The app header's slot, where the workout shows Finish.
+  const header = document.createElement("div");
+  document.body.append(header, container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(createElement(RouterProvider, { router }));
+    root.render(
+      createElement(
+        TakeoverContext.Provider,
+        { value: { target: header, setActive: () => undefined } },
+        createElement(RouterProvider, { router }),
+      ),
+    );
     await settle();
   });
   return async () => {
     await act(async () => root.unmount());
+    header.remove();
     container.remove();
   };
 }
@@ -249,5 +264,85 @@ test("the rest timer counts down without redrawing the exercises", async () => {
   });
   expect(timer()).not.toBe(before);
   expect(editorRenders).toBe(drawn);
+  await close();
+});
+
+/** A workout whose last set was marked at 9:00 on `date`, long before now. */
+function quietWorkout(left: number): Workout {
+  const base = createWorkout(settings, routine!, date, false, []);
+  let remaining = base.exercises.flatMap(({ sets }) => sets).length - left;
+  return {
+    ...base,
+    startedAt: `${date}T08:15:00.000Z`,
+    exercises: base.exercises.map((exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set) => ({ ...set, done: remaining-- > 0 })),
+    })),
+  };
+}
+const prompt = () => document.querySelector("[data-slot=finish-prompt]");
+/** Waits for the question to open or close. */
+async function asks(open = true) {
+  for (let tries = 0; tries < 60 && Boolean(prompt()) !== open; tries += 1)
+    await act(settle);
+  // A failed comparison with an element would print the whole document.
+  expect(Boolean(prompt())).toBe(open);
+}
+async function press(name: RegExp, within: ParentNode | null = prompt()) {
+  const button = [
+    ...(within?.querySelectorAll<HTMLElement>("button") ?? []),
+  ].find(
+    (item) =>
+      name.test(item.textContent ?? "") ||
+      name.test(item.getAttribute("aria-label") ?? ""),
+  );
+  if (!button) throw new Error(`Missing the button ${String(name)}`);
+  await act(async () => {
+    button.click();
+    await settle();
+  });
+}
+
+test("a workout left open asks whether it's finished and ends at its last set", async () => {
+  const close = await render(quietWorkout(0));
+  await asks();
+  expect(prompt()?.textContent).toContain("Ready to finish?");
+  await press(/^Finish at 9:00/);
+  expect(saved?.finishedAt).toBe(`${date}T09:00:00.000Z`);
+  await close();
+});
+
+test("with sets left, the question says they're skipped and skips them", async () => {
+  const close = await render(quietWorkout(2));
+  await asks();
+  expect(prompt()?.textContent).toContain("Still training?");
+  expect(prompt()?.textContent).toContain("the 2 sets left as skipped");
+  expect(prompt()?.textContent).not.toContain("Finish now");
+  await press(/^Finish at 9:00/);
+  expect(saved?.finishedAt).toBe(`${date}T09:00:00.000Z`);
+  const sets = saved?.exercises.flatMap((exercise) => exercise.sets);
+  expect(sets?.filter((set) => set.skipped)).toHaveLength(2);
+  await close();
+});
+
+test("Still training closes the question, and Finish then asks when the workout ended", async () => {
+  const close = await render(quietWorkout(0));
+  await asks();
+  await press(/^Still training$/);
+  await asks(false);
+  await press(/^Finish workout$/, document);
+  expect(saved).toBeNull();
+  await asks();
+  const before = Date.now();
+  await press(/^Finish now$/);
+  expect(Date.parse(saved?.finishedAt ?? "")).toBeGreaterThanOrEqual(before);
+  await close();
+});
+
+test("a workout with nothing done is never asked about", async () => {
+  const total = quietWorkout(0).exercises.flatMap(({ sets }) => sets).length;
+  const close = await render(quietWorkout(total));
+  await act(settle);
+  await asks(false);
   await close();
 });

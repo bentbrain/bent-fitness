@@ -7,10 +7,11 @@
  * launch destination. These rules stay apart from React Native for Bun tests.
  */
 
-import { openedDay } from "./reminders";
+import { openedReminder } from "./reminders";
+import type { OpenedReminder } from "./reminders";
 
 export type LaunchTarget<Link> = (
-  { kind: "reminder"; day: string } | { kind: "widget"; link: Link } | { kind: "health" }
+  ({ kind: "reminder" } & OpenedReminder) | { kind: "widget"; link: Link } | { kind: "health" }
 ) & {
   /** A tap that came before navigation was ready. */
   early?: boolean;
@@ -19,8 +20,8 @@ export type LaunchTarget<Link> = (
 };
 
 export type LaunchSources<Link> = {
-  /** The day of the reminder that opened the app, if any. */
-  reminder: () => string | null;
+  /** The reminder that opened the app, if any. */
+  reminder: () => OpenedReminder | null;
   /** The widget link that opened the app, if any. */
   widget: () => Promise<Link | null>;
   /** Whether a Health connection is waiting at its consent or Health step. */
@@ -56,8 +57,8 @@ export class LaunchRouter<Link> {
       this.early = null;
       return early ? { ...early, early: true, version: this.version } : null;
     }
-    const day = sources.reminder();
-    if (day) return { kind: "reminder", day, version: this.version };
+    const reminder = sources.reminder();
+    if (reminder) return { kind: "reminder", ...reminder, version: this.version };
     const link = await sources.widget().catch(() => null);
     if (this.replaced) return null;
     if (link) return { kind: "widget", link, version: this.version };
@@ -112,7 +113,7 @@ export function forLaunchSignIn<T>(value: T | null, launchGeneration: number, ge
 }
 
 /** A reminder or widget tap while the app runs, with the sign-in it arrived during. */
-export type AppTap<Link> = ({ kind: "reminder"; day: string; owner: string } | { kind: "widget"; link: Link }) & {
+export type AppTap<Link> = (({ kind: "reminder"; owner: string } & OpenedReminder) | { kind: "widget"; link: Link }) & {
   generation: number;
 };
 
@@ -125,9 +126,9 @@ export function tapTarget<Link>(
   tap: AppTap<Link>,
   owner: string,
   generation: number,
-): { kind: "reminder"; day: string } | { kind: "widget"; link: Link } | null {
+): ({ kind: "reminder" } & OpenedReminder) | { kind: "widget"; link: Link } | null {
   if (tap.generation !== generation) return null;
   if (tap.kind === "widget") return { kind: "widget", link: tap.link };
-  const day = openedDay(tap, owner);
-  return day ? { kind: "reminder", day } : null;
+  const reminder = openedReminder(tap, owner);
+  return reminder && { kind: "reminder", ...reminder };
 }

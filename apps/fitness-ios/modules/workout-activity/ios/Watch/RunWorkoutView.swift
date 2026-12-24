@@ -19,12 +19,42 @@ struct RunWorkoutView: View {
   var body: some View {
     if run.saving {
       ProgressView("Saving run…")
+    } else if let stop = run.askedStop {
+      RunQuestion(run: run, stop: stop)
     } else {
       TabView(selection: $page) {
         RunControls(run: run).tag(RunPage.controls)
         RunMetrics(run: run, plan: plan).tag(RunPage.metrics)
       }
       .tabViewStyle(.page(indexDisplayMode: .automatic))
+    }
+  }
+}
+
+/// Asks a runner who stopped moving whether the run is finished. Moving again closes it.
+private struct RunQuestion: View {
+  @ObservedObject var run: RunWorkout
+  let stop: RunIdle.Stop
+
+  var body: some View {
+    let time = stop.date.formatted(date: .omitted, time: .shortened)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Finished your run?").font(.headline).accessibilityAddTraits(.isHeader)
+        Text("You last moved at \(time).").font(.footnote)
+        Button {
+          run.finish(at: stop)
+        } label: {
+          Text("Finish at \(time)").foregroundStyle(watchPrimaryInk).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        Button { run.keepRunning() } label: {
+          Text("Still running").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 4)
     }
   }
 }
@@ -205,6 +235,8 @@ private struct RunMetrics: View {
 private struct RunControls: View {
   @ObservedObject var run: RunWorkout
   @State private var confirmFinish = false
+  /// When the runner last moved, if Finish was pressed well after it.
+  @State private var earlierEnd: RunIdle.Stop?
 
   var body: some View {
     GeometryReader { geometry in
@@ -212,6 +244,7 @@ private struct RunControls: View {
       Grid(horizontalSpacing: 8 * scale, verticalSpacing: 6 * scale) {
         GridRow {
           RunTile(symbol: "xmark", label: "Finish", background: watchFinish, scale: scale) {
+            earlierEnd = run.earlierEnd
             confirmFinish = true
           }
           .accessibilityLabel("Finish run")
@@ -253,8 +286,17 @@ private struct RunControls: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .confirmationDialog("Finish this run?", isPresented: $confirmFinish) {
-      Button("Finish run", role: .destructive) { run.finish() }
+    .confirmationDialog(
+      earlierEnd == nil ? "Finish this run?" : "When did you finish?", isPresented: $confirmFinish
+    ) {
+      if let earlierEnd {
+        Button("Finish at \(earlierEnd.date.formatted(date: .omitted, time: .shortened))", role: .destructive) {
+          run.finish(at: earlierEnd)
+        }
+        Button("Finish now", role: .destructive) { run.finish() }
+      } else {
+        Button("Finish run", role: .destructive) { run.finish() }
+      }
     }
   }
 }

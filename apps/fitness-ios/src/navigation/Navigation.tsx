@@ -14,6 +14,7 @@ import { session, useAccount } from "../account/AccountProvider";
 import { LaunchRouter } from "../logic/launch";
 import type { LaunchTarget } from "../logic/launch";
 import { screenFor } from "../logic/screens";
+import type { OpenedReminder } from "../logic/reminders";
 import type { WidgetLink } from "../logic/widget";
 import { useCSSVariable } from "uniwind";
 import { exerciseScreens } from "../screens/exercises";
@@ -25,7 +26,7 @@ import { weekScreens } from "../screens/week";
 import { daySheetRouter } from "../screens/week/router";
 import { rootScreens } from "../screens/root";
 import { takeOpenedReminder, useReminderSchedule } from "./reminders";
-import { openTab } from "./tabs";
+import { openTab, openWorkout } from "./tabs";
 import { useAppTaps } from "./taps";
 import { takeLaunchWidgetLink } from "./widget";
 
@@ -158,13 +159,15 @@ function openHealthStep() {
   if (navigationRef.isReady()) openTab(navigationRef, "health");
 }
 
-/** Opens the Week tab at a reminder's day. */
+/** Opens the Week tab at a reminder's day, or the workout a finish reminder asks about. */
 function useOpenReminder() {
   const { owner, setDate } = useAccount();
   const open = useCallback(
-    (day: string) => {
+    ({ day, workoutId }: OpenedReminder) => {
       setDate(day);
-      if (navigationRef.isReady()) openTab(navigationRef, "week");
+      if (!navigationRef.isReady()) return;
+      if (workoutId) openWorkout(navigationRef, workoutId);
+      else openTab(navigationRef, "week");
     },
     [setDate],
   );
@@ -197,7 +200,7 @@ function useLaunchRouting() {
   const [router] = useState(() => new LaunchRouter<WidgetLink>(() => session.generation() === generation));
   const openTarget = useCallback(
     (target: LaunchTarget<WidgetLink>) => {
-      if (target.kind === "reminder") reminder.open(target.day);
+      if (target.kind === "reminder") reminder.open(target);
       else if (target.kind === "widget") openWidgetLink(target.link);
       else openHealthStep();
     },

@@ -164,6 +164,8 @@ export type DraftBackend = {
 };
 
 const workoutRestPrefix = "workout-rest:v1:";
+/** When the sets of the workout in progress were last marked, as this iPhone saw it. */
+export const setClockKey = "set-clock:v1";
 const keptDraftPrefix = "workout-inputs:kept:v2:";
 
 /*
@@ -203,9 +205,11 @@ export function forgetRestOverride(backend: Pick<DraftBackend, "apply">, workout
   backend.apply({ [workoutRestKey(workoutId)]: null, [`${workoutRestPrefix}${workoutId.toUpperCase()}`]: null });
 }
 
-/** Draft entries that hold unsaved typed values, excluding local rest preferences. */
+/** Draft entries that hold unsaved typed values, excluding local rest preferences and the set clock. */
 export function unsavedDrafts(all: Record<string, string>) {
-  return Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(workoutRestPrefix)));
+  return Object.fromEntries(
+    Object.entries(all).filter(([key]) => !key.startsWith(workoutRestPrefix) && key !== setClockKey),
+  );
 }
 
 /** Removes stored rest overrides for workouts that are no longer active. */

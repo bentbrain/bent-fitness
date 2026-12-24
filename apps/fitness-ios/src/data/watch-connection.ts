@@ -5,9 +5,12 @@ import { zonedTime } from "../logic/reminders";
 import { activeWorkout } from "../screens/week/logic";
 import { subscribeToHolds, workoutHold } from "../screens/week/workout/HoldTimer";
 import { storedRestOverride, workoutInputKeys } from "../screens/week/workout/inputs";
+import { setClocks } from "./finish";
+import { reminderSettings } from "./reminders";
 import { drafts } from "./storage";
 import type { SyncEngine, SyncState } from "./sync-engine";
 import { applyWatchCommand, createWatchSnapshot, runWatchRefresh } from "./watch-workout";
+import type { FinishState } from "./watch-workout";
 
 const signedOut = JSON.stringify({ version: 1, title: "Open byo.fitness on iPhone" });
 
@@ -46,6 +49,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
     editorReset: number;
     pendingRecordIds: SyncState["pendingRecordIds"];
     hold: ReturnType<typeof workoutHold>;
+    clock: FinishState["clock"];
+    automatic: boolean;
     day: string;
   } | null = null;
   let midnightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -53,6 +58,10 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
     const activeRecord = activeWorkout(engine.getState().records);
     return activeRecord ? workoutHold(activeRecord.id) : null;
   };
+  const finishState = (): FinishState => ({
+    clock: setClocks(owner).get(),
+    automatic: reminderSettings.get().finish,
+  });
   const scheduleMidnight = (timezone: string | undefined, now: number) => {
     if (midnightTimer) clearTimeout(midnightTimer);
     midnightTimer = setTimeout(
@@ -75,6 +84,7 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
     }
     const state = engine.getState();
     const hold = holdFor();
+    const finish = finishState();
     const now = Date.now();
     const day = state.settings ? localDate(state.settings.timezone, new Date(now)) : "";
     if (
@@ -89,6 +99,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
       lastKey.editorReset === state.editorReset &&
       lastKey.pendingRecordIds === state.pendingRecordIds &&
       lastKey.hold === hold &&
+      lastKey.clock === finish.clock &&
+      lastKey.automatic === finish.automatic &&
       lastKey.day === day
     ) {
       return;
@@ -103,9 +115,10 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
       editorReset: state.editorReset,
       pendingRecordIds: state.pendingRecordIds,
       hold,
+      ...finish,
       day,
     };
-    const json = JSON.stringify(snapshotFor(state, hold, now));
+    const json = JSON.stringify(snapshotFor(state, hold, now, finish));
     if (force || json !== lastJson) {
       lastJson = json;
       native.publish(json);
@@ -134,7 +147,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
         const state = engine.getState();
         const hold = holdFor();
         const now = Date.now();
-        const { identity } = snapshotFor(state, hold, now);
+        const finish = finishState();
+        const { identity } = snapshotFor(state, hold, now, finish);
         const result = recent.includes(request)
           ? null
           : applyWatchCommand(JSON.parse(request), {
@@ -151,6 +165,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
                   return null;
                 }
               },
+              clock: finish.clock,
+              keepTraining: (id) => setClocks(owner).keepTraining(id),
               put: (data, id, revision) => engine.put(data, id, revision),
               latest: (id) => engine.latest(id),
             });
@@ -169,6 +185,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
   });
   const unsubscribe = engine.subscribe(() => publish(false));
   const unsubscribeHolds = subscribeToHolds(() => publish(false));
+  const unsubscribeClock = setClocks(owner).subscribe(() => publish(false));
+  const unsubscribeSettings = reminderSettings.subscribe(() => publish(false));
   const appState = AppState.addEventListener("change", (next) => {
     if (next === "active") publish(true);
   });
@@ -178,6 +196,8 @@ export function connectWatch(engine: SyncEngine, owner: string, signedIn: () => 
     if (midnightTimer) clearTimeout(midnightTimer);
     unsubscribe();
     unsubscribeHolds();
+    unsubscribeClock();
+    unsubscribeSettings();
     appState.remove();
     commands.remove();
     clearWatch();

@@ -8,7 +8,8 @@ import {
   requestReminderPermission,
   useReminderSettings,
 } from "../../data/reminders";
-import { fireTimeText, reminderPlan } from "../../logic/reminders";
+import { timeOfDay } from "@bent/fitness-contracts/timing";
+import { reminderPlan } from "../../logic/reminders";
 import { Button } from "../../ui/Button";
 import { TimeField } from "../../ui/Form";
 import { haptic } from "../../ui/haptics";
@@ -62,11 +63,11 @@ export function RemindersScreen() {
   const next = reminderPlan(settings, sync.records, preferences, now)[0];
   useEffect(() => setUntil(next?.at), [next?.at]);
   // The switch shows the setting kept on this iPhone, so it can always be turned off.
-  const blocked = permission === "denied" && preferences.enabled;
-  const refused = permission === "denied" && asked && !preferences.enabled;
+  const blocked = permission === "denied" && (preferences.enabled || preferences.finish);
+  const refused = permission === "denied" && asked && !blocked;
 
-  async function toggle(enabled: boolean) {
-    if (!enabled) {
+  async function toggleDaily(on: boolean) {
+    if (!on) {
       reminderSettings.set({ ...preferences, enabled: false });
       return;
     }
@@ -79,6 +80,20 @@ export function RemindersScreen() {
     else haptic("warning");
   }
 
+  // Apple Watch asks about a run without the iPhone's notifications, so the
+  // switch turns on whether or not iOS allows them.
+  async function toggleFinish(on: boolean) {
+    reminderSettings.set({ ...preferences, finish: on });
+    if (on) await allow();
+  }
+
+  async function allow() {
+    setBusy(true);
+    const granted = await requestReminderPermission();
+    setBusy(false);
+    setPermission(granted ? "granted" : "denied");
+  }
+
   const dayLabel = (day: string) =>
     day === today ? "Today" : day === addDays(today, 1) ? "Tomorrow" : formatShortDate(day);
 
@@ -89,7 +104,7 @@ export function RemindersScreen() {
           label="Workout reminders"
           value={preferences.enabled}
           disabled={busy}
-          onValueChange={(value) => void toggle(value)}
+          onValueChange={(value) => void toggleDaily(value)}
           testID="reminders-enabled"
         />
       </ListSection>
@@ -99,7 +114,7 @@ export function RemindersScreen() {
           <Notice tone="warning" testID="reminders-denied">
             {blocked
               ? "Notifications are off for byo.fitness, so reminders can't show. Open Settings, choose Notifications and turn on Allow Notifications."
-              : "Notifications are off for byo.fitness. To get reminders, open Settings, choose Notifications and turn on Allow Notifications, then come back and turn on Workout reminders."}
+              : "Notifications are off for byo.fitness. To get reminders, open Settings, choose Notifications and turn on Allow Notifications, then come back and turn the reminder on."}
           </Notice>
           <Button
             label="Open Settings"
@@ -111,9 +126,23 @@ export function RemindersScreen() {
         </>
       ) : null}
 
+      {permission === "undetermined" && preferences.finish ? (
+        <>
+          <Notice testID="reminders-undetermined">Allow notifications to get finish reminders.</Notice>
+          <Button
+            label="Allow notifications"
+            tone="secondary"
+            icon="bell.fill"
+            disabled={busy}
+            onPress={() => void allow()}
+            testID="reminders-allow"
+          />
+        </>
+      ) : null}
+
       {preferences.enabled ? (
         <>
-          <ListSection footer={`Reminders follow your account timezone, ${settings.timezone}.`}>
+          <ListSection footer={`Workout reminders follow your account timezone, ${settings.timezone}.`}>
             <ListRow
               label="Time"
               trailing={
@@ -138,7 +167,7 @@ export function RemindersScreen() {
             {next ? (
               <ListRow
                 label={`${next.title} · ${next.body}`}
-                description={`${dayLabel(next.day)} at ${fireTimeText(next.at, settings.timezone)}`}
+                description={`${dayLabel(next.day)} at ${timeOfDay(next.at, settings.timezone)}`}
                 icon="bell.fill"
                 iconTile="bg-primary"
                 testID="reminders-next"
@@ -154,6 +183,16 @@ export function RemindersScreen() {
           </ListSection>
         </>
       ) : null}
+
+      <ListSection footer="Reminds you when a strength workout or an Apple Watch run looks forgotten, and offers the time you stopped as the end. If every set is done or skipped, at least one is done and you don't answer, byo.fitness finishes the workout after 30 minutes.">
+        <ListToggleRow
+          label="Finish reminders"
+          value={preferences.finish}
+          disabled={busy}
+          onValueChange={(value) => void toggleFinish(value)}
+          testID="reminders-finish"
+        />
+      </ListSection>
     </Screen>
   );
 }

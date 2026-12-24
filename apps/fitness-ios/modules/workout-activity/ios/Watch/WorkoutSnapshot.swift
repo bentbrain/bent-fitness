@@ -29,6 +29,8 @@ struct WorkoutSnapshot: Decodable {
   let finishedWorkoutsTruncated: Bool?
   let pendingWorkoutIds: [String]?
   let food: Food?
+  /// False when finish reminders are off on iPhone. Older iPhone builds leave it out.
+  let finishReminders: Bool?
 
   struct Food: Decodable {
     let end: Double
@@ -59,6 +61,41 @@ struct WorkoutSnapshot: Decodable {
     let restUntil: Double?
     let hold: Hold?
     let next: SetTarget?
+    /// Sets neither done nor skipped. Older iPhone builds leave out this and the times below.
+    let left: Int?
+    /// When a set was last marked. These times are milliseconds since 1970.
+    let lastSetAt: Double?
+    /// When to ask whether the workout is finished.
+    let askAt: Double?
+    /// When iPhone finishes the workout by itself.
+    let finishBy: Double?
+
+    /// The end a late finish offers, or nil while now is the right one.
+    func earlierEnd(at now: Double) -> Double? {
+      guard let lastSetAt, completed > 0, now - lastSetAt >= 300_000 else { return nil }
+      return lastSetAt
+    }
+
+    /// The question for a workout that has sat a while, or nil when it isn't time to ask.
+    func question(at now: Double) -> Question? {
+      guard let askAt, now >= askAt, let end = earlierEnd(at: now) else { return nil }
+      return Question(end: end, left: left ?? 0)
+    }
+  }
+
+  struct Question: Equatable {
+    /// The last set's time, in milliseconds since 1970.
+    let end: Double
+    /// Sets the finish would mark as skipped.
+    let left: Int
+
+    var title: String { left == 0 ? "Ready to finish?" : "Still training?" }
+
+    func detail(time: String) -> String {
+      let last = "Your last set was at \(time)."
+      guard left > 0 else { return last }
+      return "\(last) Finishing marks the \(left) \(left == 1 ? "set" : "sets") left as skipped."
+    }
   }
 
   struct Hold: Decodable {
@@ -133,6 +170,8 @@ struct WorkoutCommand: Encodable, Equatable {
   var weight: Double?
   var value: Double?
   var right: Double?
+  /// The end time to save, in milliseconds since 1970.
+  var at: Double?
 
   static func start(_ plan: WorkoutSnapshot.Plan) -> Self {
     Self(action: "start", day: plan.day, planRevision: plan.planRevision)
@@ -148,6 +187,13 @@ struct WorkoutCommand: Encodable, Equatable {
     var command = Self.workout(action, workout)
     command.exerciseIndex = set.exerciseIndex
     command.setIndex = set.setIndex
+    return command
+  }
+
+  /// Finishes at an earlier time, marking the sets left as skipped.
+  static func finish(_ workout: WorkoutSnapshot.Workout, at end: Double) -> Self {
+    var command = Self.workout("finish", workout)
+    command.at = end
     return command
   }
 }

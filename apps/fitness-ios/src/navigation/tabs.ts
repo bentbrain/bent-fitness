@@ -57,3 +57,19 @@ export function openTab(navigation: TabNavigation, destination: keyof typeof des
   }
   navigation.dispatch({ type: "NAVIGATE", payload: { name: "Tabs", params: destinations[destination](), pop: true } });
 }
+
+/**
+ * Opens a workout in the Week tab from outside the tabs, going back to it
+ * when it's already open there.
+ */
+export function openWorkout(navigation: TabNavigation, workoutId: string) {
+  const params = { workoutId };
+  const stack = tabStack(navigation, "WeekTab");
+  if (stack) {
+    navigation.dispatch({ type: "NAVIGATE", payload: { name: "Tabs", params: { screen: "WeekTab" }, pop: true } });
+    navigation.dispatch({ type: "NAVIGATE", payload: { name: "Workout", params, pop: true }, target: stack });
+    return;
+  }
+  const tabs = { screen: "WeekTab", params: { screen: "Workout", params, initial: false } } satisfies TabsParams;
+  navigation.dispatch({ type: "NAVIGATE", payload: { name: "Tabs", params: tabs, pop: true } });
+}

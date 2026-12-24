@@ -29,6 +29,11 @@ export function workoutRestKey(owner: string, workoutId: string) {
   return workoutRestPrefix(owner) + workoutId;
 }
 
+/** When the sets of the workout in progress were last marked, as this device saw it. */
+export function setClockKey(owner: string) {
+  return `bent:fitness:set-clock:v1:${owner}:`;
+}
+
 /** Typed values kept before units were stored with each value. */
 export function legacyWorkoutInputKey(owner: string, workoutId: string) {
   return workoutPrefix(owner, 1) + workoutId;
@@ -42,6 +47,7 @@ export function clearAccountDrafts(storage: Storage, owner: string) {
     workoutPrefix(owner, 2),
     workoutRestPrefix(owner),
     sharePrefix(owner),
+    setClockKey(owner),
   ];
   for (let index = storage.length - 1; index >= 0; index--) {
     const key = storage.key(index);

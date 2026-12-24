@@ -61,10 +61,20 @@ Some illustrations use AI. Use **Report a problem with this illustration** if a 
 1. Open today's routine in **Week** and choose **Start workout**. To log a workout you already did, open its original date and use **Log workout for** that date. **Do this workout today** records it today.
 2. Choose **How to** to [check the exercise instructions](#find-an-exercise). Watch the tutorial before trying a new exercise.
 3. For each set, enter the weight where applicable and the reps or seconds. Fill in both sides when shown. **Reps left** means how many more you could have done. Tick **Controlled** if you kept control throughout the set.
-4. Choose **Done** to record the set and start the rest timer. Adjust or skip the rest as needed. Use **Skip** for a set you didn't do. **Undo** reverses the last Done or Skip.
+4. Choose **Done** to record the set and start the rest timer. Adjust or skip the rest as needed. The last set starts no rest. Use **Skip** for a set you didn't do. **Undo** reverses the last Done or Skip.
 5. Add any session notes. Once every set is done or skipped, choose **Finish**. If you leave early, open **Resume workout** in Week to continue.
 
 Check **Last time** for your previous results. To help byo.fitness suggest a weight you have, update **Your equipment** in Settings. Enter the weight of one dumbbell for each size.
+
+### If you forget to finish
+
+An open workout asks whether you're finished. It waits 5 minutes after your last activity once every set is done or skipped, or 15 minutes after your last activity or the end of your rest while sets are left.
+
+- **Finish at** and a time, such as **Finish at 6:42 pm**, ends the workout when you marked your last set. Any sets left become skipped.
+- **Finish now** uses the current time. It shows once every set is done or skipped.
+- **Still training** closes the question and stops the reminders for this workout.
+
+If you choose **Finish** 5 minutes or more after your last set, byo.fitness asks which end time to save. On iPhone you can also get [finish reminders](#set-reminders).
 
 ## Plan and record a run
 
@@ -118,13 +128,32 @@ For a run, choose **Edit run** and **Save run changes**. To share a workout or r
 
 ## Use iPhone and Apple Watch
 
-In **Settings → Reminders** on iPhone, allow notifications, choose a time and decide whether to include rest days. Tap a reminder to open its day. Add the **Today** widget to your Home Screen or Lock Screen to see sessions and food totals.
+Add the **Today** widget to your Home Screen or Lock Screen to see sessions and food totals.
+
+### Set reminders
+
+Open **Settings → Reminders** on iPhone. If byo.fitness hasn't asked about notifications yet, choose **Allow notifications**.
+
+Turn on **Workout reminders** for a daily reminder of what's planned. Choose a time and decide whether to include rest days. Tap a reminder to open its day.
+
+**Finish reminders** are on by default. For a strength workout, you get at most two unless you carry on training:
+
+- Once every set is done or skipped, they come 3 and 15 minutes after your last activity.
+- While sets are left, they come 15 and 45 minutes after your last activity or the end of your rest.
+
+Choose **Finish at** or **Still training** on the notification, or tap it to open the workout. When your iPhone is locked, the reminder can show on your Apple Watch instead.
+
+If every set is done or skipped, at least one is done and you don't answer, byo.fitness finishes the workout after 30 minutes with your last set as the end, then tells you. This needs a connection. It happens on time while your Apple Watch records the workout with your iPhone in reach. Otherwise it happens when you next open the iPhone app. A workout with sets left stays open until you finish it.
 
 ### Train with Apple Watch
 
 For strength training, open byo.fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
 For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open byo.fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+
+If you stop moving and forget to finish a run, the Watch taps your wrist and asks. It waits 5 minutes once the run's steps are complete, or 10 minutes while steps are left or the run is paused. Choose **Finish at** to end the run when you last moved, or **Still running** to stop the reminders for that run. You get at most two unless you start moving again. If you choose **Finish** 5 minutes or more after you last moved, the Watch offers that time too. **Finish reminders** in [Settings on iPhone](#set-reminders) turns these reminders on or off.
+
+For a strength workout you left open, the Watch shows the same [finish choices](#if-you-forget-to-finish) as your iPhone. If the Watch is recording the workout, the end time you choose also applies in Apple Health.
 
 ### Turn around at halfway
 

@@ -66,11 +66,6 @@ export function restAnnouncement(next: { name: string; index: number } | undefin
   return `Rest done.${next ? ` Next: ${next.name}, set ${next.index + 1}.` : " Every set is handled."}`;
 }
 
-/** The change that finishes a workout. */
-export function finishChange(now: Date) {
-  return (workout: Workout): Workout => ({ ...workout, finishedAt: now.toISOString(), restUntil: null });
-}
-
 /** One status circle per set, in order, for the set track. */
 export function setTrack(workout: Workout, selected: SetPlace | undefined) {
   return workout.exercises.flatMap((exercise, exerciseIndex) =>

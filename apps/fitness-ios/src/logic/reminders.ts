@@ -18,10 +18,17 @@ const reminderSettingsSchema = z.object({
   enabled: z.boolean(),
   minutes: z.number().int().min(0).max(1439),
   restDays: z.boolean(),
+  /** Reminders to finish a workout. Settings kept before they existed have them on. */
+  finish: z.boolean().default(true),
 });
 export type ReminderSettings = z.infer<typeof reminderSettingsSchema>;
 
-export const defaultReminderSettings: ReminderSettings = { enabled: false, minutes: 7 * 60, restDays: false };
+export const defaultReminderSettings: ReminderSettings = {
+  enabled: false,
+  minutes: 7 * 60,
+  restDays: false,
+  finish: true,
+};
 
 /** Reads stored reminder settings, falling back to the defaults for a missing or unreadable value. */
 export function parseReminderSettings(text: string | null): ReminderSettings {
@@ -261,14 +268,14 @@ export class ReminderRetry {
   }
 }
 
-/** "7:00 am" in `timezone`, the moment a reminder fires. */
-export function fireTimeText(at: number, timezone: string, locale?: string) {
-  return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: timezone }).format(
-    new Date(at),
-  );
-}
+/** A tapped reminder: its day, and the workout for a finish reminder. */
+export type OpenedReminder = { day: string; workoutId?: string };
 
-/** The day a tapped reminder opens: only a calendar day scheduled for the account signed in. */
-export function openedDay(tap: { day: string; owner: string } | null | undefined, owner: string) {
-  return tap && tap.owner === owner && isDay(tap.day) ? tap.day : null;
+/** What a tapped reminder opens: only a calendar day scheduled for the account signed in. */
+export function openedReminder(
+  tap: { day: string; owner: string; workoutId?: string } | null | undefined,
+  owner: string,
+): OpenedReminder | null {
+  if (!tap || tap.owner !== owner || !isDay(tap.day)) return null;
+  return tap.workoutId ? { day: tap.day, workoutId: tap.workoutId } : { day: tap.day };
 }

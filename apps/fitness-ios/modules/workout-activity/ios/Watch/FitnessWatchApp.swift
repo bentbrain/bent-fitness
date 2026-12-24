@@ -26,6 +26,7 @@ final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
   let coordinator = WatchSessionCoordinator()
   let run: RunWorkout
   let strength: StrengthWorkout
+  private let finishCheck = StrengthFinishCheck()
   private let health = WatchHealthStore.shared
 
   override init() {
@@ -33,6 +34,7 @@ final class FitnessWatchDelegate: NSObject, WKApplicationDelegate {
     strength = StrengthWorkout(coordinator: coordinator, health: WatchHealthStore.shared)
     super.init()
     strength.bind(to: .shared)
+    finishCheck.bind(to: .shared, strength: strength)
   }
 
   func handleActiveWorkoutRecovery() {
@@ -84,6 +86,8 @@ private struct WorkoutView: View {
   @Environment(\.scenePhase) private var scenePhase
   /// A hold started on this Watch for a timed set.
   @State private var hold: WatchHold?
+  /// Asks for the end time when Finish was pressed well after the last set.
+  @State private var choosingEnd = false
 
   private var phoneMessage: String? { run.plan == nil ? phone.message : nil }
 
@@ -247,6 +251,9 @@ private struct WorkoutView: View {
           }
           action("Skip rest", .workout("skipRest", workout), from: snapshot)
         } else if let next = workout.next {
+          if hold == nil, let question = workout.question(at: now) {
+            finishQuestion(question, workout: workout, snapshot: snapshot)
+          }
           if let end = workout.restUntil, now - end < 600_000 {
             RestDone()
           }
@@ -259,9 +266,11 @@ private struct WorkoutView: View {
             phone.send($0, from: snapshot)
           }
           .id(snapshot.identity)
+        } else if let question = workout.question(at: now) {
+          finishQuestion(question, workout: workout, snapshot: snapshot)
         } else {
           Text("\(workout.completed)/\(workout.total) sets done").font(.footnote)
-          action("Finish workout", .workout("finish", workout), from: snapshot)
+          finishButton(workout, earlierEnd: workout.earlierEnd(at: now), snapshot: snapshot)
         }
         WorkoutTitle(snapshot: snapshot)
         if strength.recording { healthStatusBar }
@@ -274,6 +283,50 @@ private struct WorkoutView: View {
         }
       }
     }
+  }
+
+  /// Asks about a workout that has sat a while, as the iPhone app does.
+  @ViewBuilder
+  private func finishQuestion(
+    _ question: WorkoutSnapshot.Question, workout: WorkoutSnapshot.Workout, snapshot: WorkoutSnapshot
+  ) -> some View {
+    let time = timeOfDay(question.end)
+    Text(question.title).font(.headline).accessibilityAddTraits(.isHeader)
+    Text(question.detail(time: time)).font(.footnote)
+    action("Finish at \(time)", .finish(workout, at: question.end), from: snapshot)
+    Group {
+      if question.left == 0 {
+        Button("Finish now") { send(.workout("finish", workout), from: snapshot) }
+      }
+      Button("Still training") { send(.workout("stillTraining", workout), from: snapshot) }
+    }
+    .buttonStyle(.bordered)
+    .frame(maxWidth: .infinity)
+    .disabled(!phone.reachable || phone.sending)
+  }
+
+  @ViewBuilder
+  private func finishButton(
+    _ workout: WorkoutSnapshot.Workout, earlierEnd: Double?, snapshot: WorkoutSnapshot
+  ) -> some View {
+    if let earlierEnd {
+      Button { choosingEnd = true } label: {
+        Text("Finish workout").foregroundStyle(watchPrimaryInk)
+      }
+      .buttonStyle(.borderedProminent)
+      .frame(maxWidth: .infinity)
+      .disabled(!phone.reachable || phone.sending)
+      .confirmationDialog("When did you finish?", isPresented: $choosingEnd) {
+        Button("Finish at \(timeOfDay(earlierEnd))") { send(.finish(workout, at: earlierEnd), from: snapshot) }
+        Button("Finish now") { send(.workout("finish", workout), from: snapshot) }
+      }
+    } else {
+      action("Finish workout", .workout("finish", workout), from: snapshot)
+    }
+  }
+
+  private func timeOfDay(_ milliseconds: Double) -> String {
+    Date(timeIntervalSince1970: milliseconds / 1000).formatted(date: .omitted, time: .shortened)
   }
 
   @ViewBuilder
@@ -336,15 +389,19 @@ private struct WorkoutView: View {
 
   private func action(_ title: String, _ command: WorkoutCommand, from snapshot: WorkoutSnapshot) -> some View {
     Button {
-      run.dismissMessage()
-      strength.dismissMessage()
-      phone.send(command, from: snapshot)
+      send(command, from: snapshot)
     } label: {
       Text(title).foregroundStyle(watchPrimaryInk)
     }
       .buttonStyle(.borderedProminent)
       .frame(maxWidth: .infinity)
       .disabled(!phone.reachable || phone.sending)
+  }
+
+  private func send(_ command: WorkoutCommand, from snapshot: WorkoutSnapshot) {
+    run.dismissMessage()
+    strength.dismissMessage()
+    phone.send(command, from: snapshot)
   }
 }
 
