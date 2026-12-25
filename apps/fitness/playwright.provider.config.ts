@@ -16,16 +16,22 @@ export default defineConfig({
     "streamed-account.spec.ts",
     "workout-header.spec.ts",
   ],
+  // CI uploads the screenshots and page descriptions of failed checks. Traces
+  // stay on the runner: they hold the synthetic accounts' sign-in sessions, and
+  // anyone can download a public repository's artifacts.
+  use: { ...config.use, screenshot: "only-on-failure" },
   // The provider checks run on the browser projects against the main server.
   projects: config.projects
     ?.filter((project) => project.name !== "configured")
     .map((project) => ({ ...project, testMatch: undefined })),
-  // A synthetic TestFlight link, so the welcome page offers the iPhone beta.
+  // A synthetic TestFlight link, so the welcome page offers the iPhone beta,
+  // and no error overlay, so a dropped connection fails only its own request.
   webServer: server && {
     ...server,
     env: {
       ...inherited,
       FITNESS_TESTFLIGHT_URL: "https://testflight.apple.com/join/Synthetic123",
+      FITNESS_ERROR_OVERLAY: "off",
     },
   },
   // Creates the synthetic accounts in the Clerk development application.
