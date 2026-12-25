@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { applySchema } from "./apply-schema";
 import {
   afterAll,
@@ -3143,7 +3142,7 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
-    "imports a hand-logged run once whenever its Watch tag arrives",
+    "imports a run logged by hand once and keeps separate runs apart",
     async () => {
       const separate = isolatedSchema("fitness_logged_run_import", {
         database: true,
@@ -3152,8 +3151,6 @@ describe("device import", () => {
       try {
         await applySchema(database());
         await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
-        // Tuesdays, which the default schedule plans as one run.
-        const settings = defaultSettings("2026-10-26", timezone);
         const put = async (data: Entity, id: string, revision = 0) =>
           expect(
             (
@@ -3165,216 +3162,91 @@ describe("device import", () => {
               })
             ).status,
           ).toBe("saved");
-        await put(settings, settingsId);
+        await put(defaultSettings("2026-10-26", timezone), settingsId);
         const key = await deviceKey();
-        const logged = (date: string, plan: object) => ({
-          kind: "run" as const,
-          date,
-          distanceKm: 8,
-          minutes: 45,
-          notes: "By hand",
-          ...plan,
-        });
-        const tag = { planSessionId: regularSessionId };
-        const cases = [
-          // Logged after the day's session was done, so it's unplanned.
-          { date: "2026-10-27", plan: { unplanned: true }, done: true },
-          // The same, with the notes changed between the two imports.
-          { date: "2026-11-03", plan: { unplanned: true }, done: true },
-          // Logged without a session, such as by an assistant.
-          { date: "2026-11-10", plan: {}, done: false },
-          { date: "2026-11-17", plan: {}, done: false },
-        ];
-        for (const [index, { date, plan, done }] of cases.entries()) {
-          if (done)
-            await put(
-              { ...logged(date, tag), distanceKm: 5, minutes: 25 },
-              crypto.randomUUID(),
-            );
-          const id = crypto.randomUUID();
-          const run = logged(date, plan);
-          await put(run, id);
-          const sample = {
-            ref: ref("r", 80 + index),
-            name: "Running",
-            start: `${date}T06:00:00+10:00`,
-            duration: 45.4 * 60,
-            distance: { qty: 8.06, units: "km" },
-          };
-          const edited = date === "2026-11-03";
-          // The last run is tagged the first time Fitness sees it.
-          const late = date !== "2026-11-17";
-          const sent = [
-            ...(late ? [sample] : []),
-            { ...sample, ...tag },
-            { ...sample, ...tag },
-          ];
-          for (const [place, workout] of sent.entries()) {
-            const response = await post(key, { data: { workouts: [workout] } });
-            expect(await response.json()).toMatchObject({
-              outcomes: [{ code: "matched_existing" }],
-            });
-            if (edited && place === 0)
-              await put({ ...run, notes: "Felt heavy" }, id, 1);
-          }
-          const runs = (await loadRecords(owner)).filter(
-            ({ data }) => data.kind === "run" && data.date === date,
-          );
-          expect(runs).toHaveLength(done ? 2 : 1);
-          expect(runs.find((record) => record.id === id)?.data).toEqual({
-            ...run,
-            ...(edited ? { notes: "Felt heavy" } : {}),
-            ...(done ? {} : tag),
-          });
-        }
-      } finally {
-        await separate.drop();
-        setDatabaseForTests(isolated.pool());
-      }
-    },
-  );
-  test.skipIf(!configured)(
-    "matches a day's hand-logged runs to their own recordings",
-    async () => {
-      const separate = isolatedSchema("fitness_logged_run_pairs", {
-        database: true,
-      });
-      await separate.create();
-      try {
-        await applySchema(database());
-        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
-        // Tuesdays, which the default schedule plans as one run, each with a
-        // second run added.
-        const [alike, open, mixed] = ["2026-10-27", "2026-11-03", "2026-11-10"];
-        const extraId = crypto.randomUUID();
-        const put = async (data: Entity, id: string, revision = 0) =>
-          expect(
-            (
-              await saveRecord(owner, {
-                operationId: crypto.randomUUID(),
-                id,
-                revision,
-                data,
-              })
-            ).status,
-          ).toBe("saved");
-        await put(
-          {
-            ...defaultSettings("2026-10-26", timezone),
-            extraSessions: Object.fromEntries(
-              [alike, open].map((date) => [
-                date,
-                [{ type: "run" as const, id: extraId }],
-              ]),
-            ),
-          },
-          settingsId,
-        );
-        const key = await deviceKey();
-        const log = async (date: string, distanceKm: number, plan: object) => {
+        const planned = { planSessionId: regularSessionId };
+        const log = async (date: string, plan: object, distanceKm = 8) => {
           const id = crypto.randomUUID();
           const run = {
             kind: "run" as const,
             date,
             distanceKm,
-            minutes: 30,
+            minutes: distanceKm * 6,
             notes: "By hand",
             ...plan,
           };
           await put(run, id);
-          return { id, run };
+          return { id, data: run };
         };
-        let sent = 0;
         const recording = (
+          n: number,
           date: string,
           km: number,
-          planSessionId?: string,
+          min: number,
         ) => ({
-          ref: ref("r", 90 + sent),
+          ref: ref("r", n),
           name: "Running",
-          start: `${date}T${String(6 + sent++).padStart(2, "0")}:00:00+10:00`,
-          duration: 30 * 60,
+          start: `${date}T${String(n % 24).padStart(2, "0")}:00:00+10:00`,
+          duration: min * 60,
           distance: { qty: km, units: "km" },
-          ...(planSessionId ? { planSessionId } : {}),
         });
-        const send = async (...workouts: object[]) => {
+        const send = async (codes: string[], ...workouts: object[]) => {
           const response = await post(key, { data: { workouts } });
-          expect(response.status).toBe(200);
-          const { outcomes } = z
-            .object({ outcomes: z.array(z.object({ code: z.string() })) })
-            .parse(await response.json());
-          return outcomes.map(({ code }) => code);
-        };
-        const linked = async (...workouts: { start: string }[]) => {
-          const samples = workouts.map(
-            ({ start }) => "run:" + new Date(start).toISOString(),
-          );
-          const links = await store.changeHealth(owner, (change) =>
-            change.links(samples),
-          );
-          return samples.map((sample) => links.get(sample)?.recordId);
+          expect(await response.json()).toMatchObject({
+            outcomes: codes.map((code) => ({ code })),
+          });
         };
         const runsOn = async (date: string) =>
-          (await loadRecords(owner)).filter(
-            ({ data }) => data.kind === "run" && data.date === date,
+          (await loadRecords(owner)).flatMap(({ id, data }) =>
+            data.kind === "run" && data.date === date ? [{ id, data }] : [],
           );
         const matched = "matched_existing";
 
-        // Rounded distances pair each recording with the other session's run
-        // until a tag says which session it was.
-        const regular = await log(alike, 5, {
-          planSessionId: regularSessionId,
-        });
-        const extra = await log(alike, 5.1, { planSessionId: extraId });
-        const first = recording(alike, 5.09);
-        const second = recording(alike, 5.01);
-        expect(await send(first, second)).toEqual([matched, matched]);
-        expect(await linked(first, second)).toEqual([extra.id, regular.id]);
-        for (const tags of [
-          [{ ...first, planSessionId: regularSessionId }],
-          [
-            { ...first, planSessionId: regularSessionId },
-            { ...second, planSessionId: extraId },
-          ],
-        ]) {
-          expect(await send(...tags)).toEqual(tags.map(() => matched));
-          expect(await linked(first, second)).toEqual([regular.id, extra.id]);
+        // Tuesdays, which the default schedule plans as one run. The day's
+        // planned run and an extra one, with the recordings in either order.
+        for (const [index, date] of ["2026-10-27", "2026-11-03"].entries()) {
+          const session = await log(date, planned, 5);
+          const extra = await log(date, { unplanned: true });
+          const recordings = [
+            recording(30 + index, date, 5.04, 30.3),
+            recording(32 + index, date, 8.06, 48.4),
+          ];
+          if (index) recordings.reverse();
+          for (const workout of recordings) await send([matched], workout);
+          await send([matched, matched], ...recordings);
+          const runs = await runsOn(date);
+          expect(runs).toHaveLength(2);
+          expect(runs).toEqual(expect.arrayContaining([session, extra]));
+          // The same distances run much slower are other runs.
+          await send(
+            ["new", "new"],
+            recording(34 + index, date, 5, 40),
+            recording(36 + index, date, 8, 60),
+          );
+          expect(await runsOn(date)).toHaveLength(4);
         }
-        expect((await runsOn(alike)).map(({ data }) => data)).toEqual(
-          expect.arrayContaining([regular.run, extra.run]),
-        );
-        expect(await runsOn(alike)).toHaveLength(2);
 
-        // A tag for a session that's still open gives that session its own
-        // run, even after a note on the unplanned one.
-        const unplanned = await log(open, 6, { unplanned: true });
-        const late = recording(open, 6);
-        expect(await send(late)).toEqual([matched]);
-        const noted = { ...unplanned.run, notes: "Felt heavy" };
-        await put(noted, unplanned.id, 1);
-        expect(await send({ ...late, planSessionId: extraId })).toEqual([
-          "new",
-        ]);
-        const afterTag = await runsOn(open);
-        expect(afterTag).toHaveLength(2);
-        expect(afterTag.find(({ id }) => id === unplanned.id)?.data).toEqual(
-          noted,
-        );
-        expect(
-          afterTag.find(({ id }) => id !== unplanned.id)?.data,
-        ).toMatchObject({ planSessionId: extraId });
+        // The recording matched to a planned run keeps it when its Watch
+        // session arrives later and when a closer recording follows.
+        const kept = "2026-11-10";
+        const session = await log(kept, planned);
+        const own = recording(38, kept, 8.1, 48);
+        await send([matched], own);
+        await send([matched], { ...own, ...planned });
+        await send(["new"], recording(39, kept, 8, 48));
+        await send([matched], own);
+        expect(await runsOn(kept)).toHaveLength(2);
+        expect(await runsOn(kept)).toContainEqual(session);
 
-        // A planned run and one without a session share the day's recordings,
-        // so both match.
-        const planned = await log(mixed, 5, {
-          planSessionId: regularSessionId,
-        });
-        const plain = await log(mixed, 5.2, {});
-        const short = recording(mixed, 4.85);
-        const long = recording(mixed, 5.03);
-        expect(await send(short, long)).toEqual([matched, matched]);
-        expect(await linked(short, long)).toEqual([planned.id, plain.id]);
-        expect(await runsOn(mixed)).toHaveLength(2);
+        // A run logged after its recording was imported stays its own entry,
+        // and sending the recording again adds nothing.
+        const later = "2026-11-17";
+        const first = recording(40, later, 8.06, 48.4);
+        await send(["new"], first);
+        const logged = await log(later, planned);
+        await send(["already_imported"], first);
+        expect(await runsOn(later)).toHaveLength(2);
+        expect(await runsOn(later)).toContainEqual(logged);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());
