@@ -301,10 +301,10 @@ describe("copy", () => {
       "If an import matches a run you already logged, the assistant can read your original note.",
     );
     expect(copy.consent.assistants).toContain("connector excludes heart rate, routes");
-    expect(copy.status.withoutDistance(1)).toContain("1 run was");
-    expect(copy.status.distanceAccess(2)).toContain("2 runs are waiting for distance access");
-    expect(copy.status.sendWithoutDistance(1)).toBe("Send 1 run without distance");
-    expect(copy.status.sendWithoutDistance(3)).toBe("Send 3 runs without distance");
+    expect(copy.status.withoutDistance(1)).toContain("1 workout was");
+    expect(copy.status.distanceAccess(2)).toContain("2 workouts are waiting for distance access");
+    expect(copy.status.sendWithoutDistance(1)).toBe("Send 1 workout without distance");
+    expect(copy.status.sendWithoutDistance(3)).toBe("Send 3 workouts without distance");
     expect(copy.status.manualRevocations(1)).toContain("API keys");
     expect(copy.signIn.tryLater(3600)).toContain("3600 seconds");
   });

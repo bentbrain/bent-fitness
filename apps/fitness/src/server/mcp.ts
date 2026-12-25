@@ -270,7 +270,7 @@ export function instructions(access: AgentAccess) {
         ? "When the user wants a meal kept for reuse, save it with fitness_add_saved_meals. Match the saved amount and include any known serving weight and nutrition source."
         : "When the user wants a meal kept for reuse, save it with fitness_add_saved_meals. This connection cannot see saved meals, so each call saves every distinct meal it lists. Save each meal once.",
       access.read
-        ? "Before editing or removing a meal, use fitness_search_meals to find its ID and revision. For runs and weigh-ins, request the relevant section of fitness_get_day. Do not add a meal that is already logged for that day unless the user ate it again."
+        ? "Before editing or removing a meal, use fitness_search_meals to find its ID and revision. For runs and weigh-ins, request the relevant section of fitness_get_day. The runs section also lists walks. Do not add a meal that is already logged for that day unless the user ate it again."
         : "Use IDs and revisions from this connection’s receipts to edit or remove entries it saved. Report weigh-ins as submitted and ask the user to confirm them in byo.fitness.",
       "Weights are stored in kilograms; pass the unit the user gave.",
     );

@@ -274,7 +274,7 @@ final class SyncFlowTests: XCTestCase {
 
     // Sending the waiting run without a distance records it as 0 km.
     let send = element(app, "send-without-distance")
-    XCTAssertEqual(send.label, "Send 1 run without distance")
+    XCTAssertEqual(send.label, "Send 1 workout without distance")
     send.tap()
     waitForSync(app, after: second)
     let sent = try await serverState()

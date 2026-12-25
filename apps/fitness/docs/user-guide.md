@@ -184,7 +184,7 @@ To take a side trip that you won't repeat on the way back, such as a short out-a
 
 An assistant you connect with read access can see imported weigh-ins and each run's date, distance, duration and notes. If an import matches a run you already logged, the assistant can read your original note. The connector excludes heart rate, routes and other run details from Apple Health. See [Choose what to share](mcp.md#choose-what-to-share).
 
-If a run is missing, open **Apple Health** in byo.fitness and tap **Sync now**. For runs waiting for distance access, check **Settings → Health → Data Access & Devices → byo.fitness** on iPhone. Sending a run without distance records 0 km.
+If a run is missing, open **Apple Health** in byo.fitness and tap **Sync now**. For workouts waiting for distance access, check **Settings → Health → Data Access & Devices → byo.fitness** on iPhone. Sending a run or walk without distance records 0 km.
 
 ### Sync nutrition and workouts
 
