@@ -637,6 +637,23 @@ test("Progress shows each exercise's record and the fastest easy run in each dis
   await expect(records).toContainText(
     "Fastest average pace in each distance range, from whole runs without set steps.",
   );
+  // A long run name truncates, so the row's distance, time and mark stay on
+  // a phone's screen.
+  const width = page.viewportSize()?.width ?? 0;
+  const row = page
+    .getByRole("region", { name: "Runs", exact: true })
+    .getByRole("link", { name: /^Intervals: 6 × 400 m on / });
+  for (const part of [
+    row.getByText("6 km", { exact: true }),
+    row.getByText("27:00", { exact: true }),
+    row.locator("[data-slot=status-circle]"),
+  ]) {
+    const box = await part.boundingBox();
+    expect((box?.x ?? width) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(width);
 });
 
 test("Progress reviews last week's training, food, bodyweight and records", async ({
