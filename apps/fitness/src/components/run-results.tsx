@@ -34,7 +34,7 @@ import type {
   RunTrackPoint,
 } from "@bent/fitness-contracts/run-results";
 import { formatRunClock, runPace } from "@bent/fitness-contracts/running";
-import { runSessions } from "@bent/fitness-contracts/week";
+import { activityWords, runSessions } from "@bent/fitness-contracts/week";
 import { cn } from "@bent/ui/utils";
 import { accountDeletingMessage } from "../account-deleting";
 import { readRunDetails } from "../server/run-details-functions";
@@ -456,7 +456,7 @@ function RunActions({
         }
       >
         <Icon name="pencil" size={16} />
-        Edit run
+        {activityWords(record.data).edit}
       </Button>
       <ShareRunButton
         runId={record.id}
@@ -471,7 +471,7 @@ function RunActions({
         className={cn(actionClass, "text-destructive")}
         aria-label={`Remove ${label}`}
         question={{
-          title: "Remove run?",
+          title: activityWords(record.data).remove,
           description: `Remove the ${label}?`,
           confirm: "Remove",
         }}

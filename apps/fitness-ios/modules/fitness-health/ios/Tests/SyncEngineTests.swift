@@ -25,6 +25,27 @@ final class SyncEngineTests: XCTestCase {
     }
   }
 
+  func testWalksSyncOnlyOnceChosen() async throws {
+    let h = harness()
+    XCTAssertFalse(h.state.selected.contains(.readWalk))
+    XCTAssertEqual(h.state.workoutImports, [.run])
+    h.health.add(Sample.run(1, noon), Sample.walk(2, noon))
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.sentRefs, [Sample.run(1, noon).ref])
+
+    var state = SyncState(cutoff: cutoff, accountTimezone: "Australia/Brisbane")
+    state.directions = [.readWalk]
+    XCTAssertEqual(state.workoutImports, [.walk])
+    try h.storage.save(state)
+    try await h.engine().run(mode: .foreground)
+    XCTAssertEqual(h.fitness.sentRefs, [Sample.run(1, noon).ref, Sample.walk(2, noon).ref])
+    XCTAssertEqual(h.state.history.last?.counts["walk.new"], 1)
+    h.health.add(Sample.walk(3, noon), Sample.run(4, noon))
+    try await h.engine().run(mode: .background)
+    XCTAssertEqual(h.fitness.sentRefs.last, Sample.walk(3, noon).ref)
+    XCTAssertEqual(h.fitness.sentRefs.count, 3)
+  }
+
   // MARK: Backfill
 
   func testBackfillSendsWholeDaysInOrderThenInstallsTheBaseline() async throws {

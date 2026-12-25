@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { StaticScreenProps } from "@react-navigation/native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { formatShortDate } from "@bent/fitness-contracts/domain";
+import { formatShortDate, isWalk } from "@bent/fitness-contracts/domain";
 import type { Settings } from "@bent/fitness-contracts/domain";
 import { dailyWeights, strengthSeries, weekPlanCopy, weeklyPlan, weightTrend } from "@bent/fitness-contracts/progress";
 import type { StrengthSeries } from "@bent/fitness-contracts/progress";
@@ -479,7 +479,7 @@ function Runs() {
   const paces = runPaces(settings, sync.records, today);
   const records = runRecords(settings, sync.records);
   const names = runSessions(settings, sync.records);
-  const allRuns = historySessions(sync.records).filter((session) => session.data.kind === "run");
+  const allRuns = historySessions(sync.records).filter(({ data }) => data.kind === "run" && !isWalk(data));
   // Runs with the same name on one day show their place among them.
   const places = placesAmong(allRuns.map((run) => sessionLabel(run, names)));
   const runs = allRuns.slice(0, 8);

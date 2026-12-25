@@ -1,10 +1,10 @@
 # Apple Health
 
-[Choose what to sync on iPhone](user-guide.md#sync-nutrition-and-workouts). The signed-in iPhone can save nutrition, weigh-ins, manual runs and strength sessions to Health. It imports nutrients and strength summaries through the [app API](app-api.md). The background device key handles weigh-ins and runs.
+[Choose what to sync on iPhone](user-guide.md#sync-nutrition-and-workouts). The signed-in iPhone can save nutrition, weigh-ins, manual runs and strength sessions to Health. It imports nutrients and strength summaries through the [app API](app-api.md). The background device key handles weigh-ins, runs and walks.
 
 ## Background imports
 
-byo.fitness imports weigh-ins and runs at `https://fitness.bent.build/api/health/import`. The iPhone app sends both with its own device key. A script can send both with an API key from Manage account → API keys. An Apple Shortcut can only read weigh-ins, so it sends those. The key needs `fitness:write`, which a key without scopes has. Send it as `Authorization: Bearer <key>` or just `Authorization: <key>`. Browser cookies don't work here.
+byo.fitness imports weigh-ins and runs at `https://fitness.bent.build/api/health/import`. The iPhone app sends both with its own device key, and walks once you turn them on. A script can send weigh-ins and runs with an API key from Manage account → API keys. An Apple Shortcut can only read weigh-ins, so it sends those. The key needs `fitness:write`, which a key without scopes has. Send it as `Authorization: Bearer <key>` or just `Authorization: <key>`. Browser cookies don't work here.
 
 ## Import format
 
@@ -42,6 +42,8 @@ Send up to 4 MB and 2000 samples per request. An entry that doesn't fit this sha
 ## Matching
 
 byo.fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. byo.fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, byo.fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in byo.fitness stay put on later syncs.
+
+A walk from the iPhone matches a run you entered on the same date when the distance is within 5% or 100 m, the duration is within 5% or one minute, and no other import has matched that run. Otherwise byo.fitness saves it as a walk (`activity: "walk"` on a run record), which the owner can change to a run. Walks need records contract 21.
 
 ## Replies
 

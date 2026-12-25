@@ -5,6 +5,7 @@ import {
   displayLoad,
   formatDate,
   formatShortDate,
+  isWalk,
   loadTypeWording,
   recordedTime,
   trainingRecords,
@@ -667,7 +668,7 @@ export function ProgressScreen({ view = "overview" }: { view?: ProgressView }) {
     const named = runSessions(settings, sync.records);
     const runs = results
       .flatMap(({ id, data, updatedAt }) =>
-        data.kind === "run"
+        data.kind === "run" && !isWalk(data)
           ? [
               {
                 id,

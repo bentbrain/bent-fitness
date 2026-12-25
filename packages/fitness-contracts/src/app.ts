@@ -23,6 +23,7 @@ import {
   planlessContract,
   recordSchema,
   routineHistoryContract,
+  walkContract,
 } from "./domain";
 import { equipmentContract } from "./catalogue";
 import type { EquipmentType } from "./catalogue";
@@ -72,13 +73,15 @@ import type { Entity, Exercise, Routine } from "./domain";
  *   their routine when the routines change.
  *
  * - 20: individual Apple Health nutrient samples and strength summaries.
+ * - 21: walks (`activity: "walk"` on a run), which come from Apple Health and
+ *   which the owner can change to a run or back.
  *
  * A build declares a contract only once its screens show and keep every
  * field it adds, since Fitness serves those records to any build that
  * declares it. A build declaring a contract declares everything earlier
  * ones add.
  */
-export const appContract = 20;
+export const appContract = 21;
 export const appContractHeader = "X-Fitness-Contract";
 /** The contract a request declares, or 1 when it names none or an invalid one. */
 export function requestContract(value: string | null) {
@@ -282,6 +285,7 @@ function dataContract(data: Entity): number {
       return mealDetailsContract;
     return nutrients.some((nutrient) => data[nutrient] !== undefined) ? 2 : 1;
   }
+  if (data.kind === "run" && data.activity !== undefined) return walkContract;
   if (data.kind === "run" && data.recordedAt !== undefined)
     return planHistoryContract;
   if (data.kind === "run" && data.planned !== undefined)

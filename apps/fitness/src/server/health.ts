@@ -1,5 +1,5 @@
 /**
- * Imports Apple Health weigh-ins and runs sent by the iPhone sync app, an
+ * Imports Apple Health weigh-ins, runs and walks sent by the iPhone sync app, an
  * Apple Shortcut or a Health Auto Export JSON file. Fitness links each Health
  * sample to the record it became, or to the entry it matched, so repeated
  * syncs decide each sample once.
@@ -11,6 +11,7 @@ import type {
 } from "@bent/fitness-contracts";
 import {
   completedActivity,
+  isWalk,
   localDate,
   multipleSessionsContract,
   plannedSession,
@@ -38,6 +39,7 @@ import {
   assignRuns,
   readDeviceExport,
   readHealthExport,
+  sameActivity,
 } from "./health-export";
 import type { DeviceEntry } from "./health-export";
 import { checkDeviceReply } from "./device-reply";
@@ -217,7 +219,11 @@ async function decide(
   // entered run that is unchanged since can move to another entered run, or
   // give way to a closer new match, in which case its Health run is saved
   // as a new run. Other links stay as they are.
-  const entered = records.filter((r) => r.data.kind === "run");
+  const entered = records.filter(
+    (r) => r.data.kind === "run" && !isWalk(r.data),
+  );
+  // Walks follow the runs: see the end.
+  const sentRuns = samples.runs.filter((run) => !run.walk);
   const toEntered = await change.linksTo(entered.map((r) => r.id));
   const claimsByRecord = new Map<string, number>();
   for (const { recordId } of toEntered)
@@ -248,11 +254,9 @@ async function decide(
   const sessionIds = new Map<string, string>();
   const replacedLinks = new Set<string>();
   const reserved = new Set<string>();
-  const receivedRuns = new Map(
-    samples.runs.map((run) => [runKey(run.start), run]),
-  );
+  const receivedRuns = new Map(sentRuns.map((run) => [runKey(run.start), run]));
   // Only runs depend on the stored contract.
-  const storedContract = receivedRuns.size > 0 ? await change.contract() : 0;
+  const storedContract = samples.runs.length > 0 ? await change.contract() : 0;
   const sessionsEnabled = storedContract >= multipleSessionsContract;
   /** A Health run as it's saved, keeping the planned run it completes. */
   function plannedFor(id: string, run: Extract<Entity, { kind: "run" }>) {
@@ -405,6 +409,7 @@ async function decide(
     if (
       link &&
       (linked?.data.kind !== "run" ||
+        isWalk(linked.data) ||
         linked.data.date !== run.date ||
         linked.data.planSessionId !== undefined)
     )
@@ -546,7 +551,7 @@ async function decide(
       moved.set(sample, replacement);
     }
   }
-  const unlinked = samples.runs.filter(({ start }) => {
+  const unlinked = sentRuns.filter(({ start }) => {
     const sample = runKey(start);
     return !links.has(sample) && !taggedRuns.has(sample);
   });
@@ -621,7 +626,7 @@ async function decide(
       if (record) pairs.set(runKey(run.start), record);
     });
   }
-  for (const run of samples.runs) {
+  for (const run of sentRuns) {
     const sample = runKey(run.start);
     const link = links.get(sample);
     if (link && displaced.has(sample)) {
@@ -697,6 +702,73 @@ async function decide(
     };
     if (replacedLinks.has(sample)) moved.set(sample, savedLink);
     else added.push(savedLink);
+  }
+  // A walk stays out of the plan. It matches a run logged in Fitness when
+  // both have about the same distance and duration, as when a run was
+  // recorded on the Watch as a walk. The match keeps no measurements, so it
+  // never moves to another run. A walk the owner changed to a run keeps its link.
+  // The logged runs this import matched, or moved an earlier match to.
+  const matchedRuns = new Set([
+    ...[...pairs.values()].map(({ id }) => id),
+    ...[...moved.values()].map(({ recordId }) => recordId),
+  ]);
+  for (const walk of samples.runs.filter((run) => run.walk)) {
+    const sample = runKey(walk.start);
+    const link = links.get(sample);
+    if (link) {
+      decisions.set(sample, earlier(link));
+      continue;
+    }
+    const logged = entered.find(
+      ({ id, data }) =>
+        data.kind === "run" &&
+        live.has(id) &&
+        data.date === walk.date &&
+        !claimsByRecord.has(id) &&
+        !matchedRuns.has(id) &&
+        sameActivity(data, walk),
+    );
+    if (logged) {
+      matchedRuns.add(logged.id);
+      decisions.set(sample, { result: "kept", code: "matched_existing" });
+      added.push({
+        sample,
+        recordId: logged.id,
+        date: walk.date,
+        matched: true,
+        revision: logged.revision,
+        distanceKm: null,
+        minutes: null,
+        planSessionId: null,
+      });
+      continue;
+    }
+    const saved = await change.save(
+      createdRun(
+        runSchema.parse({
+          kind: "run",
+          activity: "walk",
+          date: walk.date,
+          minutes: walk.minutes,
+          distanceKm: Math.round(walk.distanceKm * 1000) / 1000,
+          notes: "Apple Health",
+        }),
+        walk.start,
+      ),
+    );
+    if (!saved) throw new Error("Expected the saved walk.");
+    live.set(saved.id, saved);
+    decisions.set(sample, { result: "added", code: "new" });
+    added.push({
+      sample,
+      recordId: saved.id,
+      date: walk.date,
+      matched: false,
+      revision: saved.revision,
+      distanceKm: walk.distanceKm,
+      minutes: walk.minutes,
+      planSessionId: null,
+    });
   }
   // The runs this import's links leave or reach: only their summaries can change.
   const touched = [

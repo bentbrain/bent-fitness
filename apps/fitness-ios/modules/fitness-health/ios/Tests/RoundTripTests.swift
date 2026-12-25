@@ -85,6 +85,9 @@ final class RoundTripTests: XCTestCase {
         expectedTimezone: account, deviceTimeZone: "Australia/Brisbane",
         expected: [Refs.make(.weight, Sample.id(301)): .new]),
       Case(
+        name: "walk", samples: [Sample.walk(302, at("2026-11-12T20:00:00Z"))], expectedTimezone: nil,
+        deviceTimeZone: "Australia/Brisbane", expected: [Refs.make(.walk, Sample.id(302)): .new]),
+      Case(
         name: "timezone-changed",
         samples: [.weight(id: Sample.id(401), date: at("2026-11-09T20:00:00Z"), kg: 78)],
         expectedTimezone: "Pacific/Auckland", deviceTimeZone: "Australia/Brisbane", expected: [:]),

@@ -19,17 +19,21 @@ import {
   regularSessionId,
   multipleSessionsContract,
   sessionMinutes,
+  walkContract,
 } from "@bent/fitness-contracts/domain";
 import { useAccount } from "./account-context";
 import { WorkoutList } from "./workout-list";
 import { Icon } from "./icons";
 import type { RunResultsFrom } from "./run-results";
 import { useStartWorkout } from "./start-workout";
-import { TextField } from "./fields";
+import { ChoiceField, TextField } from "./fields";
 import { WorkoutEditor } from "./workout";
 import type { Entity } from "@bent/fitness-contracts/domain";
 import { runningContract, runCopy } from "@bent/fitness-contracts/running";
 import {
+  activityChoices,
+  activityWords,
+  editedRunLink,
   extraSessionLocked,
   lockedDay,
   planRoutine,
@@ -40,6 +44,7 @@ import {
   workoutPlanResultId,
   workoutSessionLink,
 } from "@bent/fitness-contracts/week";
+import type { ActivityChoice } from "@bent/fitness-contracts/week";
 import { RunSteps } from "./run-plan";
 import { RunPlanEditor } from "./run-plan-editor";
 import { EditConflict, editStatus } from "./record-edit";
@@ -372,6 +377,11 @@ export function RunScreen({
   const navigate = useNavigate();
   const backToResults = useBackToResults();
   const [error, setError] = useState("");
+  const [activity, setActivity] = useState<ActivityChoice>(
+    run?.activity ?? "run",
+  );
+  // The recorded activity's own words. A new entry is always a run.
+  const words = activityWords(run);
   if (!z.iso.date().safeParse(day).success || (runId && !editing))
     return <Unavailable title="Run unavailable" />;
   const selected = sessionId
@@ -418,21 +428,28 @@ export function RunScreen({
       minutes: Number(values.get("minutes")),
       distanceKm: Number(values.get("distance")),
       notes: values.get("notes"),
-      ...(values.get("date") !== day
-        ? { unplanned: target?.data.unplanned }
-        : target
-          ? {
-              unplanned: target.data.unplanned,
-              planSessionId: target.data.planSessionId,
-            }
-          : runLink),
+      ...(target
+        ? editedRunLink(
+            settings,
+            sync.records,
+            sync.storedContract,
+            target.data,
+            { date: String(values.get("date")), activity },
+          )
+        : activity === "walk"
+          ? { activity }
+          : values.get("date") === day
+            ? runLink
+            : {}),
     });
     if (!result.success) {
       setError("Enter a valid date, duration and distance.");
       return;
     }
     if (result.data.date > today) {
-      setError(`Record a run on ${formatDate(today)} or an earlier date.`);
+      setError(
+        `Record a ${words.noun} on ${formatDate(today)} or an earlier date.`,
+      );
       return;
     }
     if (target) {
@@ -486,7 +503,7 @@ export function RunScreen({
             <BackToWeek date={day} />
           )}
           <PageTitle
-            eyebrow={`${run ? "Recorded run" : "Run plan"} · ${formatDate(day)}`}
+            eyebrow={`${run ? words.recorded : "Run plan"} · ${formatDate(day)}`}
             description={
               !run && plan.type === "run" && !plan.run && !editingPlan
                 ? runCopy.easy
@@ -494,7 +511,7 @@ export function RunScreen({
             }
           >
             {run
-              ? "Run"
+              ? words.title
               : ((addSession ? undefined : plan.run?.name) ??
                 (editPlan || addSession ? "Run" : "Easy run"))}
           </PageTitle>
@@ -544,8 +561,21 @@ export function RunScreen({
         }}
       >
         <h2 className="m-0 text-section-title">
-          {run ? "Edit your run" : "Record your completed run"}
+          {run ? words.editHeading : "Record your completed run"}
         </h2>
+        {run && sync.storedContract >= walkContract && (
+          <ChoiceField
+            className="sm:col-span-full"
+            segmentsClassName="sm:w-72"
+            label="Activity"
+            items={[...activityChoices]}
+            value={activity}
+            onValueChange={(value) => {
+              const next = activityChoices.find((c) => c.value === value);
+              if (next) setActivity(next.value);
+            }}
+          />
+        )}
         <TextField
           label="Date"
           name="date"
@@ -583,7 +613,7 @@ export function RunScreen({
         {status && (
           <EditConflict
             status={status}
-            noun="run"
+            noun={words.noun}
             current={
               saved
                 ? `${formatDate(saved.date)} · ${saved.minutes} min · ${saved.distanceKm} km`
@@ -597,7 +627,9 @@ export function RunScreen({
               if (form.current) save(form.current, next);
             }}
             onUseCurrent={() => {
-              setEditing(savedVersion());
+              const next = savedVersion();
+              setEditing(next);
+              setActivity(next?.data.activity ?? "run");
               setChecked(undefined);
               setFormVersion((value) => value + 1);
             }}
@@ -612,7 +644,7 @@ export function RunScreen({
           className="w-full sm:col-span-full sm:w-fit"
           disabled={Boolean(status)}
         >
-          {run ? "Save run changes" : "Save run"}
+          {run ? words.save : "Save run"}
         </Button>
         {error && (
           <p

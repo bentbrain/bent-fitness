@@ -16,6 +16,7 @@ import {
   HealthWorkoutName,
   isRunningWorkout,
   isWeightMetric,
+  workoutType,
 } from "@bent/fitness-contracts";
 import type {
   ApiErrorCode,
@@ -61,6 +62,8 @@ type HealthRun = {
   minutes: number;
   distanceKm: number;
   planSessionId?: string;
+  /** Device requests only: the workout was a walk. */
+  walk?: true;
   /**
    * Device requests only: what Health recorded during the run, as sent.
    * Fitness checks them once merged with the details it stores.
@@ -472,7 +475,8 @@ export function readDeviceExport(
     if ("skip" in dated && dated.code === null)
       throw unreadable(`data.workouts.${w}.${dated.field}`, dated.skip.reason);
     const at = healthInstant(workout.start)?.toISOString() ?? null;
-    const entry = { ref: workout.ref, type: "run" as const, at };
+    const type = workoutType(workout.name);
+    const entry = { ref: workout.ref, type, at };
     if (at === null || runStarts.has(at)) {
       entries.push({ ...entry, skip: null, duplicate: true });
       continue;
@@ -485,7 +489,8 @@ export function readDeviceExport(
     }
     collected.run({
       ...dated.sample,
-      ...(workout.planSessionId
+      ...(type === "walk" ? { walk: true as const } : {}),
+      ...(workout.planSessionId && type === "run"
         ? { planSessionId: workout.planSessionId.toLowerCase() }
         : {}),
       ...(workout.details === undefined || workout.details === null
@@ -503,6 +508,24 @@ export function readDeviceExport(
     entries,
     expectedTimezone: parsed.data.expectedTimezone ?? null,
   };
+}
+
+/**
+ * Whether a run logged in Fitness and a Health walk are one activity, such as
+ * a run recorded on the Watch as a walk. Both the distance and the duration
+ * have to be about the same, since a run and a walk can share a distance.
+ */
+export function sameActivity(
+  a: { distanceKm: number; minutes: number },
+  b: { distanceKm: number; minutes: number },
+) {
+  const limit = Math.max(1, 0.05 * Math.max(a.minutes, b.minutes));
+  return (
+    a.distanceKm > 0 &&
+    b.distanceKm > 0 &&
+    sameRun(a, b) &&
+    Math.abs(a.minutes - b.minutes) <= limit
+  );
 }
 
 /** A run recorded in Fitness on the same date with about the same distance. */

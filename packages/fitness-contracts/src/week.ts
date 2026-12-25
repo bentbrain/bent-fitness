@@ -12,6 +12,7 @@ import {
   localDate,
   maximumExtraSessions,
   settingsId,
+  isWalk,
   multipleSessionsContract,
   plannedSession,
   plannedSessionFromStart,
@@ -92,6 +93,57 @@ export function runSessionLink(
   return multiple ? { planSessionId: regularSessionId } : {};
 }
 
+/** The words the run screens use for a recorded run or walk. */
+export function activityWords(data: Pick<Run, "activity"> | undefined) {
+  const noun = data?.activity === "walk" ? "walk" : "run";
+  const title = noun === "walk" ? "Walk" : "Run";
+  return {
+    noun,
+    title,
+    recorded: `Recorded ${noun}`,
+    edit: `Edit ${noun}`,
+    editHeading: `Edit your ${noun}`,
+    save: `Save ${noun} changes`,
+    remove: `Remove ${noun}?`,
+  } as const;
+}
+
+/** The activities a recorded run can be changed between. */
+export const activityChoices = [
+  { value: "run", label: "Run" },
+  { value: "walk", label: "Walk" },
+] as const;
+export type ActivityChoice = (typeof activityChoices)[number]["value"];
+
+/**
+ * The activity and plan link a recorded run saves with after an edit. A
+ * walk has no plan link. A walk changed to a run links as a newly recorded
+ * run does. A run keeps its link, unless its date changes.
+ */
+export function editedRunLink(
+  settings: Settings,
+  records: RecordEntry[],
+  storedContract: number,
+  previous: Run,
+  next: { date: string; activity: ActivityChoice },
+): Pick<Run, "activity" | "planSessionId" | "unplanned"> {
+  if (next.activity === "walk") return { activity: "walk" };
+  if (isWalk(previous))
+    return runSessionLink(
+      settings,
+      next.date,
+      undefined,
+      records,
+      storedContract,
+    );
+  return {
+    ...(previous.unplanned ? { unplanned: true } : {}),
+    ...(previous.planSessionId && next.date === previous.date
+      ? { planSessionId: previous.planSessionId }
+      : {}),
+  };
+}
+
 /** The days Week lists for the week starting on `monday`, as `weekDates`. */
 export function weekDays(monday: string) {
   return weekDates(monday);
@@ -158,6 +210,10 @@ export function runSessions(settings: Settings, records: RecordEntry[]) {
   const sessions = new Map<string, RunSession>();
   for (const { id, data } of trainingRecords(records)) {
     if (data.kind !== "run") continue;
+    if (isWalk(data)) {
+      sessions.set(id, { name: "Walk", structured: false });
+      continue;
+    }
     const plan = plans.get(id);
     const kept = data.planSessionId ? data.planned : undefined;
     sessions.set(
@@ -621,7 +677,7 @@ export function planProgress({
  * it moved from.
  */
 function activityDate(data: Entity) {
-  return data.kind === "workout" || data.kind === "run"
+  return data.kind === "workout" || (data.kind === "run" && !isWalk(data))
     ? data.date
     : data.kind === "workoutCorrection"
       ? data.replacement?.date

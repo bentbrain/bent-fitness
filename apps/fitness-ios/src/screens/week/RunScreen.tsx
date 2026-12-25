@@ -13,10 +13,11 @@ import {
   scheduledSessionsFromStart,
   sessionResults,
   settingsId,
+  walkContract,
 } from "@bent/fitness-contracts/domain";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { Button } from "../../ui/Button";
-import { DateField, NumberField, TextField } from "../../ui/Form";
+import { DateField, NumberField, Segmented, TextField } from "../../ui/Form";
 import { haptic } from "../../ui/haptics";
 import { Card, Notice, Screen } from "../../ui/Layout";
 import type { ScrollHandle } from "../../ui/Layout";
@@ -27,12 +28,16 @@ import { useWeekNavigation } from "./navigation";
 import { Unavailable } from "./parts";
 import { runCopy, runningContract } from "@bent/fitness-contracts/running";
 import {
+  activityChoices,
+  activityWords,
+  editedRunLink,
   extraSessionLocked,
   lockedDay,
   runSessionLink,
   sessionCopy,
   withPlannedRun,
 } from "@bent/fitness-contracts/week";
+import type { ActivityChoice } from "@bent/fitness-contracts/week";
 import { RunPlanEditor } from "./RunPlanEditor";
 import { RunStepsTimeline } from "./RunTimeline";
 import { useTabNavigation } from "../../navigation/hooks";
@@ -70,6 +75,9 @@ export function RunScreen({
   const status = derived === "current" ? checked : derived;
   const day = run?.date || route.params.date || selectedDate;
   const [values, setValues] = useState(() => runForm(run, day, today));
+  const [activity, setActivity] = useState<ActivityChoice>(run?.activity ?? "run");
+  // The recorded activity's own words. A new entry is always a run.
+  const words = activityWords(run);
   const [error, setError] = useState("");
   const [editingPlan, setEditingPlan] = useState(
     !runId &&
@@ -160,23 +168,20 @@ export function RunScreen({
         return;
       }
     }
-    const link =
-      result.run.date !== day
-        ? { unplanned: target?.data.unplanned }
-        : target
-          ? { planSessionId: target.data.planSessionId, unplanned: target.data.unplanned }
-          : runLink;
+    const link = target
+      ? editedRunLink(settings, sync.records, sync.storedContract, target.data, { date: result.run.date, activity })
+      : activity === "walk"
+        ? { activity }
+        : result.run.date === day
+          ? runLink
+          : {};
     // The run keeps the planned run it completes, so History keeps its name.
     const id = target?.id ?? crypto.randomUUID();
     const run = withPlannedRun(
       settings,
       sync.records,
       id,
-      {
-        ...result.run,
-        ...(link.planSessionId ? { planSessionId: link.planSessionId } : {}),
-        ...(link.unplanned ? { unplanned: true } : {}),
-      },
+      { ...result.run, ...link },
       sync.storedContract,
       target?.data,
     );
@@ -212,10 +217,12 @@ export function RunScreen({
     >
       <View className="gap-1.5">
         <Eyebrow tone="primary">
-          {run ? "Recorded run" : "Run plan"} · {formatDate(day)}
+          {run ? words.recorded : "Run plan"} · {formatDate(day)}
         </Eyebrow>
         <AppText textRole="largeTitle" weight="heavy" accessibilityRole="header">
-          {run ? "Run" : ((addSession ? undefined : plan.run?.name) ?? (editPlan || addSession ? "Run" : "Easy run"))}
+          {run
+            ? words.title
+            : ((addSession ? undefined : plan.run?.name) ?? (editPlan || addSession ? "Run" : "Easy run"))}
         </AppText>
         {!run && plan.type === "run" && !plan.run && !editingPlan ? (
           <AppText textRole="footnote" tone="secondary">
@@ -274,8 +281,20 @@ export function RunScreen({
       {!editingPlan ? (
         <Card testID="run-form">
           <AppText textRole="headline" weight="bold" accessibilityRole="header">
-            {run ? "Edit your run" : "Record your completed run"}
+            {run ? words.editHeading : "Record your completed run"}
           </AppText>
+          {run && sync.storedContract >= walkContract ? (
+            <Segmented
+              label="Activity"
+              options={[...activityChoices]}
+              value={activity}
+              onChange={(next) => {
+                setActivity(next);
+                setError("");
+              }}
+              testID="run-activity"
+            />
+          ) : null}
           <DateField label="Date" value={values.date} maximum={today} onChange={update("date")} testID="run-date" />
           <NumberField
             label="Duration"
@@ -329,23 +348,28 @@ export function RunScreen({
                         setEditing(next);
                         setChecked(undefined);
                         setValues(runForm(next?.data, next?.data.date ?? day, today));
+                        setActivity(next?.data.activity ?? "run");
                         setError("");
                       }}
                       testID="run-use-saved"
                     />
                   </View>
                 ) : (
-                  <Button label="Save my changes as a new run" onPress={() => save(undefined)} testID="run-save-new" />
+                  <Button
+                    label={`Save my changes as a new ${words.noun}`}
+                    onPress={() => save(undefined)}
+                    testID="run-save-new"
+                  />
                 )
               }
             >
               {status === "changed"
-                ? `This run changed on another device after you opened it. Saved version: ${saved ? runSummary(saved) : "unknown"}. Your changes are still in the form.`
-                : "This run was removed on another device. Your changes are still in the form."}
+                ? `This ${words.noun} changed on another device after you opened it. Saved version: ${saved ? runSummary(saved) : "unknown"}. Your changes are still in the form.`
+                : `This ${words.noun} was removed on another device. Your changes are still in the form.`}
             </Notice>
           ) : null}
           <Button
-            label={run ? "Save run changes" : "Save run"}
+            label={run ? words.save : "Save run"}
             disabled={Boolean(status)}
             onPress={() => save(editing)}
             testID="save-run"

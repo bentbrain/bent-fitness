@@ -115,6 +115,11 @@ export function useAccount() {
   return account;
 }
 
+/** The records contract the open account stores, or 0 while no account is open. */
+export function useStoredContract() {
+  return useContext(AccountContext)?.sync.storedContract ?? 0;
+}
+
 /** The account once onboarding has saved settings. */
 export function useConfiguredAccount() {
   const account = useAccount();

@@ -67,8 +67,8 @@ ${inTheBrowser}`;
 `
     : "";
   const permissions = [
-    "- `fitness:read`: read a day or up to 62 days of history, with meals, saved meals, bodyweight, runs, planned training and workouts. Weigh-ins and runs include those imported from Apple Health, with their dates, weights, durations, distances and notes. Read access also includes imported nutrition and strength summaries.",
-    "- `fitness:write`: log, change and remove meals and saved meals, record, replace and remove weigh-ins, and log and remove runs. With write access alone, a connection changes only the entries it created and nobody has changed since, and submits weigh-ins without replacing other sources' values, so check byo.fitness after changing a weigh-in. If byo.fitness still shows the earlier weight, the person changes it in byo.fitness or reconnects with read and write access. Its weigh-in receipts carry no ID, so the person removes those weigh-ins in byo.fitness.",
+    "- `fitness:read`: read a day or up to 62 days of history, with meals, saved meals, bodyweight, runs, planned training and workouts. Weigh-ins, runs and walks include those imported from Apple Health, with their dates, weights, durations, distances and notes. Read access also includes imported nutrition and strength summaries.",
+    "- `fitness:write`: log, change and remove meals and saved meals, record, replace and remove weigh-ins, log and remove runs, and remove walks. With write access alone, a connection changes only the entries it created and nobody has changed since, and submits weigh-ins without replacing other sources' values, so check byo.fitness after changing a weigh-in. If byo.fitness still shows the earlier weight, the person changes it in byo.fitness or reconnects with read and write access. Its weigh-in receipts carry no ID, so the person removes those weigh-ins in byo.fitness.",
     ...(targets
       ? [
           "- `fitness:targets`: change daily calorie and protein targets and the nutrients they track.",

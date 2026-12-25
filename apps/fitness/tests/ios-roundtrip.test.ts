@@ -36,8 +36,9 @@ const devices = await import("../src/server/devices");
 const { handleHealthImport } = await import("../src/server/health");
 const { saveRecord, setEnrollmentWait } = await import("../src/server/store");
 const { default: postgres } = await import("postgres");
-const { defaultSettings, settingsId } =
+const { defaultSettings, settingsId, walkContract } =
   await import("@bent/fitness-contracts/domain");
+const { storeContractForTests } = await import("./stored-contract");
 
 /** The clock the Swift side uses: midday on 20 November 2026 in Brisbane. */
 const now = new Date("2026-11-20T02:00:00Z");
@@ -120,6 +121,8 @@ test.skipIf(!configured)(
   "answers the Swift requests and the reply branches the app handles",
   async () => {
     await mkdir(join(wire, "replies"), { recursive: true });
+    // Walks sync from records contract 21.
+    await storeContractForTests(walkContract);
     await saveRecord(syntheticOwner.id, {
       operationId: crypto.randomUUID(),
       id: settingsId,
@@ -141,6 +144,7 @@ test.skipIf(!configured)(
       "mixed",
       "replay",
       "backfill",
+      "walk",
       "timezone-changed",
       "too-many",
     ];

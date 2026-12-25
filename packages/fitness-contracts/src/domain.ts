@@ -209,6 +209,8 @@ export const daysPerWeekContract = 17;
  * `planHistory`.
  */
 export const routineHistoryContract = 19;
+/** Records contract 21 stores walks as runs with `activity: "walk"`. */
+export const walkContract = 21;
 /** The most earlier repeating weeks settings keep. */
 export const maximumPlanHistory = 100;
 /**
@@ -656,12 +658,25 @@ export const runSchema = z
      * time the run started.
      */
     recordedAt: z.iso.datetime().optional(),
+    /**
+     * Records contract 21: the activity was a walk. It keeps its details and
+     * place in History, and stays out of the plan, run totals and run pace.
+     */
+    activity: z.literal("walk").optional(),
   })
   .strict()
   .refine(
     (run) => !run.unplanned || !run.planSessionId,
     "Choose a planned session or record the run separately.",
+  )
+  .refine(
+    (run) => !run.activity || (!run.unplanned && !run.planSessionId),
+    "A walk can't complete a planned run.",
   );
+/** Whether a record is a walk rather than a run. */
+export function isWalk(data: Entity) {
+  return data.kind === "run" && data.activity === "walk";
+}
 const correctionSchema = z
   .object({
     kind: z.literal("workoutCorrection"),
@@ -1511,6 +1526,7 @@ export function reorganiseDays(
     records.some(
       ({ data }) =>
         (data.kind === "workout" || data.kind === "run") &&
+        !isWalk(data) &&
         (data.date === from || data.date === to),
     )
   )
@@ -1564,14 +1580,15 @@ export type DayActivity = {
 /**
  * Completed training per date, using corrected workout results. A day's
  * results follow History's order, so the first is the one History lists
- * first.
+ * first. Walks aren't training the plan sets, so they're left out.
  */
 export function completedActivity(records: RecordEntry[]) {
   const days = new Map<string, DayActivity>();
   const results = trainingRecords(records)
     .flatMap((record) => {
       const data = record.data;
-      return data.kind === "run" || (data.kind === "workout" && data.finishedAt)
+      return (data.kind === "run" && !isWalk(data)) ||
+        (data.kind === "workout" && data.finishedAt)
         ? [{ ...record, data }]
         : [];
     })

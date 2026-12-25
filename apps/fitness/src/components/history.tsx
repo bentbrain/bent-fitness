@@ -8,13 +8,14 @@ import {
   formatDate,
   formatShortDate,
   historyOrder,
+  isWalk,
   regularSessionId,
   setResult,
   trainingRecords,
 } from "@bent/fitness-contracts/domain";
 import { resultKindOf } from "@bent/fitness-contracts/progress";
 import { workoutSeconds } from "@bent/fitness-contracts/workout-comparison";
-import { runSessions } from "@bent/fitness-contracts/week";
+import { activityWords, runSessions } from "@bent/fitness-contracts/week";
 import type { RunSession } from "@bent/fitness-contracts/week";
 import type { RecordEntry, Workout } from "@bent/fitness-contracts/domain";
 import { useAccount } from "./account-context";
@@ -91,6 +92,7 @@ type Session = RecordEntry & {
 function addedSession(data: Session["data"]) {
   if (data.kind === "run")
     return Boolean(
+      isWalk(data) ||
       data.unplanned ||
       (data.planSessionId && data.planSessionId !== regularSessionId),
     );
@@ -788,7 +790,7 @@ function SessionDetail({
                 }
               >
                 <Icon name="pencil" size={16} />
-                Edit run
+                {activityWords(data).edit}
               </Button>
               <ShareRunButton
                 runId={record.id}
@@ -802,7 +804,7 @@ function SessionDetail({
                 className={cn(actionClass, "text-destructive")}
                 aria-label={`Remove ${label}`}
                 question={{
-                  title: "Remove run?",
+                  title: activityWords(data).remove,
                   description: `Remove the ${label}?`,
                   confirm: "Remove",
                 }}
@@ -1233,7 +1235,7 @@ function runWords(records: RecordEntry[], names: string[], index: number) {
     return {
       lead:
         data.kind === "run"
-          ? `run on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
+          ? `${activityWords(data).noun} on ${formatDate(data.date)}, ${data.minutes} min, ${data.distanceKm} km`
           : "",
       short: name.length > 60 ? `${name.slice(0, 59)}…` : name,
     };

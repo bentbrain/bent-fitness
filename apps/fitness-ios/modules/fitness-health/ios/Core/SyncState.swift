@@ -87,16 +87,26 @@ public struct RunDetailsProgress: Codable, Sendable, Equatable {
 }
 
 public enum HealthDirection: String, Codable, Sendable, CaseIterable {
-  case readWeight, readRun, readFood, readStrength, writeWeight, writeRun, writeFood, writeStrength
+  case readWeight, readRun, readWalk, readFood, readStrength, writeWeight, writeRun, writeFood, writeStrength
   public static let original: Set<Self> = [.readWeight, .readRun]
+  /// The imports the background device key sends. Walks are off until chosen.
+  public static let background: Set<Self> = original.union([.readWalk])
 }
 
 public struct SyncState: Codable, Sendable, Equatable {
   public var directions: Set<HealthDirection>?
   public var selected: Set<HealthDirection> { directions ?? HealthDirection.original }
   public var imports: [SampleKind] {
-    SampleKind.allCases.filter { selected.contains($0 == .run ? .readRun : .readWeight) }
+    SampleKind.allCases.filter { kind in
+      switch kind {
+      case .weight: selected.contains(.readWeight)
+      case .run: selected.contains(.readRun)
+      case .walk: selected.contains(.readWalk)
+      }
+    }
   }
+  /// The workout types the app sends: runs, walks or both.
+  public var workoutImports: [SampleKind] { imports.filter(\.isWorkout) }
   public var version = 1
   /// The selected cutoff: samples starting before it are not sent.
   public var cutoff: Date

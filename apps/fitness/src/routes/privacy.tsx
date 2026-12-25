@@ -89,13 +89,13 @@ function Privacy() {
           kilograms.
         </li>
         <li>
-          Running workouts: each run's start and end time, duration and
-          distance.
+          Running workouts, and walking workouts if you turn on Walks: each
+          one's start and end time, duration and distance.
         </li>
         <li>
-          Run details: heart rate, steps, active energy, running power, stride
-          length, ground contact time, vertical oscillation, the effort score
-          you gave the run, its weather, height climbed and descended, its
+          Run and walk details: heart rate, steps, active energy, running power,
+          stride length, ground contact time, vertical oscillation, the effort
+          score you gave the run, its weather, height climbed and descended, its
           pauses and planned steps, and the altitude along its GPS route.
         </li>
       </ul>
@@ -207,12 +207,13 @@ function Privacy() {
       <ul className={list}>
         <li>
           Permission to read your entries includes imported nutrition and
-          strength summaries, and weigh-ins and runs imported from Apple Health.
-          The assistant can read each weigh-in's date and weight, each run's
-          date, duration, distance and notes, and totals and averages worked out
-          from them. When an import creates a run, byo.fitness adds the note
-          "Apple Health". If it matches a run you already logged, byo.fitness
-          keeps your original note and the assistant can read it.
+          strength summaries, and weigh-ins, runs and walks imported from Apple
+          Health. The assistant can read each weigh-in's date and weight, each
+          run's and walk's date, duration, distance and notes, and totals and
+          averages worked out from them. When an import creates a run,
+          byo.fitness adds the note "Apple Health". If it matches a run you
+          already logged, byo.fitness keeps your original note and the assistant
+          can read it.
         </li>
         <li>
           Plan access adds your goal, routines, equipment and any limitations

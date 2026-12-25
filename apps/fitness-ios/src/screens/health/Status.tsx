@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { Alert, View } from "react-native";
+import { walkContract } from "@bent/fitness-contracts/domain";
 import type { HealthDirection, SyncStatus } from "../../../modules/fitness-health";
 import { FitnessHealth } from "../../../modules/fitness-health";
 import { copy, countLines, guidance } from "../../logic/copy";
@@ -10,7 +11,7 @@ import { Notice, Screen } from "../../ui/Layout";
 import { ListRow, ListSection, ListToggleRow } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { ManualRevocations } from "./ManualRevocations";
-import { useSession } from "../../account/AccountProvider";
+import { useSession, useStoredContract } from "../../account/AccountProvider";
 import { healthCursors } from "../../data/storage";
 import { healthReport, syncHealthAccount } from "../../data/health-exchange";
 import { ValueRow } from "./parts";
@@ -152,7 +153,7 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
         </View>
       ) : null}
 
-      {(["weight", "run"] as const).map((type) => (
+      {countedTypes(status).map((type) => (
         <TypeCounts key={type} type={type} lines={countLines(status.counts, type)} />
       ))}
       {status.runsWithoutDistance ? (
@@ -231,9 +232,17 @@ export function Status({ status, onChange }: { status: SyncStatus; onChange: () 
   );
 }
 
-function TypeCounts({ type, lines }: { type: "weight" | "run"; lines: { label: string; value: number }[] }) {
+const typeTitles = { weight: "Weigh-ins", run: "Runs", walk: "Walks" } as const;
+type CountedType = keyof typeof typeTitles;
+
+/** The types whose counts show: walks only once their import is on. */
+function countedTypes({ directions }: SyncStatus): CountedType[] {
+  return directions?.includes("readWalk") ? ["weight", "run", "walk"] : ["weight", "run"];
+}
+
+function TypeCounts({ type, lines }: { type: CountedType; lines: { label: string; value: number }[] }) {
   return (
-    <ListSection title={type === "weight" ? "Weigh-ins" : "Runs"}>
+    <ListSection title={typeTitles[type]}>
       {lines.length ? (
         lines.map((line) => (
           <ValueRow
@@ -250,15 +259,24 @@ function TypeCounts({ type, lines }: { type: "weight" | "run"; lines: { label: s
   );
 }
 
-const categories = [
-  ["Food", "Nutrition"],
-  ["Weight", "Weigh-ins"],
-  ["Run", "Runs"],
-  ["Strength", "Strength workouts"],
+const imports = [
+  ["readFood", "Nutrition"],
+  ["readWeight", "Weigh-ins"],
+  ["readRun", "Runs"],
+  ["readWalk", "Walks"],
+  ["readStrength", "Strength workouts"],
+] as const;
+const exports = [
+  ["writeFood", "Nutrition"],
+  ["writeWeight", "Weigh-ins"],
+  ["writeRun", "Runs"],
+  ["writeStrength", "Strength workouts"],
 ] as const;
 
 function Directions({ status, onChange, disabled }: { status: SyncStatus; onChange: () => void; disabled: boolean }) {
   const session = useSession();
+  // Walks need a newer account data version than the other types.
+  const walks = useStoredContract() >= walkContract;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const report = useSyncExternalStore(healthReport.subscribe, healthReport.read);
@@ -299,13 +317,13 @@ function Directions({ status, onChange, disabled }: { status: SyncStatus; onChan
           title={direction === "read" ? "Import from Apple Health" : "Save to Apple Health"}
           footer={
             direction === "read"
-              ? "Nutrition includes names and nutrients shared by other apps. Strength includes session times and duration. These go to your account and assistants you allow to read it."
+              ? `Nutrition includes names and nutrients shared by other apps. Strength includes session times and duration. These go to your account and assistants you allow to read it.${walks ? " Walks are the ones recorded as workouts. To change one to a run, open it in History and choose Edit walk." : ""}`
               : "Includes entries logged on the web or by assistants. Choose each nutrient in Health. Give workout read access to help avoid duplicates. Date-only entries use the log time or midday for past days."
           }
         >
-          {categories.map(([category, label]) => {
-            const key: HealthDirection = `${direction}${category}`;
-            return (
+          {(direction === "read" ? imports : exports)
+            .filter(([key]) => key !== "readWalk" || walks)
+            .map(([key, label]) => (
               <ListToggleRow
                 key={key}
                 label={label}
@@ -314,8 +332,7 @@ function Directions({ status, onChange, disabled }: { status: SyncStatus; onChan
                 disabled={disabled || busy}
                 testID={`health-${key}`}
               />
-            );
-          })}
+            ))}
         </ListSection>
       ))}
       {failed ? (

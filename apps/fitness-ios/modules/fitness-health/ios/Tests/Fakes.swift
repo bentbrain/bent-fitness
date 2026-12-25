@@ -223,7 +223,9 @@ final class FakeFitness: HTTPTransport, @unchecked Sendable {
     let expected = json["expectedTimezone"] as? String
     return state.with { state in
       let entries = points.map { ($0["ref"] as? String ?? "", SampleKind.weight, $0["date"] as? String ?? "") }
-        + workouts.map { ($0["ref"] as? String ?? "", SampleKind.run, $0["start"] as? String ?? "") }
+        + workouts.map {
+          ($0["ref"] as? String ?? "", $0["name"] as? String == "Walking" ? SampleKind.walk : .run, $0["start"] as? String ?? "")
+        }
       state.received.append(Received(refs: entries.map(\.0), expectedTimezone: expected, body: json))
       if entries.count > state.maxSamples {
         return HTTPReply(
@@ -304,6 +306,11 @@ enum Sample {
   }
   static func run(_ n: Int, _ start: Date, minutes: Double = 30, km: RunDistance = .km(5)) -> HealthSample {
     .run(id: id(n), start: start, end: start.addingTimeInterval(minutes * 60), seconds: minutes * 60, distance: km)
+  }
+  static func walk(_ n: Int, _ start: Date, minutes: Double = 30, km: RunDistance = .km(5)) -> HealthSample {
+    .run(
+      id: id(n), start: start, end: start.addingTimeInterval(minutes * 60), seconds: minutes * 60, distance: km,
+      walk: true)
   }
 }
 

@@ -8,6 +8,7 @@ import {
   canonicalRef,
   isRunningWorkout,
   isWeightMetric,
+  workoutType,
 } from "../src/index";
 
 const uuid = "6F1C2A7E-3D4B-4C5A-8E9F-0A1B2C3D4E5F";
@@ -102,9 +103,10 @@ describe("Device import requests", () => {
       }),
     ).toMatchObject({ path: "data.metrics.0.name" });
     expect(
-      firstIssue(request([], [{ ...run(`r:${uuid}`), name: "Walking" }])),
-    ).toMatchObject({
+      firstIssue(request([], [{ ...run(`r:${uuid}`), name: "Cycling" }])),
+    ).toEqual({
       path: "data.workouts.0.name",
+      message: "Send running and walking workouts only.",
     });
     expect(
       firstIssue({
@@ -116,6 +118,22 @@ describe("Device import requests", () => {
     ).toMatchObject({
       path: "data.workouts.0.duration",
     });
+  });
+  test("takes a walk with a ref of its own", () => {
+    const walk = (ref: string) => ({ ...run(ref), name: "Walking" });
+    expect(firstIssue(request([], [walk(`k:${uuid}`)]))).toBeNull();
+    expect(firstIssue(request([], [walk(`r:${uuid}`)]))).toEqual({
+      path: "data.workouts.0.ref",
+      message: "A walk ref starts with k:.",
+    });
+    expect(firstIssue(request([], [run(`k:${uuid}`)]))).toEqual({
+      path: "data.workouts.0.ref",
+      message: "A run ref starts with r:.",
+    });
+    expect(workoutType("Outdoor Walk")).toBe("walk");
+    expect(workoutType("Outdoor Run")).toBe("run");
+    // A name with both is a run, as it was before walks synced.
+    expect(workoutType("Run/walk")).toBe("run");
   });
   test("compares refs in lower case", () => {
     expect(canonicalRef(`W:${uuid}`)).toBe(`w:${uuid.toLowerCase()}`);

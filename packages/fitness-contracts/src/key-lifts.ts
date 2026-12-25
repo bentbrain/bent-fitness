@@ -1,6 +1,7 @@
 import {
   addDays,
   displayLoad,
+  isWalk,
   mondayOf,
   recordedTime,
   trainingRecords,
@@ -158,7 +159,7 @@ function strengthLifts(
 
 /**
  * Every easy run with a distance, oldest first, with its seconds per
- * kilometre. Runs with set steps, such as intervals, are left out.
+ * kilometre. Runs with set steps, such as intervals, and walks are left out.
  */
 export function easyRuns(settings: Settings, records: RecordEntry[]) {
   const runs = runSessions(settings, records);
@@ -166,6 +167,7 @@ export function easyRuns(settings: Settings, records: RecordEntry[]) {
     trainingRecords(records)
       .flatMap((record) =>
         record.data.kind === "run" &&
+        !isWalk(record.data) &&
         !runs.get(record.id)?.structured &&
         record.data.distanceKm > 0
           ? [

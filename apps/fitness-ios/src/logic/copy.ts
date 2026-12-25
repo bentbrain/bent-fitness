@@ -55,13 +55,13 @@ export const copy = {
     backfill: (through: string | null | undefined) =>
       through ? `Sending history: done through ${through}. Keep the app open.` : "Sending history. Keep the app open.",
     withoutDistance: (count: number) =>
-      `${count} ${count === 1 ? "run was" : "runs were"} sent without a distance. Add the distance in byo.fitness if you need it.`,
+      `${count} ${count === 1 ? "workout was" : "workouts were"} sent without a distance. Add the distance in byo.fitness if you need it.`,
     waiting: (count: number) => `${count} ${count === 1 ? "sample is" : "samples are"} waiting until they are due.`,
     unreadable: (count: number) => `${count} ${count === 1 ? "item" : "items"} could not be read and stopped waiting.`,
     distanceAccess: (count: number) =>
-      `${count} ${count === 1 ? "run is" : "runs are"} waiting for distance access. Health shows no distance for ${count === 1 ? "this run" : "these runs"}, and byo.fitness can't tell whether none was recorded or distance isn't shared for ${count === 1 ? "its date" : "their dates"}. To share it, allow Walking + Running Distance with all history in Settings → Health → Data Access & Devices → byo.fitness. If no distance was recorded, send ${count === 1 ? "the run" : "them"} without one, and byo.fitness records 0 km.`,
-    waitingChanged: "The waiting runs changed, so nothing was sent. Check the count and tap again.",
-    sendWithoutDistance: (count: number) => `Send ${count} ${count === 1 ? "run" : "runs"} without distance`,
+      `${count} ${count === 1 ? "workout is" : "workouts are"} waiting for distance access. Health shows no distance for ${count === 1 ? "this workout" : "these workouts"}, and byo.fitness can't tell whether none was recorded or distance isn't shared for ${count === 1 ? "its date" : "their dates"}. To share it, allow Walking + Running Distance with all history in Settings → Health → Data Access & Devices → byo.fitness. If no distance was recorded, send ${count === 1 ? "it" : "them"} without one, and byo.fitness records 0 km.`,
+    waitingChanged: "The waiting workouts changed, so nothing was sent. Check the count and tap again.",
+    sendWithoutDistance: (count: number) => `Send ${count} ${count === 1 ? "workout" : "workouts"} without distance`,
     manualRevocations: (count: number) =>
       `${count} earlier ${count === 1 ? "key" : "keys"} could not be revoked from this iPhone. Revoke ${count === 1 ? "it" : "them"} under Manage account → API keys in byo.fitness.`,
     dismissManualRevocations: "Dismiss",
@@ -157,7 +157,7 @@ const codeLabels: Record<string, string> = {
 };
 
 /** Count lines for one type, from the codes in recent runs. */
-export function countLines(counts: SyncStatus["counts"], type: "weight" | "run"): CountLine[] {
+export function countLines(counts: SyncStatus["counts"], type: "weight" | "run" | "walk"): CountLine[] {
   return Object.entries(codeLabels)
     .map(([code, label]) => ({ label, value: counts?.[`${type}.${code}`] ?? 0 }))
     .filter((line) => line.value > 0);
