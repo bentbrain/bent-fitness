@@ -202,7 +202,7 @@ Date-only meals and weigh-ins use the log time or midday for earlier dates. Manu
 
 Nutrition and strength imports need records contract 20. The **Walks** switch and the **Activity** choice appear once your account data uses records contract 21. If you see a message about a newer account data version, try **Sync now** after the account update. Assistants with read access can see imported nutrition and strength summaries in your account.
 
-A walk matches a run you already logged on the same day when both the distance (within 5% or 100 m) and the duration (within 5% or one minute) are similar. byo.fitness then adds the walk's details to your run and saves no separate walk.
+A walk matches a run you already logged on the same day when both the distance (within 5% or 100 m) and the duration (within 5% or one minute) are similar. byo.fitness then adds the walk's details to your run and saves no separate walk. If byo.fitness had already saved that run to Apple Health, the next sync removes its copy. The recorded walk stays in Apple Health.
 
 **Signing out leaves Apple Health sync connected.** Only the background imports you chose continue while signed out. Choose **Disconnect** in the Apple Health settings in byo.fitness to stop sync in both directions. To stop sync remotely, revoke the iPhone’s **iPhone sync:** key under **Manage account → API keys** on the website. Entries already in either app stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
 
