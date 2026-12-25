@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { applySchema } from "./apply-schema";
 import {
   afterAll,
@@ -3226,6 +3227,154 @@ describe("device import", () => {
             ...(done ? {} : tag),
           });
         }
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "matches a day's hand-logged runs to their own recordings",
+    async () => {
+      const separate = isolatedSchema("fitness_logged_run_pairs", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
+        // Tuesdays, which the default schedule plans as one run, each with a
+        // second run added.
+        const [alike, open, mixed] = ["2026-10-27", "2026-11-03", "2026-11-10"];
+        const extraId = crypto.randomUUID();
+        const put = async (data: Entity, id: string, revision = 0) =>
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id,
+                revision,
+                data,
+              })
+            ).status,
+          ).toBe("saved");
+        await put(
+          {
+            ...defaultSettings("2026-10-26", timezone),
+            extraSessions: Object.fromEntries(
+              [alike, open].map((date) => [
+                date,
+                [{ type: "run" as const, id: extraId }],
+              ]),
+            ),
+          },
+          settingsId,
+        );
+        const key = await deviceKey();
+        const log = async (date: string, distanceKm: number, plan: object) => {
+          const id = crypto.randomUUID();
+          const run = {
+            kind: "run" as const,
+            date,
+            distanceKm,
+            minutes: 30,
+            notes: "By hand",
+            ...plan,
+          };
+          await put(run, id);
+          return { id, run };
+        };
+        let sent = 0;
+        const recording = (
+          date: string,
+          km: number,
+          planSessionId?: string,
+        ) => ({
+          ref: ref("r", 90 + sent),
+          name: "Running",
+          start: `${date}T${String(6 + sent++).padStart(2, "0")}:00:00+10:00`,
+          duration: 30 * 60,
+          distance: { qty: km, units: "km" },
+          ...(planSessionId ? { planSessionId } : {}),
+        });
+        const send = async (...workouts: object[]) => {
+          const response = await post(key, { data: { workouts } });
+          expect(response.status).toBe(200);
+          const { outcomes } = z
+            .object({ outcomes: z.array(z.object({ code: z.string() })) })
+            .parse(await response.json());
+          return outcomes.map(({ code }) => code);
+        };
+        const linked = async (...workouts: { start: string }[]) => {
+          const samples = workouts.map(
+            ({ start }) => "run:" + new Date(start).toISOString(),
+          );
+          const links = await store.changeHealth(owner, (change) =>
+            change.links(samples),
+          );
+          return samples.map((sample) => links.get(sample)?.recordId);
+        };
+        const runsOn = async (date: string) =>
+          (await loadRecords(owner)).filter(
+            ({ data }) => data.kind === "run" && data.date === date,
+          );
+        const matched = "matched_existing";
+
+        // Rounded distances pair each recording with the other session's run
+        // until a tag says which session it was.
+        const regular = await log(alike, 5, {
+          planSessionId: regularSessionId,
+        });
+        const extra = await log(alike, 5.1, { planSessionId: extraId });
+        const first = recording(alike, 5.09);
+        const second = recording(alike, 5.01);
+        expect(await send(first, second)).toEqual([matched, matched]);
+        expect(await linked(first, second)).toEqual([extra.id, regular.id]);
+        for (const tags of [
+          [{ ...first, planSessionId: regularSessionId }],
+          [
+            { ...first, planSessionId: regularSessionId },
+            { ...second, planSessionId: extraId },
+          ],
+        ]) {
+          expect(await send(...tags)).toEqual(tags.map(() => matched));
+          expect(await linked(first, second)).toEqual([regular.id, extra.id]);
+        }
+        expect((await runsOn(alike)).map(({ data }) => data)).toEqual(
+          expect.arrayContaining([regular.run, extra.run]),
+        );
+        expect(await runsOn(alike)).toHaveLength(2);
+
+        // A tag for a session that's still open gives that session its own
+        // run, even after a note on the unplanned one.
+        const unplanned = await log(open, 6, { unplanned: true });
+        const late = recording(open, 6);
+        expect(await send(late)).toEqual([matched]);
+        const noted = { ...unplanned.run, notes: "Felt heavy" };
+        await put(noted, unplanned.id, 1);
+        expect(await send({ ...late, planSessionId: extraId })).toEqual([
+          "new",
+        ]);
+        const afterTag = await runsOn(open);
+        expect(afterTag).toHaveLength(2);
+        expect(afterTag.find(({ id }) => id === unplanned.id)?.data).toEqual(
+          noted,
+        );
+        expect(
+          afterTag.find(({ id }) => id !== unplanned.id)?.data,
+        ).toMatchObject({ planSessionId: extraId });
+
+        // A planned run and one without a session share the day's recordings,
+        // so both match.
+        const planned = await log(mixed, 5, {
+          planSessionId: regularSessionId,
+        });
+        const plain = await log(mixed, 5.2, {});
+        const short = recording(mixed, 4.85);
+        const long = recording(mixed, 5.03);
+        expect(await send(short, long)).toEqual([matched, matched]);
+        expect(await linked(short, long)).toEqual([planned.id, plain.id]);
+        expect(await runsOn(mixed)).toHaveLength(2);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());

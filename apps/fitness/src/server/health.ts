@@ -403,6 +403,57 @@ async function decide(
       );
     }
   }
+  // Without a tag, two alike runs of one day can each match the entry of the
+  // other's session. A tag that names the other entry's session puts it right.
+  for (const [sample, run] of taggedRuns) {
+    const link = links.get(sample);
+    const held = link?.matched ? live.get(link.recordId)?.data : undefined;
+    if (
+      !link ||
+      held?.kind !== "run" ||
+      held.date !== run.date ||
+      !held.planSessionId ||
+      held.planSessionId === run.id
+    )
+      continue;
+    const own = entered.find(
+      ({ data }) =>
+        data.kind === "run" &&
+        data.date === run.date &&
+        data.planSessionId === run.id &&
+        sameActivity(data, run),
+    );
+    if (!own) continue;
+    const other = toEntered
+      .map((l) => links.get(l.sample) ?? l)
+      .find((l) => l.recordId === own.id);
+    if (other) {
+      const { minutes, distanceKm } = other;
+      if (
+        !other.matched ||
+        other.planSessionId === run.id ||
+        minutes === null ||
+        distanceKm === null ||
+        !sameActivity(held, { minutes, distanceKm })
+      )
+        continue;
+      const { recordId, revision } = link;
+      const swapped = { ...other, recordId, revision };
+      links.set(other.sample, swapped);
+      moved.set(other.sample, swapped);
+    } else {
+      releaseClaim(link.recordId);
+      claimsByRecord.set(own.id, 1);
+    }
+    const replacement = {
+      ...link,
+      recordId: own.id,
+      revision: other?.revision ?? own.revision,
+      planSessionId: run.id,
+    };
+    links.set(sample, replacement);
+    moved.set(sample, replacement);
+  }
   // Reuse an earlier import first when a plan has no result yet.
   const runsForMatching = [...taggedRuns].sort(
     ([first], [second]) => Number(links.has(second)) - Number(links.has(first)),
@@ -431,15 +482,15 @@ async function decide(
     const matchesMetrics = (data: { minutes: number; distanceKm: number }) =>
       runMetrics(run.date, data.minutes, data.distanceKm) === metrics;
     const edited = link && linked?.revision !== link.revision;
-    // An owner-edited run keeps its link, except a match made by distance
-    // alone: an edit to the entered run, such as to its notes, doesn't
-    // make its duration and distance the Health run's. That match gives
-    // way below and leaves the entered run as the owner saved it.
-    const distanceOnly =
+    // An owner-edited run keeps its link, except a match to an unplanned run
+    // or one made by distance alone: an edit to the entered run, such as to
+    // its notes, doesn't make it this session's run. That match gives way
+    // below and leaves the entered run as the owner saved it.
+    const provisional =
       link?.matched &&
       linked?.data.kind === "run" &&
-      !matchesMetrics(linked.data);
-    if (edited && available && !distanceOnly) continue;
+      (linked.data.unplanned || !matchesMetrics(linked.data));
+    if (edited && available && !provisional) continue;
     const uniqueSample = !candidatesByMetrics
       .get(metrics)
       ?.some(
@@ -597,31 +648,18 @@ async function decide(
     const sample = runKey(start);
     return !links.has(sample) && !taggedRuns.has(sample);
   });
-  // Runs with a session link or an unplanned mark go first, since a match to
-  // one agrees on duration too. The rest match by distance alone.
-  const groups = [...new Set(unlinked.map((r) => r.date))].flatMap((date) => [
-    { date, planned: true },
-    { date, planned: false },
-  ]);
-  for (const { date, planned } of groups) {
-    const inGroup = (id: string) => {
-      const data = live.get(id)?.data;
-      return data !== undefined && classified(data) === planned;
-    };
-    const held = movable.filter(
-      (l) =>
-        l.date === date && !taggedRuns.has(l.sample) && inGroup(l.recordId),
-    );
+  for (const date of new Set(unlinked.map((r) => r.date))) {
+    const held = movable
+      .map((l) => moved.get(l.sample) ?? l)
+      .filter((l) => l.date === date && !taggedRuns.has(l.sample));
     const candidates = entered.filter(
       (r) =>
         r.data.kind === "run" &&
+        live.has(r.id) &&
         r.data.date === date &&
-        inGroup(r.id) &&
         (!claimsByRecord.has(r.id) || held.some((l) => l.recordId === r.id)),
     );
-    const today = unlinked.filter(
-      (r) => r.date === date && !pairs.has(runKey(r.start)),
-    );
+    const today = unlinked.filter((r) => r.date === date);
     const result = assignRuns(
       [
         ...held.map((l) => ({
@@ -633,12 +671,14 @@ async function decide(
       candidates.map((r) => ({
         distanceKm: r.data.kind === "run" ? r.data.distanceKm : 0,
         minutes: r.data.kind === "run" ? r.data.minutes : 0,
+        classified: classified(live.get(r.id)?.data ?? r.data),
       })),
       held.map((l) => {
         const index = candidates.findIndex((r) => r.id === l.recordId);
         return index >= 0 ? index : null;
       }),
-      planned ? sameActivity : sameRun,
+      (run, record) =>
+        record.classified ? sameActivity(run, record) : sameRun(run, record),
     );
     for (const [i, l] of held.entries()) {
       const j = result[i];

@@ -548,11 +548,11 @@ type Distance = { distanceKm: number };
  *
  * This is a minimum-cost maximum flow, found with successive shortest paths.
  */
-export function assignRuns<Run extends Distance>(
+export function assignRuns<Run extends Distance, Entered extends Distance>(
   health: Run[],
-  entered: Run[],
+  entered: Entered[],
   initial: (number | null)[] = [],
-  same: (a: Run, b: Run) => boolean = sameRun,
+  same: (run: Run, entry: Entered) => boolean = sameRun,
 ) {
   const pick: (number | null)[] = health.map(() => null);
   const n = health.length;
