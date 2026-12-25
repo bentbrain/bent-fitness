@@ -51,6 +51,10 @@ test("exports manual results without private notes or matched Health entries", (
   expect(entries[1]).toMatchObject({ km: 4, seconds: 1320, start: start - 1320000 });
   expect(JSON.stringify(entries)).not.toContain("Private");
 });
+test("walks stay out of the runs saved to Health", () => {
+  const walk = record({ kind: "run", activity: "walk", date, minutes: 30, distanceKm: 3, notes: "" });
+  expect(exportEntries([walk], [], ["writeRun"], timezone)).toEqual([]);
+});
 const page = (sample: object) =>
   JSON.stringify({ added: [{ id: crypto.randomUUID(), start, ...sample }], removed: [], anchor: "next", more: false });
 test("partial nutrient entries are grouped, counted once and never sent back", () => {

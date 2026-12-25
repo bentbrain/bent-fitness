@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   healthFoodSchema,
+  isWalk,
   localDate,
   nutrients,
   trainingRecords,
@@ -89,7 +90,7 @@ export function exportEntries(
       entries.push({ ...base, direction: "writeFood", name: data.name, values, start: Date.parse(updatedAt) });
     } else if (data.kind === "weight" && choices.includes("writeWeight")) {
       entries.push({ ...base, direction: "writeWeight", values: { kg: data.kg }, start: Date.parse(updatedAt) });
-    } else if (data.kind === "run" && !data.details && choices.includes("writeRun")) {
+    } else if (data.kind === "run" && !isWalk(data) && !data.details && choices.includes("writeRun")) {
       const seconds = data.minutes * 60;
       const end = Date.parse(data.recordedAt ?? updatedAt);
       const start = end - seconds * 1000;

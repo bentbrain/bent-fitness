@@ -362,7 +362,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Get history",
         description:
-          "Summarises each day in a date range of up to 62 days: calories, protein, each tracked nutrient, meal count, bodyweight, workouts and runs.",
+          "Summarises each day in a date range of up to 62 days: calories, protein, each tracked nutrient, meal count, bodyweight, workouts, runs and walks.",
         inputSchema: {
           from: z.iso.date().describe("First date, YYYY-MM-DD"),
           to: date.optional(),

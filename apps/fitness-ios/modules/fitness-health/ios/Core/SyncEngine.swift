@@ -185,7 +185,7 @@ public struct SyncEngine: Sendable {
       try await commit(state)
     }
     do {
-      if state.imports.contains(.run) { try await decideRunsWithoutDistance(state) }
+      if !state.workoutImports.isEmpty { try await decideRunsWithoutDistance(state) }
       if !state.incrementalEnabled {
         // Backfill runs in the foreground, and not while a 400 holds it.
         guard mode == .foreground, state.paused.isEmpty else { return RunSummary(at: now()) }
@@ -198,7 +198,7 @@ public struct SyncEngine: Sendable {
         try await recheckDeferred(&state, counts: &counts)
         // Sync now with nothing new to send still learns whether Fitness
         // stores run details.
-        if state.imports.contains(.run) {
+        if !state.workoutImports.isEmpty {
           if force && counts.isEmpty { try await probeRunDetails(&state) }
           let caughtUp = state.runDetails?.resent == true
           try await resendRunDetails(&state)
@@ -291,7 +291,7 @@ public struct SyncEngine: Sendable {
   /// read distance for the run's start, or the user chose to send such runs.
   func eligibility(_ sample: HealthSample, at time: Date) -> Eligibility {
     if sample.start > time { return .deferred(.future) }
-    if case let .run(id, start, end, _, distance, _) = sample {
+    if case let .run(id, start, end, _, distance, _, _) = sample {
       switch distance {
       case .unknown: return .unknown
       case .none where end > time.addingTimeInterval(-limits.distanceWait): return .deferred(.awaitingDistance)
@@ -323,7 +323,7 @@ public struct SyncEngine: Sendable {
     _ samples: [HealthSample], expectedTimezone: String?, details: Bool = false, probe: Bool = false
   ) async throws -> Uploaded {
     guard !samples.isEmpty || probe else { return Uploaded(outcomes: [], timezone: nil, runDetails: false) }
-    let runs = samples.filter { $0.kind == .run }
+    let runs = samples.filter(\.kind.isWorkout)
     if details, runs.count > limits.detailedRuns, samples.count > 1 {
       return try await uploadHalves(samples, expectedTimezone: expectedTimezone, details: details)
     }
@@ -383,7 +383,7 @@ public struct SyncEngine: Sendable {
         state.deferred[id] = nil
         state.approvedWithoutDistance.remove(id)
         state.backfill?.resolved.insert(id)
-        if case .run(_, _, _, _, .none, _) = sample { state.runsWithoutDistance += 1 }
+        if case .run(_, _, _, _, .none, _, _) = sample { state.runsWithoutDistance += 1 }
       }
     }
   }

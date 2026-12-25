@@ -1,12 +1,23 @@
 import Foundation
 
-/// The two kinds of Health sample the app sends.
+/// The kinds of Health sample the app sends.
 public enum SampleKind: String, Codable, CodingKeyRepresentable, Sendable, CaseIterable {
   case weight
   case run
+  case walk
 
-  /// The ref prefix Fitness expects: `w:` for weigh-ins and `r:` for runs.
-  public var refPrefix: String { self == .weight ? "w" : "r" }
+  /// The ref prefix Fitness expects: `w:` for weigh-ins, `r:` for runs and
+  /// `k:` for walks.
+  public var refPrefix: String {
+    switch self {
+    case .weight: "w"
+    case .run: "r"
+    case .walk: "k"
+    }
+  }
+
+  /// Whether the sample is a workout, which carries a distance and details.
+  public var isWorkout: Bool { self != .weight }
 }
 
 /// What the app knows about a run's distance.
@@ -22,25 +33,30 @@ public enum RunDistance: Codable, Sendable, Equatable {
 /// One Health sample, as the sync engine handles it.
 public enum HealthSample: Sendable, Equatable {
   case weight(id: UUID, date: Date, kg: Double)
-  case run(id: UUID, start: Date, end: Date, seconds: Double, distance: RunDistance, planSessionId: UUID? = nil)
+  /// A run, or with `walk` a walk, which is sent and counted as its own type.
+  case run(
+    id: UUID, start: Date, end: Date, seconds: Double, distance: RunDistance, planSessionId: UUID? = nil,
+    walk: Bool = false)
 
   public var id: UUID {
     switch self {
     case let .weight(id, _, _): id
-    case let .run(id, _, _, _, _, _): id
+    case let .run(id, _, _, _, _, _, _): id
     }
   }
 
   public var kind: SampleKind {
-    if case .weight = self { return .weight }
-    return .run
+    switch self {
+    case .weight: .weight
+    case let .run(_, _, _, _, _, _, walk): walk ? .walk : .run
+    }
   }
 
   /// The instant Fitness dates the sample by.
   public var start: Date {
     switch self {
     case let .weight(_, date, _): date
-    case let .run(_, start, _, _, _, _): start
+    case let .run(_, start, _, _, _, _, _): start
     }
   }
 
@@ -48,7 +64,7 @@ public enum HealthSample: Sendable, Equatable {
 }
 
 public enum Refs {
-  /// `w:<uuid>` or `r:<uuid>`, in lower case.
+  /// `w:<uuid>`, `r:<uuid>` or `k:<uuid>`, in lower case.
   public static func make(_ kind: SampleKind, _ id: UUID) -> String {
     "\(kind.refPrefix):\(id.uuidString.lowercased())"
   }
@@ -149,8 +165,8 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
   }
 
   /// Builds a request from samples in the order given. Weigh-ins are sent in
-  /// kg, runs as `Running` with their duration in seconds and any distance in
-  /// km, with any details given for them. A run whose distance is unknown
+  /// kg, runs as `Running` and walks as `Walking` with their duration in seconds
+  /// and any distance in km, with any details given for them. A run whose distance is unknown
   /// cannot be sent.
   public init(
     samples: [HealthSample], timestamps: Timestamps, expectedTimezone: String?, details: [UUID: RunDetails] = [:]
@@ -162,7 +178,7 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
       switch sample {
       case let .weight(id, date, kg):
         points.append(WeightPoint(ref: Refs.make(.weight, id), date: timestamps.string(date), qty: kg))
-      case let .run(id, start, end, seconds, distance, planSessionId):
+      case let .run(id, start, end, seconds, distance, planSessionId, walk):
         let quantity: Quantity?
         switch distance {
         case let .km(km): quantity = Quantity(qty: km, units: "km")
@@ -171,7 +187,7 @@ public struct ImportRequest: Encodable, Sendable, Equatable {
         }
         workouts.append(
           Workout(
-            ref: Refs.make(.run, id), name: "Running", start: timestamps.string(start),
+            ref: sample.ref, name: walk ? "Walking" : "Running", start: timestamps.string(start),
             end: timestamps.string(end), duration: seconds, distance: quantity,
             planSessionId: planSessionId?.uuidString.lowercased(), details: details[id]))
       }

@@ -1,6 +1,6 @@
 import { runResultsCopy } from "@bent/fitness-contracts/run-results";
 import { shareCopy } from "@bent/fitness-contracts/share";
-import { runSessions } from "@bent/fitness-contracts/week";
+import { activityWords, runSessions } from "@bent/fitness-contracts/week";
 import { View } from "react-native";
 import { useConfiguredAccount } from "../../account/AccountProvider";
 import { useTabNavigation } from "../../navigation/hooks";
@@ -30,6 +30,7 @@ export function RunActions({
 }) {
   const navigation = useTabNavigation<"ProgressTab">();
   const { sync, settings } = useConfiguredAccount();
+  const words = activityWords(run.data);
   const label = sessionLabel(run, runSessions(settings, sync.records));
   return (
     <View className={cn("flex-row flex-wrap gap-2", className)}>
@@ -44,7 +45,7 @@ export function RunActions({
         />
       ) : null}
       <Button
-        label="Edit run"
+        label={words.edit}
         tone="secondary"
         size="compact"
         icon="pencil"
@@ -70,7 +71,7 @@ export function RunActions({
         accessibilityLabel={`Remove ${label}`}
         testID={`run-remove-${run.id}`}
         onPress={() =>
-          confirm("Remove run?", `Remove the ${label}?`, "Remove", () => {
+          confirm(words.remove, `Remove the ${label}?`, "Remove", () => {
             if (sync.put(null, run.id, run.revision)) {
               haptic("success");
               historyNotice.set(`Removed the ${label}.`);

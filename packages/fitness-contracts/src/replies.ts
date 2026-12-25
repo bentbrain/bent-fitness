@@ -57,7 +57,7 @@ export type OutcomeCode = (typeof outcomeCodes)[number];
 
 const outcome = {
   ref: z.string(),
-  type: z.enum(["weight", "run"]),
+  type: z.enum(["weight", "run", "walk"]),
 };
 /** One sample's outcome. Each submitted ref gets exactly one. */
 export const DeviceOutcome = z.discriminatedUnion("result", [

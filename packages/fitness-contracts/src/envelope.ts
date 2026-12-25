@@ -7,7 +7,8 @@
  * timestamps and decides which samples to skip.
  *
  * `DeviceHealthImportRequest` is the same shape for import-only device keys,
- * with a required `ref` on every entry and only weigh-ins and runs allowed.
+ * with a required `ref` on every entry and only weigh-ins, runs and walks
+ * allowed.
  */
 import { z } from "zod";
 
@@ -28,6 +29,11 @@ const running = /\brun(ning)?\b/i;
 /** Workouts whose name contains Run or Running are runs. */
 export function isRunningWorkout(name: string) {
   return running.test(name);
+}
+const walking = /\bwalk(ing)?\b/i;
+/** Workouts whose name contains Walk or Walking are walks. */
+export function isWalkingWorkout(name: string) {
+  return !isRunningWorkout(name) && walking.test(name);
 }
 export function isWeightMetric(name: string) {
   return (weightMetricNames as readonly string[]).includes(name.toLowerCase());
@@ -69,8 +75,8 @@ export const HealthEnvelope = z.object({
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const refPattern = new RegExp(`^([a-z]):(${uuid})$`, "i");
-/** Ref prefixes: `w:` for weigh-ins and `r:` for runs. */
-export const refPrefix = { weight: "w", run: "r" } as const;
+/** Ref prefixes: `w:` for weigh-ins, `r:` for runs and `k:` for walks. */
+export const refPrefix = { weight: "w", run: "r", walk: "k" } as const;
 export type SampleType = keyof typeof refPrefix;
 
 /** The canonical form of a ref, with its UUID in lower case. */
@@ -81,7 +87,7 @@ export function canonicalRef(ref: string) {
 
 function refFor(type: SampleType) {
   const prefix = refPrefix[type];
-  const label = type === "weight" ? "weigh-in" : "run";
+  const label = type === "weight" ? "weigh-in" : type;
   return z.string().superRefine((value, context) => {
     const canonical = canonicalRef(value);
     if (!canonical)
@@ -96,6 +102,21 @@ function refFor(type: SampleType) {
       });
   });
 }
+
+/** Whether a device workout is a run or a walk, by its name. */
+export function workoutType(name: string): "run" | "walk" {
+  return isWalkingWorkout(name) ? "walk" : "run";
+}
+const runRef = refFor("run");
+const walkRef = refFor("walk");
+/** A run's or walk's ref. The request checks it against the workout's name. */
+const workoutRef = z.string().superRefine((value, context) => {
+  const checked = (
+    canonicalRef(value)?.startsWith(refPrefix.walk + ":") ? walkRef : runRef
+  ).safeParse(value);
+  for (const { message } of checked.error?.issues ?? [])
+    context.addIssue({ code: "custom", message });
+});
 
 /** ISO 8601 with seconds and an offset, as `ISO8601DateFormatter` writes it. */
 const deviceTimestamp = z
@@ -121,8 +142,13 @@ export const DeviceWeightMetric = z.object({
 });
 export const DeviceRun = z
   .object({
-    ref: refFor("run"),
-    name: z.string().refine(isRunningWorkout, "Send running workouts only."),
+    ref: workoutRef,
+    name: z
+      .string()
+      .refine(
+        (name) => isRunningWorkout(name) || isWalkingWorkout(name),
+        "Send running and walking workouts only.",
+      ),
     planSessionId: z.uuid().optional(),
     start: deviceTimestamp,
     end: deviceTimestamp.optional(),
@@ -183,9 +209,17 @@ export const DeviceHealthImportRequest = z
         check(point.ref, ["data", "metrics", m, "data", p, "ref"]),
       ),
     );
-    request.data.workouts?.forEach((run, w) =>
-      check(run.ref, ["data", "workouts", w, "ref"]),
-    );
+    request.data.workouts?.forEach((workout, w) => {
+      const path = ["data", "workouts", w, "ref"];
+      const type = workoutType(workout.name);
+      if (!canonicalRef(workout.ref)?.startsWith(refPrefix[type] + ":"))
+        context.addIssue({
+          code: "custom",
+          path,
+          message: `A ${type} ref starts with ${refPrefix[type]}:.`,
+        });
+      check(workout.ref, path);
+    });
   });
 export type DeviceHealthImportRequest = z.infer<
   typeof DeviceHealthImportRequest

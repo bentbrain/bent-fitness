@@ -6,7 +6,7 @@ import type { EventSubscription } from "expo";
 type KeyState = "signedOut" | "consentPending" | "active" | "invalid" | "locked";
 
 /** What the native sync service reports. Dates are milliseconds since 1970. */
-export type HealthDirection = `${"read" | "write"}${"Weight" | "Run" | "Food" | "Strength"}`;
+export type HealthDirection = `${"read" | "write"}${"Weight" | "Run" | "Food" | "Strength"}` | "readWalk";
 export type SyncStatus = {
   owner?: string;
   directions?: HealthDirection[];
@@ -28,7 +28,7 @@ export type SyncStatus = {
   runsWithoutDistance?: number;
   deferred?: number;
   unreadableRetired?: number;
-  paused?: Partial<Record<"weight" | "run", string>>;
+  paused?: Partial<Record<"weight" | "run" | "walk", string>>;
   backfilling?: boolean;
   /** Whether the first sync has recorded its starting point. */
   backfillStarted?: boolean;

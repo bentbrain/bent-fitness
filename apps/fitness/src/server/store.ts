@@ -13,6 +13,7 @@ import {
   resultSchema,
   settingsId,
   settingsSchema,
+  isWalk,
   localDate,
   correctionProblem,
   plannedSession,
@@ -2112,6 +2113,7 @@ async function saveWithin(
     data &&
     unplannedEntry(current.data) &&
     data.kind === current.data.kind &&
+    !isWalk(data) &&
     !unplannedEntry(data)
   )
     data = unplannedResult(data);

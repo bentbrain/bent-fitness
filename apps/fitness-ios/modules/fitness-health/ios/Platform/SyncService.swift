@@ -181,7 +181,7 @@ final class SyncService: @unchecked Sendable {
   /// delivery, since ones registered before access was answered can stop.
   func requestHealthAccess() async throws {
     guard let state = try await lifecycle.storage()?.load() else { throw LifecycleError.enrollmentChanged }
-    if state.imports.count == 2 {
+    if state.selected.contains(.readWeight), !state.workoutImports.isEmpty {
       try await ask(.access)
     } else if let kind = state.imports.first {
       try await ask(kind == .weight ? .readWeight : .readRun)
@@ -208,7 +208,7 @@ final class SyncService: @unchecked Sendable {
       let check: HealthTypes.Check
       switch choice {
       case .readWeight: check = .readWeight
-      case .readRun: check = .readRun
+      case .readRun, .readWalk: check = .readRun
       case .readFood: check = .readFood
       case .readStrength: check = .readStrength
       case .writeFood: check = .writeFood
@@ -220,7 +220,7 @@ final class SyncService: @unchecked Sendable {
     }
     try await lifecycle.setDirections(choices, enrollmentId: enrollmentId)
     // A nutrition-only connection can grant its first background permission here.
-    if !added.isDisjoint(with: HealthDirection.original) { await restartObservers() }
+    if !added.isDisjoint(with: HealthDirection.background) { await restartObservers() }
     await syncNow()
   }
 
@@ -343,7 +343,7 @@ final class SyncService: @unchecked Sendable {
     status["backfilling"] = !state.incrementalEnabled
     status["backfillStarted"] = state.backfill != nil || state.anchors != nil
     status["backfillThrough"] = state.backfill?.through ?? NSNull()
-    if state.imports.contains(.run) { status["runDetailAccessNeeded"] = await source.offersRunDetailAccess(for: state) }
+    if !state.workoutImports.isEmpty { status["runDetailAccessNeeded"] = await source.offersRunDetailAccess(for: state) }
     return status
   }
 }

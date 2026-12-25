@@ -88,7 +88,7 @@ Choose time or distance for each step. To set a pace range, enter both bounds in
 
 ### Record a run
 
-After the run, open its day and the run you completed. Enter minutes, kilometres and any notes, then choose **Save run**. On a rest day use **Record an unscheduled run**. If you recorded it with Apple Watch, [check Health sync](#import-weigh-ins-and-runs) before entering it again.
+After the run, open its day and the run you completed. Enter minutes, kilometres and any notes, then choose **Save run**. On a rest day use **Record an unscheduled run**. If you recorded it with Apple Watch, [check Health sync](#import-weigh-ins-and-runs) before entering it again. If you recorded it as an outdoor walk by mistake, [import the walk and change it to a run](#change-a-walk-to-a-run).
 
 ## Log food
 
@@ -124,7 +124,19 @@ Open **Bodyweight**. On iPhone, tap **Weigh-ins** below the summary. Check the d
 
 In **History**, open a strength session and choose **Correct workout**, edit the result and choose **Save correction**. **Restore original** removes the correction. Restore a removed strength workout under **Removed workouts**.
 
-For a run, choose **Edit run** and **Save run changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
+For a run, choose **Edit run** and **Save run changes**. For a walk, choose **Edit walk** and **Save walk changes**. To share a workout or run, open it in History, choose **Share** and review the details on the card before sending it. On iPhone, check whether the card includes your route.
+
+### Change a walk to a run
+
+A run recorded on Apple Watch as a walk imports as a walk once you turn on [**Walks**](#sync-nutrition-and-workouts). To change it:
+
+1. In **Progress → History**, open the walk and choose **Edit walk**.
+2. Under **Activity**, choose **Run**. Check the date, minutes and kilometres.
+3. Choose **Save walk changes**.
+
+The run keeps its heart rate, splits and other details, and completes that day's planned run if you haven't recorded one. Later syncs keep your change. Apple Health still lists the workout as a walk. To change a run to a walk, choose **Edit run** and **Walk**.
+
+Walks appear in History with their details. They don't complete planned runs or count towards weekly sessions, run totals, easy run pace or personal records.
 
 ## Use iPhone and Apple Watch
 
@@ -179,7 +191,7 @@ If a run is missing, open **Apple Health** in byo.fitness and tap **Sync now**. 
 On iPhone, connect as above. To use only nutrition or saving to Health, turn both background imports off, tap **Continue**, then **Start the first sync**. Existing connections keep their previous imports. All new switches start off.
 
 1. In **Settings → Apple Health**, check **History** first. Its start applies in both directions, including entries you already logged.
-2. Under **Import from Apple Health** and **Save to Apple Health**, switch on **Nutrition**, **Weigh-ins**, **Runs** or **Strength workouts** separately. Allow the corresponding permissions in Health. For calories and protein alone, allow Dietary Energy and Protein.
+2. Under **Import from Apple Health** and **Save to Apple Health**, switch on **Nutrition**, **Weigh-ins**, **Runs** or **Strength workouts** separately. **Walks** can only be imported. It covers walks recorded as workouts, back to your **History** start. Allow the corresponding permissions in Health. For calories and protein alone, allow Dietary Energy and Protein.
 3. Open or refresh the signed-in account on iPhone, or tap **Sync now**. Keep the app open for the first sync. This picks up meals from the website and connected assistants too.
 
 **Food** includes imported nutrients in your totals. Entries show the food name when available or **Apple Health**. A source can share just one nutrient. Deleting nutrition or a strength workout in Health removes its imported copy on the next sync. Remove an imported entry in Food to exclude it from your account. It stays in Health. Edits and removals of meals you logged in byo.fitness update its Health copies while saving is on. Avoid logging the same meal in two apps.
@@ -188,7 +200,9 @@ On iPhone, connect as above. To use only nutrition or saving to Health, turn bot
 
 Date-only meals and weigh-ins use the log time or midday for earlier dates. Manual runs use the logged duration ending at the log time, or start at midday for earlier dates. Allow read access to Workouts and Walking + Running Distance to avoid saving a run twice. Even with run imports off, the iPhone checks for a recording on the same account day with a similar distance (within 5% or 100 m) and duration (within 5% or one minute). Each recording matches one run.
 
-Nutrition and strength imports need records contract 20. If you see a message about a newer account data version, try **Sync now** after the account update. Assistants with read access can see imported nutrition and strength summaries in your account.
+Nutrition and strength imports need records contract 20. The **Walks** switch and the **Activity** choice appear once your account data uses records contract 21. If you see a message about a newer account data version, try **Sync now** after the account update. Assistants with read access can see imported nutrition and strength summaries in your account.
+
+A walk matches a run you already logged on the same day when both the distance (within 5% or 100 m) and the duration (within 5% or one minute) are similar. byo.fitness then adds the walk's details to your run and saves no separate walk.
 
 **Signing out leaves Apple Health sync connected.** Only the background imports you chose continue while signed out. Choose **Disconnect** in the Apple Health settings in byo.fitness to stop sync in both directions. To stop sync remotely, revoke the iPhone’s **iPhone sync:** key under **Manage account → API keys** on the website. Entries already in either app stay there. You can also [send weigh-ins with an Apple Shortcut](apple-health.md#apple-shortcut-for-weigh-ins).
 

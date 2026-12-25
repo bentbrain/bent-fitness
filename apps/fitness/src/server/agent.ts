@@ -15,6 +15,7 @@ import {
   linkedExerciseId,
   loadTypeOf,
   loadWording,
+  isWalk,
   localDate,
   healthFoods,
   matchesSavedMeal,
@@ -253,20 +254,30 @@ function training(account: Account, date: string) {
         ]
       : [],
   );
-  const runs = projected.flatMap((r) =>
+  const recorded = projected.flatMap((r) =>
     r.data.kind === "run" && r.data.date === date
       ? [
           {
-            id: r.id,
-            revision: r.revision,
-            minutes: r.data.minutes,
-            distanceKm: r.data.distanceKm,
-            notes: r.data.notes,
+            walk: isWalk(r.data),
+            entry: {
+              id: r.id,
+              revision: r.revision,
+              minutes: r.data.minutes,
+              distanceKm: r.data.distanceKm,
+              notes: r.data.notes,
+            },
           },
         ]
       : [],
   );
-  return { workouts, runs };
+  const entries = (walk: boolean) =>
+    recorded.flatMap((item) => (item.walk === walk ? [item.entry] : []));
+  const walks = entries(true);
+  return {
+    workouts,
+    runs: entries(false),
+    ...(walks.length ? { walks } : {}),
+  };
 }
 
 /**
@@ -442,7 +453,12 @@ export async function getDay(
       ...(activity && sectionSet.has("workouts")
         ? { workouts: activity.workouts }
         : {}),
-      ...(activity && sectionSet.has("runs") ? { runs: activity.runs } : {}),
+      ...(activity && sectionSet.has("runs")
+        ? {
+            runs: activity.runs,
+            ...(activity.walks ? { walks: activity.walks } : {}),
+          }
+        : {}),
       ...(activity || sectionSet.has("weight") ? { units } : {}),
     };
   }
@@ -496,7 +512,7 @@ export async function getHistory(
   for (let offset = 0; offset < span; offset++) {
     const date = addDays(input.from, offset);
     const dayAccount: Account = { ...a, records: byDate.get(date) ?? [] };
-    const { workouts, runs } = training(dayAccount, date);
+    const { workouts, runs, walks } = training(dayAccount, date);
     const eaten = food(dayAccount, date);
     days.push({
       date,
@@ -507,6 +523,9 @@ export async function getHistory(
       weight: weightOn(dayAccount, date)?.display ?? null,
       workouts: workouts.map((w) => `${w.name} (${w.status})`),
       runs: runs.map((r) => `${r.distanceKm} km in ${r.minutes} min`),
+      ...(walks
+        ? { walks: walks.map((w) => `${w.distanceKm} km in ${w.minutes} min`) }
+        : {}),
     });
   }
   return { ...summary(a), days };
@@ -678,7 +697,7 @@ export async function getTrends(
           0,
         );
       }
-      if (data.kind === "run" && includes(data.date)) {
+      if (data.kind === "run" && !isWalk(data) && includes(data.date)) {
         runs++;
         distanceKm += data.distanceKm;
         minutes += data.minutes;

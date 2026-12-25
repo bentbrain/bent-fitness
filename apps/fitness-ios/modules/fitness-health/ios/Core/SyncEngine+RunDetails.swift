@@ -30,13 +30,13 @@ extension SyncEngine {
   /// Asks Fitness whether it stores run details with a request that holds
   /// no samples, for a sync that had nothing to send.
   func probeRunDetails(_ state: inout SyncState) async throws {
-    guard state.runDetails == nil, state.paused[.run] == nil else { return }
+    guard state.runDetails == nil, !workoutsPaused(state) else { return }
     do {
       let result = try await upload([], expectedTimezone: nil, probe: true)
       if let timezone = result.timezone { state.accountTimezone = timezone }
       noteRunDetails(result, in: &state)
     } catch let UploadFailure.needsCorrection(message) {
-      state.paused[.run] = message
+      pauseWorkouts(message, in: &state)
     }
     try await commit(state)
   }
@@ -48,15 +48,14 @@ extension SyncEngine {
   /// goes again too. Progress is kept after each request, so a stopped run
   /// picks up where it left off.
   func resendRunDetails(_ state: inout SyncState) async throws {
-    guard var progress = state.runDetails, progress.resent != true, state.paused[.run] == nil else { return }
+    guard var progress = state.runDetails, progress.resent != true, !workoutsPaused(state) else { return }
     guard try await read({ try await source.runDetailAccessAsked() }) else { return }
     let time = now()
     var from = max(progress.through ?? state.cutoff, state.cutoff)
     var ignored: [String: Int] = [:]
     while from < time {
       let end = min(from.addingTimeInterval(Double(limits.windowDays) * 86_400), time)
-      let all = try await read { [from] in try await source.samples(.run, start: from, end: end) }
-        .sorted { $0.start < $1.start }
+      let all = try await workouts(state, start: from, end: end)
       // A run whose distance can't be read yet holds the resend there, so
       // a later sync sends it and the runs after it.
       let waiting = all.firstIndex { eligibility($0, at: time) == .unknown }
@@ -72,7 +71,7 @@ extension SyncEngine {
           state.runsWithoutDistance = withoutDistance
           if let timezone = result.timezone { state.accountTimezone = timezone }
         } catch let UploadFailure.needsCorrection(message) {
-          state.paused[.run] = message
+          pauseWorkouts(message, in: &state)
           try await commit(state)
           return
         }
@@ -101,13 +100,12 @@ extension SyncEngine {
   /// score only once the runner rates the run, so Sync now picks up what an
   /// earlier sync couldn't read. Their outcomes don't count in the summary.
   func resendRecentRunDetails(_ state: inout SyncState) async throws {
-    guard state.runDetails?.resent == true, state.paused[.run] == nil else { return }
+    guard state.runDetails?.resent == true, !workoutsPaused(state) else { return }
     guard try await read({ try await source.runDetailAccessAsked() }) else { return }
     let time = now()
     let from = max(state.cutoff, time.addingTimeInterval(-limits.recentDetails))
     let runs = Array(
-      try await read { try await source.samples(.run, start: from, end: time) }
-        .sorted { $0.start < $1.start }
+      try await workouts(state, start: from, end: time)
         .filter { sent($0, at: time, in: state) }
         .suffix(limits.detailedRuns))
     guard !runs.isEmpty else { return }
@@ -119,9 +117,27 @@ extension SyncEngine {
       state.runsWithoutDistance = withoutDistance
       if let timezone = result.timezone { state.accountTimezone = timezone }
     } catch let UploadFailure.needsCorrection(message) {
-      state.paused[.run] = message
+      pauseWorkouts(message, in: &state)
     }
     try await commit(state)
+  }
+
+  /// The runs and walks the user chose to sync, by start.
+  private func workouts(_ state: SyncState, start: Date, end: Date) async throws -> [HealthSample] {
+    var found: [HealthSample] = []
+    for kind in state.workoutImports {
+      found += try await read { try await source.samples(kind, start: start, end: end) }
+    }
+    return found.sorted { $0.start < $1.start }
+  }
+
+  /// Requests here hold every workout type, so they wait and pause together.
+  private func workoutsPaused(_ state: SyncState) -> Bool {
+    state.workoutImports.contains { state.paused[$0] != nil }
+  }
+
+  private func pauseWorkouts(_ message: String, in state: inout SyncState) {
+    for kind in state.workoutImports { state.paused[kind] = message }
   }
 
   /// Whether Fitness already decided this run: it can go now, or it went

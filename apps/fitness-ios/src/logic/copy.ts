@@ -157,7 +157,7 @@ const codeLabels: Record<string, string> = {
 };
 
 /** Count lines for one type, from the codes in recent runs. */
-export function countLines(counts: SyncStatus["counts"], type: "weight" | "run"): CountLine[] {
+export function countLines(counts: SyncStatus["counts"], type: "weight" | "run" | "walk"): CountLine[] {
   return Object.entries(codeLabels)
     .map(([code, label]) => ({ label, value: counts?.[`${type}.${code}`] ?? 0 }))
     .filter((line) => line.value > 0);

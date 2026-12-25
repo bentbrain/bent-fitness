@@ -202,6 +202,7 @@ final class WireTests: XCTestCase {
           end: date("2026-11-19T20:32:00Z"), seconds: 1815, distance: .km(5.2),
           planSessionId: Sample.id(8)),
         Sample.run(3, date("2026-11-18T20:00:00Z"), km: RunDistance.none),
+        Sample.walk(4, date("2026-11-17T20:00:00Z")),
       ],
       timestamps: brisbane, expectedTimezone: "Australia/Brisbane")
     let json = try XCTUnwrap(JSONSerialization.jsonObject(with: request.encoded()) as? [String: Any])
@@ -222,7 +223,9 @@ final class WireTests: XCTestCase {
     XCTAssertEqual(workouts[0]["planSessionId"] as? String, Sample.id(8).uuidString.lowercased())
     XCTAssertNil(workouts[1]["distance"])
     XCTAssertNil(workouts[1]["planSessionId"])
-    XCTAssertEqual(request.submitted.map(\.kind), [.weight, .run, .run])
+    XCTAssertEqual(workouts[2]["name"] as? String, "Walking")
+    XCTAssertEqual(workouts[2]["ref"] as? String, "k:00000004-1111-4222-8333-444455556666")
+    XCTAssertEqual(request.submitted.map(\.kind), [.weight, .run, .run, .walk])
     XCTAssertThrowsError(try ImportRequest(
       samples: [Sample.run(4, date("2026-11-18T20:00:00Z"), km: .unknown)], timestamps: brisbane,
       expectedTimezone: nil))

@@ -4586,7 +4586,7 @@ describe("device import", () => {
         ],
         [
           "unsupported workout",
-          { data: { workouts: [{ ...run, name: "Walking" }] } },
+          { data: { workouts: [{ ...run, name: "Cycling" }] } },
           "data.workouts.0.name",
         ],
         [

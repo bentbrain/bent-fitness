@@ -226,7 +226,8 @@ extension SyncService {
     let dates = Set(entries.filter { $0.direction == .writeRun }.map(\.date))
     guard !dates.isEmpty else { return entries }
     var recorded = HealthTypes.RecordedRuns()
-    for workout in workouts where workout.workoutActivityType == .running && !HealthKitSource.isExport(workout) {
+    // A walk the owner changed to a run in Fitness is still a walk in Health.
+    for workout in workouts where workout.isRunOrWalk && !HealthKitSource.isExport(workout) {
       let date = days.day(workout.startDate)
       guard dates.contains(date), case let .km(km) = await source.distance(of: workout) else { continue }
       recorded.add(day: date, seconds: workout.duration, km: km)

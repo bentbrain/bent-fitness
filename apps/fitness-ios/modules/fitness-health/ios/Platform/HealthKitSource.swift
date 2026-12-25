@@ -1,7 +1,7 @@
 import Foundation
 import HealthKit
 
-/// Reads weigh-ins and running workouts from HealthKit.
+/// Reads weigh-ins and running and walking workouts from HealthKit.
 final class HealthKitSource: HealthSource, @unchecked Sendable {
   let store: HKHealthStore
 
@@ -19,8 +19,10 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
   private static func predicate(_ kind: SampleKind, start: Date, end: Date?) -> NSPredicate {
     let dates = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-    guard kind == .run else { return dates }
-    return NSCompoundPredicate(andPredicateWithSubpredicates: [dates, HKQuery.predicateForWorkouts(with: .running)])
+    guard kind.isWorkout else { return dates }
+    return NSCompoundPredicate(andPredicateWithSubpredicates: [
+      dates, HKQuery.predicateForWorkouts(with: kind == .walk ? .walking : .running),
+    ])
   }
 
   /// Maps HealthKit's locked-database error so runs wait for an unlock.
@@ -89,7 +91,10 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     guard let dates = try? await authorizedStarts(.history) else { return [:] }
     var result: [SampleKind: Date] = [:]
     if let weight = dates[HealthTypes.bodyMass] { result[.weight] = weight }
-    if let runs = dates[HealthTypes.workouts] { result[.run] = runs }
+    if let workouts = dates[HealthTypes.workouts] {
+      result[.run] = workouts
+      result[.walk] = workouts
+    }
     return result
   }
 
@@ -143,14 +148,14 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
           .weight(
             id: quantity.uuid, date: quantity.startDate,
             kg: quantity.quantity.doubleValue(for: .gramUnit(with: .kilo))))
-      } else if let workout = sample as? HKWorkout, workout.workoutActivityType == .running {
+      } else if let workout = sample as? HKWorkout, workout.isRunOrWalk {
         let planSessionId = (workout.metadata?["build.bent.fitness.planSessionId"] as? String)
           .flatMap { UUID(uuidString: $0) }
         converted.append(
           .run(
             id: workout.uuid, start: workout.startDate, end: workout.endDate,
             seconds: workout.duration, distance: await distance(of: workout),
-            planSessionId: planSessionId))
+            planSessionId: planSessionId, walk: workout.workoutActivityType == .walking))
       }
     }
     return converted
@@ -175,4 +180,10 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
   private func legacyTotal(_ workout: HKWorkout) -> Double? {
     workout.totalDistance?.doubleValue(for: .meterUnit(with: .kilo))
   }
+}
+
+extension HKWorkout {
+  /// Runs and walks sync with the same details, and a walk can become a run
+  /// in Fitness, so both match a run's route and details.
+  var isRunOrWalk: Bool { workoutActivityType == .running || workoutActivityType == .walking }
 }

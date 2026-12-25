@@ -16,7 +16,7 @@ Bounce, the runner, changes pose in Week to match the day’s workout status. Wi
 - **Food.** Calories and protein against your targets, plus carbs, fat and fibre if you track them. Saved meals log in one tap.
 - **Progress.** Sessions per week as a Monday-to-Sunday grid that shows each session as done, planned or not recorded, a review of last week (planned sessions done and not recorded, added sessions, days with food logged and their average, the weigh-in average against the week before, and new personal records), 8-week trends for your three most recent exercises and easy run pace, runs and a bodyweight trend. History lists every session, where you correct, remove or restore past workouts. After you finish a workout, and in each workout's History details, byo.fitness compares its duration and each exercise's best set with the routine's previous session. Share a run or workout from History as an image card with the details you choose, then copy, download or share it. The iPhone app adds route maps and Flyover, since the run's GPS route stays on the iPhone.
 - **Assistants.** ChatGPT, Claude and other MCP clients can log food, weigh-ins and runs, change targets, and propose a training plan for you to accept.
-- **Apple Health.** The iPhone app imports weigh-ins and runs. An Apple Shortcut can send weigh-ins.
+- **Apple Health.** The iPhone app imports weigh-ins, runs and walks. An Apple Shortcut can send weigh-ins.
 
 Settings → Export downloads your settings, entries, workout history, corrections, plan proposals, illustration reports and equipment photos as one JSON file. Let changes finish saving first, and store the file privately. When byo.fitness has been updated since the page loaded, the export asks you to reload the page first. If a save conflicts with another device, export the pending changes before choosing the cloud version, which replaces them.
 
@@ -242,6 +242,8 @@ Records contract 20 adds imported Apple Health nutrient quantities and completed
 1. Run or resume **Deploy Vercel** for byo.fitness. Production's `/api/contract` then reports `highest` 20 and keeps its current `minimum`.
 2. Send the iPhone build that declares 20 to TestFlight with **Deploy Fitness iOS**, and confirm testers can install it.
 3. Raise the active contract one step at a time in **Deploy Fitness Database**, as [Raising the records contract](#raising-the-records-contract) describes, up to 20. The build that declares 20 counts for each of those raises.
+
+Records contract 21 adds walks from Apple Health, stored as runs with `activity: "walk"`. A walk keeps its details and place in History, and stays out of the plan, run totals, easy run pace and personal records until the owner changes it to a run. The website and iPhone show the **Activity** choice, and the iPhone shows the **Walks** import, once the stored contract reaches 21. Contract 21 adds no tables or columns, so it needs no migration. Release it with the same three steps, for 21.
 
 Until byo.fitness stores 19, saves keep no `routines` in `planHistory`, a change to the routines alone keeps no earlier week, and Week and Progress show earlier strength days with the current routines, as before. Once it stores 19, the routines in force at that point count as the ones every earlier date had, so earlier strength days keep the routine they show at the raise.
 

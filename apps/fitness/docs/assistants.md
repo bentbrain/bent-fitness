@@ -10,7 +10,7 @@ The iPhone handles Apple Health access. With read access, `fitness_get_day` incl
 
 Dates use the account timezone. Single-day tools default to today. Strength workouts are read-only in MCP. Record and correct them in byo.fitness.
 
-`fitness_get_day` and `fitness_list_saved_meals` return each meal, saved meal, run and weigh-in with its ID and revision; `fitness_get_history` returns daily summaries only. Updates and deletions send the revision they read and fail if the entry changed since.
+`fitness_get_day` and `fitness_list_saved_meals` return each meal, saved meal, run and weigh-in with its ID and revision; `fitness_get_history` returns daily summaries only. Both list walks under `walks`, apart from `runs`, on days that have one. Walks don't count in `fitness_get_trends` or `fitness_get_weekly_training`. Updates and deletions send the revision they read and fail if the entry changed since.
 
 Every change carries a `requestId` chosen by the assistant. Retry with the same connection, access and ID within 30 days to get the first result, or at any time for a plan proposal. A later retry fails and changes nothing, so check the entry in byo.fitness and send a new ID for a new change. Reusing that ID with different inputs, or from the same OAuth application after its access changed, fails. If an earlier version of byo.fitness already saved the request, check the entry in byo.fitness before submitting it again. A failed call saves nothing.
 
@@ -38,7 +38,7 @@ In `fitness_get_day`, the plan, in the full day or the `plan` section, returns e
 
 | Scope             | Allows                                                                                                                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fitness:read`    | Read your meals, saved meals, weigh-ins and runs (including Apple Health imports), training plans, workouts with sets and notes, goal and food targets.                                                                                                 |
+| `fitness:read`    | Read your meals, saved meals, weigh-ins, runs and walks (including Apple Health imports), training plans, workouts with sets and notes, goal and food targets.                                                                                          |
 | `fitness:write`   | Adding, changing and removing meals, saved meals, bodyweight and runs                                                                                                                                                                                   |
 | `fitness:targets` | Changing the calorie and protein targets, which of carbs, fat and fibre are tracked, and each tracked nutrient's daily target, through `fitness_update_food_targets`                                                                                    |
 | `fitness:plan`    | Reading the training plan, the planning profile with its injury and limitation notes, and proposal summaries, proposing new plans to accept, and choosing whether Apple Watch speaks run cues: the five planning tools and the `set_up_training` prompt |

@@ -12,7 +12,7 @@ extension HealthKitSource {
 
   func runDetails(_ id: UUID) async throws -> RunDetails? {
     let found = try await query(HealthTypes.workouts, HKQuery.predicateForObjects(with: [id]), limit: 1)
-    guard let workout = found.first as? HKWorkout, workout.workoutActivityType == .running else { return nil }
+    guard let workout = found.first as? HKWorkout, workout.isRunOrWalk else { return nil }
     let events = workout.workoutEvents ?? []
     var recording = RunRecording(
       start: workout.startDate, end: workout.endDate, duration: workout.duration, pauses: Self.pauses(events, workout),
