@@ -17,6 +17,7 @@ import {
   syntheticOwner,
 } from "./clerk-fake";
 import { isolatedSchema } from "./isolated-schema";
+import type { Entity } from "@bent/fitness-contracts/domain";
 import type { RunDetails } from "@bent/fitness-contracts/run-details";
 
 const fake = installClerkFake();
@@ -2835,7 +2836,7 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
-    "keeps an untagged Health run from claiming a result linked to a plan",
+    "matches an untagged Health run to the same run logged for a planned session",
     async () => {
       const sameBatchDate = "2026-11-20";
       const splitBatchDate = "2026-11-13";
@@ -2904,19 +2905,29 @@ describe("device import", () => {
           for (const workouts of batches) {
             const response = await post(key, { data: { workouts } });
             expect(await response.json()).toMatchObject({
-              outcomes: workouts.map(() => ({ code: "new" })),
+              outcomes: workouts.map((workout) => ({
+                code: workout === untagged ? "matched_existing" : "new",
+              })),
             });
           }
           for (const workout of [untagged, tagged]) {
             const replay = await post(key, { data: { workouts: [workout] } });
             expect(await replay.json()).toMatchObject({
-              outcomes: [{ code: "already_imported" }],
+              outcomes: [
+                {
+                  code:
+                    workout === untagged
+                      ? "matched_existing"
+                      : "already_imported",
+                },
+              ],
             });
           }
           const runs = (await loadRecords(owner)).filter(
             ({ data }) => data.kind === "run" && data.date === date,
           );
-          expect(runs).toHaveLength(3);
+          // Two Health runs, one of them also logged by hand.
+          expect(runs).toHaveLength(2);
           expect(runs.map(({ data }) => data)).toContainEqual({
             kind: "run",
             date,
@@ -3094,6 +3105,14 @@ describe("device import", () => {
           data: { workouts: [sample(6, manualDate, 8, 45)] },
         });
         expect(await copy.json()).toMatchObject({
+          outcomes: [{ code: "matched_existing" }],
+        });
+        expect(await runs(manualDate)).toEqual(before);
+        // As far but much slower, so it's a different run.
+        const slower = await post(key, {
+          data: { workouts: [sample(7, manualDate, 8, 60)] },
+        });
+        expect(await slower.json()).toMatchObject({
           outcomes: [{ code: "new" }],
         });
         expect(await runs(manualDate)).toEqual({
@@ -3116,6 +3135,97 @@ describe("device import", () => {
           week: { done: 2, planned: 2, plannedDone: 1 },
           unplanned: 1,
         });
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "imports a hand-logged run once whenever its Watch tag arrives",
+    async () => {
+      const separate = isolatedSchema("fitness_logged_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
+        // Tuesdays, which the default schedule plans as one run.
+        const settings = defaultSettings("2026-10-26", timezone);
+        const put = async (data: Entity, id: string, revision = 0) =>
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id,
+                revision,
+                data,
+              })
+            ).status,
+          ).toBe("saved");
+        await put(settings, settingsId);
+        const key = await deviceKey();
+        const logged = (date: string, plan: object) => ({
+          kind: "run" as const,
+          date,
+          distanceKm: 8,
+          minutes: 45,
+          notes: "By hand",
+          ...plan,
+        });
+        const tag = { planSessionId: regularSessionId };
+        const cases = [
+          // Logged after the day's session was done, so it's unplanned.
+          { date: "2026-10-27", plan: { unplanned: true }, done: true },
+          // The same, with the notes changed between the two imports.
+          { date: "2026-11-03", plan: { unplanned: true }, done: true },
+          // Logged without a session, such as by an assistant.
+          { date: "2026-11-10", plan: {}, done: false },
+          { date: "2026-11-17", plan: {}, done: false },
+        ];
+        for (const [index, { date, plan, done }] of cases.entries()) {
+          if (done)
+            await put(
+              { ...logged(date, tag), distanceKm: 5, minutes: 25 },
+              crypto.randomUUID(),
+            );
+          const id = crypto.randomUUID();
+          const run = logged(date, plan);
+          await put(run, id);
+          const sample = {
+            ref: ref("r", 80 + index),
+            name: "Running",
+            start: `${date}T06:00:00+10:00`,
+            duration: 45.4 * 60,
+            distance: { qty: 8.06, units: "km" },
+          };
+          const edited = date === "2026-11-03";
+          // The last run is tagged the first time Fitness sees it.
+          const late = date !== "2026-11-17";
+          const sent = [
+            ...(late ? [sample] : []),
+            { ...sample, ...tag },
+            { ...sample, ...tag },
+          ];
+          for (const [place, workout] of sent.entries()) {
+            const response = await post(key, { data: { workouts: [workout] } });
+            expect(await response.json()).toMatchObject({
+              outcomes: [{ code: "matched_existing" }],
+            });
+            if (edited && place === 0)
+              await put({ ...run, notes: "Felt heavy" }, id, 1);
+          }
+          const runs = (await loadRecords(owner)).filter(
+            ({ data }) => data.kind === "run" && data.date === date,
+          );
+          expect(runs).toHaveLength(done ? 2 : 1);
+          expect(runs.find((record) => record.id === id)?.data).toEqual({
+            ...run,
+            ...(edited ? { notes: "Felt heavy" } : {}),
+            ...(done ? {} : tag),
+          });
+        }
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());
@@ -3757,7 +3867,8 @@ describe("device import", () => {
           const runs = (await loadRecords(owner))
             .map(({ data }) => data)
             .filter((data) => data.kind === "run" && data.date === date);
-          expect(runs).toHaveLength(3);
+          // The closer sample is the run logged by hand.
+          expect(runs).toHaveLength(2);
           expect(runs).toContainEqual({
             kind: "run",
             date,
@@ -3771,7 +3882,7 @@ describe("device import", () => {
             date,
             distanceKm: 7,
             minutes: 40,
-            notes: "Apple Health",
+            notes: "",
             unplanned: true,
           });
         }
@@ -4135,22 +4246,24 @@ describe("device import", () => {
             id: crypto.randomUUID(),
             planSessionId,
           }));
-          for (const { id, planSessionId } of planned) {
-            const manual = await saveRecord(owner, {
-              operationId: crypto.randomUUID(),
-              id,
-              revision: 0,
-              data: {
-                kind: "run",
-                date,
-                minutes: 25,
-                distanceKm: 5,
-                notes: "Manual run",
-                planSessionId,
-              },
-            });
-            expect(manual.status).toBe("saved");
-          }
+          const logBoth = async () => {
+            for (const { id, planSessionId } of planned) {
+              const manual = await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id,
+                revision: 0,
+                data: {
+                  kind: "run",
+                  date,
+                  minutes: 25,
+                  distanceKm: 5,
+                  notes: "Manual run",
+                  planSessionId,
+                },
+              });
+              expect(manual.status).toBe("saved");
+            }
+          };
           const workouts = planned.map((_, index) => ({
             ref: ref("r", index + 1),
             name: "Running",
@@ -4174,6 +4287,8 @@ describe("device import", () => {
               outcomes: untagged.map(() => ({ code: "new" })),
             });
           }
+          // Logged after an untagged import, or before any other.
+          await logBoth();
           if (initial === "mixed") {
             const regular = await post(key, {
               data: { workouts: tagged.slice(0, 1) },
@@ -4185,7 +4300,7 @@ describe("device import", () => {
               data: { workouts: workouts.slice(1) },
             });
             expect(await extra.json()).toMatchObject({
-              outcomes: [{ code: "new" }],
+              outcomes: [{ code: "matched_existing" }],
             });
           }
           const batch =

@@ -41,7 +41,7 @@ Send up to 4 MB and 2000 samples per request. An entry that doesn't fit this sha
 
 ## Matching
 
-byo.fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. byo.fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, byo.fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in byo.fitness stay put on later syncs.
+byo.fitness remembers every sample it has seen, so resending days never creates duplicates. A weigh-in matches the date's existing weigh-in. A run matches one you entered on the same date within 5% or 100 m of its distance. If the run you entered completes a planned session or is an extra run on a day whose planned run is done, the duration also has to be within 5% or one minute. The match keeps your run's place in the plan. byo.fitness pairs each day's runs to match as many as it can, then by the closest distances, and a later import can re-pair a run you haven't changed since. When an import creates a run, byo.fitness adds the note "Apple Health". A matched run keeps its original note. Your edits and removals in byo.fitness stay put on later syncs.
 
 A walk from the iPhone matches a run you entered on the same date when the distance is within 5% or 100 m, the duration is within 5% or one minute, and no other import has matched that run. Otherwise byo.fitness saves it as a walk (`activity: "walk"` on a run record), which the owner can change to a run. Walks need records contract 21.
 
