@@ -19,7 +19,7 @@ For a training plan, choose **Copy setup prompt** in byo.fitness and paste it in
 
 | Scope             | What the assistant can do                                                                                                                |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `fitness:read`    | Read food and targets, saved meals, weigh-ins, runs, scheduled training and completed workouts, including sets and notes.                |
+| `fitness:read`    | Read food and targets, saved meals, weigh-ins, runs, walks, scheduled training and completed workouts, including sets and notes.         |
 | `fitness:write`   | Log food, save meals, record weight and runs, edit meals and remove entries. Use byo.fitness to record or correct strength workouts.     |
 | `fitness:targets` | Change daily calorie and protein targets, choose whether to track carbs, fat and fibre, and set their targets.                           |
 | `fitness:plan`    | Read your plan and planning profile, including injury and limitation notes, propose changes and set whether Apple Watch speaks run cues. |
@@ -72,7 +72,7 @@ The access column uses the part after `fitness:` in each scope. "Any" means any 
 | `fitness_update_saved_meal`   | write       | `requestId`, `id`, `revision`        | Edit a saved meal for future use.                                                                           |
 | `fitness_log_weight`          | write       | `requestId`, `weight`                | Submit a weigh-in in kg or lb. With read access this replaces the day's value.                              |
 | `fitness_log_run`             | write       | `requestId`, `minutes`, `distanceKm` | Record a completed run today or earlier.                                                                    |
-| `fitness_delete_entries`      | write       | `requestId`, `entries`               | Remove meals, saved meals, runs or weigh-ins by ID and revision.                                            |
+| `fitness_delete_entries`      | write       | `requestId`, `entries`               | Remove meals, saved meals, runs, walks or weigh-ins by ID and revision.                                     |
 | `fitness_undo_last_addition`  | write       | `requestId`                          | Remove this connection's last unchanged batch of meals, saved meals or a run.                               |
 | `fitness_update_food_targets` | targets     | `requestId`                          | Set the daily targets or tracking options you supply.                                                       |
 | `fitness_list_exercises`      | plan        | -                                    | Find catalogue exercises by name, muscle or available equipment.                                            |

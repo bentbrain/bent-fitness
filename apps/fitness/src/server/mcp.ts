@@ -576,7 +576,7 @@ export function createFitnessMcpServer(owner: string, access: AgentConnection) {
       {
         title: "Delete entries",
         description:
-          "Removes meals, saved meals, runs or weigh-ins in a single change. Fails without removing anything if an entry changed after it was read. Strength workouts are managed in the app.",
+          "Removes meals, saved meals, runs, walks or weigh-ins in a single change. Fails without removing anything if an entry changed after it was read. Strength workouts are managed in the app.",
         inputSchema: z.strictObject({
           requestId,
           entries: z

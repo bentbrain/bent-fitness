@@ -2073,12 +2073,13 @@ async function saveWithin(
   if (current?.data.kind === "settings" && data?.kind === "settings") {
     const days = movedWeekDays(current.data, data);
     if (days.length) {
-      // A workout or run has its own revision. The account lock makes this
-      // check and the settings write one decision, even across devices.
+      // A workout or run has its own revision. Walks stay out of the plan, so
+      // they don't lock a day. The account lock makes this check and the settings write one decision, even across devices.
       const [activity] = await sql`
         SELECT 1 FROM ${t.records}
         WHERE owner_id=${owner} AND deleted=false
           AND ((data->>'kind' IN ('workout','run')
+              AND data->>'activity' IS DISTINCT FROM 'walk'
               AND data->>'date' = ANY(${days}::text[]))
             OR (data->>'kind' = 'workoutCorrection'
               AND data->'replacement'->>'date' = ANY(${days}::text[])))

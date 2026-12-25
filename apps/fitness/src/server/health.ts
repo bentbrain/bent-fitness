@@ -707,7 +707,11 @@ async function decide(
   // both have about the same distance and duration, as when a run was
   // recorded on the Watch as a walk. The match keeps no measurements, so it
   // never moves to another run. A walk the owner changed to a run keeps its link.
-  const matchedRuns = new Set([...pairs.values()].map(({ id }) => id));
+  // The logged runs this import matched, or moved an earlier match to.
+  const matchedRuns = new Set([
+    ...[...pairs.values()].map(({ id }) => id),
+    ...[...moved.values()].map(({ recordId }) => recordId),
+  ]);
   for (const walk of samples.runs.filter((run) => run.walk)) {
     const sample = runKey(walk.start);
     const link = links.get(sample);

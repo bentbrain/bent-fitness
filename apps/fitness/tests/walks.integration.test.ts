@@ -258,6 +258,59 @@ test.skipIf(!configured)(
 );
 
 test.skipIf(!configured)(
+  "a walk leaves a logged run that this import moved another run to",
+  async () => {
+    const run = (hour: string, km: number) => ({
+      ...walk({ start: `2026-11-17T${hour}:00:00+10:00` }),
+      ref: `r:${crypto.randomUUID()}`,
+      name: "Running",
+      distance: { qty: km, units: "km" },
+    });
+    await logRun(30, 5);
+    await logRun(30, 5.35);
+    expect(await sync(run("06", 5.16))).toEqual(["run matched_existing"]);
+    // The closer run takes the 5 km entry, and the first moves to 5.35 km.
+    expect(
+      await sync(
+        run("09", 5),
+        walk({
+          start: "2026-11-17T17:00:00+10:00",
+          distance: { qty: 5.35, units: "km" },
+        }),
+      ),
+    ).toEqual(["run matched_existing", "walk new"]);
+    expect(await runs()).toHaveLength(3);
+  },
+);
+
+test.skipIf(!configured)(
+  "a walk leaves its day free for moving the planned session",
+  async () => {
+    await sync(walk());
+    const settings = (await loadRecords(owner)).find(
+      ({ id }) => id === settingsId,
+    );
+    if (settings?.data.kind !== "settings")
+      throw new Error("Expected the settings.");
+    const rest = { type: "rest" as const, routine: null };
+    const move = (revision: number) =>
+      saveRecord(owner, {
+        operationId: crypto.randomUUID(),
+        id: settingsId,
+        revision,
+        data: {
+          ...defaultSettings("2026-11-01", "Australia/Brisbane"),
+          dayPlans: {
+            [date]: rest,
+            "2026-11-19": { type: "run", routine: null },
+          },
+        },
+      });
+    expect(await move(settings.revision)).toMatchObject({ status: "saved" });
+  },
+);
+
+test.skipIf(!configured)(
   "a run and a walk of one distance on one day both sync",
   async () => {
     const run = {
