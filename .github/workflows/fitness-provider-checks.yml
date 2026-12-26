@@ -146,17 +146,6 @@ jobs:
           # answer: a reason, a status and timings, without IDs.
           FITNESS_LOG_SESSION_REFUSALS: "1"
         run: bunx playwright test -c playwright.provider.config.ts --shard="$SHARD/8"
-      - name: Keep what the failed checks showed
-        # Only the screenshots e2e/fixtures.ts takes. Anyone can download this
-        # repository's artifacts, and the other files Playwright leaves, such
-        # as traces and error-context.md, can hold sign-in sessions.
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: provider-failures-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: apps/fitness/test-results/*/failed-page-*.png
-          if-no-files-found: ignore
-          retention-days: 7
       - name: Remove the checks' photos from the bucket
         # Runs after failed, timed-out or cancelled checks too, while this
         # job's database still holds the photo objects' keys.
