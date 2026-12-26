@@ -1,19 +1,6 @@
 import { clerk as testing } from "@clerk/testing/playwright";
 import { z } from "zod";
 
-/**
- * `@clerk/testing` warns about each request to Clerk that fails, including one
- * the end of a test cuts off. This keeps what the warning says and leaves out
- * the request's details after it.
- */
-const warn = console.warn;
-console.warn = (...data: unknown[]) => {
-  const [text] = data;
-  if (typeof text === "string" && text.startsWith("[Clerk Testing]"))
-    warn(text.split(": ", 1)[0]);
-  else warn(...data);
-};
-
 /** How many times a request Clerk refuses with 429 is sent again. */
 const retries = 6;
 
