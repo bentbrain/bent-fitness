@@ -826,7 +826,8 @@ function RunsView({
       `${run.name} on ${formatDate(run.date)}${places[index] ? ` (${places[index]})` : ""}, ${Math.round(run.distanceKm * 100) / 100} km, ${clockWords(run.minutes * 60)}`,
   );
   return (
-    <div className="grid max-w-3xl gap-6">
+    // One column that can shrink, so a long run name truncates on a phone.
+    <div className="grid max-w-3xl grid-cols-1 gap-6">
       {pace && <KeyLifts lifts={[pace]} />}
       {records.length > 0 && <RunRecords records={records} />}
       <section aria-label="Runs">
