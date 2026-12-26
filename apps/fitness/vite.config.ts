@@ -45,5 +45,10 @@ export default defineConfig({
     serverOnlyModules(),
   ],
   resolve: { tsconfigPaths: true },
-  server: { port: 3025 },
+  server: {
+    port: 3025,
+    // The provider checks turn the error overlay off. It would cover the page
+    // after one dropped connection and block every later click.
+    hmr: { overlay: process.env.FITNESS_ERROR_OVERLAY !== "off" },
+  },
 });
