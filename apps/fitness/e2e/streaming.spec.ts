@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 import type { Page, Request } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { clerk, syntheticUserIds } from "./clerk-backend";
+import { withoutDetails } from "./signed-in-request";
 import { z } from "zod";
 import { storePlan } from "@bent/fitness-contracts/proposal";
 import {
@@ -106,7 +107,7 @@ test("the first response is the frame and the page's skeleton, and the account's
     "/history/",
     "/Workout/",
   ]) {
-    const html = await (await page.request.get(path)).text();
+    const html = await (await withoutDetails(page.request.get(path))).text();
     const body = html.slice(html.indexOf("<body"));
     // What the page draws, without the router's data.
     const markup = await page.evaluate((source) => {
@@ -985,7 +986,7 @@ test("signed out, a page that can't check the sign-in says so and the iPhone bet
 test("signed out, the first response is the whole welcome page", async ({
   page,
 }) => {
-  const html = await (await page.request.get("/")).text();
+  const html = await (await withoutDetails(page.request.get("/"))).text();
   const body = html.slice(html.indexOf("<body"));
   expect(body).toContain('id="landing-title"');
   expect(body).toContain("Your fitness,");
