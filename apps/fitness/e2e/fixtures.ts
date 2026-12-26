@@ -1,5 +1,5 @@
 import { test as base } from "@playwright/test";
-import type { BrowserContext } from "@playwright/test";
+import type { Browser, BrowserContext, TestInfo } from "@playwright/test";
 import toolbar from "../.feedback-toolbar.json" with { type: "json" };
 
 /**
@@ -51,14 +51,36 @@ async function stubFeedbackService(context: BrowserContext) {
 }
 
 /**
+ * Saves a screenshot of each page a failed check left open. CI publishes
+ * them, so they show only pages byo.fitness drew, known by the root's
+ * `data-scheme` colours. The dev server's own error page can print the request's
+ * cookies, and Chromium's can print a sign-in address.
+ */
+async function keepScreenshots(browser: Browser, info: TestInfo) {
+  if (info.status === info.expectedStatus) return;
+  const pages = browser.contexts().flatMap((context) => context.pages());
+  for (const [index, page] of pages.entries())
+    await page
+      .locator("html:has(meta[data-scheme]) > body")
+      .screenshot({
+        path: info.outputPath(`failed-page-${index + 1}.png`),
+        timeout: 5000,
+      })
+      // Another page, or one that can't be drawn, is left out.
+      .catch(() => undefined);
+}
+
+/**
  * Playwright's `test`, with every browser context the test opens, including
- * ones from `browser.newContext()`, stubbing the feedback service.
+ * ones from `browser.newContext()`, stubbing the feedback service,
+ * and with screenshots of a failed check's pages.
  */
 export const test = base.extend({
   // Playwright's UI mode reuses a context that `browser.newContext()` didn't open.
-  context: async ({ context }, use) => {
+  context: async ({ browser, context }, use, info) => {
     await stubFeedbackService(context);
     await use(context);
+    await keepScreenshots(browser, info);
   },
   browser: [
     async ({ browser }, use) => {
