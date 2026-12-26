@@ -3,6 +3,7 @@ import postgres, { type TransactionSql } from "postgres";
 import { Pool, relation } from "../src/server/db";
 import { madeInHeader } from "@bent/fitness-contracts";
 import { removeOwnerPhotoObjects } from "../src/server/photo-store";
+import { withoutDetails } from "./signed-in-request";
 
 /**
  * The database comment that marks a database as one the provider checks
@@ -35,9 +36,11 @@ export async function ownerId(page: Page) {
 
 /** The signed-in account's export, as Settings requests it. */
 export async function accountExport(page: Page) {
-  return page.request.get("/api/export", {
-    headers: { [madeInHeader]: await ownerId(page) },
-  });
+  return withoutDetails(
+    page.request.get("/api/export", {
+      headers: { [madeInHeader]: await ownerId(page) },
+    }),
+  );
 }
 
 /**

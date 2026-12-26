@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { clerk, syntheticUserIds } from "./clerk-backend";
+import { withoutDetails } from "./signed-in-request";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -712,7 +713,9 @@ test("the Appearance setting switches light and dark and the server keeps it", a
     "background-color",
     "rgb(16, 21, 26)",
   );
-  const html = await (await page.request.get("/settings")).text();
+  const html = await (
+    await withoutDetails(page.request.get("/settings"))
+  ).text();
   expect(html).toMatch(/<html lang="en" class="dark">/);
   await page.reload();
   await expect(page.locator("[data-slot=sync-state]")).toHaveText("Saved");
@@ -1717,7 +1720,7 @@ test("settings confirm saves, explain errors, warn before losing edits and expor
   // of its body.
   await page.route("**/api/export", async (route) =>
     route.fulfill({
-      response: await route.fetch(),
+      response: await withoutDetails(route.fetch()),
       contentType: "application/json",
       body: '{"records":[',
     }),
@@ -4181,12 +4184,12 @@ test("a replayed save of a weigh-in removed elsewhere stays removed when the nex
   let refused = 0;
   await page.route("**/_serverFn/**", async (route) => {
     if (route.request().method() === "POST") {
-      const response = await route.fetch();
+      const response = await withoutDetails(route.fetch());
       sent = true;
       return route.fulfill({ response });
     }
     if (!sent) return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const text = await response.text();
     if (text.includes('"records"') && text.includes('"owner"')) {
       refused += 1;
@@ -4294,14 +4297,14 @@ async function olderReplies(page: Page, fields: readonly string[]) {
   let sent = false;
   await page.route("**/_serverFn/**", async (route) => {
     if (route.request().method() === "POST") {
-      const response = await route.fetch();
+      const response = await withoutDetails(route.fetch());
       sent = true;
       const reply = withoutFields(await response.text(), fields);
       if (reply.removed) counts.stripped += 1;
       return route.fulfill({ response, body: reply.text });
     }
     if (!sent) return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const text = await response.text();
     if (text.includes('"records"') && text.includes('"owner"')) {
       counts.refused += 1;
@@ -4473,7 +4476,7 @@ test("a page whose first load failed loads again by itself once back online, and
   let refused = 0;
   await page.route("**/_serverFn/**", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const text = await response.text();
     if (text.includes('"records"') && text.includes('"owner"')) {
       refused += 1;
@@ -4791,7 +4794,7 @@ test("a save Fitness kept but whose reply was lost is sent again with its operat
     if (!isSave(request.url())) return route.fallback();
     sent.push(request.postData() ?? "");
     if (sent.length > 1) return route.continue();
-    await route.fetch();
+    await withoutDetails(route.fetch());
     await route.abort();
   });
   await page.getByLabel("Date (weigh-in)", { exact: true }).fill("2026-01-05");
@@ -4836,7 +4839,7 @@ test("a page answered by a deployment from before records contract 5 asks to be 
   let stripped = 0;
   await page.route("**/_serverFn/**", async (route) => {
     if (!isLoad(route.request().url())) return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const reply = withoutFields(await response.text(), ["contract"]);
     stripped += reply.removed;
     return route.fulfill({ response, body: reply.text });
@@ -4863,7 +4866,7 @@ test("a save answered by a deployment from before records contract 5 asks to rel
       return route.continue({ postData: body.text });
     }
     if (!isLoad(request.url())) return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const reply = withoutFields(await response.text(), ["contract"]);
     counts.loads += reply.removed;
     return route.fulfill({ response, body: reply.text });
@@ -4906,7 +4909,7 @@ async function holdSaveReply(page: Page) {
   await page.route("**/_serverFn/**", async (route) => {
     const url = route.request().url();
     if (isSave(url) && state.held === 0) {
-      const response = await route.fetch();
+      const response = await withoutDetails(route.fetch());
       const body = await response.text();
       state.held += 1;
       await released;
@@ -5056,7 +5059,7 @@ test("accepting a proposal while a replayed save is in flight shows the newer lo
   await page.route("**/_serverFn/**", async (route) => {
     if (!serverFn(route.request().url())?.startsWith("decidePlanProposal_"))
       return route.fallback();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const body = await response.text();
     deciding += 1;
     await decided;
@@ -5173,7 +5176,7 @@ test("while Fitness stores contract 4, a guide says an exercise contract 5 added
   let changed = 0;
   await page.route("**/_serverFn/**", async (route) => {
     if (!isLoad(route.request().url())) return route.continue();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const reply = withContract(await response.text(), 4);
     changed += reply.changed;
     return route.fulfill({ response, body: reply.text });

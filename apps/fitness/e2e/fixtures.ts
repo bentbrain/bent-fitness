@@ -3,6 +3,20 @@ import type { BrowserContext } from "@playwright/test";
 import toolbar from "../.feedback-toolbar.json" with { type: "json" };
 
 /**
+ * `@clerk/testing` warns about each request to Clerk that fails, including one
+ * the end of a test cuts off. This keeps what the warning says and leaves out
+ * the request's details after it. It lives here because every spec uses this
+ * file's `test`, and each worker loads its own copy of the library.
+ */
+const warn = console.warn;
+console.warn = (...data: unknown[]) => {
+  const [text] = data;
+  if (typeof text === "string" && text.startsWith("[Clerk Testing]"))
+    warn(text.split(": ", 1)[0]);
+  else warn(...data);
+};
+
+/**
  * Keeps browser checks away from the hosted feedback service. Its panel and
  * API run as server functions, and each page load would call them, so e2e
  * runs must not reach the production feedback service. The loader script is
