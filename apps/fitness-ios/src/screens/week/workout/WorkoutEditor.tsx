@@ -40,9 +40,16 @@ import { useWorkoutHeader } from "./WorkoutHeader";
 import { alertShownAsBanner, endWorkoutActivity, useLoggerShowing, useTimerBanners } from "./useWorkoutActivity";
 import { draftBackend, useWorkoutInputs } from "./useWorkoutInputs";
 
+/** Keeps the iPhone awake while it is drawn. */
+function StayAwake() {
+  useKeepAwake("bent-fitness-workout");
+  return null;
+}
+
 /**
  * The logger for a workout in progress: timers, every exercise and set,
- * notes, finishing and discarding. The screen stays awake while it is open.
+ * notes, finishing and discarding. The iPhone stays awake while it is on
+ * screen.
  * The account keeps the Live Activity in step with the workout.
  */
 export function WorkoutEditor({
@@ -60,7 +67,6 @@ export function WorkoutEditor({
   onFinish: () => void;
   onDiscard: () => void;
 }) {
-  useKeepAwake("bent-fitness-workout");
   // Behind another tab the logger stays mounted; see `bannerGivesCue`.
   const focused = useIsFocused();
   useLoggerShowing(focused);
@@ -324,6 +330,7 @@ export function WorkoutEditor({
 
   return (
     <View className="flex-1 bg-screen">
+      {focused ? <StayAwake /> : null}
       <Screen
         testID="screen-workout"
         // At the accessibility text sizes the timer would fill the screen, so it scrolls with the sets.
