@@ -40,6 +40,7 @@ import {
   readDeviceExport,
   readHealthExport,
   sameActivity,
+  sameRun,
 } from "./health-export";
 import type { DeviceEntry } from "./health-export";
 import { checkDeviceReply } from "./device-reply";
@@ -95,10 +96,11 @@ const runMetrics = (date: string, minutes: number, distanceKm: number) =>
 /**
  * Decides each new weigh-in and run in an open import and saves the result.
  *
- * A sample becomes a new entry or matches an existing one. Planned runs need
- * session metadata and an unambiguous match. Runs without a session can match
- * by distance on the same date. Each entered run matches at most one sample,
- * and later syncs preserve any edits or removals made in Fitness.
+ * A sample becomes a new entry or matches an existing one. Watch runs with
+ * session metadata need an unambiguous match. A run without it matches a run
+ * on the same date by distance, and by duration too when the entered run is
+ * linked to a session or unplanned. Each entered run matches at most one
+ * sample, and later syncs preserve any edits or removals made in Fitness.
  */
 async function decide(
   change: HealthChange,
@@ -218,7 +220,8 @@ async function decide(
   // Runs in Fitness, and the Health links that point to them. A match to an
   // entered run that is unchanged since can move to another entered run, or
   // give way to a closer new match, in which case its Health run is saved
-  // as a new run. Other links stay as they are.
+  // as a new run. Other links stay as they are, including a match to a
+  // run that completes a session.
   const entered = records.filter(
     (r) => r.data.kind === "run" && !isWalk(r.data),
   );
@@ -242,7 +245,6 @@ async function decide(
       record?.revision === l.revision &&
       record.data.kind === "run" &&
       !record.data.planSessionId &&
-      !record.data.unplanned &&
       record.data.date === l.date
     );
   });
@@ -559,27 +561,37 @@ async function decide(
     const held = movable.filter(
       (l) => l.date === date && !taggedRuns.has(l.sample),
     );
-    // A result assigned to a session is only available to the plan-aware pass.
-    // This also holds when untagged samples arrive before the Watch metadata.
     const candidates = entered.filter(
       (r) =>
         r.data.kind === "run" &&
         live.has(r.id) &&
         r.data.date === date &&
-        !r.data.planSessionId &&
-        !r.data.unplanned &&
         (!claimsByRecord.has(r.id) || held.some((l) => l.recordId === r.id)),
     );
     const today = unlinked.filter((r) => r.date === date);
     const result = assignRuns(
-      [...held.map((l) => ({ distanceKm: l.distanceKm ?? 0 })), ...today],
+      [
+        ...held.map((l) => ({
+          distanceKm: l.distanceKm ?? 0,
+          minutes: l.minutes ?? 0,
+        })),
+        ...today,
+      ],
       candidates.map((r) => ({
         distanceKm: r.data.kind === "run" ? r.data.distanceKm : 0,
+        minutes: r.data.kind === "run" ? r.data.minutes : 0,
+        planned:
+          r.data.kind === "run" &&
+          Boolean(r.data.planSessionId || r.data.unplanned),
       })),
       held.map((l) => {
         const index = candidates.findIndex((r) => r.id === l.recordId);
         return index >= 0 ? index : null;
       }),
+      // A day's planned and extra runs can share a distance, so a match to
+      // one has to agree on duration too.
+      (run, entry) =>
+        entry.planned ? sameActivity(run, entry) : sameRun(run, entry),
     );
     for (const [i, l] of held.entries()) {
       const j = result[i];

@@ -17,6 +17,7 @@ import {
   syntheticOwner,
 } from "./clerk-fake";
 import { isolatedSchema } from "./isolated-schema";
+import type { Entity } from "@bent/fitness-contracts/domain";
 import type { RunDetails } from "@bent/fitness-contracts/run-details";
 
 const fake = installClerkFake();
@@ -2835,7 +2836,7 @@ describe("device import", () => {
     },
   );
   test.skipIf(!configured)(
-    "keeps an untagged Health run from claiming a result linked to a plan",
+    "matches an untagged Health run to the same run logged for a planned session",
     async () => {
       const sameBatchDate = "2026-11-20";
       const splitBatchDate = "2026-11-13";
@@ -2904,19 +2905,29 @@ describe("device import", () => {
           for (const workouts of batches) {
             const response = await post(key, { data: { workouts } });
             expect(await response.json()).toMatchObject({
-              outcomes: workouts.map(() => ({ code: "new" })),
+              outcomes: workouts.map((workout) => ({
+                code: workout === untagged ? "matched_existing" : "new",
+              })),
             });
           }
           for (const workout of [untagged, tagged]) {
             const replay = await post(key, { data: { workouts: [workout] } });
             expect(await replay.json()).toMatchObject({
-              outcomes: [{ code: "already_imported" }],
+              outcomes: [
+                {
+                  code:
+                    workout === untagged
+                      ? "matched_existing"
+                      : "already_imported",
+                },
+              ],
             });
           }
           const runs = (await loadRecords(owner)).filter(
             ({ data }) => data.kind === "run" && data.date === date,
           );
-          expect(runs).toHaveLength(3);
+          // Two Health runs, one of them also logged by hand.
+          expect(runs).toHaveLength(2);
           expect(runs.map(({ data }) => data)).toContainEqual({
             kind: "run",
             date,
@@ -3094,6 +3105,14 @@ describe("device import", () => {
           data: { workouts: [sample(6, manualDate, 8, 45)] },
         });
         expect(await copy.json()).toMatchObject({
+          outcomes: [{ code: "matched_existing" }],
+        });
+        expect(await runs(manualDate)).toEqual(before);
+        // As far but much slower, so it's a different run.
+        const slower = await post(key, {
+          data: { workouts: [sample(7, manualDate, 8, 60)] },
+        });
+        expect(await slower.json()).toMatchObject({
           outcomes: [{ code: "new" }],
         });
         expect(await runs(manualDate)).toEqual({
@@ -3116,6 +3135,118 @@ describe("device import", () => {
           week: { done: 2, planned: 2, plannedDone: 1 },
           unplanned: 1,
         });
+      } finally {
+        await separate.drop();
+        setDatabaseForTests(isolated.pool());
+      }
+    },
+  );
+  test.skipIf(!configured)(
+    "imports a run logged by hand once and keeps separate runs apart",
+    async () => {
+      const separate = isolatedSchema("fitness_logged_run_import", {
+        database: true,
+      });
+      await separate.create();
+      try {
+        await applySchema(database());
+        await raiseStored(new Pool(separate.pool(), separate.schema), 7, null);
+        const put = async (data: Entity, id: string, revision = 0) =>
+          expect(
+            (
+              await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id,
+                revision,
+                data,
+              })
+            ).status,
+          ).toBe("saved");
+        await put(defaultSettings("2026-10-26", timezone), settingsId);
+        const key = await deviceKey();
+        const planned = { planSessionId: regularSessionId };
+        const log = async (date: string, plan: object, distanceKm = 8) => {
+          const id = crypto.randomUUID();
+          const run = {
+            kind: "run" as const,
+            date,
+            distanceKm,
+            minutes: distanceKm * 6,
+            notes: "By hand",
+            ...plan,
+          };
+          await put(run, id);
+          return { id, data: run };
+        };
+        const recording = (
+          n: number,
+          date: string,
+          km: number,
+          min: number,
+        ) => ({
+          ref: ref("r", n),
+          name: "Running",
+          start: `${date}T${String(n % 24).padStart(2, "0")}:00:00+10:00`,
+          duration: min * 60,
+          distance: { qty: km, units: "km" },
+        });
+        const send = async (codes: string[], ...workouts: object[]) => {
+          const response = await post(key, { data: { workouts } });
+          expect(await response.json()).toMatchObject({
+            outcomes: codes.map((code) => ({ code })),
+          });
+        };
+        const runsOn = async (date: string) =>
+          (await loadRecords(owner)).flatMap(({ id, data }) =>
+            data.kind === "run" && data.date === date ? [{ id, data }] : [],
+          );
+        const matched = "matched_existing";
+
+        // Tuesdays, which the default schedule plans as one run. The day's
+        // planned run and an extra one, with the recordings in either order.
+        for (const [index, date] of ["2026-10-27", "2026-11-03"].entries()) {
+          const session = await log(date, planned, 5);
+          const extra = await log(date, { unplanned: true });
+          const recordings = [
+            recording(30 + index, date, 5.04, 30.3),
+            recording(32 + index, date, 8.06, 48.4),
+          ];
+          if (index) recordings.reverse();
+          for (const workout of recordings) await send([matched], workout);
+          await send([matched, matched], ...recordings);
+          const runs = await runsOn(date);
+          expect(runs).toHaveLength(2);
+          expect(runs).toEqual(expect.arrayContaining([session, extra]));
+          // The same distances run much slower are other runs.
+          await send(
+            ["new", "new"],
+            recording(34 + index, date, 5, 40),
+            recording(36 + index, date, 8, 60),
+          );
+          expect(await runsOn(date)).toHaveLength(4);
+        }
+
+        // The recording matched to a planned run keeps it when its Watch
+        // session arrives later and when a closer recording follows.
+        const kept = "2026-11-10";
+        const session = await log(kept, planned);
+        const own = recording(38, kept, 8.1, 48);
+        await send([matched], own);
+        await send([matched], { ...own, ...planned });
+        await send(["new"], recording(39, kept, 8, 48));
+        await send([matched], own);
+        expect(await runsOn(kept)).toHaveLength(2);
+        expect(await runsOn(kept)).toContainEqual(session);
+
+        // A run logged after its recording was imported stays its own entry,
+        // and sending the recording again adds nothing.
+        const later = "2026-11-17";
+        const first = recording(40, later, 8.06, 48.4);
+        await send(["new"], first);
+        const logged = await log(later, planned);
+        await send(["already_imported"], first);
+        expect(await runsOn(later)).toHaveLength(2);
+        expect(await runsOn(later)).toContainEqual(logged);
       } finally {
         await separate.drop();
         setDatabaseForTests(isolated.pool());
@@ -3757,7 +3888,8 @@ describe("device import", () => {
           const runs = (await loadRecords(owner))
             .map(({ data }) => data)
             .filter((data) => data.kind === "run" && data.date === date);
-          expect(runs).toHaveLength(3);
+          // The closer sample is the run logged by hand.
+          expect(runs).toHaveLength(2);
           expect(runs).toContainEqual({
             kind: "run",
             date,
@@ -3771,7 +3903,7 @@ describe("device import", () => {
             date,
             distanceKm: 7,
             minutes: 40,
-            notes: "Apple Health",
+            notes: "",
             unplanned: true,
           });
         }
@@ -4135,22 +4267,24 @@ describe("device import", () => {
             id: crypto.randomUUID(),
             planSessionId,
           }));
-          for (const { id, planSessionId } of planned) {
-            const manual = await saveRecord(owner, {
-              operationId: crypto.randomUUID(),
-              id,
-              revision: 0,
-              data: {
-                kind: "run",
-                date,
-                minutes: 25,
-                distanceKm: 5,
-                notes: "Manual run",
-                planSessionId,
-              },
-            });
-            expect(manual.status).toBe("saved");
-          }
+          const logBoth = async () => {
+            for (const { id, planSessionId } of planned) {
+              const manual = await saveRecord(owner, {
+                operationId: crypto.randomUUID(),
+                id,
+                revision: 0,
+                data: {
+                  kind: "run",
+                  date,
+                  minutes: 25,
+                  distanceKm: 5,
+                  notes: "Manual run",
+                  planSessionId,
+                },
+              });
+              expect(manual.status).toBe("saved");
+            }
+          };
           const workouts = planned.map((_, index) => ({
             ref: ref("r", index + 1),
             name: "Running",
@@ -4174,6 +4308,8 @@ describe("device import", () => {
               outcomes: untagged.map(() => ({ code: "new" })),
             });
           }
+          // Logged after an untagged import, or before any other.
+          await logBoth();
           if (initial === "mixed") {
             const regular = await post(key, {
               data: { workouts: tagged.slice(0, 1) },
@@ -4185,7 +4321,7 @@ describe("device import", () => {
               data: { workouts: workouts.slice(1) },
             });
             expect(await extra.json()).toMatchObject({
-              outcomes: [{ code: "new" }],
+              outcomes: [{ code: "matched_existing" }],
             });
           }
           const batch =
