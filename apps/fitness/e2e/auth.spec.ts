@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 import type { Page, Request, Route } from "@playwright/test";
 import { clerkSetup, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { clerk, clerkBackend, syntheticUserIds } from "./clerk-backend";
+import { withoutDetails } from "./signed-in-request";
 import { mkdir } from "node:fs/promises";
 import {
   accountExport,
@@ -260,7 +261,7 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   });
   await expect(photo).toBeVisible();
   const photoUrl = await lastPhotoRead();
-  const ownPhoto = await page.request.get(photoUrl);
+  const ownPhoto = await withoutDetails(page.request.get(photoUrl));
   expect(ownPhoto.status()).toBe(200);
   expect(ownPhoto.headers()["cache-control"]).toContain("no-store");
   const ownExport = await accountExport(page);
@@ -279,13 +280,15 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
     throw new Error("Missing server write for CSRF verification.");
   expect(
     (
-      await page.request.post(lastWrite.url, {
-        headers: {
-          Origin: "https://example.invalid",
-          "Content-Type": "application/json",
-        },
-        data: lastWrite.body,
-      })
+      await withoutDetails(
+        page.request.post(lastWrite.url, {
+          headers: {
+            Origin: "https://example.invalid",
+            "Content-Type": "application/json",
+          },
+          data: lastWrite.body,
+        }),
+      )
     ).status(),
   ).toBe(403);
   const contextA2 = await browser.newContext({
@@ -484,17 +487,23 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
   await expect(onboarding(pageB)).toBeVisible();
   // The photo's URL names the account it was shown for, so B's request is
   // refused. Under B's own account no such photo exists.
-  expect((await pageB.request.get(photoUrl)).status()).toBe(409);
+  expect((await withoutDetails(pageB.request.get(photoUrl))).status()).toBe(
+    409,
+  );
   const photoForB = new URL(photoUrl, appOrigin());
   photoForB.searchParams.set("owner", await ownerId(pageB));
-  expect((await pageB.request.get(photoForB.href)).status()).toBe(404);
+  expect(
+    (await withoutDetails(pageB.request.get(photoForB.href))).status(),
+  ).toBe(404);
   const otherExport = z
     .object({ records: z.array(z.unknown()), photos: z.array(z.unknown()) })
     .parse(await (await accountExport(pageB)).json());
   expect(otherExport.records).toHaveLength(0);
   expect(otherExport.photos).toHaveLength(0);
   await clerk.signOut({ page: pageB });
-  expect((await pageB.request.get(photoUrl)).status()).toBe(403);
+  expect((await withoutDetails(pageB.request.get(photoUrl))).status()).toBe(
+    403,
+  );
   await clerk.signIn({
     page: pageB,
     emailAddress: "fitness-denied+clerk_test@example.com",
@@ -506,7 +515,9 @@ test("real accounts sync workout drafts, food and weight and isolate photos and 
       { exact: true },
     ),
   ).toBeVisible();
-  expect((await pageB.request.get("/api/export")).status()).toBe(403);
+  expect(
+    (await withoutDetails(pageB.request.get("/api/export"))).status(),
+  ).toBe(403);
   await contextB.close();
 });
 
@@ -594,7 +605,7 @@ test("an account without access gets none of its saved settings in the page", as
     await sql`INSERT INTO ${t.records}(owner_id,id,revision,data) VALUES(${owner},${settingsId},1,${sql.json({ ...defaultSettings("2026-01-05", "UTC"), goal })}) ON CONFLICT DO NOTHING`;
   });
   try {
-    const html = await (await page.request.get("/")).text();
+    const html = await (await withoutDetails(page.request.get("/"))).text();
     expect(html).not.toContain(goal);
     await page.reload();
     await expect(
@@ -1231,7 +1242,7 @@ test("the deletion page shows none of an account's deletion until Clerk in the b
   // that the account's deletion is under way, which the browser acts on only
   // once Clerk confirms the session it was read for.
   for (const path of ["/", "/delete-account"]) {
-    const html = await (await page.request.get(path)).text();
+    const html = await (await withoutDetails(page.request.get(path))).text();
     expect(html).not.toContain("were deleted");
     expect(html).not.toMatch(/pendingOwner|recovered/);
   }
@@ -1295,7 +1306,9 @@ test("a deletion link from the iPhone shows its deletion signed out, and the ser
     baseURL: new URL(page.url()).origin,
   });
   try {
-    const html = await (await signedOut.request.get(link)).text();
+    const html = await (
+      await withoutDetails(signedOut.request.get(link))
+    ).text();
     expect(html).not.toContain("were deleted");
     expect(html).not.toMatch(/pendingOwner|recovered/);
     const handoff = await signedOut.newPage();
@@ -2304,7 +2317,7 @@ test("an export started in one account never downloads after another signs in", 
   await page.route("**/api/export", async (route) => {
     if (held) return route.continue();
     held = route.request();
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const body = await response.text();
     heldReply = {
       status: response.status(),
@@ -2369,7 +2382,7 @@ test("a save Fitness kept while the account switched, and one queued behind it, 
     const name = serverFn(route.request().url()) ?? "";
     if (!name.startsWith("save_") || held) return route.continue();
     held = true;
-    const response = await route.fetch();
+    const response = await withoutDetails(route.fetch());
     const body = await response.text();
     responseStatus = response.status();
     await released;
