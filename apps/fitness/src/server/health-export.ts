@@ -511,9 +511,10 @@ export function readDeviceExport(
 }
 
 /**
- * Whether a run logged in Fitness and a Health walk are one activity, such as
- * a run recorded on the Watch as a walk. Both the distance and the duration
- * have to be about the same, since a run and a walk can share a distance.
+ * Whether a run logged in Fitness and a Health run or walk are one activity,
+ * such as a run recorded on the Watch as a walk. Both the distance and the
+ * duration have to be about the same, since two activities on one day can
+ * share a distance.
  */
 export function sameActivity(
   a: { distanceKm: number; minutes: number },
@@ -542,15 +543,16 @@ type Distance = { distanceKm: number };
  * used at most once. The pairing matches as many runs as possible, then has
  * the smallest total distance difference, then keeps the most pairs from
  * earlier syncs, which `initial` gives. An earlier pair can move to another
- * entered run or give way to a closer match. Returns the entered index for
- * each Health run, or null.
+ * entered run or give way to a closer match. `same` says which runs can pair.
+ * Returns the entered index for each Health run, or null.
  *
  * This is a minimum-cost maximum flow, found with successive shortest paths.
  */
-export function assignRuns(
-  health: Distance[],
-  entered: Distance[],
+export function assignRuns<Run extends Distance, Entered extends Distance>(
+  health: Run[],
+  entered: Entered[],
   initial: (number | null)[] = [],
+  same: (run: Run, entry: Entered) => boolean = sameRun,
 ) {
   const pick: (number | null)[] = health.map(() => null);
   const n = health.length;
@@ -574,7 +576,7 @@ export function assignRuns(
     const held = initial[i] ?? null;
     add(source, 1 + i, 0);
     entered.forEach((other, j) => {
-      if (held !== j && !sameRun(run, other)) return;
+      if (held !== j && !same(run, other)) return;
       const gap = Math.abs(run.distanceKm - other.distanceKm);
       add(1 + i, 1 + n + j, gap + (held === j ? 0 : change));
     });
