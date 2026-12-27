@@ -20,6 +20,7 @@ let package = Package(
         "Watch/RunAltimeter.swift",
         "Watch/RunCues.swift",
         "Watch/RunEffortView.swift",
+        "Watch/RunMirror.swift",
         "Watch/RunRoute.swift",
         "Watch/RunSpeech.swift",
         "Watch/RunWorkoutView.swift",
@@ -30,6 +31,7 @@ let package = Package(
         "Watch/WatchLogbook.swift",
       ],
       sources: [
+        "Watch/CueRoutes.swift", "Shared/CueFrame.swift",
         "Watch/RunEffort.swift", "Watch/RunElevation.swift", "Watch/RunIdle.swift", "Watch/RunProgress.swift",
         "Watch/RunSplits.swift",
         "Watch/RunStartCheck.swift", "Watch/RunStepCountdown.swift", "Watch/RunWeather.swift",

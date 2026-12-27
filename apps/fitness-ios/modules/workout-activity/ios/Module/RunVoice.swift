@@ -68,6 +68,11 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
   /// Seconds this iPhone stays running after the Watch wakes it for the next cue.
   /// Kept under iOS's ~30s background task budget so each wake cleanly renews before expiry.
   private static let readySeconds = 25.0
+  /// Seconds a run holds this iPhone ready after the Watch's last wake. The Watch
+  /// sends none while the run is paused.
+  static let runHoldSeconds = 600.0
+  /// Seconds the hold lasts once the run ends.
+  private static let finishHoldSeconds = 30.0
   /// Seconds the chosen voice is kept before checking for a newly downloaded one.
   private static let voiceLifetime = 600.0
   /// Seconds an offered cue waits for the Watch to hand it over.
@@ -100,6 +105,10 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
   private var legacyFollowUp: (text: String, at: Double)?
   private var queued: [Cue] = []
   private var releaseWork: DispatchWorkItem?
+  /// Plays silence while Apple Watch records a run. See `hold(for:)`.
+  private var holdPlayer: AVAudioPlayer?
+  /// Ends the hold. Nil while no run needs one.
+  private var holdWork: DispatchWorkItem?
   private var retryWork: DispatchWorkItem?
   private var voice: (choice: AVSpeechSynthesisVoice?, chosenAt: Date)?
   private let log = Logger(subsystem: "build.bent.fitness", category: "runCues")
@@ -187,6 +196,64 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
     readyTask = .invalid
   }
 
+  /// Keeps this iPhone running for `seconds`, so cues the Watch sends through the
+  /// mirrored run arrive as they are sent. iOS suspends the app soon after the Watch's
+  /// last message otherwise, and HealthKit then holds messages for minutes. The audio
+  /// session stays active with silence that mixes with other audio and never ducks it.
+  func hold(for seconds: Double) {
+    queue.async {
+      self.holdWork?.cancel()
+      let work = DispatchWorkItem { [weak self] in self?.endHold() }
+      self.holdWork = work
+      self.queue.asyncAfter(deadline: .now() + seconds, execute: work)
+      self.playHold()
+    }
+  }
+
+  /// Shortens a hold once its run ends, with time left for the closing cue.
+  func finishHold() {
+    queue.async {
+      guard self.holdWork != nil else { return }
+      self.hold(for: Self.finishHoldSeconds)
+    }
+  }
+
+  private func playHold() {
+    // A cue keeps the session active itself, and `releaseAudioNow` starts the silence again after it.
+    guard holdWork != nil, holdPlayer?.isPlaying != true, current == nil, retrying == nil else { return }
+    do {
+      try audio.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers])
+      try audio.setActive(true)
+      let player = try holdPlayer ?? AVAudioPlayer(data: Self.silence)
+      player.numberOfLoops = -1
+      holdPlayer = player
+      if !player.play() { log.error("Couldn't keep iPhone ready for the run: the silence didn't start") }
+    } catch {
+      log.error("Couldn't keep iPhone ready for the run: \(error.localizedDescription, privacy: .public)")
+    }
+  }
+
+  private func endHold() {
+    holdWork?.cancel()
+    holdWork = nil
+    guard holdPlayer != nil else { return }
+    if current == nil, retrying == nil { releaseAudioNow() }
+    holdPlayer = nil
+  }
+
+  /// One second of silence as a WAV file: 8 kHz, mono, 16-bit.
+  private static let silence: Data = {
+    let samples = 8_000
+    func bytes<Value: FixedWidthInteger>(_ value: Value) -> Data {
+      withUnsafeBytes(of: value.littleEndian) { Data($0) }
+    }
+    var wav = Data("RIFF".utf8) + bytes(UInt32(36 + samples * 2)) + Data("WAVEfmt ".utf8)
+    wav += bytes(UInt32(16)) + bytes(UInt16(1)) + bytes(UInt16(1))
+    wav += bytes(UInt32(8_000)) + bytes(UInt32(16_000)) + bytes(UInt16(2)) + bytes(UInt16(16))
+    wav += Data("data".utf8) + bytes(UInt32(samples * 2)) + Data(count: samples * 2)
+    return wav
+  }()
+
   private func beginCoachingTask() {
     DispatchQueue.main.async {
       MainActor.assumeIsolated {
@@ -211,6 +278,8 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
 
   @objc private func handleMediaReset() {
     queue.async {
+      // The reset invalidates the player too.
+      self.holdPlayer = nil
       self.stopOnQueue(returning: true)
       Self.prepareCategory()
     }
@@ -218,10 +287,13 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
 
   @objc private func handleInterruption(_ notification: Notification) {
     guard let typeRaw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-      let type = AVAudioSession.InterruptionType(rawValue: typeRaw),
-      type == .began
+      let type = AVAudioSession.InterruptionType(rawValue: typeRaw)
     else { return }
     queue.async {
+      guard type == .began else {
+        self.playHold()
+        return
+      }
       if self.current != nil || self.retrying != nil || !self.queued.isEmpty {
         self.stopOnQueue(returning: true)
       }
@@ -261,6 +333,8 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
   /// hand-over or status request sends the cue back to the Watch.
   func offerAccepted(id: String, text: String, at: Double, announcement: Bool, anyOutput: Bool) {
     queue.async {
+      // The Watch sends each message over two routes, so the same offer can arrive twice.
+      guard self.offered[id] == nil, self.handedOver[id] == nil else { return }
       guard !self.registerOffer(id: id, text: text, at: at, announcement: announcement, anyOutput: anyOutput) else {
         return
       }
@@ -320,12 +394,15 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
 
   /// Answers what became of a cue whose hand-over answer the Watch didn't receive:
   /// true or false once known, or nil when this iPhone can't account for it, for
-  /// example after it restarted. An offer still waiting can't be handed over afterwards.
+  /// example after it restarted. An offer still waiting goes back to the Watch for good,
+  /// so a copy of it that arrives later by the other route can't play here.
   func status(id: String, spoken: @escaping (Bool?) -> Void) {
     queue.async {
       if let cue = self.handedOver[id] {
         cue.wait(spoken)
-      } else if self.offered.removeValue(forKey: id) != nil {
+      } else if let cue = self.offered.removeValue(forKey: id) {
+        cue.answer(false)
+        self.handedOver[id] = cue
         spoken(false)
       } else {
         spoken(nil)
@@ -370,6 +447,11 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
     retryWork = nil
     let pendingRetry = retrying
     retrying = nil
+    // Settled, so a copy that arrives later by the other route can't play here.
+    for (id, cue) in offered {
+      cue.answer(false)
+      handedOver[id] = cue
+    }
     offered = [:]
     legacyFollowUp = nil
     let waiting = queued
@@ -469,10 +551,12 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
   }
 
   private func releaseAudioNow() {
+    holdPlayer?.stop()
     // Keep `.playback` without `.duckOthers` so other audio unducks cleanly and
     // route detection stays accurate for the next cue.
     try? audio.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers])
     try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+    playHold()
     endCoachingTask()
   }
 

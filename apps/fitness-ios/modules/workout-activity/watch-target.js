@@ -6,6 +6,7 @@ const { separateSharedSources } = require("./build-files");
 const targetName = "FitnessWatch";
 const assets = "Assets.xcassets";
 const sourcePaths = [
+  "CueRoutes.swift",
   "FitnessWatchApp.swift",
   "WatchConnection.swift",
   "WorkoutSnapshot.swift",
@@ -16,6 +17,7 @@ const sourcePaths = [
   "RunEffortView.swift",
   "RunElevation.swift",
   "RunIdle.swift",
+  "RunMirror.swift",
   "RunProgress.swift",
   "RunRoute.swift",
   "RunSpeech.swift",
@@ -29,6 +31,7 @@ const sourcePaths = [
   "StrengthSessionState.swift",
   "StrengthWorkout.swift",
   "WatchHold.swift",
+  "../Shared/CueFrame.swift",
   "../Shared/CueVoice.swift",
   "../Shared/FitnessPalette.swift",
   "../Shared/FoodRingLaps.swift",

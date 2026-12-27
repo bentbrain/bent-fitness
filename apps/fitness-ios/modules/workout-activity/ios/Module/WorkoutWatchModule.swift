@@ -74,6 +74,12 @@ final class WorkoutWatchBridge: NSObject, @unchecked Sendable {
   @MainActor private var refreshBackgroundTask = UIBackgroundTaskIdentifier.invalid
   private let log = Logger(subsystem: "build.bent.fitness", category: "watchBridge")
   private let health = HKHealthStore()
+  /// A `CueMirror`, from iOS 17.
+  private var cueMirror: AnyObject?
+  /// When the Watch sent the latest cancel, which can arrive over two routes.
+  private var cancelledAt = 0.0
+  /// When the Watch sent the newest cue this iPhone accepted.
+  private var offeredAt = 0.0
   private static let voiceKey = "watchRunVoiceScope"
   private var voiceScope = UserDefaults.standard.string(forKey: voiceKey)
   private struct PublishedRun {
@@ -110,6 +116,14 @@ final class WorkoutWatchBridge: NSObject, @unchecked Sendable {
     WCSession.default.delegate = self
     WCSession.default.activate()
     RunVoice.prepareCategory()
+    if #available(iOS 17.0, *), cueMirror == nil {
+      cueMirror = CueMirror(health: health, ended: RunVoice.shared.finishHold) { [weak self] message, reply in
+        self?.queue.async {
+          guard let self, !self.answerRunCue(message, route: "mirrored run", reply: reply) else { return }
+          reply([:])
+        }
+      }
+    }
   }
 
   func listen(_ listener: ((String, String?) -> Void)?) {
@@ -472,10 +486,12 @@ extension WorkoutWatchBridge: WCSessionDelegate {
   ///   or nothing when this iPhone can't account for the cue.
   /// - `runCue`: an empty cue stops speech. A cue from an earlier Watch release,
   ///   which leaves every cue to iPhone, plays here.
+  /// Messages arrive through Watch Connectivity, the mirrored run or both, so
+  /// answering one twice must change nothing.
   /// Cues belong to the run the runner opened on this iPhone, so their scope must
   /// match the published snapshot.
   private func answerRunCue(
-    _ message: [String: Any], session: WCSession, reply: @escaping ([String: Any]) -> Void
+    _ message: [String: Any], route: String, reply: @escaping ([String: Any]) -> Void
   ) -> Bool {
     let offer = message["runCueOffer"] as? String
     let cue = message["runCue"] as? String
@@ -491,7 +507,7 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       if hasPublishedSnapshot {
         return publishedVoiceScope == scope
       }
-      if let contextJson = session.applicationContext["snapshot"] as? String, !contextJson.isEmpty {
+      if let contextJson = WCSession.default.applicationContext["snapshot"] as? String, !contextJson.isEmpty {
         let contextVoiceScope = snapshotFields(contextJson)?["voiceScope"] as? String
         publishedVoiceScope = contextVoiceScope
         hasPublishedSnapshot = true
@@ -500,9 +516,8 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       return true
     } ?? false
     if wake {
-      let headphones = scoped && RunVoice.headphonesConnected()
-      reply(["headphones": headphones])
-      if scoped { RunVoice.shared.stayReady() }
+      reply(["headphones": scoped && RunVoice.headphonesConnected()])
+      if scoped { readyForCues() }
       return true
     }
     if let status {
@@ -528,15 +543,18 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       reply([:])
       guard scoped, at >= now - 8, at <= now + 2, cue.utf8.count <= 512 else { return true }
       if cue.isEmpty {
-        RunVoice.shared.cancel()
+        cancelCues(sentAt: at)
       } else {
         RunVoice.shared.speakForEarlierWatch(text: cue, at: at, halfway: message["halfway"] as? Bool == true)
       }
       return true
     }
-    guard let offer, scoped, at >= now - RunVoice.offerMaxAge, at <= now + 2, !offer.isEmpty, offer.utf8.count <= 512,
+    // An offer sent before the latest cancel can arrive after it, by the other route.
+    guard let offer, scoped, at > cancelledAt, at >= now - RunVoice.offerMaxAge, at <= now + 2,
+      !offer.isEmpty, offer.utf8.count <= 512,
       let id = message["id"] as? String, Self.validCueId(id)
     else {
+      log.notice("Declined a cue from the \(route, privacy: .public): scope \(scoped), \(now - at, privacy: .public)s old")
       reply(["accept": false])
       return true
     }
@@ -546,12 +564,30 @@ extension WorkoutWatchBridge: WCSessionDelegate {
     // never waiting on the main thread while React Native launches in the background.
     // The offer is enqueued strictly before any subsequent hand-over.
     let accept = anyOutput || RunVoice.headphonesConnected()
+    let ports = RunVoice.currentOutputPortsDescription()
+    log.notice(
+      "Cue from the \(route, privacy: .public): accepted \(accept), \(now - at, privacy: .public)s old, output \(ports, privacy: .public)")
     if accept {
+      offeredAt = max(offeredAt, at)
       RunVoice.shared.offerAccepted(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
     }
     // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.
     reply(["accept": accept])
     return true
+  }
+
+  private func readyForCues() {
+    RunVoice.shared.stayReady()
+    // Only a mirrored run, from iOS 17, brings cues while the wrist is down.
+    if #available(iOS 17.0, *) { RunVoice.shared.hold(for: RunVoice.runHoldSeconds) }
+  }
+
+  /// Stops every cue, unless this cancel already arrived by the other route or
+  /// a newer cue got here before it.
+  private func cancelCues(sentAt at: Double) {
+    guard at > cancelledAt else { return }
+    cancelledAt = at
+    if at > offeredAt { RunVoice.shared.cancel() }
   }
 
   private static func validCueId(_ id: String) -> Bool {
@@ -563,7 +599,7 @@ extension WorkoutWatchBridge: WCSessionDelegate {
     replyHandler: @escaping ([String: Any]) -> Void
   ) {
     queue.async {
-      if self.answerRunCue(message, session: session, reply: replyHandler) { return }
+      if self.answerRunCue(message, route: "message", reply: replyHandler) { return }
       if message["takeStrengthStart"] as? Bool == true {
         replyHandler(self.strengthStartReply())
         return

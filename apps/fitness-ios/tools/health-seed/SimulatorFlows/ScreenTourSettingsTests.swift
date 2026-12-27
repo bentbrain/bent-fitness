@@ -107,5 +107,18 @@ extension ScreenTourTests {
     reveal(element("rotation-preview"))
     capture("settings-09-rotation-preview")
     back()
+
+    // Muting the Watch saves as the switch moves, so it stays on when Settings opens again.
+    let mute = try XCTUnwrap(scrollTo(suffix: "mute-watch"), "Settings has no switch that mutes Apple Watch.")
+    reveal(mute)
+    capture("settings-10-audio")
+    mute.tap()
+    sleep(1)
+    back()
+    openSettings()
+    let muted = try XCTUnwrap(scrollTo(suffix: "mute-watch"), "Settings has no switch that mutes Apple Watch.")
+    reveal(muted)
+    capture("settings-11-audio-muted")
+    XCTAssertEqual(muted.value as? String, "1", "Settings did not keep the Watch muted.")
   }
 }

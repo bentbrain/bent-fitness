@@ -3,12 +3,13 @@ import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { cva } from "class-variance-authority";
-import { formatDate, nutrientInfo, nutrients } from "@bent/fitness-contracts/domain";
+import { formatDate, nutrientInfo, nutrients, settingsId } from "@bent/fitness-contracts/domain";
 import type { SessionKind } from "@bent/fitness-contracts/logbook";
 import { setupCopy } from "@bent/fitness-contracts/onboarding";
 import { appearanceCopy, themeChoices } from "@bent/fitness-contracts/appearance";
 import type { ThemePreference } from "@bent/fitness-contracts/appearance";
 import { nextRoutineKind } from "@bent/fitness-contracts/repeating-week";
+import { runCopy, speaksOnWatch, watchSpeechContract } from "@bent/fitness-contracts/running";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { fitnessOrigin, sameSignIn, useConfiguredAccount } from "../../account/AccountProvider";
 import { openAccountDeletion, signOutAndClearAccount } from "../../account/website";
@@ -20,7 +21,7 @@ import { useTabNavigation } from "../../navigation/hooks";
 import { Button } from "../../ui/Button";
 import { haptic } from "../../ui/haptics";
 import { Notice } from "../../ui/Layout";
-import { ListRow, ListSection } from "../../ui/List";
+import { ListRow, ListSection, ListToggleRow } from "../../ui/List";
 import { SessionSwatch } from "../../ui/SessionSwatch";
 import { Symbol } from "../../ui/Symbol";
 import type { SFSymbol } from "../../ui/Symbol";
@@ -29,7 +30,7 @@ import { useLargeText } from "../../ui/textSize";
 import { AppText, Eyebrow } from "../../ui/Text";
 import { AppearanceTiles } from "./AppearanceTiles";
 import { RepeatingWeek } from "./RepeatingWeek";
-import { dumbbellRange, routineRest, signOutMessage } from "./rules";
+import { dumbbellRange, routineRest, settingsRevision, signOutMessage } from "./rules";
 import { shareJson, sharePending } from "./share";
 
 /** The most routines a plan keeps. */
@@ -72,7 +73,7 @@ function NextRoutineMark({ kind }: { kind: SessionKind }) {
 }
 
 /**
- * The Settings tab: appearance, the repeating week, routines, nutrients,
+ * The Settings tab: appearance, the repeating week, routines, audio, nutrients,
  * the planning profile, equipment, reminders, Apple Health, data and the
  * account, and About.
  */
@@ -89,7 +90,15 @@ export function SettingsScreen() {
   const { assistantEndpoint } = useSetupAvailability();
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [audioError, setAudioError] = useState("");
   const [pageError, setPageError] = useState("");
+  /** Saves whether Apple Watch stays silent during runs, as soon as the switch moves. */
+  function muteWatch(muted: boolean) {
+    const saved = sync.put({ ...settings, watchSpeech: !muted }, settingsId, settingsRevision(sync.records));
+    if (!saved) haptic("error");
+    setAudioError(saved ? "" : "byo.fitness could not save this change. Check your sync status, then try again.");
+  }
+
   /** Opens a page of the Fitness website in the in-app browser. */
   function openPage(path: string) {
     setPageError("");
@@ -224,6 +233,22 @@ export function SettingsScreen() {
           />
         ) : null}
       </ListSection>
+
+      {sync.storedContract >= watchSpeechContract ? (
+        <ListSection title={runCopy.audio} footer={runCopy.muteWatchHelp} testID="audio">
+          <ListToggleRow
+            label={runCopy.muteWatch}
+            value={!speaksOnWatch(settings)}
+            onValueChange={muteWatch}
+            testID="mute-watch"
+          />
+        </ListSection>
+      ) : null}
+      {audioError ? (
+        <Notice tone="danger" testID="audio-error">
+          {audioError}
+        </Notice>
+      ) : null}
 
       <ListSection title="Nutrients" testID="nutrients">
         <ListRow

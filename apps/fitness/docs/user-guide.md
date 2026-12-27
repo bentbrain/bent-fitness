@@ -161,7 +161,11 @@ If every set is done or skipped, at least one is done and you don't answer, byo.
 
 For strength training, open byo.fitness on the paired Apple Watch with your iPhone nearby. Adjust the values for each set and tap **Done**. Start a timed hold on iPhone. The Watch shows the countdown.
 
-For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open byo.fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health. For taps without speech on the Watch, turn off **Speak cues on Apple Watch** under **Repeating week → Run cues**. An iPhone in reach can still speak the cues.
+For a structured run, check the plan on the Watch and tap **Start**. Or open today's structured run on iPhone, choose **Start on Apple Watch** and open byo.fitness on the Watch within 45 seconds. Use **Pause** or **Next step** during the run. Swipe right for voice controls and **Finish**, then choose **Finish run** to save to Apple Health.
+
+With **Voice** on, spoken cues play through headphones connected to your iPhone while it's in reach, over your music or audiobook. Your iPhone can stay locked in a pocket, and on iOS 17 or later you can keep your wrist down. If your iPhone can't play a cue, the Watch speaks it.
+
+To hear run announcements only from your iPhone, open **Settings → Audio** on the website or iPhone and turn on **Mute announcements on Apple Watch**. The Watch still taps your wrist, and your iPhone speaks through headphones, Bluetooth audio or its speaker. If your iPhone is out of reach, you feel the tap without the words. The switch saves straight away on iPhone. On the website, choose **Save settings**. Either way, it applies from your next run.
 
 If you stop moving and forget to finish a run, the Watch taps your wrist and asks. It waits 5 minutes once the run's steps are complete, or 10 minutes while steps are left or the run is paused. Choose **Finish at** to end the run when you last moved, or **Still running** to stop the reminders for that run. You get at most two unless you start moving again. If you choose **Finish** 5 minutes or more after you last moved, the Watch offers that time too. **Finish reminders** in [Settings on iPhone](#set-reminders) turns these reminders on or off.
 
