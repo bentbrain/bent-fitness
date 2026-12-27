@@ -164,12 +164,15 @@ extension RunWorkout {
   /// so iPhone answers the next cue straight away and it plays in the runner's
   /// headphones rather than on this Watch. Pass `force: true` when starting a run
   /// so iPhone wakes before the first step announcement.
+  /// The run is mirrored to iPhone for as long, so cues reach it with the wrist down.
   func keepPhoneReady(force: Bool = false) {
     guard voice, let scope = plan?.voiceScope else { return }
+    if let session {
+      RunMirror.shared.keep(session) { [weak self] in self?.keepPhoneReady(force: true) }
+    }
     let now = ProcessInfo.processInfo.systemUptime
     guard force || now - lastPhoneWake >= Self.phoneWakeSeconds else { return }
-    lastPhoneWake = now
-    WatchConnection.shared.wakeForCues(scope: scope)
+    if WatchConnection.shared.wakeForCues(scope: scope) { lastPhoneWake = now }
   }
 
   /// Asks a runner who stopped moving whether the run is finished, also while it's paused.

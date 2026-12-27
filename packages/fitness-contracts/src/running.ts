@@ -235,10 +235,10 @@ export const runCopy = {
   weekly: (weekday: string | undefined) =>
     weekday ? `Every ${weekday}` : "Every week",
   stepsHelp: "To add run steps, open a run day in Week.",
-  cues: "Run cues",
-  watchSpeech: "Speak cues on Apple Watch",
-  watchSpeechHelp:
-    "iPhone plays cues through headphones or other Bluetooth audio. When it can't, Apple Watch speaks them. Turn this off to keep Apple Watch silent: Apple Watch taps, and iPhone speaks each cue through its speaker, headphones or Bluetooth audio while it is in reach.",
+  audio: "Audio",
+  muteWatch: "Mute announcements on Apple Watch",
+  muteWatchHelp:
+    "Run announcements play only from iPhone, through headphones, Bluetooth audio or its speaker. Apple Watch still taps your wrist. If iPhone is out of reach, you won't hear them. Applies from your next run.",
   save: "Save run plan",
   clear: "Remove weekly run steps",
   reset: "Use repeating week",

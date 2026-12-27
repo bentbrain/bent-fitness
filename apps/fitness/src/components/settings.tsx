@@ -692,22 +692,6 @@ export function SettingsEditor({
               </div>
             </SettingsCard>
           </SettingsGroup>
-          {sync.storedContract >= watchSpeechContract && (
-            <SettingsGroup id="cues" title={runCopy.cues}>
-              <SettingsCard layout="padded" as="div" className="gap-1">
-                <Checkbox
-                  label={runCopy.watchSpeech}
-                  checked={speaksOnWatch(draft)}
-                  onCheckedChange={(checked) =>
-                    update({ watchSpeech: checked })
-                  }
-                />
-                <p className="m-0 text-meta text-muted-foreground">
-                  {runCopy.watchSpeechHelp}
-                </p>
-              </SettingsCard>
-            </SettingsGroup>
-          )}
           <RotationPreview draft={draft} />
           <SettingsGroup id="routines" title="Routines">
             <p className="m-0 max-w-prose text-meta text-muted-foreground">
@@ -1040,13 +1024,14 @@ export function SettingsEditor({
       </Page>
     );
   const profile = planningProfile(draft);
+  const hasAudio = sync.storedContract >= watchSpeechContract;
   return (
     <Page className="gap-6" data-feedback-redact data-feedback-private>
       <PageHeader>
         <PageTitle ket="default">Settings</PageTitle>
       </PageHeader>
       <div className="grid min-w-0 gap-8 lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start">
-        <SettingsMenu />
+        <SettingsMenu audio={hasAudio} />
         <form
           ref={form}
           className="grid min-w-0 gap-6"
@@ -1139,6 +1124,22 @@ export function SettingsEditor({
               </SettingsGroup>
             </div>
             <div className="grid min-w-0 gap-6">
+              {hasAudio && (
+                <SettingsGroup id="audio" title={runCopy.audio}>
+                  <SettingsCard layout="padded" as="div" className="gap-1">
+                    <Checkbox
+                      label={runCopy.muteWatch}
+                      checked={!speaksOnWatch(draft)}
+                      onCheckedChange={(checked) =>
+                        update({ watchSpeech: !checked })
+                      }
+                    />
+                    <p className="m-0 text-meta text-muted-foreground">
+                      {runCopy.muteWatchHelp}
+                    </p>
+                  </SettingsCard>
+                </SettingsGroup>
+              )}
               <SettingsGroup id="nutrients" title="Nutrients">
                 <SettingsCard>
                   <SettingsRow>
@@ -1727,6 +1728,7 @@ const settingsSections = [
   { id: "appearance", title: appearanceCopy.title },
   { id: "days", title: "Days" },
   { id: "routines", title: "Routines" },
+  { id: "audio", title: runCopy.audio },
   { id: "nutrients", title: "Nutrients" },
   { id: "planning-profile", title: "Planning profile" },
   { id: "equipment", title: "Your equipment" },
@@ -1736,15 +1738,17 @@ const settingsSections = [
 
 /**
  * The section menu beside Settings from 1024px: a link to each group.
+ * Audio appears once Fitness stores its setting.
  */
-function SettingsMenu() {
+function SettingsMenu({ audio }: { audio: boolean }) {
+  const sections = settingsSections.filter(({ id }) => id !== "audio" || audio);
   return (
     <nav
       aria-label="Settings sections"
       className="sticky top-[calc(var(--header)+1.5rem)] hidden lg:block"
     >
       <ul className="m-0 grid list-none gap-0.5 p-0">
-        {settingsSections.map(({ id, title }) => (
+        {sections.map(({ id, title }) => (
           <li key={id}>
             <a
               href={`#${id}`}

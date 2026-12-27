@@ -122,6 +122,14 @@ test("Change your week names the controls for moving and saving sessions", () =>
     expect(section).toContain(`**${label}**`);
 });
 
+test("Train with Apple Watch names the switch that mutes its announcements", () => {
+  const section = guide
+    .split("### Train with Apple Watch\n")[1]
+    ?.split("\n### ")[0];
+  expect(section).toContain(`**Settings → ${runCopy.audio}**`);
+  expect(section).toContain(`**${runCopy.muteWatch}**`);
+});
+
 test("Save and copy meals names the Copy meals controls", () => {
   const section = guide
     .split("### Save and copy meals\n")[1]

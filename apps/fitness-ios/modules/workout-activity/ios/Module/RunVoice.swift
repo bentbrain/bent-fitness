@@ -261,6 +261,8 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
   /// hand-over or status request sends the cue back to the Watch.
   func offerAccepted(id: String, text: String, at: Double, announcement: Bool, anyOutput: Bool) {
     queue.async {
+      // The Watch sends each message over two routes, so the same offer can arrive twice.
+      guard self.offered[id] == nil, self.handedOver[id] == nil else { return }
       guard !self.registerOffer(id: id, text: text, at: at, announcement: announcement, anyOutput: anyOutput) else {
         return
       }

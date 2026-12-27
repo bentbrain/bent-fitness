@@ -6,13 +6,12 @@ import { Button } from "../../ui/Button";
 import { DateField, Segmented } from "../../ui/Form";
 import { Card, Screen, SectionTitle } from "../../ui/Layout";
 import type { ScrollHandle } from "../../ui/Layout";
-import { ListSection, ListToggleRow } from "../../ui/List";
 import { AppText } from "../../ui/Text";
 import { EditorIntro, NumberInput, SaveBar, useDiscardGuard, useFieldFocus, useSettingsEditor } from "./parts";
 import { RotationPreview } from "./RotationPreview";
 import { RoutineEditor } from "./RoutineEditor";
 import { newRoutine, weekdayNames, weekdays } from "./rules";
-import { runCopy, runningContract, speaksOnWatch, watchSpeechContract } from "@bent/fitness-contracts/running";
+import { runCopy, runningContract } from "@bent/fitness-contracts/running";
 import { storedExercises } from "@bent/fitness-contracts";
 import { sessionKindOf } from "@bent/fitness-contracts/week";
 import { libraryExercises } from "@bent/fitness-contracts/custom";
@@ -140,17 +139,6 @@ function PlanEditor({ open, add, onAdded }: { open?: string; add: boolean; onAdd
           ))}
         </Card>
       </View>
-
-      {editor.sync.storedContract >= watchSpeechContract ? (
-        <ListSection title={runCopy.cues} footer={runCopy.watchSpeechHelp}>
-          <ListToggleRow
-            label={runCopy.watchSpeech}
-            value={speaksOnWatch(draft)}
-            onValueChange={(watchSpeech) => update({ watchSpeech })}
-            testID="watch-speech"
-          />
-        </ListSection>
-      ) : null}
 
       <RotationPreview draft={draft} />
 

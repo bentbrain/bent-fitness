@@ -26,6 +26,36 @@ struct SnapshotDelivery {
   let checkedDisposition: WorkoutDisposition?
 }
 
+/// Sends run cue messages with Watch Connectivity, which reaches iPhone while byo.fitness
+/// is in front on this Watch.
+@MainActor
+private final class MessageRoute: CueRoute {
+  /// Errors Watch Connectivity reports for a message that never reached iPhone.
+  private nonisolated static let undelivered: Set<WCError.Code> = [
+    .notReachable, .sessionNotActivated, .sessionInactive, .sessionNotSupported, .sessionMissingDelegate,
+    .deviceNotPaired, .companionAppNotInstalled, .watchAppNotInstalled, .payloadUnsupportedTypes,
+    .payloadTooLarge, .invalidParameter, .deliveryFailed,
+  ]
+
+  var isOpen: Bool {
+    WCSession.default.activationState == .activated && WCSession.default.isReachable
+  }
+
+  func send(
+    _ fields: [String: Any],
+    answered: @escaping @MainActor ([String: Any]) -> Void,
+    failed: @escaping @MainActor (CueFailure) -> Void
+  ) {
+    // iPhone answers messages through its reply handler, so every message asks for an answer.
+    WCSession.default.sendMessage(fields) { answer in
+      Task { @MainActor in answered(answer) }
+    } errorHandler: { error in
+      let lost = (error as? WCError).map { Self.undelivered.contains($0.code) } ?? false
+      Task { @MainActor in failed(lost ? .undelivered : .unanswered) }
+    }
+  }
+}
+
 /// Delivers the first answer to a run cue and ignores later ones.
 @MainActor
 private final class CueReply {
@@ -192,6 +222,7 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   /// Counts cancels. A cue sent before the latest cancel is never spoken here.
   private var cueGeneration = 0
   private let cueOrder = CueOrder()
+  private let cueRoutes = CueRoutes([MessageRoute(), RunMirror.shared.route])
 
   /// Offers a cue to iPhone, hands it over when iPhone accepts in time, and answers
   /// whether iPhone took it. Each cue has one owner: iPhone speaks only a cue this
@@ -202,11 +233,10 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     _ text: String, scope: String, announcement: Bool = false, anyOutput: Bool = false,
     handled: @escaping @MainActor (Bool) -> Void = { _ in }
   ) {
-    let session = WCSession.default
     let generation = cueGeneration
     // A cue returned after a pause or Voice off stays silent, even once the run resumes.
     let slot = cueOrder.slot { [weak self] spoken in handled(spoken || self?.cueGeneration != generation) }
-    guard session.activationState == .activated, session.isReachable else {
+    guard cueRoutes.isOpen else {
       cueLog.notice("Kept a cue: iPhone not reachable")
       slot.answer(false)
       return
@@ -218,40 +248,30 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     let offer = CueReply { _ in }
     let id = UUID().uuidString
     pendingCues[id] = (offer, reply)
-    session.sendMessage(
-      [
-        "runCueOffer": text, "id": id, "scope": scope, "at": Date().timeIntervalSince1970,
-        "announcement": announcement, "anyOutput": anyOutput,
-      ],
-      replyHandler: { fields in
-        // An iPhone from an earlier release doesn't know offers and never accepts one.
-        let accepted = fields["accept"] as? Bool == true
-        Task { @MainActor in
-          let connection = WatchConnection.shared
-          connection.pendingCues[id] = nil
-          if accepted { connection.phoneAcceptedAt = Date() }
-          guard offer.claim() else {
-            if accepted { connection.cueLog.notice("iPhone accepted a cue after the Watch kept it") }
-            return
-          }
-          if accepted {
-            Self.followUp(id, scope: scope, grant: true, reply: reply)
-          } else {
-            connection.cueLog.notice("Kept a cue: iPhone can't play it")
-            reply.answer(false)
-          }
-        }
-      },
-      errorHandler: { error in
-        Task { @MainActor in
-          let connection = WatchConnection.shared
-          connection.pendingCues[id] = nil
-          guard offer.claim() else { return }
-          connection.cueLog.notice("Kept a cue: offer failed, \(error.localizedDescription, privacy: .public)")
-          reply.answer(false)
-        }
+    cueRoutes.send([
+      "runCueOffer": text, "id": id, "scope": scope, "at": Date().timeIntervalSince1970,
+      "announcement": announcement, "anyOutput": anyOutput,
+    ]) { [self] fields in
+      // An iPhone from an earlier release doesn't know offers and never accepts one.
+      let accepted = fields["accept"] as? Bool == true
+      pendingCues[id] = nil
+      if accepted { phoneAcceptedAt = Date() }
+      guard offer.claim() else {
+        if accepted { cueLog.notice("iPhone accepted a cue after the Watch kept it") }
+        return
       }
-    )
+      if accepted {
+        followUp(id, scope: scope, grant: true, reply: reply)
+      } else {
+        cueLog.notice("Kept a cue: iPhone can't play it")
+        reply.answer(false)
+      }
+    } failed: { [self] _ in
+      pendingCues[id] = nil
+      guard offer.claim() else { return }
+      cueLog.notice("Kept a cue: the offer got no answer")
+      reply.answer(false)
+    }
     Task { @MainActor in
       try? await Task.sleep(for: .seconds(wait))
       pendingCues[id] = nil
@@ -265,19 +285,14 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
   /// next cue at once instead of first launching or resuming in the background.
   /// iPhone keeps itself ready for a short while after each wake and reports
   /// whether headphones are connected so even the first cue gets the full window.
-  func wakeForCues(scope: String) {
-    let session = WCSession.default
-    guard session.activationState == .activated, session.isReachable else { return }
-    session.sendMessage(
-      ["runCueWake": true, "scope": scope],
-      replyHandler: { fields in
-        guard fields["headphones"] as? Bool == true else { return }
-        Task { @MainActor in
-          WatchConnection.shared.phoneAcceptedAt = Date()
-        }
-      },
-      errorHandler: nil
-    )
+  /// Returns false when nothing can reach iPhone, so the caller tries again soon.
+  @discardableResult
+  func wakeForCues(scope: String) -> Bool {
+    guard cueRoutes.isOpen else { return false }
+    cueRoutes.send(["runCueWake": true, "scope": scope]) { [self] fields in
+      if fields["headphones"] as? Bool == true { phoneAcceptedAt = Date() }
+    }
+    return true
   }
 
   /// Stops any cue iPhone is speaking or holding for this run. Offers still waiting
@@ -287,48 +302,28 @@ final class WatchConnection: NSObject, ObservableObject, WCSessionDelegate {
     for (offer, reply) in pendingCues.values where offer.claim() { reply.answer(true) }
     pendingCues = [:]
     cueOrder.cancelAll()
-    let session = WCSession.default
-    guard session.activationState == .activated, session.isReachable else { return }
-    // iPhone answers messages through its reply handler, so this asks for an answer it ignores.
-    session.sendMessage(
-      ["runCue": "", "scope": scope, "at": Date().timeIntervalSince1970], replyHandler: { _ in }, errorHandler: nil)
+    cueRoutes.send(["runCue": "", "scope": scope, "at": Date().timeIntervalSince1970])
   }
-
-  /// Errors Watch Connectivity reports for a message that never reached iPhone.
-  private static let undelivered: Set<WCError.Code> = [
-    .notReachable, .sessionNotActivated, .sessionInactive, .sessionNotSupported, .sessionMissingDelegate,
-    .deviceNotPaired, .companionAppNotInstalled, .watchAppNotInstalled, .payloadUnsupportedTypes,
-    .payloadTooLarge, .invalidParameter, .deliveryFailed,
-  ]
 
   /// Hands an accepted cue to iPhone (`grant`), or asks what became of one whose
   /// answer was lost. This Watch speaks the cue only when iPhone says it can't play
   /// it, or when the hand-over never reached iPhone. Any other outcome is unknown,
   /// and the cue stays with iPhone rather than risk being spoken twice.
-  private static func followUp(_ id: String, scope: String, grant: Bool, reply: CueReply) {
-    WCSession.default.sendMessage(
-      [grant ? "runCueGrant" : "runCueStatus": id, "scope": scope],
-      replyHandler: { fields in
-        let spoken = fields["spoken"] as? Bool != false
-        Task { @MainActor in
-          if !spoken { WatchConnection.shared.cueLog.notice("Kept a cue: iPhone couldn't start speaking it") }
-          reply.answer(spoken)
-        }
-      },
-      errorHandler: { error in
-        let lost = (error as? WCError).map { Self.undelivered.contains($0.code) } ?? false
-        Task { @MainActor in
-          if grant && lost {
-            WatchConnection.shared.cueLog.notice("Kept a cue: the hand-over didn't reach iPhone")
-            reply.answer(false)
-          } else if grant {
-            followUp(id, scope: scope, grant: false, reply: reply)
-          } else {
-            reply.answer(true)
-          }
-        }
+  private func followUp(_ id: String, scope: String, grant: Bool, reply: CueReply) {
+    cueRoutes.send([grant ? "runCueGrant" : "runCueStatus": id, "scope": scope]) { [self] fields in
+      let spoken = fields["spoken"] as? Bool != false
+      if !spoken { cueLog.notice("Kept a cue: iPhone couldn't start speaking it") }
+      reply.answer(spoken)
+    } failed: { [self] failure in
+      if grant && failure == .undelivered {
+        cueLog.notice("Kept a cue: the hand-over didn't reach iPhone")
+        reply.answer(false)
+      } else if grant {
+        followUp(id, scope: scope, grant: false, reply: reply)
+      } else {
+        reply.answer(true)
       }
-    )
+    }
   }
 
   func takeRunStart() async -> RunPlan? {

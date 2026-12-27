@@ -166,7 +166,7 @@ Additional sessions on a date use records contract 7. Release the website and co
 
 Nutrition sources, confidence and saved serving weights use records contract 8. Release the website and confirm testers can install the TestFlight build that declares 8 before raising the active contract to 8 in Deploy Fitness Database. Fitness shows these details with the meal's nutrition on the website and iPhone.
 
-The **Speak cues on Apple Watch** choice uses records contract 9. Release the website and confirm testers can install the TestFlight build that declares 9 before raising the active contract to 9 in Deploy Fitness Database. Once Fitness stores 9, **Run cues** appears on the **Repeating week** settings page on the website and iPhone, and connected assistants can change it with `fitness_update_run_cues`.
+The **Mute announcements on Apple Watch** choice uses records contract 9. Release the website and confirm testers can install the TestFlight build that declares 9 before raising the active contract to 9 in Deploy Fitness Database. Once Fitness stores 9, **Audio** appears in Settings on the website and iPhone, and connected assistants can change it with `fitness_update_run_cues`.
 
 Photo requests that name their account use records contract 10. Release a website that includes these photo checks, and confirm testers can install a TestFlight build that declares 10 or later, before raising the active contract to 10 in Deploy Fitness Database. A build that declares 10 sends `owner` with each photo read and `X-Fitness-Made-In` with each photo upload and removal, and Fitness answers `400` to a photo read, upload or removal from such a build that names no account. Once Fitness stores 10, builds that declare 9 or earlier are asked to update.
 

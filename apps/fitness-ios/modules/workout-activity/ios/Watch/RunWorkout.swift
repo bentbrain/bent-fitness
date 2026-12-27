@@ -44,7 +44,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
   private let distance = HKQuantityType(.distanceWalkingRunning)
   private let routeType = HKSeriesType.workoutRoute()
   private static let ioQueue = DispatchQueue(label: "build.bent.fitness.watch.runCheckpoint", qos: .utility)
-  private var session: HKWorkoutSession?
+  private(set) var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
   private var route: RunRoute?
   private var altimeter: RunAltimeter?
@@ -448,6 +448,7 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
     clearCheckpoint()
     startedAt = nil
     session = nil
+    RunMirror.shared.stop()
     builder = nil
     route?.stop()
     route = nil
@@ -516,6 +517,16 @@ final class RunWorkout: NSObject, ObservableObject, HKWorkoutSessionDelegate, HK
       guard session === workoutSession else { return }
       // A competing workout ends this session. The ended callback saves collected data.
       message = "The Watch ended this workout."
+    }
+  }
+
+  /// Answers to run cue messages iPhone sends back through the mirrored run.
+  nonisolated func workoutSession(
+    _ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]
+  ) {
+    Task { @MainActor in
+      guard session === workoutSession else { return }
+      for item in data { RunMirror.shared.route.receive(item) }
     }
   }
 
