@@ -322,12 +322,15 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
 
   /// Answers what became of a cue whose hand-over answer the Watch didn't receive:
   /// true or false once known, or nil when this iPhone can't account for it, for
-  /// example after it restarted. An offer still waiting can't be handed over afterwards.
+  /// example after it restarted. An offer still waiting goes back to the Watch for good,
+  /// so a copy of it that arrives later by the other route can't play here.
   func status(id: String, spoken: @escaping (Bool?) -> Void) {
     queue.async {
       if let cue = self.handedOver[id] {
         cue.wait(spoken)
-      } else if self.offered.removeValue(forKey: id) != nil {
+      } else if let cue = self.offered.removeValue(forKey: id) {
+        cue.answer(false)
+        self.handedOver[id] = cue
         spoken(false)
       } else {
         spoken(nil)

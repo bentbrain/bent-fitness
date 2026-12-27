@@ -550,7 +550,9 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       }
       return true
     }
-    guard let offer, scoped, at >= now - RunVoice.offerMaxAge, at <= now + 2, !offer.isEmpty, offer.utf8.count <= 512,
+    // An offer sent before the latest cancel can arrive after it, by the other route.
+    guard let offer, scoped, at > cancelledAt, at >= now - RunVoice.offerMaxAge, at <= now + 2,
+      !offer.isEmpty, offer.utf8.count <= 512,
       let id = message["id"] as? String, Self.validCueId(id)
     else {
       log.notice("Declined a cue from the \(route, privacy: .public): scope \(scoped), \(now - at, privacy: .public)s old")
