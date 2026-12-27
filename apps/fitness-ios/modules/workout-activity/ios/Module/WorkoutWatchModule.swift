@@ -516,13 +516,8 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       return true
     } ?? false
     if wake {
-      let headphones = scoped && RunVoice.headphonesConnected()
-      reply(["headphones": headphones])
-      if scoped {
-        RunVoice.shared.stayReady()
-        // Only a mirrored run, from iOS 17, brings cues while the wrist is down.
-        if #available(iOS 17.0, *) { RunVoice.shared.hold(for: RunVoice.runHoldSeconds) }
-      }
+      reply(["headphones": scoped && RunVoice.headphonesConnected()])
+      if scoped { readyForCues() }
       return true
     }
     if let status {
@@ -548,10 +543,7 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       reply([:])
       guard scoped, at >= now - 8, at <= now + 2, cue.utf8.count <= 512 else { return true }
       if cue.isEmpty {
-        guard at > cancelledAt else { return true }
-        cancelledAt = at
-        // A cancel can also arrive after a newer cue that came by the other route.
-        if at > offeredAt { RunVoice.shared.cancel() }
+        cancelCues(sentAt: at)
       } else {
         RunVoice.shared.speakForEarlierWatch(text: cue, at: at, halfway: message["halfway"] as? Bool == true)
       }
@@ -582,6 +574,20 @@ extension WorkoutWatchBridge: WCSessionDelegate {
     // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.
     reply(["accept": accept])
     return true
+  }
+
+  private func readyForCues() {
+    RunVoice.shared.stayReady()
+    // Only a mirrored run, from iOS 17, brings cues while the wrist is down.
+    if #available(iOS 17.0, *) { RunVoice.shared.hold(for: RunVoice.runHoldSeconds) }
+  }
+
+  /// Stops every cue, unless this cancel already arrived by the other route or
+  /// a newer cue got here before it.
+  private func cancelCues(sentAt at: Double) {
+    guard at > cancelledAt else { return }
+    cancelledAt = at
+    if at > offeredAt { RunVoice.shared.cancel() }
   }
 
   private static func validCueId(_ id: String) -> Bool {

@@ -447,6 +447,11 @@ final class RunVoice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable
     retryWork = nil
     let pendingRetry = retrying
     retrying = nil
+    // Settled, so a copy that arrives later by the other route can't play here.
+    for (id, cue) in offered {
+      cue.answer(false)
+      handedOver[id] = cue
+    }
     offered = [:]
     legacyFollowUp = nil
     let waiting = queued
