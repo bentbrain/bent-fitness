@@ -78,6 +78,8 @@ final class WorkoutWatchBridge: NSObject, @unchecked Sendable {
   private var cueMirror: AnyObject?
   /// When the Watch sent the latest cancel, which can arrive over two routes.
   private var cancelledAt = 0.0
+  /// When the Watch sent the newest cue this iPhone accepted.
+  private var offeredAt = 0.0
   private static let voiceKey = "watchRunVoiceScope"
   private var voiceScope = UserDefaults.standard.string(forKey: voiceKey)
   private struct PublishedRun {
@@ -115,7 +117,7 @@ final class WorkoutWatchBridge: NSObject, @unchecked Sendable {
     WCSession.default.activate()
     RunVoice.prepareCategory()
     if #available(iOS 17.0, *), cueMirror == nil {
-      cueMirror = CueMirror(health: health) { [weak self] message, reply in
+      cueMirror = CueMirror(health: health, ended: RunVoice.shared.finishHold) { [weak self] message, reply in
         self?.queue.async {
           guard let self, !self.answerRunCue(message, route: "mirrored run", reply: reply) else { return }
           reply([:])
@@ -516,7 +518,11 @@ extension WorkoutWatchBridge: WCSessionDelegate {
     if wake {
       let headphones = scoped && RunVoice.headphonesConnected()
       reply(["headphones": headphones])
-      if scoped { RunVoice.shared.stayReady() }
+      if scoped {
+        RunVoice.shared.stayReady()
+        // Only a mirrored run, from iOS 17, brings cues while the wrist is down.
+        if #available(iOS 17.0, *) { RunVoice.shared.hold(for: RunVoice.runHoldSeconds) }
+      }
       return true
     }
     if let status {
@@ -544,7 +550,8 @@ extension WorkoutWatchBridge: WCSessionDelegate {
       if cue.isEmpty {
         guard at > cancelledAt else { return true }
         cancelledAt = at
-        RunVoice.shared.cancel()
+        // A cancel can also arrive after a newer cue that came by the other route.
+        if at > offeredAt { RunVoice.shared.cancel() }
       } else {
         RunVoice.shared.speakForEarlierWatch(text: cue, at: at, halfway: message["halfway"] as? Bool == true)
       }
@@ -569,6 +576,7 @@ extension WorkoutWatchBridge: WCSessionDelegate {
     log.notice(
       "Cue from the \(route, privacy: .public): accepted \(accept), \(now - at, privacy: .public)s old, output \(ports, privacy: .public)")
     if accept {
+      offeredAt = max(offeredAt, at)
       RunVoice.shared.offerAccepted(id: id, text: offer, at: at, announcement: announcement, anyOutput: anyOutput)
     }
     // The Watch keeps the cue unless this iPhone accepts it and the Watch then hands it over.

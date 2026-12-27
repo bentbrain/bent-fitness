@@ -10,13 +10,15 @@ final class CueMirror: NSObject, HKWorkoutSessionDelegate, @unchecked Sendable {
   typealias Answer = (_ fields: [String: Any], _ reply: @escaping ([String: Any]) -> Void) -> Void
 
   private let answer: Answer
+  private let ended: () -> Void
   private let lock = NSLock()
   private var session: HKWorkoutSession?
   private let log = Logger(subsystem: "build.bent.fitness", category: "runCues")
 
   /// Set this up at launch: iOS can start the app in the background to hand it a session.
-  init(health: HKHealthStore, answer: @escaping Answer) {
+  init(health: HKHealthStore, ended: @escaping () -> Void, answer: @escaping Answer) {
     self.answer = answer
+    self.ended = ended
     super.init()
     health.workoutSessionMirroringStartHandler = { [weak self] session in self?.use(session) }
   }
@@ -55,7 +57,9 @@ final class CueMirror: NSObject, HKWorkoutSessionDelegate, @unchecked Sendable {
     _ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
     from fromState: HKWorkoutSessionState, date: Date
   ) {
-    if toState == .ended { forget(workoutSession) }
+    guard toState == .ended else { return }
+    forget(workoutSession)
+    ended()
   }
 
   func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {

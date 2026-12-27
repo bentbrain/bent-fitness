@@ -32,7 +32,7 @@ const runCues: [string, string][] = [
   ["Halfway", "Halfway. Turn around here if you're retracing your route."],
 ];
 const runNote =
-  "Apple Watch taps for kilometre splits and step changes. With Voice on, the cues play through headphones or other Bluetooth audio connected to iPhone, or on Apple Watch. To keep Apple Watch silent, iPhone speaks them instead while it's in reach.";
+  "Apple Watch taps for kilometre splits and step changes. With Voice on, the cues play through headphones or other Bluetooth audio connected to iPhone, or on Apple Watch. Mute announcements on Apple Watch in Settings to hear them only from iPhone while it's in reach.";
 
 const watchLabel: Record<WatchMode, string> = {
   strength:
