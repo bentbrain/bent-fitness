@@ -8,7 +8,6 @@ import {
 import {
   Field as SdkField,
   FieldDescription,
-  FieldError,
   FieldLabel,
 } from "@ui-sdk/react/field";
 import { Input as SdkInput } from "@ui-sdk/react/input";
@@ -27,13 +26,13 @@ import {
 } from "@ui-sdk/react/select";
 import { cn } from "../utils";
 
-export { FieldDescription, FieldError, FieldLabel };
+export { FieldDescription, FieldLabel };
 
 /**
  * The look of a text control, in shadcn style. Use it on other UI SDK parts
  * that open a list or a picker, so they match the fields beside them.
  */
-export const controlClass =
+const controlClass =
   "bent-control flex w-full min-w-0 min-h-11 rounded-md border border-input bg-card px-3 py-2 text-base font-normal text-foreground transition-colors placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-default disabled:opacity-45 data-disabled:cursor-default data-disabled:opacity-45 aria-invalid:border-destructive";
 
 /** A popup list's panel and its items. */

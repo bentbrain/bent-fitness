@@ -20,18 +20,14 @@
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check",
     "test:workspace": "node --test scripts/*.test.mjs",
-    "knip": "turbo run knip",
+    "knip": "bun apps/fitness/scripts/routes.ts && knip",
     "check:ci": "node scripts/ci-check.mjs",
     "release:vercel": "node scripts/release-vercel.mjs",
     "dev": "turbo run dev --filter=@bent/fitness"
   },
   "devDependencies": {
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "knip": "6.56.0",
     "prettier": "3.10.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "turbo": "2.11.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },

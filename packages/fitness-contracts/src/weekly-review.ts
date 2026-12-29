@@ -20,10 +20,10 @@ export const weeklyReviewCopy = {
 /** A note's colour: done is green, missed is orange, muted is secondary text. */
 export type WeeklyReviewTone = "done" | "missed" | "muted";
 
-export type WeeklyReviewNote = { text: string; tone: WeeklyReviewTone };
+type WeeklyReviewNote = { text: string; tone: WeeklyReviewTone };
 
 /** One line of the review, such as Training: "2 of 5 planned done". */
-export type WeeklyReviewRow = {
+type WeeklyReviewRow = {
   key: "training" | "food" | "bodyweight" | "records";
   label: string;
   value: string;
@@ -33,7 +33,7 @@ export type WeeklyReviewRow = {
 };
 
 /** A personal record set during the week. */
-export type WeeklyReviewRecord = {
+type WeeklyReviewRecord = {
   key: string;
   date: string;
   /** The exercise, or the run's distance range, such as "5–10 km run". */

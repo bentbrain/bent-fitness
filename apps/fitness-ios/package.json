@@ -14,7 +14,6 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts modules/fitness-health/index.ts modules/fitness-health/app.plugin.js modules/fitness-health/purpose.js modules/workout-activity/index.ts modules/workout-activity/app.plugin.js modules/workout-activity/watch-target.js modules/workout-activity/build-files.js modules/fitness-charts/index.ts plugins/launch-screen.js index.ts app.config.ts babel.config.js metro.config.js eslint.config.mjs",
     "test": "bun test tests",
-    "knip": "knip",
     "doctor": "expo-doctor",
     "fingerprint:check": "node scripts/fingerprint-check.mjs",
     "native:build": "node scripts/native.mjs build",
@@ -72,7 +71,6 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "expo-doctor": "1.21.9",
     "globals": "17.15.0",
-    "knip": "6.56.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.76.0"
   },

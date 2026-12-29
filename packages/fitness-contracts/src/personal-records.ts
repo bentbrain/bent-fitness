@@ -62,7 +62,7 @@ export function strengthRecord(
  * from its lower distance up to, but not including, the next. Runs under
  * 1 km set no record.
  */
-export const runRecordRanges = [
+const runRecordRanges = [
   { key: "1-5", label: "1–5 km", spoken: "1 to 5 kilometres", min: 1, max: 5 },
   {
     key: "5-10",

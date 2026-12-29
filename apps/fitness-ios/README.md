@@ -163,7 +163,7 @@ Use Node.js 24, Bun 1.4.5, Xcode, CocoaPods and SwiftLint. From the repository r
 
 ```sh
 cd apps/fitness-ios
-bun run typecheck && bun run lint && bun run knip && bun run test
+bun run typecheck && bun run lint && bun run test
 bun run config:development
 node scripts/native.mjs prebuild    # ios/ for APP_VARIANT
 node scripts/native.mjs build       # Simulator build
@@ -236,7 +236,7 @@ Background delivery is not available in the Simulator. Background and locked-dev
 
 Quality runs two jobs for this app:
 
-- `fitness-ios` (Ubuntu), on pull requests, the merge queue and main: typecheck, lint, knip, unit tests, `expo config` for both variants, `expo-doctor` and the fingerprint check.
+- `fitness-ios` (Ubuntu), on pull requests, the merge queue and main: typecheck, lint, unit tests, `expo config` for both variants, `expo-doctor` and the fingerprint check.
 - `fitness-ios-native suite` (the `xcode-27` image with Xcode 27.2), on pull requests, the merge queue, scheduled runs and dispatch: SwiftLint, production prebuild, Simulator build, the artifact check, the seeder build, the XCTest suite, and, with a temporary Homebrew `postgresql@16`, the round trip. It runs when the change reaches this app, `packages/fitness-contracts` or `apps/fitness`, including through a workspace dependency, when it changes a native root input, and on full runs. `iosNativeInputs` in `scripts/ci-scope.mjs` lists the native root inputs: the root `package.json`, `bun.lock`, `patches/`, `bunfig.toml` and `turbo.json`, `.github/actions/setup`, `.github/codeql`, the Quality and Fitness iOS Verification workflows, and `scripts/ci-scope.mjs`, `scripts/require-ios-native.mjs` and `scripts/check-sarif.mjs`. Documentation and other root files leave the suite out. On main pushes, Quality leaves the suite to Fitness iOS Verification, which runs the same steps: the production build and the native checks in its Production build job, and the seeder build in its Simulator flow build job. The required `fitness-ios-native` check passes when the suite passes or when the run leaves it out.
 
 Fitness iOS Verification (`.github/workflows/fitness-ios-verify.yml`) runs on main pushes that touch a path in `iosNativeInputs`, daily at 17:00 UTC, and on dispatch. Those paths are the native root inputs, this app and the workspace code it builds and tests against. It reports on main, and releases do not wait for it. The production build and the Simulator flows use Xcode 27.2 on the `xcode-27` image, as releases do. The CodeQL jobs use Xcode 26.6 on `macos-26`: CodeQL analyzes Swift up to 6.3 and can't trace builds under Xcode 27 or macOS 27, so the analysis covers the code a Swift 6.3 build compiles and leaves out code behind `#if compiler(>=6.4)`, such as the iOS 27 limited-history lookup. Four jobs start together on the repository's five macOS runners. The app and modules CodeQL jobs start when the CodeQL build finishes, and the Simulator flows when the flow build finishes, each when a runner is free:

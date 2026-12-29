@@ -14,7 +14,6 @@ import {
   planRoutine,
   runForm,
   runSummary,
-  saveStatus,
   segmentIndexAtOffset,
   segmentIndexAtPosition,
   finishedActivities,
@@ -80,16 +79,6 @@ describe("workouts", () => {
     const total = workout.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
     expect(workoutProgress(marked)).toEqual({ handled: 2, total, fraction: 2 / total });
     expect(workoutProgress({ ...workout, exercises: [] }).fraction).toBe(0);
-  });
-
-  test("saveStatus follows the sync state", () => {
-    const base = { online: true, saving: false, error: "", pending: 0, ready: true };
-    expect(saveStatus(base)).toBe("Saved");
-    expect(saveStatus({ ...base, online: false })).toBe("Offline · pending on device");
-    expect(saveStatus({ ...base, saving: true })).toBe("Saving…");
-    expect(saveStatus({ ...base, error: "Failed" })).toBe("Needs attention");
-    expect(saveStatus({ ...base, pending: 2 })).toBe("2 pending");
-    expect(saveStatus({ ...base, ready: false })).toBe("Loading…");
   });
 });
 

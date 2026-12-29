@@ -19,7 +19,7 @@ export const maximumLoadKg = 1000;
 const daySchema = z.iso.date();
 const label = z.string().trim().min(1).max(160);
 const identifier = z.string().uuid();
-export const experienceLevels = ["new", "returning", "experienced"] as const;
+const experienceLevels = ["new", "returning", "experienced"] as const;
 /**
  * Nutrients an account can choose to track besides calories and protein,
  * each in grams. `mealMax` limits one meal; `target` limits a daily target.
@@ -102,7 +102,7 @@ export const customExercisePrefix = "custom-";
 /** The most custom exercises an account keeps. */
 export const maximumCustomExercises = 40;
 /** The most saved links from a custom exercise to a catalogue entry an account keeps. */
-export const maximumExerciseLinks = 500;
+const maximumExerciseLinks = 500;
 /**
  * An exercise an assistant wrote for one account when the catalogue had
  * nothing that fit. It carries the catalogue's planning details and
@@ -229,7 +229,6 @@ const replacedWeekSchema = z
     routines: z.array(routineSchema).max(8).optional(),
   })
   .strict();
-export type ReplacedWeek = z.infer<typeof replacedWeekSchema>;
 function utf8Size(text: string) {
   let bytes = 0;
   for (const character of text) {
@@ -246,7 +245,7 @@ function fitsRecordBody(settings: object) {
  * Whether settings pass the size check every build applies to a plan with
  * added sessions.
  */
-export function settingsFit(settings: Record<string, unknown>) {
+function settingsFit(settings: Record<string, unknown>) {
   return (
     !settings.extraSessions ||
     // Saves drop the oldest earlier weeks to fit, and the plan dates fit

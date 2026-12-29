@@ -181,7 +181,7 @@ function wrap(value: string, font: ShareFont, width: number, lines = 2) {
   return kept;
 }
 
-export function escapeXml(value: string) {
+function escapeXml(value: string) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

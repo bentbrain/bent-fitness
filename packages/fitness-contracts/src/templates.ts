@@ -23,11 +23,11 @@ export type Experience = NonNullable<Settings["experience"]>;
  * What a template is built around: dumbbells at home, a gym, or bodyweight
  * exercises that need only the floor.
  */
-export type Kit = "dumbbells" | "gym" | "bodyweight";
+type Kit = "dumbbells" | "gym" | "bodyweight";
 type Day = Settings["schedule"][number];
 
 /** Equipment onboarding lists one piece at a time, for training at home. */
-export const homeEquipment: EquipmentType[] = [
+const homeEquipment: EquipmentType[] = [
   "dumbbells",
   "adjustable-bench",
   "flat-bench",
@@ -103,7 +103,7 @@ export type SetupProfile = {
 export const setupDays = [2, 3, 4, 5, 6] as const;
 
 /** From this age, templates start with at least three lighter weeks. */
-export const gentleAge = 50;
+const gentleAge = 50;
 
 type TemplateRoutine = {
   id: string;
@@ -385,7 +385,7 @@ export const planTemplates: readonly PlanTemplate[] = [
 ];
 
 /** Training days a week in `schedule`, runs included. */
-export function trainingDays(schedule: readonly Day[]) {
+function trainingDays(schedule: readonly Day[]) {
   return schedule.filter((day) => day !== "rest").length;
 }
 
@@ -395,7 +395,7 @@ export function trainingDays(schedule: readonly Day[]) {
  * a plan: its other settings, such as ones an assistant changed, carry
  * over, and the plan starts `today`.
  */
-export function profileSettings(
+function profileSettings(
   profile: SetupProfile,
   timezone: string,
   today: string,

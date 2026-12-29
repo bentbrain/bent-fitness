@@ -4,7 +4,7 @@ import { roundedTargetRemaining } from "./domain";
 export type FoodTarget = "calories" | "protein";
 
 /** Where the day's total sits against its target, in whole units. */
-export type TargetState = "under" | "onTarget" | "over";
+type TargetState = "under" | "onTarget" | "over";
 
 export type TargetStatus = {
   /** The day's total over the target, unclamped: 1.3 is 30% over. 0 without a target. */
@@ -70,7 +70,7 @@ export function targetStatus(
 }
 
 /** The most laps a Food ring draws; past them the note carries the multiple. */
-export const ringMaxLaps = 4;
+const ringMaxLaps = 4;
 
 /** Light mode blends overlapping laps by multiplying them; dark mode screens them. */
 export type RingMode = "light" | "dark";
@@ -79,10 +79,10 @@ export type RingMode = "light" | "dark";
 export type RingColours = { colour: string; fade: string; mode: RingMode };
 
 /** A short arc of the ring, in degrees clockwise from 12 o'clock, and its colour. */
-export type RingArc = { from: number; to: number; colour: string };
+type RingArc = { from: number; to: number; colour: string };
 
 /** A round end at `angle` degrees clockwise from 12 o'clock, and its colour. */
-export type RingCap = { angle: number; colour: string };
+type RingCap = { angle: number; colour: string };
 
 export type RingLaps = {
   /** The start's round end, drawn under the arcs while the ring is short of one lap. */

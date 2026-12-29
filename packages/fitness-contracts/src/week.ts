@@ -17,7 +17,6 @@ import {
   plannedSession,
   plannedSessionFromStart,
   regularSessionId,
-  reorganiseDays,
   sameData,
   scheduled,
   scheduledFromStart,
@@ -699,30 +698,6 @@ export function lockedDay(day: string, today: string, records: RecordEntry[]) {
   return day < today || records.some(({ data }) => activityDate(data) === day);
 }
 
-/** The days in `days` that stay fixed. */
-function lockedDays(days: string[], today: string, records: RecordEntry[]) {
-  const active = activityDates(records);
-  return days.map((day) => day < today || active.has(day));
-}
-
-/** The days in `days` that a move can change. */
-export function movableDays(
-  days: string[],
-  today: string,
-  records: RecordEntry[],
-) {
-  const locked = lockedDays(days, today, records);
-  return days.filter((_, index) => !locked[index]);
-}
-
-/** A move needs two open days and a planned session among them. */
-export function canReorganise(settings: Settings, movable: string[]) {
-  return (
-    movable.length >= 2 &&
-    movable.some((day) => scheduledSessions(settings, day).length > 0)
-  );
-}
-
 /**
  * Whether a day of the week without a recorded or started session has a
  * date-specific plan.
@@ -779,16 +754,6 @@ function samePlan(a: Plan, b: Plan) {
     a.type === b.type &&
     (a.type !== "run" || sameData(a.run ?? null, b.run ?? null)) &&
     (a.type !== "strength" || sameData(a.routine ?? null, b.routine ?? null))
-  );
-}
-
-function sameSessions(a: ScheduledSession[], b: ScheduledSession[]) {
-  return (
-    a.length === b.length &&
-    a.every((plan, i) => {
-      const next = b[i];
-      return next && plan.id === next.id && samePlan(plan, next);
-    })
   );
 }
 
@@ -883,205 +848,6 @@ export const weekActivityConflict = {
   reason: "week_activity",
   message: `${dayActivityChanged} Use the cloud version, then reopen the editor to see the updated plan.`,
 };
-
-/**
- * The fewest swaps that turn `start` into `goal`, as pairs of positions.
- * Each value names a session; a week has at most seven open days, so a
- * breadth-first search over the arrangements stays small.
- */
-function fewestSwaps(
-  start: number[],
-  goal: number[],
-): [number, number][] | undefined {
-  const target = goal.join(",");
-  const paths = new Map<string, [number, number][]>([[start.join(","), []]]);
-  let frontier = [start];
-  while (frontier.length > 0) {
-    const next: number[][] = [];
-    for (const state of frontier) {
-      const path = paths.get(state.join(",")) ?? [];
-      if (state.join(",") === target) return path;
-      state.forEach((key, i) => {
-        if (key === goal[i]) return;
-        for (let j = i + 1; j < state.length; j += 1) {
-          // Days already holding their session stay out of the swaps.
-          if (state[j] === key || state[j] === goal[j]) continue;
-          const swapped = [...state];
-          [swapped[i], swapped[j]] = [state[j] ?? key, key];
-          const id = swapped.join(",");
-          if (paths.has(id)) continue;
-          paths.set(id, [...path, [i, j]]);
-          next.push(swapped);
-        }
-      });
-    }
-    frontier = next;
-  }
-  return undefined;
-}
-
-/**
- * One row of the reorganise list. `source` is the day whose planned session
- * sits on `day`; a new arrangement starts with every session on its own day.
- */
-export type WeekSlot = {
-  day: string;
-  source: string;
-  session: string;
-  locked: boolean;
-};
-
-/** The week as the reorganise list shows it, with `order[i]` placed on the week's day `i`. */
-export function weekSlots(
-  settings: Settings,
-  days: string[],
-  order: string[],
-  today: string,
-  records: RecordEntry[],
-): WeekSlot[] {
-  const locked = lockedDays(days, today, records);
-  return days.map((day, index) => {
-    const source = order[index] ?? day;
-    return {
-      day,
-      source,
-      session:
-        scheduledSessions(settings, source).map(sessionName).join(" + ") ||
-        "Rest",
-      locked: locked[index] ?? true,
-    };
-  });
-}
-
-/**
- * Applies a drag in the reorganise list. The moved sessions land among the
- * open days in the order shown, and fixed days keep their sessions. Indices
- * follow SwiftUI's `onMove`, which the website's list follows too:
- * `destination` counts rows before the moved ones are taken out.
- */
-export function reorderWeek(
-  order: string[],
-  locked: boolean[],
-  sources: number[],
-  destination: number,
-) {
-  const moving = sources.filter(
-    (index) => !locked[index] && index < order.length,
-  );
-  if (moving.length === 0) return order;
-  const stays = (index: number) => !locked[index] && !moving.includes(index);
-  const open = order.filter((_, index) => stays(index));
-  const at = order
-    .slice(0, Math.max(0, destination))
-    .filter((_, index) => stays(index)).length;
-  open.splice(at, 0, ...moving.map((index) => order[index] ?? ""));
-  let next = 0;
-  return order.map((source, index) =>
-    locked[index] ? source : (open[next++] ?? source),
-  );
-}
-
-/**
- * The days whose session changes, as "2 days change: Sat 28, Sun 29." The
- * list shows the new sessions, so this names only the days.
- */
-export function reorderPreview(
-  settings: Settings,
-  days: string[],
-  order: string[],
-) {
-  const changed = days.filter(
-    (day, index) =>
-      !sameSessions(
-        scheduledSessions(settings, order[index] ?? day),
-        scheduledSessions(settings, day),
-      ),
-  );
-  if (changed.length === 0) return "";
-  const names = changed.map((day) =>
-    formatShortDate(day).split(" ").slice(0, 2).join(" "),
-  );
-  return `${changed.length === 1 ? "1 day changes" : `${changed.length} days change`}: ${names.join(", ")}.`;
-}
-
-/**
- * Turns the arrangement the list shows into settings with the fewest swaps
- * of the shared reorganise rule, so only days whose session changes gain a
- * dated plan. A change saved on another device since the sheet opened stops
- * the save, so it never overwrites that edit.
- */
-export function planWeek(
-  origin: { settings: Settings; revision: number },
-  latest: { revision: number; data: Entity | null },
-  days: string[],
-  order: string[],
-  today: string,
-  records: RecordEntry[],
-): { settings: Settings } | { error: string } {
-  if (
-    latest.revision !== origin.revision ||
-    !sameData(latest.data, origin.settings)
-  )
-    return {
-      error:
-        "Your plan changed. Close this sheet and reopen it to use the saved plan.",
-    };
-  // The arrangement must hold exactly this week's days, so a draft never lands on another week.
-  if (
-    order.length !== days.length ||
-    [...order].sort().join() !== [...days].sort().join()
-  )
-    return {
-      error:
-        "The week changed. Close this sheet and reopen it to arrange the week shown.",
-    };
-  const sessions: ScheduledSession[][] = [];
-  const keyOf = (plan: ScheduledSession[]) => {
-    const found = sessions.findIndex((session) => sameSessions(session, plan));
-    if (found >= 0) return found;
-    sessions.push(plan);
-    return sessions.length - 1;
-  };
-  const current = days.map((day) =>
-    keyOf(scheduledSessions(origin.settings, day)),
-  );
-  const wanted = days.map((day, index) =>
-    keyOf(scheduledSessions(origin.settings, order[index] ?? day)),
-  );
-  const locked = lockedDays(days, today, records);
-  const open = days.flatMap((_, index) => (locked[index] ? [] : [index]));
-  const recorded = `${dayActivityChanged} Close this sheet and reopen it to see the current week.`;
-  if (
-    current.some((key, index) => !open.includes(index) && key !== wanted[index])
-  )
-    return { error: recorded };
-  const swaps = fewestSwaps(
-    open.map((index) => current[index] ?? -1),
-    open.map((index) => wanted[index] ?? -1),
-  );
-  if (!swaps) return { error: recorded };
-  try {
-    let settings = origin.settings;
-    for (const [a, b] of swaps) {
-      const [first, second] = [
-        days[open[a] ?? -1] ?? "",
-        days[open[b] ?? -1] ?? "",
-      ];
-      // The shared rule moves a planned session, so a rest day is never the source.
-      const [from, to] =
-        scheduledSessions(settings, first).length === 0
-          ? [second, first]
-          : [first, second];
-      settings = reorganiseDays(settings, from, to, today, records);
-    }
-    return { settings };
-  } catch (problem) {
-    return {
-      error:
-        problem instanceof Error ? problem.message : "Check the selected days.",
-    };
-  }
-}
 
 export const sessionCopy = {
   add: "Add session",

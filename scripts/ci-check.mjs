@@ -86,7 +86,10 @@ if (task === "browser") {
       "scripts/release-vercel-ci.test.mjs",
       "scripts/vercel-ignore-build.test.mjs",
     ]);
-  const packages = scope.packages;
+  // Knip reads every workspace together, so it sees a shared package's exports
+  // that no app uses.
+  if (task === "knip") run("bun", ["run", "knip"]);
+  const packages = task === "knip" ? [] : scope.packages;
   if (packages.length)
     run(resolve("node_modules/.bin/turbo"), [
       "run",

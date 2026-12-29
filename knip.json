@@ -1,0 +1,51 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "assets/fitness/**/*.mjs"],
+      "project": ["scripts/**/*.mjs", "assets/**/*.mjs"],
+      "ignoreDependencies": ["@playwright/test"]
+    },
+    "apps/fitness": {
+      "entry": [
+        "src/routes/**/*.{ts,tsx}",
+        "tests/**/*.test.ts",
+        "e2e/*-harness.tsx",
+        "scripts/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "tests/**/*.ts",
+        "e2e/**/*.{ts,tsx}",
+        "scripts/*.ts",
+        "eslint-rules/*.js",
+        "src/styles.css"
+      ],
+      "ignore": ["tests/fixtures/contract-4/**"]
+    },
+    "apps/fitness-ios": {
+      "entry": ["tests/**/*.test.{ts,mjs}", "scripts/*.mjs"],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "tests/**/*.{ts,mjs}",
+        "scripts/*.mjs",
+        "modules/*/*.{ts,js}",
+        "plugins/*.js",
+        "global.css"
+      ]
+    },
+    "packages/fitness-contracts": {
+      "entry": ["tests/**/*.test.ts", "scripts/*.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
+      "includeEntryExports": true
+    },
+    "packages/ui": {
+      "project": ["src/**/*.{ts,tsx}"],
+      "includeEntryExports": true
+    },
+    "packages/design-tokens": {
+      "project": ["src/**/*.js"],
+      "includeEntryExports": true
+    }
+  }
+}

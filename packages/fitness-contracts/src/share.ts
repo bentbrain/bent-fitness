@@ -32,7 +32,7 @@ export const workoutShareTemplates = [
   "voltTotal",
 ] as const;
 export type RunShareTemplate = (typeof runShareTemplates)[number];
-export type WorkoutShareTemplate = (typeof workoutShareTemplates)[number];
+type WorkoutShareTemplate = (typeof workoutShareTemplates)[number];
 export type ShareTemplate = RunShareTemplate | WorkoutShareTemplate;
 
 export type ShareTemplateInfo = {

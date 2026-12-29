@@ -19,10 +19,10 @@ export const runDetailsContract = 11;
 export const workoutDistanceContract = 18;
 
 /** Up to 200 kilometre splits, the longest run Fitness records being 500 km. */
-export const maximumRunSplits = 200;
+const maximumRunSplits = 200;
 /** Points in the series a chart draws. */
 export const maximumRunSeriesPoints = 120;
-export const maximumRunStepResults = 40;
+const maximumRunStepResults = 40;
 
 const bpm = z.number().int().min(25).max(250);
 const seconds = z.number().finite().nonnegative().max(86400);
@@ -35,7 +35,7 @@ const label = (max: number) =>
     .refine((text) => !text.includes("\0"), "Remove the null character.");
 
 /** One kilometre, or the part kilometre the run ended with. */
-export const runSplitSchema = z
+const runSplitSchema = z
   .object({
     /** Moving seconds this split took. */
     seconds: seconds.positive(),
@@ -48,14 +48,10 @@ export const runSplitSchema = z
   .strict();
 
 /** How a planned run step ended, as Apple Watch recorded it. */
-export const runStepEndings = [
-  "targetReached",
-  "runnerAdvanced",
-  "runEnded",
-] as const;
+const runStepEndings = ["targetReached", "runnerAdvanced", "runEnded"] as const;
 
 /** A planned run step and what the runner did in it. */
-export const runStepResultSchema = z
+const runStepResultSchema = z
   .object({
     index: z
       .number()
@@ -84,7 +80,7 @@ export const runStepResultSchema = z
  * its own time. Each field other than `t` is present only when Health
  * recorded it near then.
  */
-export const runSeriesPointSchema = z
+const runSeriesPointSchema = z
   .object({
     /** Moving seconds since the start. */
     t: seconds,
@@ -163,7 +159,7 @@ function seriesInOrder(details: { series: RunSeriesPoint[] }) {
 }
 
 /** The largest details version: 48 bits of a digest of the details. */
-export const maximumRunDetailsVersion = 2 ** 48;
+const maximumRunDetailsVersion = 2 ** 48;
 const version = z.number().int().positive().max(maximumRunDetailsVersion);
 
 /**
@@ -341,7 +337,6 @@ export const storedRunDetailsSchema = z
   })
   .strict();
 
-export type RunSplit = z.infer<typeof runSplitSchema>;
 export type RunStepResult = z.infer<typeof runStepResultSchema>;
 export type RunSeriesPoint = z.infer<typeof runSeriesPointSchema>;
 export type RunDetails = z.infer<typeof runDetailsSchema>;

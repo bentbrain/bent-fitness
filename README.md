@@ -26,11 +26,14 @@ bun run check:source
 bun run test:workspace
 bun run format
 bun run format:check
+bun run knip
 ```
 
 `bun run dev` starts the website. The [website README](apps/fitness/README.md#development) covers its configuration and database, and the [iPhone app README](apps/fitness-ios/README.md#development) covers the Simulator workflow. The root `bun.lock` manages every workspace's dependencies.
 
 Prettier formats the whole repository from the root. `bun run format` rewrites files and `bun run format:check` reports unformatted ones; the `lint` check in CI runs it on every pull request. The commands format the files Git manages: tracked files and new files Git doesn't ignore. `.prettierignore` adds generated output, lockfiles and files whose exact bytes tools check.
+
+`bun run knip` finds unused files, exports and dependencies in every workspace, including shared package exports that neither app uses. The root `knip.json` configures it, and the `knip` check in CI runs it on every pull request. Delete what it reports, or drop the `export` from code only its own file uses.
 
 The website uses `packages/design-tokens` and `packages/ui`. Import `@bent/design-tokens/tokens.css` and map the tokens to the app's own styles. Validate every consumer when changing a shared package.
 

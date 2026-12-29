@@ -31,7 +31,7 @@ import {
   weekDays,
 } from "./week";
 
-export type WeekSessionCount = {
+type WeekSessionCount = {
   done: number;
   planned: number;
   plannedDone?: number;
@@ -157,7 +157,7 @@ export function resultKindOf(
 }
 
 /** One session in a week of the plan: planned, added or recorded on its own. */
-export type WeekPlanSession = {
+type WeekPlanSession = {
   kind: SessionKind;
   /** The session's name, such as "Strength A" or "Easy run". */
   name: string;
@@ -168,7 +168,7 @@ export type WeekPlanSession = {
   planned: boolean;
 };
 export type WeekPlanDay = { date: string; sessions: WeekPlanSession[] };
-export type WeekPlanTotals = {
+type WeekPlanTotals = {
   /** Sessions the plan set for the week, including sessions added to a day. */
   planned: number;
   /** Planned sessions done. */
@@ -590,7 +590,7 @@ export function strengthChange(
 }
 
 /** The most earlier sessions an exercise card lists. */
-export const exerciseHistoryLimit = 3;
+const exerciseHistoryLimit = 3;
 
 /** One earlier session of an exercise, as its card lists it. */
 export type ExerciseHistorySession = {
