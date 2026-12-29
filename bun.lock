@@ -271,6 +271,9 @@
     "nanoid@^3.0.0": {
       ".": "3.3.18",
     },
+    "node-forge@<1.5.0": {
+      ".": "1.5.0",
+    },
     "postcss": "8.5.35",
     "postcss@<8.5.23": {
       ".": "8.5.23",
@@ -1726,7 +1729,7 @@
 
     "nitro": ["nitro@3.0.261211-rc", "", { "dependencies": { "crossws": "^0.4.17", "env-runner": "^0.3.11", "h3": "^2.1.1", "ocache": "^0.3.2", "rou3": "^1.0.0", "srvx": "^1.0.10" }, "bin": { "nitro": "dist/cli/index.mjs" } }, "sha512-10t9Y/hRS+Cs6mb6fz8JSfF2K6fcRnQHec7vJFKv5wcVgpJghO/TA1gZkrSH4QjKsGr3ZNmuE9iUvaejPggdjg=="],
 
-    "node-forge": ["node-forge@1.4.4", "", {}, "sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg=="],
+    "node-forge": ["node-forge@1.5.0", "", {}, "sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ=="],
 
     "node-int64": ["node-int64@0.4.0", "", {}, "sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw=="],
 

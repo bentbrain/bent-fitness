@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { createWorkout, defaultSettings, sessionMinutes, withNutrient } from "@bent/fitness-contracts/domain";
+import { readFileSync } from "node:fs";
+import {
+  createWorkout,
+  defaultSettings,
+  nutrientInfo,
+  nutrients,
+  sessionMinutes,
+  withNutrient,
+} from "@bent/fitness-contracts/domain";
 import type { Entity, RecordEntry, Settings } from "@bent/fitness-contracts/domain";
 import {
   WidgetPublisher,
@@ -273,6 +281,15 @@ describe("the widget snapshot", () => {
     expect(food.calories).toMatchObject({ tone: "missed", ratio: 2500 / 2400 });
     expect(food.protein).toMatchObject({ tone: "done", ratio: 130 / 120 });
     expect(food.nutrients.map((nutrient) => nutrient.tone)).toEqual(["missed", "done"]);
+  });
+
+  test("the Food widget finds each nutrient by its label", () => {
+    const swift = readFileSync(
+      new URL("../modules/workout-activity/ios/Shared/TodaySnapshot.swift", import.meta.url),
+      "utf8",
+    );
+    const names = /enum FoodNutrient[^{]*\{\s*case ([\w, ]+)/.exec(swift)?.[1]?.split(", ");
+    expect(names).toEqual(["calories", "protein", ...nutrients.map((key) => nutrientInfo[key].label.toLowerCase())]);
   });
 
   test("leaves out nutrients the account doesn't track", () => {

@@ -21,6 +21,9 @@ export const designTokens = Object.freeze({
   ringFadeLight: "#f4f9fa",
   ringFadeDark: "#10151a",
   widgetInk: "#10151a",
+  widgetCarbs: "#b59bff",
+  widgetFat: "#f5b83d",
+  widgetFibre: "#ff70ae",
   borderWidth: "1px",
   radius: "16px",
 });

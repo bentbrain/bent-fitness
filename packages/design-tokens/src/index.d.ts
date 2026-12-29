@@ -21,6 +21,9 @@ export const designTokens: Readonly<{
   ringFadeLight: string;
   ringFadeDark: string;
   widgetInk: string;
+  widgetCarbs: string;
+  widgetFat: string;
+  widgetFibre: string;
   borderWidth: string;
   radius: string;
 }>;

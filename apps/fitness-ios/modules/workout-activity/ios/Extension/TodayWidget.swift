@@ -38,46 +38,40 @@ enum TodayTimeline {
   }
 }
 
-struct TodayProvider: TimelineProvider {
-  func placeholder(in context: Context) -> TodayEntry {
-    TodayEntry(date: Date(), content: .day(.sample))
-  }
-
-  func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-    let entry = TodayTimeline.entries(TodayStore.read(), now: Date())[0]
-    // The widget gallery shows a sample day until the app has written one.
-    completion(context.isPreview && !entry.content.showsAccount ? placeholder(in: context) : entry)
-  }
-
-  func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-    let now = Date()
-    let entries = TodayTimeline.entries(TodayStore.read(), now: now)
-    // The app reloads the timeline each time it writes a snapshot. A snapshot
-    // that can't be read yet, as before the first unlock after a restart, is
-    // read again in 15 minutes.
-    let unreadable = entries.first?.content == .missing
-    completion(Timeline(entries: entries, policy: unreadable ? .after(now.addingTimeInterval(15 * 60)) : .never))
-  }
-}
-
-/// Today's plan and food on the Home Screen and the Lock Screen.
+/// Today's plan and food on the Home Screen and the Lock Screen, or the plan
+/// alone when Edit Widget says so.
 struct TodayWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "TodayWidget", provider: TodayProvider()) { entry in
-      TodayWidgetView(entry: entry)
+    configuration
+      .configurationDisplayName("Today")
+      .description("Today's sessions, and calories and protein against your targets.")
+      .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+  }
+
+  /// Both configurations share one kind, so widgets added before Edit Widget keep their place.
+  private var configuration: some WidgetConfiguration {
+    let kind = "TodayWidget"
+    if #available(iOS 17.0, *) {
+      return AppIntentConfiguration(
+        kind: kind, intent: TodayWidgetIntent.self, provider: ChosenProvider(standard: TodayShow.sessionsAndFood)
+      ) { entry in
+        TodayWidgetView(content: entry.today.content, show: entry.choice)
+      }
+    } else {
+      return StaticConfiguration(kind: kind, provider: StandardProvider(choice: TodayShow.sessionsAndFood)) { entry in
+        TodayWidgetView(content: entry.today.content, show: entry.choice)
+      }
     }
-    .configurationDisplayName("Today")
-    .description("Today's sessions, and calories and protein against your targets.")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
   }
 }
 
 struct TodayWidgetView: View {
   @Environment(\.widgetFamily) private var family
-  let entry: TodayEntry
+  let content: TodayEntry.Content
+  let show: TodayShow
 
   var body: some View {
-    TodayFamilyView(family: family, content: entry.content)
+    TodayFamilyView(family: family, content: content, showsFood: show == .sessionsAndFood)
   }
 }
 
@@ -88,6 +82,7 @@ struct TodayFamilyView: View {
   @Environment(\.redactionReasons) private var redaction
   let family: WidgetFamily
   let content: TodayEntry.Content
+  let showsFood: Bool
 
   var body: some View {
     let ink = TodayInk(fullColor: renderingMode == .fullColor)
@@ -98,26 +93,26 @@ struct TodayFamilyView: View {
     let cardLink = redaction.contains(.privacy) ? nil : content.link(\.week)
     switch family {
     case .systemMedium:
-      TodayMedium(content: content, ink: ink)
+      TodayMedium(content: content, ink: ink, showsFood: showsFood)
         .privacySensitive(sensitive)
         .todayCard()
         .widgetURL(cardLink)
     case .accessoryRectangular:
-      TodayRectangular(content: content)
+      TodayRectangular(content: content, showsFood: showsFood)
         .privacySensitive(sensitive)
         .todayBackground(Color.clear, padded: false)
         .widgetURL(content.link(\.week))
     case .accessoryCircular:
-      TodayCircular(content: content)
+      TodayCircular(content: content, ink: ink, showsFood: showsFood)
         .privacySensitive(sensitive)
         .todayBackground(Color.clear, padded: false)
-        .widgetURL(content.link(\.food))
+        .widgetURL(content.link(showsFood ? \.food : \.week))
     case .accessoryInline:
-      TodayInline(content: content)
+      TodayInline(content: content, showsFood: showsFood)
         .privacySensitive(sensitive)
         .widgetURL(content.link(\.week))
     default:
-      TodaySmall(content: content, ink: ink)
+      TodaySmall(content: content, ink: ink, showsFood: showsFood)
         .privacySensitive(sensitive)
         .todayCard()
         .widgetURL(cardLink)
@@ -131,37 +126,46 @@ struct TodayFamilyView: View {
 /// next session and how the day is going. Where calories and protein don't
 /// fit beside the ring with their targets and units, as on a narrow widget,
 /// the ring sits beside the next session and calories and protein take the
-/// full width below. Where iOS hides private content, it shows `PrivateSmall`.
+/// full width below. Without food, a larger ring takes their place. Where iOS
+/// hides private content, it shows `PrivateSmall`.
 struct TodaySmall: View {
   @Environment(\.redactionReasons) private var redaction
   let content: TodayEntry.Content
   let ink: TodayInk
+  var showsFood = true
 
   var body: some View {
     if case .day = content, redaction.contains(.privacy) {
-      PrivateSmall(ink: ink)
+      PrivateSmall(ink: ink, showsFood: showsFood)
     } else if case .day(let day) = content {
       VStack(alignment: .leading, spacing: 0) {
         DayLabel(text: day.shortLabel, ink: ink)
         Spacer(minLength: 6)
-        ViewThatFits(in: .horizontal) {
-          beside(day, fit: .full)
-          beside(day, fit: .small)
-          VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-              SessionRing(day: day, ink: ink, size: 40, stroke: 7)
-              next(day)
+        if showsFood {
+          ViewThatFits(in: .horizontal) {
+            beside(day, fit: .full)
+            beside(day, fit: .small)
+            VStack(alignment: .leading, spacing: 0) {
+              HStack(alignment: .center, spacing: 10) {
+                SessionRing(day: day, ink: ink, size: 40, stroke: 7)
+                next(day)
+              }
+              Spacer(minLength: 6)
+              FoodLines(food: day.food, ink: ink, fits: FoodAmount.Fit.allCases, spacing: 5)
             }
-            Spacer(minLength: 6)
-            FoodLines(food: day.food, ink: ink, fits: FoodAmount.Fit.allCases, spacing: 5)
           }
+        } else {
+          SessionRing(day: day, ink: ink, size: 60, stroke: 10)
+          Spacer(minLength: 6)
+          next(day)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel([day.spokenDate, day.spokenSessions, day.food.spoken].joined(separator: ". "))
+      .accessibilityLabel(
+        ([day.spokenDate, day.spokenSessions] + (showsFood ? [day.food.spoken] : [])).joined(separator: ". "))
     } else {
-      MessageView(content: content, ink: ink)
+      MessageView(message: content.message, ink: ink)
     }
   }
 
@@ -197,16 +201,18 @@ struct TodaySmall: View {
 }
 
 /// The day and each session on the left, opening Week; the Food rings and
-/// the amounts against their targets on the right, opening Food. Where iOS
-/// hides private content, it shows `PrivateMedium`.
+/// the amounts against their targets on the right, opening Food. Without food,
+/// the session ring sits on the right. Where iOS hides private content, it
+/// shows `PrivateMedium`.
 struct TodayMedium: View {
   @Environment(\.redactionReasons) private var redaction
   let content: TodayEntry.Content
   let ink: TodayInk
+  var showsFood = true
 
   var body: some View {
     if case .day = content, redaction.contains(.privacy) {
-      PrivateMedium(ink: ink)
+      PrivateMedium(ink: ink, showsFood: showsFood)
     } else if case .day(let day) = content {
       HStack(alignment: .center, spacing: 14) {
         link(day.links.week) {
@@ -221,22 +227,26 @@ struct TodayMedium: View {
           .accessibilityElement(children: .ignore)
           .accessibilityLabel([day.spokenDate, day.spokenSessions].joined(separator: ". "))
         }
-        link(day.links.food) {
-          VStack(alignment: .center, spacing: 7) {
-            FoodRings(food: day.food, ink: ink, size: 94)
-            VStack(alignment: .leading, spacing: 3) {
-              FoodAmount(amount: day.food.calories, colour: ink.kcal(day.food.calories), ink: ink)
-              FoodAmount(amount: day.food.protein, colour: ink.protein(day.food.protein), ink: ink)
+        if showsFood {
+          link(day.links.food) {
+            VStack(alignment: .center, spacing: 7) {
+              FoodRings(food: day.food, ink: ink, size: 94)
+              VStack(alignment: .leading, spacing: 3) {
+                FoodAmount(amount: day.food.calories, colour: ink.kcal(day.food.calories), ink: ink)
+                FoodAmount(amount: day.food.protein, colour: ink.protein(day.food.protein), ink: ink)
+              }
             }
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(day.food.spoken)
           }
-          .fixedSize(horizontal: true, vertical: false)
-          .frame(maxHeight: .infinity)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(day.food.spoken)
+        } else {
+          SessionRing(day: day, ink: ink, size: 94, stroke: 15)
         }
       }
     } else {
-      MessageView(content: content, ink: ink)
+      MessageView(message: content.message, ink: ink)
     }
   }
 
@@ -252,6 +262,7 @@ struct TodayMedium: View {
 
 struct TodayRectangular: View {
   let content: TodayEntry.Content
+  var showsFood = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
@@ -264,8 +275,10 @@ struct TodayRectangular: View {
         if let line = day.plan.extraStatus ?? day.plan.detail {
           Text(line).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
         }
-        Text("\(day.food.calories.fraction) kcal · \(day.food.protein.fraction) g protein")
-          .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        if showsFood {
+          Text("\(day.food.calories.fraction) kcal · \(day.food.protein.fraction) g protein")
+            .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        }
       } else {
         Text("byo.fitness").font(.headline).lineLimit(1).widgetAccentable()
         Text(content.message).font(.caption).lineLimit(2).minimumScaleFactor(0.8)
@@ -273,15 +286,29 @@ struct TodayRectangular: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(content.planLabel ?? "byo.fitness. \(content.message)")
+    .accessibilityLabel(content.planLabel(food: showsFood) ?? "byo.fitness. \(content.message)")
   }
 }
 
+/// A calorie gauge around the day's status, or the session ring without food.
 struct TodayCircular: View {
+  @Environment(\.redactionReasons) private var redaction
   let content: TodayEntry.Content
+  let ink: TodayInk
+  var showsFood = true
 
   var body: some View {
-    if case .day(let day) = content {
+    if case .day(let day) = content, !showsFood {
+      ZStack {
+        AccessoryWidgetBackground()
+        if !redaction.contains(.privacy) {
+          SessionRing(day: day, ink: ink, size: 52, stroke: 7)
+          StatusCircle(state: day.plan.planState, size: 20, tint: .primary, hidden: true)
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(day.spokenSessions)
+    } else if case .day(let day) = content {
       let calories = day.food.calories
       let target = max(calories.target ?? 0, 1)
       Gauge(value: min(calories.value, target), in: 0...target) {
@@ -310,16 +337,18 @@ struct TodayCircular: View {
 
 struct TodayInline: View {
   let content: TodayEntry.Content
+  var showsFood = true
 
   var body: some View {
     if case .day(let day) = content {
       Label {
-        Text("\(day.plan.title) · \(day.food.calories.value.whole) kcal")
+        Text(showsFood ? "\(day.plan.title) · \(day.food.calories.value.whole) kcal" : day.plan.title)
       } icon: {
         InlineStatus(state: day.plan.planState)
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("\(day.plan.spoken), \(day.food.calories.value.whole) kcal")
+      .accessibilityLabel(
+        showsFood ? "\(day.plan.spoken), \(day.food.calories.value.whole) kcal" : day.plan.spoken)
     } else {
       Text(content.shortMessage)
     }
@@ -388,98 +417,6 @@ struct SessionList: View {
   }
 }
 
-// MARK: - Private content
-
-/// The Small widget where iOS hides private content, such as on the Lock
-/// Screen of a locked iPhone: the same card every day, with the day label's
-/// place in volt and grey marks in fixed sizes where the ring, calories,
-/// protein and next session go.
-struct PrivateSmall: View {
-  let ink: TodayInk
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      PlaceholderBar(width: 40, colour: ink.volt).widgetAccentable()
-      Spacer(minLength: 6)
-      HStack(alignment: .center, spacing: 8) {
-        Circle().inset(by: 4).stroke(ink.track, lineWidth: 8).frame(width: 48, height: 48)
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(0..<2, id: \.self) { _ in
-            VStack(alignment: .leading, spacing: 4) {
-              PlaceholderBar(width: 52, colour: ink.track)
-              Capsule().fill(ink.track).frame(height: 5)
-            }
-          }
-        }
-      }
-      Spacer(minLength: 6)
-      VStack(alignment: .leading, spacing: 4) {
-        PlaceholderBar(width: 84, height: 18, colour: ink.track)
-        PlaceholderBar(width: 56, colour: ink.track)
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(TodayEntry.Content.privateLabel)
-  }
-}
-
-/// The Medium widget where iOS hides private content: the same card every
-/// day, with the day label's place in volt, two grey session rows with empty
-/// circles, and the Food rings' tracks with grey amounts.
-struct PrivateMedium: View {
-  let ink: TodayInk
-
-  var body: some View {
-    HStack(alignment: .center, spacing: 14) {
-      VStack(alignment: .leading, spacing: 0) {
-        PlaceholderBar(width: 96, colour: ink.volt).widgetAccentable()
-        Spacer(minLength: 8)
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(0..<2, id: \.self) { _ in
-            HStack(alignment: .center, spacing: 8) {
-              VStack(alignment: .leading, spacing: 1) {
-                PlaceholderBar(width: 96, height: 18, colour: ink.track)
-                PlaceholderBar(width: 72, colour: ink.track)
-              }
-              Spacer(minLength: 4)
-              StatusCircle(state: .planned, size: 18, surface: FitnessPalette.ink, tint: ink.track, hidden: true)
-            }
-          }
-        }
-        Spacer(minLength: 0)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      VStack(alignment: .center, spacing: 7) {
-        FoodRingTracks(ink: ink, size: 94)
-        VStack(alignment: .leading, spacing: 3) {
-          ForEach(0..<2, id: \.self) { _ in
-            HStack(alignment: .center, spacing: 5) {
-              Capsule().fill(ink.track).frame(width: 10, height: 4)
-              PlaceholderBar(width: 64, height: 15, colour: ink.track)
-            }
-          }
-        }
-      }
-      .fixedSize(horizontal: true, vertical: false)
-      .frame(maxHeight: .infinity)
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(TodayEntry.Content.privateLabel)
-  }
-}
-
-/// A rounded bar standing in for a line of text, centred in the line's height.
-struct PlaceholderBar: View {
-  let width: CGFloat
-  var height: CGFloat = 13
-  let colour: Color
-
-  var body: some View {
-    Capsule().fill(colour).frame(width: width, height: 7).frame(height: height)
-  }
-}
-
 /// The status circle drawn as a template image, the one kind of picture an inline widget shows.
 struct InlineStatus: View {
   let state: PlanState
@@ -496,13 +433,13 @@ struct InlineStatus: View {
 
 /// The widget without a day to show: signed out, not opened yet, or out of date.
 struct MessageView: View {
-  let content: TodayEntry.Content
+  let message: String
   let ink: TodayInk
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       BrandName(ink: ink)
-      Text(content.message)
+      Text(message)
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(ink.text)
         .lineLimit(4).minimumScaleFactor(0.8)
@@ -525,7 +462,9 @@ struct TodayRow {
 
 extension TodayEntry.Content {
   /// What VoiceOver reads where iOS hides private content.
-  static let privateLabel = "Today's plan and food are hidden."
+  static func privateLabel(food: Bool) -> String {
+    food ? "Today's plan and food are hidden." : "Today's plan is hidden."
+  }
 
   /// Whether the widget shows the account's plan and food.
   var showsAccount: Bool {
@@ -547,10 +486,10 @@ extension TodayEntry.Content {
   }
 
   /// What VoiceOver reads for the plan on the Lock Screen, or nil to read the text as shown.
-  var planLabel: String? {
+  func planLabel(food: Bool) -> String? {
     guard case .day(let day) = self else { return nil }
-    let food = "\(day.food.calories.fraction) kcal, \(day.food.protein.fraction) g protein"
-    return [day.plan.spoken, day.plan.detail, food].compactMap { $0 }.joined(separator: ". ")
+    let amounts = food ? "\(day.food.calories.fraction) kcal, \(day.food.protein.fraction) g protein" : nil
+    return [day.plan.spoken, day.plan.detail, amounts].compactMap { $0 }.joined(separator: ". ")
   }
 
   /// The link to the day's place in the app, or none without a day.
@@ -599,7 +538,11 @@ extension TodaySnapshot.Day {
     food: TodaySnapshot.Food(
       calories: TodaySnapshot.Amount(label: "Calories", unit: "kcal", value: 1125, target: 2400, tone: "default"),
       protein: TodaySnapshot.Amount(label: "Protein", unit: "g", value: 57, target: 120, tone: "default"),
-      nutrients: []),
+      nutrients: [
+        TodaySnapshot.Amount(label: "Carbs", unit: "g", value: 142, target: 260, tone: "default"),
+        TodaySnapshot.Amount(label: "Fat", unit: "g", value: 38, target: 70, tone: "default"),
+        TodaySnapshot.Amount(label: "Fibre", unit: "g", value: 21, target: 30, tone: "default"),
+      ]),
     links: TodaySnapshot.Links(week: "", food: ""))
 }
 

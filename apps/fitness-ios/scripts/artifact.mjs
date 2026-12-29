@@ -140,6 +140,8 @@ export function checkExtensionInfoPlist(plist, variant) {
 
 /** The extension's executable inside the app bundle. */
 export const extensionBinary = "PlugIns/WorkoutActivityExtension.appex/WorkoutActivityExtension";
+/** The App Intents metadata of the widgets' Edit Widget settings, in the extension. */
+const widgetSettings = "PlugIns/WorkoutActivityExtension.appex/Metadata.appintents/extract.actionsdata";
 
 export const watchBundle = "Watch/FitnessWatch.app";
 
@@ -234,14 +236,18 @@ export function checkAppContents({ files, code }) {
   if (!/WorkoutWidgetModule/.test(code)) throw new Error("The widget snapshot module is not linked.");
   if (!files.some((file) => file === extensionBinary || file.endsWith(`/${extensionBinary}`)))
     throw new Error("The Live Activity extension is not in the app.");
+  // Xcode writes the Edit Widget settings here when it builds the extension; without them the widgets can't be edited.
+  if (!files.some((file) => file === widgetSettings || file.endsWith(`/${widgetSettings}`)))
+    throw new Error("The widgets' Edit Widget settings are not in the extension.");
   if (!/WorkoutWatchModule/.test(code)) throw new Error("The Watch bridge is not linked.");
   const watchBinary = `${watchBundle}/FitnessWatch`;
   if (!files.some((file) => file === watchBinary || file.endsWith(`/${watchBinary}`)))
     throw new Error("The Watch app is not embedded in the iPhone app.");
 }
 
-/** Throws unless the extension's binary, read as raw bytes, holds the Live Activity and the Today widget. */
+/** Throws unless the extension's binary, read as raw bytes, holds the Live Activity and the Today and Food widgets. */
 export function checkExtensionContents(code) {
   if (!/WorkoutActivityWidget/.test(code)) throw new Error("The Live Activity is not in the widget extension.");
   if (!/TodayWidget/.test(code)) throw new Error("The Today widget is not in the widget extension.");
+  if (!/FoodWidget/.test(code)) throw new Error("The Food widget is not in the widget extension.");
 }

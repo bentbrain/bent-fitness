@@ -155,4 +155,17 @@ public enum FoodRingLaps {
       Track(radius: inner * scale, width: width * 0.85 * scale)
     )
   }
+
+  /// The Food widget's `count` rings in a square `size` across, outermost
+  /// first. In a 200-unit box the rings touch a circle of radius 96 with gaps
+  /// of 4 units; they share 88 units, at most 20 each. A ring alone is 30 wide.
+  public static func dial(size: Double, count: Int) -> [Track] {
+    guard count > 0 else { return [] }
+    let scale = size / 200
+    let gap = 4.0
+    let width = count == 1 ? 30 : min(20, (88 - gap * Double(count - 1)) / Double(count))
+    return (0..<count).map { index in
+      Track(radius: (96 - width / 2 - Double(index) * (width + gap)) * scale, width: width * scale)
+    }
+  }
 }
