@@ -28,20 +28,6 @@ export function EmptyMedia({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function EmptyTitle({
-  className,
-  level: Heading = "h3",
-  ...props
-}: ComponentProps<"h3"> & { level?: "h2" | "h3" }) {
-  return (
-    <Heading
-      data-slot="empty-title"
-      className={cn("m-0 text-card-title", className)}
-      {...props}
-    />
-  );
-}
-
 export function EmptyDescription({ className, ...props }: ComponentProps<"p">) {
   return (
     <p

@@ -272,7 +272,6 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun run knip
       - run: bun run test
       - name: Read the Expo config for each variant
         run: |

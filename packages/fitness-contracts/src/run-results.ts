@@ -81,13 +81,7 @@ export function splitRows(details: RunDetails): SplitRow[] {
   });
 }
 
-export const runSeriesMeasures = [
-  "pace",
-  "heartRate",
-  "elevation",
-  "cadence",
-] as const;
-export type RunSeriesMeasure = (typeof runSeriesMeasures)[number];
+export type RunSeriesMeasure = "pace" | "heartRate" | "elevation" | "cadence";
 
 export type RunSeries = {
   /** Kilometres when the run has a distance, otherwise minutes. */
@@ -368,7 +362,7 @@ function stepPace(pace: number, range?: { fast: number; slow: number }) {
 }
 
 /** How each ending reads aloud. */
-export const runStepEndingLabels: Record<RunStepResult["ending"], string> = {
+const runStepEndingLabels: Record<RunStepResult["ending"], string> = {
   targetReached: "Target reached",
   runnerAdvanced: "Moved on before the target",
   runEnded: "Run ended in this step",

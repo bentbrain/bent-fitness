@@ -62,7 +62,7 @@ export const runStepSchema = z
  * against `steps` and opens the steps one by one when it doesn't match
  * them.
  */
-export const runRepeatSchema = z
+const runRepeatSchema = z
   .object({
     first: z
       .number()
@@ -516,7 +516,7 @@ export type RunTimelineSegment = {
   groupIndex: number;
 };
 
-export type RunStepGroup = {
+type RunStepGroup = {
   index: number;
   repeats: number;
   steps: {

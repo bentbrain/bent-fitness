@@ -5,6 +5,7 @@ import {
   defaultSettings,
   maximumExtraSessions,
   recordBodyLimit,
+  reorganiseDays,
   scheduled,
   settingsId,
   settingsSchema,
@@ -27,7 +28,7 @@ import {
   structuredRunSchema,
   watchSpeechContract,
 } from "../src/running";
-import { planWeek, saveRunPlan, weekDays } from "../src/week";
+import { saveRunPlan } from "../src/week";
 
 const monday = "2026-11-30";
 const tuesday = "2026-12-01";
@@ -199,22 +200,10 @@ test("day overrides win over recurring runs and week reorganisation moves their 
   expect(requiredContract(dated.settings)).toBe(6);
   expect(scheduled(dated.settings, tuesday).run).toEqual(intervals);
   expect(scheduled(dated.settings, thursday).run).toEqual(tempo);
-  const days = weekDays(monday);
-  const order = days.map((day) =>
-    day === tuesday ? thursday : day === thursday ? tuesday : day,
-  );
-  const swapped = planWeek(
-    { settings: dated.settings, revision: 1 },
-    { data: dated.settings, revision: 1 },
-    days,
-    order,
-    monday,
-    [],
-  );
-  if ("error" in swapped) throw new Error(swapped.error);
-  expect(scheduled(swapped.settings, tuesday).run).toEqual(tempo);
-  expect(scheduled(swapped.settings, thursday).run).toEqual(intervals);
-  expect(scheduled(swapped.settings, "2026-12-08").run).toEqual(intervals);
+  const swapped = reorganiseDays(dated.settings, tuesday, thursday, monday, []);
+  expect(scheduled(swapped, tuesday).run).toEqual(tempo);
+  expect(scheduled(swapped, thursday).run).toEqual(intervals);
+  expect(scheduled(swapped, "2026-12-08").run).toEqual(intervals);
 });
 
 test("a running-only proposal keeps current routines and unrelated dated overrides", () => {

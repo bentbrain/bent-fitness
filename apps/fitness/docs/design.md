@@ -189,8 +189,8 @@ Every component follows the same rules:
 The parts available now:
 
 - **Button appearances.** `Button` takes `appearance` (`primary`, `outline`, `ghost`, `ink`) and `size` (`default`, `sm`, `icon`). Use `buttonVariants()` on other UI SDK parts that look like buttons, such as a dialog's close part or a link. Keep one cyan primary button in view at a time, for the screen's main action.
-- **Field looks.** `controlClass`, `selectTriggerClass`, `selectContentClass` and `selectItemClass` from `@bent/ui/sdk/field` style menu triggers and popups to match the fields.
-- **Presentation.** `src/components/ui` holds `Card` (with `tone="ink"` for hero panels and `tone="accent"` for tinted ones, and `as` for its element), `Badge`, `Alert`, `Skeleton`, `Separator` (which wraps UI SDK's separator), `Page` and its header parts, `Section`, `ItemGroup` and `Item`, `Empty`, the `Stat` parts, `ProgressBar` and the `Sheet` parts, which style a UI SDK dialog as a sheet from the bottom on phones and centred from 640px.
+- **Field looks.** `selectTriggerClass`, `selectContentClass` and `selectItemClass` from `@bent/ui/sdk/field` style menu triggers and popups to match the fields.
+- **Presentation.** `src/components/ui` holds `Card` (with `tone="ink"` for hero panels and `tone="accent"` for tinted ones, and `as` for its element), `Badge`, `Alert`, `Skeleton`, `Page` and its header parts, `Section`, `ItemGroup` and `Item`, `Empty`, `ProgressBar` and the `Sheet` parts, which style a UI SDK dialog as a sheet from the bottom on phones and centred from 640px.
 - **Ink surfaces.** Inside an ink card, `onInk` from `src/components/ui/tone.ts` turns outline buttons, meta text and chips light. `textLinkVariants` links turn cyan there.
 - **Bars.** `ProgressBar` is a decorative bar for a fraction the text beside it already states: cyan on the ink `meter-track`, with a lighter track inside an ink card. Use `Meter` when the bar is the only place a value shows.
 - **Icons** are the line icons in `src/components/icons.tsx`.

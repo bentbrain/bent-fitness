@@ -4,7 +4,7 @@ import { z } from "zod";
 const count = z.number().int().nonnegative();
 
 /** Keys with `fitness:read` access, or without scopes: one outcome per date and run. */
-export const LegacyOutcomeReply = z.object({
+const LegacyOutcomeReply = z.object({
   added: z.object({ weights: count, runs: count }),
   weights: z.array(
     z.object({
@@ -32,14 +32,14 @@ export const LegacyOutcomeReply = z.object({
 });
 
 /** Write-only keys: the weigh-ins and running workouts their payload held. */
-export const ReceivedReply = z.object({
+const ReceivedReply = z.object({
   received: z.object({ weights: count, runs: count }),
 });
 
 /** Codes for a sample that became a new entry. */
-export const addedCodes = ["new"] as const;
+const addedCodes = ["new"] as const;
 /** Codes for a sample Fitness already has, or that matched an entry. */
-export const keptCodes = [
+const keptCodes = [
   "already_imported",
   "matched_existing",
   "removed_in_fitness",
@@ -47,13 +47,7 @@ export const keptCodes = [
   "duplicate_in_request",
 ] as const;
 /** Codes for a sample Fitness cannot record. */
-export const skippedCodes = ["future", "out_of_range"] as const;
-export const outcomeCodes = [
-  ...addedCodes,
-  ...keptCodes,
-  ...skippedCodes,
-] as const;
-export type OutcomeCode = (typeof outcomeCodes)[number];
+const skippedCodes = ["future", "out_of_range"] as const;
 
 const outcome = {
   ref: z.string(),

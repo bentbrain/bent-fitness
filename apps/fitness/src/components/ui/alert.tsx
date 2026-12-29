@@ -32,16 +32,6 @@ export function Alert({
   );
 }
 
-export function AlertTitle({ className, ...props }: ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="alert-title"
-      className={cn("m-0 font-semibold", className)}
-      {...props}
-    />
-  );
-}
-
 export function AlertDescription({
   className,
   ...props

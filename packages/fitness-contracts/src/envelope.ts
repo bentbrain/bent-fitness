@@ -13,15 +13,11 @@
 import { z } from "zod";
 
 /** Metric names read as weigh-ins, compared in lower case. */
-export const weightMetricNames = [
-  "weight_body_mass",
-  "body_mass",
-  "weight",
-] as const;
+const weightMetricNames = ["weight_body_mass", "body_mass", "weight"] as const;
 /** Weight units the importer converts to kg, compared in lower case. */
-export const weightUnits = ["kg", "lb", "lbs", "st"] as const;
+const weightUnits = ["kg", "lb", "lbs", "st"] as const;
 /** Distance units the importer converts to km, compared in lower case. */
-export const distanceUnits = ["km", "m", "mi", "yd"] as const;
+const distanceUnits = ["km", "m", "mi", "yd"] as const;
 export type WeightUnit = (typeof weightUnits)[number];
 export type DistanceUnit = (typeof distanceUnits)[number];
 
@@ -32,7 +28,7 @@ export function isRunningWorkout(name: string) {
 }
 const walking = /\bwalk(ing)?\b/i;
 /** Workouts whose name contains Walk or Walking are walks. */
-export function isWalkingWorkout(name: string) {
+function isWalkingWorkout(name: string) {
   return !isRunningWorkout(name) && walking.test(name);
 }
 export function isWeightMetric(name: string) {
@@ -42,7 +38,7 @@ function listed<T extends string>(values: readonly T[], value: string) {
   return (values as readonly string[]).includes(value.toLowerCase());
 }
 
-export const HealthQuantity = z.object({
+const HealthQuantity = z.object({
   qty: z.number().finite(),
   units: z.string(),
 });
@@ -51,7 +47,7 @@ export const HealthPoint = z.object({
   date: z.string(),
   qty: z.number().finite(),
 });
-export const HealthMetric = z.object({
+const HealthMetric = z.object({
   name: z.string(),
   units: z.string(),
   data: z.array(z.unknown()),
@@ -76,7 +72,7 @@ export const HealthEnvelope = z.object({
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const refPattern = new RegExp(`^([a-z]):(${uuid})$`, "i");
 /** Ref prefixes: `w:` for weigh-ins, `r:` for runs and `k:` for walks. */
-export const refPrefix = { weight: "w", run: "r", walk: "k" } as const;
+const refPrefix = { weight: "w", run: "r", walk: "k" } as const;
 export type SampleType = keyof typeof refPrefix;
 
 /** The canonical form of a ref, with its UUID in lower case. */
@@ -126,12 +122,12 @@ const deviceTimestamp = z
     "Send an ISO 8601 timestamp with seconds and an offset.",
   );
 
-export const DeviceWeightPoint = z.object({
+const DeviceWeightPoint = z.object({
   ref: refFor("weight"),
   date: deviceTimestamp,
   qty: z.number().finite(),
 });
-export const DeviceWeightMetric = z.object({
+const DeviceWeightMetric = z.object({
   name: z
     .string()
     .refine(isWeightMetric, "Send weigh-ins as the weight_body_mass metric."),
@@ -140,7 +136,7 @@ export const DeviceWeightMetric = z.object({
     .refine((u) => listed(weightUnits, u), "Send weight in kg, lb or st."),
   data: z.array(DeviceWeightPoint),
 });
-export const DeviceRun = z
+const DeviceRun = z
   .object({
     ref: workoutRef,
     name: z

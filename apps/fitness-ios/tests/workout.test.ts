@@ -40,7 +40,6 @@ import {
   markUndo,
   moveRest,
   nextSetText,
-  progressText,
   restAnnouncement,
   restBeats,
   restChoices,
@@ -594,8 +593,6 @@ describe("skipped sets", () => {
     expect(progress.completed).toBe(1);
     expect(progress.skipped).toBe(1);
     expect(progress.next).toEqual({ name: workout.exercises[0]?.prescription.name ?? "", index: 2 });
-    expect(progressText(progress)).toBe(`1/${progress.total} sets done · 1 skipped`);
-    expect(progressText({ total: 4, completed: 0, skipped: 0 })).toBe("0/4 sets done");
     const all = sessionProgress(handleEverySet(workout));
     expect(all.next).toBeUndefined();
     expect(all.fraction).toBe(1);

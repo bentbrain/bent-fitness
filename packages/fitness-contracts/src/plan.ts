@@ -13,7 +13,7 @@ import {
 } from "./domain";
 import type { Exercise, Routine, Settings } from "./domain";
 
-export type PlanIssue = { path: string; message: string };
+type PlanIssue = { path: string; message: string };
 export type PlanCheck =
   | { ok: true; settings: Settings; warnings: PlanIssue[] }
   | { ok: false; errors: PlanIssue[]; warnings: PlanIssue[] };

@@ -19,7 +19,7 @@ export const fitnessScopes = {
 /** The `kind` claim on API keys issued to the iPhone sync app. */
 export const deviceKeyKind = "fitness-ios";
 
-export const apiErrorCodes = [
+const apiErrorCodes = [
   "invalid_request",
   "invalid_device_request",
   "too_many_samples",
@@ -91,6 +91,3 @@ export const DeviceEnrollResponse = z.object({
   email: z.string(),
 });
 export type DeviceEnrollResponse = z.infer<typeof DeviceEnrollResponse>;
-
-/** `GET /api/health/devices/ready` when enrollment is available. */
-export const DeviceReadyReply = z.object({ enrollment: z.literal("enabled") });

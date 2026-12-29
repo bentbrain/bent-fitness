@@ -91,15 +91,6 @@ export function workoutProgress(workout: Workout) {
   return { handled, total: sets.length, fraction: sets.length ? handled / sets.length : 0 };
 }
 
-/** The save state, in the words of the Fitness web header. */
-export function saveStatus(sync: { online: boolean; saving: boolean; error: string; pending: number; ready: boolean }) {
-  if (!sync.online) return "Offline · pending on device";
-  if (sync.saving) return "Saving…";
-  if (sync.error) return "Needs attention";
-  if (sync.pending) return `${sync.pending} pending`;
-  return sync.ready ? "Saved" : "Loading…";
-}
-
 // Recording a run
 
 /** The version of a record an editor opened. Saving checks it is still current. */

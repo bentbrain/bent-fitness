@@ -20,9 +20,3 @@ export function dayKet(
       return "default";
   }
 }
-
-/** Bounce watches the workout timer without replacing its status or countdown. */
-export function timerKet(resting: boolean, ended: boolean): KetExpression {
-  if (ended) return "wink";
-  return resting ? "rest" : "focus";
-}

@@ -51,11 +51,6 @@ export function sessionProgress(workout: Workout) {
   };
 }
 
-/** "3/12 sets done · 1 skipped" */
-export function progressText(progress: { total: number; completed: number; skipped: number }) {
-  return `${progress.completed}/${progress.total} sets done${progress.skipped > 0 ? ` · ${progress.skipped} skipped` : ""}`;
-}
-
 /** Whether the "Rest done" state shows for the rest that ended at `endedDeadline`. */
 export function restDoneShowing(endedDeadline: number | null, restUntil: number | null, now: number) {
   return endedDeadline !== null && endedDeadline === restUntil && now - endedDeadline < restNoticeSeconds * 1000;

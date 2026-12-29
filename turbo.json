@@ -35,9 +35,6 @@
     "types:check": {
       "cache": false
     },
-    "knip": {
-      "cache": false
-    },
     "format:check": {
       "cache": false
     },

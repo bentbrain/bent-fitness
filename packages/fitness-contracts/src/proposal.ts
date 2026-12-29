@@ -74,7 +74,7 @@ function proposalExercisesField<T extends z.ZodType>(exercise: T) {
     );
 }
 
-export const proposedExerciseSchema = z
+const proposedExerciseSchema = z
   .object({
     id: label.describe(
       "A catalogue exercise id, or the id of a custom exercise in customExercises or already in the account",
@@ -107,7 +107,7 @@ const proposedRoutine = {
   name: label.describe("Routine name, e.g. 'Lower body'"),
   exercises: z.array(proposedExerciseSchema).min(1).max(15),
 };
-export const proposedRoutineSchema = z.object(proposedRoutine).strict();
+const proposedRoutineSchema = z.object(proposedRoutine).strict();
 
 /** The planning profile fields a proposal can set. */
 const {
@@ -119,7 +119,7 @@ const {
   kettlebellsKg,
   incrementsKg,
 } = settingsSchema.shape;
-export const planProfileSchema = z.strictObject({
+const planProfileSchema = z.strictObject({
   experience,
   sessionMinutes,
   daysPerWeek: daysPerWeek.describe(
@@ -145,7 +145,6 @@ const sessionChangeSchema = z.strictObject({
   id: z.uuid().describe("The added session's id"),
   remove: z.literal(true),
 });
-export type SessionChange = z.infer<typeof sessionChangeSchema>;
 
 /** A session added to a date, by the name the week shows. */
 export function addedSessionName(session: ExtraSession) {
@@ -261,7 +260,6 @@ export const proposalStatuses = [
   "dismissed",
   "replaced",
 ] as const;
-export type ProposalStatus = (typeof proposalStatuses)[number];
 
 export const planProposalRecordSchema = z
   .object({
@@ -1033,9 +1031,9 @@ export function planningProfile(settings: Settings) {
   return rows;
 }
 
-export type ProposalWeekday = (typeof weekdays)[number];
+type ProposalWeekday = (typeof weekdays)[number];
 
-export type ProposalWeekDay = {
+type ProposalWeekDay = {
   date: string;
   weekday: ProposalWeekday;
   type: "strength" | "run" | "rest";
@@ -1070,7 +1068,7 @@ export type ProposalWeekRun = {
  * A run day in the resulting plan with no set steps, such as an Easy run. It
  * counts in the week, but its length is unknown, so the week has no total.
  */
-export type ProposalOpenRun = {
+type ProposalOpenRun = {
   key: string;
   date: string;
   weekday: ProposalWeekday;

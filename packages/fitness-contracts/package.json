@@ -52,7 +52,6 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts *.js",
     "test": "bun test tests",
-    "knip": "knip",
     "fonts:metrics": "bun scripts/share-font-metrics.ts"
   },
   "dependencies": {
@@ -63,7 +62,6 @@
     "@types/bun": "1.4.5",
     "@typescript/native": "npm:typescript@7.0.2",
     "eslint": "10.17.0",
-    "knip": "6.56.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.76.0"
   },

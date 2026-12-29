@@ -104,7 +104,6 @@ bun run lint
 bun run typecheck
 bun run test
 bun run build
-bun run knip
 bun run test:browser
 ```
 

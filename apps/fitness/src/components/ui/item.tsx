@@ -72,31 +72,11 @@ export function ItemContent({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function ItemTitle({ className, ...props }: ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="item-title"
-      className={cn("m-0 font-semibold wrap-anywhere", className)}
-      {...props}
-    />
-  );
-}
-
 export function ItemDescription({ className, ...props }: ComponentProps<"p">) {
   return (
     <p
       data-slot="item-description"
       className={cn("m-0 text-meta text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export function ItemActions({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-actions"
-      className={cn("flex flex-none items-center gap-2", className)}
       {...props}
     />
   );

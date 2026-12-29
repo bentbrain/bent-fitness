@@ -59,7 +59,7 @@ export type SearchIcon =
   | "info";
 
 /** What leads a result: a session's colour, or an icon in a small tile. */
-export type SearchLead = { kind: SessionKind } | { icon: SearchIcon };
+type SearchLead = { kind: SessionKind } | { icon: SearchIcon };
 
 export type SearchResult = {
   /** Unique across every group. */
@@ -80,7 +80,7 @@ export type SearchResult = {
   target: SearchTarget;
 };
 
-export type SearchGroupTitle =
+type SearchGroupTitle =
   "Actions" | "This week" | "Progress" | "Go to" | "Exercises";
 
 export type SearchGroup = { title: SearchGroupTitle; results: SearchResult[] };

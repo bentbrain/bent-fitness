@@ -114,7 +114,7 @@ export const movementPatterns = [
   "carry",
   "isolation",
 ] as const;
-export type MovementPattern = (typeof movementPatterns)[number];
+type MovementPattern = (typeof movementPatterns)[number];
 
 export const muscles = [
   "quads",
@@ -132,7 +132,7 @@ export const muscles = [
 export type Muscle = (typeof muscles)[number];
 
 export const levels = ["beginner", "intermediate", "advanced"] as const;
-export type Level = (typeof levels)[number];
+type Level = (typeof levels)[number];
 
 export type CatalogueExercise = {
   /** Never starts with `custom-`, which exercises written for one account use. */
@@ -879,7 +879,7 @@ export function catalogueEntry(id: string): CatalogueExercise | undefined {
 }
 
 /** The equipment types `available` provides, including what each item also serves as. */
-export function providedEquipment(available: readonly EquipmentType[]) {
+function providedEquipment(available: readonly EquipmentType[]) {
   const provided = new Set<EquipmentType>(available);
   for (const item of available)
     for (const other of alsoServes[item] ?? []) provided.add(other);

@@ -1,36 +1,5 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@bent/ui/utils";
-import { Ket } from "../ket";
-
-/**
- * The title block of the Food, Body and Progress screens: the title, with
- * Bounce beside it when `ket` is set.
- */
-export function ScreenHead({
-  children,
-  ket = false,
-  className,
-}: {
-  children: ReactNode;
-  ket?: boolean;
-  className?: string;
-}) {
-  return (
-    <header data-slot="page-head" className={cn("mt-1 mb-5", className)}>
-      {ket ? (
-        <div
-          data-slot="page-title"
-          className="inline-flex items-center gap-2.5"
-        >
-          <Ket motion continuous size={48} />
-          <h1 className="my-0 text-page-title">{children}</h1>
-        </div>
-      ) : (
-        <h1 className="mt-0 mb-1 text-page-title">{children}</h1>
-      )}
-    </header>
-  );
-}
 
 /** A small bold heading above a list, chart or form. */
 export function SectionLabel({ className, ...props }: ComponentProps<"h2">) {

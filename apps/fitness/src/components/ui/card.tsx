@@ -44,10 +44,7 @@ export function CardHeader({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="card-header"
-      className={cn(
-        "grid auto-rows-min items-start gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
-        className,
-      )}
+      className={cn("grid auto-rows-min items-start gap-1", className)}
       {...props}
     />
   );
@@ -74,19 +71,6 @@ export function CardDescription({ className, ...props }: ComponentProps<"p">) {
       data-slot="card-description"
       className={cn(
         "m-0 text-meta text-muted-foreground in-data-[tone=ink]:text-ink-muted",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function CardAction({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-action"
-      className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
         className,
       )}
       {...props}
