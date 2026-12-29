@@ -71,12 +71,10 @@ struct FoodRings: View {
     let tracks = FoodRingLaps.tracks(size: Double(size))
     Canvas { context, _ in
       let centre = CGPoint(x: size / 2, y: size / 2)
-      drawFoodRing(
-        &context, centre: centre, track: tracks.outer, ratio: food.calories.ringRatio, colour: ink.kcal(food.calories),
-        ink: ink)
-      drawFoodRing(
-        &context, centre: centre, track: tracks.inner, ratio: food.protein.ringRatio, colour: ink.protein(food.protein),
-        ink: ink)
+      context.foodRing(
+        tracks.outer, centre: centre, ratio: food.calories.ringRatio, colour: ink.kcal(food.calories), ink: ink)
+      context.foodRing(
+        tracks.inner, centre: centre, ratio: food.protein.ringRatio, colour: ink.protein(food.protein), ink: ink)
     }
     .frame(width: size, height: size)
     .widgetAccentable()
@@ -84,27 +82,26 @@ struct FoodRings: View {
   }
 }
 
-/// Draws one Food ring's laps over its track.
-func drawFoodRing(
-  _ context: inout GraphicsContext, centre: CGPoint, track: FoodRingLaps.Track, ratio: Double, colour: RingRGB,
-  ink: TodayInk
-) {
-  let radius = CGFloat(track.radius)
-  let width = CGFloat(track.width)
-  context.stroke(ringCircle(centre: centre, radius: radius), with: .color(ink.track), lineWidth: width)
-  let laps = FoodRingLaps.laps(ratio: ratio, colour: colour, fade: FitnessPalette.inkRingFade, dark: true)
-  func cap(_ end: FoodRingLaps.Cap) {
-    let point = ringPoint(centre: centre, radius: radius, angle: end.angle)
-    let dot = Path(ellipseIn: CGRect(x: point.x - width / 2, y: point.y - width / 2, width: width, height: width))
-    context.fill(dot, with: .color(ink.ring(end.colour)))
+extension GraphicsContext {
+  /// Draws one Food ring's laps over its track.
+  func foodRing(_ track: FoodRingLaps.Track, centre: CGPoint, ratio: Double, colour: RingRGB, ink: TodayInk) {
+    let radius = CGFloat(track.radius)
+    let width = CGFloat(track.width)
+    stroke(ringCircle(centre: centre, radius: radius), with: .color(ink.track), lineWidth: width)
+    let laps = FoodRingLaps.laps(ratio: ratio, colour: colour, fade: FitnessPalette.inkRingFade, dark: true)
+    func cap(_ end: FoodRingLaps.Cap) {
+      let point = ringPoint(centre: centre, radius: radius, angle: end.angle)
+      let dot = Path(ellipseIn: CGRect(x: point.x - width / 2, y: point.y - width / 2, width: width, height: width))
+      fill(dot, with: .color(ink.ring(end.colour)))
+    }
+    if let start = laps.start { cap(start) }
+    for arc in laps.arcs {
+      stroke(
+        ringArc(centre: centre, radius: radius, from: arc.from, to: arc.to), with: .color(ink.ring(arc.colour)),
+        lineWidth: width)
+    }
+    for end in laps.ends { cap(end) }
   }
-  if let start = laps.start { cap(start) }
-  for arc in laps.arcs {
-    context.stroke(
-      ringArc(centre: centre, radius: radius, from: arc.from, to: arc.to), with: .color(ink.ring(arc.colour)),
-      lineWidth: width)
-  }
-  for end in laps.ends { cap(end) }
 }
 
 /// The Food rings' tracks alone, for the widget where iOS hides private content.

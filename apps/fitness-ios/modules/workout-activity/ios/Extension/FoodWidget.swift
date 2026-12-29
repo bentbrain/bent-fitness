@@ -260,9 +260,8 @@ struct FoodDial: View {
       let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
       let tracks = FoodRingLaps.dial(size: Double(size), count: readings.count)
       for (reading, track) in zip(readings, tracks) {
-        drawFoodRing(
-          &context, centre: centre, track: track, ratio: hidden ? 0 : reading.amount.ringRatio,
-          colour: ink.food(reading), ink: ink)
+        context.foodRing(
+          track, centre: centre, ratio: hidden ? 0 : reading.amount.ringRatio, colour: ink.food(reading), ink: ink)
       }
     }
     .aspectRatio(1, contentMode: .fit)

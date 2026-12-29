@@ -1078,11 +1078,16 @@ describe("the built app", () => {
     const code =
       "FitnessHealthModule FitnessChartsModule WorkoutActivityModule WorkoutRemindersModule WorkoutWidgetModule WorkoutWatchModule";
     const watch = "Watch/FitnessWatch.app/FitnessWatch";
-    expect(() => checkAppContents({ files: ["Info.plist", extension, watch], code })).not.toThrow();
+    const settings = "PlugIns/WorkoutActivityExtension.appex/Metadata.appintents/extract.actionsdata";
+    expect(() => checkAppContents({ files: ["Info.plist", extension, settings, watch], code })).not.toThrow();
     expect(() =>
-      checkAppContents({ files: [extension, watch].map((part) => `/tmp/derived/bentFitness.app/${part}`), code }),
+      checkAppContents({
+        files: [extension, settings, watch].map((part) => `/tmp/derived/bentFitness.app/${part}`),
+        code,
+      }),
     ).not.toThrow();
-    expect(() => checkAppContents({ files: [extension], code })).toThrow("Watch app is not embedded");
+    expect(() => checkAppContents({ files: [extension, settings], code })).toThrow("Watch app is not embedded");
+    expect(() => checkAppContents({ files: [extension, watch], code })).toThrow("Edit Widget settings");
     expect(() => checkAppContents({ files: ["HealthSeed.bundle", extension], code })).toThrow("seeder");
     expect(() => checkAppContents({ files: [extension], code: "" })).toThrow("fitness-health module is not linked");
     expect(() => checkAppContents({ files: [extension], code: "FitnessHealthModule WorkoutActivityModule" })).toThrow(
