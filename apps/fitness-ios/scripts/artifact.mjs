@@ -240,8 +240,9 @@ export function checkAppContents({ files, code }) {
     throw new Error("The Watch app is not embedded in the iPhone app.");
 }
 
-/** Throws unless the extension's binary, read as raw bytes, holds the Live Activity and the Today widget. */
+/** Throws unless the extension's binary, read as raw bytes, holds the Live Activity and the Today and Food widgets. */
 export function checkExtensionContents(code) {
   if (!/WorkoutActivityWidget/.test(code)) throw new Error("The Live Activity is not in the widget extension.");
   if (!/TodayWidget/.test(code)) throw new Error("The Today widget is not in the widget extension.");
+  if (!/FoodWidget/.test(code)) throw new Error("The Food widget is not in the widget extension.");
 }

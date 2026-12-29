@@ -70,36 +70,41 @@ struct FoodRings: View {
   var body: some View {
     let tracks = FoodRingLaps.tracks(size: Double(size))
     Canvas { context, _ in
-      draw(&context, track: tracks.outer, amount: food.calories, colour: ink.kcal(food.calories))
-      draw(&context, track: tracks.inner, amount: food.protein, colour: ink.protein(food.protein))
+      let centre = CGPoint(x: size / 2, y: size / 2)
+      drawFoodRing(
+        &context, centre: centre, track: tracks.outer, ratio: food.calories.ringRatio, colour: ink.kcal(food.calories),
+        ink: ink)
+      drawFoodRing(
+        &context, centre: centre, track: tracks.inner, ratio: food.protein.ringRatio, colour: ink.protein(food.protein),
+        ink: ink)
     }
     .frame(width: size, height: size)
     .widgetAccentable()
     .accessibilityHidden(true)
   }
+}
 
-  private func draw(
-    _ context: inout GraphicsContext, track: FoodRingLaps.Track, amount: TodaySnapshot.Amount, colour: RingRGB
-  ) {
-    let centre = CGPoint(x: size / 2, y: size / 2)
-    let radius = CGFloat(track.radius)
-    let width = CGFloat(track.width)
-    context.stroke(ringCircle(centre: centre, radius: radius), with: .color(ink.track), lineWidth: width)
-    let laps = FoodRingLaps.laps(
-      ratio: amount.ringRatio, colour: colour, fade: FitnessPalette.inkRingFade, dark: true)
-    func cap(_ end: FoodRingLaps.Cap) {
-      let point = ringPoint(centre: centre, radius: radius, angle: end.angle)
-      let dot = Path(ellipseIn: CGRect(x: point.x - width / 2, y: point.y - width / 2, width: width, height: width))
-      context.fill(dot, with: .color(ink.ring(end.colour)))
-    }
-    if let start = laps.start { cap(start) }
-    for arc in laps.arcs {
-      context.stroke(
-        ringArc(centre: centre, radius: radius, from: arc.from, to: arc.to), with: .color(ink.ring(arc.colour)),
-        lineWidth: width)
-    }
-    for end in laps.ends { cap(end) }
+/// Draws one Food ring's laps over its track.
+func drawFoodRing(
+  _ context: inout GraphicsContext, centre: CGPoint, track: FoodRingLaps.Track, ratio: Double, colour: RingRGB,
+  ink: TodayInk
+) {
+  let radius = CGFloat(track.radius)
+  let width = CGFloat(track.width)
+  context.stroke(ringCircle(centre: centre, radius: radius), with: .color(ink.track), lineWidth: width)
+  let laps = FoodRingLaps.laps(ratio: ratio, colour: colour, fade: FitnessPalette.inkRingFade, dark: true)
+  func cap(_ end: FoodRingLaps.Cap) {
+    let point = ringPoint(centre: centre, radius: radius, angle: end.angle)
+    let dot = Path(ellipseIn: CGRect(x: point.x - width / 2, y: point.y - width / 2, width: width, height: width))
+    context.fill(dot, with: .color(ink.ring(end.colour)))
   }
+  if let start = laps.start { cap(start) }
+  for arc in laps.arcs {
+    context.stroke(
+      ringArc(centre: centre, radius: radius, from: arc.from, to: arc.to), with: .color(ink.ring(arc.colour)),
+      lineWidth: width)
+  }
+  for end in laps.ends { cap(end) }
 }
 
 /// The Food rings' tracks alone, for the widget where iOS hides private content.
@@ -279,6 +284,19 @@ struct TodayInk {
   /// The protein ring's colour: green, brighter once the target is reached.
   func protein(_ amount: TodaySnapshot.Amount) -> RingRGB {
     amount.tone == "done" ? FitnessPalette.proteinReachedDark : FitnessPalette.proteinDark
+  }
+
+  /// A nutrient's ring colour on the Food widget. Carbs and fat turn orange
+  /// once over the target, as their amounts do in the Food tab.
+  func food(_ reading: FoodReading) -> RingRGB {
+    let over = reading.amount.tone == "missed"
+    switch reading.nutrient {
+    case .calories: return kcal(reading.amount)
+    case .protein: return protein(reading.amount)
+    case .carbs: return over ? FitnessPalette.nutrientOverDark : FitnessPalette.carbsDark
+    case .fat: return over ? FitnessPalette.nutrientOverDark : FitnessPalette.fatDark
+    case .fibre: return FitnessPalette.fibreDark
+    }
   }
 
   /// A Food ring colour, or the system's colour where iOS tints the widget.

@@ -292,3 +292,20 @@ test("the Apple Health guide covers opt-in directions and partial meals", () => 
     "imported food names, nutrients and strength summaries",
   );
 });
+
+test("the widget steps name every setting in Edit Widget", () => {
+  const swift = readFileSync(
+    new URL(
+      "../../fitness-ios/modules/workout-activity/ios/Extension/WidgetChoices.swift",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const section = guide.split("### Add widgets")[1]?.split("\n### ")[0] ?? "";
+  const labels = [
+    ...swift.matchAll(/@Parameter\(title: "([^"]+)"/g),
+    ...swift.matchAll(/^ {4}\.\w+: "([^"]+)",$/gm),
+  ].map((match) => match[1]);
+  expect(labels).toHaveLength(11);
+  for (const label of labels) expect(section).toContain(`**${label}**`);
+});

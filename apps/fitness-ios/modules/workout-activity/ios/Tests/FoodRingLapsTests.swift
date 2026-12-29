@@ -59,4 +59,18 @@ final class FoodRingLapsTests: XCTestCase {
     XCTAssertEqual(tracks.inner.radius, 32.275, accuracy: 1e-9)
     XCTAssertEqual(tracks.inner.width, 7.225, accuracy: 1e-9)
   }
+
+  func testTheFoodWidgetsDialKeepsItsRingsApartAndInside() {
+    XCTAssertEqual(FoodRingLaps.dial(size: 100, count: 0), [])
+    XCTAssertEqual(FoodRingLaps.dial(size: 200, count: 1), [FoodRingLaps.Track(radius: 81, width: 30)])
+    for count in 2...5 {
+      let rings = FoodRingLaps.dial(size: 200, count: count)
+      XCTAssertEqual(rings.count, count)
+      XCTAssertEqual(rings[0].radius + rings[0].width / 2, 96, accuracy: 1e-9)
+      for (outer, inner) in zip(rings, rings.dropFirst()) {
+        XCTAssertEqual(outer.radius - outer.width / 2 - (inner.radius + inner.width / 2), 4, accuracy: 1e-9)
+      }
+      XCTAssertGreaterThanOrEqual(rings[count - 1].radius - rings[count - 1].width / 2, 8 - 1e-9)
+    }
+  }
 }

@@ -993,8 +993,9 @@ describe("the built app", () => {
       ),
     ).toThrow("widget extension must have exactly the App Group");
     expect(() => checkExtensionEntitlements({}, "development")).toThrow("group.build.bent.fitness.dev");
-    expect(() => checkExtensionContents("WorkoutActivityWidget TodayWidget")).not.toThrow();
+    expect(() => checkExtensionContents("WorkoutActivityWidget TodayWidget FoodWidget")).not.toThrow();
     expect(() => checkExtensionContents("WorkoutActivityWidget")).toThrow("Today widget");
+    expect(() => checkExtensionContents("WorkoutActivityWidget TodayWidget")).toThrow("Food widget");
     expect(() => checkExtensionContents("TodayWidget")).toThrow("Live Activity");
   });
 

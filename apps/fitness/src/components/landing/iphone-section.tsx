@@ -1,13 +1,17 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { designTokens } from "@bent/design-tokens";
-import { ringLaps } from "@bent/fitness-contracts/food-rings";
+import {
+  ringArcPath,
+  ringLaps,
+  ringPoint,
+} from "@bent/fitness-contracts/food-rings";
 import { cn } from "@bent/ui/utils";
 import { ringArcs } from "../ui/totals-ring";
 import { SectionHeading } from "./sections";
 
 /**
- * The iPhone section: the Live Activity, Today widget, workout reminder and
+ * The iPhone section: the Live Activity, Today and Food widgets, workout reminder and
  * Apple Health sync, each drawn the way iOS shows it.
  */
 export function IPhoneSection({ action }: { action?: ReactNode }) {
@@ -33,12 +37,16 @@ export function IPhoneSection({ action }: { action?: ReactNode }) {
             <LiveActivity />
           </Tile>
           <Tile
-            name="Today widget"
-            text="Today's sessions, and calories and protein against your targets, on your Home Screen and Lock Screen."
-            label="Home Screen Today widget for Friday 4: a session ring with Strength A planned and Easy run done, 1125 of 2400 kcal and 57 of 120 g protein, and Strength A next, 1 of 2 done"
+            name="Today and Food widgets"
+            text="Today's sessions and food on your Home Screen and Lock Screen, or a widget with just the nutrition rings you choose."
+            label="Home Screen widgets for Friday 4. Today: a session ring with Strength A planned and Easy run done, 1125 of 2400 kcal and 57 of 120 g protein, and Strength A next, 1 of 2 done. Food: rings for calories, protein, carbs, fat and fibre"
             wallpaper="bg-radial-[120%_90%_at_80%_0%] from-wall-sky-from via-wall-sky-via to-wall-sky-to"
           >
-            <TodayWidget />
+            {/* Smaller where the tile is too narrow for both at full size. */}
+            <div className="flex [zoom:0.72] gap-3 @min-[380px]:[zoom:1]">
+              <TodayWidget />
+              <FoodWidget />
+            </div>
           </Tile>
           <Tile
             name="Reminders"
@@ -81,7 +89,7 @@ function Tile({
         role="img"
         aria-label={label}
         className={cn(
-          "grid h-[236px] content-center justify-items-center gap-2.5 overflow-hidden rounded-[18px] p-3.5 [font-family:-apple-system,system-ui,sans-serif]",
+          "@container grid h-[236px] content-center justify-items-center gap-2.5 overflow-hidden rounded-[18px] p-3.5 [font-family:-apple-system,system-ui,sans-serif]",
           wallpaper,
         )}
       >
@@ -296,6 +304,82 @@ function TodayWidget() {
           <span className="text-[11px] text-ink-muted">1 of 2 done</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+const dial = { size: 138, scale: 138 / 200, gap: 4, width: 14.4 };
+
+/** Each nutrient's share of its target and ring colour, calories outermost. */
+const dialRings = [
+  { ratio: 1125 / 2400, colour: designTokens.kcalDark },
+  { ratio: 57 / 120, colour: designTokens.proteinDark },
+  { ratio: 142 / 260, colour: designTokens.widgetCarbs },
+  { ratio: 38 / 70, colour: designTokens.widgetFat },
+  { ratio: 21 / 30, colour: designTokens.widgetFibre },
+].map(({ ratio, colour }, index) => ({
+  ...ringLaps(ratio, { colour, fade: designTokens.widgetInk, mode: "dark" }),
+  key: colour,
+  radius: (96 - dial.width / 2 - index * (dial.width + dial.gap)) * dial.scale,
+}));
+
+/**
+ * The Small Food widget on its ink card: a ring for each nutrient in one
+ * dial, spaced as the widget spaces five.
+ */
+function FoodWidget() {
+  const centre = dial.size / 2;
+  const width = dial.width * dial.scale;
+  return (
+    <div
+      aria-hidden="true"
+      className="grid size-[170px] place-items-center rounded-[22px] bg-widget-ink"
+    >
+      <svg
+        width={dial.size}
+        height={dial.size}
+        viewBox={`0 0 ${dial.size} ${dial.size}`}
+        fill="none"
+      >
+        {dialRings.map(({ key, radius, start, arcs, ends }) => (
+          <g key={key} strokeWidth={width}>
+            <circle
+              cx={centre}
+              cy={centre}
+              r={radius}
+              className="stroke-ink-foreground/10"
+            />
+            {[start, ...ends].map((cap) => {
+              if (!cap) return null;
+              const { x, y } = ringPoint(centre, radius, cap.angle);
+              return (
+                <circle
+                  key={cap.angle}
+                  cx={x}
+                  cy={y}
+                  r={width / 2}
+                  fill={cap.colour}
+                />
+              );
+            })}
+            {/* Every third arc, drawn three times as long, is smooth at this size. */}
+            {arcs.map((arc, index) =>
+              index % 3 ? null : (
+                <path
+                  key={arc.from}
+                  d={ringArcPath(
+                    centre,
+                    radius,
+                    arc.from,
+                    arcs[index + 2]?.to ?? arcs[arcs.length - 1]?.to ?? arc.to,
+                  )}
+                  stroke={arc.colour}
+                />
+              ),
+            )}
+          </g>
+        ))}
+      </svg>
     </div>
   );
 }

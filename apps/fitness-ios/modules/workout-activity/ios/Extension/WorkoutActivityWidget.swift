@@ -7,6 +7,7 @@ struct WorkoutActivityBundle: WidgetBundle {
   var body: some Widget {
     WorkoutActivityWidget()
     TodayWidget()
+    FoodWidget()
   }
 }
 

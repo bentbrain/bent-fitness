@@ -136,6 +136,33 @@ public struct TodaySnapshot: Codable, Equatable {
   public var settingUp: Bool { status == "settingUp" }
 }
 
+/// A nutrient the Food widget can show, in the order its rings draw.
+public enum FoodNutrient: String, CaseIterable, Sendable {
+  case calories, protein, carbs, fat, fibre
+}
+
+/// A nutrient and its amount on a day.
+public struct FoodReading: Equatable {
+  public var nutrient: FoodNutrient
+  public var amount: TodaySnapshot.Amount
+}
+
+extension TodaySnapshot.Food {
+  /// The `chosen` nutrients the account tracks, in ring order. Calories and
+  /// protein are always tracked; the snapshot names the others by label.
+  public func readings(_ chosen: Set<FoodNutrient>) -> [FoodReading] {
+    FoodNutrient.allCases.filter(chosen.contains).compactMap { nutrient in
+      let amount: TodaySnapshot.Amount? =
+        switch nutrient {
+        case .calories: calories
+        case .protein: protein
+        case .carbs, .fat, .fibre: nutrients.first { $0.label.lowercased() == nutrient.rawValue }
+        }
+      return amount.map { FoodReading(nutrient: nutrient, amount: $0) }
+    }
+  }
+}
+
 /// The snapshot file in the App Group container that the app and the widget
 /// extension share. The file is protected until first unlock, and its folder
 /// is excluded from backups, as the app's other local data is.

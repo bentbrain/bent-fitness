@@ -46,6 +46,11 @@ enum FitnessPalette {
   static let kcalOverDark = hex(0xFB7185) // dark --color-kcal-over
   static let proteinDark = hex(0x30D183) // dark --color-protein
   static let proteinReachedDark = hex(0x30D158) // dark --color-protein-reached
+  // The Food widget's rings for the other nutrients.
+  static let carbsDark = hex(0xB59BFF) // dark --color-session-c
+  static let fatDark = hex(0xF5B83D) // dark --color-pending
+  static let fibreDark = hex(0xFF70AE) // dark --color-session-b
+  static let nutrientOverDark = hex(0xFF8A4C) // dark --color-missed
   // The Apple Watch app is always dark.
   static let foregroundDark = rgb(0xF4F9FA) // dark --color-foreground
   static let cardAltDark = rgb(0x202C34) // dark --color-card-alt
