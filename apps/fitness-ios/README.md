@@ -15,7 +15,7 @@ Bounce, the byo.fitness runner, changes pose in Week to match the day’s workou
 - **Sharing:** share a run or workout from History as a card for Instagram Stories or anywhere else, and choose the details it shows. Run cards can draw the route over a map, and transparent cards go over a photo. Flyover retraces a run over Apple Maps in 3D, with a satellite option, and Orbit turns the route in 3D for runs with 30 m or more between their lowest and highest points. Save cards and 15-second Flyover videos to Photos, or send them from the share sheet.
 - **Search:** one field that finds actions, this week's sessions, Progress trends, pages and exercise guides, with the same results in the same groups and order as the website's command bar. Actions start or resume today's workout, open each routine's next plan and the next run's plan, record a run, add a weigh-in and add food. Each run action opens a new Run form in the Week tab, above any Run form already open there.
 - **Reminders:** a daily notification at the time you choose that says what's planned for the day, such as "Today: Strength A" with its exercises and length, or an easy run, with rest days included if you choose. Tapping it opens that day in the Week tab. Finish reminders ask about a strength workout or a Watch run you may have forgotten to finish, and offer the time you stopped as its end.
-- **Widgets:** a Today widget for the Home Screen and the Lock Screen with the day's sessions and whether each is planned, in progress or done, and the day's calories and protein against their targets. A Food widget shows a ring for each nutrient chosen in Edit Widget.
+- **Widgets:** a Today widget for the Home Screen and the Lock Screen with the day's sessions and whether each is planned, in progress or done, and the day's calories and protein against their targets. A Food widget shows a ring for each nutrient with a target, as chosen in Edit Widget.
 - **Settings:** profile and targets, the nutrients to track, the repeating week with routines and exercises, equipment and private equipment photos with the planning profile, which keeps the days a week from onboarding and the details an assistant's accepted plan saves, reminders, Apple Health sync, the account export, managing the account and signing out.
 - **Apple Health:** new weigh-ins, runs and, once turned on, walks sync in the background whenever iOS wakes the app, and each time the app comes to the foreground. The first sync sends your chosen history while the app is open.
 
@@ -96,15 +96,15 @@ When the session closes, by signing out or at the end of the sign-in, the app dr
 
 ## Food widget
 
-The Food widget shows the day's food as rings in the Small, Medium, rectangular and circular sizes, and opens the Food tab at the day shown. In Edit Widget, on iOS 17 or later, a switch for each of calories, protein, carbs, fat and fibre chooses the rings, and **Style** chooses the Home Screen layout. On iOS 16.4 it shows everything the account tracks in one dial.
+The Food widget shows the day's food as rings in the Small, Medium, rectangular and circular sizes, and opens the Food tab at the day shown. In Edit Widget, on iOS 17 or later, a switch for each of calories, protein, carbs, fat and fibre chooses the rings, and **Style** chooses the Home Screen layout. On iOS 16.4 it shows every nutrient with a target in one dial.
 
 - **One dial:** every ring in one dial, calories outermost. Small shows the rings alone, and Medium adds each nutrient's name and amount against its target.
 - **A ring each:** separate rings with the amount and name underneath, up to four on Small and five on Medium.
 - **Lock Screen:** the first three rings in one dial, with their amounts beside them in the rectangular size.
 
-A nutrient the account doesn't track is left out, and one tracked without a target has an empty ring. With nothing to show, the widget asks for a tracked nutrient in Edit Widget. The rings draw as the Food tab's do, past the target included. Carbs and fat turn orange once over their targets, as their amounts do in the Food tab.
+The widget shows only nutrients with a target, so one tracked without a target is left out along with its amount. With nothing to show, the widget asks for a nutrient with a target in Edit Widget. The rings draw as the Food tab's do, past the target included. Carbs and fat turn orange once over their targets, as their amounts do in the Food tab.
 
-`FoodRingLaps.dial` spaces the rings, `FoodRingLaps.laps` colours them, and `TodaySnapshot.Food.readings` picks the nutrients by their labels in the snapshot. `Extension/WidgetChoices.swift` holds the Edit Widget settings and timeline providers of both widgets.
+`FoodRingLaps.dial` spaces the rings, `FoodRingLaps.laps` colours them, and `TodaySnapshot.Food.readings` picks the nutrients with a target by their labels in the snapshot. `Extension/WidgetChoices.swift` holds the Edit Widget settings and timeline providers of both widgets.
 
 ## Structured runs
 

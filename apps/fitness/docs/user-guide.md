@@ -145,14 +145,14 @@ Walks appear in History with their details. They don't complete planned runs or 
 Add these widgets to your Home Screen or Lock Screen:
 
 - **Today** shows the day's sessions, with calories and protein against your targets.
-- **Food** shows a ring for calories, protein and each nutrient you track. Tap it to open the day in Food.
+- **Food** shows a ring for calories, protein and each other nutrient you set a target for. Tap it to open the day in Food.
 
 To change a widget on iOS 17 or later, touch and hold it and choose **Edit Widget**. On the Lock Screen, touch and hold the screen, choose **Customise**, then tap the widget. Each widget keeps its own settings, so you can add **Food** more than once.
 
 - On **Today**, set **Show** to **Sessions and food** or **Sessions only**.
 - On **Food**, turn **Calories**, **Protein**, **Carbs**, **Fat** and **Fibre** on or off. All five start on. For the Home Screen, set **Style** to **One dial** for every ring in one dial, or **A ring each** for separate rings with their amounts.
 
-Carbs, fat and fibre appear once you [track them](#log-food) under **Change targets**. Give each one a target to fill its ring. The small widget fits four separate rings, and the Lock Screen fits three.
+Carbs, fat and fibre appear once you [track them](#log-food) and give each one a target under **Change targets**. The widget leaves out a nutrient you track without a target, and Food still shows its amount. The small widget fits four separate rings, and the Lock Screen fits three.
 
 ### Set reminders
 

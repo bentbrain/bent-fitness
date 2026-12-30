@@ -7,7 +7,7 @@ struct FoodWidget: Widget {
   var body: some WidgetConfiguration {
     configuration
       .configurationDisplayName("Food")
-      .description("Rings for calories, protein and the nutrients you track.")
+      .description("Rings for calories, protein and nutrients with a target.")
       .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
   }
 
@@ -306,7 +306,7 @@ struct FoodCell: View {
 // MARK: - Values
 
 extension TodayEntry.Content {
-  /// The day's `chosen` nutrients that the account tracks, or none without a day.
+  /// The day's `chosen` nutrients that have a target, or none without a day.
   func readings(_ chosen: Set<FoodNutrient>) -> [FoodReading] {
     guard case .day(let day) = self else { return [] }
     return day.food.readings(chosen)
@@ -314,7 +314,7 @@ extension TodayEntry.Content {
 
   /// What the Food widget says without a ring to show.
   var foodMessage: String {
-    showsAccount ? "Choose a nutrient you track in Edit Widget." : message
+    showsAccount ? "Choose a nutrient with a target in Edit Widget." : message
   }
 }
 

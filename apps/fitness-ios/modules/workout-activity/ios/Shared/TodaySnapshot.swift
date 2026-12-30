@@ -148,8 +148,8 @@ public struct FoodReading: Equatable {
 }
 
 extension TodaySnapshot.Food {
-  /// The `chosen` nutrients the account tracks, in ring order. Calories and
-  /// protein are always tracked; the snapshot names the others by label.
+  /// The `chosen` nutrients with a target, in ring order. Calories and protein
+  /// always have one; the snapshot names the others by label.
   public func readings(_ chosen: Set<FoodNutrient>) -> [FoodReading] {
     FoodNutrient.allCases.filter(chosen.contains).compactMap { nutrient in
       let amount: TodaySnapshot.Amount? =
@@ -158,7 +158,8 @@ extension TodaySnapshot.Food {
         case .protein: protein
         case .carbs, .fat, .fibre: nutrients.first { $0.label.lowercased() == nutrient.rawValue }
         }
-      return amount.map { FoodReading(nutrient: nutrient, amount: $0) }
+      guard let amount, amount.target != nil else { return nil }
+      return FoodReading(nutrient: nutrient, amount: amount)
     }
   }
 }
