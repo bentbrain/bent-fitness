@@ -112,16 +112,17 @@ final class LogbookTests: XCTestCase {
     XCTAssertEqual(food.protein.ringRatio, 0.5)
   }
 
-  func testTheFoodWidgetReadsTheChosenNutrientsTheAccountTracks() throws {
+  func testTheFoodWidgetReadsTheChosenNutrientsWithATarget() throws {
     let nutrients = #""nutrients":[{"label":"Fibre","unit":"g","value":21,"target":30,"tone":"default"},"#
       + #"{"label":"Carbs","unit":"g","value":142,"target":null,"tone":"default"}]"#
     let json = todayJSON(session: "").replacingOccurrences(of: #""nutrients":[]"#, with: nutrients)
     let food = try XCTUnwrap(try TodayStore.decode(Data(json.utf8)).days?.first?.food)
     let all = food.readings(Set(FoodNutrient.allCases))
-    XCTAssertEqual(all.map(\.nutrient), [.calories, .protein, .carbs, .fibre])
-    XCTAssertEqual(all.map(\.amount.value), [0, 60, 142, 21])
-    XCTAssertEqual(all.map(\.amount.ringRatio), [0, 0.5, 0, 0.7])
+    XCTAssertEqual(all.map(\.nutrient), [.calories, .protein, .fibre])
+    XCTAssertEqual(all.map(\.amount.value), [0, 60, 21])
+    XCTAssertEqual(all.map(\.amount.ringRatio), [0, 0.5, 0.7])
     XCTAssertEqual(food.readings([.fibre, .calories]).map(\.nutrient), [.calories, .fibre])
+    XCTAssertEqual(food.readings([.carbs]), [])
     XCTAssertEqual(food.readings([.fat]), [])
   }
 
